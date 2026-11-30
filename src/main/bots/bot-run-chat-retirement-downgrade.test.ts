@@ -26,8 +26,36 @@ import {
   profileStateDatabaseBackupPath
 } from '../persistence/profile-state/backup/profile-state-backup-path'
 import { rollbackProfileState } from '../persistence/profile-state/recovery/profile-state-recovery-command'
+import {
+  createLocalOrcaProfile,
+  ensureActiveOrcaProfile,
+  setActiveOrcaProfile
+} from '../orca-profiles/profile-index-store'
+import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
+import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
+import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
+
+function seedItemMail(path: string): void {
+  const items = BotItemsStore.open(path)
+  try {
+    const { uid } = items.add(
+      {
+        ownerBotId: 'seeded-bot',
+        chatId: B,
+        source: { kind: 'automation', title: null },
+        title: 'Check the published result',
+        status: 'done',
+        links: []
+      },
+      { kind: 'bot', botId: 'seeded-bot', chatId: B }
+    )
+    items.ownerComment(uid, 'Keep the result in this chat', { kind: 'owner' })
+  } finally {
+    items.dispose()
+  }
+}
 
 function restoreProfileWhileChatRemainsRetired(kind: 'json' | 'sqlite'): void {
   const profileId = 'seeded-profile'
@@ -99,20 +127,7 @@ describe('legacy item mail on a profile with an automatically retired chat', () 
         }
       })
       const itemPath = join(root, 'bot-items.sqlite')
-      const writableItems = BotItemsStore.open(itemPath)
-      const { uid } = writableItems.add(
-        {
-          ownerBotId: 'seeded-bot',
-          chatId: B,
-          source: { kind: 'automation', title: null },
-          title: 'Check the published result',
-          status: 'done',
-          links: []
-        },
-        { kind: 'bot', botId: 'seeded-bot', chatId: B }
-      )
-      writableItems.ownerComment(uid, 'Keep the result in this chat', { kind: 'owner' })
-      writableItems.dispose()
+      seedItemMail(itemPath)
       if (restore) {
         restoreProfileWhileChatRemainsRetired(restore)
       }
@@ -194,4 +209,64 @@ describe('legacy item mail on a profile with an automatically retired chat', () 
       }
     }
   )
+
+  it('can acknowledge the same outbox after switching to an unstamped profile without its owner', async () => {
+    const rig = await authorityProfile([C], { records: [B, C], visible: [C] })
+    const original = ensureActiveOrcaProfile(root)
+    const paths = {
+      userDataPath: root,
+      profileId: original.profile.id,
+      dataFile: original.dataFile,
+      databaseFile: original.stateDatabaseFile
+    }
+    const state = JSON.stringify({ settings: { theme: 'dark' } })
+    writeFileSync(paths.dataFile, state)
+    migrateProfileStateToSqlite({
+      ...paths,
+      expectedLegacyJson: state,
+      serializedState: state
+    }).authority.close()
+    const originalDb = new Database(paths.databaseFile)
+    originalDb.pragma('user_version = 4')
+    originalDb.close()
+    expect(() => bootstrapProfileStateAuthority(paths)).toThrow(
+      expect.objectContaining({ code: 'newer-schema' })
+    )
+
+    seedItemMail(join(root, 'bot-items.sqlite'))
+    const other = createLocalOrcaProfile({ name: 'Other profile' }, root)
+    setActiveOrcaProfile(other.profile.id, root)
+    const active = ensureActiveOrcaProfile(root)
+    expect(active.profile.id).toBe(other.profile.id)
+    const selected = bootstrapProfileStateAuthority({
+      userDataPath: root,
+      profileId: active.profile.id,
+      dataFile: active.dataFile,
+      databaseFile: active.stateDatabaseFile
+    })
+    selected.authority?.close()
+
+    const runtime = new AuthorityRuntime(rig.profile)
+    vi.spyOn(runtime.botSessions, 'sendItemMail').mockImplementation((mail) =>
+      sendBotItemMail(runtime, mail)
+    )
+    const itemClient = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
+    vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockImplementation(
+      itemClient.items.bind(itemClient)
+    )
+    try {
+      const store = runtime.botItems.store(false)
+      const { mails } = await store.owedMail(0)
+      expect(mails).toMatchObject([{ ownerBotId: 'seeded-bot', chatId: B }])
+      const id = botItemMailId(mails[0]!.id)
+      expect(runtime.bots.list()).toEqual([])
+      await runtime.botItems.sendOwedMail()
+      expect((await store.owedMail(0)).mails).toEqual([])
+      expect(runtime.getOrchestrationDb().getMessageById(id)).toBeUndefined()
+    } finally {
+      runtime.botItems.dispose()
+      itemClient.dispose()
+      closeBotsDbStores()
+    }
+  })
 })
