@@ -47,6 +47,13 @@ function createInitialBackendServices(): { backend: BackendSupervisor | null } {
   return { backend: null }
 }
 
+function createInitialMainProcessLocks(): {
+  profileInstanceLock: OrcadInstanceLock | null
+  runtimeOwnerLock: RuntimeOwnerLock | null
+} {
+  return { profileInstanceLock: null, runtimeOwnerLock: null }
+}
+
 /** Mutable composition-root state shared by startup, window, serve, and quit phases. */
 export const mainProcessState = {
   mainWindow: null as BrowserWindow | null,
@@ -61,8 +68,7 @@ export const mainProcessState = {
   profileStateStartup: createInitialProfileStateStartup(),
   core: new DesktopCore(),
   profileStateAdmission: createInitialProfileStateAdmission(),
-  profileInstanceLock: null as OrcadInstanceLock | null,
-  runtimeOwnerLock: null as RuntimeOwnerLock | null,
+  ...createInitialMainProcessLocks(),
   ...createInitialBackendServices(),
   // Advertise headless browser panes only when offscreen display initialization succeeds.
   headlessBrowserDisplayAvailable: false,

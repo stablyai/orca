@@ -53,6 +53,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
 
   /** Disconnect immediately on daemon-owner lock loss without touching durable history or reconnecting. */
   fenceOwnershipLoss(): void {
+    this.ownershipFenced = true
     this.respawnAdoptionClosed = true
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
@@ -63,7 +64,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.producerResumesOwedOnReconnect.clear()
     this.removeEventListener?.()
     this.removeEventListener = null
-    this.client.fence()
+    this.client.disconnect()
   }
 
   dispose(): void {

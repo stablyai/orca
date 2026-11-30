@@ -44,8 +44,21 @@ export function isDaemonOwnershipLost(): boolean {
 /** Permanently disconnect any installed daemon adapter and block future daemon connections. */
 export function fenceDaemonOwnershipLoss(): void {
   ownershipLost = true
-  adapter?.fenceOwnershipLoss()
-  adapter = null
+  if (adapter) {
+    fenceProviderOwnershipLoss(adapter)
+    adapter = null
+  }
+}
+
+function fenceProviderOwnershipLoss(provider: DaemonProvider): void {
+  if (provider instanceof DaemonPtyRouter) {
+    provider.disposeRouterOnly()
+  } else if (provider instanceof DegradedDaemonPtyProvider) {
+    provider.disposeProviderOnly()
+  }
+  for (const entry of getAllDaemonAdapters(provider)) {
+    entry.fenceOwnershipLoss()
+  }
 }
 
 export function installDaemonProvider(
@@ -53,7 +66,7 @@ export function installDaemonProvider(
   newAdapter: DaemonProvider
 ): void {
   if (ownershipLost) {
-    newAdapter.fenceOwnershipLoss()
+    fenceProviderOwnershipLoss(newAdapter)
     return
   }
   spawner = newSpawner

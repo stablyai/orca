@@ -32,7 +32,11 @@ import {
   type DaemonLaunchPolicy
 } from '../../launch/daemon-out-of-process-launcher'
 import type { DaemonProvider } from './daemon-provider-routing'
-import { installDaemonProvider, isDaemonOwnershipLost } from './daemon-provider-state'
+import {
+  fenceDaemonOwnershipLoss,
+  installDaemonProvider,
+  isDaemonOwnershipLost
+} from './daemon-provider-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
@@ -171,7 +175,11 @@ export async function initDaemonPtyProvider(
       await routedAdapter.discoverLegacySessions()
     }
     if (isDaemonOwnershipLost()) {
-      routedAdapter.fenceOwnershipLoss()
+      newAdapter.fenceOwnershipLoss()
+      for (const legacy of legacyAdapters) {
+        legacy.fenceOwnershipLoss()
+      }
+      fenceDaemonOwnershipLoss()
       return
     }
     if (signal?.aborted) {

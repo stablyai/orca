@@ -21,6 +21,7 @@ import {
   type ParsedDaemonPid
 } from '../../endpoint/identity/daemon-pid-file-parse'
 import { supportsColorQueryReplyColors } from '../../protocol/daemon-protocol-version'
+import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscriptions {
@@ -32,6 +33,9 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
   }
 
   protected async ensureConnected(deadlineMs?: number): Promise<void> {
+    if (this.ownershipFenced) {
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
     try {
       // Bound destructive teardown's handshake by its deadline so a wedged connection fails promptly.
       await (deadlineMs !== undefined

@@ -23,12 +23,7 @@ import {
   getLegacyDaemonAdapters,
   type DaemonProvider
 } from './daemon-provider-routing'
-import {
-  getDaemonProvider,
-  getDaemonSpawner,
-  isDaemonOwnershipLost,
-  replaceDaemonProvider
-} from './daemon-provider-state'
+import { getDaemonProvider, getDaemonSpawner, replaceDaemonProvider } from './daemon-provider-state'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
@@ -71,9 +66,6 @@ async function runRestartDaemon(
   expectedDaemonPid?: number,
   endpointMayBeGone = false
 ): Promise<RestartDaemonResult> {
-  if (isDaemonOwnershipLost()) {
-    throw new Error('Daemon owner lock lost')
-  }
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {

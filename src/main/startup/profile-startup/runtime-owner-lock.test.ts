@@ -11,6 +11,7 @@ import {
 import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { DaemonPtyAdapter } from '../../daemon/providers/adapter/daemon-pty-adapter'
 import { acquireDesktopProfileInstanceLock } from './desktop-profile-instance-lock'
 import {
   acquireRuntimeOwnerLock,
@@ -113,7 +114,7 @@ async function spawnSqliteLockHolder(
     identity: String(process.getuid?.() ?? 'unknown'),
     role: options.role,
     profilePath: options.profilePath ?? profileDir,
-    acquiredAt: new Date().toISOString(),
+    acquiredAt: '2026-11-29T00:00:00.000Z',
     nonce: `holder-${pid}`
   }
   writeFileSync(recordPath, JSON.stringify(record), { mode: 0o600 })
@@ -172,7 +173,7 @@ describe('runtime-owner lock invariants (§11)', () => {
     })
     expect(acquired.state).toBe('acquired')
     if (acquired.state === 'acquired') {
-      expect(readRuntimeOwnerRecord(acquired.lock.recordPath)?.pid).toBe(process.pid)
+      expect((await readRuntimeOwnerRecord(acquired.lock.recordPath))?.pid).toBe(process.pid)
       acquired.lock.release()
     }
   })
@@ -240,9 +241,12 @@ describe('runtime-owner lock invariants (§11)', () => {
       tokenPath: join(tmpdir(), 'nonexistent-b.token')
     })
     expect(clientA.clientId).not.toBe(clientB.clientId)
-    clientA.fence()
-    await expect(clientA.ensureConnected()).rejects.toThrow('Daemon owner lock lost')
-    await expect(clientA.ensureConnectedWithin(100)).rejects.toThrow('Daemon owner lock lost')
+    const adapter = new DaemonPtyAdapter({
+      socketPath: join(tmpdir(), 'nonexistent-adapter.sock'),
+      tokenPath: join(tmpdir(), 'nonexistent-adapter.token')
+    })
+    adapter.fenceOwnershipLoss()
+    await expect(adapter.listProcesses()).rejects.toThrow('Daemon owner lock lost')
   })
 
   it('fails closed on every profile-lock and runtime-owner lock error', async () => {

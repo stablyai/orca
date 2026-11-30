@@ -1,10 +1,8 @@
 /** Kernel-released SQLite exclusive lock for the single runtime/daemon owner per profile. */
 import { randomUUID } from 'node:crypto'
-import { closeSync, mkdirSync, openSync, statSync, unlinkSync } from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import type { DatabaseSync } from 'node:sqlite'
 import {
   compareOrcadProcessIdentity,
   readOrcadProcessIncarnation,
@@ -23,11 +21,18 @@ import {
   formatRuntimeOwnerHeldMessage,
   readRuntimeOwnerRecord,
   reapWedgedBackendHolder,
+  removeRuntimeOwnerRecordIfOwnedSync,
   RUNTIME_OWNER_RECORD_FILE,
   writeRuntimeOwnerRecord,
   type RuntimeOwnerRecord,
   type RuntimeOwnerRole
 } from './runtime-owner-record'
+import {
+  isSqliteBusyError,
+  openRuntimeOwnerLock,
+  statOptionalBigInt,
+  type OpenedOwnerLock
+} from './runtime-owner-sqlite-handle'
 
 export {
   readRuntimeOwnerRecord,
@@ -75,77 +80,14 @@ export type AcquireRuntimeOwnerLockOptions = {
   sleep?: (ms: number) => Promise<void>
 }
 
-function loadDatabaseSync(): typeof DatabaseSync {
-  if (typeof process.getBuiltinModule !== 'function') {
-    throw new Error('node:sqlite is unavailable in this Node.js runtime')
-  }
-  const sqlite: unknown = process.getBuiltinModule('node:sqlite')
-  if (
-    typeof sqlite !== 'object' ||
-    sqlite === null ||
-    !('DatabaseSync' in sqlite) ||
-    typeof sqlite.DatabaseSync !== 'function'
-  ) {
-    throw new Error('node:sqlite is unavailable in this Node.js runtime')
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verified DatabaseSync constructor on the node:sqlite builtin module.
-  return sqlite.DatabaseSync as typeof DatabaseSync
-}
-
 function defaultIdentity(): string {
   return process.platform === 'win32'
     ? (os.userInfo().username ?? 'unknown')
     : String(process.getuid?.() ?? 'unknown')
 }
 
-function isSqliteBusy(cause: unknown): boolean {
-  return (
-    cause instanceof Error &&
-    (('errcode' in cause && cause.errcode === 5) ||
-      ('code' in cause && cause.code === 'SQLITE_BUSY') ||
-      cause.message.includes('database is locked'))
-  )
-}
-
 function errorDetail(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
-}
-
-type OpenedOwnerLock = {
-  db: DatabaseSync
-  identity: { dev: bigint; ino: bigint }
-  replacedDuringAcquire: boolean
-}
-
-/**
- * Exclusive SQLite transaction on `runtime-owner.sqlite`, which never holds data
- * and must never be unlinked: the OS releases it on any exit, SIGKILL included.
- */
-function openRuntimeOwnerLock(userDataPath: string, lockPath: string): OpenedOwnerLock {
-  mkdirSync(userDataPath, { recursive: true })
-  let before = statSync(lockPath, { bigint: true, throwIfNoEntry: false })
-  if (before === undefined) {
-    closeSync(openSync(lockPath, 'a', 0o600))
-    before = statSync(lockPath, { bigint: true })
-  }
-  const DatabaseSyncCtor = loadDatabaseSync()
-  const db = new DatabaseSyncCtor(lockPath)
-  try {
-    db.exec('PRAGMA busy_timeout = 250; BEGIN EXCLUSIVE;')
-    const identity = statSync(lockPath, { bigint: true })
-    return {
-      db,
-      identity: { dev: identity.dev, ino: identity.ino },
-      replacedDuringAcquire: before.dev !== identity.dev || before.ino !== identity.ino
-    }
-  } catch (cause) {
-    try {
-      db.close()
-    } catch {
-      // Preserve original acquisition error.
-    }
-    throw cause
-  }
 }
 
 export async function acquireRuntimeOwnerLock(
@@ -184,10 +126,10 @@ export async function acquireRuntimeOwnerLock(
 
   while (!options.signal?.aborted) {
     try {
-      opened = openRuntimeOwnerLock(userDataPath, lockPath)
+      opened = await openRuntimeOwnerLock(userDataPath, lockPath)
       break
     } catch (cause) {
-      if (!isSqliteBusy(cause)) {
+      if (!isSqliteBusyError(cause)) {
         const message = `Could not acquire the runtime owner lock at ${lockPath}: ${errorDetail(cause)}`
         writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
         return { state: 'blocked', code: 'failed', message }
@@ -207,7 +149,7 @@ export async function acquireRuntimeOwnerLock(
   }
 
   if (!opened && lastBusy) {
-    const holder = readRuntimeOwnerRecord(recordPath)
+    const holder = await readRuntimeOwnerRecord(recordPath)
     if (
       canReapWedgedBackendHolder(holder, userDataPath, {
         platform,
@@ -225,9 +167,9 @@ export async function acquireRuntimeOwnerLock(
       })
       if (reaped) {
         try {
-          opened = openRuntimeOwnerLock(userDataPath, lockPath)
+          opened = await openRuntimeOwnerLock(userDataPath, lockPath)
         } catch (cause) {
-          if (!isSqliteBusy(cause)) {
+          if (!isSqliteBusyError(cause)) {
             const message = `Could not acquire the runtime owner lock at ${lockPath} after reaping pid ${holder.pid}: ${errorDetail(cause)}`
             writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
             return { state: 'blocked', code: 'failed', message }
@@ -238,7 +180,10 @@ export async function acquireRuntimeOwnerLock(
   }
 
   if (!opened) {
-    const message = formatRuntimeOwnerHeldMessage(userDataPath, readRuntimeOwnerRecord(recordPath))
+    const message = formatRuntimeOwnerHeldMessage(
+      userDataPath,
+      await readRuntimeOwnerRecord(recordPath)
+    )
     writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
     return { state: 'blocked', code: 'held', message }
   }
@@ -254,7 +199,7 @@ export async function acquireRuntimeOwnerLock(
     nonce: randomUUID()
   }
   try {
-    writeRuntimeOwnerRecord(recordPath, record)
+    await writeRuntimeOwnerRecord(recordPath, record)
   } catch (cause) {
     try {
       opened.db.close()
@@ -281,20 +226,29 @@ export async function acquireRuntimeOwnerLock(
 
   // Closing another descriptor for this inode releases SQLite's POSIX locks; stat by path only.
   const watchdogIntervalMs = options.watchdogIntervalMs ?? DEFAULT_WATCHDOG_INTERVAL_MS
+  let checking = false
   const watchdog = setInterval(() => {
-    try {
-      const current = statSync(lockPath, { bigint: true, throwIfNoEntry: false })
-      if (
-        current === undefined ||
-        current.dev !== opened.identity.dev ||
-        current.ino !== opened.identity.ino
-      ) {
-        clearInterval(watchdog)
-        notifyLost()
-      }
-    } catch {
-      // Transient stat errors do not prove replacement; retry on the next tick.
+    if (checking || released || lostNotified) {
+      return
     }
+    checking = true
+    void statOptionalBigInt(lockPath)
+      .then((current) => {
+        if (
+          current === undefined ||
+          current.dev !== opened.identity.dev ||
+          current.ino !== opened.identity.ino
+        ) {
+          clearInterval(watchdog)
+          notifyLost()
+        }
+      })
+      .catch(() => {
+        // Transient stat errors do not prove replacement; retry on the next tick.
+      })
+      .finally(() => {
+        checking = false
+      })
   }, watchdogIntervalMs)
   watchdog.unref()
 
@@ -313,13 +267,7 @@ export async function acquireRuntimeOwnerLock(
       }
       released = true
       clearInterval(watchdog)
-      if (readRuntimeOwnerRecord(recordPath)?.nonce === record.nonce) {
-        try {
-          unlinkSync(recordPath)
-        } catch {
-          // Best-effort cleanup of metadata sidecar; never unlink runtime-owner.sqlite.
-        }
-      }
+      removeRuntimeOwnerRecordIfOwnedSync(recordPath, record.nonce)
       try {
         opened.db.close()
       } catch {

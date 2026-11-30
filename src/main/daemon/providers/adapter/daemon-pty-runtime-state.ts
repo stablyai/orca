@@ -148,6 +148,7 @@ export abstract class DaemonPtyRuntimeState {
   protected periodicDeadlineWarnedSessionIds = new Set<string>()
   protected keepHistoryShutdowns = new Set<Promise<void>>()
   protected disconnectOnlyPromise: Promise<void> | null = null
+  protected ownershipFenced = false
   protected supportsCheckpoints: boolean
   protected supportsIncrementalCheckpoints: boolean
   protected supportsProducerFlowControl: boolean

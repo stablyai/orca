@@ -69,6 +69,7 @@
 1 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 1 src/main/startup/main-window/synthetic-title-runtime.ts
+1 src/main/startup/profile-startup/runtime-owner-lock.ts # runtime-owner lock replacement watchdog, unref'd and stopped on release
 1 src/main/telemetry/wsl-usage-reporter.ts
 1 src/main/webhooks/webhook-recovery-sweep.ts
 1 src/main/wsl/orcad/wsl-orcad-connect-stop-fence.ts

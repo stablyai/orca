@@ -1,7 +1,9 @@
 /** Holder metadata and identity-checked reap for a wedged backend runtime-owner lock. */
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync, unlinkSync } from 'node:fs'
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { z } from 'zod'
 import type { OrcadProcessIdentityVerdict } from '../../orcad/instance-lock/orcad-process-start-time'
 
 export const RUNTIME_OWNER_RECORD_FILE = 'runtime-owner.json'
@@ -24,6 +26,26 @@ export type RuntimeOwnerRecord = {
   nonce: string
 }
 
+function parseRuntimeOwnerRecord(raw: string): RuntimeOwnerRecord | null {
+  try {
+    const schema = z.object({
+      pid: z.number().int().positive(),
+      startedAtMs: z.number().nullable(),
+      linuxStartTicks: z.string().optional(),
+      bootId: z.string().optional(),
+      identity: z.string(),
+      role: z.enum(['main', 'backend']),
+      profilePath: z.string(),
+      acquiredAt: z.string(),
+      nonce: z.string()
+    })
+    const parsed = schema.safeParse(JSON.parse(raw))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
 function sameProfilePath(left: string, right: string, platform: NodeJS.Platform): boolean {
   const normalizedLeft = resolve(left)
   const normalizedRight = resolve(right)
@@ -32,59 +54,37 @@ function sameProfilePath(left: string, right: string, platform: NodeJS.Platform)
     : normalizedLeft === normalizedRight
 }
 
-export function readRuntimeOwnerRecord(recordPath: string): RuntimeOwnerRecord | null {
+export async function readRuntimeOwnerRecord(
+  recordPath: string
+): Promise<RuntimeOwnerRecord | null> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(recordPath, 'utf8'))
-    if (typeof parsed !== 'object' || parsed === null) {
-      return null
-    }
-    const read = (key: string): unknown => Reflect.get(parsed, key)
-    const pid = read('pid')
-    const startedAtMs = read('startedAtMs')
-    const linuxStartTicks = read('linuxStartTicks')
-    const bootId = read('bootId')
-    const identity = read('identity')
-    const role = read('role')
-    const profilePath = read('profilePath')
-    const acquiredAt = read('acquiredAt')
-    const nonce = read('nonce')
-    if (
-      typeof pid !== 'number' ||
-      !Number.isInteger(pid) ||
-      pid <= 0 ||
-      (startedAtMs !== null && typeof startedAtMs !== 'number') ||
-      typeof identity !== 'string' ||
-      (role !== 'main' && role !== 'backend') ||
-      typeof profilePath !== 'string' ||
-      typeof acquiredAt !== 'string' ||
-      typeof nonce !== 'string'
-    ) {
-      return null
-    }
-    return {
-      pid,
-      startedAtMs,
-      ...(typeof linuxStartTicks === 'string' ? { linuxStartTicks } : {}),
-      ...(typeof bootId === 'string' ? { bootId } : {}),
-      identity,
-      role,
-      profilePath,
-      acquiredAt,
-      nonce
-    }
+    return parseRuntimeOwnerRecord(await readFile(recordPath, 'utf8'))
   } catch {
     return null
   }
 }
 
-export function writeRuntimeOwnerRecord(recordPath: string, record: RuntimeOwnerRecord): void {
+export function removeRuntimeOwnerRecordIfOwnedSync(recordPath: string, nonce: string): void {
+  try {
+    if (parseRuntimeOwnerRecord(readFileSync(recordPath, 'utf8'))?.nonce === nonce) {
+      unlinkSync(recordPath)
+    }
+  } catch {
+    // Best-effort cleanup of metadata sidecar; never unlink runtime-owner.sqlite.
+  }
+}
+
+export async function writeRuntimeOwnerRecord(
+  recordPath: string,
+  record: RuntimeOwnerRecord
+): Promise<void> {
   const staged = `${recordPath}.staged-${process.pid}-${record.nonce}`
   try {
-    writeFileSync(staged, JSON.stringify(record), { flag: 'wx', mode: 0o600 })
-    renameSync(staged, recordPath)
+    await writeFile(staged, JSON.stringify(record), { flag: 'wx', mode: 0o600 })
+    await rename(staged, recordPath)
   } finally {
     try {
-      unlinkSync(staged)
+      await unlink(staged)
     } catch {
       // Rename succeeded or staging failed before creation.
     }
