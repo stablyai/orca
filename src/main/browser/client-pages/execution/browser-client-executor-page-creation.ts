@@ -2,7 +2,9 @@ import type {
   BrowserClientHostCommandEvent,
   BrowserClientHostedPageInventory
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserClientRetainedPage } from '../lifecycle/browser-client-page-retained-state'
+import { assertBrowserClientPageCommandNotAborted } from './browser-client-page-command-admission'
 import type {
   BrowserClientPageAuthorityIdentity,
   BrowserClientPageCommandExecutorDependencies
@@ -16,6 +18,7 @@ import type {
   PageInitialization
 } from './browser-client-page-initializations'
 import { assertBrowserClientPageAdmission } from '../lifecycle/browser-client-page-admission'
+import { validateFreedNavigationUrl } from '../lifecycle/browser-client-page-freed-record'
 import { createBrowserClientPageInventory } from '../lifecycle/browser-client-page-inventory'
 import { createReservedBrowserClientPage } from '../lifecycle/browser-client-page-creation'
 import { retireSupersededExecutionHostPages } from '../lifecycle/browser-client-page-execution-host-supersession'
@@ -40,10 +43,44 @@ export class BrowserClientExecutorPageCreation {
       throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
     }
     assertBrowserClientPageAdmission(
-      [this.pages, this.creatingPages, this.failedPages, this.freedPages],
+      [
+        this.pages,
+        this.creatingPages,
+        this.failedPages,
+        this.freedPages,
+        this.initializers.deferredPages
+      ],
       this.maxPages,
       event.browserPageId
     )
+    if (event.command.deferred === true && event.command.initialUrl !== undefined) {
+      const initializer = this.initializers.begin(event)
+      try {
+        const initializationSignal = initializer?.controller?.signal
+        const combined = initializationSignal
+          ? AbortSignal.any([signal, initializationSignal])
+          : signal
+        assertBrowserClientPageCommandNotAborted(combined)
+        this.assertAvailable()
+        validateFreedNavigationUrl(event.command.initialUrl)
+        if (event.command.profile) {
+          BrowserClientProfileMetadata.parse(event.command.profile)
+        }
+        const { initialUrl: _initialUrl, deferred: _deferred, ...createCommand } = event.command
+        const deferredInventory = createBrowserClientPageInventory(event, 'outcomeUnknown')
+        if (initializer) {
+          initializer.deferredCreateEvent = { ...event, command: createCommand }
+          initializer.deferredInventory = deferredInventory
+          this.initializers.deferredPages.set(event.browserPageId, deferredInventory)
+        }
+        return
+      } catch (error) {
+        if (initializer) {
+          await this.initializers.creationFailed(initializer)
+        }
+        throw error
+      }
+    }
     const unknownInventory = createBrowserClientPageInventory(event, 'outcomeUnknown')
     this.creatingPages.set(event.browserPageId, unknownInventory)
     const initializer = this.initializers.begin(event)
