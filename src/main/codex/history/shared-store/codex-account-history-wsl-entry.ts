@@ -73,23 +73,21 @@ async function importSource(
   process.stdin.on('end', () => (cancelled = true))
   process.stdin.on('close', () => (cancelled = true))
   process.stdin.resume()
-  try {
-    const copied = await importCodexHistory({
-      importHome: sourceHome,
-      storeHome,
-      ledgerPath: join(IMPORT_STATE_DIR, 'import-ledger.json'),
-      indexPendingDir: pendingDir,
-      runId: `wsl${process.pid}`,
-      isCurrent: () => !cancelled,
-      waitForLaunches: async () => {},
-      publish: async (job) => (await withCodexHistoryPublicationLock(storeHome, job)) ?? 'refused'
-    })
-    printResult(
-      copied === null || cancelled ? 'stopped' : 'imported',
-      pendingDir,
-      await listCodexIndexPendingRollouts(pendingDir)
-    )
-  } finally {}
+  const copied = await importCodexHistory({
+    importHome: sourceHome,
+    storeHome,
+    ledgerPath: join(IMPORT_STATE_DIR, 'import-ledger.json'),
+    indexPendingDir: pendingDir,
+    runId: `wsl${process.pid}`,
+    isCurrent: () => !cancelled,
+    waitForLaunches: async () => {},
+    publish: async (job) => (await withCodexHistoryPublicationLock(storeHome, job)) ?? 'refused'
+  })
+  printResult(
+    copied === null || cancelled ? 'stopped' : 'imported',
+    pendingDir,
+    await listCodexIndexPendingRollouts(pendingDir)
+  )
 }
 void main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error))
