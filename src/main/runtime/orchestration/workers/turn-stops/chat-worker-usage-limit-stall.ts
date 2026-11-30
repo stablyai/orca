@@ -1,10 +1,13 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { DispatchContextRow } from '../../db/orchestration-records'
 import { parseDispatchUtcMs } from '../../db/messages/dispatch-read-mail'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { readChatWorkerUsageLimit, type ChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import {
+  heldTurn,
+  isOpen,
+  isoMs,
+  parsePayload,
   sendUsageLimitStall,
   stallReportId,
   type UsageLimitStall
@@ -48,29 +51,6 @@ export type UsageLimitStallTimers = {
   retire: (dispatchId: string | null) => void
   /** The database closed or was replaced: no deadline outlives it. */
   dispose: () => void
-}
-
-const isoMs = (value: unknown): number | undefined => {
-  const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
-  return Number.isFinite(ms) ? ms : undefined
-}
-
-function parsePayload(value: string | null): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = value ? JSON.parse(value) : null
-    return parsed && typeof parsed === 'object' ? { ...parsed } : null
-  } catch {
-    return null
-  }
-}
-
-const isOpen = (dispatch: DispatchContextRow | undefined): dispatch is DispatchContextRow =>
-  dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
-
-/** `request:<session>:turn:<item>`, the fence a chat's failed turn rests on. */
-function heldTurn(fence: string): UsageLimitStall['turn'] {
-  const match = /^request:(.+?):turn:(.+)$/.exec(fence)
-  return match ? { sessionId: match[1], turnItemId: match[2] } : undefined
 }
 
 /** The worker is still at rest on a failed request, and the rest its coordinator last heard of is
@@ -191,6 +171,10 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     this.armed.get(dispatchId)?.cancel()
     this.armed.delete(dispatchId)
     this.exhausted.delete(dispatchId)
+    if (this.exhausted.size === 0) {
+      this.probe?.cancel()
+      this.probe = undefined
+    }
   }
 
   dispose = (): void => {
@@ -205,12 +189,28 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
   private probeLater(): void {
     this.probe ??= this.deps.setTimer(() => {
       this.probe = undefined
-      const first = this.exhausted.values().next().value
-      if (first !== undefined) {
-        this.exhausted.delete(first)
-        this.arm(first)
-      }
+      this.probeOne()
     }, PROBE_MS)
+  }
+
+  /** One save attempt for the first reminder still owed; one that failed again rejoins the set
+   *  without a new retry series, and obsolete ones are dropped on the way. */
+  private probeOne(): void {
+    for (const id of this.exhausted) {
+      try {
+        const db = this.deps.getDb()
+        const stall = db ? readUsageLimitStall(db, id) : null
+        this.exhausted.delete(id)
+        if (stall) {
+          this.schedule(id, stall.report, this.deps.now(), MAX_SAVE_RETRIES)
+          return
+        }
+      } catch (error) {
+        console.warn('[orchestration] probing usage-limit stalls failed', error)
+        this.probeLater()
+        return
+      }
+    }
   }
 
   /** Storage works again: every reminder that gave up is owed once more. */
@@ -222,16 +222,18 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     ids.forEach(this.arm)
   }
 
-  /** Told inside the write that changed the row, so it reads once that write is done. Only armed
-   *  workers are read; a change to many rows (a reset) reads each armed one once. */
+  /** Told inside the write that changed the row, so it reads once that write is done. Only tracked
+   *  workers are read; a change to many rows (a reset) reads each tracked one once. */
   retire = (dispatchId: string | null): void => {
-    if (this.armed.size === 0 || (dispatchId !== null && !this.armed.has(dispatchId))) {
+    const tracked = (id: string) => this.armed.has(id) || this.exhausted.has(id)
+    if (dispatchId === null ? this.armed.size + this.exhausted.size === 0 : !tracked(dispatchId)) {
       return
     }
     queueMicrotask(() => {
       try {
         const db = this.deps.getDb()
-        for (const id of dispatchId === null ? [...this.armed.keys()] : [dispatchId]) {
+        const ids = dispatchId === null ? [...this.armed.keys(), ...this.exhausted] : [dispatchId]
+        for (const id of ids) {
           if (!db || !isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id)) {
             this.release(id)
           }

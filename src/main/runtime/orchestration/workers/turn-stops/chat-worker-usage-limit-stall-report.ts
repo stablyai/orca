@@ -81,3 +81,23 @@ export function sendUsageLimitStall(
     deps
   )
 }
+
+export const isoMs = (value: unknown): number | undefined => {
+  const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
+  return Number.isFinite(ms) ? ms : undefined
+}
+export function parsePayload(value: string | null): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = value ? JSON.parse(value) : null
+    return parsed && typeof parsed === 'object' ? { ...parsed } : null
+  } catch {
+    return null
+  }
+}
+export const isOpen = (dispatch: DispatchContextRow | undefined): dispatch is DispatchContextRow =>
+  dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
+/** `request:<session>:turn:<item>`, the fence a chat's failed turn rests on. */
+export function heldTurn(fence: string): UsageLimitStall['turn'] {
+  const match = /^request:(.+?):turn:(.+)$/.exec(fence)
+  return match ? { sessionId: match[1], turnItemId: match[2] } : undefined
+}

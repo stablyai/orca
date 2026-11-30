@@ -134,6 +134,7 @@ async function startWorker({
     stalls.arm(dispatch.id)
   }
   const armedStalls = () => stalls.size
+  const pendingTimers = () => timers.length
   const mailWorker = (body: string) =>
     database.insertMessage({
       from: 'term_coordinator',
@@ -297,6 +298,7 @@ async function startWorker({
     quit,
     restart,
     armedStalls,
+    pendingTimers,
     mailWorker
   }
 }
@@ -503,6 +505,38 @@ it('keeps owing the reminder when storing it fails, and sends it once storage re
   expect(await worker.readReports()).toHaveLength(1)
   await worker.advanceTo(due + 60_000)
   expect(await worker.readReports()).toHaveLength(2)
+})
+
+it('keeps one hourly probe for a reminder whose saves gave up, and delivers it once storage recovers', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  const insert = worker.database.insertMessage.bind(worker.database)
+  let full = true
+  worker.database.insertMessage = (message) => {
+    if (full) {
+      throw new Error('database or disk is full')
+    }
+    return insert(message)
+  }
+  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
+  const minute = 60_000
+  // The first try and six retries, backing off: then only the shared probe is left.
+  for (const offset of [0, 1, 3, 7, 15, 31, 63]) {
+    await worker.advanceTo(due + offset * minute)
+  }
+  expect(worker.armedStalls()).toBe(0)
+  expect(worker.pendingTimers()).toBe(1)
+  // A probe that fails again rejoins the set: still one timer, no new retry series.
+  await worker.advanceTo(due + 123 * minute)
+  await worker.advanceTo(due + 123 * minute)
+  expect(worker.pendingTimers()).toBe(1)
+  expect(await worker.readReports()).toHaveLength(1)
+  full = false
+  await worker.advanceTo(due + 183 * minute)
+  await worker.advanceTo(due + 183 * minute)
+  expect(await worker.readReports()).toHaveLength(2)
+  expect(worker.pendingTimers()).toBe(0)
 })
 
 it('holds a deadline that passed while Orca was down until its continue sweep had its chance', async () => {
