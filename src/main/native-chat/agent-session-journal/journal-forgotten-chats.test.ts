@@ -166,12 +166,26 @@ it('deletes a tabless chat without loading the tab index, and never takes a tab 
   db.prepare("DELETE FROM agent_session_tabs WHERE session_id='gone-chat'").run()
   const prepare = db.prepare.bind(db)
   let indexLoads = 0
+  const tabReads: string[] = []
   db.prepare = (sql: string) => {
     indexLoads += sql.includes('FROM agent_session_tabs ORDER BY position') ? 1 : 0
+    if (sql.includes('FROM agent_session_tabs WHERE')) {
+      tabReads.push(sql)
+    }
     return prepare(sql)
   }
   expect(forget(db, LOCATION, true)).toBe(true)
   expect(indexLoads).toBe(0)
+  // Its one lookup searches by chat; scanning every tab per deleted chat is what this avoids.
+  expect(tabReads.length).toBeGreaterThan(0)
+  for (const sql of tabReads) {
+    const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all('gone-chat')
+      .map((step) => String(step.detail))
+    expect(plan.join(' ')).toMatch(
+      /SEARCH agent_session_tabs USING .*INDEX agent_session_tabs_session/
+    )
+  }
   expect(count(db, "agent_session_records WHERE session_id='gone-chat'")).toBe(0)
   expect(db.prepare('SELECT tab_id, session_id, position FROM agent_session_tabs').all()).toEqual([
     { tab_id: 'tab-kept-chat', session_id: 'kept-chat', position: 1 }
