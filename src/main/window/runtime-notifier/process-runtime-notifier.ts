@@ -1,6 +1,7 @@
 import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../../shared/worktree/creation/launch-types'
 import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { buildMobileFileOpenPayload } from '../renderer-relays/mobile-file-open-payload'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -174,24 +175,12 @@ export function ensureProcessRuntimeNotifier(
         ? requestTerminalPaneMoveFromRenderer(ownerWindow, move)
         : Promise.reject(new Error('renderer_unavailable'))
     },
-    openFile: (
-      worktreeId,
-      filePath,
-      relativePath,
-      runtimeEnvironmentId?,
-      navigation?,
-      position?,
-      preview?
-    ) =>
-      targets.sendToWorktreeFileOwner(worktreeId, 'ui:openFileFromMobile', {
-        worktreeId,
-        filePath,
-        relativePath,
-        runtimeEnvironmentId,
-        ...(navigation ? { navigation } : {}),
-        ...(position ? { position } : {}),
-        ...(preview ? { preview } : {})
-      }),
+    openFile: (...args) =>
+      targets.sendToWorktreeFileOwner(
+        args[0],
+        'ui:openFileFromMobile',
+        buildMobileFileOpenPayload(...args)
+      ),
     revealEditorTab: (reveal) => targets.sendTabEvent('ui:revealEditorTabFromRuntime', reveal),
     openDiff: (
       worktreeId,
