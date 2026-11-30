@@ -12,8 +12,7 @@ const EVENT_PIECE_CHARS = 1024 * 1024
 /** A paused relay asks its client again after this, backing off to the max until it resumes. */
 export const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
-/** Asks of one unchanged seq before a paused relay stops asking: a client that saves more acks by
- *  itself, so asking again only wakes a stalled one for nothing. */
+/** A client that leaves one seq unanswered this many times stops being asked until a resume. */
 const RELAY_ACK_UNCHANGED_ASKS = 6
 
 /** A piece never ends between the halves of a surrogate pair, so each piece encodes as UTF-8. */
@@ -56,9 +55,10 @@ export class ProviderRelayAttachment {
   }
 
   private nudge: ReturnType<typeof setTimeout> | null = null
+  /** The seq last asked while paused, and how many times in a row. */
+  private asked: { seq: number; times: number } | null = null
   /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
   private onDrain: (() => void) | null = null
-  private unchangedAsk: { seq: number; count: number } | null = null
 
   release(): void {
     if (this.released) {
@@ -141,7 +141,7 @@ export class ProviderRelayAttachment {
    */
   whilePaused(paused: boolean, askedSeq: () => number | null, delayMs = RELAY_ACK_NUDGE_MS): void {
     if (!paused || this.released) {
-      this.unchangedAsk = null
+      this.asked = null
       if (this.nudge) {
         clearTimeout(this.nudge)
         this.nudge = null
@@ -152,7 +152,10 @@ export class ProviderRelayAttachment {
       }
       return
     }
-    if (this.nudge || this.onDrain) {
+    // Nothing to ask (a replay still reading its spool; its end arms this again), or one seq asked
+    // enough times: no timer runs until the relay resumes or has something new to ask.
+    const pending = askedSeq()
+    if (this.nudge || this.onDrain || pending === null || this.askedOut(pending)) {
       return
     }
     this.nudge = setTimeout(() => {
@@ -162,36 +165,30 @@ export class ProviderRelayAttachment {
       if (this.stream.socket.writableNeedDrain === true) {
         this.onDrain = () => {
           this.onDrain = null
-          if (this.ask(askedSeq)) {
-            this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
+          const seq = askedSeq()
+          if (seq !== null) {
+            this.askForAck(seq)
           }
+          this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
         }
         this.stream.socket.once('drain', this.onDrain)
         return
       }
-      if (this.ask(askedSeq)) {
-        this.whilePaused(true, askedSeq, next)
+      const seq = askedSeq()
+      if (seq !== null) {
+        this.askForAck(seq)
       }
+      this.whilePaused(true, askedSeq, next)
     }, delayMs)
     this.nudge.unref?.()
   }
 
-  /** Asks for the current seq; false once one unchanged seq was asked too often: asking stops. */
-  private ask(askedSeq: () => number | null): boolean {
-    const seq = askedSeq()
-    if (seq === null) {
-      return true
-    }
-    const count = this.unchangedAsk?.seq === seq ? this.unchangedAsk.count + 1 : 1
-    this.unchangedAsk = { seq, count }
-    if (count > RELAY_ACK_UNCHANGED_ASKS) {
-      return false
-    }
-    this.askForAck(seq)
-    return true
+  private askedOut(seq: number): boolean {
+    return this.asked?.seq === seq && this.asked.times >= RELAY_ACK_UNCHANGED_ASKS
   }
 
   askForAck(seq: number): void {
+    this.asked = this.asked?.seq === seq ? { seq, times: this.asked.times + 1 } : { seq, times: 1 }
     this.send({ type: 'event', event: 'relayAckWanted', sessionId: this.relayId, payload: { seq } })
   }
 

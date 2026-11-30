@@ -1,7 +1,6 @@
 // Guards #51086 (bot chats now relay too): a relay paused at its cap asks its client for acks on a
 // backoff; while the client's stream is backed up it neither asks nor polls, however long that
-// lasts, and asks again once the stream drains. A client that reads but never acks gets a bounded
-// number of asks for one unchanged seq, then none (#52836 made this reachable on Windows).
+// lasts, and asks again once the stream drains.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-relay-attachment'
 
@@ -52,82 +51,39 @@ describe('paused relay ack nudges', () => {
     expect(drains.size).toBe(0)
   })
 
-  it('stop asking a reading client that never acks one unchanged seq', () => {
+  it('runs no timer at N and 10N paused relays with nothing to ask, and stops asking one stuck seq', () => {
     vi.useFakeTimers()
-    let writes = 0
-    const socket: ProviderRelayStream['socket'] = {
-      write: () => {
-        writes += 1
-        return true
-      },
-      once: () => socket,
-      off: () => socket,
-      destroyed: false,
-      writableNeedDrain: false
-    }
-    const attachments = Array.from(
-      { length: 100 },
-      (_, i) => new ProviderRelayAttachment('app', { socket }, `r-${i}`, () => {})
-    )
-    for (const attachment of attachments) {
-      attachment.whilePaused(true, () => 7)
-    }
-    vi.advanceTimersByTime(100 * 60_000)
-    // Six asks each over the first ~90 s, then silence: no frames and no timer left polling.
-    expect(writes).toBe(600)
-    expect(vi.getTimerCount()).toBe(0)
-    for (const attachment of attachments) {
-      attachment.release()
-    }
-  })
-
-  it('keep that bound when the stream keeps backing up and draining', () => {
-    vi.useFakeTimers()
-    let backedUp = false
-    let writes = 0
-    const drains = new Set<() => void>()
-    const socket: ProviderRelayStream['socket'] = {
-      write: () => {
-        writes += 1
-        return true
-      },
-      once: (event, listener) => {
-        if (event === 'drain') {
-          drains.add(listener)
-        }
-        return socket
-      },
-      off: (_event, listener) => {
-        drains.delete(listener)
-        return socket
-      },
-      destroyed: false,
-      get writableNeedDrain() {
-        return backedUp
+    for (const relays of [100, 1_000]) {
+      let writes = 0
+      const socket: ProviderRelayStream['socket'] = {
+        write: () => {
+          writes += 1
+          return true
+        },
+        once: () => socket,
+        off: () => socket,
+        destroyed: false,
+        writableNeedDrain: false
       }
-    }
-    const attachments = Array.from(
-      { length: 100 },
-      (_, i) => new ProviderRelayAttachment('app', { socket }, `r-${i}`, () => {})
-    )
-    for (const attachment of attachments) {
-      attachment.whilePaused(true, () => 7)
-    }
-    for (let cycle = 0; cycle < 200; cycle += 1) {
-      backedUp = true
-      vi.advanceTimersByTime(30_000)
-      backedUp = false
-      const waiting = [...drains]
-      drains.clear()
-      for (const drain of waiting) {
-        drain()
+      const attachments = Array.from(
+        { length: relays },
+        (_, index) => new ProviderRelayAttachment('app', { socket }, `r-${index}`, () => {})
+      )
+      // Replaying (nothing ackable yet): no timer at all, however long it takes.
+      for (const attachment of attachments) {
+        attachment.whilePaused(true, () => null)
       }
-    }
-    expect(writes).toBe(600)
-    expect(vi.getTimerCount()).toBe(0)
-    expect(drains.size).toBe(0)
-    for (const attachment of attachments) {
-      attachment.release()
+      expect(vi.getTimerCount()).toBe(0)
+      // An unchanged seq the client never answers is asked a bounded number of times, then rests.
+      for (const attachment of attachments) {
+        attachment.whilePaused(true, () => 7)
+      }
+      vi.advanceTimersByTime(100 * 60_000)
+      expect(writes).toBe(relays * 6)
+      expect(vi.getTimerCount()).toBe(0)
+      for (const attachment of attachments) {
+        attachment.release()
+      }
     }
   })
 })

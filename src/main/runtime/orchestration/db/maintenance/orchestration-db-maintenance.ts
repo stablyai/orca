@@ -102,14 +102,18 @@ export class OrchestrationDbMaintenance {
   }
 
   private async pass(): Promise<void> {
-    if (this.pruneIsDue() && !(await this.prune())) {
+    const pruned = this.pruneIsDue()
+    if (pruned && !(await this.prune())) {
       return
     }
     if (this.filename && !this.leftoversRemoved) {
       this.leftoversRemoved = true
       await removeConversionLeftovers(this.filename)
     }
-    this.shrinkMemory()
+    // Only shrink SQLite's page cache after an hourly prune sweep, not every 60s during active use.
+    if (pruned) {
+      this.shrinkMemory()
+    }
   }
 
   private shrinkMemory(): void {

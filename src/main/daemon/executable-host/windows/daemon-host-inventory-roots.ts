@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { join, win32 as winPath } from 'node:path'
 import {
@@ -56,7 +55,6 @@ function processHostExportPaths(manifestText: string, packageDir: string): strin
 type InventoryPlan = {
   /** Every path that must exist before the install can host a relocated daemon. */
   required: string[]
-  processHostManifest: string
   processHostDir: string
   roots: CodeFileSource[]
   /** Roots included only when present. */
@@ -74,7 +72,6 @@ function inventoryPlan(sources: DaemonHostSources): InventoryPlan {
     required: buildDaemonHostManifest(sources)
       .filter((op) => !op.optional)
       .map((op) => op.sourcePath),
-    processHostManifest: join(processHostDir, 'package.json'),
     processHostDir,
     roots: [
       { sourcePath: sources.entrySourcePath, destRel: sources.entryRelPath },
@@ -92,22 +89,6 @@ function inventoryPlan(sources: DaemonHostSources): InventoryPlan {
       })
     )
   }
-}
-
-/** Code roots the fingerprint covers; null when the install cannot host a relocated daemon. */
-export function inventoryRoots(sources: DaemonHostSources): CodeFileSource[] | null {
-  const plan = inventoryPlan(sources)
-  if (!plan.required.every(existsSync)) {
-    return null
-  }
-  const exportPaths = processHostExportPaths(
-    readFileSync(plan.processHostManifest, 'utf8'),
-    plan.processHostDir
-  )
-  if (!exportPaths?.every(existsSync)) {
-    return null
-  }
-  return [...plan.roots, ...plan.optional.filter((root) => existsSync(root.sourcePath))]
 }
 
 function pathExists(path: string): Promise<boolean> {
@@ -132,6 +113,7 @@ export async function processHostExportsPresentAsync(packageDir: string): Promis
   return exportPaths !== null && (await allExist(exportPaths))
 }
 
+/** Code roots the fingerprint covers; null when the install cannot host a relocated daemon. */
 export async function inventoryRootsAsync(
   sources: DaemonHostSources
 ): Promise<CodeFileSource[] | null> {

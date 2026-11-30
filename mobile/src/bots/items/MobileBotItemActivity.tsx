@@ -7,6 +7,7 @@ import { Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   AlarmClock,
   AlarmClockOff,
+  Hourglass,
   ChevronDown,
   CircleCheck,
   CircleX,
@@ -23,6 +24,8 @@ import {
   type BotItemActivityEntry
 } from '../../../../src/shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
+import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
+import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
 import {
   BOT_ITEM_STATUSES,
   type BotItem,
@@ -143,8 +146,11 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
             : t('bots.items.activity.made', 'added this item')}
         </Text>
       )
-    case 'linked':
-      return (
+    case 'linked': {
+      const waits = linkedWaitsOnly(data)
+      return waits ? (
+        <MobileItemWaitSetLine by={by} automations={waits} />
+      ) : (
         <Text style={styles.line}>
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.linked', 'linked {{links}}', {
@@ -152,6 +158,9 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
           })}
         </Text>
       )
+    }
+    case 'wait_ended':
+      return <MobileItemWaitEndedLine data={data} />
     case 'snoozed':
       return (
         <Text style={styles.line}>
@@ -231,6 +240,8 @@ function EntryIcon({ entry }: { entry: LineEntry }) {
       return <Pencil size={ICON} color={colors.textMuted} />
     case 'linked':
       return <Link size={ICON} color={colors.textMuted} />
+    case 'wait_ended':
+      return <Hourglass size={ICON} color={colors.textMuted} />
     case 'snoozed':
       return <AlarmClock size={ICON} color={colors.textMuted} />
     case 'unsnoozed':
