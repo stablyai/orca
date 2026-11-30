@@ -120,7 +120,7 @@ export function acpLaunchAccountKey(
   >
 ): string | undefined {
   if (launch.keptAccount !== undefined) {
-    return launch.keptAccount || undefined
+    return launch.keptAccount ?? undefined
   }
   const account = launch.spec.launchAccount
   const prepared = launch.preparedAccount
@@ -163,7 +163,12 @@ export async function acpLaunchConnect<
   launch: Pick<AcpStructuredLaunch, 'release'>,
   closedBeforeSpawn: () => void,
   sessionId: string
-): Promise<{ connect: ConnectAcpAgent<Connection>; tempEnv: Record<string, string> }> {
+): Promise<{
+  connect: ConnectAcpAgent<Connection>
+  tempEnv: Record<string, string>
+  /** For a launch that never connects: its private temp folder goes. */
+  discardTemp: () => void
+}> {
   const temp = deps.spec.privateTempDirectory
     ? await acpPrivateTempConnect(deps, closedBeforeSpawn, sessionId).catch((error: unknown) => {
         void launch.release?.().catch(() => undefined)
@@ -176,5 +181,9 @@ export async function acpLaunchConnect<
       closedBeforeSpawn()
       return deps.connect(...args)
     })
-  return { connect: acpReleaseWithChild(connect, launch.release), tempEnv: temp?.env ?? {} }
+  return {
+    connect: acpReleaseWithChild(connect, launch.release),
+    tempEnv: temp?.env ?? {},
+    discardTemp: temp?.discard ?? (() => {})
+  }
 }

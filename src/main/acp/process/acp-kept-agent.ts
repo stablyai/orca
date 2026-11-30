@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
@@ -264,11 +265,12 @@ export async function launchRelayedAcpAgent(
       ...acpRelayKeep(spec.dialect),
       // An agent whose saved accounts share one login says which it launched on, so a later app
       // waits for it to exit before trusting that login again.
-      note: acpLaunchNote(
-        launch.fullAccess,
-        launch.toolsKey,
-        launch.spec.launchAccount ? (acpLaunchAccountKey(launch) ?? '') : undefined
-      )
+      note: acpLaunchNote(launch.fullAccess, launch.toolsKey, {
+        ...(launch.spec.launchAccount ? { account: acpLaunchAccountKey(launch) ?? null } : {}),
+        ...(spec.privateTempDirectory && processLaunch.env.TMPDIR
+          ? { temp: basename(processLaunch.env.TMPDIR) }
+          : {})
+      })
     },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     ...(appBound ? { only: 'reattach' as const } : {})

@@ -27,18 +27,14 @@ vi.mock('../../../runtime/agent-session/records/agent-session-record-store-slot'
 
 const { acpPrivateTempConnect } = await import('../acp-private-temp')
 
-const tag = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 12)
+const tag = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 8)
 
 describe('ACP private temp folders', () => {
   it('keeps the folder a kept agent still runs in and clears every other earlier run', async () => {
     const data = await mkdtemp(join(tmpdir(), 'acp-temp-'))
     const root = join(data, 'acp-temp', 'antigravity')
     await mkdir(root, { recursive: true })
-    for (const name of [
-      `${tag('kept-chat')}-0a0b0c0d`,
-      `${tag('gone-chat')}-01020304`,
-      'run-AbCdEf'
-    ]) {
+    for (const name of [`${tag('kept-chat')}-0a0b0c`, `${tag('gone-chat')}-010203`, 'run-AbCdEf']) {
       await mkdir(join(root, name))
     }
     const temp = await acpPrivateTempConnect(
@@ -50,7 +46,7 @@ describe('ACP private temp folders', () => {
     expect(made.startsWith(`${tag('new-chat')}-`)).toBe(true)
     // The data root, or a short /tmp root where a socket path would overflow; both are cleared.
     const left = new Set([...(await readdir(root)), ...(await readdir(dirname(temp.env.TMPDIR)))])
-    expect([...left].sort()).toEqual([`${tag('kept-chat')}-0a0b0c0d`, made].sort())
+    expect([...left].sort()).toEqual([`${tag('kept-chat')}-0a0b0c`, made].sort())
     await rm(temp.env.TMPDIR, { recursive: true, force: true })
     await rm(data, { recursive: true, force: true })
   })

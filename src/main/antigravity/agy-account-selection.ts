@@ -7,7 +7,8 @@ type Vault = {
   selectedAccountId: string | null
   accounts: readonly { id: string; email: string | null }[]
 }
-type Process = { onExit(listener: () => void): void }
+/** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
+type Process = { onExit(listener: (exit?: { outcomeLost?: true }) => void): void }
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
  *  why they differ. */
 export type AgyPreparedLogin = { key: string; target: string; failure?: string }
@@ -97,7 +98,11 @@ export class AgyAccountSelection {
   /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
   readonly started = (process: Process): void => {
     this.processes.set(process, this.current() ?? NONE)
-    process.onExit(() => {
+    process.onExit((exit) => {
+      // Still counted as running: no restore of the selected login is trusted over it.
+      if (exit?.outcomeLost) {
+        return
+      }
       const key = this.processes.get(process)
       this.processes.delete(process)
       if (key !== undefined && key !== this.current() && !this.otherAccountRunning()) {

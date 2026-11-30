@@ -26,7 +26,7 @@ export async function relayAcpStructuredLaunch(
   const sessionId = input.acquire.identity.sessionId
   const { spec } = launch
   // Keep the last abort check and spawn synchronous when no temp directory is needed.
-  const { connect, tempEnv } = await acpLaunchConnect(
+  const { connect, tempEnv, discardTemp } = await acpLaunchConnect(
     input.deps,
     launch,
     closedBeforeSpawn,
@@ -37,25 +37,30 @@ export async function relayAcpStructuredLaunch(
   // The terminal host spawns a relayed agent itself, so it gets the private temp folder here.
   const processLaunch = { command, args, cwd, env: { ...env, ...tempEnv }, envToDelete }
   const shared = acpSharedToolLaunch(launch, { sessionId })
-  // A relayed agent spawns before the connection, so its login follows a newer selection first.
-  const accountReady = spec.launchAccount
-    ? await shared.beforeSpawn(currentAcpLaunchAccount(launch, closedBeforeSpawn))
-    : launch
-  const relayed = await shared.relay((kept) =>
-    launchRelayedAcpAgent(
-      input,
-      { ...kept, preparedAccount: accountReady.preparedAccount },
-      processLaunch
+  try {
+    // A relayed agent spawns before the connection, so its login follows a newer selection first.
+    const accountReady = spec.launchAccount
+      ? await shared.beforeSpawn(currentAcpLaunchAccount(launch, closedBeforeSpawn))
+      : launch
+    const relayed = await shared.relay((kept) =>
+      launchRelayedAcpAgent(
+        input,
+        { ...kept, preparedAccount: accountReady.preparedAccount },
+        processLaunch
+      )
     )
-  )
-  // The last wait before the synchronous spawn; a relayed agent already runs on its login.
-  const ready = relayed
-    ? accountReady
-    : await shared.beforeSpawn(currentAcpLaunchAccount(accountReady, closedBeforeSpawn))
-  // A kept agent runs on the login it was spawned on, which its note names.
-  const spawning =
-    relayed?.reattached && spec.launchAccount
-      ? { ...ready, keptAccount: acpKeptLaunchAccount(relayed.child.attachResult?.launchNote) }
-      : ready
-  return { connect, processLaunch, shared, relayed, spawning }
+    // The last wait before the synchronous spawn; a relayed agent already runs on its login.
+    const ready = relayed
+      ? accountReady
+      : await shared.beforeSpawn(currentAcpLaunchAccount(accountReady, closedBeforeSpawn))
+    // A kept agent runs on the login it was spawned on, which its note names.
+    const spawning =
+      relayed?.reattached && spec.launchAccount
+        ? { ...ready, keptAccount: acpKeptLaunchAccount(relayed.child.attachResult?.launchNote) }
+        : ready
+    return { connect, processLaunch, shared, relayed, spawning, discardTemp }
+  } catch (error) {
+    discardTemp()
+    throw error
+  }
 }

@@ -10,19 +10,41 @@ const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
 const ACCOUNT = ' account='
+const TEMP = ' tmp='
+/** A launch on a login no saved account names (another home, a key). */
+const NO_SAVED_ACCOUNT = '-'
 
-/** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
- *  for an agent whose launches record a saved account the one it launched on ('' for none), and
- *  the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', account?: string): string =>
-  `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${account === undefined ? '' : `${ACCOUNT}${account}`}${TOOLS_KEY}${toolsKey}`
+/** What the spawning app tells the daemon about its launch, read back at a reattach: its access;
+ *  for an agent whose launches record a saved account, the one it launched on (null: a login no
+ *  saved account names); its private temp folder's name; and the key of the MCP servers Orca gave
+ *  it (`AcpStructuredLaunch.toolsKey`), last. */
+export function acpLaunchNote(
+  fullAccess: boolean,
+  toolsKey = '',
+  extra: { account?: string | null; temp?: string } = {}
+): string {
+  const account =
+    extra.account === undefined ? '' : `${ACCOUNT}${extra.account ?? NO_SAVED_ACCOUNT}`
+  const temp = extra.temp === undefined ? '' : `${TEMP}${extra.temp}`
+  return `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${account}${temp}${TOOLS_KEY}${toolsKey}`
+}
 
-/** The saved account a kept agent launched on ('' for none). A note that doesn't say names no
- *  saved account, so the agent counts as on another one: its exit puts the selected login back and
- *  its chat moves at the next send. */
-export function acpKeptLaunchAccount(note: string | undefined): string {
-  const at = note?.indexOf(ACCOUNT) ?? -1
-  return note !== undefined && at !== -1 ? note.slice(at + ACCOUNT.length).split(' ')[0] : 'unsaid'
+function noteField(note: string | undefined, field: string): string | null {
+  const at = note?.indexOf(field) ?? -1
+  return note !== undefined && at !== -1 ? note.slice(at + field.length).split(' ')[0] : null
+}
+
+/** The saved account a kept agent launched on ('' when none was selected; null: a login no saved
+ *  account names). A note that doesn't say counts as another account than any: its exit puts the
+ *  selected login back and its chat moves at the next send. */
+export function acpKeptLaunchAccount(note: string | undefined): string | null {
+  const account = noteField(note, ACCOUNT)
+  return account === NO_SAVED_ACCOUNT ? null : (account ?? 'unsaid')
+}
+
+/** The kept agent's private temp folder name; null when its note doesn't say. */
+export function acpKeptLaunchTemp(note: string | undefined): string | null {
+  return noteField(note, TEMP) || null
 }
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
