@@ -4,6 +4,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { keychainAccessIsBrief, type AntigravityKeychainRevision } from './native-macos-credentials'
+import { takeOverReplacedSelection } from './native-account-rewritten-login'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
@@ -18,6 +19,20 @@ export type AntigravityQuietRead =
   | { credential: AntigravityNativeCredential | null }
 
 export type AntigravityLoginView = Omit<VerifiedAntigravityLogin, 'fingerprint'>
+
+/** What one restore read of agy's login itself, until it wrote one. */
+export type AntigravityLoginEvidence = { login?: AntigravityNativeCredential | null }
+
+/** A launch's restore failed. `holder`: the saved account agy's login holds, by evidence that is
+ *  fresh and raised no dialog; null when there is none. */
+export class AntigravityLaunchRestoreError extends Error {
+  readonly holder: string | null
+  constructor(cause: unknown, holder: string | null) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    this.name = 'AntigravityLaunchRestoreError'
+    this.holder = holder
+  }
+}
 
 type LoginBackend = {
   read(): Promise<AntigravityNativeCredential | null>
@@ -42,6 +57,47 @@ export function antigravityLoginMatches(
     return true
   }
   return account.credentials === current.contents
+}
+
+/** Keeps the saved copy of the account agy holds current with agy's refreshed login; true when it
+ *  changed. */
+export function refreshSavedAntigravityLogin(
+  vault: AntigravityAccountVault,
+  current: AntigravityNativeCredential,
+  matches: (account: StoredAntigravityAccount) => boolean,
+  now: number
+): boolean {
+  const account = vault.accounts.find(matches)
+  const subject = current.identity?.subject ?? null
+  // An unchanged login still names a saved account Google hadn't named when it was saved.
+  const named = account?.subject === null && subject !== null
+  if (!account || (account.credentials === current.contents && !named)) {
+    return false
+  }
+  const owner = named
+    ? vault.accounts.find(
+        (other) => other.subject === subject && other.authMethod === account.authMethod
+      )
+    : undefined
+  if (owner) {
+    // The same Google account saved twice, once before Google named it: one row keeps agy's login.
+    owner.credentials = current.contents
+    owner.email = current.identity?.email ?? owner.email
+    owner.updatedAt = now
+    vault.accounts = vault.accounts.filter((entry) => entry !== account)
+    if (vault.selectedAccountId === account.id) {
+      vault.selectedAccountId = owner.id
+    }
+    if (vault.verifiedLogin?.accountId === account.id) {
+      vault.verifiedLogin = { ...vault.verifiedLogin, accountId: owner.id }
+    }
+    return true
+  }
+  account.credentials = current.contents
+  account.email = current.identity?.email ?? account.email
+  account.subject ??= subject
+  account.updatedAt = now
+  return true
 }
 
 /** Reads agy's login and remembers, by its keychain item's fingerprint, which account the last read
@@ -112,28 +168,52 @@ export class AntigravityLoginReader {
     }
   }
 
+  /** agy's login was saved as `accountId`: the selection it signed in over follows it, and, as a
+   *  login saved without a name can't be found again by name, the cached view of agy's login names
+   *  that account while its keychain item is unchanged. Whether `vault` changed. */
+  async savedAs(
+    vault: AntigravityAccountVault,
+    accountId: string | undefined,
+    replacing: string | undefined
+  ): Promise<boolean> {
+    const took = takeOverReplacedSelection(vault, accountId, replacing)
+    const cached = vault.verifiedLogin
+    if (!accountId || !cached || cached.subject !== null || cached.accountId) {
+      return took
+    }
+    const quiet = await this.backend.readWithoutPrompt?.().catch(() => undefined)
+    if (!quiet || !('fingerprint' in quiet) || quiet.fingerprint !== cached.fingerprint) {
+      return took
+    }
+    vault.verifiedLogin = { ...cached, accountId }
+    return true
+  }
+
   note(fingerprint: string | null, current: AntigravityNativeCredential | null): void {
     if (fingerprint && current) {
       this.lastRead = { fingerprint, current }
     }
   }
 
-  /** For a launch, where reading agy's login may raise a keychain dialog: true when nothing is
-   *  selected or the last read under the fingerprint found the selected account; throws the last
+  /** For a launch, where reading agy's login may raise a keychain dialog: the selected account
+   *  ('' when none) when the last read under the fingerprint found it, else null; throws the last
    *  read's error when it failed under this fingerprint, so the launch doesn't raise it again. */
-  async settlesLaunch(quiet: AntigravityQuietRead | undefined, persist: boolean): Promise<boolean> {
+  async settlesLaunch(
+    quiet: AntigravityQuietRead | undefined,
+    persist: boolean
+  ): Promise<string | null> {
     if (!quiet || !('fingerprint' in quiet)) {
-      return false
+      return null
     }
     const vault = await this.store.read()
     const login = await this.known(vault, quiet.fingerprint, persist)
     if (!vault.selectedAccountId || login?.accountId === vault.selectedAccountId) {
-      return true
+      return vault.selectedAccountId ?? ''
     }
     if (this.refused?.fingerprint === quiet.fingerprint) {
       throw this.refused.error
     }
-    return false
+    return null
   }
 
   /** The login last read while agy's keychain item still has `fingerprint`, kept in the vault so it
@@ -165,13 +245,39 @@ export class AntigravityLoginReader {
       cached.email !== next.email ||
       cached.subject !== next.subject ||
       cached.authMethod !== next.authMethod ||
-      cached.accountId !== next.accountId
+      cached.accountId !== next.accountId ||
+      cached.expiresAt !== next.expiresAt ||
+      cached.cannotRefresh !== next.cannotRefresh ||
+      cached.expiryRead !== next.expiryRead
     ) {
       vault.verifiedLogin = { fingerprint, ...next }
       // Only a cache: losing it costs one read on request.
       await this.store.write(vault).catch(() => undefined)
     }
     return next
+  }
+
+  /** What a listing shows for agy's login: `known`'s, or unread when nothing is known, or when an
+   *  older build cached it and so said nothing of its expiry (until it is read once). */
+  async listed(
+    vault: AntigravityAccountVault,
+    fingerprint: string,
+    persist: boolean
+  ): Promise<AntigravityLoginView | 'unread'> {
+    const login = await this.known(vault, fingerprint, persist)
+    return login?.expiryRead ? login : 'unread'
+  }
+
+  /** Who holds agy's login after a failed restore: read now without a dialog, or what that
+   *  restore read itself before any write. */
+  async holderAfterFailure(seen: AntigravityLoginEvidence): Promise<string | null> {
+    const quiet = await this.backend.readWithoutPrompt?.().catch(() => undefined)
+    const vault = await this.store.read()
+    if (quiet && 'fingerprint' in quiet) {
+      return (await this.known(vault, quiet.fingerprint, false))?.accountId ?? null
+    }
+    const login = quiet ? quiet.credential : seen.login
+    return login ? this.view(vault, login).accountId : null
   }
 
   /** Which account `current` is, as far as the saved ones tell. */
@@ -181,7 +287,10 @@ export class AntigravityLoginReader {
       email: current.identity ? current.identity.email : (active?.email ?? null),
       subject: current.identity?.subject ?? active?.subject ?? null,
       authMethod: current.authMethod,
-      accountId: active?.id ?? null
+      accountId: active?.id ?? null,
+      ...(current.accessTokenExpiresAt === null ? {} : { expiresAt: current.accessTokenExpiresAt }),
+      ...(current.refreshToken ? {} : { cannotRefresh: true as const }),
+      expiryRead: true
     }
   }
 }
@@ -190,7 +299,8 @@ export class AntigravityLoginReader {
 export function antigravityAccountState(
   vault: AntigravityAccountVault,
   login: AntigravityLoginView | 'unread' | null,
-  restoresSelectionAtLaunch: boolean
+  restoresSelectionAtLaunch: boolean,
+  now: number
 ): AntigravityAccountState {
   const known = login === 'unread' ? null : login
   const activeAccountId =
@@ -213,7 +323,15 @@ export function antigravityAccountState(
               email: known.email,
               subject: known.subject,
               authMethod: known.authMethod,
-              identityKnown: known.subject !== null
+              identityKnown: known.subject !== null,
+              ...(known.expiresAt === undefined
+                ? {}
+                : known.expiresAt <= now
+                  ? { expiredAt: known.expiresAt }
+                  : { expiresIn: known.expiresAt - now }),
+              ...(known.expiresAt !== undefined && known.cannotRefresh
+                ? { cannotRefresh: true as const }
+                : {})
             }
           : null
   }

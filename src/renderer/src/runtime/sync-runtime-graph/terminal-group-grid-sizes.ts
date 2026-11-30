@@ -2,18 +2,23 @@ import {
   terminalGridSizeForBox,
   type TerminalFitMetrics
 } from '@/lib/pane-manager/terminal-fit/terminal-grid-size-for-box'
+import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
 import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 
 type GridSize = { cols: number; rows: number }
 
 /** Metrics a new tab's pane will have, read from a mounted pane shaped like one: default font size
- *  (a zoomed pane has its own cells) and no header inset or banner. */
+ *  (a zoomed pane has its own cells), no deferred metric updates, and no header inset or banner. */
 function readDefaultPaneFit(
   defaultFontSize: number
 ): { metrics: TerminalFitMetrics; inset: { width: number; height: number } } | null {
   for (const [, registered] of mountedTerminalTabEntries()) {
-    for (const { terminal, container } of registered.getManager()?.getPanes() ?? []) {
+    for (const pane of registered.getManager()?.getPanes() ?? []) {
+      if (hasDeferredPaneMetricOptions(pane)) {
+        continue
+      }
+      const { terminal, container } = pane
       const cell = readTerminalStableCellSize(terminal)
       if (
         terminal.options.fontSize !== defaultFontSize ||
@@ -53,6 +58,67 @@ function readDefaultPaneFit(
 
 // Content area minus a lone group's body (its tab row and border), last seen on a single-group workspace.
 let singleGroupBodyInset: { width: number; height: number } | null = null
+let cachedGridSizes: { cacheKey: string; value: TerminalGroupGridSizes | undefined } | null = null
+let activeWorkbenchGridSizeObservers = 0
+
+export type TerminalGridSizeSettings = {
+  terminalFontSize?: number
+  terminalFontFamily?: string
+  terminalLineHeight?: number
+  terminalFontWeight?: number | string
+  terminalScrollbackRows?: number
+  terminalPaddingX?: number
+  terminalPaddingY?: number
+}
+
+function terminalGridSizeCacheKey(
+  defaultFontSize: number,
+  settings?: TerminalGridSizeSettings | null
+): string {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
+  return `${defaultFontSize}|${settings?.terminalFontFamily ?? ''}|${settings?.terminalLineHeight ?? ''}|${settings?.terminalFontWeight ?? ''}|${settings?.terminalScrollbackRows ?? ''}|${settings?.terminalPaddingX ?? ''}|${settings?.terminalPaddingY ?? ''}|${dpr}`
+}
+
+/** Mark cached DOM grid measurements stale after layout resize, fit, mount/unmount, or font change. */
+export function invalidateTerminalGroupGridSizes(): void {
+  cachedGridSizes = null
+}
+
+/** Reset module-level grid-size cache state between unit tests. */
+export function resetTerminalGroupGridSizesForTests(): void {
+  cachedGridSizes = null
+  singleGroupBodyInset = null
+  activeWorkbenchGridSizeObservers = 0
+}
+
+/** Track active workbench ResizeObservers so syncRuntimeGraph avoids forced layout reads when observed. */
+export function trackTerminalGroupGridSizeObserver(delta: 1 | -1, insideWorkbench = true): void {
+  if (insideWorkbench) {
+    activeWorkbenchGridSizeObservers = Math.max(0, activeWorkbenchGridSizeObservers + delta)
+  }
+  cachedGridSizes = null
+}
+
+/** Cached grid-size lookup for high-frequency graph syncs; bypasses forced DOM reflow when observed and clean. */
+export function getCachedTerminalGroupGridSizes(
+  defaultFontSize: number,
+  settings?: TerminalGridSizeSettings | null
+): TerminalGroupGridSizes | undefined {
+  const cacheKey = terminalGridSizeCacheKey(defaultFontSize, settings)
+  if (
+    activeWorkbenchGridSizeObservers > 0 &&
+    cachedGridSizes !== null &&
+    cachedGridSizes.cacheKey === cacheKey
+  ) {
+    return cachedGridSizes.value
+  }
+  cachedGridSizes = null
+  const value = measureTerminalGroupGridSizes(defaultFontSize)
+  if (activeWorkbenchGridSizeObservers > 0 && value !== undefined) {
+    cachedGridSizes = { cacheKey, value }
+  }
+  return value
+}
 
 export type TerminalGroupGridSizes = {
   groups: Record<string, GridSize>

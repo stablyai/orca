@@ -223,7 +223,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const parentFields = await resolveSetParentFields(flags, cwd, client)
     const pending = callNamingParentEnvironment<RuntimeWorktreeSetResult>(client, 'worktree.set', {
       worktree,
-      displayName: getOptionalStringFlag(flags, 'display-name'),
+      displayName: getOptionalStringFlagAllowingEmpty(flags, 'display-name'),
       ...reviewLinks,
       ...linearIssueLink,
       // An explicit empty value clears the stored comment.

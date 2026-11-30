@@ -208,6 +208,16 @@ function DetectedSpriteFrame({
     }
   }, [detected, animate, footprintW, footprintH, maxSize, fps])
 
+  useEffect(() => {
+    const canvas = canvasRef.current
+    return () => {
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
+    }
+  }, [])
+
   return (
     <canvas
       ref={canvasRef}

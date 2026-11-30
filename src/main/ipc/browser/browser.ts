@@ -16,7 +16,7 @@ import { registerBrowserGuestDiscardHandlers } from './browser-guest-discard-ipc
 import {
   syncBrowserMemorySaverPolicy,
   type BrowserMemorySaverSettingsSource
-} from '../../browser/guest-lifecycle/browser-page-idle-discard'
+} from '../../browser/guest-lifecycle/browser-memory-saver-settings-sync'
 import {
   disposeLazyGrabModeStateForPage,
   registerLazyBrowserDictationHandlers,

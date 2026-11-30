@@ -61,6 +61,23 @@ describe('existing-profile default cohorts', () => {
     expect(afterOptOut.getSettings().experimentalAppRail).toBe(false)
   })
 
+  it('defaults Activity Center off and keeps it coupled to App rail on settings updates', () => {
+    const store = createStore()
+    expect(store.getSettings().experimentalActivityCenter).toBe(false)
+
+    store.updateSettings({ experimentalAppRail: false })
+    store.updateSettings({ experimentalActivityCenter: true })
+    expect(store.getSettings().experimentalActivityCenter).toBe(false)
+
+    store.updateSettings({ experimentalAppRail: true, experimentalActivityCenter: true })
+    expect(store.getSettings().experimentalAppRail).toBe(true)
+    expect(store.getSettings().experimentalActivityCenter).toBe(true)
+
+    store.updateSettings({ experimentalAppRail: false })
+    expect(store.getSettings().experimentalAppRail).toBe(false)
+    expect(store.getSettings().experimentalActivityCenter).toBe(false)
+  })
+
   it('stays off for an existing profile without a choice, keeps explicit opt-in, and enables telemetry-only secondary profiles', async () => {
     writeDataFile(legacyProfile({ theme: 'dark' }))
     const existing = createStore()
@@ -84,6 +101,56 @@ describe('existing-profile default cohorts', () => {
       }
     })
     expect(createStore().getSettings().experimentalAppRail).toBe(true)
+  })
+
+  it('deletes Orca chats with their workspace only for new profiles or an earlier opt-in', async () => {
+    expect(createStore().getSettings().deleteOrcaChatsWithWorkspace).toBe(true)
+    await closeTestStores()
+
+    initializeNewOrcaProfileState('created', undefined, testState.dir)
+    expect(
+      readPersistedState(getOrcaProfileDataFile('created', testState.dir), 'created').settings
+        .deleteOrcaChatsWithWorkspace
+    ).toBe(true)
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const existing = createStore()
+    expect(existing.getSettings().deleteOrcaChatsWithWorkspace).toBe(false)
+    await existing.flushAsync()
+    await closeTestStores()
+    expect(createStore().getSettings().deleteOrcaChatsWithWorkspace).toBe(false)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ deleteChatHistoryWithWorkspace: true }))
+    const optedIn = createStore().getSettings()
+    expect(optedIn.deleteOrcaChatsWithWorkspace).toBe(true)
+    expect(optedIn.deleteAgentTranscriptsWithWorkspace).toBe(true)
+  })
+
+  it('keeps the combined switch older builds read on only while both parts are on', async () => {
+    const store = createStore()
+    expect(store.getSettings().deleteAgentTranscriptsWithWorkspace).toBe(false)
+    store.updateSettings({ deleteAgentTranscriptsWithWorkspace: true })
+    expect(store.getSettings().deleteChatHistoryWithWorkspace).toBe(true)
+    store.updateSettings({ deleteOrcaChatsWithWorkspace: false })
+    expect(store.getSettings().deleteChatHistoryWithWorkspace).toBe(false)
+    // An older client writes only the combined switch: it sets both parts.
+    store.updateSettings({ deleteChatHistoryWithWorkspace: true })
+    expect(store.getSettings().deleteOrcaChatsWithWorkspace).toBe(true)
+    expect(store.getSettings().deleteAgentTranscriptsWithWorkspace).toBe(true)
+    await closeTestStores()
+
+    // An older build that turned the combined switch off in between decides both parts.
+    writeDataFile(
+      legacyProfile({
+        deleteOrcaChatsWithWorkspace: true,
+        deleteAgentTranscriptsWithWorkspace: true,
+        deleteChatHistoryWithWorkspace: false
+      })
+    )
+    const downgraded = createStore().getSettings()
+    expect(downgraded.deleteOrcaChatsWithWorkspace).toBe(false)
+    expect(downgraded.deleteAgentTranscriptsWithWorkspace).toBe(false)
   })
 
   it('marks new chat messages only for existing profiles without a choice', async () => {
