@@ -239,6 +239,11 @@ it.each([
   { name: 'trailing queue', rows: [u, a, queue], selected: ['u', 'a', 'queue'] },
   {
     name: 'trailing recap',
+    rows: [u, a, recap],
+    selected: ['u', 'a']
+  },
+  {
+    name: 'recap on the selected chain',
     rows: [u, a, recap, row('after', 'recap')],
     selected: ['u', 'a', 'recap', 'after']
   },

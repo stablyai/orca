@@ -20,7 +20,7 @@ process.once('message', (request: ClaudeSelectionRequest) => {
 
 async function select({ sessionId, hostTools }: ClaudeSelectionRequest) {
   const { getSessionMessages } = await import('@anthropic-ai/claude-agent-sdk')
-  // With CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP=1, readFile fails at 2 GiB or more.
+  // With CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP=1, Node reports ERR_FS_FILE_TOO_LARGE at 2 GiB or more.
   const messages = await getSessionMessages(sessionId, { includeSystemMessages: true })
   const tools = new Set(hostTools)
   return messages.map((row): ClaudeSelectedMessage => {
