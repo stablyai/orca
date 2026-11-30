@@ -34,7 +34,14 @@ export function rememberLaunchListing(
   listing: ReadonlyMap<string, ProviderRelayInfo> | null
 ): ReadonlyMap<string, ProviderRelayInfo> | null {
   if (listing) {
-    launchListings.set(instance, { listing, at: Date.now() })
+    const kept = { listing, at: Date.now() }
+    launchListings.set(instance, kept)
+    // Startup is the only reader; the snapshot goes when its window ends, read again or not.
+    setTimeout(() => {
+      if (launchListings.get(instance) === kept) {
+        launchListings.delete(instance)
+      }
+    }, LAUNCH_LISTING_MS).unref?.()
   }
   return listing
 }
