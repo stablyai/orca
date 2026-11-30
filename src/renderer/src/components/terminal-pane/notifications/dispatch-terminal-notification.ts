@@ -28,6 +28,7 @@ import {
   readBotWorkspacePlace,
   terminalBellBotSpawnedNews
 } from '@/attention/bot-spawned-agent'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
@@ -189,6 +190,7 @@ export function dispatchTerminalNotification(
           botNews,
           () =>
             readBotWorkspacePlace(state, worktreeId, {
+              statuses: readRuntimeStatuses(),
               executionHostId: executionHostIdForNotificationOwner(
                 resolveTerminalNotificationOwner(state, worktreeId, event)
               )

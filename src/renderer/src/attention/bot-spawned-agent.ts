@@ -2,12 +2,9 @@ import type { AppState } from '@/store/types'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import {
-  readRuntimeStatuses,
-  type RuntimeStatuses
-} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { selectFolderAncestorsByIdentity } from '@/components/bots/use-worktree-bot'
+import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
@@ -47,7 +44,7 @@ import type { Worktree } from '../../../shared/worktree/types'
 
 export type ReadBotWorkspacePlaceOptions = {
   executionHostId?: ExecutionHostId | null
-  statuses?: RuntimeStatuses
+  statuses: RuntimeStatuses
 }
 
 type WorktreeIndex = {
@@ -171,7 +168,7 @@ export function terminalBellBotSpawnedNews(
 export function readBotWorkspacePlace(
   state: AppState,
   workspaceId: string,
-  options?: ReadBotWorkspacePlaceOptions
+  options: ReadBotWorkspacePlaceOptions
 ): BotWorkspacePlace {
   if (!selectBotsEnabled(state)) {
     return null
@@ -185,7 +182,7 @@ export function readBotWorkspacePlace(
   }
   const owners: readonly BotHomeOwner[] =
     groups.length === 0 ? bots : bots.length === 0 ? groups : [...bots, ...groups]
-  const statuses = options?.statuses ?? readRuntimeStatuses()
+  const { statuses } = options
   const folderAncestorsByIdentity = hasOwners
     ? selectFolderAncestorsByIdentity(state, statuses)
     : null

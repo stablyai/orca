@@ -49,6 +49,7 @@ import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace
 } from '@/attention/bot-spawned-agent'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { createStructuredAttentionSurface } from './structured-attention-surface'
@@ -127,6 +128,7 @@ function dispatchStructuredAttention(
           botSpawnedChatNews(edge, news.agentState),
           () =>
             readBotWorkspacePlace(state, tab.worktreeId, {
+              statuses: readRuntimeStatuses(),
               executionHostId: readExecutionHostId()
             }),
           readOrchestration
