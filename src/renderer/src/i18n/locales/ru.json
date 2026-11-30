@@ -25100,6 +25100,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Жирный текст яркими цветами",
         "boldBrightDescription": "Отображать жирный текст яркими вариантами восьми базовых цветов ANSI. Отключите, чтобы сохранить их обычные цвета."
+      },
+      "terminalThemes": {
+        "serverDescription": "Темы терминала, которые {{host}} использует для телефонов и headless-терминалов.",
+        "serverLoadFailed": "Не удалось загрузить темы терминала с {{host}}.",
+        "retry": "Повторить"
       }
     },
     "agentChildRow": {

@@ -24292,6 +24292,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Kalın metni parlak renklerle çiz",
         "boldBrightDescription": "Kalın metni sekiz temel ANSI renginin parlak varyantıyla çizer. Normal renklerini korumak için kapatın."
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} tarafından telefonlar ve başsız terminaller için kullanılan terminal temaları.",
+        "serverLoadFailed": "{{host}} üzerinden terminal temaları yüklenemedi.",
+        "retry": "Tekrar dene"
       }
     },
     "agentChildRow": {

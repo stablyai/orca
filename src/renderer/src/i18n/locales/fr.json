@@ -24287,6 +24287,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texte en gras en couleurs vives",
         "boldBrightDescription": "Affiche le texte en gras avec la variante vive des huit couleurs ANSI de base. Désactivez pour conserver leurs couleurs normales."
+      },
+      "terminalThemes": {
+        "serverDescription": "Thèmes de terminal utilisés par {{host}} pour les téléphones et terminaux sans interface.",
+        "serverLoadFailed": "Impossible de charger les thèmes de terminal depuis {{host}}.",
+        "retry": "Réessayer"
       }
     },
     "agentChildRow": {
