@@ -128,15 +128,18 @@ it.each([100, 1_000])(
   }
 )
 
-it('stamps of removed workspaces are dropped on the next stamp', () => {
+it('stamps stay bounded while workspaces are created and removed', () => {
   const store = storeOfSize(100)
-  store.getState().bumpWorktreeActivity('repo-0::/wt-1')
-  store.setState((s) => ({ worktreesByRepo: { ...s.worktreesByRepo, 'repo-0': [] } }))
-  store.getState().bumpWorktreeActivity('repo-1::/wt-11')
-  const row = store.getState().worktreesByRepo['repo-1']![1]!
-  expect(Object.keys(store.getState().workspaceActivityAtByKey)).toEqual([
-    composeWorktreeHostIdentity(row.hostId, row.id)
-  ])
+  for (let cycle = 0; cycle < 50; cycle += 1) {
+    const repoId = `cycle-${cycle}`
+    const rows = Array.from({ length: 10 }, (_, index) =>
+      makeWorktree({ id: `${repoId}::/wt-${index}`, repoId })
+    )
+    store.setState((s) => ({ worktreesByRepo: { ...s.worktreesByRepo, [repoId]: rows } }))
+    rows.forEach((row) => store.getState().bumpWorktreeActivity(row.id))
+    store.setState((s) => ({ worktreesByRepo: { ...s.worktreesByRepo, [repoId]: [] } }))
+  }
+  expect(Object.keys(store.getState().workspaceActivityAtByKey).length).toBeLessThanOrEqual(64)
 })
 
 it('agent activity inside the throttle window after a stamp writes nothing', () => {

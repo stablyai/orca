@@ -36,19 +36,11 @@ function workspaceCopies(state: StampState, workspaceId: string): [string, numbe
   ])
 }
 
-/**
- * Stamps every copy loaded now (a copy that loads later keeps its own record), and drops stamps whose copy is
- * gone or whose record caught up, so the map stays bounded by live workspaces. Null when nothing is loaded.
- */
-export function stampWorkspaceActivity(
-  state: StampState,
-  workspaceId: string,
-  at: number
-): WorkspaceActivityStamps | null {
-  const stamped = workspaceCopies(state, workspaceId)
-  if (stamped.length === 0) {
-    return null
-  }
+/** Map size right after its last prune; a copy inherits it, so pruning runs only once the map doubles. */
+const sizeAfterPrune = new WeakMap<WorkspaceActivityStamps, number>()
+const PRUNE_FLOOR = 64
+
+function prunedStamps(state: StampState): Record<string, number> {
   const next: Record<string, number> = {}
   const checked = new Map<string, [string, number][]>()
   for (const key in state.workspaceActivityAtByKey) {
@@ -63,9 +55,31 @@ export function stampWorkspaceActivity(
       next[key] = stamp
     }
   }
+  return next
+}
+
+/**
+ * Stamps every copy loaded now (a copy that loads later keeps its own record). Stamps whose copy is gone or
+ * whose record caught up are dropped once the map doubles, so it stays bounded by live workspaces at
+ * amortized constant lookups per stamp. Null when nothing is loaded.
+ */
+export function stampWorkspaceActivity(
+  state: StampState,
+  workspaceId: string,
+  at: number
+): WorkspaceActivityStamps | null {
+  const stamped = workspaceCopies(state, workspaceId)
+  if (stamped.length === 0) {
+    return null
+  }
+  const current = state.workspaceActivityAtByKey
+  const baseline = sizeAfterPrune.get(current) ?? 0
+  const prune = Object.keys(current).length >= Math.max(PRUNE_FLOOR, baseline * 2)
+  const next = prune ? prunedStamps(state) : { ...current }
   for (const [identity] of stamped) {
     next[identity] = at
   }
+  sizeAfterPrune.set(next, prune ? Object.keys(next).length : baseline)
   return next
 }
 
