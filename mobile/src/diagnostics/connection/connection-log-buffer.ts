@@ -244,7 +244,8 @@ export function createConnectionLogStore(
         trim(entries)
       }
       notify(hostId)
-      if (folded) {
+      // notify() dropped the revision a queued save would write, so a pending distinct entry saves now.
+      if (folded && !dirtyHosts.has(hostId)) {
         persistRepeatLater(hostId)
         return
       }

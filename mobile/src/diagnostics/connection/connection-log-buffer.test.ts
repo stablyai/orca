@@ -39,4 +39,23 @@ describe('connection log repeat folding', () => {
     store.append('h', failure(102))
     expect(store.get('h')).toHaveLength(4)
   })
+  it('saves a distinct entry queued behind a save even when a repeat folds next', async () => {
+    let release: () => void = () => {}
+    const saved: (readonly ConnectionLogEntry[])[] = []
+    const save = vi.fn(async (_hostId: string, entries: readonly ConnectionLogEntry[]) => {
+      saved.push(entries)
+      if (saved.length === 1) {
+        await new Promise<void>((resolve) => (release = resolve))
+      }
+    })
+    const store = createConnectionLogStore(200, { load: async () => [], save })
+    store.append('h', failure(1))
+    await vi.advanceTimersByTimeAsync(0)
+    store.append('h', { ...failure(2), id: 'b', message: 'Relay: other failure' })
+    await vi.advanceTimersByTimeAsync(0)
+    store.append('h', failure(3))
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(saved.at(-1)?.map((entry) => entry.id)).toEqual(['b', 'fail-1'])
+  })
 })

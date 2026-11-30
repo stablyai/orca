@@ -8,12 +8,13 @@ import type { HostProfile } from '../../host-catalog/host-profile'
 import { RpcClientProvider } from './client-context'
 import { useHostClient } from './host-client-hooks'
 
-const host = {
+const host: HostProfile = {
   id: 'h',
   name: 'Desk',
   endpoint: 'ws://10.0.0.2:6768',
-  deviceToken: 't'
-} as HostProfile
+  deviceToken: 't',
+  lastConnected: 0
+}
 let dials = 0
 let reconnect: RelayReconnectController
 

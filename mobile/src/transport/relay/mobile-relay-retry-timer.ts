@@ -20,6 +20,8 @@ export class RelayRetryTimer {
     private readonly onPaused: () => void
   ) {}
 
+  isPaused = (): boolean => this.paused
+
   remainingTickMs = (): number => Math.max(0, this.tickDueAt - this.dependencies.now())
 
   // True when a new holder is owed the retry that was paused.

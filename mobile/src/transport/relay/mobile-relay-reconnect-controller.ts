@@ -33,6 +33,8 @@ export class RelayReconnectController {
   private readonly evidence = new RelayRecoveryEvidence()
   private activeRelayConnectedAt: number | null = null
   private nextAttemptAt = 0
+  // A director Retry-After deadline; a new holder's redial never runs ahead of it.
+  private retryAfterUntil = 0
   private activeSession: RetainableRelaySession | null = null
   private recoveryGate: RecoveryGate | null = null
   private gateReprobePending = false
@@ -57,7 +59,7 @@ export class RelayReconnectController {
   setHeld(held: boolean): void {
     if (this.retryTimer.setHeld(held, this.recoveryGate !== null)) {
       // A screen opening the host dials now; owed only once per pause, so navigation cannot spin it.
-      this.nextAttemptAt = 0
+      this.nextAttemptAt = Math.min(this.nextAttemptAt, this.retryAfterUntil)
       this.onRetry()
     }
   }
@@ -72,6 +74,7 @@ export class RelayReconnectController {
     this.evidence.assert(reachability)
 
   handleForeground(logical: StableLogicalRpcClient, wasForeground: boolean): void {
+    this.retryTimer.forgetPause()
     if (!wasForeground) {
       // Availability also returns after iOS inactive interruptions; only app-resume proves background.
       this.activeSession?.notifyForeground('focus')
@@ -89,6 +92,7 @@ export class RelayReconnectController {
 
   // A network callback may describe a healthy unchanged path; the session watchdog owns probing it.
   handleActiveNudge(logical: StableLogicalRpcClient, reason: ForegroundNudgeReason): void {
+    this.retryTimer.forgetPause()
     if (this.recoveryGate === 'external-signal') {
       this.liftGate()
     }
@@ -134,6 +138,7 @@ export class RelayReconnectController {
     this.activeSession = session
     this.activeRelayConnectedAt = this.dependencies.now()
     this.nextAttemptAt = 0
+    this.retryTimer.forgetPause()
     this.liftGate()
   }
 
@@ -144,6 +149,7 @@ export class RelayReconnectController {
     this.activeRelayConnectedAt = null
     // Direct authentication uses the same device registry, so it also clears revocation/reachability evidence.
     this.evidence.clear()
+    this.retryTimer.forgetPause()
     if (needsCredentialRefresh) {
       // Keep rejected credentials gated until durable rotation over direct; no relay reprobe is needed while direct lives.
       this.failureCount.reset()
@@ -225,7 +231,7 @@ export class RelayReconnectController {
   }
 
   // Null lets recovery dial now; otherwise the pending timer retries at remainingMs (diagnostics).
-  deferral(): { reason: RecoveryGate | 'cooldown'; remainingMs: number } | null {
+  deferral(): { reason: RecoveryGate | 'cooldown' | 'unheld'; remainingMs: number } | null {
     if (this.recoveryGate) {
       if (this.gateReprobePending) {
         // Why: the slow reprobe tick gets exactly one attempt through the gate.
@@ -234,6 +240,10 @@ export class RelayReconnectController {
       }
       this.scheduleGateReprobe()
       return { reason: this.recoveryGate, remainingMs: this.retryTimer.remainingTickMs() }
+    }
+    if (this.retryTimer.isPaused()) {
+      // Direct-path state changes must not dial Relay for a host no screen holds.
+      return { reason: 'unheld', remainingMs: 0 }
     }
     if (this.dependencies.now() < this.nextAttemptAt) {
       this.scheduleRetry()
@@ -259,6 +269,7 @@ export class RelayReconnectController {
       return
     }
     const now = this.dependencies.now()
+    this.retryAfterUntil = now + relayDirectorRetryAfterMs(error)
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     // Why: only a stable authenticated Relay resets the failure streak.
     this.activeRelayConnectedAt = null
@@ -268,7 +279,7 @@ export class RelayReconnectController {
           failureCount,
           this.failureCount.claimAttachTimeoutRedial(error)
         )
-      : this.delays.transportDelayMs(failureCount, relayDirectorRetryAfterMs(error))
+      : this.delays.transportDelayMs(failureCount, this.retryAfterUntil - now)
     this.nextAttemptAt = now + delay
     if (error instanceof MobileE2EEAuthenticationError) {
       // E2EE rejection can be transient during credential commit; gate slow reprobes instead of waiting forever for a nudge.

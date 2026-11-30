@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
 import { RelayReconnectController } from './mobile-relay-reconnect-controller'
+import { RelayDirectorHttpError } from './mobile-relay-resume-director'
 
 const hostOffline = () => new RelayOuterError(4404)
 
@@ -37,6 +38,31 @@ describe('RelayReconnectController held retries', () => {
     expect(onRetry).not.toHaveBeenCalled()
 
     reconnect.setHeld(true)
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks other recovery triggers while paused but not a resume nudge', () => {
+    const { reconnect } = controller()
+    reconnect.registerFailure(hostOffline())
+    reconnect.setHeld(false)
+    vi.advanceTimersByTime(60_000)
+    expect(reconnect.deferral()).toMatchObject({ reason: 'unheld' })
+    reconnect.handleActiveNudge(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the nudge reads only getState and getActivePath
+      { getState: () => 'disconnected', getActivePath: () => 'lan' } as never,
+      'network-change'
+    )
+    expect(reconnect.deferral()).toBeNull()
+  })
+
+  it('keeps a director Retry-After when a screen reacquires the host', () => {
+    const { reconnect, onRetry } = controller()
+    reconnect.registerFailure(new RelayDirectorHttpError(503, 120_000))
+    reconnect.setHeld(false)
+    reconnect.setHeld(true)
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    vi.advanceTimersByTime(119_000)
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
