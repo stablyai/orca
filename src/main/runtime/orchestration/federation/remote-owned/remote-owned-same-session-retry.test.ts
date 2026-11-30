@@ -5,12 +5,14 @@ import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import {
   createWorkerReleaseFixture,
+  deferred,
   isStartReceipt,
   workerIncarnation,
   workerPaneKey,
   type WorkerReleaseFixture
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
@@ -35,6 +37,15 @@ const SERVER: OrchestrationWorkerServer = {
 type Attempt = { taskId: string; dispatchId: string; resourceId: string }
 type Write = { to: string; data: 'paste' | 'enter' }
 
+function stripSameSession(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) {
+    return params
+  }
+  return Object.fromEntries(
+    Object.entries(params).filter(([key]) => key !== 'reuseRetainedSession')
+  )
+}
+
 describe('worker-start --on --same-session through both Orcas RPC boundaries', () => {
   let home: WorkerReleaseFixture
   let server: WorkerReleaseFixture
@@ -42,6 +53,7 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
     runtimeId: string
     older: boolean
     restartBeforeSend?: { older: boolean }
+    dropNextReply?: boolean
   }
   let homeRpc: RpcDispatcher
   let serverRpc: RpcDispatcher
@@ -79,13 +91,12 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
             error: { code: 'runtime_environment_changed', message: 'Runtime changed.' }
           } satisfies RuntimeRpcResponse<unknown>
         }
-        const { reuseRetainedSession: _dropped, ...known } = Object(params)
-        return serverRpc.dispatch(
+        const response = await serverRpc.dispatch(
           {
             id: `from_home_${calls}`,
             authToken: 'home-token',
             method,
-            params: host.older ? known : params,
+            params: host.older ? stripSameSession(params) : params,
             ...envelope,
             orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
           },
@@ -95,6 +106,15 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
             clientKind: 'runtime'
           }
         )
+        if (host.dropNextReply) {
+          host.dropNextReply = false
+          return {
+            id: `lost_${calls}`,
+            ok: false,
+            error: { code: 'runtime_unavailable', message: 'Connection dropped after send.' }
+          } satisfies RuntimeRpcResponse<unknown>
+        }
+        return response
       }
     }
     home = createWorkerReleaseFixture({ orchestrationEnvironmentTransport: transport })
@@ -130,6 +150,7 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
       async (handle, _prompt, options) => {
         beforePaste?.()
         await options.beforeWrite?.('pty_worker')
+        options.assertBeforeWrite?.('pty_worker')
         const current = server.runtime.getTerminalPromptRequestBinding(handle)
         if (
           options.expectedBinding &&
@@ -162,7 +183,7 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
         id: requestId,
         authToken: 'local',
         method: 'orchestration.workerStart',
-        params: { from: 'term_coord', on: 'server', worktree: 'id:repo::worktree', ...params },
+        params: { from: 'term_coord', on: 'server', ...params },
         orchestrationRequestId: requestId,
         orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
       },
@@ -195,7 +216,10 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
   }
 
   async function seedFailedRemoteAttempt(keepOpen = false): Promise<Attempt> {
-    const first = await startOnHome({ spec: 'fix the bug', agent: 'codex' }, 'req_first')
+    const first = await startOnHome(
+      { spec: 'fix the bug', agent: 'codex', worktree: 'id:repo::worktree' },
+      'req_first'
+    )
     const dispatchId = dispatchIdOf(first)
     const taskId = getRemoteDispatch(home.db, dispatchId)!.task_id
     const resourceId = server.db.getWorkerTerminalResourceByOwner(dispatchId)!.id
@@ -213,16 +237,18 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
     return { taskId, dispatchId, resourceId }
   }
 
-  it('retries the same Task in the same retained session and preserves user_requested keep-open', async () => {
+  it('retries the same Task without --worktree, preserves user_requested keep-open, and keeps home Task dispatched after relay', async () => {
     const first = await seedFailedRemoteAttempt(true)
     const retry = await startOnHome(
       { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
       'req_retry'
     )
     const retryDispatchId = dispatchIdOf(retry)
+    relayHome(retryDispatchId)
     const resource = server.db.getWorkerTerminalResource(first.resourceId)!
 
     expect(retryDispatchId).not.toBe(first.dispatchId)
+    expect(home.db.getTask(first.taskId)?.status).toBe('dispatched')
     expect(resource.owner_dispatch_id).toBe(retryDispatchId)
     expect(resource.terminal_handle).toBe('term_worker')
     expect(resource.ownership_state).toBe('owned')
@@ -232,6 +258,28 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
       { to: workerIncarnation, data: 'paste' },
       { to: workerIncarnation, data: 'enter' }
     ])
+  })
+
+  it('refuses recovery-retained sessions such as identity_unproven (C1-4)', async () => {
+    const first = await seedFailedRemoteAttempt()
+    server.db.db
+      .prepare(
+        `UPDATE worker_terminal_resources
+         SET release_state = 'retained', retained_reason = 'identity_unproven'
+         WHERE id = ?`
+      )
+      .run(first.resourceId)
+
+    await expect(
+      startOnHome(
+        { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
+        'req_unproven'
+      )
+    ).rejects.toMatchObject({ code: 'worker_identity_changed' })
+    expect(server.db.getWorkerTerminalResource(first.resourceId)?.owner_dispatch_id).toBe(
+      first.dispatchId
+    )
+    expect(writes).toEqual([])
   })
 
   it('refuses when the pane was reassigned to a foreign Run (C1-1)', async () => {
@@ -273,9 +321,11 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
     expect(writes).toEqual([])
   })
 
-  it('fails closed when the retained session is asleep (N2 deferred)', async () => {
+  it('fails closed when the retained session is asleep before admission or sleeps before readiness (N2 deferred)', async () => {
     const first = await seedFailedRemoteAttempt()
-    vi.spyOn(server.runtime, 'sleptAgentProcessIncarnation').mockReturnValue(workerIncarnation)
+    const sleptSpy = vi
+      .spyOn(server.runtime, 'sleptAgentProcessIncarnation')
+      .mockReturnValue(workerIncarnation)
 
     await expect(
       startOnHome(
@@ -283,6 +333,50 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
         'req_slept'
       )
     ).rejects.toMatchObject({ code: 'worker_identity_changed' })
+    expect(server.db.getWorkerTerminalResource(first.resourceId)?.owner_dispatch_id).toBe(
+      first.dispatchId
+    )
+    expect(writes).toEqual([])
+
+    // Now let it pass admission/claim awake, then fall asleep right before readiness wait.
+    sleptSpy.mockReturnValue(null)
+    let wokeSlept = false
+    vi.spyOn(server.runtime, 'wakeSleptAgentHandle').mockImplementation(() => {
+      wokeSlept = true
+      return Promise.resolve('term_worker')
+    })
+    vi.mocked(server.runtime.waitForTerminal).mockImplementationOnce(async () => {
+      sleptSpy.mockReturnValue(workerIncarnation)
+      return {
+        handle: 'term_worker',
+        condition: 'tui-idle',
+        satisfied: true,
+        status: 'running',
+        exitCode: null
+      }
+    })
+
+    const midSleepReceipt = await startOnHome(
+      { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
+      'req_mid_sleep'
+    )
+    expect(midSleepReceipt).toMatchObject({ state: 'failed' })
+    expect(wokeSlept).toBe(false)
+    expect(writes).toEqual([])
+  })
+
+  it('refuses structured chat worker sessions before claiming (F5)', async () => {
+    const first = await seedFailedRemoteAttempt()
+    server.db.db
+      .prepare('UPDATE worker_terminal_resources SET terminal_handle = ? WHERE id = ?')
+      .run('structworker_11111111-1111-4111-8111-111111111111', first.resourceId)
+
+    await expect(
+      startOnHome(
+        { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
+        'req_struct'
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
     expect(server.db.getWorkerTerminalResource(first.resourceId)?.owner_dispatch_id).toBe(
       first.dispatchId
     )
@@ -320,14 +414,60 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
     expect(writes).toEqual([])
   })
 
-  it('reserves custody in claim so a pre-bind failure does not strand a subsequent retry (C2-2)', async () => {
+  it('keeps the home placement reserved on replay when an earlier attempt lost its reply and the server then downgraded (F3)', async () => {
     const first = await seedFailedRemoteAttempt()
-    vi.mocked(server.runtime.waitForTerminal).mockRejectedValueOnce(new Error('not ready yet'))
+    host.dropNextReply = true
 
-    const failedRetry = await startOnHome(
+    await expect(
+      startOnHome(
+        { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
+        'req_lost_reply'
+      )
+    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
+    expect(getRemotePlacement(home.db, first.taskId)?.state).toBe('reserved')
+    expect(home.db.getTask(first.taskId)?.status).toBe('dispatched')
+
+    // Server restarts downgraded before the replay arrives; home must keep the placement reserved.
+    host.restartBeforeSend = { older: true }
+    await expect(
+      startOnHome(
+        { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
+        'req_lost_reply'
+      )
+    ).rejects.toMatchObject({ code: 'operation_unknown' })
+    expect(getRemotePlacement(home.db, first.taskId)?.state).toBe('reserved')
+    expect(home.db.getTask(first.taskId)?.status).toBe('dispatched')
+  })
+
+  it('fences concurrent release against claim reservation and keeps pre-bind failure retryable (C1-2, C2-2)', async () => {
+    const first = await seedFailedRemoteAttempt()
+    const waitGate = deferred<{
+      handle: string
+      condition: 'tui-idle'
+      satisfied: boolean
+      status: 'running'
+      exitCode: null
+    }>()
+    vi.mocked(server.runtime.waitForTerminal).mockImplementationOnce(() => waitGate.promise)
+
+    const inFlight = startOnHome(
       { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
-      'req_pre_bind_fail'
+      'req_release_race'
     )
+    // Wait until claim reserved the resource row onto the new Dispatch before readiness settles.
+    await vi.waitFor(() => {
+      expect(server.db.getWorkerTerminalResource(first.resourceId)?.owner_dispatch_id).not.toBe(
+        first.dispatchId
+      )
+    })
+    const concurrentRelease = server.db.requestWorkerTerminalRelease(first.dispatchId)
+    expect(concurrentRelease).toMatchObject({
+      disposition: 'retained',
+      reason: 'ownership_transferred'
+    })
+    waitGate.reject(new Error('not ready yet'))
+
+    const failedRetry = await inFlight
     const failedDispatchId = dispatchIdOf(failedRetry)
     expect(failedRetry).toMatchObject({ state: 'failed' })
     expect(server.db.getWorkerTerminalResource(first.resourceId)?.owner_dispatch_id).toBe(
@@ -347,5 +487,25 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
       { to: workerIncarnation, data: 'paste' },
       { to: workerIncarnation, data: 'enter' }
     ])
+  })
+
+  it('refuses --item with --on before checking server capability or retained session (C1-6)', async () => {
+    const first = await seedFailedRemoteAttempt()
+    host.older = true
+    const callsBefore = calls
+
+    await expect(
+      startOnHome(
+        {
+          origin: 'bot-item:1',
+          task: first.taskId,
+          retryOf: first.dispatchId,
+          reuseRetainedSession: true
+        },
+        'req_item_on'
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(calls).toBe(callsBefore)
+    expect(writes).toEqual([])
   })
 })

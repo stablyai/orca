@@ -41,7 +41,7 @@ afterEach(async () => {
   runtime = undefined
 })
 
-it('sends no held-prompt resubmit Enter once the bound process is replaced during its last wait (C3-1)', async () => {
+async function runResubmitRace(onLastRead: (rt: HeldPromptRuntime, markStopped: () => void) => void) {
   const rt = new HeldPromptRuntime()
   runtime = rt
   const writes: { data: string; to: string | null | undefined }[] = []
@@ -64,8 +64,9 @@ it('sends no held-prompt resubmit Enter once the bound process is replaced durin
   const handle = rt.handleFor('pty-1')
   const bound = rt.getTerminalPromptRequestBinding(handle)
 
-  // The third beforeWrite is the held-prompt resubmit's; replace the process right after its last awaited read.
+  // The third beforeWrite is the held-prompt resubmit's; trigger the race right after its last awaited read.
   let checks = 0
+  let stopped = false
   await rt
     .sendTerminalAgentPrompt(handle, 'Carry out the task.', {
       inputKind: 'orchestration',
@@ -78,16 +79,43 @@ it('sends no held-prompt resubmit Enter once the bound process is replaced durin
         checks += 1
         if (checks === 3) {
           rt.afterNextActivityRead = () => {
-            rt.registerPty('pty-1', 'wt-1', null, {
-              tabId: TAB,
-              leafId: LEAF,
-              incarnationId: 'inc-2'
+            onLastRead(rt, () => {
+              stopped = true
             })
           }
+        }
+      },
+      assertBeforeWrite: () => {
+        if (stopped) {
+          throw new Error('request_aborted')
         }
       }
     })
     .catch(() => undefined)
+
+  return { checks, writes }
+}
+
+it('sends no held-prompt resubmit Enter once the bound process is replaced during its last wait (C3-1)', async () => {
+  const { checks, writes } = await runResubmitRace((rt) => {
+    rt.registerPty('pty-1', 'wt-1', null, {
+      tabId: TAB,
+      leafId: LEAF,
+      incarnationId: 'inc-2'
+    })
+  })
+
+  expect(checks).toBe(3)
+  expect(writes).toEqual([
+    { data: expect.stringContaining('Carry out the task.'), to: 'inc-1' },
+    { data: '\r', to: 'inc-1' }
+  ])
+}, 20_000)
+
+it('sends no held-prompt resubmit Enter once the Dispatch stops during its last wait (C3-1)', async () => {
+  const { checks, writes } = await runResubmitRace((_rt, markStopped) => {
+    markStopped()
+  })
 
   expect(checks).toBe(3)
   expect(writes).toEqual([
