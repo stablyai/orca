@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -30,6 +30,8 @@ export function useBotGroupTranscript(
 ) {
   const [data, apply] = useReducer(reduceBotGroupTranscript, null)
   const [readError, setReadError] = useState<string | null>(null)
+  const [earlierError, setEarlierError] = useState<string | null>(null)
+  const earlierRequest = useRef(0)
   const groupId = group?.id
   const hostId = group?.hostId
   useEffect(() => {
@@ -67,15 +69,26 @@ export function useBotGroupTranscript(
     )
     return () => {
       closed = true
+      earlierRequest.current++
       stopListening()
     }
   }, [apply, groupId, hostId, threadId, isVisible])
   const loadEarlier = () => {
     if (data?.hasEarlier) {
+      const current = ++earlierRequest.current
+      setEarlierError(null)
       void readPage(data.group, threadId, data.messages[0]?.sequence)
-        .then((page) => apply({ kind: 'earlier', page }))
-        .catch((error: unknown) => setReadError(String(error)))
+        .then((page) => {
+          if (earlierRequest.current === current) {
+            apply({ kind: 'earlier', page })
+          }
+        })
+        .catch((error: unknown) => {
+          if (earlierRequest.current === current) {
+            setEarlierError(String(error))
+          }
+        })
     }
   }
-  return { data, apply, loadEarlier, readError }
+  return { data, apply, loadEarlier, readError, earlierError }
 }

@@ -47,7 +47,7 @@ function turn(bot: Bot, at: number, answer: string): BotGroupMessage['turns'][nu
     botId: bot.id,
     botName: bot.name,
     avatar: null,
-    agent: 'claude',
+    agent: bot.agent,
     sessionId: `room-${bot.id}`,
     frozenItems: [
       {

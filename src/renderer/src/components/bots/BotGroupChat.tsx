@@ -91,13 +91,13 @@ export function BotGroupChat({
       }),
     []
   )
-  const { data, apply, loadEarlier, readError } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, readError, earlierError } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible
   )
   const transcriptLoading = !data && readError === null
-  const error = readError ?? composerError
+  const transcriptError = readError ?? earlierError
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -366,7 +366,14 @@ export function BotGroupChat({
           isWorking={working}
           canSend={Boolean(group)}
           onStop={() => stop()}
-          notices={error ? [{ key: 'bot-group-error', kind: 'error', text: error }] : []}
+          notices={[
+            ...(transcriptError
+              ? [{ key: 'bot-group-read-error', kind: 'error' as const, text: transcriptError }]
+              : []),
+            ...(composerError
+              ? [{ key: 'bot-group-composer-error', kind: 'error' as const, text: composerError }]
+              : [])
+          ]}
         />
       </NativeChatSurface>
     </NativeChatPaneFileDropSurface>
