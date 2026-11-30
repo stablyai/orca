@@ -192,10 +192,10 @@ export async function runBotThread(input: {
       const words = await evalTurnMessage(record, readState(), turn.message).catch(
         (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
       )
+      // As in the app: the rules follow SOUL.md as it is now, which an earlier turn may have written.
+      const soul = await readFile(join(home, 'SOUL.md'), 'utf8').catch(() => null)
       const message =
-        inFirstRun && typeof words === 'string'
-          ? `${botFirstRunRules(input.soul ?? '')}\n\n${words}`
-          : words
+        inFirstRun && typeof words === 'string' ? `${botFirstRunRules(soul)}\n\n${words}` : words
       inFirstRun &&= isBotCreatedKickoff(turn.message)
       // A turn the harness couldn't build ends the thread as an infrastructure failure.
       if (message instanceof Error) {

@@ -96,7 +96,7 @@ const botRules = (agent: BotAgent): string[] => [
 ]
 
 const WRITE_SOUL_RULE =
-  '- Then write SOUL.md from what you know: read it first and add to it, never replace it; only a "Describe ... here" placeholder line goes. What you are for in one sentence first, then "## How I work" with where you look and where you report. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.'
+  '- Then write SOUL.md from what you know: read it first and add to it, never replace it; only a "Describe ... here" placeholder line goes. It should open with what you are for in one sentence, then "## How I work" with where you look and where you report; when either is already there, add to it rather than writing it again. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.'
 
 // Until the owner's first turn in a new bot's Chat is handled: greet and ask, then one small real result.
 // Sent with each turn rather than at launch, so they stop the moment first run ends. Placeholder copy,
