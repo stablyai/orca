@@ -2,8 +2,9 @@ import { RateLimitServiceFullCycleApplication } from './service-full-cycle-appli
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
-  protected async runKimiEnableFetch(signal: AbortSignal): Promise<void> {
+  protected async runFetchKimiOnlyCycle(signal: AbortSignal): Promise<void> {
     const usageSignal = this.kimiUsageAbortController.signal
+    this.lastActiveFailureRetryAtByProvider.kimi = Date.now()
     const [result] = await Promise.allSettled([this.fetchKimiWithResolvedHome(signal)])
     if (signal.aborted || !this.isKimiUsageEnabled()) {
       return

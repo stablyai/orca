@@ -23,7 +23,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
       !this.grokOnlyFetchQueued &&
-      !this.kimiEnableFetchQueued
+      !this.kimiOnlyFetchQueued
     ) {
       return Promise.resolve()
     }
@@ -40,7 +40,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
       this.grokOnlyFetchQueued ||
-      this.kimiEnableFetchQueued
+      this.kimiOnlyFetchQueued
     ) {
       return
     }
@@ -85,7 +85,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
-    this.kimiEnableFetchQueued = false
+    this.kimiOnlyFetchQueued = false
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {

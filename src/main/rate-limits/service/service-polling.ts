@@ -100,13 +100,17 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   }
 
   protected getActiveWindowRefreshPlan(now: number): ActiveWindowRefreshPlan {
-    const retryableFailures: ActiveRateLimitProvider[] = []
+    const providersToRefresh: ActiveRateLimitProvider[] = []
     for (const { provider, limits } of this.getActiveProviderState()) {
       if (
         provider === 'codex' &&
         limits?.status !== 'error' &&
         this.codexGateIsRecent(limits, now)
       ) {
+        continue
+      }
+      if (provider === 'kimi' && !limits) {
+        providersToRefresh.push(provider)
         continue
       }
       if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
@@ -132,15 +136,15 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
           if (!INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)) {
             return { kind: 'full' }
           }
-          retryableFailures.push(provider)
+          providersToRefresh.push(provider)
         }
       }
     }
 
-    if (retryableFailures.length === 0) {
+    if (providersToRefresh.length === 0) {
       return { kind: 'none' }
     }
-    return { kind: 'providers', providers: retryableFailures }
+    return { kind: 'providers', providers: providersToRefresh }
   }
 
   private codexGateIsRecent(reading: ProviderRateLimits | null, now: number): boolean {
@@ -177,6 +181,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
 
     // In-flight work already refreshes this data; preserve retry allowance for the next activation.
     if (this.isFetching) {
+      if (plan.providers.includes('kimi')) {
+        await this.fetchMissingKimiUsage()
+      }
       return
     }
 
@@ -185,7 +192,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       this.lastActiveFailureRetryAtByProvider[provider] = now
     }
 
-    // Dedicated cycles retry failing providers without rereading healthy debounced siblings.
+    // Dedicated cycles refresh only the providers that need a reading.
     if (plan.providers.includes('claude')) {
       await this.fetchClaudeOnly()
     }
@@ -194,6 +201,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
     if (plan.providers.includes('grok')) {
       await this.fetchGrokOnly()
+    }
+    if (plan.providers.includes('kimi')) {
+      await this.fetchMissingKimiUsage()
     }
   }
 

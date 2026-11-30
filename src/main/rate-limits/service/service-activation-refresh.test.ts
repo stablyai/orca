@@ -279,6 +279,35 @@ it('uses the Kimi reading from a full refresh that was already preparing when Ki
   }
 })
 
+it('refreshes only missing Kimi usage when a viewer arrives after Kimi was enabled', async () => {
+  const service = new RateLimitService()
+  let enabled = false
+  service.setKimiUsageEnabledResolver(() => enabled)
+  vi.mocked(fetchKimiRateLimits).mockImplementation(async () => reading('kimi', 52))
+  vi.mocked(fetchCodexRateLimits)
+    .mockImplementationOnce(async () => reading('codex', 36))
+    .mockImplementation(async () => reading('codex', 90))
+
+  try {
+    expect((await service.refresh()).kimi?.status).toBe('unavailable')
+    enabled = true
+    service.reconcileKimiUsage()
+    expect((await service.getState()).kimi).toBeNull()
+
+    const releaseViewer = service.addUsageViewer()
+    try {
+      expect(await service.refreshIfStale()).toMatchObject({
+        kimi: { session: { usedPercent: 52 } },
+        codex: { session: { usedPercent: 36 } }
+      })
+    } finally {
+      releaseViewer()
+    }
+  } finally {
+    service.stop()
+  }
+})
+
 it('drops a Kimi reading if disabled while the cycle checks sibling credentials', async () => {
   const service = new RateLimitService()
   let enabled = true
