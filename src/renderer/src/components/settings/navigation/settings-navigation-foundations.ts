@@ -206,18 +206,22 @@ export function scrollSubsectionIntoView(targetId: string, container?: HTMLEleme
   const targetRect = target.getBoundingClientRect()
   const targetTop = targetRect.top - containerRect.top + container.scrollTop
   const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
-  // Compact sub-pages: a target fully visible from the top arrives at scroll zero with the back row. A target
-  // taller than the pane can never be fully visible, so it does once it fills at least half the pane from there.
-  // Any deeper target wins over the back row, so it is never left off-screen.
+  // A target that fits in the pane is revealed whole (its control included); only a target taller than the
+  // whole pane, which can never be fully visible, settles for filling half the pane.
+  const fitsPane = targetRect.height <= container.clientHeight
+  // Compact sub-pages: a target visible that way from the top arrives at scroll zero with the back row. Any
+  // deeper target wins over the back row, so it is never left off-screen.
   const backRow = container.querySelector<HTMLElement>('[data-settings-back-row]')
   if (backRow && backRow.getClientRects().length > 0) {
-    const shownFromTop = Math.min(targetRect.height, container.clientHeight / 2)
+    const shownFromTop = fitsPane ? targetRect.height : container.clientHeight / 2
     if (targetTop + shownFromTop <= container.clientHeight) {
       container.scrollTo({ top: 0 })
       return
     }
   }
-  container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
+  // Keep a 16px lead above the target, less when that lead would push a fitting target's bottom out of view.
+  const lead = fitsPane ? Math.min(16, container.clientHeight - targetRect.height) : 16
+  container.scrollTo({ top: Math.min(Math.max(0, targetTop - lead), maxScrollTop) })
 }
 
 export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {

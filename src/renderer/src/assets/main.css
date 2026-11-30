@@ -3332,11 +3332,12 @@ html.native-shell .app-layout {
     overflow: hidden;
   }
 }
-/* A pill that doesn't fit whole beside its label wraps to a second line. The one-line row clips at its
-   content box, so that line paints nothing (not even into the bottom padding): the pill is hidden whole and
-   stays in the row's accessible name. The row gap starts that line clear of the clip edge even when
-   fractional zoom rounds the first line a hair taller than the content box. */
+/* A pill that doesn't fit whole beside its label is hidden whole: the drawer measures the wrap and marks it
+   (use-compact-nav-pill-fit), and the mark keeps it for screen readers only, so it stays in the row's
+   accessible name. Until that runs, the one-line row clips at its content box and the row gap starts a
+   wrapped line clear of that edge, so a wrapped pill never paints. */
 .settings-view-shell[data-compact] [data-settings-nav-row] {
+  position: relative;
   container: settings-nav-row / inline-size;
   flex-wrap: wrap;
   row-gap: 4px;
@@ -3354,6 +3355,18 @@ html.native-shell .app-layout {
 }
 .settings-view-shell[data-compact] [data-nav-pill] {
   white-space: nowrap;
+}
+.settings-view-shell[data-compact] [data-nav-pill][data-pill-wrapped] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-width: 0;
 }
 @container settings-nav-row (max-width: 159.98px) {
   .settings-view-shell[data-compact] [data-install-pill] {
