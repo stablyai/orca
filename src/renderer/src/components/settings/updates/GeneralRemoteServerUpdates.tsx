@@ -4,6 +4,7 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getUpdateCheckClickOptions,
@@ -18,9 +19,6 @@ import { RemoteServerAboutRow } from './RemoteServerAboutRow'
 import { ServerUpdateSummary } from './ServerUpdateSummary'
 import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
-
-const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
-  entry.phase === 'available' || entry.phase === 'failed'
 
 type Snapshot =
   | { phase: 'owed' | 'failed' }
@@ -58,6 +56,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   const t = useTranslate()
   const entryMap = useAppStore((state) => state.remoteServerUpdates)
   const entries = [...entryMap.values()]
+  const actionable = useRemoteServerUpdateActionable()
   const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const revision = useAppStore((state) => state.remoteServerUpdatesCheckRevision)
@@ -113,7 +112,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   }, [setDialogOpen])
   useEffect(() => clearCheckOptions, [clearCheckOptions])
 
-  const eligible = entries.filter(isEligible)
+  const eligible = entries.filter(actionable)
   const busy = checking || running
   const authorizedCheck =
     snapshot.phase === 'ready' && snapshot.check.revision === revision ? snapshot.check : null

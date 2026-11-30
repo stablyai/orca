@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
+import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-server-sign-in'
@@ -51,8 +52,6 @@ export function useServerAccounts(
 /** Whether the server-update dialog can update a server; any other phase would end on "up to date". */
 export function useServerUpdatable(): (environmentId: string) => boolean {
   const remoteServerUpdates = useAppStore((s) => s.remoteServerUpdates)
-  return (environmentId) => {
-    const phase = remoteServerUpdates.get(environmentId)?.phase
-    return phase === 'available' || phase === 'failed'
-  }
+  const actionable = useRemoteServerUpdateActionable()
+  return (environmentId) => actionable(remoteServerUpdates.get(environmentId))
 }
