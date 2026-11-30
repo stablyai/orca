@@ -68,15 +68,12 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     let kept = false
     const ops = {
       update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
-      send: async () => {
-        try {
-          return await tell()
-        } catch (error) {
-          kept = mayHaveReachedHost(error)
-          throw error
-        }
-      },
-      deliveryUnknown: mayHaveReachedHost
+      send: tell,
+      // Asked only when the send threw.
+      deliveryUnknown: (error: unknown) => {
+        kept = mayHaveReachedHost(error)
+        return kept
+      }
     }
     const outcome = await (
       again && update.sent

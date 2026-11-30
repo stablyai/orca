@@ -154,6 +154,7 @@ it.each([
   host.refusal = refusal
   press()
   await vi.waitFor(() => expect(host.answers).toEqual([{ cardId: 'card' }]))
+  await vi.waitFor(() => expect(host.toasts).toBe(1))
   expect(host.toast).not.toMatch(/may already have it/)
   host.refusal = null
   press()
