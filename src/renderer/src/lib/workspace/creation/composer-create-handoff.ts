@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import {
@@ -69,7 +69,7 @@ export function scheduleComposerCreateHandoff({
       return true
     }
     store.removePendingWorktreeCreation(stagedCreationId)
-    toast.error(message, {
+    actionToast.error(message, {
       action: {
         label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
         onClick: reopenComposer

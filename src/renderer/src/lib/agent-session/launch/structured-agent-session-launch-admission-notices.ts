@@ -1,6 +1,7 @@
 // The toasts a host-admitted launch shows when its host declines or can't be reached.
 
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
@@ -14,7 +15,7 @@ export function notifyExplicitChatFailure(
   reason?: string,
   worktreeId?: string
 ): void {
-  toast.error(
+  actionToast.error(
     translate(
       'auto.components.tab.bar.QuickLaunchButton.chatUnavailableAfterSelection',
       "Couldn't start a {{value0}} chat.",

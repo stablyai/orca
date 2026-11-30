@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
@@ -57,7 +58,7 @@ function askHostRestart(
   restart: () => void,
   toastId?: string
 ): void {
-  toast.warning(copy.hostAsk(count, previous), {
+  actionToast.warning(copy.hostAsk(count, previous), {
     ...(toastId ? { id: toastId } : {}),
     description: translate(
       'accounts.claude.switchSessions.hostAskDescription',
@@ -98,7 +99,7 @@ export function announceAccountRestart(
     toast.success(title)
     return
   }
-  toast.success(title, {
+  actionToast.success(title, {
     description: joinSentences(notes),
     // A server's sessions have no rows here to review.
     ...(review && others > 0 ? reviewAction(review) : {})
@@ -122,5 +123,5 @@ export function warnStrandedAccountSessions(
   previous: string,
   review?: () => void
 ): void {
-  toast.warning(copy.stranded(count, previous), review ? reviewAction(review) : undefined)
+  actionToast.warning(copy.stranded(count, previous), review ? reviewAction(review) : undefined)
 }

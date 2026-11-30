@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 
 // Notify once per session about blocked OS notifications so completion bursts do not nag.
@@ -9,7 +9,7 @@ export function showBlockedNotificationFallbackToast(): void {
     return
   }
   shownThisSession = true
-  toast.warning(
+  actionToast.warning(
     translate(
       'auto.lib.blocked.notification.fallback.de50bef680',
       'macOS is blocking Orca notifications'

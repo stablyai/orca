@@ -2,6 +2,7 @@
 // in the bot's People with access, which confirms first; the host's bots.access.decide adds the person.
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
 import type {
@@ -74,7 +75,7 @@ function announce(fresh: readonly HostAccessRequest[]): void {
     return
   }
   if (unseen.length > 1) {
-    toast.info(
+    actionToast.info(
       translate('bots.accessRequest.toastMany', '{{count}} people asked for access to your bots', {
         count: unseen.length
       }),
@@ -87,7 +88,7 @@ function announce(fresh: readonly HostAccessRequest[]): void {
     )
     return
   }
-  toast.info(
+  actionToast.info(
     translate('bots.accessRequest.toast', '{{person}} asked for access to {{name}}', {
       person: first.requester.name || first.requester.handle,
       name: botOf(first)?.name ?? ''

@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast, type ActionToastOptions } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
@@ -40,7 +40,7 @@ export function createPasteReadinessTimeoutNotice(args: {
         notified = true
         return
       }
-      toast.message(
+      actionToast.message(
         translate(
           'auto.lib.launch.agent.in.new.tab.a5a1f7033f',
           "Your {{value0}} wasn't sent — paste it once the agent is ready.",
@@ -59,7 +59,7 @@ export function createPasteReadinessTimeoutNotice(args: {
 
 /** A shell replaced the agent before its launch prompt was sent; the toast offers the prompt back. */
 export function notifyAgentExitedBeforeLaunchPrompt(agent: TuiAgent, prompt: string): void {
-  toast.message(
+  actionToast.message(
     translate(
       'auto.lib.launch.agent.in.new.tab.agentExited',
       'The agent exited before your prompt was sent.'
@@ -72,8 +72,9 @@ export function notifyAgentExitedBeforeLaunchPrompt(agent: TuiAgent, prompt: str
   })
 }
 
-function copyDroppedTextAction(text: string): { action: { label: string; onClick: () => void } } {
+function copyDroppedTextAction(text: string): ActionToastOptions {
   return {
+    timing: 'recovers-user-data',
     action: {
       label: translate('menu.copy', 'Copy'),
       onClick: () => {

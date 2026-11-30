@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import {
   isPluginUiLanguage,
   normalizeUiLanguage,
@@ -57,14 +58,18 @@ export async function restorePreviousUiLanguage(canCommit?: () => boolean): Prom
 }
 
 export function showLanguageChanged(name: string): void {
-  toast.success(translate('languages.nowUsing', 'Now using {{language}}', { language: name }), {
-    id: 'language-changed',
-    duration: 12000,
-    action: {
-      label: translate('languages.switchBack', 'Switch back'),
-      onClick: () => void restorePreviousUiLanguage().catch(showLanguageSelectionError)
+  actionToast.success(
+    translate('languages.nowUsing', 'Now using {{language}}', { language: name }),
+    {
+      id: 'language-changed',
+      // The only quick way back from a language the user can't read.
+      timing: 'reads-as-error',
+      action: {
+        label: translate('languages.switchBack', 'Switch back'),
+        onClick: () => void restorePreviousUiLanguage().catch(showLanguageSelectionError)
+      }
     }
-  })
+  )
 }
 
 export function showLanguageSelectionError(): void {

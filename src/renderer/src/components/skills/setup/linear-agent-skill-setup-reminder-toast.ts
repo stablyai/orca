@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import {
   LINEAR_AGENT_SKILL_SETUP_TOAST_LIMIT,
   createLinearAgentSkillSetupActivationId,
@@ -109,7 +110,7 @@ export function useLinearAgentSkillSetupReminderToast({
       openSetupDialog()
     }
     state.activeToastId = toastId
-    toast.warning(toastTitle, {
+    actionToast.warning(toastTitle, {
       id: toastId,
       description: toastDescription,
       onDismiss: clearActiveToast,

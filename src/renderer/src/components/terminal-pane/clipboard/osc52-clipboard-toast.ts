@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { OSC52_CLIPBOARD_SETTING_ID } from './osc52-clipboard-setting-anchor'
 import { translate } from '@/i18n/i18n'
@@ -11,7 +12,7 @@ export function showOsc52ClipboardBlockedToast(): void {
     return
   }
 
-  toast.info(
+  actionToast.info(
     translate(
       'auto.components.terminal.pane.osc52.clipboard.blocked.toast.89eaa3e80b',
       'Terminal clipboard write blocked'
@@ -21,7 +22,6 @@ export function showOsc52ClipboardBlockedToast(): void {
         'auto.components.terminal.pane.osc52.clipboard.blocked.toast.7cf51f74fd',
         'Enable TUI clipboard writes in Terminal settings to copy from SSH, Zellij, tmux, Neovim, fzf, or Grok.'
       ),
-      duration: 12_000,
       action: {
         label: translate(
           'auto.components.terminal.pane.osc52.clipboard.blocked.toast.97c98f1afe',
@@ -74,7 +74,7 @@ export function showOsc52ClipboardCopyRetryToast(
   text: string,
   writeClipboardText: (text: string) => Promise<void>
 ): void {
-  toast.error(
+  actionToast.error(
     translate(
       'auto.components.terminal.pane.osc52.clipboard.failed.toast.de286dcfe1',
       'Terminal copy needs a click'
@@ -85,7 +85,6 @@ export function showOsc52ClipboardCopyRetryToast(
         'auto.components.terminal.pane.osc52.clipboard.failed.toast.84c938ffa2',
         'The browser blocked a copy from the terminal app. Click Copy to put the text on your clipboard.'
       ),
-      duration: 30_000,
       action: {
         label: translate(
           'auto.components.terminal.pane.osc52.clipboard.failed.toast.a73165c6c5',

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
 import {
   createOsFileDropSequence,
@@ -52,7 +53,7 @@ export async function routeDroppedPath(path: string): Promise<SidebarProjectDrop
 
 function refuseSidebarProjectDrop(route: SidebarProjectDropRoute): boolean {
   if (route.kind === 'windows-drive-on-wsl-host') {
-    toast.error(
+    actionToast.error(
       translate(
         'auto.components.sidebar.useSidebarProjectDrop.windowsDriveOnWslHost',
         'Folders on a Windows drive stay on this computer, not in {{value0}}.',

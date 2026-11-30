@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Globe } from 'lucide-react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
@@ -146,7 +146,7 @@ function BrowserNewTabPageLayout({
     if (!removed) {
       return
     }
-    toast(
+    actionToast(
       t('browser.newTab.removedFromHistory', 'Removed “{{title}}” from history', {
         title: suggestionLabel(removed)
       }),

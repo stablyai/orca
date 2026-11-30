@@ -1,5 +1,5 @@
 import React from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -39,7 +39,8 @@ export function showSavedInProjectSettingsToast(input: {
   description?: React.ReactNode
 }): void {
   // Save confirmation links back to the exact local setup editor just changed.
-  toast.success(<SavedInProjectSettingsToast onOpenSettings={input.onOpenSettings} />, {
-    description: input.description
+  actionToast.success(<SavedInProjectSettingsToast onOpenSettings={input.onOpenSettings} />, {
+    description: input.description,
+    interactiveBody: true
   })
 }

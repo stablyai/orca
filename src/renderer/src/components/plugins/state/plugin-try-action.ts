@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-coverage'
 import { translate } from '@/i18n/i18n'
@@ -14,7 +15,6 @@ import {
 import { openPluginNewFileFromSettings } from '../page/PluginContributionActionNewFile'
 import { openPluginPanelFromSettings } from '../page/PluginContributionActionPanel'
 import { languageDisplayName } from '@/i18n/ui-intl-formatters'
-import { PLUGIN_ACTION_TOAST_DURATION_MS } from './plugin-action-toast'
 
 /** Runs `act` over the workspace Settings came from, or says why it can't. */
 function fromSettingsToWorkspace(act: () => void): void {
@@ -72,12 +72,11 @@ async function tryLanguagePack(pluginKey: string): Promise<void> {
   if (!(await switchToPluginLanguage(pack))) {
     return
   }
-  toast.success(
+  actionToast.success(
     translate('auto.components.settings.pluginThemeApply.nowUsing', 'Now using {{value0}}', {
       value0: languageDisplayName(pack.locale)
     }),
     {
-      duration: PLUGIN_ACTION_TOAST_DURATION_MS,
       action: {
         label: translate('auto.components.settings.pluginThemeApply.switchBack', 'Switch back'),
         onClick: switchBackFromPluginLanguage

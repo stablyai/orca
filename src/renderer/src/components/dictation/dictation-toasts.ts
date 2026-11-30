@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -51,23 +52,24 @@ export function dictationStartFailureKind(message: string): DictationFailureKind
 }
 
 export function showDictationNoModelToast(): void {
-  toast(
+  actionToast(
     translate(
       'auto.components.dictation.DictationController.noModel',
       'No speech model selected. Download one in Settings > Voice.'
     ),
     // Held keys and repeated presses replace this toast instead of stacking it.
-    { id: 'dictation-no-model', action: openVoiceSettingsAction() }
+    { id: 'dictation-no-model', action: openVoiceSettingsAction(), timing: 'reads-as-error' }
   )
 }
 
 export function showDictationDisabledToast(): void {
-  toast(
+  actionToast(
     translate(
       'auto.components.dictation.DictationController.disabled',
       'Voice dictation is disabled. Enable it in Settings > Voice.'
     ),
-    { action: openVoiceSettingsAction() }
+    // These stay until dismissed, so repeated presses replace the toast instead of stacking it.
+    { id: 'dictation-disabled', action: openVoiceSettingsAction(), timing: 'reads-as-error' }
   )
 }
 
@@ -126,6 +128,8 @@ export function showMicrophoneDisconnectedToast(): void {
   )
 }
 
+const DICTATION_START_ERROR_TOAST_ID = 'dictation-start-error'
+
 export function showDictationStartErrorToast(message: string): void {
   const { kind, detail } = classifyDictationStartError(message)
   const hostMessage = hostDictationErrorMessage(detail)
@@ -139,28 +143,40 @@ export function showDictationStartErrorToast(message: string): void {
       )
     )
   } else if (message.includes(SPEECH_MODEL_NEEDS_UPDATE_ERROR)) {
-    toast(
+    actionToast(
       translate(
         'auto.components.dictation.DictationController.modelNeedsUpdate',
         'Your speech model needs an update to keep working. Update it to the faster version in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction() }
+      {
+        id: DICTATION_START_ERROR_TOAST_ID,
+        action: openVoiceSettingsAction(),
+        timing: 'reads-as-error'
+      }
     )
   } else if (kind === 'model-not-ready') {
-    toast(
+    actionToast(
       translate(
         'auto.components.dictation.DictationController.notReady',
         'Speech model not ready. Download it in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction() }
+      {
+        id: DICTATION_START_ERROR_TOAST_ID,
+        action: openVoiceSettingsAction(),
+        timing: 'reads-as-error'
+      }
     )
   } else if (kind === 'unknown-model') {
-    toast(
+    actionToast(
       translate(
         'auto.components.dictation.DictationController.unknownModel',
         'Selected model is no longer available. Please choose another in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction() }
+      {
+        id: DICTATION_START_ERROR_TOAST_ID,
+        action: openVoiceSettingsAction(),
+        timing: 'reads-as-error'
+      }
     )
   } else {
     toast.error(

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { resolveAiVaultSearchSettings } from '../../../../shared/ai-vault/search/ai-vault-search-settings'
 import type { AiVaultSearchStatus } from '../../../../shared/ai-vault/search/ai-vault-search-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -61,13 +62,16 @@ export function useSessionSearchTipSetup({
     if (!readyToastStatus) {
       return
     }
-    toast.success(translate('featureTips.sessionSearch.readyToast', 'Session search is ready'), {
-      description: sessionSearchStatusMessage(readyToastStatus),
-      action: {
-        label: translate('featureTips.sessionSearch.readyToastOpen', 'Open'),
-        onClick: showAiVaultSearch
+    actionToast.success(
+      translate('featureTips.sessionSearch.readyToast', 'Session search is ready'),
+      {
+        description: sessionSearchStatusMessage(readyToastStatus),
+        action: {
+          label: translate('featureTips.sessionSearch.readyToastOpen', 'Open'),
+          onClick: showAiVaultSearch
+        }
       }
-    })
+    )
   }, [readyToastStatus, showAiVaultSearch])
 
   return {

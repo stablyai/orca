@@ -1,6 +1,7 @@
 // After a change to a host's servers, or after a host starts: a restart for the host's running
 // terminal sessions that still have the old list.
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -19,7 +20,7 @@ export async function showMcpServerChangeToast(
   const description = translate('settings.mcpServers.toast.newSessions', 'Applies to new sessions')
   // A host that can't count them yet (or any failure to) offers no restart.
   const stale = await readStaleMcpSessions(target).catch(() => ({ count: 0, restartable: 0 }))
-  toast(title, { id: TOAST_ID, description, ...restartAction(target, stale.restartable) })
+  actionToast(title, { id: TOAST_ID, description, ...restartAction(target, stale.restartable) })
 }
 
 /**

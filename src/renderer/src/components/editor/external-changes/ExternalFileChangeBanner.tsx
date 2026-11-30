@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { Button } from '@/components/ui/button'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
@@ -28,8 +28,6 @@ import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-relo
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
 
-const RELOAD_UNDO_TOAST_DURATION_MS = 8_000
-
 export function reloadTabContentFromDisk(
   file: OpenFile,
   reloadContent: (file: OpenFile) => void
@@ -52,11 +50,11 @@ export function reloadTabContentFromDisk(
     return
   }
   // Diff reloads destroy model undo history; retain recovery in this toast.
-  toast(
+  actionToast(
     translate('auto.components.editor.ExternalFileChangeBanner.5c02de9b31', 'Reloaded from disk'),
     {
       description: file.relativePath,
-      duration: RELOAD_UNDO_TOAST_DURATION_MS,
+      timing: 'recovers-user-data',
       action: {
         label: translate('auto.components.editor.ExternalFileChangeBanner.d1e830fa22', 'Undo'),
         onClick: () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useGrabCleanCapture } from './use-grab-clean-capture'
 import { translate } from '@/i18n/i18n'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
@@ -106,7 +106,7 @@ export function useBrowserAnnotateToolSwitch({
   const dismissUndo = useCallback((): void => {
     discardedRef.current = null
     if (undoToastRef.current !== null) {
-      toast.dismiss(undoToastRef.current)
+      actionToast.dismiss(undoToastRef.current)
       undoToastRef.current = null
     }
   }, [])
@@ -160,10 +160,10 @@ export function useBrowserAnnotateToolSwitch({
         discardedRef.current = null
       }
     }
-    undoToastRef.current = toast(
+    undoToastRef.current = actionToast(
       translate('browser.annotatePalette.drawingDiscarded', 'Drawing discarded'),
       {
-        duration: DISCARDED_DRAWING_UNDO_MS,
+        timing: { offerExpiresAfterMs: DISCARDED_DRAWING_UNDO_MS },
         // A short outcome reads best with Undo beside it.
         classNames: INLINE_ACTION_CLASS_NAMES,
         onAutoClose: expire,
@@ -218,7 +218,7 @@ export function useBrowserAnnotateToolSwitch({
         setDrawSession((session) => session + 1)
         if (!tornDown) {
           // No clean page to freeze; leave the mode rather than draw over the picker's overlay.
-          toast.error(
+          actionToast.error(
             translate(
               'auto.components.browser-pane.markup.errorCapture',
               'Could not capture the page to draw on.'

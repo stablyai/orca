@@ -6,6 +6,7 @@ import type { TaskPageGitHubIssueCreationModel } from '../../github/issue-creati
 import { useCallback } from 'react'
 import { linearCreateProject } from '@/runtime/linear/runtime-linear-project-client'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -77,7 +78,7 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
         return
       }
       const projectUrl = result.project.url
-      toast.success(
+      actionToast.success(
         translate('auto.components.TaskPage.cb98f0350c', 'Created {{value0}}', {
           value0: result.project.name
         }),

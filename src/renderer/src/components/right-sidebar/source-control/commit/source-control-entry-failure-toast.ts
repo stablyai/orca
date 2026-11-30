@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from './git-command-failure-message'
 import { useAppStore } from '@/store/index'
@@ -86,7 +87,7 @@ export function showSourceControlEntryFailureToast({
   const title = entryFailureTitle(operation, filePath, deletesFile)
   const offerRetry = Boolean(onRetry) && entryRowsVisible(worktreeId)
   entryFailureSlotOwner = { worktreeId }
-  toast.error(
+  actionToast.error(
     isActiveWorktree || !worktreeName
       ? title
       : translate(
@@ -97,8 +98,6 @@ export function showSourceControlEntryFailureToast({
     {
       id: ENTRY_FAILURE_TOAST_ID,
       description: readGitCommandFailureMessage(error),
-      // Allow time to read the path and reach Retry before Sonner dismisses the toast.
-      duration: offerRetry ? 10000 : undefined,
       action:
         offerRetry && onRetry
           ? {

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
 import { useAppStore } from '@/store/index'
@@ -7,8 +8,6 @@ import { reloadEditorFileFromDisk } from './editor-reload-from-disk'
 import type { EditorReloadDeps, EditorReloadOutcome } from './editor-reload-tab-state'
 import { noteExplicitReload, runEditorReloadExclusive } from './editor-reload-in-flight'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-
-const ERROR_TOAST_DURATION_MS = 8_000
 
 /** Marks the conflict banner so a reload that finds it already showing can point the user at it. */
 export const EXTERNAL_CHANGE_BANNER_FILE_ATTR = 'data-external-change-banner-file-id'
@@ -112,14 +111,19 @@ function showReloadFeedback(
       options.announce?.(translate('editor.reloadFromDisk.fileDeleted', 'File deleted on disk'))
       return
     case 'unchanged':
-      toast(translate('editor.reloadFromDisk.noChanges', 'No changes on disk'), { id, description })
+      // duration: undefined resets the timer a read-failed error (stays) left on this id.
+      toast(translate('editor.reloadFromDisk.noChanges', 'No changes on disk'), {
+        id,
+        description,
+        duration: undefined
+      })
       return
     case 'conflict-shown':
       pointAtConflictBanner(fileId, options.focusScope ?? null)
       return
     case 'conflict-elsewhere': {
       const { sourceTab } = outcome
-      toast(translate('editor.reloadFromDisk.changedOnDisk', 'Changed on disk'), {
+      actionToast(translate('editor.reloadFromDisk.changedOnDisk', 'Changed on disk'), {
         id,
         description: translate(
           'editor.reloadFromDisk.editsKept',
@@ -148,19 +152,18 @@ function showReloadFeedback(
           'editor.reloadFromDisk.cannotCheckDirty',
           "Can't compare with disk while edits are unsaved"
         ),
-        { id, description }
+        { id, description, duration: undefined }
       )
       return
     case 'read-failed': {
       const file = useAppStore.getState().openFiles.find((tab) => tab.id === fileId)
-      toast.error(
+      actionToast.error(
         translate('editor.reloadFromDisk.readFailed', "Couldn't read {{value0}}", {
           value0: basename(file?.filePath ?? description ?? '')
         }),
         {
           id,
           description,
-          duration: ERROR_TOAST_DURATION_MS,
           action: {
             label: translate('editor.reloadFromDisk.retry', 'Retry'),
             // Retry re-resolves the live tab by id; a closed or renamed tab is skipped.

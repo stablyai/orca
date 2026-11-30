@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -126,12 +127,12 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
           : undefined
       }
       if (result.bodySaveWarning) {
-        toast.warning(createdIssueToast, {
+        actionToast.warning(createdIssueToast, {
           ...createdIssueToastOptions,
           description: result.bodySaveWarning
         })
       } else {
-        toast.success(createdIssueToast, createdIssueToastOptions)
+        actionToast.success(createdIssueToast, createdIssueToastOptions)
       }
       setNewIssueOpen(false)
       if (result.bodySaveWarning) {

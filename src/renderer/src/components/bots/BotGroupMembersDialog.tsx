@@ -40,7 +40,7 @@ import {
   botGroupUnchanged
 } from '../../../../shared/bots/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 export function BotGroupMembersDialog({
@@ -364,15 +364,13 @@ export function BotGroupMembersDialog({
  *  Create again would make a second group. */
 function openCreatedGroup(group: BotGroup): void {
   void openBotGroup(group).catch((error: unknown) =>
-    toast.error(
+    actionToast.error(
       translate('bots.groups.createdNotOpened', 'Created “{{name}}”, but couldn’t open it.', {
         name: group.name
       }),
       {
         id: `bot-group-open:${group.id}`,
         description: botErrorText(error),
-        // Time to read which computer and reach Retry.
-        duration: 10000,
         action: {
           label: translate('bots.groups.retryOpen', 'Retry'),
           onClick: () => openCreatedGroup(group)
