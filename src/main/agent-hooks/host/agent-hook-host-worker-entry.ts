@@ -10,7 +10,7 @@ import type {
   AgentHookHostCommandMethod,
   AgentHookHostRpcMethod,
   AgentHookHostToMainMessage,
-  AgentHookMainCallbackMethod,
+  AgentHookMainCallbackRequest,
   AgentHookMainToHostMessage,
   AgentStatusDirectPortMessage
 } from './agent-hook-host-protocol'
@@ -24,8 +24,9 @@ if (!rawPort) {
 const port = rawPort
 
 type DirectPostFn = (message: AgentStatusDirectPortMessage, portId?: number) => void
+declare const __orcaPostDirect: DirectPostFn | undefined
 const postDirect = (): DirectPostFn | undefined =>
-  (globalThis as { __orcaPostDirect?: DirectPostFn }).__orcaPostDirect
+  typeof __orcaPostDirect === 'function' ? __orcaPostDirect : undefined
 
 const MAIN_RPC_TIMEOUT_MS = 10_000
 
@@ -47,17 +48,24 @@ function postToMain(message: AgentHookHostToMainMessage): void {
   port.postMessage(message)
 }
 
-function callMain(method: AgentHookMainCallbackMethod, args: unknown[]): Promise<unknown> {
+function callMain(request: AgentHookMainCallbackRequest): Promise<unknown> {
   const reqId = ++nextMainRpcId
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingMainRpcs.delete(reqId)
-      reject(new Error(`mainRpc ${method} timed out`))
+      reject(new Error(`mainRpc ${request.method} timed out`))
     }, MAIN_RPC_TIMEOUT_MS)
     timer.unref?.()
     pendingMainRpcs.set(reqId, { resolve, reject, timer })
-    postToMain({ type: 'mainRpc', reqId, method, args })
+    postToMain({ type: 'mainRpc', reqId, request })
   })
+}
+
+function isPluginHookChainOutcome(value: unknown): value is PluginHookChainOutcome {
+  if (!value || typeof value !== 'object' || !('kind' in value)) {
+    return false
+  }
+  return value.kind === 'continue' || value.kind === 'deny'
 }
 
 setPluginHookRunner({
@@ -65,9 +73,12 @@ setPluginHookRunner({
     (event === 'agent.tool.before' && pluginToolHooksWanted.before) ||
     (event === 'agent.tool.after' && pluginToolHooksWanted.after),
   run: async (event, payload): Promise<PluginHookChainOutcome> => {
+    if (event !== 'agent.tool.before' && event !== 'agent.tool.after') {
+      return { kind: 'continue', payload }
+    }
     try {
-      const result = await callMain('toolPluginHook', [event, payload])
-      return result as PluginHookChainOutcome
+      const result = await callMain({ method: 'toolPluginHook', event, payload })
+      return isPluginHookChainOutcome(result) ? result : { kind: 'continue', payload }
     } catch {
       return { kind: 'continue', payload }
     }
@@ -126,7 +137,7 @@ server.setPaneKeyAliasPersistenceListener((entries) => {
 
 server.setStartupPromptClaimListener(
   (body) =>
-    callMain('startupPromptClaim', [body]).then(
+    callMain({ method: 'startupPromptClaim', body }).then(
       (value) => (value === true || value === 'pending' ? value : false),
       () => false
     ),
@@ -135,24 +146,26 @@ server.setStartupPromptClaimListener(
 
 server.setTerminalPaneLifecycle({
   retireSavedRecord: (paneKey, exitedAt) => {
-    void callMain('terminalLifecycle.retireSavedRecord', [paneKey, exitedAt]).catch(() => undefined)
+    void callMain({ method: 'terminalLifecycle.retireSavedRecord', paneKey, exitedAt }).catch(
+      () => undefined
+    )
     return undefined
   },
   agentExited: (paneKey) => {
-    void callMain('terminalLifecycle.agentExited', [paneKey]).catch(() => undefined)
+    void callMain({ method: 'terminalLifecycle.agentExited', paneKey }).catch(() => undefined)
   },
   modelWaitElapsed: async (paneKey, wait) =>
-    callMain('terminalLifecycle.modelWaitElapsed', [paneKey, wait]).then(
+    callMain({ method: 'terminalLifecycle.modelWaitElapsed', paneKey, wait }).then(
       (v) => v === true,
       () => false
     ),
   confirmProcessExit: async (paneKey, agent) =>
-    callMain('terminalLifecycle.confirmProcessExit', [paneKey, agent]).then(
+    callMain({ method: 'terminalLifecycle.confirmProcessExit', paneKey, agent }).then(
       (v) => (typeof v === 'boolean' ? v : null),
       () => null
     ),
   confirmShellAlone: async (paneKey, agent) =>
-    callMain('terminalLifecycle.confirmShellAlone', [paneKey, agent]).then(
+    callMain({ method: 'terminalLifecycle.confirmShellAlone', paneKey, agent }).then(
       (v) => (typeof v === 'boolean' ? v : null),
       () => null
     ),
@@ -162,19 +175,15 @@ server.setTerminalPaneLifecycle({
   isPlaced: () => true
 })
 
-function dispatchCommand(method: AgentHookHostCommandMethod, args: unknown[]): void {
-  const fn = (server as unknown as Record<string, (...a: unknown[]) => unknown>)[method]
-  if (typeof fn === 'function') {
-    fn.apply(server, args)
-  }
-}
-
-async function dispatchRpc(method: AgentHookHostRpcMethod, args: unknown[]): Promise<unknown> {
-  const fn = (server as unknown as Record<string, (...a: unknown[]) => unknown>)[method]
+function invokeServerMethod(
+  method: AgentHookHostCommandMethod | AgentHookHostRpcMethod,
+  args: unknown[]
+): unknown {
+  const fn: unknown = Reflect.get(server, method)
   if (typeof fn !== 'function') {
-    throw new Error(`Unknown host RPC method: ${method}`)
+    throw new Error(`Unknown host method: ${method}`)
   }
-  return await fn.apply(server, args)
+  return Reflect.apply(fn, server, args)
 }
 
 port.on(
@@ -217,13 +226,14 @@ port.on(
         break
       case 'command':
         try {
-          dispatchCommand(message.method, message.args)
+          invokeServerMethod(message.method, message.args)
         } catch (error) {
           console.error(`[agent-hook-host] command ${message.method} failed:`, error)
         }
         break
       case 'rpc':
-        void dispatchRpc(message.method, message.args)
+        void Promise.resolve()
+          .then(() => invokeServerMethod(message.method, message.args))
           .then((result) => postToMain({ type: 'rpcReply', reqId: message.reqId, result }))
           .catch((error: unknown) =>
             postToMain({

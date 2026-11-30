@@ -28,6 +28,17 @@ function dispatchClear(data: AgentStatusClearIpcPayload): void {
   }
 }
 
+type DirectPortMessage =
+  | { type: 'set'; payload: AgentStatusIpcPayload }
+  | { type: 'clear'; payload: AgentStatusClearIpcPayload }
+
+function isDirectPortMessage(value: unknown): value is DirectPortMessage {
+  if (!value || typeof value !== 'object' || !('type' in value) || !('payload' in value)) {
+    return false
+  }
+  return value.type === 'set' || value.type === 'clear'
+}
+
 function ensureDirectPortBridge(): void {
   if (!directPortInstalled) {
     directPortInstalled = true
@@ -45,17 +56,13 @@ function ensureDirectPortBridge(): void {
       }
       directPort = port
       port.onmessage = (messageEvent) => {
-        const msg = messageEvent.data as
-          | { type: 'set'; payload: AgentStatusIpcPayload }
-          | { type: 'clear'; payload: AgentStatusClearIpcPayload }
-          | undefined
-        if (!msg || typeof msg !== 'object') {
+        if (!isDirectPortMessage(messageEvent.data)) {
           return
         }
-        if (msg.type === 'set') {
-          dispatchSet(msg.payload)
-        } else if (msg.type === 'clear') {
-          dispatchClear(msg.payload)
+        if (messageEvent.data.type === 'set') {
+          dispatchSet(messageEvent.data.payload)
+        } else {
+          dispatchClear(messageEvent.data.payload)
         }
       }
       port.start()

@@ -6,6 +6,7 @@ import type {
   AgentStatusIpcPayload
 } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { TerminalModelWait } from '../server/server-model-wait'
 import type {
   EnrichedAgentHookEventPayload,
   HookServerStartOptions,
@@ -60,14 +61,14 @@ export type AgentHookHostRpcMethod =
   | 'flushStatusPersistSync'
 
 /** Rare host -> main callbacks for features owned by main (plugins, startup prompt claim, PTY lifecycle). */
-export type AgentHookMainCallbackMethod =
-  | 'startupPromptClaim'
-  | 'toolPluginHook'
-  | 'terminalLifecycle.confirmProcessExit'
-  | 'terminalLifecycle.confirmShellAlone'
-  | 'terminalLifecycle.modelWaitElapsed'
-  | 'terminalLifecycle.retireSavedRecord'
-  | 'terminalLifecycle.agentExited'
+export type AgentHookMainCallbackRequest =
+  | { method: 'startupPromptClaim'; body: unknown }
+  | { method: 'toolPluginHook'; event: 'agent.tool.before' | 'agent.tool.after'; payload: unknown }
+  | { method: 'terminalLifecycle.confirmProcessExit'; paneKey: string; agent: string }
+  | { method: 'terminalLifecycle.confirmShellAlone'; paneKey: string; agent?: string }
+  | { method: 'terminalLifecycle.modelWaitElapsed'; paneKey: string; wait: TerminalModelWait }
+  | { method: 'terminalLifecycle.retireSavedRecord'; paneKey: string; exitedAt: number }
+  | { method: 'terminalLifecycle.agentExited'; paneKey: string }
 
 export type AgentHookMainToHostMessage =
   | { type: 'start'; reqId: number; options?: HookServerStartOptions }
@@ -101,7 +102,7 @@ export type AgentHookHostToMainMessage =
   | { type: 'claudeStatusLine'; event: ClaudeStatusLineRateLimits }
   | { type: 'transportInterference'; report: HookTransportInterferenceReport }
   | { type: 'paneKeyAliasPersist'; entries: Parameters<PaneKeyAliasPersistenceListener>[0] }
-  | { type: 'mainRpc'; reqId: number; method: AgentHookMainCallbackMethod; args: unknown[] }
+  | { type: 'mainRpc'; reqId: number; request: AgentHookMainCallbackRequest }
 
 export type ToolPluginHookRequest = {
   source: AgentHookSource

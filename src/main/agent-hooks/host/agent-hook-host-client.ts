@@ -181,18 +181,18 @@ export class AgentHookHostClient {
     this.worker.postMessage({ type: 'command', method, args } satisfies AgentHookMainToHostMessage)
   }
 
-  callRpc<T = unknown>(method: AgentHookHostRpcMethod, args: unknown[]): Promise<T> {
+  callRpc(method: AgentHookHostRpcMethod, args: unknown[]): Promise<unknown> {
     if (!this.isActive || !this.worker) {
       return Promise.reject(new Error('Agent-hook utility host is not active'))
     }
     const reqId = ++this.nextReqId
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingRpcs.delete(reqId)
         reject(new Error(`Host RPC ${method} timed out`))
       }, HOST_RPC_TIMEOUT_MS)
       timer.unref?.()
-      this.pendingRpcs.set(reqId, { resolve: resolve as (v: unknown) => void, reject, timer })
+      this.pendingRpcs.set(reqId, { resolve, reject, timer })
       this.worker!.postMessage({
         type: 'rpc',
         reqId,
@@ -287,7 +287,7 @@ export class AgentHookHostClient {
       }
       case 'mainRpc':
         void Promise.resolve()
-          .then(() => this.callbacks.onMainRpc(message.method, message.args))
+          .then(() => this.callbacks.onMainRpc(message.request))
           .then(
             (result) => {
               if (this.worker && this.started) {
@@ -308,6 +308,10 @@ export class AgentHookHostClient {
               }
             }
           )
+        break
+      case 'started':
+      case 'startError':
+      case 'stopped':
         break
     }
   }

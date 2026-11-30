@@ -177,7 +177,10 @@ export abstract class AgentHookServerHostedCommands extends AgentHookServerHoste
 
   override whenRestoredOwnersChecked(): Promise<void> {
     if (this.hostedClient?.isActive) {
-      return this.hostedClient.callRpc<void>('whenRestoredOwnersChecked', []).catch(() => undefined)
+      return this.hostedClient.callRpc('whenRestoredOwnersChecked', []).then(
+        () => undefined,
+        () => undefined
+      )
     }
     return super.whenRestoredOwnersChecked()
   }

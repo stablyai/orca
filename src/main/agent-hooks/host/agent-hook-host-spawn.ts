@@ -6,7 +6,7 @@ import type {
   EnrichedAgentHookEventPayload,
   PaneKeyAliasPersistenceListener
 } from '../server/server-types'
-import type { AgentHookMainCallbackMethod, AgentHookStatusBatch } from './agent-hook-host-protocol'
+import type { AgentHookMainCallbackRequest, AgentHookStatusBatch } from './agent-hook-host-protocol'
 
 export type AgentHookHostSpawner = {
   spawn: () => HostedWorkerThread
@@ -26,7 +26,7 @@ export type AgentHookHostCallbacks = {
   onClaudeStatusLine: (event: ClaudeStatusLineRateLimits) => void
   onTransportInterference: (report: HookTransportInterferenceReport) => void
   onPaneKeyAliasPersist: PaneKeyAliasPersistenceListener
-  onMainRpc: (method: AgentHookMainCallbackMethod, args: unknown[]) => Promise<unknown> | unknown
+  onMainRpc: (request: AgentHookMainCallbackRequest) => Promise<unknown>
   onHostLost: (reason: string) => void
 }
 

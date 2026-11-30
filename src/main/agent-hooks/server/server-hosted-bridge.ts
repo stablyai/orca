@@ -73,14 +73,13 @@ export abstract class AgentHookServerHostedBridge extends AgentHookServerLifecyc
       onClaudeStatusLine: (event) => this.onClaudeStatusLine?.(event),
       onTransportInterference: (report) => this.onTransportInterference?.(report),
       onPaneKeyAliasPersist: (entries) => this.paneKeyAliasPersistenceListener?.(entries),
-      onMainRpc: (method, args) =>
+      onMainRpc: (request) =>
         dispatchAgentHookHostMainRpc(
           {
             onStartupPromptClaim: this.onStartupPromptClaim,
             terminalPaneLifecycle: this.terminalPaneLifecycle
           },
-          method,
-          args
+          request
         ),
       onHostLost: () => {
         if (this.hostedClient === client) {
@@ -122,6 +121,7 @@ export abstract class AgentHookServerHostedBridge extends AgentHookServerLifecyc
   protected applyHostedBatch(batch: AgentHookStatusBatch): void {
     let changed = false
     for (const row of batch.updates) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: server stores enriched accepted rows in the listener's base-typed cache.
       const before = this.state.lastStatusByPaneKey.get(row.paneKey) as typeof row | undefined
       this.writeLegacyStatusRow(row)
       this.runtimeObservedStatusPaneKeys.add(row.paneKey)
