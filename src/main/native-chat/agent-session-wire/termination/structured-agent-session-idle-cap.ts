@@ -15,6 +15,8 @@ export type StructuredAgentSessionIdleCapDeps = Pick<
   | 'childWorkOpen'
   | 'providerHoldsDispatch'
   | 'hasOpenDispatch'
+  | 'openDispatches'
+  | 'store'
   | 'logger'
   | 'maxIdleChildren'
 > & {
@@ -60,6 +62,18 @@ export class StructuredAgentSessionIdleCap {
     }
   }
 
+  /** One dispatch read for the pass when the host offers it. */
+  private openDispatchReader(): (sessionId: string) => boolean {
+    const owes = this.deps.openDispatches?.()
+    if (!owes) {
+      return this.deps.hasOpenDispatch
+    }
+    return (sessionId) => {
+      const record = this.deps.store.getConversation(sessionId)
+      return record !== null && owes(record)
+    }
+  }
+
   private max(): number {
     return this.deps.maxIdleChildren ?? DEFAULT_MAX_IDLE_NATIVE_CHAT_CHILDREN
   }
@@ -85,12 +99,13 @@ export class StructuredAgentSessionIdleCap {
       return []
     }
     const idle: { sessionId: string; child: RunningChild; at: number }[] = []
+    const hasOpenDispatch = this.openDispatchReader()
     for (const [sessionId, child] of ready) {
       if (
         !this.deps.deliveryActive(sessionId) &&
         !this.deps.childWorkOpen(sessionId) &&
         !this.deps.providerHoldsDispatch(sessionId) &&
-        !this.deps.hasOpenDispatch(sessionId)
+        !hasOpenDispatch(sessionId)
       ) {
         idle.push({ sessionId, child, at: this.deps.sessions.lastActivityAt(sessionId) ?? 0 })
       }

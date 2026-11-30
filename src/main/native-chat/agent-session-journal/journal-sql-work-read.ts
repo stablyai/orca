@@ -3,6 +3,8 @@ import {
   releasedThroughFence
 } from '../agent-session-wire/observations/structured-agent-session-prompt-standing'
 import { readJournalSqlCurrentWork } from './journal-sql-current-work'
+import { readJournalSqlGoalRows } from './journal-sql-item-reads'
+import { agentSessionThreadGoalStartsTurns } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 export { readJournalSqlCurrentWork } from './journal-sql-current-work'
 import {
   journalDomainInputEligibility,
@@ -146,6 +148,11 @@ function readWork(
         actionablePrompt: [...context.select({ kind: 'pending-prompts' })].some(
           ({ item }) => work.isCurrentItem(item.itemId) && context.displayed(item.itemId) !== null
         ),
+        goalContinues:
+          work.liveFence !== null &&
+          agentSessionThreadGoalStartsTurns(
+            readJournalSqlGoalRows(context.scope.db, context.scope.prefix)[0]
+          ),
         newestTurnCompletedAt: newest.turn?.completedAt
       }
     }

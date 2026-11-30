@@ -176,15 +176,13 @@ export function structuredWorkerOpenTaskTitle(
 
 function ownedWorkerIncarnation(
   db: OrchestrationDb,
-  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>,
+  incarnation = workerIncarnation(record)
 ): string | null {
   const hostScope = structuredWorkerHostScope(record.location)
   if (!hostScope) {
     return null
   }
-  const incarnation = structuredWorkerProcessIncarnation(
-    isOrcaSessionId(record.sessionId) ? canonicalOrcaSessionId(record.sessionId) : record.sessionId
-  )
   const owned = db.db
     .prepare(
       `SELECT 1 FROM worker_terminal_resources
@@ -192,6 +190,37 @@ function ownedWorkerIncarnation(
     )
     .get(incarnation, JSON.stringify(hostScope))
   return owned === undefined ? null : incarnation
+}
+
+function workerIncarnation(record: Pick<AgentSessionConversationView, 'sessionId'>): string {
+  return structuredWorkerProcessIncarnation(
+    isOrcaSessionId(record.sessionId) ? canonicalOrcaSessionId(record.sessionId) : record.sessionId
+  )
+}
+
+/** `structuredWorkerOwesWork` for a pass over many chats: one read of every open dispatch, then an ownership
+ *  read only for chats one names. */
+export function structuredWorkersOwingWork(
+  db: OrchestrationDb | null
+): (record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>) => boolean {
+  if (!db) {
+    return () => false
+  }
+  const open = new Set(
+    db.db
+      .prepare(
+        `SELECT DISTINCT process_incarnation FROM dispatch_contexts
+          WHERE status IN ('pending', 'dispatched') AND process_incarnation IS NOT NULL`
+      )
+      .all()
+      .flatMap(({ process_incarnation }) =>
+        typeof process_incarnation === 'string' ? [process_incarnation] : []
+      )
+  )
+  return (record) => {
+    const incarnation = workerIncarnation(record)
+    return open.has(incarnation) && ownedWorkerIncarnation(db, record, incarnation) !== null
+  }
 }
 
 /** Finite captured membership; unreadable visibility never proves an open released session. */

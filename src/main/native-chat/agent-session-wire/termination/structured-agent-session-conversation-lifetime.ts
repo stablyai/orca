@@ -193,6 +193,7 @@ export function createStructuredAgentSessionConversationLifetime(
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
     hasOpenDispatch,
+    openDispatches: () => deps().openDispatches?.(),
     providerHoldsDispatch,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     // Host eviction is reportable interruption, not personal cancellation.

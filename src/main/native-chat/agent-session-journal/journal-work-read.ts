@@ -34,6 +34,8 @@ export type JournalWorkReadResult =
       working: boolean
       activeTurn: boolean
       actionablePrompt: boolean
+      /** An active goal starts the next turn itself, so the gap between turns is not idle. */
+      goalContinues: boolean
       newestTurnCompletedAt: number | undefined
     }
   | {

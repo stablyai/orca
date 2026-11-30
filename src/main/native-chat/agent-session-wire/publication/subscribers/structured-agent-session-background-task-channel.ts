@@ -1,3 +1,4 @@
+import { ViewedChatHistory } from './viewed-chat-history'
 import { readForkMarker } from '../history/agent-session-fork-marker'
 import { structuredAgentSessionOwnerStatus } from '../../host/structured-agent-session-owner-status'
 import type { AgentSessionCurrentRequestsRead } from '../../../../../shared/agent-session/requests/agent-session-current-requests-wire'
@@ -27,8 +28,12 @@ import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../history/agent-session-hist
 
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
-  /** Chats any client subscribed to since this host started; a window keeps those it showed loaded. */
-  private readonly everViewed = new Set<string>()
+  /** Chats a client subscribed to since this host started; a window keeps those it showed loaded. */
+  private readonly everViewed = new ViewedChatHistory(
+    (sessionId) =>
+      this.subscribers.subscriberCount(sessionId) > 0 ||
+      this.deps.store.isSessionTabVisible(sessionId)
+  )
 
   constructor(
     private readonly deps: StructuredAgentSessionHostDeps,
@@ -133,7 +138,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
 
   async subscribe(input: AgentSessionSubscribeInput): Promise<() => void> {
     const session = await this.conversation(input.sessionId)
-    this.everViewed.add(input.sessionId)
+    this.everViewed.note(input.sessionId)
     return this.subscribers.open({
       ...input,
       journal: session.journal,

@@ -12,6 +12,9 @@ import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work
 import { StructuredAgentSessionIdleCap } from './structured-agent-session-idle-cap'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
+type ConversationRecord = NonNullable<
+  ReturnType<StructuredAgentSessionCurrentWorkHost['store']['getConversation']>
+>
 
 export const STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS = 5 * 60_000
 export const STRUCTURED_AGENT_SESSION_IDLE_MS = DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES * 60_000
@@ -28,6 +31,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   /** Includes provider work not yet recorded. */
   childWorkOpen: (sessionId: string) => boolean
   hasOpenDispatch: (sessionId: string) => boolean
+  /** `hasOpenDispatch` for a pass over many chats, reading dispatches once; undefined: ask each. */
+  openDispatches?: () => ((record: ConversationRecord) => boolean) | undefined
   /** Provider-retained, unanswered sends. */
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
@@ -207,7 +212,7 @@ export class StructuredAgentSessionIdleSweep {
     if (
       session.child &&
       session.child.phase !== 'starting' &&
-      (await this.owesWork(sessionId, session))
+      (await this.owesWork(sessionId, session, !!release))
     ) {
       this.deps.sessions.touch(sessionId)
       return null
@@ -253,19 +258,27 @@ export class StructuredAgentSessionIdleSweep {
   }
 
   /** Without a child, leftover turns/prompts are history and cannot retain the handle. */
+  /** An early release also waits out an active goal's gap between turns; the window still ends a stuck one. */
   private async owesWork(
     sessionId: string,
-    session: StructuredAgentSessionHostSession
+    session: StructuredAgentSessionHostSession,
+    releasing = false
   ): Promise<boolean> {
+    if (await this.queuedOrDelivering(sessionId, session)) {
+      return true
+    }
+    const work = await readHostStructuredAgentSessionWork(this.deps, sessionId, {
+      kind: 'child-work'
+    })
     return (
-      (await this.queuedOrDelivering(sessionId, session)) ||
+      (releasing && work?.goalContinues === true) ||
       structuredAgentSessionChildHasOpenWork(
         {
           childWorkOpen: () => this.deps.childWorkOpen(sessionId),
           hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
           providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
         },
-        await readHostStructuredAgentSessionWork(this.deps, sessionId, { kind: 'child-work' })
+        work
       )
     )
   }

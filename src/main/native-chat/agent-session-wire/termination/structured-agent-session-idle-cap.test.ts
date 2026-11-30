@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   HOST_TEST_NOW,
@@ -131,6 +132,48 @@ describe('idle agent cap', () => {
     expect(childOf(rig, 'session-01')).not.toBeNull()
     expect(childOf(rig, 'session-02')).toBeNull()
     expect(childOf(rig, 'session-03')).not.toBeNull()
+  })
+
+  it('keeps an agent whose goal starts its next turn, between turns', async () => {
+    rig = await createRestTestRig({ idleSweep: { intervalMs: 3_600_000, maxIdleChildren: 0 } })
+    for (let i = 1; i <= 2; i += 1) {
+      rig.clock.now = HOST_TEST_NOW + i * 1_000
+      await attachIdleSession(rig, `session-0${i}`, i)
+    }
+    const goal = {
+      objective: 'ship it',
+      status: 'active' as const,
+      tokenBudget: null,
+      tokensUsed: 0
+    }
+    await rig.host
+      .collaboratorsForTests()
+      .sessions.get('session-01')!
+      .journal.appendItem(
+        { provider: 'orca', clientMessageId: 'goal-1' },
+        {
+          kind: 'status',
+          text: 'Goal set: ship it',
+          providerFrame: {
+            provider: 'codex',
+            kind: 'notification:thread/goal/updated',
+            payload: { head: '{}', byteLength: 2, digest: '0', truncated: false }
+          },
+          threadGoal: {
+            state: 'set',
+            goal: { ...goal, timeUsedSeconds: 0, createdAt: 1, updatedAt: 1 }
+          }
+        },
+        {
+          fence: rig.store.getRecord('session-01')!.lease.runtimeFence,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        }
+      )
+
+    await sweepOnce(rig.host)
+
+    expect(childOf(rig, 'session-01')).not.toBeNull()
+    expect(childOf(rig, 'session-02')).toBeNull()
   })
 
   it('stops the next oldest when the oldest cannot say it is idle', async () => {
