@@ -1,6 +1,5 @@
 # Legacy synchronous atomics uses per file; counts may only go DOWN.
 # Worker/utility entries and modules only they import are exempt; anything event-loop code imports stays guarded.
-1 src/main/runtime/orchestration/db/startup-open/orchestration-db-startup-open.ts # once per launch, only when a synchronous first use beats the startup open thread: waits for its migration instead of racing it (today's open blocked main for the whole migration)
 1 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
 1 src/main/startup/linux-display/ensure-virtual-display.ts
 1 src/shared/file-write/windows-retry-file-operations.ts

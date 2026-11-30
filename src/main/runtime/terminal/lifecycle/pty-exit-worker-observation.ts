@@ -57,6 +57,13 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     ptyId: string | null,
     exitIncarnationId: PtyIncarnationId | undefined
   ): void {
+    if (this.isOrchestrationDbStartupPending()) {
+      const keys = [...paneKeys]
+      this.deferIfOrchestrationDbStartupPending(() =>
+        this.retireExitedCoordinatorRuns(keys, ptyId, exitIncarnationId)
+      )
+      return
+    }
     try {
       // A restored terminal can end before anything opened the database its Runs are in.
       const db = this.getExistingOrchestrationDb()

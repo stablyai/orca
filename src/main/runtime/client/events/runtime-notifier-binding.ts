@@ -6,7 +6,10 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     this.notifier = notifier
     if (notifier) {
       this.repositoryForkBackfill.start()
-      void this.orchestrationDbStartupOpened().then(() => this.retrySleptMailboxWakes())
+      void this.orchestrationDbStartupOpened().then(
+        () => this.retrySleptMailboxWakes(),
+        () => {}
+      )
     }
   }
 

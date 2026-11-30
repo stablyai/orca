@@ -26,7 +26,9 @@ function getBroadScanModeKey(senderId: number, args: WorkspaceCleanupScanArgs): 
 export function registerWorkspaceCleanupHandlers(
   store: Store,
   getOrchestrationDb?: () => OrchestrationDb | null,
-  prBackfillRuntime?: WorkspaceCleanupPRBackfillRuntime
+  prBackfillRuntime?: WorkspaceCleanupPRBackfillRuntime & {
+    orchestrationDbStartupOpened?: () => Promise<void>
+  }
 ): void {
   const snapshotDirectory = store.getProfileStorageDirectory()
   ipcMain.removeHandler('workspaceCleanup:scan')
@@ -71,6 +73,7 @@ export function registerWorkspaceCleanupHandlers(
             signal: controller.signal
           })
         }
+        await prBackfillRuntime?.orchestrationDbStartupOpened?.().catch(() => {})
         const { scanWorkspaceCleanup } = await import('./workspace-cleanup-scan')
         const result = await scanWorkspaceCleanup(store, scanArgs, {
           signal: controller.signal,

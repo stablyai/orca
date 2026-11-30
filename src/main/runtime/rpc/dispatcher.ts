@@ -20,6 +20,7 @@ import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-inte
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
+import { orchestrationStartupWaitFor } from './dispatch/orchestration-startup-wait'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
 
@@ -195,6 +196,13 @@ export class RpcDispatcher {
         options,
         isTransportSupported
       )
+    const startupWait = orchestrationStartupWaitFor(this.runtime, request)
+    if (startupWait) {
+      return Promise.all([loadPending, startupWait]).then(
+        () => runAdmit(),
+        (error) => ({ rejected: mapDispatcherError(request, meta, error) })
+      )
+    }
     return loadPending ? loadPending.then(runAdmit) : runAdmit()
   }
 

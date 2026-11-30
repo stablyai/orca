@@ -5,7 +5,12 @@ import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/s
 import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
-type PaneOwnerRuntime = Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'> | undefined
+type PaneOwnerRuntime =
+  | (Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'> &
+      Partial<
+        Pick<OrcaRuntimeService, 'isOrchestrationDbStartupPending' | 'orchestrationDbStartupOpened'>
+      >)
+  | undefined
 type PaneAddress = { tabId: string; leafId: string }
 
 /** Rekey after pane move; log failures and retain the failed owner's old key. False if either transfer fails. */
@@ -29,14 +34,30 @@ function rekeyPaneOwners(
     moved = false
     console.warn('[pty] moved pane kept its old agent-status key:', error)
   }
-  try {
+  const rekeyOrchestration = (): void => {
     runtime?.getExistingOrchestrationDb()?.rekeyWorkerTerminalResourcePaneKey({
       fromPaneKey,
       toPaneKey
     })
-  } catch (error) {
-    moved = false
-    console.warn('[pty] moved pane kept its old orchestration resource key:', error)
+  }
+  if (runtime?.isOrchestrationDbStartupPending?.()) {
+    void runtime.orchestrationDbStartupOpened?.().then(
+      () => {
+        try {
+          rekeyOrchestration()
+        } catch (error) {
+          console.warn('[pty] moved pane kept its old orchestration resource key:', error)
+        }
+      },
+      () => {}
+    )
+  } else {
+    try {
+      rekeyOrchestration()
+    } catch (error) {
+      moved = false
+      console.warn('[pty] moved pane kept its old orchestration resource key:', error)
+    }
   }
   return moved
 }

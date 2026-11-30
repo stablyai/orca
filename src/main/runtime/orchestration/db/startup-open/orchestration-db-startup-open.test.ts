@@ -1,47 +1,27 @@
 import { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { OPEN_STATE, type OrchestrationDbOpenData } from './orchestration-db-open-protocol'
+import type { OrchestrationDbOpenData } from './orchestration-db-open-protocol'
 import { startOrchestrationDbStartupOpen } from './orchestration-db-startup-open'
 
-// Stand-ins for the open thread: claim the open as the real entry does, then finish or die inside it.
-const CLAIM = `
-const { parentPort, workerData } = require('node:worker_threads')
-const { state } = workerData
-if (Atomics.compareExchange(state, 0, ${OPEN_STATE.NOT_STARTED}, ${OPEN_STATE.THREAD_OPENING}) !== 0) process.exit(0)
-`
-const SLOW_MIGRATION = `${CLAIM}
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
-Atomics.store(state, 0, ${OPEN_STATE.THREAD_DONE})
-Atomics.notify(state, 0)
-parentPort.postMessage({ ok: true, ms: 300 })
-parentPort.once('message', () => parentPort.close())
-`
-const DIES_MID_OPEN = `${CLAIM}
-process.exit(1)
+const SLOW_OPEN = `
+const { parentPort } = require('node:worker_threads')
+setTimeout(() => {
+  parentPort.postMessage({ ok: true, ms: 150, existed: true })
+  parentPort.once('message', () => parentPort.close())
+}, 150)
 `
 
-type StartedOpen = NonNullable<ReturnType<typeof startOrchestrationDbStartupOpen>>
+const DIES_MID_OPEN = `
+setTimeout(() => process.exit(1), 20)
+`
 
-function startWith(code: string): { open: StartedOpen; state: () => number } {
-  const captured: { state?: Int32Array } = {}
-  const open = startOrchestrationDbStartupOpen(
-    '/unused/orchestration.db',
-    (data: OrchestrationDbOpenData) => {
-      captured.state = data.state
-      return new Worker(code, { eval: true, workerData: data })
-    }
-  )
-  const state = captured.state
-  if (!open || !state) {
-    throw new Error('open thread did not start')
-  }
-  return { open, state: () => Atomics.load(state, 0) }
-}
+const FAILS_WITH_BUSY = `
+const { parentPort } = require('node:worker_threads')
+parentPort.postMessage({ ok: false, error: 'database is locked', code: 'SQLITE_BUSY' })
+`
 
-function untilClaimed(state: () => number): void {
-  while (state() === OPEN_STATE.NOT_STARTED) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5)
-  }
+function spawnEval(code: string, data: OrchestrationDbOpenData): Worker {
+  return new Worker(code, { eval: true, workerData: data })
 }
 
 describe('orchestration database startup open', () => {
@@ -49,26 +29,87 @@ describe('orchestration database startup open', () => {
     vi.restoreAllMocks()
   })
 
-  it('waits out a migration of any length instead of failing the synchronous caller', async () => {
-    const { open, state } = startWith(SLOW_MIGRATION)
-    untilClaimed(state)
-    // Every clock read is three minutes later: a time cap on the wait would fire at once.
-    let now = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => (now += 180_000))
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  it('resolves early callers asynchronously without blocking the event loop', async () => {
+    const open = startOrchestrationDbStartupOpen('/unused/orchestration.db', (data) =>
+      spawnEval(SLOW_OPEN, data)
+    )
+    expect(open).not.toBeNull()
+    expect(open!.isPending()).toBe(true)
 
-    expect(() => open.waitSync()).not.toThrow()
-    expect(state()).toBe(OPEN_STATE.THREAD_DONE)
-    await open.release()
+    let ticksWhileOpening = 0
+    const tick = setInterval(() => {
+      ticksWhileOpening += 1
+    }, 10)
+    try {
+      await open!.whenReady
+    } finally {
+      clearInterval(tick)
+    }
+
+    expect(open!.isPending()).toBe(false)
+    expect(ticksWhileOpening).toBeGreaterThan(0)
+    await open!.release()
   })
 
-  it('hands the open back to main when the thread dies inside it', async () => {
-    const { open, state } = startWith(DIES_MID_OPEN)
-    await open.settled
+  it('retries once when the worker dies mid-open and resolves when the retry succeeds', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let spawns = 0
+    const open = startOrchestrationDbStartupOpen('/unused/orchestration.db', (data) => {
+      spawns += 1
+      return spawnEval(spawns === 1 ? DIES_MID_OPEN : SLOW_OPEN, data)
+    })
+    expect(open).not.toBeNull()
 
-    expect(state()).toBe(OPEN_STATE.THREAD_FAILED)
-    // Returns at once: main opens the database itself, as it would without the thread.
-    expect(() => open.waitSync()).not.toThrow()
-    await open.release()
+    await open!.whenReady
+    expect(spawns).toBe(2)
+    expect(open!.isPending()).toBe(false)
+    await open!.release()
+  })
+
+  it('rejects instead of hanging when the worker dies on both attempts', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let spawns = 0
+    const open = startOrchestrationDbStartupOpen('/unused/orchestration.db', (data) => {
+      spawns += 1
+      return spawnEval(DIES_MID_OPEN, data)
+    })
+    expect(open).not.toBeNull()
+
+    await expect(open!.whenReady).rejects.toThrow(/exited unexpectedly/)
+    expect(spawns).toBe(2)
+    expect(open!.isPending()).toBe(false)
+    await open!.release()
+  })
+
+  it('rejects immediately on a SQLite open error without retrying', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let spawns = 0
+    const open = startOrchestrationDbStartupOpen('/unused/orchestration.db', (data) => {
+      spawns += 1
+      return spawnEval(FAILS_WITH_BUSY, data)
+    })
+    expect(open).not.toBeNull()
+
+    await expect(open!.whenReady).rejects.toMatchObject({
+      message: 'database is locked',
+      code: 'SQLITE_BUSY'
+    })
+    expect(spawns).toBe(1)
+    expect(open!.isPending()).toBe(false)
+    await open!.release()
+  })
+
+  it('does not retry when release() is called while an open is in flight', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let spawns = 0
+    const open = startOrchestrationDbStartupOpen('/unused/orchestration.db', (data) => {
+      spawns += 1
+      return spawnEval(DIES_MID_OPEN, data)
+    })
+    expect(open).not.toBeNull()
+
+    await open!.release()
+    expect(spawns).toBe(1)
+    expect(open!.isPending()).toBe(false)
   })
 })

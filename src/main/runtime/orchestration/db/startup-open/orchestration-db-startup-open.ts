@@ -1,16 +1,15 @@
-// Startup opens and migrates orchestration.db on a worker thread before main's first use. Main still runs
-// the same open on its own connection afterwards, against a current schema, so a failure here only logs and
-// main's own open then fails or recovers exactly as it would without this.
+// Startup opens and migrates orchestration.db asynchronously on a worker thread before main's first
+// use. Early callers await `whenReady` instead of blocking main; main then opens its own connection
+// against a warm WAL and current schema and releases the worker.
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../../../worker-threads/worker-thread-entry-path'
-import {
-  OPEN_STATE,
-  type OrchestrationDbOpenData,
-  type OrchestrationDbOpenResult
+import type {
+  OrchestrationDbOpenData,
+  OrchestrationDbOpenResult
 } from './orchestration-db-open-protocol'
 
 const WORKER_ENTRY_FILENAME = 'orchestration-db-open-entry.js'
@@ -18,13 +17,13 @@ const WORKER_ENTRY_FILENAME = 'orchestration-db-open-entry.js'
 const UNUSED_RELEASE_MS = 120_000
 
 export type OrchestrationDbStartupOpen = {
-  /** Settles, never rejects, once the thread has finished, failed or exited. */
-  readonly settled: Promise<void>
-  /** For a synchronous first use before `settled`: claims the open for main when the thread has not
-   *  begun it, otherwise blocks until the thread's open is done, however long its migration takes, as
-   *  main's own open did. Throws the thread's failure to the caller that waited (one lock wait, as before). */
-  waitSync(): void
-  /** Once main's own connection is open, or at quit: the thread closes its connection and exits. */
+  /** Resolves once the startup open has finished (retrying once on unexpected worker death).
+   *  Rejects if the database open failed (e.g. SQLITE_BUSY / corrupt) or the worker died twice. */
+  readonly whenReady: Promise<void>
+  /** True while the startup open worker has not yet settled. */
+  isPending(): boolean
+  /** Once main's own connection is open, or at quit: awaits any in-flight open, then closes the
+   *  worker's connection and waits for exit. */
   release(): Promise<void>
 }
 
@@ -35,74 +34,141 @@ function spawnOpenThread(data: OrchestrationDbOpenData): Worker {
   )
 }
 
-/** Null when the thread cannot start; main then opens as before. */
+type AttemptOutcome =
+  | { kind: 'ok'; existed: boolean }
+  | { kind: 'db-error'; error: Error }
+  | { kind: 'worker-died'; error: Error }
+
+function toDbError(result: Extract<OrchestrationDbOpenResult, { ok: false }>): Error {
+  const error = new Error(result.error)
+  if (result.code) {
+    Object.assign(error, { code: result.code })
+  }
+  return error
+}
+
+/** Null when the initial thread cannot start; main then opens as before. */
 export function startOrchestrationDbStartupOpen(
   path: string,
   spawn: (data: OrchestrationDbOpenData) => Worker = spawnOpenThread
 ): OrchestrationDbStartupOpen | null {
-  const state = new Int32Array(new SharedArrayBuffer(4))
-  let worker: Worker
+  let firstWorker: Worker
   try {
-    worker = spawn({ path, state })
+    firstWorker = spawn({ path })
   } catch (error) {
     console.warn('[orchestration] database open thread did not start; main opens it', error)
     return null
   }
-  const settled = new Promise<void>((resolve) => {
-    const finish = (): void => {
-      // A thread that died before claiming leaves the open to main; one that died inside it has failed.
-      Atomics.compareExchange(state, 0, OPEN_STATE.NOT_STARTED, OPEN_STATE.MAIN_CLAIMED)
-      Atomics.compareExchange(state, 0, OPEN_STATE.THREAD_OPENING, OPEN_STATE.THREAD_FAILED)
-      resolve()
-    }
-    worker.once('message', (result: OrchestrationDbOpenResult) => {
-      if (!result.ok && 'error' in result) {
-        console.warn(`[orchestration] database open off the main thread failed: ${result.error}`)
+
+  let pending = true
+  let releasing = false
+  let holdingConnection = false
+  let activeWorker: Worker | null = firstWorker
+  let activeExited: Promise<void> = Promise.resolve()
+  let unusedRelease: ReturnType<typeof setTimeout> | undefined
+
+  const runWorker = (worker: Worker): Promise<AttemptOutcome> => {
+    activeWorker = worker
+    let settled = false
+    let resolveExited!: () => void
+    activeExited = new Promise<void>((resolve) => {
+      resolveExited = resolve
+    })
+
+    return new Promise<AttemptOutcome>((resolve) => {
+      let workerError: Error | null = null
+      const finish = (outcome: AttemptOutcome): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        resolve(outcome)
       }
-      finish()
+
+      worker.once('message', (result: OrchestrationDbOpenResult) => {
+        if (result.ok) {
+          finish({ kind: 'ok', existed: result.existed })
+          return
+        }
+        console.warn(`[orchestration] database open off the main thread failed: ${result.error}`)
+        finish({ kind: 'db-error', error: toDbError(result) })
+      })
+
+      worker.once('error', (error) => {
+        workerError = error instanceof Error ? error : new Error(String(error))
+        console.warn('[orchestration] database open thread failed', workerError)
+        // Wait for exit so OS handles/locks are released before any retry.
+      })
+
+      worker.once('exit', (code) => {
+        if (activeWorker === worker) {
+          holdingConnection = false
+          activeWorker = null
+        }
+        resolveExited()
+        finish({
+          kind: 'worker-died',
+          error:
+            workerError ??
+            new Error(`The orchestration database open thread exited unexpectedly (code ${code}).`)
+        })
+      })
     })
-    worker.once('error', (error) => {
-      console.warn('[orchestration] database open thread failed; main opens it', error)
-      finish()
-    })
-    worker.once('exit', finish)
+  }
+
+  const whenReady: Promise<void> = (async () => {
+    let outcome = await runWorker(firstWorker)
+    if (outcome.kind === 'worker-died' && !releasing) {
+      await activeExited
+      if (!releasing) {
+        console.warn('[orchestration] database open thread died mid-open; retrying once')
+        let retryWorker: Worker
+        try {
+          retryWorker = spawn({ path })
+        } catch (error) {
+          throw error instanceof Error ? error : new Error(String(error))
+        }
+        outcome = await runWorker(retryWorker)
+      }
+    }
+    if (outcome.kind === 'ok') {
+      holdingConnection = outcome.existed && activeWorker !== null
+      if (!holdingConnection) {
+        clearTimeout(unusedRelease)
+      }
+      return
+    }
+    clearTimeout(unusedRelease)
+    throw outcome.error
+  })().finally(() => {
+    pending = false
   })
-  const exited = new Promise<void>((resolve) => worker.once('exit', () => resolve()))
+
+  // Prevent unhandled rejection if a launch never awaits `whenReady`; callers awaiting it still see the error.
+  void whenReady.catch(() => {})
+
   let released: Promise<void> | null = null
   const release = (): Promise<void> => {
-    released ??= settled.then(() => {
-      clearTimeout(unusedRelease)
-      worker.postMessage('release')
-      return exited
-    })
+    releasing = true
+    clearTimeout(unusedRelease)
+    released ??= whenReady
+      .catch(() => {})
+      .then(() => {
+        if (holdingConnection && activeWorker) {
+          holdingConnection = false
+          activeWorker.postMessage('release')
+        }
+        return activeExited
+      })
     return released
   }
-  const unusedRelease = setTimeout(() => void release(), UNUSED_RELEASE_MS)
+
+  unusedRelease = setTimeout(() => void release(), UNUSED_RELEASE_MS)
   unusedRelease.unref()
+
   return {
-    settled,
-    release,
-    waitSync() {
-      const before = Atomics.compareExchange(
-        state,
-        0,
-        OPEN_STATE.NOT_STARTED,
-        OPEN_STATE.MAIN_CLAIMED
-      )
-      if (before !== OPEN_STATE.THREAD_OPENING) {
-        return
-      }
-      const startedAt = performance.now()
-      while (Atomics.load(state, 0) === OPEN_STATE.THREAD_OPENING) {
-        Atomics.wait(state, 0, OPEN_STATE.THREAD_OPENING)
-      }
-      console.warn(
-        `[orchestration] a first use waited ${Math.round(performance.now() - startedAt)} ms for the database open thread`
-      )
-      if (Atomics.load(state, 0) === OPEN_STATE.THREAD_FAILED) {
-        // Later uses open on main, as they would have.
-        throw new Error('The orchestration database failed to open on its startup thread.')
-      }
-    }
+    whenReady,
+    isPending: () => pending,
+    release
   }
 }

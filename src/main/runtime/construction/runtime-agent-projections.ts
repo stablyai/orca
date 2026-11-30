@@ -15,13 +15,17 @@ import type { AgentSenderPrincipal } from '../agent-senders/agent-sender-princip
 type SenderHost = Pick<
   RuntimeConstructionServices,
   'getExistingOrchestrationDb' | 'resolveOrchestrationWorkerServer'
->
+> & {
+  isOrchestrationDbStartupPending?: () => boolean
+  orchestrationDbStartupOpened?: () => Promise<void>
+}
 
 export function createRuntimeAgentProjections(
   host: SenderHost,
   dependencies: RuntimeAgentOrchestrationDependencies & AgentSenderHandleReads
 ) {
   let historyChecked = false
+  let startupRefreshQueued = false
   let peerKey: () => string | null = () => null
   let fingerprint: { key: string; value: string } | undefined
   // Pairings change only by registry writes; resolving reads several files, so not per Dispatch change.
@@ -33,6 +37,18 @@ export function createRuntimeAgentProjections(
       const db = dependencies.getDb()
       if (db || historyChecked) {
         return db
+      }
+      if (host.isOrchestrationDbStartupPending?.()) {
+        if (!startupRefreshQueued) {
+          startupRefreshQueued = true
+          void host.orchestrationDbStartupOpened?.().then(
+            () => {
+              senders.build()
+            },
+            () => {}
+          )
+        }
+        return null
       }
       historyChecked = true
       try {

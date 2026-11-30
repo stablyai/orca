@@ -81,7 +81,8 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
 
   /** Once per start, after restored terminal authority: tell coordinators about workers that
    *  stopped while Orca was down, or that this start did not continue. */
-  reportWorkerStopsAcrossRestartOnce(): Promise<void> {
+  async reportWorkerStopsAcrossRestartOnce(): Promise<void> {
+    await this.orchestrationDbStartupOpened().catch(() => {})
     // Restored terminals are placed: workers held for a restart resume reopen now.
     this.terminalWorkerRestartResume.settleStartup()
     // Workers still offered from before this start are shown with the cut chats, as their offers are.
@@ -284,6 +285,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   }
 
   async refreshRestoredOrchestrationAuthority(connectionId: string | null = null): Promise<void> {
+    await this.orchestrationDbStartupOpened().catch(() => {})
     if (connectionId === null) {
       // Why: until restart leases are reconciled, a chat worker that died with the last run reads as unverifiable.
       await this.prepareStructuredAgentSessionStartupRestoration().catch((error: unknown) => {

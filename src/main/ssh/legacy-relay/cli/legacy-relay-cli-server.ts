@@ -192,6 +192,7 @@ async function dispatchAsCaller(
     }
   )
   try {
+    await runtime.orchestrationDbStartupOpened?.()
     // Only exact committed mutations replay after assignment changes; all other calls remain scoped.
     const exactReplay = isExactLegacyRelayCliReplay(runtime, fingerprint, requestId, call, methods)
     const db = runtime.getOrchestrationDb()

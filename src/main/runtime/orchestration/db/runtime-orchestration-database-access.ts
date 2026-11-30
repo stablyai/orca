@@ -43,13 +43,36 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** At startup, once userData is final: opens and migrates an existing file on a worker thread. */
   beginOrchestrationDbStartupOpen(): void {
     if (!this._orchestrationDb && !this.orchestrationDbStartupOpen) {
-      this.orchestrationDbStartupOpen = startOrchestrationDbStartupOpen(this.orchestrationDbPath())
+      const startupOpen = startOrchestrationDbStartupOpen(this.orchestrationDbPath())
+      this.orchestrationDbStartupOpen = startupOpen
+      if (startupOpen) {
+        // Clear a failed startup open once settled so later callers can recover once the fault clears.
+        void startupOpen.whenReady.catch(() => {
+          if (this.orchestrationDbStartupOpen === startupOpen) {
+            this.orchestrationDbStartupOpen = null
+          }
+        })
+      }
     }
   }
 
-  /** Resolves once the startup open has settled, so startup's first use never blocks main on it. */
+  /** True while the startup open worker is still opening or migrating the database. */
+  isOrchestrationDbStartupPending(): boolean {
+    return this.orchestrationDbStartupOpen?.isPending() ?? false
+  }
+
+  /** Awaits the startup open promise so early callers never race or block main on it. */
   async orchestrationDbStartupOpened(): Promise<void> {
-    await this.orchestrationDbStartupOpen?.settled
+    await this.orchestrationDbStartupOpen?.whenReady
+  }
+
+  /** Defers a fire-and-forget callback until an in-flight startup open settles; returns true if deferred. */
+  deferIfOrchestrationDbStartupPending(run: () => void): boolean {
+    if (!this.isOrchestrationDbStartupPending()) {
+      return false
+    }
+    void this.orchestrationDbStartupOpened().then(run, () => {})
+    return true
   }
 
   // Defer until userData is final; tests can inject an in-memory DB.
@@ -59,14 +82,16 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     }
     if (!this._orchestrationDb) {
       const startupOpen = this.orchestrationDbStartupOpen
-      // Never beside the thread's migration: both would run the same schema steps.
-      startupOpen?.waitSync()
       const filename = this.orchestrationDbPath()
       let db: OrchestrationDb
       try {
         db = new OrchestrationDb(filename)
       } finally {
-        void startupOpen?.release()
+        void startupOpen?.release().finally(() => {
+          if (this.orchestrationDbStartupOpen === startupOpen) {
+            this.orchestrationDbStartupOpen = null
+          }
+        })
       }
       this._orchestrationDb = db
       this.orchestrationDbMaintenance = new OrchestrationDbMaintenance(

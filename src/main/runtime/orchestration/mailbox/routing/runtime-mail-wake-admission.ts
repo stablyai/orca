@@ -189,7 +189,11 @@ export abstract class RuntimeMailWakeAdmission extends OrcaRuntimeWithPruneMobil
     const wasReady = this.graphStatus === 'ready'
     super.markGraphReady(windowId)
     if (!wasReady && this.graphStatus === 'ready') {
-      queueMicrotask(() => this.retrySleptMailboxWakes())
+      queueMicrotask(() => {
+        if (!this.deferIfOrchestrationDbStartupPending(() => this.retrySleptMailboxWakes())) {
+          this.retrySleptMailboxWakes()
+        }
+      })
     }
   }
 }

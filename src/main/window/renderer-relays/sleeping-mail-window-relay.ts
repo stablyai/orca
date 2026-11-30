@@ -34,7 +34,8 @@ export function resumeSleepingAgentsInWindow(
 
 export function registerSleepingMailAvailability(
   window: BrowserWindow,
-  runtime: Pick<OrcaRuntimeService, 'retrySleptMailboxWakes' | 'resendSleepingMailWorktrees'>
+  runtime: Pick<OrcaRuntimeService, 'retrySleptMailboxWakes' | 'resendSleepingMailWorktrees'> &
+    Partial<Pick<OrcaRuntimeService, 'deferIfOrchestrationDbStartupPending'>>
 ): () => void {
   const releaseSnapshot = addFanoutListener(
     ipcMain,
@@ -59,10 +60,11 @@ export function registerSleepingMailAvailability(
       ) {
         // No pane key: a runtime environment became available, so only its failed or tracked wakes retry.
         const named = typeof environmentId === 'string' && environmentId
-        runtime.retrySleptMailboxWakes(
-          paneKey,
-          paneKey === undefined && (named ? toRuntimeExecutionHostId(named) : true)
-        )
+        const hostEdge = paneKey === undefined && (named ? toRuntimeExecutionHostId(named) : true)
+        const retry = () => runtime.retrySleptMailboxWakes(paneKey, hostEdge)
+        if (!runtime.deferIfOrchestrationDbStartupPending?.(retry)) {
+          retry()
+        }
       }
     }
   )
