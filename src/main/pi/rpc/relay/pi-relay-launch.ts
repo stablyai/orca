@@ -26,6 +26,8 @@ export type PiRelayedRun = {
   idScope: string
   /** Lets the held output through, in order, once the chat can take it. */
   releaseOutput: () => void
+  /** The line being read is from the reattach's replay, which an earlier app's prompts wrote. */
+  replayed: () => boolean
 }
 
 type PiRelayNote = { g: string; b?: string }
@@ -97,6 +99,11 @@ async function launchRelayedPi(
     backgroundDirectory:
       folder && input.backgroundDirectory ? join(dirname(input.backgroundDirectory), folder) : null,
     idScope,
+    replayed: () => {
+      const seq = relayed.child.stdout.relayRecords.seq()
+      const through = relayed.child.attachResult?.replayThroughSeq ?? 0
+      return relayed.reattached && seq !== null && seq <= through
+    },
     releaseOutput: () => {
       // From here the agent's own order holds: an answer to a later request follows the replay.
       holding = false
@@ -117,6 +124,16 @@ export async function piRelaySpawns(): Promise<boolean> {
     ?.current()
     .catch(() => null)
   return current?.getDaemonIdentity()?.providerRelayDialogs === true
+}
+
+/** What a kept agent's turns need: its messages' scope and replay, and this app's id scope. */
+export function piRelayedTurnDeps(relayed: PiRelayedRun) {
+  return {
+    messageScope: relayed.processGeneration,
+    replays: true,
+    replyScope: relayed.idScope,
+    replayed: relayed.replayed
+  }
 }
 
 export async function preparePiLaunch(

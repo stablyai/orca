@@ -17,8 +17,6 @@ type Submission = {
   bytes: number
   accepted: boolean
   retries: number
-  /** A kept agent's: the prompt's text, which its echo must repeat to be this send's. */
-  text?: string
   /** Retain sign-in refusal until resubmission. */
   signInRefusal?: string
 }
@@ -33,6 +31,8 @@ type DeliveryDeps = {
   refused?: () => void
   /** A kept agent's: this app's prompt id scope, since another app's replies may replay. */
   replyScope?: string
+  /** A kept agent's: the line being read is from its replay, so an earlier app's. */
+  replayed?: () => boolean
 }
 
 const MISSING_KEY_PREFIX = 'No API key found for '
@@ -88,15 +88,6 @@ function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome
   }
 }
 
-/** The text of a user message Pi echoed, as its prompt frame spelled it. */
-function echoText(content: string | readonly { type: string; text?: string }[] | undefined) {
-  return typeof content === 'string' || content === undefined
-    ? content
-    : content
-        .flatMap((block) => (block.type === 'text' && block.text ? [block.text] : []))
-        .join('\n')
-}
-
 export class PiRpcPromptDelivery {
   private readonly acknowledgements: Submission[] = []
   private readonly waiting: Submission[] = []
@@ -107,10 +98,11 @@ export class PiRpcPromptDelivery {
   /** Pi echoed one of this app's ids: an idless reply is then never one of ours. */
   private echoes = false
   private sent = 0
+  private earlier = 0
   constructor(private readonly deps: DeliveryDeps) {}
-  /** A kept agent's run takes its send from the echo of its prompt, not from its start. */
-  get takesFromEcho(): boolean {
-    return this.waiting[0]?.text !== undefined
+  /** A kept agent's: prompts an earlier app sent that Pi still held when this app attached. */
+  heldEarlier(count: number): void {
+    this.earlier = count
   }
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
@@ -138,11 +130,7 @@ export class PiRpcPromptDelivery {
         })
       }
     }
-    const text =
-      this.deps.replyScope !== undefined && typeof frame.message === 'string'
-        ? { text: frame.message }
-        : {}
-    const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0, ...text }
+    const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0 }
     this.pending.add(submission)
     this.heldBytes += bytes
     try {
@@ -162,12 +150,18 @@ export class PiRpcPromptDelivery {
     }
   }
 
-  /** A kept agent may still hold an earlier app's prompts, so there a run or echo takes a send only
-   *  when Pi echoes its text (`echo`); a `/` command, which Pi expands, is taken in order. */
-  consumeNext(echo?: string | readonly { type: string; text?: string }[]): boolean {
+  /** A kept agent's prompts an earlier app sent are taken first: one replayed, or one Pi still held
+   *  when this app attached (`earlier`), takes none of this app's sends. */
+  consumeNext(): boolean {
+    if (this.deps.replayed?.()) {
+      return false
+    }
+    if (this.earlier > 0) {
+      this.earlier -= 1
+      return false
+    }
     const submission = this.waiting[0]
-    const text = submission?.text
-    if (!submission || (text !== undefined && !text.startsWith('/') && echoText(echo) !== text)) {
+    if (!submission) {
       return false
     }
     this.accept(submission)

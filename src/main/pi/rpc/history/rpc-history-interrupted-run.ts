@@ -1,6 +1,9 @@
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalToolCallItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { jsonProperty } from '../../../../shared/json-stream/json-value-property'
@@ -17,7 +20,8 @@ const TIMESTAMP_NAME = /^t\d+$/
 type PiRunRow = {
   identity: AgentJournalItemIdentity
   turnScope?: AgentJournalTurnScope
-  body: AgentJournalItemBody
+  /** A call row's saved fields, without its output: only a call is written over from these. */
+  call?: AgentJournalToolCallItem
 }
 
 /**
@@ -58,6 +62,12 @@ export function notePiRunRow(
   if (ownPrompt) {
     run.prompts += 1
   }
+  // A run that can't be imported keeps nothing more of the journal.
+  if (run.unmatched || run.turns > 1) {
+    run.rows.clear()
+    run.named.clear()
+    return
+  }
   const { identity } = item
   const prefix = `item:p:${providerTimelineKeyPart(chatSessionId)}:`
   if (
@@ -84,7 +94,8 @@ export function notePiRunRow(
     run.unmatched = true
     return
   }
-  const row = { identity, ...(scope ? { turnScope: scope } : {}), body: item.body }
+  const call = item.body.kind === 'tool-call' ? { ...item.body, output: undefined } : undefined
+  const row = { identity, ...(scope ? { turnScope: scope } : {}), ...(call ? { call } : {}) }
   run.rows.set(key, row)
   if (name !== undefined && generation !== undefined && !run.named.has(name)) {
     run.named.set(name, { generation, row })
@@ -118,13 +129,13 @@ export function piRunReplacements(
   if (role === 'toolResult') {
     const row = run.rows.get(`tool:${String(jsonProperty(saved, 'toolCallId'))}`)
     const result = message.blocks[0]
-    if (row?.body.kind !== 'tool-call' || result?.type !== 'tool-result') {
+    if (!row?.call || result?.type !== 'tool-result') {
       return null
     }
     const output = typeof result.output === 'string' ? result.output : ''
     return [
       mutation(row, {
-        ...row.body,
+        ...row.call,
         state: result.isError ? 'failed' : 'completed',
         output: journalToolPayload(output, false)
       })

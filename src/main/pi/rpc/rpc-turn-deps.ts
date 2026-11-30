@@ -14,6 +14,8 @@ export type PiRpcTurnDeps = {
   replays?: boolean
   /** This app's id scope for a kept agent, which may replay another app's acknowledgements. */
   replyScope?: string
+  /** A kept agent's: the line being read is from its replay, so an earlier app's. */
+  replayed?: () => boolean
   send: (frame: JsonlRpcRecord) => Promise<void>
   request: (
     command: string,

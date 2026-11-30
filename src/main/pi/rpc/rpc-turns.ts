@@ -52,6 +52,7 @@ export class PiRpcTurns {
       send: (frame) =>
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
       ...(deps.replyScope === undefined ? {} : { replyScope: deps.replyScope }),
+      ...(deps.replayed ? { replayed: deps.replayed } : {}),
       settled: deps.settled,
       failed: deps.failed,
       accepted: (id, at) => {
@@ -116,8 +117,7 @@ export class PiRpcTurns {
         this.open(at)
         // From idle, the send this run takes opened the turn; it joined none.
         this.opening = idle
-        this.awaitingRunTrigger =
-          this.delivery.consumeNext() || (idle && !this.delivery.takesFromEcho)
+        this.awaitingRunTrigger = this.delivery.consumeNext() || idle
         this.opening = false
         return
       }
@@ -131,7 +131,7 @@ export class PiRpcTurns {
           if (role !== 'system') {
             // A run's first message is the prompt that started it; later user echoes consume queued inputs.
             if (role === 'user' && !this.awaitingRunTrigger) {
-              this.delivery.consumeNext(message.data.content)
+              this.delivery.consumeNext()
             }
             this.awaitingRunTrigger = false
           }
@@ -221,6 +221,11 @@ export class PiRpcTurns {
     this.failure = undefined
     this.stopped = false
     this.revision++
+  }
+
+  /** A kept agent's: prompts an earlier app sent that Pi still held when this app attached. */
+  heldEarlierPrompts(count: number): void {
+    this.delivery.heldEarlier(count)
   }
 
   /** A kept agent's latest assistant message start, from before its replay. */

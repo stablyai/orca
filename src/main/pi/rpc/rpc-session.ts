@@ -21,7 +21,7 @@ import type { AgentSessionProviderHandleLink } from '../../../shared/agent-sessi
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { PiHistoryCapture } from './history/rpc-history-capture'
 import { closeFailedPiSession } from './rpc-failure-cleanup'
-import type { PiRelayedRun } from './relay/pi-relay-launch'
+import { piRelayedTurnDeps, type PiRelayedRun } from './relay/pi-relay-launch'
 import { carryOnKeptPi } from './relay/pi-relay-kept-turn'
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
@@ -93,9 +93,7 @@ export class PiRpcSession {
     this.turns = new PiRpcTurns({
       lane: this.lane,
       generation,
-      ...(relayed
-        ? { messageScope: relayed.processGeneration, replays: true, replyScope: relayed.idScope }
-        : {}),
+      ...(relayed ? piRelayedTurnDeps(relayed) : {}),
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
@@ -161,6 +159,10 @@ export class PiRpcSession {
       (state) => {
         this.lane.apply(this.turns.context.setModel(state.model ?? undefined, Date.now()))
         this.optionObservations.seed(state)
+        // A kept agent's queued prompts are an earlier app's: their echoes take none of this app's.
+        if (this.relayed?.relayed.reattached) {
+          this.turns.heldEarlierPrompts(state.pendingMessageCount ?? 0)
+        }
       },
       () => this.failure,
       this.startupFailure.promise,
