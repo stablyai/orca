@@ -149,7 +149,7 @@ it('does not re-capture an unchanged plateau after a short-window spike or miss 
 
 it('coalesces heartbeat async drains while disk I/O is stalled', async () => {
   const MINUTE = 60_000
-  const resolvers: Array<() => void> = []
+  const resolvers: (() => void)[] = []
   const stalledFlushAsync = vi.fn(
     () =>
       new Promise<void>((resolve) => {
