@@ -41,7 +41,9 @@ afterEach(async () => {
   runtime = undefined
 })
 
-async function runResubmitRace(onLastRead: (rt: HeldPromptRuntime, markStopped: () => void) => void) {
+async function runResubmitRace(
+  onLastRead: (rt: HeldPromptRuntime, markStopped: () => void) => void
+) {
   const rt = new HeldPromptRuntime()
   runtime = rt
   const writes: { data: string; to: string | null | undefined }[] = []
@@ -96,6 +98,7 @@ async function runResubmitRace(onLastRead: (rt: HeldPromptRuntime, markStopped: 
   return { checks, writes }
 }
 
+// Real post-paste delay plus held-prompt resubmit recheck interval runs on real timers.
 it('sends no held-prompt resubmit Enter once the bound process is replaced during its last wait (C3-1)', async () => {
   const { checks, writes } = await runResubmitRace((rt) => {
     rt.registerPty('pty-1', 'wt-1', null, {
@@ -112,6 +115,7 @@ it('sends no held-prompt resubmit Enter once the bound process is replaced durin
   ])
 }, 20_000)
 
+// Real post-paste delay plus held-prompt resubmit recheck interval runs on real timers.
 it('sends no held-prompt resubmit Enter once the Dispatch stops during its last wait (C3-1)', async () => {
   const { checks, writes } = await runResubmitRace((_rt, markStopped) => {
     markStopped()

@@ -1,5 +1,5 @@
 import { ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { isOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -70,7 +70,7 @@ export function withRetainedSessionOfRetry(
   }
   if (
     isStructuredWorkerHandle(resource.terminal_handle) ||
-    isOrcaSessionAddress(resource.terminal_handle)
+    parseOrcaSessionAddress(resource.terminal_handle) !== null
   ) {
     throw refused(
       `Dispatch ${retryOf} ran in a chat session rather than a terminal pane, so --same-session cannot reuse it yet. Retry without --same-session.`
