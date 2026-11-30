@@ -55,6 +55,11 @@ const EXTRA_AGENT_ARG_OPTIONS: Partial<Record<TuiAgent, readonly ExtraAgentArgOp
   pi: [
     { ...MODEL_OPTION, separateValue: true },
     { kind: 'effort', aliases: ['--thinking'], values: PI_THINKING_LEVELS, separateValue: true }
+  ],
+  qoder: [
+    MODEL_OR_M_OPTION,
+    { kind: 'effort', aliases: ['--reasoning-effort'] },
+    { kind: 'repeatable', aliases: ['--add-dir'] }
   ]
 }
 

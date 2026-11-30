@@ -6,6 +6,7 @@ import type {
   CursorAccountsApi,
   GrokAccountsApi,
   MinimaxCredentialsApi,
+  QoderAccountsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
@@ -137,6 +138,7 @@ export type PreloadApi = {
   claudeAccounts: ClaudeAccountsApi
   /** Absent from the web client, whose host's own window moves the host's terminals. */
   antigravityAccounts?: AntigravityAccountsApi
+  qoderAccounts: QoderAccountsApi
   cli: CliApi
   orcaUninstall: OrcaUninstallApi
   codexConfigSync: CodexConfigSyncApi

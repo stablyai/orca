@@ -113,3 +113,6 @@ export const loadAuggieSkillRoots: AcpSkillRootsLoader = async ({ roots }) =>
   roots.length > 0
     ? { loaded: roots, pluginDirs: [], args: roots.flatMap((root) => ['--skill', root.skillsRoot]) }
     : null
+
+// Qoder CLI loads skills from `--plugin-dir` roots, including symlinked skill folders.
+export const loadQoderSkillRoots: AcpSkillRootsLoader = async ({ roots }) => pluginDirsLaunch(roots)

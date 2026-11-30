@@ -6,6 +6,7 @@ import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
+  qoder: 'accounts-qoder',
   minimax: 'accounts-minimax',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
@@ -262,10 +263,33 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getAccountsQoderSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: ACCOUNTS_SECTION_IDS.qoder,
+    title: translate('accounts.qoder.searchTitle', 'Qoder accounts'),
+    description: translate(
+      'accounts.qoder.searchDescription',
+      'Optional account switching for Qoder CLI and live credit usage fetching.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('accounts.qoder.keyword.qoder', 'qoder'),
+      ...translateSearchKeyword('accounts.qoder.keyword.qodercli', 'qodercli'),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.06662af91e', 'account'),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.c759741d77', 'quota'),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.usage',
+        'usage'
+      ),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
+    ]
+  }
+])
+
 export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   ...getAccountsLocationSearchEntries(),
   ...getAccountsClaudeSearchEntries(),
   ...getAccountsCodexSearchEntries(),
+  ...getAccountsQoderSearchEntries(),
   ...getAccountsOpencodeSearchEntries(),
   ...getAccountsMiniMaxSearchEntries(),
   ...getAccountsGrokSearchEntries(),

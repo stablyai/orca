@@ -16,6 +16,9 @@ import {
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
+  type QoderUsageEnabledResolver,
+  type QoderTargetResolver,
+  type InactiveQoderAccountResolver,
   type ZcodePlanRateLimitConfig,
   type InactiveCodexAccountInfo
 } from './service-types'
@@ -106,6 +109,19 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.museUsageEnabledResolver = resolver
   }
 
+  setQoderUsageEnabledResolver(resolver: QoderUsageEnabledResolver): void {
+    this.qoderUsageEnabledResolver = resolver
+  }
+
+  setQoderTargetResolver(resolver: QoderTargetResolver): void {
+    this.qoderTargetResolver = resolver
+  }
+
+  setInactiveQoderAccountsResolver(resolver: InactiveQoderAccountResolver): void {
+    this.inactiveQoderAccountsResolver = resolver
+    this.inactiveQoderAccountsGeneration += 1
+  }
+
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
     this.networkProxySettingsResolver = resolver
   }
@@ -184,6 +200,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
     this.inactiveCodexFetching.clear()
+    this.inactiveQoderFetching.clear()
     this.resolveAndClearFetchIdleWaiters()
     this.stopTimer()
     this.clearDeferredStartupRefresh()
@@ -206,6 +223,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
       grokAuthConfigured: this.grokAuthConfigured,
       cursorAuthConfigured: this.cursorAuthConfigured,
+      qoderAuthConfigured: this.qoderAuthConfigured,
       claudeTarget: this.claudeFetchTarget,
       codexTarget: this.codexFetchTarget,
       inactiveClaudeAccounts: this.buildInactiveArray(
@@ -216,6 +234,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         this.inactiveCodexCache,
         this.inactiveCodexFetching
       ),
+      inactiveQoderAccounts: this.buildInactiveArray(
+        this.inactiveQoderCache,
+        this.inactiveQoderFetching
+      ),
+      // Retired with Antigravity usage; older clients still read this field.
       antigravityAccounts: []
     }
   }

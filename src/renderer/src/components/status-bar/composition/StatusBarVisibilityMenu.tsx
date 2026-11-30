@@ -144,6 +144,18 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.museUsageMenu', 'Muse Usage')}
           </DropdownMenuCheckboxItem>
         )}
+        {isStatusBarItemAvailable('qoder', detectedAgentIds) && (
+          <DropdownMenuCheckboxItem
+            checked={statusBarItems.includes('qoder')}
+            onCheckedChange={() => {
+              recordFeatureInteraction('usage-tracking')
+              toggleStatusBarItem('qoder')
+            }}
+          >
+            <AgentIcon agent="qoder" size={14} />
+            {t('auto.components.status.bar.StatusBar.qoderUsageMenu', 'Qoder Usage')}
+          </DropdownMenuCheckboxItem>
+        )}
         <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('cursor')}
           onCheckedChange={() => {

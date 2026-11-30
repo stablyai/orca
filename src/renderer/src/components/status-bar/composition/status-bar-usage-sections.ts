@@ -41,18 +41,24 @@ export function getStatusBarUsageSections(
       {
         key: 'headline',
         ...headline,
-        label: isTimeWindow ? '' : headline.label,
+        label: isTimeWindow
+          ? ''
+          : p.provider === 'qoder'
+            ? headline.label.split(' (')[0]
+            : headline.label,
         labelFirst: isNamedBucket
       }
     ]
   }
   if (p.buckets?.length) {
-    const buckets = p.buckets.filter((bucket) => isCursorUsageBucket(bucket.name))
+    const buckets = p.buckets.filter(
+      (bucket) => p.provider === 'qoder' || isCursorUsageBucket(bucket.name)
+    )
     if (buckets.length > 0) {
       return buckets.map((bucket) => ({
         key: bucket.name,
         window: bucket,
-        label: bucket.name,
+        label: p.provider === 'qoder' ? bucket.name.split(' (')[0] : bucket.name,
         labelFirst: true
       }))
     }

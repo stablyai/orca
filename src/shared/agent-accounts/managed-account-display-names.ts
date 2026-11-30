@@ -1,4 +1,4 @@
-export type ManagedAccountNameProvider = 'claude' | 'codex'
+export type ManagedAccountNameProvider = 'claude' | 'codex' | 'qoder'
 
 /** User-chosen account names by saved account id; kept apart from account records so a rename never reads as a launch change. */
 export type ManagedAccountDisplayNames = Partial<

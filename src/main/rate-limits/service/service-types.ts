@@ -3,6 +3,8 @@ import type {
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ZcodePlanSite } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
+import type { QoderRateLimitTarget } from './service-qoder-usage-fetch'
+import type { InactiveQoderAccountInfo } from '../../qoder-accounts/service'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
@@ -68,6 +70,9 @@ export type ZcodePlanResolvedConfig = {
 
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
+export type QoderUsageEnabledResolver = () => boolean
+export type QoderTargetResolver = () => QoderRateLimitTarget
+export type InactiveQoderAccountResolver = () => InactiveQoderAccountInfo[]
 export type ActiveRateLimitProvider = ProviderRateLimits['provider']
 export type ActiveProviderState = {
   provider: ActiveRateLimitProvider
@@ -91,7 +96,8 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
-  'grok'
+  'grok',
+  'qoder'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
 // 429 Retry-After and an idle Claude login's lapsed token outlast generic expiry; keep informational quota visible.
@@ -114,6 +120,7 @@ export type InternalRateLimitState = {
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  qoder: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

@@ -11,11 +11,13 @@ export type RateLimitSlice = {
   fetchRateLimits: () => Promise<void>
   refreshRateLimits: () => Promise<void>
   refreshGrokRateLimits: () => Promise<void>
+  refreshQoderRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
   fetchInactiveClaudeAccountUsage: () => Promise<void>
   fetchInactiveCodexAccountUsage: () => Promise<void>
+  fetchInactiveQoderAccountUsage: () => Promise<void>
   setRateLimitsFromPush: (state: RateLimitState) => void
 }
 
@@ -46,6 +48,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Grok usage:', error)
+    }
+  },
+
+  refreshQoderRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshQoder()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Qoder usage:', error)
     }
   },
 
@@ -132,6 +143,14 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       await window.api.rateLimits.fetchInactiveCodexAccounts()
     } catch (error) {
       console.error('Failed to fetch inactive Codex account usage:', error)
+    }
+  },
+
+  fetchInactiveQoderAccountUsage: async () => {
+    try {
+      await window.api.rateLimits.fetchInactiveQoderAccounts()
+    } catch (error) {
+      console.error('Failed to fetch inactive Qoder account usage:', error)
     }
   },
 

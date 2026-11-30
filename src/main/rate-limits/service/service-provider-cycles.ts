@@ -1,4 +1,6 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
+import { fetchQoderRateLimits } from '../providers/qoder/qoder-usage-fetcher'
+import { isQoderReadingAuthenticated } from './service-qoder-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -197,6 +199,51 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     this.updateState({
       ...this.state,
       grok: this.applyStalePolicy(grok, previousState.grok)
+    })
+  }
+
+  protected async runFetchQoderOnlyCycle(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) {
+      return
+    }
+    const qoderGeneration = this.qoderFetchGeneration
+    const target = this.qoderTargetResolver?.() ?? {
+      configDir: null,
+      provenance: 'system',
+      isManagedAccount: false
+    }
+    const previousState = this.state
+    this.updateState({
+      ...previousState,
+      qoder: this.withFetchingStatus(previousState.qoder, 'qoder')
+    })
+
+    const qoder = await fetchQoderRateLimits({
+      configDir: target.configDir,
+      provenance: target.provenance,
+      isManagedAccount: target.isManagedAccount,
+      readingAccount: target.readingAccount,
+      signal
+    }).catch((err): ProviderRateLimits => ({
+      provider: 'qoder',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: err instanceof Error ? err.message : 'Unknown error',
+      status: 'error'
+    }))
+
+    if (signal.aborted || qoderGeneration !== this.qoderFetchGeneration) {
+      return
+    }
+    this.trackActiveFailureStreak('qoder', qoder)
+    this.qoderAuthConfigured = isQoderReadingAuthenticated(qoder)
+    const previousProvenance = previousState.qoder?.usageMetadata?.authProvenance
+    const accountChanged =
+      previousProvenance !== undefined && previousProvenance !== target.provenance
+    this.updateState({
+      ...this.state,
+      qoder: accountChanged ? qoder : this.applyStalePolicy(qoder, previousState.qoder)
     })
   }
 }

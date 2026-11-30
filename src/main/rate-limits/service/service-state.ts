@@ -15,6 +15,9 @@ import {
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
+  type QoderUsageEnabledResolver,
+  type QoderTargetResolver,
+  type InactiveQoderAccountResolver,
   type ZcodePlanRateLimitConfig,
   DEFAULT_POLL_MS
 } from './service-types'
@@ -35,12 +38,14 @@ export abstract class RateLimitServiceState {
     grok: null,
     cursor: null,
     zcode: null,
-    muse: null
+    muse: null,
+    qoder: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
   protected cursorAuthConfigured = false
   protected openCodeGoApiKeyConfigured = false
+  protected qoderAuthConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
   protected timer: ReturnType<typeof setInterval> | null = null
   protected deferredStartupRefreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -54,7 +59,8 @@ export abstract class RateLimitServiceState {
     grok: 0,
     cursor: 0,
     zcode: 0,
-    muse: 0
+    muse: 0,
+    qoder: 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -66,7 +72,8 @@ export abstract class RateLimitServiceState {
     grok: 0,
     cursor: 0,
     zcode: 0,
-    muse: 0
+    muse: 0,
+    qoder: 0
   }
   protected mainWindow: BrowserWindow | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
@@ -77,6 +84,7 @@ export abstract class RateLimitServiceState {
   protected codexOnlyFetchQueued = false
   protected claudeOnlyFetchQueued = false
   protected grokOnlyFetchQueued = false
+  protected qoderOnlyFetchQueued = false
   protected activeFetchAbortControllers = new Set<AbortController>()
   protected fetchIdleResolvers: (() => void)[] = []
   protected codexFetchGeneration = 0
@@ -104,6 +112,7 @@ export abstract class RateLimitServiceState {
   protected opencodeFetchGeneration = 0
   protected minimaxFetchGeneration = 0
   protected zcodeFetchGeneration = 0
+  protected qoderFetchGeneration = 0
   protected lastOpencodeConfigHash = ''
   protected lastMiniMaxConfigHash = ''
   protected lastZcodeConfigHash = ''
@@ -129,19 +138,27 @@ export abstract class RateLimitServiceState {
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
   protected museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
+  protected qoderUsageEnabledResolver: QoderUsageEnabledResolver | null = null
+  protected qoderTargetResolver: QoderTargetResolver | null = null
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
+  protected inactiveQoderAccountsResolver: InactiveQoderAccountResolver | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
+  protected inactiveQoderCache = new Map<string, ProviderRateLimits>()
   protected inactiveClaudeFetching = new Set<string>()
   protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
+  protected inactiveQoderFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false
+  protected inactiveQoderFetchInFlight = false
   protected lastInactiveClaudeFetchAt = 0
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected lastInactiveQoderFetchAt = 0
+  protected inactiveQoderAccountsGeneration = 0
   protected stateListeners = new Set<(state: RateLimitState) => void>()
 
   private publicationPending = false

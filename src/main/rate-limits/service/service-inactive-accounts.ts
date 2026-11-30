@@ -1,3 +1,4 @@
+import { runInactiveQoderAccountFetch } from './service-inactive-qoder-accounts'
 import { RateLimitServicePolling } from './service-polling'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
@@ -283,5 +284,40 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveCodexCache.delete(accountId)
     this.inactiveCodexFetching.delete(accountId)
     this.pushToRenderer()
+  }
+
+  async fetchInactiveQoderAccountsOnOpen(): Promise<void> {
+    if (Date.now() - this.lastInactiveQoderFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+      return
+    }
+    if (this.inactiveQoderFetchInFlight) {
+      return
+    }
+    const accounts = this.inactiveQoderAccountsResolver?.() ?? []
+    if (accounts.length === 0) {
+      return
+    }
+    const fetchGeneration = this.inactiveQoderAccountsGeneration
+    const controller = this.beginFetchCycle()
+    this.inactiveQoderFetchInFlight = true
+    try {
+      await runInactiveQoderAccountFetch({
+        accounts,
+        signal: controller.signal,
+        isStillCurrent: (id) =>
+          fetchGeneration === this.inactiveQoderAccountsGeneration &&
+          (this.inactiveQoderAccountsResolver?.() ?? []).some((account) => account.id === id),
+        applyStalePolicy: (fresh, cached) => this.applyStalePolicy(fresh, cached),
+        cache: this.inactiveQoderCache,
+        fetching: this.inactiveQoderFetching,
+        pushToRenderer: () => this.pushToRenderer()
+      })
+      if (!controller.signal.aborted && fetchGeneration === this.inactiveQoderAccountsGeneration) {
+        this.lastInactiveQoderFetchAt = Date.now()
+      }
+    } finally {
+      this.inactiveQoderFetchInFlight = false
+      this.finishFetchCycle(controller)
+    }
   }
 }

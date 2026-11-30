@@ -200,3 +200,17 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     forgetStalePanes: () => Promise.resolve()
   }
 }
+
+export function createQoderAccountsApi(): PreloadApi['qoderAccounts'] {
+  return {
+    list: () => Promise.resolve({ accounts: [], activeAccountId: null }),
+    add: rejectHostOnlySignIn,
+    cancelPendingLogin: () => Promise.resolve(false),
+    getPendingLoginUrl: () => Promise.resolve(null),
+    onPendingLoginUrlChanged: () => () => {},
+    reauthenticate: rejectHostOnlySignIn,
+    remove: rejectHostOnlySignIn,
+    rename: rejectHostOnlySignIn,
+    select: rejectHostOnlySignIn
+  }
+}

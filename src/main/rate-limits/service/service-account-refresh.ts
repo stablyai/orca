@@ -92,6 +92,22 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
+  async refreshQoderOnly(): Promise<RateLimitState> {
+    await this.fetchQoderOnly({ force: true })
+    return this.getState()
+  }
+
+  invalidateQoderState(): void {
+    this.qoderFetchGeneration += 1
+    this.activeFailureStreakByProvider.qoder = 0
+    this.inactiveQoderAccountsGeneration += 1
+    this.lastInactiveQoderFetchAt = 0
+    this.updateState({
+      ...this.state,
+      qoder: this.withFetchingStatus(null, 'qoder')
+    })
+  }
+
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.opencodeFetchGeneration += 1
     // Store/env keys survive cookie changes; only clearing the saved override hides its presence.

@@ -23,6 +23,8 @@ export function getUsageProviderAccountsSectionId(
       return null
     case 'zcode':
       return 'accounts-zcode'
+    case 'qoder':
+      return 'accounts-qoder'
   }
 }
 

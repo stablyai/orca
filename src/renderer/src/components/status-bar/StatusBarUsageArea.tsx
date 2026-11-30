@@ -14,6 +14,7 @@ import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
+import { QoderSwitcherMenu } from './accounts/QoderSwitcherMenu'
 import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
 import {
   ClippedRowProviderSegment,
@@ -212,6 +213,9 @@ export function StatusBarUsageArea({
                           triggerContent={rowNode}
                         />
                       )
+                    }
+                    if (p.provider === 'qoder') {
+                      return <QoderSwitcherMenu qoder={p} asSubmenu triggerContent={rowNode} />
                     }
                     return (
                       <ProviderDetailsMenu

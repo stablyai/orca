@@ -140,7 +140,8 @@ async function installMainWindowCoreServices(
               : {})
           }
         }
-      : undefined
+      : undefined,
+    state.core.qoderAccounts ?? undefined
   )
   if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')

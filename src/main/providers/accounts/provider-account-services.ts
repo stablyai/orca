@@ -6,6 +6,7 @@ import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-servi
 import { CodexAccountService } from '../../codex-accounts/service'
 import { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
 import { ClaudeAccountService } from '../../claude-accounts/service'
+import { QoderAccountService, setActiveQoderAccountService } from '../../qoder-accounts/service'
 import { getInitialCodexRateLimitTarget } from '../../rate-limits/providers/codex/codex-rate-limit-target'
 import { getInitialClaudeRateLimitTarget } from '../../rate-limits/providers/claude/claude-rate-limit-target'
 import { resolveKimiHome } from '../../kimi/kimi-runtime-home'
@@ -25,6 +26,7 @@ export type ProviderAccountServices = {
   codexAccounts: CodexAccountService
   claudeRuntimeAuth: ClaudeRuntimeAuthService
   claudeAccounts: ClaudeAccountService
+  qoderAccounts: QoderAccountService
 }
 
 export function createProviderAccountServices(
@@ -46,6 +48,8 @@ export function createProviderAccountServices(
   )
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
+  const qoderAccounts = new QoderAccountService(store, rateLimits)
+  setActiveQoderAccountService(qoderAccounts)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
   claudeAccounts.onSelectionApplied((committed) => {
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
@@ -83,6 +87,15 @@ export function createProviderAccountServices(
       .catch((error: unknown) => {
         console.warn('[accounts] Failed to note unmoved chat after account switch:', error)
       })
+  })
+  let qoderSelectionVersion = 0
+  qoderAccounts.onSelectionApplied(() => {
+    const version = ++qoderSelectionVersion
+    void releaseIdleChatsOnOtherAccount(
+      getStructuredAgentSessionHost(),
+      'qoder',
+      () => version === qoderSelectionVersion
+    )
   })
   // Background quota polls must not boot stopped distros; user-driven resets may prepare them.
   rateLimits.setCodexHomePathResolver((target) =>
@@ -193,8 +206,11 @@ export function createProviderAccountServices(
     }
   })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
-  // Hidden Muse meters must not spawn the Muse CLI.
+  // Hidden Muse/Qoder meters must not spawn their CLIs.
   rateLimits.setMuseUsageEnabledResolver(() => store.isStatusBarItemEnabled('muse'))
+  rateLimits.setQoderUsageEnabledResolver(() => store.isStatusBarItemEnabled('qoder'))
+  rateLimits.setQoderTargetResolver(() => qoderAccounts.resolveRateLimitTarget())
+  rateLimits.setInactiveQoderAccountsResolver(() => qoderAccounts.resolveInactiveAccounts())
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()
@@ -218,5 +234,12 @@ export function createProviderAccountServices(
   )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })
-  return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }
+  return {
+    rateLimits,
+    codexRuntimeHome,
+    codexAccounts,
+    claudeRuntimeAuth,
+    claudeAccounts,
+    qoderAccounts
+  }
 }

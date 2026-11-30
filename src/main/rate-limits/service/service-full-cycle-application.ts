@@ -6,6 +6,11 @@ import {
 } from './service-sibling-provider-result'
 import { disabledUsageSnapshot } from './disabled-usage-snapshot'
 import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
+import {
+  isQoderReadingAuthenticated,
+  prepareQoderUsageFetch,
+  type QoderRateLimitTarget
+} from './service-qoder-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 function hasKnownProvenanceChange(
@@ -29,6 +34,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const museBeforeFetch = this.state.muse
     const museEnabled = this.museUsageEnabledResolver?.() ?? true
     const museResultPromise = this.startMuseUsageFetch(signal, museEnabled)
+    const qoderGeneration = this.qoderFetchGeneration
+    const qoderBeforeFetch = this.state.qoder
+    const qoderResultPromise = this.startQoderUsageFetch(signal)
     const prepared = await this.prepareFetchAllCycle(signal, options)
     if (!prepared) {
       return
@@ -264,6 +272,23 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       ...this.state,
       muse: this.applyStalePolicy(muse, museBeforeFetch)
     })
+
+    // Published separately so Qoder's CLI probe never delays sibling providers.
+    const qoderSettled = await qoderResultPromise
+    if (signal.aborted) {
+      return
+    }
+    const qoder = settleSiblingProviderResult('qoder', qoderSettled)
+    const shouldApplyQoder = qoderGeneration === this.qoderFetchGeneration
+    if (shouldApplyQoder) {
+      this.trackActiveFailureStreak('qoder', qoder)
+      this.qoderAuthConfigured = isQoderReadingAuthenticated(qoder)
+      const qoderAccountChanged = hasKnownProvenanceChange(qoderBeforeFetch, qoder)
+      this.updateState({
+        ...this.state,
+        qoder: qoderAccountChanged ? qoder : this.applyStalePolicy(qoder, qoderBeforeFetch)
+      })
+    }
   }
 
   // Started before the shared preparation awaits; hidden meters skip the CLI spawn entirely.
@@ -277,5 +302,20 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       : (previous ?? disabledUsageSnapshot('muse'))
     this.updateState({ ...this.state, muse: beforeFetch })
     return prepareMuseUsageFetch(signal, enabled, beforeFetch)
+  }
+
+  private startQoderUsageFetch(signal: AbortSignal): Promise<SettledProviderResult> {
+    const enabled = this.qoderUsageEnabledResolver?.() ?? true
+    const previous = this.state.qoder
+    const beforeFetch = enabled
+      ? this.withFetchingStatus(previous, 'qoder')
+      : (previous ?? disabledUsageSnapshot('qoder'))
+    this.updateState({ ...this.state, qoder: beforeFetch })
+    const target: QoderRateLimitTarget = this.qoderTargetResolver?.() ?? {
+      configDir: null,
+      provenance: 'system',
+      isManagedAccount: false
+    }
+    return prepareQoderUsageFetch(signal, enabled, beforeFetch, target)
   }
 }

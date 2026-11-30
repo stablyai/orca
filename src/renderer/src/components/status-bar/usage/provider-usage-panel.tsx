@@ -14,6 +14,7 @@ import {
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { isQoderUsageSignInRequired } from '../../../../../shared/agent-accounts/qoder/qoder-auth-errors'
 import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
@@ -94,6 +95,9 @@ export function ProviderIcon({
   }
   if (provider === 'cursor') {
     return <AgentIcon agent="cursor" size={size} />
+  }
+  if (provider === 'qoder') {
+    return <AgentIcon agent="qoder" size={size} />
   }
   return <ClaudeIcon size={size} />
 }
@@ -239,7 +243,8 @@ export function ProviderPanel({
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
+  const signInRequired =
+    p?.status === 'error' && (isCodexUsageSignInRequired(p) || isQoderUsageSignInRequired(p))
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
   const textClass = inverted ? 'text-background' : 'text-foreground'

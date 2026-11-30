@@ -176,3 +176,51 @@ export type ClaudeManagedAccountRuntimeSelection = {
   host: string | null
   wsl: Record<string, string | null>
 }
+
+export type QoderManagedAccount = {
+  id: string
+  email: string
+  username?: string | null
+  userType?: string | null
+  orgId?: string | null
+  managedConfigDir: string
+  createdAt: number
+  updatedAt: number
+  lastAuthenticatedAt: number
+}
+
+export type QoderManagedAccountSummary = {
+  id: string
+  email: string
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
+  username?: string | null
+  userType?: string | null
+  orgId?: string | null
+  createdAt: number
+  updatedAt: number
+  lastAuthenticatedAt: number
+}
+
+/** Read-only identity of ~/.qoder via `qodercli status -o json` for System default display. */
+export type QoderSystemDefaultIdentity = {
+  loggedIn: boolean
+  email: string | null
+  username: string | null
+  userType: string | null
+  orgId: string | null
+  authSource: string | null
+  loginMethod: string | null
+}
+
+export type QoderRateLimitAccountsState = {
+  accounts: QoderManagedAccountSummary[]
+  activeAccountId: string | null
+  systemDefault?: QoderSystemDefaultIdentity
+}
+
+export type QoderAccountSettings = {
+  /** Managed Qoder CLI accounts, each isolated under its own QODER_CONFIG_DIR. */
+  qoderManagedAccounts: QoderManagedAccount[]
+  activeQoderManagedAccountId: string | null
+}

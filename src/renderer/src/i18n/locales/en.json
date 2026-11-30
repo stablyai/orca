@@ -6149,7 +6149,8 @@
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
             "windowWeeks": "{{value0}}wk",
-            "museUsageMenu": "Muse Usage"
+            "museUsageMenu": "Muse Usage",
+            "qoderUsageMenu": "Qoder Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -25973,6 +25974,40 @@
       "matchCount": "{{value0}} of {{value1}}",
       "clear": "Clear search",
       "clearButton": "Clear"
+    },
+    "qoder": {
+      "searchTitle": "Qoder accounts",
+      "searchDescription": "Optional account switching for Qoder CLI and live credit usage fetching.",
+      "keyword": {
+        "qoder": "qoder",
+        "qodercli": "qodercli"
+      },
+      "renameTitle": "Rename Qoder account",
+      "renameDescription": "Give this Qoder account a custom label in Orca. Leave blank to show its sign-in email.",
+      "saveName": "Save",
+      "removeTitle": "Remove Qoder account?",
+      "removeDescription": "Remove {{account}} from Orca? Its isolated Qoder credentials in Orca will be deleted. Your system ~/.qoder login will not be affected.",
+      "loadFailed": "Could not load Qoder accounts.",
+      "actionFailed": "Qoder account action failed.",
+      "systemDefaultEmpty": "Uses your local ~/.qoder sign-in (run `qodercli login` to sign in).",
+      "title": "Qoder",
+      "description": "Optional. Orca can use your normal Qoder CLI login; add accounts to switch quickly and track credit usage in Orca.",
+      "isolationNote": "Each managed account keeps its own isolated QODER_CONFIG_DIR on this device.",
+      "refresh": "Refresh Qoder accounts and usage",
+      "accountsHeading": "Qoder accounts",
+      "accountsDescription": "Manage which Qoder account Orca uses for chats, terminals, and live credit usage.",
+      "activeHint": "Select an account to use for new Qoder sessions and live usage polling.",
+      "signedInBadge": "Signed in",
+      "emptyManagedAccounts": "No managed Qoder accounts yet. Orca uses your system default ~/.qoder login until you add an account here.",
+      "rename": "Rename",
+      "loginLinkPending": "Qoder opened this sign-in link in your browser. Copy it to finish signing in somewhere else — a private window, or another profile.",
+      "fetchingUsage": "Checking Qoder usage…",
+      "usageError": "Could not read Qoder usage.",
+      "activeUsageTitle": "Active account usage",
+      "refreshing": "Refreshing…",
+      "systemNotSignedIn": "Not signed in",
+      "openDetailsAndSwitcher": "Open Qoder details and account switcher",
+      "usageSignInMessage": "Open Settings → Accounts to sign in to Qoder."
     }
   },
   "fileSearch": {
@@ -31532,7 +31567,8 @@
     "cliOnHost": "{{cli}} on {{host}}",
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
-    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}."
+    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
+    "qoderProduct": "Qoder CLI"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

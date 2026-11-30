@@ -22,7 +22,10 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:fetchInactiveClaudeAccounts'),
   fetchInactiveCodexAccounts: (): Promise<void> =>
     ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts'),
+  fetchInactiveQoderAccounts: (): Promise<void> =>
+    ipcRenderer.invoke('rateLimits:fetchInactiveQoderAccounts'),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
+  refreshQoder: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshQoder'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: RuntimeTargetUsageProvider[]

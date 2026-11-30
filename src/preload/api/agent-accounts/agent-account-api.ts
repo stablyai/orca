@@ -2,7 +2,8 @@ import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove,
   ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState
+  CodexRateLimitAccountsState,
+  QoderRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { AntigravityAccountSelectionChange } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
@@ -116,4 +117,19 @@ export type ZcodePlanCredentialsApi = {
 
 export type CodexConfigSyncApi = {
   status: () => Promise<CodexConfigSyncStatus>
+}
+
+export type QoderAccountsApi = {
+  list: () => Promise<QoderRateLimitAccountsState>
+  add: () => Promise<QoderRateLimitAccountsState>
+  cancelPendingLogin: () => Promise<boolean>
+  getPendingLoginUrl: () => Promise<string | null>
+  onPendingLoginUrlChanged: (callback: (url: string | null) => void) => () => void
+  reauthenticate: (args: { accountId: string }) => Promise<QoderRateLimitAccountsState>
+  remove: (args: { accountId: string }) => Promise<QoderRateLimitAccountsState>
+  rename: (args: {
+    accountId: string
+    displayName: string | null
+  }) => Promise<QoderRateLimitAccountsState>
+  select: (args: { accountId: string | null }) => Promise<QoderRateLimitAccountsState>
 }

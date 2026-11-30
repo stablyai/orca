@@ -75,7 +75,9 @@ export type RateLimitsApi = {
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget) => Promise<RateLimitState>
   fetchInactiveClaudeAccounts: () => Promise<void>
   fetchInactiveCodexAccounts: () => Promise<void>
+  fetchInactiveQoderAccounts: () => Promise<void>
   refreshGrok: () => Promise<RateLimitState>
+  refreshQoder: () => Promise<RateLimitState>
   /** Null when this client cannot read another runtime's accounts (web). */
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,

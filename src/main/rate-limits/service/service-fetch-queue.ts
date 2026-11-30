@@ -52,6 +52,17 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     return this.runFetchQueue((signal) => this.runFetchGrokOnlyCycle(signal))
   }
 
+  protected async fetchQoderOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.qoderOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) => this.runFetchQoderOnlyCycle(signal))
+  }
+
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
     try {
@@ -87,6 +98,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal)
+    }
+    if (this.qoderOnlyFetchQueued) {
+      this.qoderOnlyFetchQueued = false
+      return (signal) => this.runFetchQoderOnlyCycle(signal)
     }
     return null
   }

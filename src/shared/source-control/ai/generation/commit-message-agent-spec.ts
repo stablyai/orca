@@ -17,6 +17,7 @@ import {
   parseCursorModels,
   parseLineModels,
   parsePiModels,
+  parseQoderModels,
   withOpenAiThinking
 } from './commit-message-model-parsers'
 
@@ -139,6 +140,35 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     modelDiscovery: { binary: 'omp', args: OMP_MODEL_LIST_ARGS, parse: parseOmpModelList },
     models: [{ id: 'default', label: 'Config default' }],
     defaultModelId: 'default'
+  },
+  qoder: {
+    id: 'qoder',
+    modelFlag: [{ aliases: ['--model', '-m'] }],
+    effortFlag: [{ aliases: ['--reasoning-effort'] }],
+    label: 'Qoder',
+    binary: 'qodercli',
+    // qodercli -p reads prompts on stdin, avoiding argv size limits for large diffs.
+    promptDelivery: 'stdin',
+    buildArgs: ({ model, thinkingLevel }) => [
+      '-p',
+      '--no-session-persistence',
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '-o',
+      'text',
+      ...(model && model !== 'default' ? ['--model', model] : []),
+      ...(thinkingLevel ? ['--reasoning-effort', thinkingLevel] : [])
+    ],
+    singletonOptions: [['--model', '-m'], ['--reasoning-effort'], ['--output-format', '-o']],
+    modelSource: 'dynamic',
+    modelDiscovery: {
+      binary: 'qodercli',
+      args: ['--list-models'],
+      parse: parseQoderModels
+    },
+    models: [{ id: 'auto', label: 'Auto', isDefault: true }],
+    defaultModelId: 'auto'
   },
   ...buildPrimaryCommitMessageAgentSpecs({
     CLAUDE_THINKING_LEVELS,

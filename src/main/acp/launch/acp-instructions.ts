@@ -232,6 +232,11 @@ export const deliverCodeBuddyInstructions = givenEachStart(async ({ text, cwd })
   return {}
 })
 
+// Qoder CLI applies --append-system-prompt on every start, including reopened sessions.
+export const deliverQoderInstructions = givenEachStart(async ({ text }) => ({
+  args: ['--append-system-prompt', text]
+}))
+
 // Copilot rebuilds them at every start from its instruction sources, so each launch passes the folder.
 // Only an instructions file applies at once: an AGENTS.md there counts as nested and loads on demand.
 export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, env }) => {

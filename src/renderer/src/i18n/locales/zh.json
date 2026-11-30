@@ -5330,7 +5330,8 @@
             "windowWeeks": "{{value0}} 周",
             "signedOutAccounts": "已退出登录",
             "addAnotherAccount": "添加其他账户…",
-            "museUsageMenu": "Muse 使用情况"
+            "museUsageMenu": "Muse 使用情况",
+            "qoderUsageMenu": "Qoder 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -25379,6 +25380,40 @@
       "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
       "codexSystemDefaultIncludingWsl": "使用你当前 {{value0}} 的 Codex 登录（包括 WSL）",
       "systemDefaultIncludingWsl": "{{value0}} · 包括 WSL"
+    },
+    "qoder": {
+      "actionFailed": "Qoder 账户操作失败。",
+      "accountsDescription": "管理 Orca 用于对话、终端和实时额度查询的 Qoder 账户。",
+      "accountsHeading": "Qoder 账户",
+      "activeHint": "选择一个账户用于新的 Qoder 会话和实时用量轮询。",
+      "activeUsageTitle": "当前账户用量",
+      "description": "可选。Orca 可直接使用你本地的 Qoder CLI 登录；如需在 Orca 中快速切换账户并查看额度用量，可在此添加账户。",
+      "emptyManagedAccounts": "暂无托管的 Qoder 账户。在添加之前，Orca 将使用系统默认的 ~/.qoder 登录。",
+      "fetchingUsage": "正在查询 Qoder 用量…",
+      "isolationNote": "每个托管账户都在本机保留独立的 QODER_CONFIG_DIR 登录上下文。",
+      "keyword": {
+        "qoder": "qoder",
+        "qodercli": "qodercli"
+      },
+      "loadFailed": "无法加载 Qoder 账户。",
+      "loginLinkPending": "Qoder 已在浏览器中打开此登录链接。你也可以复制链接并在隐私窗口或其他浏览器配置中完成登录。",
+      "openDetailsAndSwitcher": "打开 Qoder 用量详情和账户切换器",
+      "refresh": "刷新 Qoder 账户和用量",
+      "refreshing": "正在刷新…",
+      "removeDescription": "确定从 Orca 中移除 {{account}} 吗？其在 Orca 中的独立 Qoder 凭证将被删除，系统 ~/.qoder 登录不受影响。",
+      "removeTitle": "移除 Qoder 账户？",
+      "rename": "重命名",
+      "renameDescription": "为该 Qoder 账户设置自定义名称。留空则显示其登录邮箱。",
+      "renameTitle": "重命名 Qoder 账户",
+      "saveName": "保存",
+      "searchDescription": "Qoder CLI 多账户切换与实时额度用量查看。",
+      "searchTitle": "Qoder 账户",
+      "signedInBadge": "已登录",
+      "systemDefaultEmpty": "使用本地 ~/.qoder 登录（可运行 `qodercli login` 登录）。",
+      "systemNotSignedIn": "未登录",
+      "title": "Qoder",
+      "usageError": "无法读取 Qoder 用量。",
+      "usageSignInMessage": "请前往“设置 → AI 提供商账户”登录 Qoder。"
     }
   },
   "osDocumentOpen": {
@@ -31097,7 +31132,8 @@
     "toastFailedCount_other": "{{count}} 个更新失败",
     "toastRetry": "重试 {{failed}} 个",
     "toastUpdate": "更新 {{total}} 个",
-    "toastUpdating_other": "正在更新第 {{current}} 个，共 {{count}} 个 CLI"
+    "toastUpdating_other": "正在更新第 {{current}} 个，共 {{count}} 个 CLI",
+    "qoderProduct": "Qoder CLI"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",

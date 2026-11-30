@@ -36,6 +36,7 @@ import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
 import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
+import { getActiveQoderManagedConfigDir } from '../../../qoder-accounts/service'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
@@ -51,6 +52,20 @@ export function buildPtyHostEnv(
   const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)
   const launchCommandHint = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
   applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: launchCommandHint })
+  // Route local terminal qodercli launches to the selected managed Qoder account, or clear Orca's override on System default.
+  if (!opts.isWsl) {
+    restoreOrStripOverlayEnv(baseEnv, {
+      primary: 'QODER_CONFIG_DIR',
+      overlay: 'ORCA_QODER_CONFIG_DIR',
+      source: 'ORCA_QODER_SOURCE_CONFIG_DIR',
+      preserveExplicitPrimary: true
+    })
+    const activeQoderConfigDir = getActiveQoderManagedConfigDir()
+    if (activeQoderConfigDir && !baseEnv.QODER_CONFIG_DIR) {
+      baseEnv.QODER_CONFIG_DIR = activeQoderConfigDir
+      baseEnv.ORCA_QODER_CONFIG_DIR = activeQoderConfigDir
+    }
+  }
   applyClaudeAgentViewEnv(baseEnv, opts)
   const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
     ? opts.launchAgent

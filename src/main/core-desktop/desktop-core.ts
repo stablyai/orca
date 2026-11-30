@@ -5,6 +5,7 @@ import type { CodexAccountService } from '../codex-accounts/service'
 import type { CodexRuntimeHomeService } from '../codex-accounts/runtime-home-service'
 import type { ClaudeAccountService } from '../claude-accounts/service'
 import type { ClaudeRuntimeAuthService } from '../claude-accounts/runtime-auth-service'
+import type { QoderAccountService } from '../qoder-accounts/service'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
@@ -40,6 +41,7 @@ export class DesktopCore {
   codexSessionMigration: ReturnType<typeof createCodexSessionMigrationScheduler> | null = null
   claudeAccounts: ClaudeAccountService | null = null
   claudeRuntimeAuth: ClaudeRuntimeAuthService | null = null
+  qoderAccounts: QoderAccountService | null = null
   orcaAccount: OrcaAccountService | null = null
   stopTeamPolicyRefresh: (() => void) | null = null
   runtime: OrcaRuntimeService | null = null

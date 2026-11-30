@@ -4,7 +4,10 @@ import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-pr
 
 export type UsageProviderSettings = Pick<
   GlobalSettings,
-  'codexManagedAccounts' | 'claudeManagedAccounts' | 'opencodeSessionCookie'
+  | 'codexManagedAccounts'
+  | 'claudeManagedAccounts'
+  | 'qoderManagedAccounts'
+  | 'opencodeSessionCookie'
 > & {
   // Why: MiniMax/Grok sign-in live on disk, not in settings; main sets these each poll.
   minimaxCookieConfigured: boolean
@@ -15,6 +18,7 @@ export type UsageProviderSettings = Pick<
   opencodeGoApiKeyConfigured: boolean
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
+  qoderAuthConfigured?: boolean
 }
 
 type UsageProviderSnapshots = {
@@ -27,6 +31,7 @@ type UsageProviderSnapshots = {
   cursor: ProviderRateLimits | null | undefined
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  qoder?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -55,13 +60,15 @@ export function hasUsageProviderSettings(
   return Boolean(
     (settings?.codexManagedAccounts?.length ?? 0) > 0 ||
     (settings?.claudeManagedAccounts?.length ?? 0) > 0 ||
+    (settings?.qoderManagedAccounts?.length ?? 0) > 0 ||
     Boolean(settings?.opencodeSessionCookie?.trim()) ||
     settings?.opencodeGoApiKeyConfigured === true ||
     settings?.minimaxCookieConfigured === true ||
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
-    settings?.zcodePlanApiKeyConfigured === true
+    settings?.zcodePlanApiKeyConfigured === true ||
+    settings?.qoderAuthConfigured === true
   )
 }
 
@@ -96,6 +103,9 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
   }
+  if (providerId === 'qoder') {
+    return (settings.qoderManagedAccounts?.length ?? 0) > 0 || settings.qoderAuthConfigured === true
+  }
   return false
 }
 
@@ -106,7 +116,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     weekly: null,
     ...(providerId === 'opencode-go' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
-    ...(providerId === 'cursor' ? { buckets: [] } : {}),
+    ...(providerId === 'cursor' || providerId === 'qoder' ? { buckets: [] } : {}),
     updatedAt: 0,
     error: null,
     status: 'fetching'
@@ -145,7 +155,8 @@ export function isUsageEmptyState(
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
-    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse))
+    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.qoder !== undefined && isProviderSnapshotPending(providers.qoder))
   ) {
     return false
   }
@@ -159,6 +170,7 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.grok) &&
     !isProviderConfigured(providers.cursor) &&
     !isProviderConfigured(providers.zcode) &&
-    !isProviderConfigured(providers.muse)
+    !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.qoder)
   )
 }

@@ -52,7 +52,8 @@ const SETUP_ONLY: TuiAgent[] = [
   'qwen-code',
   'cline',
   'devin',
-  'codebuddy'
+  'codebuddy',
+  'qoder'
 ]
 const rows: NewTabAgentMenuRow[] = [
   { kind: 'chat', agent: 'claude' },

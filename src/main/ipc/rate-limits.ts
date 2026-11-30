@@ -36,6 +36,10 @@ export function registerRateLimitHandlers(
     rateLimits.fetchInactiveCodexAccountsOnOpen()
   )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
+  ipc.handle('rateLimits:refreshQoder', () => rateLimits.refreshQoderOnly())
+  ipc.handle('rateLimits:fetchInactiveQoderAccounts', () =>
+    rateLimits.fetchInactiveQoderAccountsOnOpen()
+  )
   // Why: a focused WSL host's distro usage is read without switching the desktop's own target.
   ipc.handle(
     'rateLimits:readUsageForRuntimeTarget',

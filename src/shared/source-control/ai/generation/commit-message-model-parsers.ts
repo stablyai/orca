@@ -199,3 +199,19 @@ export function parseCursorModels(stdout: string): CommitMessageModel[] {
   }
   return uniqueModels(models)
 }
+
+export function parseQoderModels(stdout: string): CommitMessageModel[] {
+  const models: CommitMessageModel[] = []
+  for (const rawLine of iterateModelOutputLines(stdout)) {
+    const id = rawLine.trim()
+    if (!id || /\s/.test(id) || /^model$/i.test(id)) {
+      continue
+    }
+    models.push({
+      id,
+      label: id,
+      ...(id.toLowerCase() === 'auto' ? { isDefault: true } : {})
+    })
+  }
+  return uniqueModels(models)
+}

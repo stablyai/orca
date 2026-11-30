@@ -79,12 +79,15 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       grok: this.state.grok,
       cursor: this.state.cursor,
       zcode: this.state.zcode,
-      muse: this.state.muse
+      muse: this.state.muse,
+      qoder: this.state.qoder
     }
-    // A hidden Muse meter keeps an idle snapshot, which must not force a full refresh on every focus.
+    // A hidden Muse/Qoder meter keeps an idle snapshot, which must not force a full refresh on every focus.
     const museEnabled = this.museUsageEnabledResolver?.() ?? true
+    const qoderEnabled = this.qoderUsageEnabledResolver?.() ?? true
     return Object.entries(byProvider)
       .filter(([provider]) => provider !== 'muse' || museEnabled)
+      .filter(([provider]) => provider !== 'qoder' || qoderEnabled)
       .filter(([provider]) => provider !== 'claude' || this.isClaudeOAuthUsageEnabled())
       .map(([provider, limits]) => ({
         provider: provider as ActiveRateLimitProvider,
@@ -208,6 +211,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
     if (plan.providers.includes('grok')) {
       await this.fetchGrokOnly()
+    }
+    if (plan.providers.includes('qoder')) {
+      await this.fetchQoderOnly()
     }
   }
 
