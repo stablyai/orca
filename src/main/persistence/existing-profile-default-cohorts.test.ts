@@ -238,4 +238,36 @@ describe('existing-profile default cohorts', () => {
     )
     expect(nativeChatMarksNewMessages(createStore().getSettings())).toBe(false)
   })
+
+  it('keeps the sidebar Mobile item shown for an existing profile after an offline write that spreads defaults', () => {
+    writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
+    updateAgentHookSettingsInProfileState(
+      {
+        dataFile: dataFile(),
+        databaseFile: profileStateDatabaseFile(testState.dir),
+        profileId: 'persistence-test'
+      },
+      true
+    )
+    expect(Object.hasOwn(readPersistedState().settings, 'showMobileButton')).toBe(false)
+    expect(createStore().getSettings().showMobileButton).toBe(true)
+  })
+
+  it('keeps the sidebar Mobile item hidden for a telemetry-only profile written offline before its first load', () => {
+    writeDataFile({
+      settings: {
+        telemetry: { optedIn: true, existedBeforeTelemetryRelease: true, installId: 'install-1' }
+      }
+    })
+    updateAgentHookSettingsFromProfileState(
+      {
+        dataFile: dataFile(),
+        databaseFile: profileStateDatabaseFile(testState.dir),
+        profileId: 'persistence-test'
+      },
+      true
+    )
+    expect(readPersistedState().settings.showMobileButton).toBe(false)
+    expect(createStore().getSettings().showMobileButton).toBe(false)
+  })
 })

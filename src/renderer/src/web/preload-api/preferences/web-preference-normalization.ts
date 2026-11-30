@@ -32,22 +32,6 @@ import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
-/** Existing browser profiles keep App rail off and the sidebar Mobile item shown unless they chose. */
-export function keepExistingBrowserDefaults(
-  settings: Partial<GlobalSettings>,
-  existingBrowser: boolean
-): void {
-  if (!existingBrowser) {
-    return
-  }
-  if (typeof settings.experimentalAppRail !== 'boolean') {
-    settings.experimentalAppRail = false
-  }
-  if (typeof settings.showMobileButton !== 'boolean') {
-    settings.showMobileButton = true
-  }
-}
-
 /** A browser-saved settings blob with each load-time migration applied. */
 export function migrateStoredWebSettings(
   stored: Partial<GlobalSettings> & RetiredWebSettings

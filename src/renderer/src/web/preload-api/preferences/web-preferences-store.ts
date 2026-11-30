@@ -11,7 +11,6 @@ import {
 } from '../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import {
-  keepExistingBrowserDefaults,
   mergeSettings,
   stripRetiredWebChatSettings,
   migrateStoredWebSettings,
@@ -27,6 +26,7 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
+import { keepExistingBrowserDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
@@ -51,7 +51,7 @@ export function getStoredSettings(): GlobalSettings {
   const hasStoredSettings = isStoredSettingsObject(rawStoredSettings)
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const migratedStored = migrateStoredWebSettings(stored)
-  keepExistingBrowserDefaults(migratedStored, hasStoredSettings)
+  keepExistingBrowserDefaults(migratedStored, rawStoredSettings)
   delete migratedStored.nativeChatAutoContinueAfterUsageLimit
   if (
     hasStoredSettings &&
