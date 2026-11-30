@@ -21,7 +21,7 @@ export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
   store: Store,
   runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
-    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>
+    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb' | 'orchestrationDbStartupOpened'>>
 ): void {
   ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
 
@@ -103,6 +103,7 @@ export function registerFolderWorkspaceHandlers(
       rawArgs,
       'invalid_folder_workspace_delete_args'
     )
+    await runtime.orchestrationDbStartupOpened?.().catch(() => {})
     // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
     const { assertNotBotGroupHomeFolderWorkspace } = await import('../../bots/bot-group-runtime')
     assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)

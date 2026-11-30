@@ -196,7 +196,10 @@ export class RpcDispatcher {
         options,
         isTransportSupported
       )
-    const startupWait = orchestrationStartupWaitFor(this.runtime, request)
+    const startupWait = orchestrationStartupWaitFor(this.runtime, request, [
+      options?.signal,
+      options?.connectionSignal
+    ])
     if (startupWait) {
       return Promise.all([loadPending, startupWait]).then(
         () => runAdmit(),

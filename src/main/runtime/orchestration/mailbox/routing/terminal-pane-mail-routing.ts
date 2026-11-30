@@ -32,6 +32,7 @@ import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/li
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
 import { ChatWorkerModelWait } from '../../workers/turn-stops/chat-worker-model-wait'
+import { scheduleRestoredMessageRepoints } from './restored-message-repoint-scan'
 
 export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
   protected terminalIdentitySources = () => ({
@@ -188,7 +189,8 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   private get chatWorkerModelWait(): ChatWorkerModelWait {
     return (this.chatWorkerModelWaitWatch ??= new ChatWorkerModelWait({
       ...this.workerTurnStopReportDeps,
-      getDb: () => this.getExistingOrchestrationDb()
+      getDb: () =>
+        this.isOrchestrationDbStartupPending() ? null : this.getExistingOrchestrationDb()
     }))
   }
 
@@ -201,6 +203,13 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     sessionId: string
     status: 'working' | 'attention' | 'idle' | null
   }): void {
+    if (
+      this.deferIfOrchestrationDbStartupPending(() =>
+        this.onStructuredSessionStatusForMail(summary)
+      )
+    ) {
+      return
+    }
     // A repeat (a streamed revision republishes the same status) is nothing new to mail; what the
     // journal changes, the parked mail's own watch hears.
     const delivery = this.orchestrationStructuredMailboxPointerDelivery
@@ -234,6 +243,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
 
   /** A chat's idle edge for its mail: parked mail retried, and the mailboxes it owns re-derived. */
   redriveStructuredSessionMail(sessionId: string): void {
+    if (
+      this.deferIfOrchestrationDbStartupPending(() => this.redriveStructuredSessionMail(sessionId))
+    ) {
+      return
+    }
     this.notifyStructuredSessionJournalActivity(sessionId)
     const openDb = () => this.getExistingOrchestrationDb()
     const deliver = (mailbox: string) => this.deliverPendingMessagesForHandle(mailbox)
@@ -242,6 +256,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
 
   /** A closed chat ends its workers' Dispatches as a closed terminal does; /clear successors retain their work. */
   onStructuredSessionTabHidden(sessionId: string): void {
+    if (
+      this.deferIfOrchestrationDbStartupPending(() => this.onStructuredSessionTabHidden(sessionId))
+    ) {
+      return
+    }
     try {
       const db = this.getExistingOrchestrationDb()
       for (const worker of db ? closedChatWorkersForSession(sessionId, db) : []) {
@@ -278,6 +297,9 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     if (!orchestrationMailNotice(from)) {
       return 'owed'
     }
+    if (this.isOrchestrationDbStartupPending()) {
+      return 'unavailable'
+    }
     let db: OrchestrationDb | null
     try {
       db = this.getExistingOrchestrationDb()
@@ -304,38 +326,12 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   protected scheduleRestoredMessageRepoints(): void {
-    let handles: Set<string>
-    try {
-      const db = this._orchestrationDb
-      // Pointer-phase rows are excluded from the undelivered scan, so they need their own.
-      handles = new Set([
-        ...(db?.getUndeliveredUnreadMailboxHandles?.() ?? []),
-        ...(db?.getPendingMailboxPointerHandles?.() ?? []),
-        // Delivered mail a chat still holds: what became of it is read on this pass.
-        ...(db?.getStructuredMailSendMailboxes?.() ?? [])
-      ])
-    } catch (error) {
-      console.warn('[orchestration] failed to scan restored mailboxes', error)
-      return
-    }
-    for (const handle of handles) {
-      try {
-        if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-          this.mailPointerRepointScheduler.schedule(handle)
-          continue
-        }
-        const routed = this.orchestrationMailboxOwner.routeDetachedDirectMessages(handle)
-        for (const mailbox of routed.mailboxes) {
-          this.mailPointerRepointScheduler.schedule(mailbox.mailboxHandle)
-        }
-        if (!routed.hasMore) {
-          this.mailPointerRepointScheduler.schedule(handle)
-        }
-      } catch (error) {
-        console.warn(`[orchestration] failed to restore mailbox ${handle}`, error)
-        this.mailPointerRepointScheduler.schedule(handle)
-      }
-    }
+    scheduleRestoredMessageRepoints({
+      db: this._orchestrationDb,
+      schedule: (handle) => this.mailPointerRepointScheduler.schedule(handle),
+      routeDetachedDirectMessages: (handle) =>
+        this.orchestrationMailboxOwner.routeDetachedDirectMessages(handle)
+    })
   }
 
   protected repointPendingMessagesForHandle(handle: string): void {

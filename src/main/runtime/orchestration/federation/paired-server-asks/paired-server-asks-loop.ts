@@ -216,6 +216,7 @@ export async function announcePairedServers(
   only?: string
 ): Promise<void> {
   const paired = await pairedEnvironments(transport)
+  await runtime.orchestrationDbStartupOpened?.()
   const db = runtime.getOrchestrationDb()
   for (const environmentId of only ? [only] : [...(paired ?? [])]) {
     // A server that just turned verified may have restarted on a new version: read it again.

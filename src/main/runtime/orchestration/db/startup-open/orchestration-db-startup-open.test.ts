@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { orchestrationStartupWaitFor } from '../../../rpc/dispatch/orchestration-startup-wait'
 import type { OrchestrationDbOpenData } from './orchestration-db-open-protocol'
 import { startOrchestrationDbStartupOpen } from './orchestration-db-startup-open'
 
@@ -35,6 +36,7 @@ describe('orchestration database startup open', () => {
     )
     expect(open).not.toBeNull()
     expect(open!.isPending()).toBe(true)
+    expect(open!.isWarmed()).toBe(false)
 
     let ticksWhileOpening = 0
     const tick = setInterval(() => {
@@ -47,8 +49,10 @@ describe('orchestration database startup open', () => {
     }
 
     expect(open!.isPending()).toBe(false)
+    expect(open!.isWarmed()).toBe(true)
     expect(ticksWhileOpening).toBeGreaterThan(0)
     await open!.release()
+    expect(open!.isWarmed()).toBe(false)
   })
 
   it('retries once when the worker dies mid-open and resolves when the retry succeeds', async () => {
@@ -63,10 +67,11 @@ describe('orchestration database startup open', () => {
     await open!.whenReady
     expect(spawns).toBe(2)
     expect(open!.isPending()).toBe(false)
+    expect(open!.isWarmed()).toBe(true)
     await open!.release()
   })
 
-  it('rejects instead of hanging when the worker dies on both attempts', async () => {
+  it('falls back to main instead of hanging when the worker dies on both attempts', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     let spawns = 0
     const open = startOrchestrationDbStartupOpen('/unused/orchestration.db', (data) => {
@@ -75,9 +80,10 @@ describe('orchestration database startup open', () => {
     })
     expect(open).not.toBeNull()
 
-    await expect(open!.whenReady).rejects.toThrow(/exited unexpectedly/)
+    await expect(open!.whenReady).resolves.toBeUndefined()
     expect(spawns).toBe(2)
     expect(open!.isPending()).toBe(false)
+    expect(open!.isWarmed()).toBe(false)
     await open!.release()
   })
 
@@ -96,6 +102,7 @@ describe('orchestration database startup open', () => {
     })
     expect(spawns).toBe(1)
     expect(open!.isPending()).toBe(false)
+    expect(open!.isWarmed()).toBe(false)
     await open!.release()
   })
 
@@ -111,5 +118,39 @@ describe('orchestration database startup open', () => {
     await open!.release()
     expect(spawns).toBe(1)
     expect(open!.isPending()).toBe(false)
+  })
+
+  it('aborts pending RPC startup waits on disconnect and only gates DB-touching methods', async () => {
+    const deferred = Promise.withResolvers<void>()
+    const runtime = {
+      isOrchestrationDbStartupPending: () => true,
+      orchestrationDbStartupOpened: () => deferred.promise
+    }
+
+    expect(
+      orchestrationStartupWaitFor(runtime, { id: '1', method: 'terminal.multiplex', authToken: '' })
+    ).toBeNull()
+    expect(
+      orchestrationStartupWaitFor(runtime, { id: '2', method: 'agentSession.send', authToken: '' })
+    ).toBeNull()
+
+    const controller = new AbortController()
+    const wait = orchestrationStartupWaitFor(
+      runtime,
+      { id: '3', method: 'bots.update', authToken: '' },
+      [controller.signal]
+    )
+    expect(wait).not.toBeNull()
+    controller.abort()
+    await expect(wait!).rejects.toThrow('runtime_unavailable')
+
+    const folderDeleteWait = orchestrationStartupWaitFor(runtime, {
+      id: '4',
+      method: 'folderWorkspace.delete',
+      authToken: ''
+    })
+    expect(folderDeleteWait).not.toBeNull()
+    deferred.resolve()
+    await expect(folderDeleteWait!).resolves.toBeUndefined()
   })
 })

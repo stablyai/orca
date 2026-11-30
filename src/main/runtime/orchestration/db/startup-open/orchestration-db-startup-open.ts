@@ -17,11 +17,13 @@ const WORKER_ENTRY_FILENAME = 'orchestration-db-open-entry.js'
 const UNUSED_RELEASE_MS = 120_000
 
 export type OrchestrationDbStartupOpen = {
-  /** Resolves once the startup open has finished (retrying once on unexpected worker death).
-   *  Rejects if the database open failed (e.g. SQLITE_BUSY / corrupt) or the worker died twice. */
+  /** Resolves once the startup open has finished (retrying once on unexpected worker death, then
+   *  falling back to main). Rejects if the worker reported a SQLite open error. */
   readonly whenReady: Promise<void>
   /** True while the startup open worker has not yet settled. */
   isPending(): boolean
+  /** True once the worker completed initialization of an existing file and is still holding it open. */
+  isWarmed(): boolean
   /** Once main's own connection is open, or at quit: awaits any in-flight open, then closes the
    *  worker's connection and waits for exit. */
   release(): Promise<void>
@@ -126,7 +128,9 @@ export function startOrchestrationDbStartupOpen(
         try {
           retryWorker = spawn({ path })
         } catch (error) {
-          throw error instanceof Error ? error : new Error(String(error))
+          console.warn('[orchestration] retry open thread did not start; main opens it', error)
+          clearTimeout(unusedRelease)
+          return
         }
         outcome = await runWorker(retryWorker)
       }
@@ -139,6 +143,14 @@ export function startOrchestrationDbStartupOpen(
       return
     }
     clearTimeout(unusedRelease)
+    if (outcome.kind === 'worker-died') {
+      // Worker crashed twice without a SQLite error: fall back to main opening as before.
+      console.warn(
+        '[orchestration] database open thread exited twice; main opens it',
+        outcome.error
+      )
+      return
+    }
     throw outcome.error
   })().finally(() => {
     pending = false
@@ -169,6 +181,7 @@ export function startOrchestrationDbStartupOpen(
   return {
     whenReady,
     isPending: () => pending,
+    isWarmed: () => !pending && holdingConnection && activeWorker !== null,
     release
   }
 }

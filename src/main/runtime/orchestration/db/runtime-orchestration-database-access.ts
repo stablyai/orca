@@ -83,9 +83,10 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     if (!this._orchestrationDb) {
       const startupOpen = this.orchestrationDbStartupOpen
       const filename = this.orchestrationDbPath()
+      const startupWarmed = startupOpen?.isWarmed() === true
       let db: OrchestrationDb
       try {
-        db = new OrchestrationDb(filename)
+        db = new OrchestrationDb(filename, startupWarmed ? { startupWarmed: true } : undefined)
       } finally {
         void startupOpen?.release().finally(() => {
           if (this.orchestrationDbStartupOpen === startupOpen) {

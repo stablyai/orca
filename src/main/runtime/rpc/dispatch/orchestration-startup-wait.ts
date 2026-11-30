@@ -9,21 +9,67 @@ const REQUIRED_PREFIXES = [
   'pairedServerAsks.'
 ] as const
 
-const OPTIONAL_PREFIXES = [
-  'workspaces.',
-  'worktrees.',
-  'terminal.',
-  'agentSession.',
-  'agentSessions.',
-  'sessionTabs.'
-] as const
+const OPTIONAL_PREFIXES = ['workspaceCleanup.'] as const
+
+const OPTIONAL_METHODS = new Set(['folderWorkspace.delete', 'worktree.ps', 'worktree.rm'])
+
+function waitWithSignals(
+  promise: Promise<void>,
+  signals: readonly (AbortSignal | undefined)[]
+): Promise<void> {
+  const active = signals.filter((signal): signal is AbortSignal => signal !== undefined)
+  if (active.length === 0) {
+    return promise
+  }
+  if (active.some((signal) => signal.aborted)) {
+    return Promise.reject(new Error('runtime_unavailable'))
+  }
+  return new Promise<void>((resolve, reject) => {
+    let done = false
+    const onAbort = (): void => {
+      if (done) {
+        return
+      }
+      done = true
+      cleanup()
+      reject(new Error('runtime_unavailable'))
+    }
+    const cleanup = (): void => {
+      for (const signal of active) {
+        signal.removeEventListener('abort', onAbort)
+      }
+    }
+    for (const signal of active) {
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+    void promise.then(
+      () => {
+        if (!done) {
+          done = true
+          cleanup()
+          resolve()
+        }
+      },
+      (error: unknown) => {
+        if (!done) {
+          done = true
+          cleanup()
+          reject(error)
+        }
+      }
+    )
+  })
+}
 
 /** Waits for an in-flight orchestration.db startup open before admitting RPCs that may read it. */
 export function orchestrationStartupWaitFor(
-  runtime: OrcaRuntimeService,
-  request: RpcRequest
+  runtime: Partial<
+    Pick<OrcaRuntimeService, 'isOrchestrationDbStartupPending' | 'orchestrationDbStartupOpened'>
+  >,
+  request: RpcRequest,
+  signals: readonly (AbortSignal | undefined)[] = []
 ): Promise<void> | null {
-  if (!runtime.isOrchestrationDbStartupPending?.()) {
+  if (!runtime.isOrchestrationDbStartupPending?.() || !runtime.orchestrationDbStartupOpened) {
     return null
   }
   const methodName = request.method
@@ -31,9 +77,15 @@ export function orchestrationStartupWaitFor(
     request.orchestrationPeerRun !== undefined ||
     REQUIRED_PREFIXES.some((prefix) => methodName.startsWith(prefix))
   ) {
-    return runtime.orchestrationDbStartupOpened()
+    return waitWithSignals(runtime.orchestrationDbStartupOpened(), signals)
   }
-  return OPTIONAL_PREFIXES.some((prefix) => methodName.startsWith(prefix))
-    ? runtime.orchestrationDbStartupOpened().catch(() => {})
+  const mayReadExistingDb =
+    OPTIONAL_METHODS.has(methodName) ||
+    OPTIONAL_PREFIXES.some((prefix) => methodName.startsWith(prefix))
+  return mayReadExistingDb
+    ? waitWithSignals(
+        runtime.orchestrationDbStartupOpened().catch(() => {}),
+        signals
+      )
     : null
 }
