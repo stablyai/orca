@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
@@ -17,6 +17,7 @@ import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { createdSetupNeedsNewerHost } from '../new-workspace/creation/created-worktree-setup-review'
+import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
 
 export function MobileSessionContentRow({ controller }: { controller: MobileSessionController }) {
   const colors = useMobileColors()
@@ -37,6 +38,9 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
     handleSessionContentRowLayout
   } = controller
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
+  // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
+  const [dockOverlap, setDockOverlap] = useState(0)
+  const [terminalHeight, setTerminalHeight] = useState(0)
   // A leftward swipe across a chat, a note or a terminal opens the tabs sidebar (a terminal decides
   // its own touches and hands the swipe over). A browser tab's page and diffs take their own swipes.
   const swipeOpensSidebar = useSidebarContentSwipe(
@@ -89,9 +93,18 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
           </View>
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
-          <MobileSessionActiveContent controller={controller} />
+          <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
+            <MobileSessionActiveContent
+              controller={controller}
+              onTerminalHeightChange={setTerminalHeight}
+            />
+          </MobileSessionDockOverlapContext.Provider>
           {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-          <MobileSessionCommandDock controller={controller} />
+          <MobileSessionCommandDock
+            controller={controller}
+            terminalHeight={terminalHeight}
+            onOverlapChange={setDockOverlap}
+          />
         </MobileDictationLiveContext.Provider>
       </View>
       {canDockPanel && activePanel !== null && (
