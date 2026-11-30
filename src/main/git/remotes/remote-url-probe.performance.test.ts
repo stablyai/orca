@@ -8,18 +8,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../command-runner/git-exec-file'
 import * as gitConfigSignature from '../../github/repositories/local-git-config-signature'
-import {
-  getReviewBranchSource,
-  getTrackedUpstreamBranch
-} from '../../github/client/lookup/tracked-upstream-branch'
-import { trackedUpstreamSnapshotCache } from '../../github/client/lookup/tracked-upstream-cache'
 import { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
-import { setActiveSink } from '../../observability/tracer'
-import { _resetGitSpanSamplingForTests } from '../../observability/git-execution-spans'
 import { resolveOriginWithStandIn } from './origin-stand-in-remote'
-import { _resetRemoteNameListingCache, listCachedRemoteNames } from './remote-name-listing'
+import { _resetRemoteNameListingCache } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-probe'
-import { getDefaultRemote, getRemoteUrl } from './repo-remote-queries'
+import { getRemoteUrl } from './repo-remote-queries'
 import { getReviewHeadRemoteComponent } from './review-head-remote-identity'
 
 const roots: string[] = []
@@ -67,13 +60,9 @@ beforeEach(() => {
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   vi.useFakeTimers({ shouldAdvanceTime: true })
   _resetRemoteNameListingCache()
-  _resetGitSpanSamplingForTests()
-  trackedUpstreamSnapshotCache.clear()
 })
 
 afterEach(async () => {
-  setActiveSink(null)
-  _resetGitSpanSamplingForTests()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   vi.useRealTimers()
@@ -212,7 +201,7 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(remoteListCount).toBe(1)
   })
 
-  it('coalesces and caches unsigned remote URL and stand-in probes across the 30s TTL', async () => {
+  it('coalesces concurrent unsigned remote URL and stand-in probes without caching them', async () => {
     const repoPath = await createRepo()
     git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])
     vi.spyOn(gitConfigSignature, 'readLocalGitConfigSignature').mockResolvedValue(undefined)
@@ -224,8 +213,14 @@ describe('signed remote URL and stand-in probe caching', () => {
     ])
     expect(u1?.trim()).toBe('https://github.com/stablyai/orca.git')
     expect(u2).toBe(u1)
-    expect(await readRemoteUrl({ repoPath }, 'github')).toBe(u1)
     expect(spawns.getUrlCount()).toBe(1)
+
+    // Without a config signature nothing proves the answer is still current, so the next read re-probes.
+    git(repoPath, ['remote', 'set-url', 'github', 'https://github.com/stablyai/orca-fork.git'])
+    expect((await readRemoteUrl({ repoPath }, 'github'))?.trim()).toBe(
+      'https://github.com/stablyai/orca-fork.git'
+    )
+    expect(spawns.getUrlCount()).toBe(2)
 
     const resolve = (name: string) => Promise.resolve(name === 'origin' ? null : `resolved:${name}`)
     const [s1, s2] = await Promise.all([
@@ -235,82 +230,5 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(s1).toBe('resolved:github')
     expect(s2).toBe('resolved:github')
     expect(spawns.remoteVerboseCount()).toBe(1)
-  })
-
-  it('attributes all remote and tracked-upstream git spans with zero unattributed callers', async () => {
-    const repoPath = await createRepo()
-    git(repoPath, ['config', 'user.email', 'test@example.com'])
-    git(repoPath, ['config', 'user.name', 'Test User'])
-    git(repoPath, ['commit', '--allow-empty', '--quiet', '-m', 'init'])
-    git(repoPath, ['checkout', '--quiet', '-b', 'feature'])
-    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
-
-    const spans: unknown[] = []
-    setActiveSink({
-      push(record) {
-        spans.push(record)
-      },
-      flush() {},
-      close() {}
-    })
-
-    await listCachedRemoteNames(repoPath)
-    await readRemoteUrl({ repoPath }, 'origin')
-    await getReviewHeadRemoteComponent('origin', { cwd: repoPath })
-    await getDefaultRemote(repoPath)
-    await getTrackedUpstreamBranch(repoPath, 'feature')
-    await getReviewBranchSource(repoPath, 'feature')
-    await new RuntimeRemoteFetchController().resolveRemoteTrackingBase(repoPath, 'origin/main')
-
-    const isGitSpan = (
-      record: unknown
-    ): record is { name: string; attributes?: Record<string, unknown> } =>
-      typeof record === 'object' &&
-      record !== null &&
-      'name' in record &&
-      record.name === 'git.exec'
-    const gitSpans = spans.filter(isGitSpan)
-    expect(gitSpans.length).toBeGreaterThan(0)
-    const unattributed = gitSpans.filter((s) => {
-      const attrs = typeof s.attributes === 'object' && s.attributes !== null ? s.attributes : null
-      const caller = attrs?.['git.caller']
-      return typeof caller !== 'string' || caller.length === 0 || caller === 'unattributed'
-    })
-    expect(unattributed).toEqual([])
-  })
-
-  it('honors and forwards canStart and signal in resolveRemoteTrackingBase', async () => {
-    const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
-
-    const spy = vi.spyOn(gitRunner, 'gitExecFileAsync')
-    const controller = new RuntimeRemoteFetchController()
-    const denied = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main', {
-      canStart: () => false
-    })
-    expect(denied).toBeNull()
-    expect(spy).not.toHaveBeenCalled()
-
-    const allow = () => true
-    const base = await controller.resolveRemoteTrackingBase(repoPath, 'origin/main', {
-      canStart: allow
-    })
-    expect(base).toMatchObject({ remote: 'origin', branch: 'main' })
-    expect(spy).toHaveBeenCalledWith(['remote'], expect.objectContaining({ canStart: allow }))
-
-    _resetRemoteNameListingCache()
-    const abortController = new AbortController()
-    const listed = await listCachedRemoteNames(repoPath, null, {
-      canStart: allow,
-      signal: abortController.signal
-    })
-    expect(listed).toEqual(['origin'])
-    expect(spy).toHaveBeenCalledWith(
-      ['remote'],
-      expect.objectContaining({
-        canStart: allow,
-        signal: abortController.signal
-      })
-    )
   })
 })

@@ -154,69 +154,58 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
     expect((await second)[0]?.head).toBe('2'.repeat(40))
   })
 
-  // Perf contract for #52404: preparation-only scan-generation bumps must not supersede settled visible catalog owners.
-  it('fences preparation-only raw scans without invalidating settled visible catalog owners', async () => {
-    const resolvers: ((rows: GitWorktreeInfo[]) => void)[] = []
-    readTranslatedWorktreeGraph.mockImplementation(
-      () =>
-        new Promise<GitWorktreeInfo[]>((resolve) => {
-          resolvers.push(resolve)
-        })
-    )
-    const repoPath = '/repos/prep-fence'
-    const repo: Repo = {
-      id: 'prep-fence-repo',
-      path: repoPath,
-      displayName: 'prep-fence',
-      badgeColor: 'blue',
-      addedAt: 0,
-      kind: 'git'
-    }
-    invalidateWorktreeCatalogForRepo(repo.id)
-    let catalogScans = 0
-    const row = {
-      path: repoPath,
-      head: '1'.repeat(40),
-      branch: 'refs/heads/main',
-      isBare: false,
-      isMainWorktree: true
-    }
-    await readWorktreeCatalog(
-      repo,
-      'local:default',
-      { kind: 'runtime', maxAgeMs: 60_000 },
-      {
-        scan: async () => {
-          catalogScans += 1
-          return { kind: 'rows' as const, worktrees: [row] }
-        }
+  // Perf contract for #52404: pooled worktree preparations fence raw scans but never rescan the
+  // settled visible catalog, so N and 10N background preparations both cost one catalog scan.
+  it.each([10, 100])(
+    'keeps the visible catalog at one scan across %i preparation-only bumps',
+    async (preparations) => {
+      readTranslatedWorktreeGraph.mockResolvedValue([])
+      const repoPath = `/repos/prep-fence-${preparations}`
+      const repo: Repo = {
+        id: `prep-fence-repo-${preparations}`,
+        path: repoPath,
+        displayName: 'prep-fence',
+        badgeColor: 'blue',
+        addedAt: 0,
+        kind: 'git'
       }
-    )
-
-    const rawFirst = listWorktreeGraphSharedStrict(repoPath)
-    bumpPreparationWorktreeScanGeneration(repoPath)
-    const rawSecond = listWorktreeGraphSharedStrict(repoPath)
-    expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(2)
-
-    // Visible catalog owner remained current despite the preparation-only bump.
-    const catalogRead = await readWorktreeCatalog(
-      repo,
-      'local:default',
-      { kind: 'runtime', maxAgeMs: 60_000 },
-      {
-        scan: async () => {
-          catalogScans += 1
-          return { kind: 'rows' as const, worktrees: [row] }
-        }
+      invalidateWorktreeCatalogForRepo(repo.id)
+      let catalogScans = 0
+      const row = {
+        path: repoPath,
+        head: '1'.repeat(40),
+        branch: 'refs/heads/main',
+        isBare: false,
+        isMainWorktree: true
       }
-    )
-    expect(catalogScans).toBe(1)
-    expect(catalogRead.superseded).toBe(false)
+      const readVisible = () =>
+        readWorktreeCatalog(
+          repo,
+          'local:default',
+          { kind: 'runtime', maxAgeMs: 60_000 },
+          {
+            scan: async () => {
+              catalogScans += 1
+              return { kind: 'rows' as const, worktrees: [row] }
+            }
+          }
+        )
+      await readVisible()
 
-    resolvers[0]([row])
-    resolvers[1]([row])
-    await Promise.all([rawFirst, rawSecond])
-  })
+      for (let i = 0; i < preparations; i++) {
+        // An in-flight raw scan still moves to a fresh generation after each preparation mutation.
+        const before = listWorktreeGraphSharedStrict(repoPath)
+        bumpPreparationWorktreeScanGeneration(repoPath)
+        const after = listWorktreeGraphSharedStrict(repoPath)
+        await Promise.all([before, after])
+        const read = await readVisible()
+        expect(read.superseded).toBe(false)
+      }
+
+      expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(preparations * 2)
+      expect(catalogScans).toBe(1)
+    }
+  )
 
   it('queues head patches arriving mid-flight and treats .orca-preparing paths as optional', async () => {
     const repo: Repo = {

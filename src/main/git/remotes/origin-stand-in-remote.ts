@@ -9,12 +9,11 @@ import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
 
 const SIGNED_STAND_IN_CACHE_TTL_MS = 5 * 60_000
-const UNSIGNED_STAND_IN_CACHE_TTL_MS = 30_000
 const STAND_IN_CACHE_MAX_ENTRIES = 512
 
 type CachedOriginStandIn = {
   standIn: string | null
-  configSignature?: string
+  configSignature: string
   expiresAt: number
 }
 
@@ -91,18 +90,15 @@ async function readOriginStandInRemoteName(
     : await readLocalGitConfigSignature(configContext)
   const cached = originStandInCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
-    const signatureMatches =
-      configSignatureBefore === undefined
-        ? cached.configSignature === undefined
-        : cached.configSignature === configSignatureBefore
-    if (signatureMatches) {
+    if (configSignatureBefore !== undefined && configSignatureBefore === cached.configSignature) {
       return cached.standIn
     }
     originStandInCache.delete(cacheKey)
   }
 
   // Key in-flight coalescing by observed signature and admission tier so callers seeing newer config
-  // or running interactively never join an older or background probe.
+  // or running interactively never join an older or background probe. Unsigned (WSL/UNC) reads
+  // share only the in-flight probe; without a config signature a cached answer could go stale.
   const inFlightKey = `${cacheKey}\0${configSignatureBefore ?? ''}\0${localGitOptions.admissionTier ?? ''}`
   return runCoalescedProbe(originStandInInFlight, inFlightKey, async (ownsKey) => {
     try {
@@ -111,23 +107,14 @@ async function readOriginStandInRemoteName(
         effectiveWslDistro,
         localGitOptions.admissionTier
       )
-      if (ownsKey()) {
-        const configSignatureAfter =
-          configSignatureBefore === undefined
-            ? undefined
-            : await readLocalGitConfigSignature(configContext)
-        if (configSignatureBefore === undefined || configSignatureAfter === configSignatureBefore) {
+      if (ownsKey() && configSignatureBefore !== undefined) {
+        const configSignatureAfter = await readLocalGitConfigSignature(configContext)
+        if (configSignatureAfter === configSignatureBefore) {
           const cachedAt = Date.now()
-          const ttlMs =
-            configSignatureAfter !== undefined
-              ? SIGNED_STAND_IN_CACHE_TTL_MS
-              : UNSIGNED_STAND_IN_CACHE_TTL_MS
           originStandInCache.set(cacheKey, {
             standIn,
-            ...(configSignatureAfter !== undefined
-              ? { configSignature: configSignatureAfter }
-              : {}),
-            expiresAt: cachedAt + ttlMs
+            configSignature: configSignatureAfter,
+            expiresAt: cachedAt + SIGNED_STAND_IN_CACHE_TTL_MS
           })
           pruneStandInCache(cachedAt)
         }
