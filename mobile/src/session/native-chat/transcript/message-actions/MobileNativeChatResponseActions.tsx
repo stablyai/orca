@@ -3,13 +3,14 @@ import { Pressable, View } from 'react-native'
 import { Ellipsis } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
+import { MobileNativeChatForkResponseButton } from './MobileNativeChatForkResponseButton'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
-/** Copy, then ⋯ for the rest (time, select, fork), under an agent's reply. */
+/** Fork and copy, then ⋯ for the rest (time, select, fork again), under an agent's reply. */
 export function MobileNativeChatResponseActions({
   message,
   copyText
@@ -23,6 +24,7 @@ export function MobileNativeChatResponseActions({
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   return (
     <View style={styles.actions}>
+      <MobileNativeChatForkResponseButton message={message} />
       {copyText.length > 0 ? (
         <MobileSourceCopyButton
           key={message.id}
