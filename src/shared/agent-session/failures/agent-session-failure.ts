@@ -211,6 +211,9 @@ export function isSubmissionRejectionFact(
   return isSubmissionRejectionKind(fact.kind)
 }
 
+/** The detail Claude's `modelUnavailable` carries when it has no model to name: never a model id. */
+export const UNNAMED_MODEL_DETAIL = 'this model'
+
 export function providerDiagnostic(
   text: string,
   audience: ProviderDiagnosticAudience

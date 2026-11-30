@@ -5,6 +5,7 @@ import {
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationBotRunsIn } from '../../../../../shared/automation-bot-target'
 import {
   automationRunModelFailure,
   automationRunRecordedModel
@@ -181,14 +182,16 @@ function blockedAgentText(reason: string, agentLabel: string | undefined): strin
 export function automationRunErrorText(
   run: Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   /** Names the agent in prompts it is waiting on, e.g. "Claude". */
-  agentLabel?: string
+  agentLabel?: string,
+  /** Where the automation's bot runs; undefined when unknown or not a bot automation. */
+  runsIn?: AutomationBotRunsIn
 ): string | null {
   if (run.error === null) {
     return null
   }
   if (!isAutomationRunFailureCode(run.errorCode)) {
     // Runs from before the code stored the Chat's sentence, whose "send again" fits no run.
-    const stored = automationRunModelFailure(run)
+    const stored = automationRunModelFailure(run, runsIn)
     if (stored) {
       return modelUnavailableText(stored.model)
     }
@@ -204,9 +207,10 @@ const MODEL_SLOT = '\u0000'
 /** The run page's model failure, split around the model it shows in monospace; null for any other
  *  failure. `model` is null when the run did not record one, or a translation lost its place. */
 export function automationRunModelUnavailable(
-  run: Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>
+  run: Pick<AutomationRun, 'error' | 'errorCode' | 'errorParams'>,
+  runsIn?: AutomationBotRunsIn
 ): { before: string; model: string | null; after: string } | null {
-  const failure = automationRunModelFailure(run)
+  const failure = automationRunModelFailure(run, runsIn)
   if (!failure) {
     return null
   }

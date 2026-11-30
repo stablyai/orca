@@ -96,7 +96,8 @@ export function AutomationRunDetailsPage({
   const startedLate =
     startedAt !== null && Math.abs(startedAt - run.scheduledFor) >= RUN_START_DRIFT_LABEL_MS
   const agentLabel = automation ? getAgentLabel(automation.agentId) : undefined
-  const savedError = automationRunErrorText(run, agentLabel)
+  const runsIn = automation?.bot?.runsIn
+  const savedError = automationRunErrorText(run, agentLabel, runsIn)
   const errorText =
     run.status === 'dispatch_failed' &&
     run.sessionKind === 'chat' &&
@@ -106,7 +107,7 @@ export function AutomationRunDetailsPage({
           "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details."
         )
       : savedError
-  const modelFailure = failed ? automationRunModelUnavailable(run) : null
+  const modelFailure = failed ? automationRunModelUnavailable(run, runsIn) : null
   // Why: a failed run's reason has its own banner; Output shows only what the agent printed.
   const content = getAutomationRunContent(failed ? { ...run, error: null } : run, t)
   // Without the automation, the run can't be checked against its approval.

@@ -169,7 +169,7 @@ export async function deliverBotRunResult(
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
     // The agent's own sentence stays in `error` for clients that do not know the code.
-    return { status: 'dispatch_failed', error: why ?? error, ...botRunModelFailure(ended) }
+    return { status: 'dispatch_failed', error: why ?? error, ...botRunModelFailure(target, ended) }
   }
   const message = ended.message.trim()
   const completed: BotRunCompletion = {
