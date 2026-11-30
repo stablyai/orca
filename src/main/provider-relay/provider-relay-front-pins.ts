@@ -45,6 +45,21 @@ export function providerRelayFrontSpawnToken(
  * launch, so two overlapping launches of one chat never take or clear each other's (STA-19403).
  */
 const pins = new Map<string, Pin>()
+/** Each chat's pinned launches, so a chat-wide refusal reads only its own. */
+const pinKeysByChat = new Map<string, Set<string>>()
+
+function dropPin(key: string): void {
+  const pin = pins.get(key)
+  if (!pin) {
+    return
+  }
+  pins.delete(key)
+  const keys = pinKeysByChat.get(pin.chatKey)
+  keys?.delete(key)
+  if (keys?.size === 0) {
+    pinKeysByChat.delete(pin.chatKey)
+  }
+}
 
 function pinOn(launch: ProviderRelayFrontLaunch, daemonInstance: string): Pin {
   const key = keyOf(launch)
@@ -52,8 +67,12 @@ function pinOn(launch: ProviderRelayFrontLaunch, daemonInstance: string): Pin {
   if (pinned?.daemonInstance === daemonInstance) {
     return pinned
   }
+  dropPin(key)
   const pin: Pin = { chatKey: launch.chatKey, daemonInstance, grants: new Map() }
   pins.set(key, pin)
+  const keys = pinKeysByChat.get(launch.chatKey) ?? new Set<string>()
+  keys.add(key)
+  pinKeysByChat.set(launch.chatKey, keys)
   return pin
 }
 
@@ -63,7 +82,7 @@ export function pinProviderRelayFront(
   daemonInstance: string | null
 ): void {
   if (daemonInstance === null) {
-    pins.delete(keyOf(launch))
+    dropPin(keyOf(launch))
   } else {
     pinOn(launch, daemonInstance)
   }
@@ -115,7 +134,7 @@ export function launchProviderRelayFrontPin(
   const key = keyOf({ chatKey, spawnToken: providerRelayFrontSpawnToken(env, relay.inheritedEnv) })
   const pinned = asPin(pins.get(key))
   if (only !== 'reattach') {
-    pins.delete(key)
+    dropPin(key)
   }
   return pinned
 }
@@ -124,7 +143,7 @@ export function launchProviderRelayFrontPin(
 export function takeProviderRelayFrontPin(launch: ProviderRelayFrontLaunch): string | null {
   const key = keyOf(launch)
   const pinned = pins.get(key)?.daemonInstance ?? null
-  pins.delete(key)
+  dropPin(key)
   return pinned
 }
 
@@ -177,10 +196,10 @@ export function refuseUnrelayedFront<R>(
 
 /** A launch that never relays (a pooled thread) refuses a front any launch of the chat was given. */
 export function refuseFrontOutsideRelay(chatKey: string): void {
-  const given = [...pins].filter(([, pin]) => pin.chatKey === chatKey)
-  if (given.length > 0) {
-    for (const [key] of given) {
-      pins.delete(key)
+  const given = pinKeysByChat.get(chatKey)
+  if (given) {
+    for (const key of given) {
+      dropPin(key)
     }
     frontRefused.set(chatKey, true)
     throw new ProviderRelayFrontMovedError(chatKey, FRONT_UNUSED_DETAIL)

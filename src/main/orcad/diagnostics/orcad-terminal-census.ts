@@ -49,7 +49,7 @@ export async function collectOrcadTerminalCensus(
     return { ...UNVERIFIABLE, inProcessSessions: inProcess }
   }
   const sessions = generations.flatMap((generation) => generation.sessions)
-  // Kept chat agents live in the daemon like terminals: an update must keep the daemon hosting them.
+  // Kept chat agents, apart from terminals: only the update plan reads them, to keep their daemon.
   const liveRelays = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
   const timestampsKnown = sessions.every(
     (session) => Number.isFinite(session.createdAt) && session.createdAt > 0
@@ -62,7 +62,7 @@ export async function collectOrcadTerminalCensus(
     )
   ].sort((a, b) => a - b)
   return {
-    liveSessions: sessions.length + liveRelays + inProcess,
+    liveSessions: sessions.length + inProcess,
     // Terminals only: fallback terminals lack creation times, so activation-relative counts remain unknown.
     startedSinceActivation:
       timestampsKnown && inProcess === 0

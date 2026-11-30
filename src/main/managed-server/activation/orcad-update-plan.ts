@@ -109,7 +109,9 @@ export function planOrcadUpdate(input: {
         'any terminals it runs unreachable. Update when no terminals are running.'
     }
   }
-  const { liveSessions } = input.census
+  // Kept chats live in the daemon like terminals, so the plan keeps that daemon for them too.
+  const terminals = input.census.liveSessions
+  const liveSessions = terminals === null ? null : terminals + (input.census.liveRelays ?? 0)
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
   if (
     liveSessions === null &&

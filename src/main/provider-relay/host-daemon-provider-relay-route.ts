@@ -26,7 +26,7 @@ export function installHostDaemonProviderRelayRoute(host: {
   if (process.platform === 'win32') {
     return
   }
-  // Loaded on first use: daemon modules have import-time effects that hosts without chats skip.
+  // Loaded on first use, so the chat-journal startup that installs this doesn't import the daemon.
   let loaded: DaemonRelayClients | null = null
   let loading: Promise<DaemonRelayClients> | null = null
   const ready = async (): Promise<DaemonRelayClients> => {
