@@ -14,6 +14,7 @@ import {
 } from './main-push-git-test-fixture.mjs'
 import { createWorkflowFixture } from './main-push-workflow-test-fixture.mjs'
 import { isEmptyPlan, oxlintVersionFromLockfile, planLint } from './main-push-plan.mjs'
+import { pathId } from './main-push-path-refs.mjs'
 
 const {
   git,
@@ -286,7 +287,11 @@ describe('main-push lint plan', { timeout: GIT_TEST_TIMEOUT_MS }, () => {
     expect(summary).toContain('1 path(s) never reached oxlint, so coverage is incomplete')
     expect(summary).toContain('#### 1 path(s) were not linted (the path is not valid UTF-8')
     expect(summary).not.toContain('did not finish')
-    expect(out.join('')).toContain('Not linted: bad\\\\xff.ts')
+    const rawId = pathId('bad\\xff.ts', { rawBytes: true })
+    expect(out.join('')).toContain(`Not linted: [${rawId}] (raw bytes)`)
+    expect(out.join('')).toContain(`Full path ${rawId} (raw bytes): bad\\xff.ts`)
+    expect(summary).toContain(`&#91;${rawId}&#93; &#40;raw bytes&#41;`)
+    expect(summary).toContain(`| <code>${rawId}</code> | raw bytes: <code>bad&#92;xff.ts</code> |`)
 
     // Deleting that path leaves nothing to lint.
     plumbing(['read-tree', after])

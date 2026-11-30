@@ -219,12 +219,12 @@ function takeEscapedTail(text, maxEscaped) {
   return kept.toReversed().join('')
 }
 
-// Always stays within `maxChars` escaped display characters. Short paths stay verbatim; longer paths
-// get their stable short id plus a head…tail excerpt and are recorded in `registry` for the full-path index.
+// Always stays within `maxChars` escaped display characters. Short UTF-8 paths stay verbatim;
+// raw-byte and longer paths get a stable short id and are recorded in `registry` for the full-path index.
 export function formatPathRef(value, maxChars = MAX_INLINE_PATH_CHARS, registry, opts = {}) {
   const { rawBytes = false, existing, assignedIds } = opts
   const text = String(value)
-  if (escapedLength(text) <= maxChars) {
+  if (!rawBytes && escapedLength(text) <= maxChars) {
     return text
   }
   const id = resolvePathId(text, rawBytes, existing, registry, assignedIds)
@@ -233,34 +233,35 @@ export function formatPathRef(value, maxChars = MAX_INLINE_PATH_CHARS, registry,
     registry?.set(id, text)
     return shown
   }
-  const tinyFallback = () => {
-    if (maxChars <= 1) {
-      return maxChars === 1 ? '…' : ''
-    }
-    if (!rawBytes) {
-      return `${takeEscapedHead(text, maxChars - 1, { leading: true })}…`
-    }
-    const rawSafe = visibleRawBytes(text)
-    let cut = safeEscapedCut(rawSafe, maxChars - 1)
-    while (cut > 0 && escapedLength(`${rawSafe.slice(0, cut)}…`) > maxChars) {
-      cut = safeEscapedCut(rawSafe, cut - 1)
-    }
-    return `${rawSafe.slice(0, cut)}…`
-  }
   if (rawBytes) {
-    const labeled = `[${id}] (raw bytes)`
-    const chosen = [labeled, `[${id}]`, id].find((candidate) => maxChars >= candidate.length)
-    return chosen ? commit(chosen) : tinyFallback()
+    const chosen = [`[${id}] (raw bytes)`, `[${id}]`, id].find((c) => maxChars >= c.length)
+    if (chosen) {
+      return commit(chosen)
+    }
+  } else if (maxChars >= id.length) {
+    const remaining = maxChars - id.length - 3
+    const head = Math.floor((remaining - 1) / 2)
+    return commit(
+      remaining < 1
+        ? id
+        : `[${id}] ${takeEscapedHead(text, head)}…${takeEscapedTail(text, remaining - 1 - head)}`
+    )
   }
-  const prefix = `[${id}] `
-  const remaining = maxChars - prefix.length
-  if (remaining < 1) {
-    return maxChars >= id.length ? commit(id) : tinyFallback()
+  if (maxChars <= 1) {
+    return maxChars === 1 ? '…' : ''
   }
-  const head = Math.floor((remaining - 1) / 2)
-  return commit(
-    `${prefix}${takeEscapedHead(text, head)}…${takeEscapedTail(text, remaining - 1 - head)}`
-  )
+  if (!rawBytes) {
+    return `${takeEscapedHead(text, maxChars - 1, { leading: true })}…`
+  }
+  const rawSafe = visibleRawBytes(text)
+  if (escapedLength(rawSafe) <= maxChars) {
+    return rawSafe
+  }
+  let cut = safeEscapedCut(rawSafe, maxChars - 1)
+  while (cut > 0 && escapedLength(`${rawSafe.slice(0, cut)}…`) > maxChars) {
+    cut = safeEscapedCut(rawSafe, cut - 1)
+  }
+  return `${rawSafe.slice(0, cut)}…`
 }
 
 // Create a staged read/write view over `base` so rejected candidates leave `base` untouched.

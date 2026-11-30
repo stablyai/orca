@@ -520,15 +520,70 @@ describe('main-push changed-file lint', () => {
     )
     const tinyRaw5 = formatPathRef('\\xff.ts', 5, undefined, { rawBytes: true })
     const tinyRaw6 = formatPathRef('\\xff.ts', 6, undefined, { rawBytes: true })
-    expect([tinyRaw5, escapedLength(tinyRaw5), tinyRaw6, escapedLength(tinyRaw6)]).toEqual([
-      '…',
-      1,
-      '\\xff…',
-      6
-    ])
+    const tinyRawReg = new Map()
+    const tinyRaw8 = formatPathRef('\\xff.ts', 8, tinyRawReg, { rawBytes: true })
+    const tinyRaw10 = formatPathRef('\\xff.ts', 10, tinyRawReg, { rawBytes: true })
+    expect([
+      tinyRaw5,
+      escapedLength(tinyRaw5),
+      tinyRaw6,
+      escapedLength(tinyRaw6),
+      tinyRaw8,
+      tinyRaw10,
+      tinyRawReg.size
+    ]).toEqual(['…', 1, '\\xff…', 6, '\\xff.ts', '\\xff.ts', 0])
     expect(
       formatBoundedPathList(['\\xff.ts'], { maxChars: 5, maxCount: 1, rawBytes: true })
     ).toEqual({ text: '…', shown: 1, omitted: 0 })
+
+    // 1d. Short raw-byte paths still get a labeled raw ID + index entry so they stay distinct from literal UTF-8 `\xff`.
+    const shortRawText = 'bad\\xff.ts'
+    const shortRawId = pathId(shortRawText, { rawBytes: true })
+    const shortRawReg = new Map()
+    const shortRawIds = new Map()
+    expect(
+      formatPathRef(shortRawText, 120, shortRawReg, { rawBytes: true, assignedIds: shortRawIds })
+    ).toBe(`[${shortRawId}] (raw bytes)`)
+    expect(formatPathRef(shortRawText, 120, shortRawReg, { assignedIds: shortRawIds })).toBe(
+      shortRawText
+    )
+    expect(shortRawReg.get(shortRawId)).toBe(shortRawText)
+    const mixedBatches = [
+      { files: [shortRawText], ran: false, unpassable: true, reason: 'raw', output: '' },
+      { files: [shortRawText], ran: false, reason: 'could not run oxlint', output: '' }
+    ]
+    const mixedSummary = renderLintSummary({
+      range: 'a..b',
+      scope: 's',
+      candidates: 2,
+      linted: 0,
+      diagnostics: [],
+      incomplete: mixedBatches
+    })
+    expect(mixedSummary).toContain(`&#91;${shortRawId}&#93; &#40;raw bytes&#41;`)
+    expect(mixedSummary).toContain(
+      `| <code>${shortRawId}</code> | raw bytes: <code>bad&#92;xff.ts</code> |`
+    )
+    expect(mixedSummary).toContain('Paths (1): <code>bad&#92;&#92;xff.ts</code>')
+    const mixedLogs = []
+    const mixedReg = new Map()
+    const mixedIds = new Map()
+    reportIncomplete(
+      mixedBatches,
+      {
+        error: () => {},
+        log: (line) => {
+          mixedLogs.push(logText(line))
+          return true
+        }
+      },
+      mixedReg,
+      mixedIds
+    )
+    reportLongPaths(mixedReg, new Set(), { writeEscaped: (line) => mixedLogs.push(line) })
+    expect(mixedLogs).toContain(`Not linted: [${shortRawId}] (raw bytes)`)
+    expect(mixedLogs).toContain('Not linted: bad\\\\xff.ts')
+    expect(mixedLogs).toContain(`Full path ${shortRawId} (raw bytes): ${shortRawText}`)
 
     const ruleA = `plugin(${'r'.repeat(120)}-a)`
     const ruleB = `plugin(${'r'.repeat(120)}-b)`
