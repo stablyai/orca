@@ -20,15 +20,8 @@ export function queuedMessageCardSendNow(
   label: string
   hint: string
 } {
-  if (!agentWorking || !queuedMessageCardSteers(card)) {
-    return {
-      steers: false,
-      interrupts: false,
-      label: t('components.native-chat.queuedMessages.send', 'Send'),
-      hint: t('components.native-chat.queuedMessages.sendHint', 'Send this message now')
-    }
-  }
-  if (cancelsTurn) {
+  // Any card's send into a running turn cancels it there, a paused or returned card's included.
+  if (agentWorking && cancelsTurn && !card.command) {
     return {
       steers: true,
       interrupts: true,
@@ -37,6 +30,14 @@ export function queuedMessageCardSendNow(
         'components.native-chat.queuedMessages.interruptSendHint',
         "Stop the agent's current turn, then send this message"
       )
+    }
+  }
+  if (!agentWorking || !queuedMessageCardSteers(card)) {
+    return {
+      steers: false,
+      interrupts: false,
+      label: t('components.native-chat.queuedMessages.send', 'Send'),
+      hint: t('components.native-chat.queuedMessages.sendHint', 'Send this message now')
     }
   }
   return {

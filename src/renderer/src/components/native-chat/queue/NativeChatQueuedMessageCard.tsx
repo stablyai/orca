@@ -336,14 +336,14 @@ export function NativeChatQueuedMessageCard({
                       <Send className={STEER_GLYPH} />
                     )}
                   </NativeChatPendingIcon>
-                  {failed
+                  {failed && !sendNow.interrupts
                     ? t('components.native-chat.queuedMessages.retry', 'Retry')
                     : sendNow.label}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 <span className="flex items-center gap-2">
-                  <span>{failed ? caption : sendNow.hint}</span>
+                  <span>{failed && !sendNow.interrupts ? caption : sendNow.hint}</span>
                   {showsSteerShortcut ? (
                     <ShortcutKeyCombo keys={isMac ? ['⌘', '⇧', '⏎'] : ['Ctrl', 'Shift', 'Enter']} />
                   ) : null}

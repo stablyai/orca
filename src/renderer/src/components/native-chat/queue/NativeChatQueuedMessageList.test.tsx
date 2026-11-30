@@ -262,6 +262,20 @@ it('names Steer Interrupt & send when the agent takes a mid-turn message only by
   expect(queue.steer).toHaveBeenCalledWith('m1')
 })
 
+it('names a paused or failed card Interrupt & send while a cancel-to-steer agent works', () => {
+  const queue = controller(
+    [
+      card(1, { hold: 'paused', pausedReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED }),
+      card(2, { hold: 'paused' })
+    ],
+    { isWorking: true, steerCancelsTurn: true }
+  )
+  renderQueue(queue)
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+  expect(screen.getAllByRole('button', { name: 'Interrupt & send' })).toHaveLength(2)
+})
+
 it("shows a send-failed card as Couldn't send with Retry, which sends it again", () => {
   const queue = controller([
     card(1),
