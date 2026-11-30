@@ -17,6 +17,7 @@ import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
   cancelStructuredLaunchesForWorktrees,
+  releasePurgedChatSendEchoes,
   retirePurgedTabLaunches
 } from './purged-structured-launch-retirement'
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
@@ -125,7 +126,7 @@ export function buildHostTwinPurgeState(
       (layout.groupsByWorktree[active] ?? []).some(
         (group, index) => group.activeTabId !== s.groupsByWorktree[active]?.[index]?.activeTabId
       ))
-  return {
+  const patch: Partial<AppState> = {
     editorBufferKeepRequest,
     ...layout,
     // Why: a group may now show a surviving tab of another kind, so selection is derived again.
@@ -141,4 +142,6 @@ export function buildHostTwinPurgeState(
     ),
     ...twinSelectionPatch(s, twinHostIds, hostId)
   }
+  releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, twinIds)
+  return patch
 }

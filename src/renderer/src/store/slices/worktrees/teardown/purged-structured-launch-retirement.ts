@@ -39,18 +39,9 @@ export function retirePurgedTabLaunches(
       settleAgentLaunchPaneStart(tab.id, tab.agentLaunchPane.leafId, null)
     }
   }
-  const purged = new Set(unifiedTabs.map((purgedTab) => purgedTab.id))
   for (const tab of unifiedTabs) {
     if (tab.contentType === 'agent-session') {
       forgetUnlistedCreatedChat(worktreeId, tab.entityId)
-      // Echoes are keyed by session alone: a tab surviving the purge, on any host, still draws them.
-      const survivors = chatTabsShowingConversation(
-        s.unifiedTabsByWorktree,
-        chatPaneKey(tab.entityId)
-      )
-      if (![...survivors].some((other) => !purged.has(other.id))) {
-        releaseRecordedStructuredAgentSessionSends(tab.entityId)
-      }
       retireStructuredAgentSessionReadOwner(
         tab.entityId,
         structuredAgentSessionTargetForHost(tab.executionHostId),
@@ -130,4 +121,28 @@ export function cancelStructuredLaunchesForWorktrees(
     }
   }
   return cancelledSessionIds
+}
+
+/** Releases purged chats' recorded send echoes once the purge's resulting tabs show the chat nowhere. Echoes are
+ *  keyed by session alone, so a tab left on another workspace or host still draws them. */
+export function releasePurgedChatSendEchoes(
+  before: Readonly<Record<string, readonly Tab[]>>,
+  after: Readonly<Record<string, Tab[]>> | undefined,
+  worktreeIds: Iterable<string>
+): void {
+  if (!after) {
+    return
+  }
+  for (const worktreeId of worktreeIds) {
+    const kept = new Set((after[worktreeId] ?? []).map((tab) => tab.id))
+    for (const tab of before[worktreeId] ?? []) {
+      if (
+        tab.contentType === 'agent-session' &&
+        !kept.has(tab.id) &&
+        chatTabsShowingConversation(after, chatPaneKey(tab.entityId))[Symbol.iterator]().next().done
+      ) {
+        releaseRecordedStructuredAgentSessionSends(tab.entityId)
+      }
+    }
+  }
 }
