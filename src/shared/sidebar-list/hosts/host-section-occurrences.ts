@@ -40,18 +40,28 @@ export function createOccurrenceHosts(
       ? getFolderWorkspaceHostId(folder.folderWorkspace, folder.projectGroup, defaultHostId)
       : getWorktreeExecutionHostId(worktree, repoOf(worktree), defaultHostId)
   }
+  // Each occurrence's lineage-root host, filled once per path so deep trees stay linear.
+  const rootHostByOccurrence = new Map<WorktreeOccurrence<Worktree>, ExecutionHostId>()
+  const rootHostOf = (occurrence: WorktreeOccurrence<Worktree>): ExecutionHostId => {
+    const path: WorktreeOccurrence<Worktree>[] = []
+    let current = occurrence
+    while (current.parent && !rootHostByOccurrence.has(current)) {
+      path.push(current)
+      current = current.parent
+    }
+    const hostId = rootHostByOccurrence.get(current) ?? ownHostOf(current.row)
+    path.push(current)
+    for (const visited of path) {
+      rootHostByOccurrence.set(visited, hostId)
+    }
+    return hostId
+  }
   return {
     folderPairByIdentity,
-    hostOf: (occurrence) => {
-      if (occurrence.depth === 0 || folderOf(occurrence.row)) {
-        return ownHostOf(occurrence.row)
-      }
-      let root = occurrence
-      while (root.parent) {
-        root = root.parent
-      }
-      return ownHostOf(root.row)
-    },
+    hostOf: (occurrence) =>
+      occurrence.depth === 0 || folderOf(occurrence.row)
+        ? ownHostOf(occurrence.row)
+        : rootHostOf(occurrence),
     isFolder: (occurrence) => folderOf(occurrence.row) !== undefined
   }
 }

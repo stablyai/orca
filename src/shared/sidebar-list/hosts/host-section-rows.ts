@@ -17,7 +17,10 @@ import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
 import { countWorkspaceRows } from './host-section-workspace-count'
-import { localizeRowsToHost } from './project-header-localization'
+import {
+  localizeProjectHeaderToShownHosts,
+  localizeRowsToHost
+} from './project-header-localization'
 
 export type HostHeaderRow = {
   type: 'host-header'
@@ -72,27 +75,6 @@ function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId
   }
 }
 
-function getOnlyRowHostId(
-  rows: readonly Row[],
-  defaultHostId: ExecutionHostId
-): ExecutionHostId | undefined {
-  let only: ExecutionHostId | undefined
-  for (const row of rows) {
-    // A shared project header carries its anchor registration, which may be another host's.
-    if (row.type !== 'item' && row.type !== 'folder-workspace') {
-      continue
-    }
-    const hostId = getRowHostId(row, defaultHostId)
-    if (hostId && hostId !== only) {
-      if (only) {
-        return undefined
-      }
-      only = hostId
-    }
-  }
-  return only
-}
-
 function getFallbackHost(hostId: ExecutionHostId, localHostLabel: string): HostSectionOption {
   const isLocal = hostId === LOCAL_EXECUTION_HOST_ID
   return {
@@ -128,12 +110,13 @@ export function addHostSectionRows(args: {
     if (!visibleHostIds) {
       return [...args.rows]
     }
-    // Rows that all belong to one shown host name that host's registration, so header actions act on it.
-    return localizeRowsToHost(
-      args.rows,
-      visibleHostIds.length === 1
-        ? visibleHostIds[0]
-        : getOnlyRowHostId(args.rows, args.defaultHostId)
+    if (visibleHostIds.length === 1) {
+      return localizeRowsToHost(args.rows, visibleHostIds[0])
+    }
+    return args.rows.map((row) =>
+      row.type === 'header' && row.hostRepos
+        ? localizeProjectHeaderToShownHosts(row, args.defaultHostId)
+        : row
     )
   }
 
