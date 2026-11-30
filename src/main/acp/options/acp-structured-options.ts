@@ -62,7 +62,7 @@ export class AcpStructuredOptions {
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
   // A control without refreshed options leaves the prior current values unproven.
-  readonly unobservedCurrent = new Set<'model' | 'effort'>()
+  readonly unobservedCurrent = new Set<string>()
   writeRevision = 0
   /** Orca's own writes in flight; config changes outside them are the agent's own. */
   writing = 0
@@ -71,7 +71,6 @@ export class AcpStructuredOptions {
   // What a launch-line or model-command selection resolved to. The agent never echoes the raw
   // selector, so a concrete change away from this retires it; ordinary control proof never does.
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
-
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
 
@@ -94,19 +93,15 @@ export class AcpStructuredOptions {
 
   invalidateInput(key: string): void {
     this.appliedInput.delete(key)
-    if (key === 'model' || key === 'effort') {
-      this.unobservedCurrent.add(key)
-    }
-    if (key === 'model') {
-      // Each model has its own effort, thinking and Fast defaults, so all are written again.
-      this.appliedInput.delete('effort')
-      this.appliedInput.delete('fastMode')
-      this.appliedInput.delete('thinking')
-      this.unobservedCurrent.add('effort')
-    }
+    this.unobservedCurrent.add(key)
+    // Each model has its own effort, thinking and Fast defaults; an effort change can swap the model.
+    const dependents = key === 'model' ? ['effort', 'fastMode', 'thinking'] : []
     if (key === 'effort' && this.dialect.effortChangesModel) {
-      this.appliedInput.delete('model')
-      this.unobservedCurrent.add('model')
+      dependents.push('model')
+    }
+    for (const dependent of dependents) {
+      this.appliedInput.delete(dependent)
+      this.unobservedCurrent.add(dependent)
     }
   }
 
@@ -163,11 +158,15 @@ export class AcpStructuredOptions {
     }
     this.configOptions = configOptions
     if (this.writing === 0 && this.unsettled.size === 0) {
-      if (this.select('model')) {
-        this.unobservedCurrent.delete('model')
-      }
-      if (this.effortOption()) {
-        this.unobservedCurrent.delete('effort')
+      for (const [key, option] of [
+        ['model', this.select('model')],
+        ['effort', this.effortOption()],
+        ['fastMode', this.idSelect(this.dialect.fastConfigId)],
+        ['thinking', this.idSelect(this.dialect.thinkingConfigId)]
+      ] as const) {
+        if (option) {
+          this.unobservedCurrent.delete(key)
+        }
       }
     }
     const proof = this.selectorProof

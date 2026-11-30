@@ -85,6 +85,8 @@ export async function applyAcpMessageOptions(
         await modelCommand(value)
       } else if (write && writeSatisfied(session, key, write)) {
         // The agent already reports this value; a resend only risks a harmful re-application.
+        // A skipped write still retires the dependent inputs a sent one would have.
+        session.options.invalidateInput(key)
         session.options.notePick(key)
         session.options.adoptOwnWrite(key, value)
       } else {
@@ -138,7 +140,7 @@ function writeSatisfied(
     return false
   }
   // A withdrawn write leaves what the agent runs unproven, so its stale value earns no skip.
-  if ((key === 'model' || key === 'effort') && session.options.unobservedCurrent.has(key)) {
+  if (session.options.unobservedCurrent.has(key)) {
     return false
   }
   const option = session.options.configOptions.find((entry) => entry.id === write.configId)

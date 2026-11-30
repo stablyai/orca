@@ -89,6 +89,72 @@ it('does not resend a model the agent already reports as current', async () => {
   expect(options.appliedInput.get('model')).toBe(MIMO)
 })
 
+it('writes the effort a satisfied model pick retired', async () => {
+  // A skipped model write still retires model-dependent inputs, as a sent one does.
+  const spec = acpLaunchSpecFor('antigravity')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: configFor(MIMO, 'default') }, 'new')
+  options.appliedInput.set('model', FLASH)
+  options.appliedInput.set('effort', 'high')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: configFor(MIMO, 'high') }
+    },
+    setModel: async () => {
+      throw new Error('agy lists a model option')
+    }
+  }
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    const bound = { agent: spec.agent, timeoutMs: 1000, key, value }
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, bound)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  await expect(
+    applyAcpMessageOptions(session, { model: MIMO, effort: 'high' }, setOption, () => true)
+  ).resolves.toBe(true)
+  expect(writes).toEqual(['effort=high'])
+})
+
+it('resends a fastMode value a withdrawn write left unobserved', async () => {
+  const spec = acpLaunchSpecFor('cursor')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  const fast: SessionConfigOption = {
+    id: 'fast',
+    name: 'fast',
+    category: 'fast',
+    type: 'select',
+    currentValue: 'false',
+    options: ['true', 'false'].map((value) => ({ value, name: value }))
+  }
+  options.adoptSession({ configOptions: [fast] }, 'new')
+  options.invalidateInput('fastMode')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: [fast] }
+    },
+    setModel: async () => {
+      throw new Error('cursor lists a model option')
+    }
+  }
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    const bound = { agent: spec.agent, timeoutMs: 1000, key, value }
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, bound)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  await expect(
+    applyAcpMessageOptions(session, { fastMode: 'false' }, setOption, () => true)
+  ).resolves.toBe(true)
+  expect(writes).toEqual(['fast=false'])
+})
+
 it('resends the reported value once a withdrawn write leaves the agent unobserved', async () => {
   // A withdrawn write may still land; the stale currentValue proves nothing, so the value goes out.
   const spec = acpLaunchSpecFor('antigravity')!
