@@ -8,13 +8,10 @@ import {
   startedMainTerminalSurfaces,
   type MainTerminalSurfacesPublisher
 } from './main-terminal-surfaces-slot'
-import {
-  loadedMainLayoutOwner,
-  requireMainLayoutOwner
-} from '../../../layout-owner/main-layout-owner-slot'
+import { requireMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { readSavedStructuredSessionTabOrder } from '../../session-tabs/chat/saved-structured-session-tab-order'
+import { projectSavedSessionTabsOf } from '../../session-tabs/chat/saved-session-tabs-projection'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
@@ -159,12 +156,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   }
 
   protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN || loadedMainLayoutOwner()) {
-      return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
-    }
     const saved = this.savedSessionForWorktree(worktreeId)
     return saved
-      ? readSavedStructuredSessionTabOrder(saved.hostId, saved.session, worktreeId)
+      ? (projectSavedSessionTabsOf(saved.hostId, saved.session, worktreeId) ?? undefined)
       : undefined
   }
 

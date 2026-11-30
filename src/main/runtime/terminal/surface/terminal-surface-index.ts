@@ -25,7 +25,7 @@ import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-cl
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { loadChatTabLayout } from '../../session-tabs/chat/agent-session-tab-layout'
+import { projectSavedSessionTabsOf } from '../../session-tabs/chat/saved-session-tabs-projection'
 import {
   projectedWorkspacesByWorktree,
   type ProjectedWorkspace
@@ -291,12 +291,7 @@ export class TerminalSurfaceIndex {
   sessionTabsOf(worktreeId: string): ProjectedSessionTabs | null {
     const hostId = this.homeOf(worktreeId)
     const session = hostId ? this.deps.savedSession?.(hostId) : null
-    if (!hostId || !session) {
-      return null
-    }
-    const { layout, desktopView, facts } = loadChatTabLayout(hostId, session, worktreeId).loaded
-    const workspace = layout.workspaces[worktreeId]
-    return workspace ? projectSessionTabs(worktreeId, workspace, desktopView, facts, false) : null
+    return hostId && session ? projectSavedSessionTabsOf(hostId, session, worktreeId) : null
   }
 
   /** A workspace main owned at the last projection. */

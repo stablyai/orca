@@ -1,4 +1,4 @@
-// Switch-off runtimes must keep windowless chat-tab ordering and read-only layout streams working without preloading the switch-on layout-owner bundle.
+// Switch-off runtimes must preserve exact base behavior for windowless chat-tab ordering and lazy layout.subscribe without preloading the switch-on layout-owner bundle.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -13,7 +13,7 @@ import {
   LAYOUT_OWNER_RESOLVED_ENV,
   type LayoutOwnerStartupScope
 } from '../../../../shared/workspace-layout/layout-owner-startup'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutStreamFrame } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 const originalOwnerEnv = process.env[LAYOUT_OWNER_ENV]
 const originalResolvedEnv = process.env[LAYOUT_OWNER_RESOLVED_ENV]
@@ -45,16 +45,20 @@ function setSwitchOff(): void {
   process.env[LAYOUT_OWNER_ENV] = 'window'
 }
 
-function makeSavedSession(worktreeId: string, tabId: string): WorkspaceSessionState {
+function makeSavedSession(
+  worktreeId: string,
+  chatTabId: string,
+  activeGroupId: string
+): WorkspaceSessionState {
   const base = getDefaultWorkspaceSession()
   return {
     ...base,
     activeWorktreeId: worktreeId,
-    activeGroupIdByWorktree: { [worktreeId]: 'group-2' },
+    activeGroupIdByWorktree: { [worktreeId]: activeGroupId },
     tabGroups: {
       [worktreeId]: [
         { id: 'group-1', worktreeId, activeTabId: 'tab-term-1', tabOrder: ['tab-term-1'] },
-        { id: 'group-2', worktreeId, activeTabId: tabId, tabOrder: [tabId] }
+        { id: 'group-2', worktreeId, activeTabId: chatTabId, tabOrder: [chatTabId] }
       ]
     },
     tabGroupLayouts: {
@@ -80,6 +84,13 @@ function makeSavedSession(worktreeId: string, tabId: string): WorkspaceSessionSt
         }
       ]
     },
+    terminalLayoutsByTabId: {
+      'tab-term-1': {
+        root: { type: 'leaf', leafId: 'leaf-1' },
+        activeLeafId: 'leaf-1',
+        expandedLeafId: null
+      }
+    },
     unifiedTabs: {
       [worktreeId]: [
         {
@@ -95,7 +106,7 @@ function makeSavedSession(worktreeId: string, tabId: string): WorkspaceSessionSt
           createdAt: 1
         },
         {
-          id: tabId,
+          id: chatTabId,
           entityId: 'session-c',
           groupId: 'group-2',
           worktreeId,
@@ -112,16 +123,18 @@ function makeSavedSession(worktreeId: string, tabId: string): WorkspaceSessionSt
   }
 }
 
-describe('switch-off lazy layout fallbacks', () => {
+describe('switch-off lazy layout paths', () => {
   afterEach(() => {
     vi.resetModules()
     restoreLayoutOwnerEnv()
   })
 
-  it('publishes and projects windowless chat tabs with switch off on both null and saved stores', async () => {
+  it('preserves exact projectSessionTabs saved order and terminal activeTabId on windowless switch-off runtimes', async () => {
     setSwitchOff()
     const { OrcaRuntimeService } = await import('../../orca-runtime')
     const { loadedMainLayoutOwner } = await import('../../../layout-owner/main-layout-owner-slot')
+    const { projectSavedSessionTabsOf } =
+      await import('../../session-tabs/chat/saved-session-tabs-projection')
 
     const nullStoreRuntime = new OrcaRuntimeService(null)
     expect(() =>
@@ -143,7 +156,17 @@ describe('switch-off lazy layout fallbacks', () => {
     expect(loadedMainLayoutOwner()).toBeNull()
 
     const worktreeId = 'repo-1::/work/saved'
-    const session = makeSavedSession(worktreeId, 'chat-tab:session-c')
+    // Saved active group holds a terminal tab: projectSessionTabs returns `<tabId>::<leafId>` and includes non-chat rows.
+    const session = makeSavedSession(worktreeId, 'chat-tab:session-c', 'group-1')
+    const projected = projectSavedSessionTabsOf(LOCAL_EXECUTION_HOST_ID, session, worktreeId)
+    expect(projected?.activeGroupId).toBe('group-1')
+    expect(projected?.activeTabId).toBe('tab-term-1::leaf-1')
+    expect(projected?.activeTabType).toBe('terminal')
+    expect(projected?.tabs.map((tab) => tab.id)).toEqual([
+      'tab-term-1::leaf-1',
+      'agent-session:session-c'
+    ])
+
     const savedRuntime = new OrcaRuntimeService(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store stub for saved chat tab order read.
       {
@@ -165,22 +188,25 @@ describe('switch-off lazy layout fallbacks', () => {
       activate: false
     })
     const snapshot = savedRuntime.mobileSessionTabsByWorktree.get(worktreeId)
-    expect(snapshot?.tabGroups?.map((group) => group.id)).toEqual(['group-2'])
-    expect(snapshot?.tabGroups?.[0]?.tabOrder).toEqual(['agent-session:session-c'])
+    expect(snapshot?.activeGroupId).toBe('group-1')
+    expect(snapshot?.tabGroups?.map((group) => group.id)).toEqual(['group-1', 'group-2'])
+    expect(snapshot?.tabGroups?.[1]?.tabOrder).toEqual(['agent-session:session-c'])
     expect(loadedMainLayoutOwner()).toBeNull()
   })
 
-  it('serves workspaceLayoutReads and subscribeWorkspaceLayouts with switch off without preloading main layout owner', async () => {
+  it('serves layout.subscribe via the real lazy WorkspaceLayoutStream with exact base sequence numbers when switch is off', async () => {
     setSwitchOff()
     const { OrcaRuntimeService } = await import('../../orca-runtime')
     const { loadedMainLayoutOwner } = await import('../../../layout-owner/main-layout-owner-slot')
+    const { LAZY_LAYOUT_RPC_METHOD_GROUP } =
+      await import('../../rpc/methods/workspace-layout/lazy-workspace-layout-rpc-group')
 
     const worktreeId = 'repo-1::/work/stream'
-    let session = makeSavedSession(worktreeId, 'chat-tab:session-c')
+    let session = makeSavedSession(worktreeId, 'chat-tab:session-c', 'group-2')
     const writeListeners = new Set<(hostId: ExecutionHostId | null) => void>()
 
     const runtime = new OrcaRuntimeService(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store stub for switch-off layout reads and subscription.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store stub for switch-off layout.subscribe verification.
       {
         getRepos: () => [
           { id: 'repo-1', path: '/work/stream', displayName: 'stream', badgeColor: '', addedAt: 0 }
@@ -197,24 +223,47 @@ describe('switch-off lazy layout fallbacks', () => {
       } as never
     )
 
-    const loaded = runtime.workspaceLayoutReads.readPartition(LOCAL_EXECUTION_HOST_ID)
-    expect(loaded?.layout.workspaces[worktreeId]?.tabs.map((tab) => tab.id)).toEqual([
-      'tab-term-1',
-      'chat-tab:session-c'
-    ])
+    expect(loadedMainLayoutOwner()).toBeNull()
 
-    const commits: (readonly ExecutionHostId[] | null)[] = []
-    const stopCommits = runtime.workspaceLayoutReads.onLayoutOperationCommitted((commit) => {
-      commits.push(commit.hostIds)
+    const methods = await LAZY_LAYOUT_RPC_METHOD_GROUP.load()
+    const subscribeMethod = methods.find((method) => method.name === 'layout.subscribe')
+    if (!subscribeMethod || !('stream' in subscribeMethod) || !subscribeMethod.stream) {
+      throw new Error('expected streaming layout.subscribe method')
+    }
+
+    const emitted: WorkspaceLayoutStreamFrame[] = []
+    const controller = new AbortController()
+    let snapshotArrived!: () => void
+    const snapshotReady = new Promise<void>((resolve) => {
+      snapshotArrived = resolve
     })
 
-    const events: WorkspaceLayoutStreamEvent[] = []
-    const subscription = runtime.subscribeWorkspaceLayouts((event) => {
-      events.push(event)
-    })
-    expect(subscription.seq).toBe(0)
-    expect(subscription.epoch).toBeUndefined()
-    expect(subscription.snapshot.map((entry) => entry.key)).toEqual([worktreeId])
+    const runPromise = subscribeMethod.handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: layout.subscribe accepts an empty params object.
+      {} as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RPC context for layout.subscribe verification.
+      { runtime, connectionId: 'test-conn', signal: controller.signal } as never,
+      (frame: unknown) => {
+        emitted.push(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: layout.subscribe emits WorkspaceLayoutStreamFrame values.
+          frame as WorkspaceLayoutStreamFrame
+        )
+        if (emitted.length === 1) {
+          snapshotArrived()
+        }
+      }
+    )
+
+    await snapshotReady
+    // Real WorkspaceLayoutStream delivers whole-workspace events during initial flush, so snapshot seq is 1 and epoch is omitted.
+    const firstFrame = emitted[0]
+    expect(firstFrame?.type).toBe('snapshot')
+    if (firstFrame?.type !== 'snapshot') {
+      throw new Error('expected snapshot frame')
+    }
+    expect(firstFrame.seq).toBe(1)
+    expect(firstFrame.epoch).toBeUndefined()
+    expect(firstFrame.workspaces.map((entry) => entry.key)).toEqual([worktreeId])
     expect(loadedMainLayoutOwner()).toBeNull()
 
     session = {
@@ -268,56 +317,29 @@ describe('switch-off lazy layout fallbacks', () => {
         ]
       }
     }
+
     const reply = await runtime.answerLayoutWrite(async () => {
       for (const listener of writeListeners) {
         listener(LOCAL_EXECUTION_HOST_ID)
       }
       return { ok: true as const }
     })
-    await Promise.resolve()
-
-    expect(reply).toEqual({ ok: true, frameSeq: 1 })
-    expect(commits).toEqual([[LOCAL_EXECUTION_HOST_ID]])
-    expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({
+    expect(reply).toEqual({ ok: true, frameSeq: 2 })
+    expect(emitted[1]).toMatchObject({
       type: 'workspace',
       key: worktreeId,
-      seq: 1
+      seq: 2
     })
-    expect(loadedMainLayoutOwner()).toBeNull()
 
-    subscription.unsubscribe()
-    stopCommits()
+    const partition = runtime.workspaceLayoutReads.readPartition(LOCAL_EXECUTION_HOST_ID)
+    expect(partition?.layout.workspaces[worktreeId]?.tabs.map((tab) => tab.id)).toEqual([
+      'tab-term-1',
+      'chat-tab:session-c',
+      'tab-term-2'
+    ])
 
-    // Also verify the lazy layout.subscribe RPC handler serves snapshots with switch off.
-    const { LAZY_LAYOUT_RPC_METHOD_GROUP } =
-      await import('../../rpc/methods/workspace-layout/lazy-workspace-layout-rpc-group')
-    const methods = await LAZY_LAYOUT_RPC_METHOD_GROUP.load()
-    const subscribeMethod = methods.find((method) => method.name === 'layout.subscribe')
-    expect(subscribeMethod && 'stream' in subscribeMethod && subscribeMethod.stream).toBe(true)
-
-    const emitted: unknown[] = []
-    const controller = new AbortController()
-    if (!subscribeMethod || !('stream' in subscribeMethod) || !subscribeMethod.stream) {
-      throw new Error('expected streaming layout.subscribe method')
-    }
-    const runPromise = subscribeMethod.handler(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: layout.subscribe accepts empty params object.
-      {} as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RPC context for layout.subscribe smoke test.
-      { runtime, connectionId: 'test-conn', signal: controller.signal } as never,
-      (frame: unknown) => {
-        emitted.push(frame)
-        if (emitted.length === 1) {
-          controller.abort()
-        }
-      }
-    )
+    controller.abort()
     await runPromise
-    expect(emitted[0]).toMatchObject({
-      type: 'snapshot',
-      seq: 1
-    })
     expect(emitted.at(-1)).toEqual({ type: 'end' })
     expect(loadedMainLayoutOwner()).toBeNull()
   })

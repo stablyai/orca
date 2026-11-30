@@ -9,13 +9,9 @@ import {
 import { OrcaRuntimeWithClosedTabReopen } from '../../session-tabs/reopen/closed-tab-reopen-runtime'
 import type * as WorkspaceLayouts from '../surface/workspace-layout-stream'
 import type * as Layout from './runtime-layout-apply'
-import {
-  SwitchOffWorkspaceLayoutStream,
-  type WorkspaceLayoutStreamLike
-} from './switch-off-workspace-layout-stream'
 
 export abstract class OrcaRuntimeWithWorkspaceLayout extends OrcaRuntimeWithClosedTabReopen {
-  private workspaceLayoutStreamInstance: WorkspaceLayoutStreamLike | null = null
+  private workspaceLayoutStreamInstance: WorkspaceLayouts.WorkspaceLayoutStream | null = null
 
   private workspaceLayoutStreamDeps() {
     return {
@@ -26,29 +22,23 @@ export abstract class OrcaRuntimeWithWorkspaceLayout extends OrcaRuntimeWithClos
     }
   }
 
-  private ensureWorkspaceLayoutStreamSync(): WorkspaceLayoutStreamLike {
-    if (!this.workspaceLayoutStreamInstance) {
-      const owner = loadedMainLayoutOwner()
-      this.workspaceLayoutStreamInstance =
-        ORCA_LAYOUT_OWNER_IS_MAIN || owner
-          ? (owner ?? requireMainLayoutOwner()).createWorkspaceLayoutStream(
-              this.workspaceLayoutStreamDeps()
-            )
-          : new SwitchOffWorkspaceLayoutStream(this.workspaceLayoutStreamDeps())
-    }
+  private ensureWorkspaceLayoutStreamSync(): WorkspaceLayouts.WorkspaceLayoutStream {
+    this.workspaceLayoutStreamInstance ??= requireMainLayoutOwner().createWorkspaceLayoutStream(
+      this.workspaceLayoutStreamDeps()
+    )
     return this.workspaceLayoutStreamInstance
   }
 
-  async ensureWorkspaceLayoutStream(): Promise<WorkspaceLayoutStreamLike> {
+  async ensureWorkspaceLayoutStream(): Promise<WorkspaceLayouts.WorkspaceLayoutStream> {
     if (!this.workspaceLayoutStreamInstance) {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        const bundle = await ensureMainLayoutOwner()
-        this.workspaceLayoutStreamInstance ??= bundle.createWorkspaceLayoutStream(
-          this.workspaceLayoutStreamDeps()
-        )
-      } else {
-        return this.ensureWorkspaceLayoutStreamSync()
-      }
+      const create = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? (await ensureMainLayoutOwner()).createWorkspaceLayoutStream
+        : await import('../surface/workspace-layout-stream').then(
+            ({ WorkspaceLayoutStream }) =>
+              (deps: ConstructorParameters<typeof WorkspaceLayoutStream>[0]) =>
+                new WorkspaceLayoutStream(deps)
+          )
+      this.workspaceLayoutStreamInstance ??= create(this.workspaceLayoutStreamDeps())
     }
     return this.workspaceLayoutStreamInstance
   }
