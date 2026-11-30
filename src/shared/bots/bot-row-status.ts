@@ -1,7 +1,10 @@
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 
-/** A bot row shows four states: working, needs you, available (green), or paused (grey). */
-export type BotRowStatus = Extract<WorktreeStatus, 'working' | 'permission' | 'active' | 'inactive'>
+/** A bot row shows working, needs you, available (green), paused (grey), failed, or unconfirmed. */
+export type BotRowStatus = Extract<
+  WorktreeStatus,
+  'working' | 'permission' | 'active' | 'inactive' | 'failed' | 'unconfirmed'
+>
 
 export function foldBotStatus(status: WorktreeStatus, paused: boolean): BotRowStatus {
   if (status === 'permission') {
@@ -9,6 +12,9 @@ export function foldBotStatus(status: WorktreeStatus, paused: boolean): BotRowSt
   }
   if (status === 'working' || status === 'monitoring') {
     return 'working'
+  }
+  if (status === 'failed' || status === 'unconfirmed') {
+    return status
   }
   return paused ? 'inactive' : 'active'
 }

@@ -146,11 +146,7 @@ const sessions = [
     updatedAt: now - 30 * MIN,
     lastAssistantMessage: 'Done'
   }),
-  session(inbox, 'chat-inbox', {
-    state: 'done',
-    updatedAt: now - 20 * MIN,
-    lastAssistantMessage: 'Ready.'
-  })
+  session(inbox, 'chat-inbox', { state: 'done', updatedAt: now - 20 * MIN })
 ]
 
 const repo: Repo = {
