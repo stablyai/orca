@@ -16,6 +16,9 @@ import { createNativeChatStreamedTranscript } from './native-chat-transcript-str
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
+import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
+import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
+import { nativeChatUsageLimitNoticeBlock } from './native-chat-usage-limit-notice-row'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -27,10 +30,12 @@ const NO_ROWS: readonly NativeChatMessage[] = []
 export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
+  agentName,
   ...input
-}: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers'> & {
+}: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
   structureMessages?: readonly NativeChatMessage[]
+  agentName?: string
   line: {
     /** The row drawn under the transcript, if any. */
     tailRow: 'awaiting-input' | 'activity' | null
@@ -44,6 +49,27 @@ export function useNativeChatTranscriptSlots({
   liveLine: NativeChatLiveLine | null
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
+  const antigravityAuth = useNativeChatAntigravityAuth()
+  const authDetection = antigravityAuth?.detection ?? null
+  const authOwnLogin = antigravityAuth?.ownLogin ?? false
+  const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
+  const usageLimitNoticeDraws = useMemo<((message: NativeChatMessage) => boolean) | undefined>(
+    () =>
+      authDetection
+        ? (message) => {
+            const block = nativeChatUsageLimitNoticeBlock(message)
+            return (
+              block !== null &&
+              antigravityNoticeOffersAuthRecovery(
+                { detection: authDetection, ownLogin: authOwnLogin, keyAndAdc: authKeyAndAdc },
+                agentName,
+                block
+              )
+            )
+          }
+        : undefined,
+    [authDetection, authOwnLogin, authKeyAndAdc, agentName]
+  )
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()
   const imageSources = visualOwner
@@ -134,11 +160,13 @@ export function useNativeChatTranscriptSlots({
       forkOffer,
       workers,
       leavingTurnKeys,
-      botAnswers
+      botAnswers,
+      usageLimitNoticeDraws
     }),
     [
       botAnswers,
       leavingTurnKeys,
+      usageLimitNoticeDraws,
       workers,
       expandedTurnKeys,
       imageSources,

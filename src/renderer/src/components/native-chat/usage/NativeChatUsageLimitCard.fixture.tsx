@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { NativeChatNoticeRow } from '../messages/notices/NativeChatNoticeRow'
+import { RealComposer } from '../tools/tasks/dock/worker-dock-stack-fixture'
+import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
 import {
   UsageLimitFixtureProviders,
+  usageLimitFixtureMessages,
   type UsageLimitFixtureState as State
 } from './native-chat-usage-limit-fixture-state'
 
-const PANE_WIDTHS = [220, 320, 600] as const
+// Dev-only: the dock's usage-limit card on the message box, in each state. 260px is under the
+// card's 300px stacking width.
+const PANE_WIDTHS = [260, 390, 720] as const
 
 function UsageLimitPanes({
   state,
@@ -20,15 +24,17 @@ function UsageLimitPanes({
   return (
     <UsageLimitFixtureProviders state={state} active={active}>
       {(block) => (
-        <div className="native-chat-appearance flex flex-col gap-4 p-3">
+        <div className="native-chat-appearance flex flex-col gap-4 bg-chat-pane p-3">
           {widths.map((width) => (
-            <div
-              key={width}
-              style={{ width }}
-              className="border border-dashed border-border px-3 py-2"
-            >
-              <div className="mb-1 text-2xs text-muted-foreground">{width}px pane</div>
-              <NativeChatNoticeRow agentName={state.agent} block={block} />
+            <div key={width} style={{ width }} className="border border-dashed border-border">
+              <div className="px-3 pt-1 text-2xs text-muted-foreground">{width}px pane</div>
+              <NativeChatUsageLimitDock
+                messages={usageLimitFixtureMessages(block)}
+                agentName={state.agent}
+                joinTo="composer"
+              >
+                <RealComposer />
+              </NativeChatUsageLimitDock>
             </div>
           ))}
         </div>
@@ -118,14 +124,16 @@ export const extraUsageAllTools = fixture({
   account: 'switch',
   frame: true
 })
-export const historical = fixture(
-  { agent: 'Codex', window: 'weeklyModel', resetIn: 30, frame: true },
+// The chat continued: the card is gone and nothing else changes.
+export const resumed = fixture(
+  { agent: 'Codex', window: 'session', resetIn: 134 },
   { active: false }
 )
+
 // The narrowest and widest panes the row must hold, with every tool showing.
 export const allToolsExtremes = fixture(
   { agent: 'Claude', window: 'weeklyModel', resetIn: 134, auto: 'scheduled', account: 'switch' },
-  { widths: [200, 800] }
+  { widths: [220, 800] }
 )
 
 // Opens More, then "Show details", in each pane. Synthetic clicks read as keyboard input, so the
@@ -139,7 +147,9 @@ export const detailsExpanded = fixture(
       )) {
         trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
         await new Promise((resolve) => setTimeout(resolve, 50))
-        document.querySelector<HTMLElement>('[role="menuitem"]')?.click()
+        Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+          .find((item) => item.textContent === 'Show details')
+          ?.click()
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
       const focused = document.activeElement

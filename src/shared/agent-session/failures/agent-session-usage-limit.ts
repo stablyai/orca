@@ -49,14 +49,16 @@ export function readAgentSessionUsageLimit(value: unknown): AgentSessionUsageLim
 export function formatUsageLimitResetClock(
   resetsAt: number,
   now: number = Date.now(),
-  locale?: string
+  locale?: string,
+  options?: { hour24?: boolean }
 ): string {
   const at = new Date(resetsAt)
   const today = at.toDateString() === new Date(now).toDateString()
+  const timeFormat: Intl.DateTimeFormatOptions = options?.hour24
+    ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+    : { hour: 'numeric', minute: '2-digit' }
   return new Intl.DateTimeFormat(
     locale,
-    today
-      ? { hour: 'numeric', minute: '2-digit' }
-      : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+    today ? timeFormat : { weekday: 'short', month: 'short', day: 'numeric', ...timeFormat }
   ).format(at)
 }

@@ -52,7 +52,8 @@ export function NativeChatQuestionCard({
   answerInputRef,
   look,
   draft,
-  memoryKey
+  memoryKey,
+  joinedAbove = null
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
@@ -283,11 +284,13 @@ export function NativeChatQuestionCard({
       }}
     >
       <div className={cn(column, 'flex min-h-0 flex-col')}>
+        {joinedAbove}
         <div
           ref={surfaceRef}
           data-native-chat-dock-clip
           className={cn(
             'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] shadow-sm',
+            joinedAbove !== null && 'rounded-t-none',
             look?.surfaceClassName
           )}
         >

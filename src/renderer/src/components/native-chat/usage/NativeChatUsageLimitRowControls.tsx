@@ -125,19 +125,23 @@ export type UsageLimitMoreItem = {
 
 export function UsageLimitMoreMenu({
   triggerRef,
-  items
+  items,
+  closing = false
 }: {
   triggerRef: Ref<HTMLButtonElement>
   items: readonly UsageLimitMoreItem[]
+  /** True while the card is leaving: closes any open menu and suppresses Radix return-focus. */
+  closing?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t('components.native-chat.usageLimitActions.more', 'More actions')
   const [menuOpen, setMenuOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
+  const open = closing ? false : menuOpen
   return (
-    <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+    <DropdownMenu modal={false} open={open} onOpenChange={(next) => setMenuOpen(!closing && next)}>
       {/* The label would sit over the open menu it names. */}
-      <Tooltip open={tooltipOpen && !menuOpen} onOpenChange={setTooltipOpen}>
+      <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
@@ -157,9 +161,11 @@ export function UsageLimitMoreMenu({
       </Tooltip>
       <DropdownMenuContent
         align="end"
-        // A pointer close leaves no keyboard ring on More; keyboard closes still return focus.
+        data-usage-limit-portal=""
+        // A pointer close leaves no keyboard ring on More; keyboard closes still return focus
+        // unless the card itself is leaving (parent handles focus recovery).
         onCloseAutoFocus={(event) => {
-          if (!isKeyboardOrVirtualFocus()) {
+          if (closing || !isKeyboardOrVirtualFocus()) {
             event.preventDefault()
           }
         }}
