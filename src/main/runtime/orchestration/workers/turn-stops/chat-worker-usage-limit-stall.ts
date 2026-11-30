@@ -147,7 +147,8 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         const db = this.deps.getDb()
         const ids = db ? openDispatchIds(db) : []
         this.rescan = false
-        ids.forEach(this.arm)
+        // One that gave up keeps waiting for a save that works, not a new retry series.
+        ids.filter((id) => !this.exhausted.has(id)).forEach(this.arm)
       } catch (error) {
         console.warn('[orchestration] listing usage-limit stalls failed', error)
         this.probeLater()
@@ -178,6 +179,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     this.probe?.cancel()
     this.probe = undefined
     ids.forEach(this.arm)
+    this.keepProbing()
   }
 
   /** Told inside the write that changed the row, so it reads once that write is done. Only tracked
