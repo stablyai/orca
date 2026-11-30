@@ -190,6 +190,7 @@ class RigRun {
       spans = true,
       stallMs = 0,
       nativeSample = false,
+      loopResolutionMs = 1,
       extra = {}
     }
   ) {
@@ -199,7 +200,7 @@ class RigRun {
     const threadBefore = mainThreadCpuMs(child.pid)
     await app.evaluate(
       (_electron, options) => globalThis.__offmainRig.startWindow(options.window, options),
-      { window, profile, spans, stallMs }
+      { window, profile, spans, stallMs, loopResolutionMs }
     )
     const rssPeaks = {}
     let sampling = true
@@ -377,7 +378,17 @@ class RigRun {
       await sleep(20_000)
       const want = (name) => !args.only || args.only.includes(name)
       if (want('idle')) {
-        await this.measure('idle', { durationMs: args.idleS * 1000, type: false })
+        // Probe-free: the profiler and spans would be most of an idle main's CPU.
+        await this.measure('idle', {
+          durationMs: args.idleS * 1000,
+          type: false,
+          profile: false,
+          spans: false,
+          loopResolutionMs: 20
+        })
+      }
+      if (want('idle-profiled')) {
+        await this.measure('idle-profiled', { durationMs: 60_000, type: false })
       }
       if (want('idle-native')) {
         await this.measure('idle-native', {
@@ -429,6 +440,15 @@ class RigRun {
 
 const args = parseArgs()
 const run = new RigRun(args)
+// A stopped rig must still close its copy and daemons.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    console.error(`[rig] ${signal}: closing the copy`)
+    Promise.resolve(run.rig?.close())
+      .catch(() => {})
+      .finally(() => process.exit(130))
+  })
+}
 try {
   await run.run()
   console.log(`[rig] done ${run.runDir}`)

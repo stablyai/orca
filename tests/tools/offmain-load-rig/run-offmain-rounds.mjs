@@ -34,4 +34,5 @@ for (let round = 0; round < rounds; round += 1) {
     }
   }
 }
+console.log(`[rounds] all done, ${failures} failed`)
 process.exitCode = failures > 0 ? 1 : 0

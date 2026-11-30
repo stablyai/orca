@@ -31,7 +31,7 @@ function installOffmainRig(outDir, spansOn) {
     echoes: [],
     daemonWrites: [],
     gc: [],
-    loopDelay: monitorEventLoopDelay({ resolution: 1 }),
+    loopDelay: null,
     stallTimer: null
   }
   const span = (kind, label, start, extra) => {
@@ -294,7 +294,7 @@ function installOffmainRig(outDir, spansOn) {
     },
     async startWindow(
       name,
-      { profile = true, spans = true, stallMs = 0, stallEveryMs = 2000 } = {}
+      { profile = true, spans = true, stallMs = 0, stallEveryMs = 2000, loopResolutionMs = 1 } = {}
     ) {
       state.window = name
       state.spans = []
@@ -302,7 +302,8 @@ function installOffmainRig(outDir, spansOn) {
       state.echoes = []
       state.daemonWrites = []
       state.gc = []
-      state.loopDelay.reset()
+      // Its timer wakes main every resolution ms, so quiet windows use a coarse one.
+      state.loopDelay = monitorEventLoopDelay({ resolution: loopResolutionMs })
       state.loopDelay.enable()
       state.profiling = profile
       if (profile) {
