@@ -25608,7 +25608,10 @@
       "resumeBody": "Bu terminalde konuşmaya devam etmek için önceki sohbeti sürdürün.",
       "killed": "{{agent}} sonlandırıldı (çıkış {{code}}, çoğunlukla bellek yetersizliği)",
       "stoppedBySignal": "{{agent}}, {{signal}} ile durduruldu",
-      "exitedWithCode": "{{agent}} {{code}} koduyla çıktı"
+      "exitedWithCode": "{{agent}} {{code}} koduyla çıktı",
+      "resuming": "{{agent}} sürdürülüyor…",
+      "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
+      "startNewSession": "Yeni oturum başlat"
     }
   },
   "fileExplorer": {

@@ -25498,7 +25498,10 @@
       "resumeBody": "恢复上一个聊天，即可在此终端中继续对话。",
       "killed": "{{agent}} 被终止（退出码 {{code}}，通常是内存不足）",
       "stoppedBySignal": "{{agent}} 被 {{signal}} 停止",
-      "exitedWithCode": "{{agent}} 以代码 {{code}} 退出"
+      "exitedWithCode": "{{agent}} 以代码 {{code}} 退出",
+      "resuming": "正在恢复 {{agent}}…",
+      "starting": "正在启动新的 {{agent}} 会话…",
+      "startNewSession": "开始新会话"
     }
   },
   "fileSearch": {

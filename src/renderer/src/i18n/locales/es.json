@@ -25939,7 +25939,10 @@
       "resumeBody": "Reanuda el chat anterior para continuar la conversación en este terminal.",
       "killed": "{{agent}} fue terminado a la fuerza (salida {{code}}, a menudo por falta de memoria)",
       "stoppedBySignal": "{{agent}} fue detenido por {{signal}}",
-      "exitedWithCode": "{{agent}} salió con el código {{code}}"
+      "exitedWithCode": "{{agent}} salió con el código {{code}}",
+      "resuming": "Reanudando {{agent}}…",
+      "starting": "Iniciando una nueva sesión de {{agent}}…",
+      "startNewSession": "Iniciar nueva sesión"
     }
   },
   "quickOpen": {

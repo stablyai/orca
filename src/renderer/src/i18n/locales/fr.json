@@ -26288,7 +26288,10 @@
       "resumeBody": "Reprenez le chat précédent pour poursuivre la conversation dans ce terminal.",
       "killed": "{{agent}} a été tué (sortie {{code}}, souvent par manque de mémoire)",
       "stoppedBySignal": "{{agent}} a été arrêté par {{signal}}",
-      "exitedWithCode": "{{agent}} s’est arrêté avec le code {{code}}"
+      "exitedWithCode": "{{agent}} s’est arrêté avec le code {{code}}",
+      "resuming": "Reprise de {{agent}}…",
+      "starting": "Démarrage d’une nouvelle session {{agent}}…",
+      "startNewSession": "Démarrer une nouvelle session"
     }
   },
   "fileSearch": {

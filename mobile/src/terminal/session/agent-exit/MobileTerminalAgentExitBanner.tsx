@@ -13,21 +13,13 @@ type BannerAction = { label: string; onPress: () => void; primary?: boolean; dis
 export function MobileTerminalAgentExitBanner({
   controller
 }: {
-  controller: Pick<
-    MobileSessionController,
-    'terminalAgentWatched' | 'nativeChatController' | 'activeSessionTab'
-  >
+  controller: Pick<MobileSessionController, 'terminalAgentWatched' | 'nativeChatController'>
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
-  const { terminalAgentWatched, nativeChatController, activeSessionTab } = controller
-  const tracked = terminalAgentWatched ? nativeChatController.nativeChatAgentPresence : undefined
-  const agent =
-    nativeChatController.nativeChatAgent ??
-    (activeSessionTab?.type === 'terminal'
-      ? (activeSessionTab.agentStatus?.agentType ?? null)
-      : null)
+  const { terminalAgentWatched: agent, nativeChatController } = controller
+  const tracked = agent ? nativeChatController.nativeChatAgentPresence : undefined
   const exit = tracked?.presence.exit
   const restart = tracked?.restart
   if (!exit || !restart || !agent || exit.at === dismissedAt) {

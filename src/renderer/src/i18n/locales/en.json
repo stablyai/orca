@@ -25678,7 +25678,10 @@
       "resumeBody": "Resume the previous chat to continue the conversation in this terminal.",
       "killed": "{{agent}} was killed (exit {{code}}, often out of memory)",
       "stoppedBySignal": "{{agent}} was stopped by {{signal}}",
-      "exitedWithCode": "{{agent}} exited with code {{code}}"
+      "exitedWithCode": "{{agent}} exited with code {{code}}",
+      "resuming": "Resuming {{agent}}…",
+      "starting": "Starting a new {{agent}} session…",
+      "startNewSession": "Start new session"
     }
   },
   "fileExplorer": {

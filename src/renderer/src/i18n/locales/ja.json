@@ -25496,7 +25496,10 @@
       "resumeBody": "前回のチャットを再開すると、このターミナルで会話を続けられます。",
       "killed": "{{agent}} が強制終了されました (終了コード {{code}}、多くはメモリ不足)",
       "stoppedBySignal": "{{agent}} は {{signal}} で停止しました",
-      "exitedWithCode": "{{agent}} はコード {{code}} で終了しました"
+      "exitedWithCode": "{{agent}} はコード {{code}} で終了しました",
+      "resuming": "{{agent}} を再開しています…",
+      "starting": "新しい {{agent}} セッションを開始しています…",
+      "startNewSession": "新しいセッションを開始"
     }
   },
   "fileSearch": {

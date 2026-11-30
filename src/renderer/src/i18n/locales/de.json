@@ -25608,7 +25608,10 @@
       "resumeBody": "Setze den vorherigen Chat fort, um die Unterhaltung in diesem Terminal weiterzuführen.",
       "killed": "{{agent}} wurde abgebrochen (Exit {{code}}, oft wegen Speichermangel)",
       "stoppedBySignal": "{{agent}} wurde durch {{signal}} gestoppt",
-      "exitedWithCode": "{{agent}} wurde mit Code {{code}} beendet"
+      "exitedWithCode": "{{agent}} wurde mit Code {{code}} beendet",
+      "resuming": "{{agent}} wird fortgesetzt…",
+      "starting": "Neue {{agent}}-Sitzung wird gestartet…",
+      "startNewSession": "Neue Sitzung starten"
     }
   },
   "fileExplorer": {

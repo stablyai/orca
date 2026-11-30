@@ -33,7 +33,7 @@ export function TerminalAgentEndedOverlay({
     setRefusal(result.ok ? null : result.reason)
   }
   const resumeLabel = t('terminal.agentExit.resumePreviousChat', 'Resume previous chat')
-  const freshLabel = t('components.native-chat.agentPresence.startNewSession', 'Start new session')
+  const freshLabel = t('terminal.agentExit.startNewSession', 'Start new session')
   return (
     <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center p-4">
       <div

@@ -19,6 +19,7 @@ import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mob
 import { withMobileNativeChatAgentPresence } from './native-chat/status/mobile-native-chat-agent-exit-controller'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
 import { useHostAgentExitResumePrompt } from '../terminal/session/agent-exit/use-host-agent-exit-resume-prompt'
+import { useMobileTerminalLastAgent } from '../terminal/session/agent-exit/use-mobile-terminal-last-agent'
 
 export function useMobileSessionNativeChatDictation(
   scope: MobileSessionFeedbackCapabilitiesModel,
@@ -78,14 +79,18 @@ export function useMobileSessionNativeChatDictation(
   })
   const { toggleTabChatView, showNativeChat, showNativeChatRef } = baseNativeChatController
   const agentStatus = activeSessionTab?.type === 'terminal' ? activeSessionTab.agentStatus : null
+  const terminalAgent = useMobileTerminalLastAgent(
+    activeSessionTab?.type === 'terminal' ? activeHandle : null,
+    baseNativeChatController.nativeChatAgent ?? agentStatus?.agentType ?? null
+  )
   const agentExitResumePrompt = useHostAgentExitResumePrompt(client, connState)
   // The terminal view of an agent's tab watches it too, to offer it back once it exits.
-  const terminalAgentWatched = !showNativeChat && agentExitResumePrompt && agentStatus != null
+  const terminalAgentWatched = !showNativeChat && agentExitResumePrompt ? terminalAgent : null
   const nativeChatAgentPresence = useMobileNativeChatTrackedAgent({
     client,
-    agent: baseNativeChatController.nativeChatAgent ?? agentStatus?.agentType ?? null,
+    agent: terminalAgent,
     terminal: activeSessionTab?.type === 'terminal' ? activeHandle : null,
-    active: (showNativeChat || terminalAgentWatched) && connState === 'connected',
+    active: (showNativeChat || terminalAgentWatched !== null) && connState === 'connected',
     statusKey: `${agentStatus?.state ?? ''}:${agentStatus?.providerSession?.id ?? ''}`,
     sessionId: resolveMobileNativeChatSessionId(activeSessionTab)
   })

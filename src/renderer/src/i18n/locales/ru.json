@@ -26466,7 +26466,10 @@
       "resumeBody": "Возобновите предыдущий чат, чтобы продолжить разговор в этом терминале.",
       "killed": "{{agent}} был принудительно завершён (код {{code}}, часто из-за нехватки памяти)",
       "stoppedBySignal": "{{agent}} остановлен сигналом {{signal}}",
-      "exitedWithCode": "{{agent}} завершился с кодом {{code}}"
+      "exitedWithCode": "{{agent}} завершился с кодом {{code}}",
+      "resuming": "Возобновление {{agent}}…",
+      "starting": "Запуск нового сеанса {{agent}}…",
+      "startNewSession": "Начать новый сеанс"
     }
   },
   "fileExplorer": {

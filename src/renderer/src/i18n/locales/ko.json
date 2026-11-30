@@ -25840,7 +25840,10 @@
       "resumeBody": "이전 채팅을 재개하면 이 터미널에서 대화를 이어갈 수 있습니다.",
       "killed": "{{agent}}이(가) 강제 종료되었습니다(종료 {{code}}, 주로 메모리 부족)",
       "stoppedBySignal": "{{agent}}이(가) {{signal}}(으)로 중지되었습니다",
-      "exitedWithCode": "{{agent}}이(가) 코드 {{code}}(으)로 종료되었습니다"
+      "exitedWithCode": "{{agent}}이(가) 코드 {{code}}(으)로 종료되었습니다",
+      "resuming": "{{agent}} 재개 중…",
+      "starting": "새 {{agent}} 세션을 시작하는 중…",
+      "startNewSession": "새 세션 시작"
     }
   },
   "fileSearch": {

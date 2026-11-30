@@ -38,14 +38,18 @@ function TerminalAgentExitWatch({ paneKey }: { paneKey: string }): React.JSX.Ele
   const restarting = phase.kind === 'restarting'
   const status = restarting
     ? phase.mode === 'resume'
-      ? t('components.native-chat.agentPresence.resuming', 'Resuming {{agent}}…', { agent: label })
-      : t('components.native-chat.agentPresence.starting', 'Starting a new {{agent}} session…', {
+      ? t('terminal.agentExit.resuming', 'Resuming {{agent}}…', { agent: label })
+      : t('terminal.agentExit.starting', 'Starting a new {{agent}} session…', {
           agent: label
         })
     : phase.kind === 'failed'
       ? nativeChatAgentRestartFailureText(phase.reason, label, t)
       : null
-  if (terminalAgentExitOffer(exit.exitCode) === 'offer') {
+  const offer = terminalAgentExitOffer(exit.exitCode)
+  if (offer === 'none') {
+    return null
+  }
+  if (offer === 'offer') {
     return (
       <PaneTopWarningBanner
         tone="quiet"
@@ -107,7 +111,7 @@ function RestartButtons({
   const t = useTranslate()
   const { restart } = exited
   const resumeLabel = t('terminal.agentExit.resumePreviousChat', 'Resume previous chat')
-  const freshLabel = t('components.native-chat.agentPresence.startNewSession', 'Start new session')
+  const freshLabel = t('terminal.agentExit.startNewSession', 'Start new session')
   return (
     <>
       <Button

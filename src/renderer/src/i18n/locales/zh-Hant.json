@@ -25252,7 +25252,10 @@
       "resumeBody": "繼續上一個聊天，即可在此終端機中繼續對話。",
       "killed": "{{agent}} 被終止（結束代碼 {{code}}，通常是記憶體不足）",
       "stoppedBySignal": "{{agent}} 被 {{signal}} 停止",
-      "exitedWithCode": "{{agent}} 以代碼 {{code}} 結束"
+      "exitedWithCode": "{{agent}} 以代碼 {{code}} 結束",
+      "resuming": "正在繼續 {{agent}}…",
+      "starting": "正在啟動新的 {{agent}} 工作階段…",
+      "startNewSession": "開始新的工作階段"
     }
   },
   "fileExplorer": {
