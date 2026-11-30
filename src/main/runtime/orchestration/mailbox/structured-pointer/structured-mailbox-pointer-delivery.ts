@@ -9,9 +9,10 @@ import {
   type OrchestrationMessageWaiter
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
-import type {
-  StructuredMailFollowUp,
-  StructuredPointerDeliveryDependencies
+import {
+  sendWithOptionalItemOwner,
+  type StructuredMailFollowUp,
+  type StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
 import { completionReportFollowUp } from '../../workers/reports/report-follow-up-action'
 import { structuredMailMessage } from '../structured-mail/structured-mail-source'
@@ -287,13 +288,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       itemOwner,
       conversationPlace: (from) => this.deps.conversationPlace?.(sessionId, from) ?? null
     })
+    const reuse = again && !again.renew ? again.row : null
     const attempt: StructuredMailSendRow = {
       mailbox_handle: mailboxHandle,
       message_id: message.id,
       session_id: sessionId,
-      operation_id:
-        again && !again.renew ? again.row.operation_id : mintAgentSessionOperationId(Date.now()),
-      minted_at_ms: again && !again.renew ? again.row.minted_at_ms : Date.now()
+      operation_id: reuse?.operation_id ?? mintAgentSessionOperationId(Date.now()),
+      minted_at_ms: reuse?.minted_at_ms ?? Date.now()
     }
     // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
     // instead of sending twice. Only the pass whose reservation lands sends.
@@ -302,7 +303,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     }
     // The host's last answer, set inside its own check: a holder, so the read after the send sees it.
     const last: { owed: QueuedMessageOwed } = { owed: 'owed' }
-    const outcome = await this.deps.host.send({
+    const outcome = await sendWithOptionalItemOwner(this.deps.host, {
       sessionId,
       dispatchId: target.dispatchId,
       operationId: attempt.operation_id,
@@ -353,7 +354,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   private redeliver(mailboxHandle: string): void {
-    const redeliver = this.deps.redeliver ?? ((handle: string) => this.deliverForHandle(handle))
-    redeliver(mailboxHandle)
+    ;(this.deps.redeliver ?? ((handle: string) => this.deliverForHandle(handle)))(mailboxHandle)
   }
 }

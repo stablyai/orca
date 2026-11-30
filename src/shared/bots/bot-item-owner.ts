@@ -119,6 +119,18 @@ export function parseBotItemMailMeta(payload: string | null | undefined): {
   return { ownerBotId: ownerUniform ? ownerBotId : null, uids: [...uids] }
 }
 
+/** Return a copy of a message body without optional `from.orchestration.itemOwner`, or null if absent. */
+export function withoutMailNoticeItemOwner<T extends { from?: AgentMessageSource }>(
+  body: T
+): T | null {
+  const from = body.from
+  if (!from || from.orchestration?.message !== 'mail-notice' || !from.orchestration.itemOwner) {
+    return null
+  }
+  const { itemOwner: _omitted, ...orchestration } = from.orchestration
+  return { ...body, from: { ...from, orchestration } }
+}
+
 /** Deduplicated item UIDs stored in an Orca-authored item-mail JSON payload. */
 export function botItemMailPayloadUids(payload: string | null | undefined): string[] {
   return parseBotItemMailMeta(payload).uids

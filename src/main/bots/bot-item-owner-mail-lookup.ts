@@ -7,7 +7,7 @@ import {
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
 import { isBotItemMailSource } from '../../shared/bots/bot-item-owner'
-import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { attributionOrchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotItemsRemote } from './bot-items-ops'
 import {
@@ -56,7 +56,7 @@ export function botItemOwnerDepsForRuntime(
           ? {
               key: db,
               readMessageUids: (messageIds, signal) =>
-                orchestrationReader().read(
+                attributionOrchestrationReader().read(
                   db,
                   'botItemMailUids',
                   { messageIds },

@@ -128,17 +128,25 @@ export class OrchestrationReaderClient {
 }
 
 let shared: OrchestrationReaderClient | null = null
+let attributionReader: OrchestrationReaderClient | null = null
 
-/** The process's one orchestration reader. */
+/** The process's one orchestration reader for worker/connector inventory. */
 export function orchestrationReader(): OrchestrationReaderClient {
   shared ??= new OrchestrationReaderClient()
   return shared
 }
 
-/** At quit, before the file is replaced: the thread's idle connection would otherwise keep it open. */
+/** Dedicated lazy reader for best-effort legacy item-owner lookups so they never block worker/connector reads. */
+export function attributionOrchestrationReader(): OrchestrationReaderClient {
+  attributionReader ??= new OrchestrationReaderClient()
+  return attributionReader
+}
+
+/** At quit, before the file is replaced: idle connections would otherwise keep it open. */
 export async function closeOrchestrationReader(): Promise<void> {
-  const client = shared
+  const clients = [shared, attributionReader]
   shared = null
+  attributionReader = null
   // A thread that failed to retire may still hold the file; the swap then finds it busy.
-  await client?.close().catch(() => {})
+  await Promise.all(clients.map((client) => client?.close().catch(() => {})))
 }

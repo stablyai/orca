@@ -163,7 +163,7 @@ export function fitsBoundedSnapshotProjection(
   projected: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>
 ): boolean {
   const nonRowBytes = jsonBytes(
-    boundedHistoryFrame({ ...original, page: { ...original.page, items: [] } })
+    boundedHistoryFrame({ ...original, page: { ...original.page, items: [], submissions: [] } })
   )
   const maxDeltaBytes =
     MOBILE_BRIDGE_MAX_FRAME_BYTES -
