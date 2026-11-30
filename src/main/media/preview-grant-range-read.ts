@@ -1,5 +1,6 @@
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import {
+  clearMintedPreviewRevision,
   previewGrantForSender,
   remotePreviewReader,
   remotePreviewVersion,
@@ -52,6 +53,8 @@ export async function readPreviewGrantRange(
     } catch (error) {
       if (error instanceof RemotePreviewPairingChangedError) {
         revokeGrant(token)
+      } else if (!lifetime.signal.aborted) {
+        clearMintedPreviewRevision(grant)
       }
       throw error
     } finally {
@@ -61,12 +64,17 @@ export async function readPreviewGrantRange(
   if (grant.target.connectionId) {
     throw new Error('Preview is no longer available')
   }
-  const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
   try {
-    const buffer = Buffer.alloc(Math.max(0, Math.min(length, stats.size - offset)))
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset)
-    return new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead)
-  } finally {
-    await handle.close()
+    const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
+    try {
+      const buffer = Buffer.alloc(Math.max(0, Math.min(length, stats.size - offset)))
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset)
+      return new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead)
+    } finally {
+      await handle.close()
+    }
+  } catch (error) {
+    clearMintedPreviewRevision(grant)
+    throw error
   }
 }
