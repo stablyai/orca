@@ -16,6 +16,10 @@ import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
+import {
+  postBotItemQuestionToOrigin,
+  runtimeBotItemQuestionOrigin
+} from '../../../bots/bot-item-question-origin-post'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
@@ -91,6 +95,14 @@ export async function writeResult(
     )
     const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
     notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    // Off the write's path: the CLI answers before the thread hears.
+    void postBotItemQuestionToOrigin(
+      runtimeBotItemQuestionOrigin(runtime),
+      owner,
+      item!,
+      record,
+      write
+    )
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
