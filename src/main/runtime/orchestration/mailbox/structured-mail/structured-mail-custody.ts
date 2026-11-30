@@ -77,12 +77,14 @@ export function structuredMailOwed(input: {
   }
 }
 
-/** Whether a session may be handed mail now, from the mailbox's durable facts. Read only. */
-/** Past this many, a lane forgets the pointers it sent again for mail since read. */
+/** Past this many, the runtime forgets the pointers it sent again for mail since read. */
 const REPOINTED_HELD = 1024
 
+/** Whether a session may be handed mail now, from the mailbox's durable facts. Read only. */
 export class StructuredMailAuthority {
-  private readonly repointed = new Set<string>()
+  /** Messages a pointer in doubt was sent again for, while this runtime runs. */
+  private repointed = new Set<string>()
+  private sweepAt = REPOINTED_HELD
 
   constructor(
     private readonly deps: {
@@ -131,24 +133,19 @@ export class StructuredMailAuthority {
     return db ? this.owedTo(sessionId, mail.mailbox, ids, claimedDeliveryId) : 'stale'
   }
 
-  /** One more pointer for a pointer in doubt, once per message while this lane runs: a restart's
+  /** One more pointer for a pointer in doubt, once per message while this runtime runs: a restart's
    *  recovery may send one, and it cannot loop. */
   repointOnce(row: StructuredMailSendRow): boolean {
-    const key = `${row.mailbox_handle}\0${row.message_id}`
-    if (this.repointed.has(key)) {
+    if (this.repointed.has(row.message_id)) {
       return false
     }
-    // Only mail still waiting is remembered: what was read since can never be in doubt again.
-    if (this.repointed.size >= REPOINTED_HELD) {
-      const db = this.deps.getDb()
-      for (const held of this.repointed) {
-        const [mailbox, id] = held.split('\0')
-        if (!db || !id || !mailbox || !db.areUnreadMessages(mailbox, [id])) {
-          this.repointed.delete(held)
-        }
-      }
+    // Only mail still unread is kept: what was read can't be in doubt again. Sweeping again only once
+    // the set doubles keeps the work per pointer constant.
+    if (this.repointed.size >= this.sweepAt) {
+      this.repointed = unreadAmong(this.deps.getDb(), [...this.repointed])
+      this.sweepAt = Math.max(REPOINTED_HELD, 2 * this.repointed.size)
     }
-    this.repointed.add(key)
+    this.repointed.add(row.message_id)
     return true
   }
 
@@ -167,6 +164,23 @@ export class StructuredMailAuthority {
     const custody = structuredMailboxCustody(mailboxHandle, this.deps.getDb())
     return custody === 'elsewhere' ? 'elsewhere' : 'unverifiable'
   }
+}
+
+function unreadAmong(db: OrchestrationDb | null, ids: readonly string[]): Set<string> {
+  const unread = new Set<string>()
+  for (let at = 0; db && at < ids.length; at += 500) {
+    const page = ids.slice(at, at + 500)
+    for (const { id } of db.db
+      .prepare(
+        `SELECT id FROM messages WHERE read = 0 AND id IN (${page.map(() => '?').join(',')})`
+      )
+      .all(...page)) {
+      if (typeof id === 'string') {
+        unread.add(id)
+      }
+    }
+  }
+  return unread
 }
 
 export function hasStructuredMailSends(db: OrchestrationDb | null, mailboxHandle: string): boolean {
