@@ -251,9 +251,9 @@ export async function acpPrivateTempConnect<
         closedBeforeSpawn()
         const env = folder && !options.relayed ? tempEnv(folder.path) : {}
         const connection = deps.connect({ ...launch, env: { ...launch.env, ...env } }, options)
-        // An exit the host couldn't prove leaves the folder to the chat's next spawn.
+        // An exit the host couldn't prove leaves the chat's folder to the chat's next spawn.
         connection.onExit((exit) => {
-          if (!exit.outcomeLost) {
+          if (!exit.outcomeLost || folder !== chatFolderOf) {
             folder?.remove()
           }
         })

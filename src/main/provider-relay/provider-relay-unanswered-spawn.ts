@@ -3,66 +3,63 @@ import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 
-/** Chats whose spawn went unanswered and whose daemon couldn't say since whether it started one. */
-const unresolved = new Set<string>()
+/** Past the daemon's own end for a never-attached agent (60 s), with room for its close. */
+const UNANSWERED_SPAWN_ENDED_MS = 2 * 60_000
+
+/** Chats whose spawn went unanswered and may still have an agent no app took, until when. */
+const unresolved = new Map<string, number>()
 
 /**
- * An unanswered spawn may still have started the agent, and nothing else may start beside it: the
- * daemon's own list says. One it lists for the chat is taken as this spawn's; none means none runs;
- * no answer refuses the start, so the chat's next send asks again.
+ * An unanswered spawn may still have started the agent, and nothing may start beside it. The
+ * daemon's own list says: an agent it lists for the chat that no app took is ended, never taken
+ * (it may run on settings this launch no longer has), and the start is refused until the list
+ * shows none; a daemon that can't answer refuses it too, until its own end for such an agent.
  */
-export async function unansweredSpawn(
-  channel: ProviderRelayChannel,
-  chatKey: string
-): Promise<Spawned> {
-  const listed = await channel.list().catch(() => null)
-  if (!listed) {
-    unresolved.add(chatKey)
-    throw new KeptProviderRelayUnreachableError(chatKey)
-  }
-  unresolved.delete(chatKey)
-  const started = listed.relays.find(
-    (info) => info.chatKey === chatKey && !info.attached && info.exit === null && info.pid !== null
+async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<void> {
+  const listed = channel ? await channel.list().catch(() => null) : null
+  const orphan = listed?.relays.find(
+    (info) => info.chatKey === chatKey && !info.attached && info.exit === null
   )
-  const pid = started?.pid ?? null
-  return started && pid !== null
-    ? {
-        relayId: started.relayId,
-        pid,
-        ...(listed.daemonInstance ? { daemonInstance: listed.daemonInstance } : {})
-      }
-    : { refused: 'unavailable' }
+  if (listed && !orphan) {
+    unresolved.delete(chatKey)
+    return
+  }
+  if (!unresolved.has(chatKey)) {
+    unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
+  }
+  if (orphan && channel) {
+    void channel.close(orphan.relayId).catch(() => {})
+  }
+  throw new KeptProviderRelayUnreachableError(chatKey)
 }
 
-/** Before anything starts for a chat whose spawn went unanswered: the agent the daemon lists for
- *  it is that spawn's; none lets the start go on; no daemon to ask refuses it again. */
+/** Before anything starts for a chat whose spawn went unanswered: see `settle`. */
 export async function settleUnansweredSpawn(
   channel: ProviderRelayChannel | null,
   chatKey: string
-): Promise<Extract<Spawned, { relayId: string }> | null> {
-  if (!unresolved.has(chatKey)) {
-    return null
+): Promise<void> {
+  const until = unresolved.get(chatKey)
+  if (until === undefined) {
+    return
   }
-  if (!channel) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+  if (Date.now() >= until) {
+    unresolved.delete(chatKey)
+    return
   }
-  const found = await unansweredSpawn(channel, chatKey)
-  return 'relayId' in found ? found : null
+  await settle(channel, chatKey)
 }
 
-/** The earlier unanswered spawn's agent, else a new spawn, settled from the list if unanswered. */
-export async function spawnUnlessEarlier(
+/** A spawn whose reply is lost is settled from the daemon's list before anything else starts. */
+export async function spawnSettlingUnanswered(
   channel: ProviderRelayChannel,
   chatKey: string,
-  earlier: Spawned | null,
   spawn: () => Promise<Spawned>
 ): Promise<Spawned> {
-  if (earlier) {
-    return earlier
-  }
   try {
     return await spawn()
   } catch {
-    return unansweredSpawn(channel, chatKey)
+    unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
+    await settle(channel, chatKey)
+    return { refused: 'unavailable' }
   }
 }
