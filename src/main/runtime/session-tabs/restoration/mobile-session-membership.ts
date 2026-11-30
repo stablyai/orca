@@ -75,8 +75,11 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
         (options.statusPaneKeys
           ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
           : this.mobileSessionTabListeners.size > 0) &&
-        // A completion stamp alone reaches only clients that watch this workspace.
-        (!options.stampOnly || this.selectMobileSessionTabsListeners(worktreeId).length > 0)
+        // A terminal's completion stamp alone reaches only clients that watch this workspace's terminals.
+        (!options.stampOnly ||
+          this.selectMobileSessionTabsListeners(worktreeId).some(
+            ({ scope }) => scope !== 'agent-sessions'
+          ))
       touchMobileSessionStatus(worktreeId, listened, {
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,

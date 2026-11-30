@@ -349,6 +349,26 @@ describe('Claude prompt event arriving after its turn', () => {
     expect(end?.mainAgent?.taskWakeup).toBeUndefined()
   })
 
+  it('never lends a finished wakeup its quiet to the next turn on hooks without turn ids', () => {
+    const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`
+    claude({ hook_event_name: 'UserPromptSubmit', prompt: 'watch' })
+    claude({
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    claude({ hook_event_name: 'Stop', background_tasks: [SHELL] })
+    claude({ hook_event_name: 'UserPromptSubmit', prompt: done })
+    expect(claude({ hook_event_name: 'Stop', background_tasks: [] })?.mainAgent?.taskWakeup).toBe(
+      true
+    )
+
+    claude({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 't2' })
+    const end = claude({ hook_event_name: 'Stop', background_tasks: [] })
+    expect(end?.mainAgent?.taskWakeup).toBeUndefined()
+  })
+
   it('keeps a wakeup quiet when Claude repeats its Stop', () => {
     const second = { ...SHELL, id: 'c9second', command: 'sleep 20' }
     const done = `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`

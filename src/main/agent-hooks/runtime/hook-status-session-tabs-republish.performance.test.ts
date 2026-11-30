@@ -2,7 +2,7 @@
 // watches, while a client watching it still gets one frame.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { MobileSessionTabSubscription } from '../../runtime/construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../runtime/construction/mobile-session-tab-subscription'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { StatusRowMutationListener } from '../server/server-types'
@@ -65,10 +65,13 @@ function harness(tabCount: number, watched: string) {
     countedSnapshot(tabCount, () => tabReads++)
   )
   const frames = vi.fn()
+  const chatFrames = vi.fn()
   const listeners = (
     runtime as unknown as { mobileSessionTabListeners: Set<MobileSessionTabSubscription> }
   ).mobileSessionTabListeners
   listeners.add({ listener: frames, acceptsWorktree: (worktree) => worktree === watched })
+  // A chat-only inventory of every workspace shows no terminal rows.
+  listeners.add({ listener: chatFrames, scope: 'agent-sessions' })
   let mutate: StatusRowMutationListener = () => {}
   installHookStatusSessionTabsRepublish(
     {
@@ -85,19 +88,21 @@ function harness(tabCount: number, watched: string) {
   return {
     release: () => mutate({ before: identity, after: identity, turnCompletionOnly: true }),
     tabReads: () => tabReads - setupReads,
-    frames
+    frames,
+    chatFrames
   }
 }
 
 describe('session tabs work for a stamp-only release', () => {
   it.each([300, 3_000])(
-    'reads none of %i tabs when the only client watches another workspace',
+    'reads none of %i tabs when no client watches the workspace’s terminals',
     async (tabCount) => {
-      const { release, tabReads, frames } = harness(tabCount, 'wt-other')
+      const { release, tabReads, frames, chatFrames } = harness(tabCount, 'wt-other')
       release()
       await vi.runAllTimersAsync()
       expect(tabReads()).toBe(0)
       expect(frames).toHaveBeenCalledTimes(0)
+      expect(chatFrames).toHaveBeenCalledTimes(0)
     }
   )
 
