@@ -1,6 +1,6 @@
 // The composer under-row's Slack item: whether this chat's messages also post to its Slack thread,
 // with the switch, who sees them, and Open in Slack in its menu.
-import { Suspense, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,8 +17,7 @@ import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import type { Bot } from '../../../../../shared/bot-types'
+import { useSlackPermissionUpdate } from '@/components/bots/slack/BotSlackPermissionUpdateProvider'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorView,
@@ -31,12 +30,6 @@ import { useNativeChatSlackMirrorContext } from './native-chat-slack-mirror'
 const FOOTER_TEXT =
   'min-w-0 overflow-x-clip text-ellipsis text-2xs whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
 
-const BotSlackSetupDialog = lazyWithRetry(() =>
-  import('@/components/bots/slack/BotSlackSetupDialog').then((module) => ({
-    default: module.BotSlackSetupDialog
-  }))
-)
-
 export function useSlackMirrorCopy(): (copy: SlackMirrorCopy) => string {
   const t = useTranslate()
   return (copy) => t(copy.key, copy.text, copy.values)
@@ -47,7 +40,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
   const t = useTranslate()
   const say = useSlackMirrorCopy()
   const [status, setStatus] = useState<SlackMirrorStatus | null>(null)
-  const [updateTarget, setUpdateTarget] = useState<{ bot: Bot; teamId: string } | null>(null)
+  const startUpdate = useSlackPermissionUpdate()
   if (!mirror) {
     return null
   }
@@ -115,13 +108,13 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
           <p className="text-xs leading-4 text-muted-foreground">{say(view.detail)}</p>
         </div>
         <DropdownMenuSeparator />
-        {view.updateNeeded ? (
+        {view.updateNeeded && startUpdate ? (
           <DropdownMenuItem
             onSelect={() => {
               const bot = mirror.bot()
               const place = slackPlaceOf(mirror.link.externalId)
               if (bot && place) {
-                setUpdateTarget({ bot, teamId: place.teamId })
+                startUpdate(bot, place.teamId)
               }
             }}
           >
@@ -143,20 +136,6 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
-      {updateTarget ? (
-        <Suspense fallback={null}>
-          <BotSlackSetupDialog
-            bot={updateTarget.bot}
-            teamId={updateTarget.teamId}
-            open
-            onOpenChange={(open) => {
-              if (!open) {
-                setUpdateTarget(null)
-              }
-            }}
-          />
-        </Suspense>
-      ) : null}
     </DropdownMenu>
   )
 }

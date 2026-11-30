@@ -1,8 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { ReactNode } from 'react'
+import { Activity, type ReactNode } from 'react'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
+import { useAppStore } from '@/store'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import { settle, twoOfEach } from '../../bots/bot-connectors-host-fixture'
+import { BotSlackPermissionUpdateProvider } from '../../bots/slack/BotSlackPermissionUpdateProvider'
 import {
   NativeChatSlackMirrorContext,
   type NativeChatSlackMirror
@@ -112,55 +114,87 @@ const upgradeTeam = {
   botUserId: 'UB2',
   updateAvailable: true
 }
+let setupAttempts = 0
+
+function ApprovalChat() {
+  const visible = useAppStore((state) => state.activeView === 'terminal')
+  return (
+    <Activity mode={visible ? 'visible' : 'hidden'}>
+      <Frame
+        value={{
+          ...mirror({ externalId: 'T2:C9:1792.9:U5', mirror: false }),
+          bot: () => updateBot,
+          status: async () => ({ channelName: '#eng', customize: false })
+        }}
+      >
+        <div className="flex min-h-80 w-full items-end">
+          <NativeChatSlackMirrorItem />
+        </div>
+      </Frame>
+    </Activity>
+  )
+}
+
+async function waitFor(read: () => boolean, failure: string): Promise<void> {
+  for (let tries = 0; tries < 60; tries++) {
+    if (read()) {
+      return
+    }
+    await settle(50)
+  }
+  throw new Error(failure)
+}
+
+function approvalVisible(): boolean {
+  const dialog = document.querySelector('[role="dialog"]')
+  return Boolean(
+    dialog?.getClientRects().length && dialog.textContent?.includes('Waiting for Slack')
+  )
+}
 
 export const permissionUpdate = defineFixture({
   width: 600,
+  store: { activeView: 'terminal' },
   setup: () => {
+    setupAttempts = 0
     Reflect.set(window.api, 'botSlack', {
       state: async () => ({
         ok: true,
         value: { ...primaryTeam, teams: [primaryTeam, upgradeTeam] }
       }),
-      setUpApp: async ({ botId, teamId }: { botId: string; teamId: string }) =>
-        botId === updateBot.id && teamId === upgradeTeam.teamId
+      setUpApp: async ({ botId, teamId }: { botId: string; teamId: string }) => {
+        setupAttempts++
+        return botId === updateBot.id && teamId === upgradeTeam.teamId
           ? { ok: true, value: { appId: upgradeTeam.appId, authorizeUrl: approvalUrl } }
           : { ok: false, error: 'wrong_workspace' }
+      }
     })
     Reflect.set(window.api, 'shell', { ...window.api.shell, openUrl: async () => {} })
     withBotConnectorRuntime(window.api)
   },
   render: () => (
-    <Frame
-      value={{
-        ...mirror({ externalId: 'T2:C9:1792.9:U5', mirror: false }),
-        bot: () => updateBot,
-        status: async () => ({ channelName: '#eng', customize: false })
-      }}
-    >
-      <div className="flex min-h-80 w-full items-end">
-        <NativeChatSlackMirrorItem />
-      </div>
-    </Frame>
+    <BotSlackPermissionUpdateProvider>
+      <ApprovalChat />
+    </BotSlackPermissionUpdateProvider>
   ),
   interact: async (frame) => {
     const trigger = frame.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
-    for (let tries = 0; tries < 60; tries++) {
-      const action = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-        (item) => item.textContent?.trim() === 'Update in Slack'
+    await waitFor(() => {
+      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (entry) => entry.textContent?.trim() === 'Update in Slack'
       )
-      if (action) {
-        action.click()
-        break
-      }
-      await settle(50)
+      item?.click()
+      return Boolean(item)
+    }, 'Missing Update in Slack action')
+    await waitFor(approvalVisible, 'The linked Slack workspace did not reach approval')
+    useAppStore.setState({ activeView: 'settings' })
+    await waitFor(() => !trigger?.getClientRects().length, 'The chat did not hide')
+    useAppStore.setState({ activeView: 'terminal' })
+    await waitFor(() => Boolean(trigger?.getClientRects().length), 'The chat did not return')
+    await settle(100)
+    if (!approvalVisible() || setupAttempts !== 1) {
+      throw new Error('Returning to the chat restarted Slack approval')
     }
-    for (let tries = 0; tries < 60; tries++) {
-      if (document.querySelector('[role="dialog"]')?.textContent?.includes('Waiting for Slack')) {
-        return
-      }
-      await settle(50)
-    }
-    throw new Error('The linked Slack workspace did not reach approval')
   }
 })
