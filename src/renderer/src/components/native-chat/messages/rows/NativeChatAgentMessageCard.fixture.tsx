@@ -271,14 +271,30 @@ function sessionWorker(
   }
 }
 
-// The chat's own workers as the host records them: one still running (spinner on its start), one
-// whose Dispatch failed (red badge on its update), whatever its pane shows now.
+// Three Dispatches: working, open between turns, and failed.
 const failedUpdate = {
   ...orchestrationMailFixture({ body: 'Stopped: the screenshot tool timed out.' }),
   timestamp: 1_800_000_030_000
 }
+const idleStarted = projectStructuredAgentStartItem({
+  itemId: 'idle-started',
+  revision: 1,
+  sequence: 7,
+  observedAt: 1_800_000_000_000,
+  body: {
+    kind: 'agent-start',
+    dispatchId: 'idle-dispatch',
+    task: 'Check the release notes when the draft is ready.',
+    worker: {
+      party: { address: 'term_idle', terminalHandle: 'term_idle', orcaSessionId: null },
+      name: 'Release notes worker',
+      agent: 'codex'
+    }
+  }
+})!
 const recordedWorkers = [
   sessionWorker('fixture-dispatch', 'working', 'term_sender'),
+  { ...sessionWorker('idle-dispatch', 'working', 'term_idle'), activity: 'done' },
   sessionWorker('failed-dispatch', 'failed', failedUpdate.from.senders[0]!.party.address)
 ]
 export const workerStates = defineFixture({
@@ -299,6 +315,7 @@ export const workerStates = defineFixture({
               target: { kind: 'local' }
             }}
           />
+          <MessageRow message={idleStarted} expandSignal={false} onScrollMessageToTop={() => {}} />
           <NativeChatAgentMessageCard message={update} from={update.from} onRefolded={() => {}} />
         </div>
       </NativeChatWorkersContext.Provider>

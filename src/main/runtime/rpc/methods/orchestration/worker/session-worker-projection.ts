@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import {
   ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX,
+  sessionWorkerHasPendingQuestion,
   type OrchestrationSessionWorker,
   type OrchestrationSessionWorkerActivity
 } from '../../../../../../shared/orchestration-session-workers'
@@ -21,9 +22,7 @@ import { sessionWorkerState } from './session-worker-state'
 
 /** The worker asked its coordinator, or awaits its decision. */
 export function hasPendingQuestion(worker: OrchestrationFleetWorker): boolean {
-  return worker.attention.categories.some(
-    (category) => category === 'input' || category === 'approval'
-  )
+  return sessionWorkerHasPendingQuestion(worker.attention)
 }
 
 /** The agent the start asked for; a failed or restored start never published a provider. */

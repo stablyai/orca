@@ -2,6 +2,8 @@ import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
+import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
@@ -77,6 +79,8 @@ function previewCutShort(
 export function NativeChatAgentMessageRow({
   icon,
   badge,
+  statusBadge,
+  statusBadgeLabel,
   kind,
   lead,
   names,
@@ -93,6 +97,8 @@ export function NativeChatAgentMessageRow({
 }: {
   icon: React.ReactNode
   badge?: NativeChatEventBadge | null
+  statusBadge?: WorktreeStatus
+  statusBadgeLabel?: string
   /** A one-word kind drawn before the name ("Task", "Started"); none for a plain message. */
   kind: string | null
   /** The full lead screen readers hear before the name, e.g. "Message from". */
@@ -163,7 +169,13 @@ export function NativeChatAgentMessageRow({
       : badge === 'failed'
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
-  const state = [badgeState, spokenState].filter(Boolean).join(', ') || null
+  const state =
+    [
+      statusBadgeLabel ?? (statusBadge ? getWorktreeStatusLabel(statusBadge) : badgeState),
+      spokenState
+    ]
+      .filter(Boolean)
+      .join(', ') || null
   const spokenHead = `${lead} ${spokenNames}${state ? `, ${state}` : ''}`
   const previewShown = preview !== '' && !shown
   // Over the row button, drawn words let clicks through to it; only links and sender buttons take them.
@@ -203,7 +215,9 @@ export function NativeChatAgentMessageRow({
           className={cn(content, 'flex min-h-lh shrink-0 items-center')}
           aria-hidden={toggles || undefined}
         >
-          <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>
+          <NativeChatEventIcon badge={badge} statusBadge={statusBadge}>
+            {icon}
+          </NativeChatEventIcon>
         </span>
         {toggles ? null : <span className="sr-only">{`${lead} `}</span>}
         {kind ? (

@@ -12,6 +12,12 @@ import {
 import { chatAssigneeSessionId } from '../workers/lifecycle/chat-assignee'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
+import {
+  sessionWorkerAgentState,
+  sessionWorkerHasPendingQuestion,
+  sessionWorkerIsWorking
+} from '../../../../shared/orchestration-session-workers'
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 
@@ -83,7 +89,14 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => [row.state, row.stateStartedAt, row.structuredHost, statusFresh(row, now)])
+    rows.map((row) => [
+      row.state,
+      row.stateStartedAt,
+      row.structuredHost,
+      statusFresh(row, now),
+      Boolean(agentBackgroundWait(row)),
+      sessionWorkerHasPendingQuestion(row.orchestration?.attention)
+    ])
   )
 }
 
@@ -204,13 +217,23 @@ export function deriveActivity(
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
-    const state = !fresh
+    const activity = fresh
+      ? {
+          state: 'working' as const,
+          activity: status.state,
+          backgroundWait: agentBackgroundWait(status) ?? undefined,
+          pendingQuestion:
+            status.orchestration?.dispatchId === id &&
+            sessionWorkerHasPendingQuestion(status.orchestration?.attention)
+        }
+      : null
+    const state = !activity
       ? session?.status === 'exited'
         ? 'unexpected'
         : 'unavailable'
-      : status.state === 'working'
+      : sessionWorkerIsWorking(activity)
         ? 'running'
-        : status.state === 'done'
+        : sessionWorkerAgentState(activity) === 'done'
           ? 'idle'
           : 'coordinator'
     const episode = fresh

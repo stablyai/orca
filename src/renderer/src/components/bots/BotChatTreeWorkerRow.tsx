@@ -9,7 +9,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
+import {
+  botChatTreeWorkerIsWorking,
+  type BotChatTreeWorker
+} from '../../../../shared/bots/bot-chat-tree'
 import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -22,13 +25,18 @@ import { useBotUsageLimitStopIndex } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark, usageLimitStopMeta } from './BotUsageLimitMark'
 
 export function WorkerStateIcon({
-  state
+  worker
 }: {
-  state: BotChatTreeWorker['state']
+  worker: Pick<BotChatTreeWorker, 'state' | 'idle' | 'waitsOnBackground'>
 }): React.JSX.Element {
-  switch (state) {
+  switch (worker.state) {
     case 'running':
-      return <StatusIndicator status="working" showTooltip={false} />
+      return (
+        <StatusIndicator
+          status={botChatTreeWorkerIsWorking(worker) ? 'working' : 'done'}
+          showTooltip={false}
+        />
+      )
     case 'needs-you':
       return <span className="block size-[7px] rounded-full bg-agent-question" />
     case 'asking-bot':
@@ -46,7 +54,7 @@ export function WorkerStateIcon({
 }
 
 function Elapsed({ worker }: { worker: BotChatTreeWorker }): React.JSX.Element | null {
-  const counting = worker.state === 'running'
+  const counting = botChatTreeWorkerIsWorking(worker)
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
   return end === undefined ? null : (
@@ -102,6 +110,9 @@ function Meta({
         <span className="hidden @max-[240px]:inline">{t('bots.chats.asking', 'Asking')}</span>
       </>
     )
+  }
+  if (worker.idle) {
+    return <>{t('bots.activity.idle', 'Idle')}</>
   }
   return <Elapsed worker={worker} />
 }
@@ -204,7 +215,7 @@ export function BotChatTreeWorkerRow({
         ) : worker.waitsOnBackground ? (
           <AgentStateDot state="monitoring" size="md" title={null} />
         ) : (
-          <WorkerStateIcon state={worker.state} />
+          <WorkerStateIcon worker={worker} />
         )
       }
       meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}

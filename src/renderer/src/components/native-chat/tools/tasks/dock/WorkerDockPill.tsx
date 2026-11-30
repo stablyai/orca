@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
+import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerChipAnchor } from './worker-chip-slot'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
@@ -30,11 +31,13 @@ const CHIP_FLOOR = '--native-chat-worker-chip-floor'
 export const WORKER_DOCK_SURFACE_CLASS =
   'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] text-foreground'
 
-/** The chip's one dot: the worst state among the workers. Red needs you, the dot grid while
- *  work runs, yellow waiting, green done; false (nothing could be read) is a grey ring. */
+/** The chip draws the highest-priority state in the list. */
 function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal: boolean }) {
-  if (glyph === 'running') {
-    return <WorkerDockGlyph glyph="running" chip terminal={terminal} />
+  if (glyph === 'running' && terminal) {
+    return <WorkerDockGlyph glyph="running" terminal />
+  }
+  if (glyph === 'running' || glyph === 'done') {
+    return <StatusIndicator status={glyph === 'running' ? 'working' : 'done'} showTooltip={false} />
   }
   return (
     <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
@@ -43,7 +46,6 @@ function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal
           'block size-2 rounded-full',
           (glyph === 'ask' || glyph === 'failed') && 'bg-destructive',
           glyph === 'queued' && 'bg-status-warning',
-          glyph === 'done' && 'bg-status-success',
           glyph === false && 'border-[1.5px] border-muted-foreground'
         )}
       />

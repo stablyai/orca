@@ -80,7 +80,10 @@ const home = chat('home', 'Home Chat', {
       branch: undefined,
       run: { automationId: 'a-digest', runId: 'r1' }
     }),
-    run('w6', 'Zip import parser fix', 'alice/zip-import', 7 * min, { note: 'from-closed-chat' })
+    run('w6', 'Zip import parser fix', 'alice/zip-import', 7 * min, {
+      note: 'from-closed-chat',
+      idle: true
+    })
   ],
   finished: [
     done('f1', 'Check ux-designer’s Slack scopes', 'alice/slack-scope-check', 8 * min),

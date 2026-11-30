@@ -36,19 +36,15 @@ export function workerDockRowTitle(row: WorkerDockRowView): string {
   return (row.state === 'needs-you' && row.question) || row.title || row.name
 }
 
-function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBadge | null {
-  switch (row && workerDockGlyph(row)) {
+function workerDockBadge(glyph: ReturnType<typeof workerDockGlyph>): NativeChatEventBadge | null {
+  switch (glyph) {
     case 'ask':
       return 'needs-input'
-    case 'running':
-      return 'running'
     case 'failed':
       return 'failed'
     case 'queued':
       return 'queued'
-    case 'done':
-      return 'done'
-    case undefined:
+    default:
       return null
   }
 }
@@ -116,6 +112,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.progressNote
       ? row.progressNote
       : ''
+  const glyph = row ? workerDockGlyph(row) : 'queued'
+  const workerStatus = glyph === 'running' ? 'working' : glyph === 'done' ? 'done' : undefined
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const label = [
@@ -155,13 +153,14 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         <span className="pointer-events-none relative z-20 flex h-5 w-3 shrink-0 items-center justify-center">
           {row?.kind === 'worker' ? (
             <NativeChatEventIcon
-              badge={workerDockBadge(row)}
+              badge={workerDockBadge(glyph)}
+              statusBadge={workerStatus}
               badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
             >
               <AgentTypeIcon agentType={row.agent ?? null} size={14} />
             </NativeChatEventIcon>
           ) : (
-            <WorkerDockGlyph glyph={row ? workerDockGlyph(row) : 'queued'} />
+            <WorkerDockGlyph glyph={glyph} />
           )}
         </span>
         {/* A command reads as mono. */}

@@ -25,6 +25,9 @@ export type AgentMessageHeading =
 export type AgentMessageSenderView = Readonly<{
   agentType?: AgentStatusEntry['agentType']
   progress?: number
+  /** The live status row's Dispatch, when the host can identify it. */
+  workerDispatchId?: string
+  workerPendingQuestion?: boolean
   dot?:
     | 'working'
     | 'monitoring'

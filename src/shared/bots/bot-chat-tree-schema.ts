@@ -60,6 +60,7 @@ const workerSchema = lazyZodSchema(() =>
     placedWorktreeId: salvagedOptional('placedWorktreeId', z.string()),
     paneKey: salvagedOptional('paneKey', z.string()),
     note: salvagedOptional('note', z.enum(WORKER_NOTES)),
+    idle: salvagedOptional('idle', z.literal(true)),
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     dispatchId: salvagedOptional('dispatchId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),

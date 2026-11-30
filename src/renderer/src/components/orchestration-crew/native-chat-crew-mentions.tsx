@@ -2,28 +2,16 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  OrchestrationCrewRow,
-  OrchestrationCrewSnapshot
-} from '../../../../shared/orchestration/orchestration-crew'
+import type { OrchestrationCrewSnapshot } from '../../../../shared/orchestration/orchestration-crew'
 import type { OrchestrationAgentReference } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatRoomMention } from '../native-chat/composer/native-chat-composer-types'
-import { crewPartyStatus } from './crew-party-status'
+import { crewRowStatus } from './crew-row-status'
 
 const AGENT_VALUE = 'crew-agent:'
 
 /** An `@` menu value that names a crew agent rather than a bot or a file. */
 export function isCrewAgentMentionValue(value: string): boolean {
   return value.startsWith(AGENT_VALUE)
-}
-
-/** The row's recorded state, as the host joined it. */
-export function crewRowStatus(row: OrchestrationCrewRow) {
-  return crewPartyStatus({
-    dot: undefined,
-    status: row.status,
-    taskFailed: row.task?.state === 'failed'
-  })
 }
 
 export type CrewAgentMentions = {

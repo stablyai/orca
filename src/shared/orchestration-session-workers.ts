@@ -1,3 +1,6 @@
+import type { AgentDotState } from './agent-dot-state'
+import type { OrchestrationFleetAttention } from './orchestration/fleet/orchestration-fleet-attention'
+
 // The orchestration workers a native chat started, as its composer tray and side panel draw them.
 
 export const ORCHESTRATION_SESSION_WORKERS_METHOD = 'orchestration.sessionWorkers'
@@ -118,12 +121,47 @@ export function sessionWorkerRestsOnAsk(
   return Boolean(worker.pendingQuestion) && sessionWorkerAgentState(worker) === 'done'
 }
 
+export type SessionWorkerActivityFacts = Pick<
+  OrchestrationSessionWorker,
+  'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+>
+
 /** Mid-turn: live, with no open question, and its agent has not reported stopping to wait. */
-export function sessionWorkerIsWorking(
-  worker: Pick<
-    OrchestrationSessionWorker,
-    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
-  >
-): boolean {
+export function sessionWorkerIsWorking(worker: SessionWorkerActivityFacts): boolean {
   return worker.state === 'working' && sessionWorkerAgentState(worker) === 'working'
+}
+
+export function sessionWorkerHasPendingQuestion(
+  attention: OrchestrationFleetAttention | undefined
+): boolean {
+  return (
+    attention?.categories.some((category) => category === 'input' || category === 'approval') ??
+    false
+  )
+}
+
+/** Other chats and older hosts can supply the sender's live evidence without a Dispatch record. */
+export function sessionWorkerLiveEvidence(
+  dot: AgentDotState,
+  pendingQuestion = false
+): SessionWorkerActivityFacts {
+  switch (dot) {
+    case 'working':
+    case 'blocked':
+    case 'waiting':
+      return { state: 'working', activity: dot, pendingQuestion }
+    case 'permission':
+      return { state: 'working', activity: 'waiting' }
+    case 'interrupted':
+      return { state: 'stopped' }
+    case 'unconfirmed':
+    case 'unverifiable':
+      return { state: 'unverifiable' }
+    case 'failed':
+      return { state: 'failed' }
+    case 'done':
+    case 'idle':
+    case 'monitoring':
+      return { state: 'working', activity: 'done' }
+  }
 }

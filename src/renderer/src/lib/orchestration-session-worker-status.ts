@@ -11,7 +11,8 @@ import {
   sessionWorkerAgentState,
   sessionWorkerAsksCoordinator,
   sessionWorkerIsRunning,
-  type OrchestrationSessionWorker
+  sessionWorkerIsWorking,
+  type SessionWorkerActivityFacts
 } from '../../../shared/orchestration-session-workers'
 
 export type SessionWorkerLook = {
@@ -23,12 +24,7 @@ export type SessionWorkerLook = {
   waitsOnBackground: boolean
 }
 
-export function sessionWorkerLook(
-  worker: Pick<
-    OrchestrationSessionWorker,
-    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
-  >
-): SessionWorkerLook {
+export function sessionWorkerLook(worker: SessionWorkerActivityFacts): SessionWorkerLook {
   const open = sessionWorkerIsRunning(worker)
   const status = crewPartyStatus({
     // What the host verdict knows that an agent state cannot: lost contact, or an exit before it reported.
@@ -38,7 +34,11 @@ export function sessionWorkerLook(
         : worker.state === 'stopped'
           ? 'interrupted'
           : undefined,
-    status: open ? sessionWorkerAgentState(worker) : 'done',
+    status: sessionWorkerIsWorking(worker)
+      ? 'working'
+      : worker.state === 'working'
+        ? sessionWorkerAgentState(worker)
+        : 'done',
     taskFailed: worker.state === 'failed'
   })
   return {

@@ -3,6 +3,8 @@ import { AgentStateDot, type AgentDotState } from '@/components/agent/status/Age
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { cn } from '@/lib/class-names'
+import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { crewRowStatus } from './crew-row-status'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
@@ -16,7 +18,7 @@ import {
   formatOrcaSessionAddress
 } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { AgentMessageSenderView } from '../../../../shared/agent-session/view/messages/agent-message-presentation'
-import { crewPartyDotState, crewPartyStatus } from './crew-party-status'
+import { crewPartyDotState } from './crew-party-status'
 import type { OrchestrationCrewRow } from '../../../../shared/orchestration/orchestration-crew'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -24,6 +26,7 @@ export type CrewRowLook = {
   partyKey: string
   status: WorktreeStatus
   dotState: AgentDotState
+  worker: boolean
   agentType: string
 }
 
@@ -57,10 +60,13 @@ function crewRowSender(row: OrchestrationCrewRow): AgentMessageSenderInput {
 
 function crewRowLook(row: OrchestrationCrewRow, view: AgentMessageSenderView): CrewRowLook {
   const party = { dot: view.dot, status: row.status, taskFailed: row.task?.state === 'failed' }
+  const dotState = crewPartyDotState(party)
+  const worker = row.role === 'worker'
   return {
     partyKey: row.partyKey,
-    status: crewPartyStatus(party),
-    dotState: crewPartyDotState(party),
+    status: crewRowStatus(row, view),
+    dotState,
+    worker,
     agentType: view.agentType ?? row.agentKind
   }
 }
@@ -110,7 +116,11 @@ export function CrewAgentIcons({
 }): React.JSX.Element {
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
-      <AgentStateDot state={look.dotState} size="sm" />
+      {look.worker ? (
+        <StatusIndicator status={look.status} />
+      ) : (
+        <AgentStateDot state={look.dotState} size="sm" />
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <span

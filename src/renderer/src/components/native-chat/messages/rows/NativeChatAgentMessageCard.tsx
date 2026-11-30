@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -19,11 +19,10 @@ import {
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
-import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
-  sessionWorkerIsRunning,
-  type OrchestrationSessionWorker
-} from '../../../../../../shared/orchestration-session-workers'
+  agentMessageSessionWorker,
+  agentMessageWorkerEvidence
+} from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import { NativeChatAgentMessageSenderNames } from '../agent-senders/NativeChatAgentMessageSenders'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 import {
@@ -38,7 +37,6 @@ import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttach
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
-import type { NativeChatEventBadge } from '../events/NativeChatEventRow'
 import { NATIVE_CHAT_READABLE_MIN } from '../events/native-chat-inline-chip'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
@@ -117,6 +115,8 @@ export function NativeChatAgentMessageCard({
     ? agentMessageRowRecipientName(label, t)
     : label
   const view = useAgentMessageSenderView(sender, worktreeId, target, dispatchId)
+  const workerEvidence = worker ?? agentMessageWorkerEvidence(sender, dispatchId, view)
+  const workerStatus = workerEvidence ? sessionWorkerLook(workerEvidence).status : undefined
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
@@ -132,7 +132,13 @@ export function NativeChatAgentMessageCard({
           target={target}
         />
       }
-      badge={agentMessageBadge(worker, view.dot)}
+      statusBadge={workerStatus}
+      statusBadgeLabel={
+        workerEvidence?.state === 'working' && workerStatus === 'done'
+          ? t('bots.activity.idle', 'Idle')
+          : undefined
+      }
+      badge={!workerStatus && !dispatchId && view.dot === 'working' ? 'running' : null}
       kind={kindWord(heading, t)}
       lead={words}
       spokenNames={`${label}${shown.length + more > 1 ? ` +${shown.length + more - 1}` : ''}${items.length > 0 ? ` ${forItems} ${items.map((item) => item.title).join(', ')}` : ''}`}
@@ -299,16 +305,4 @@ function AgentMessageAvatar({
   ) : (
     <AgentTypeIcon agentType={agentType} size={14} />
   )
-}
-
-/** The worker's Dispatch as its host records it decides the badge, so a restarted worker never
- *  un-fails an old row; a sender the chat didn't start falls back to its live state, never to failed. */
-function agentMessageBadge(
-  worker: OrchestrationSessionWorker | undefined,
-  liveDot: AgentDotState | null | undefined
-): NativeChatEventBadge | null {
-  if (worker) {
-    return sessionWorkerIsRunning(worker) ? 'running' : worker.state === 'failed' ? 'failed' : null
-  }
-  return liveDot === 'working' ? 'running' : null
 }

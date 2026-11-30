@@ -2,6 +2,7 @@
 import {
   sessionWorkerAgentState,
   sessionWorkerIsRunning,
+  sessionWorkerIsWorking,
   sessionWorkerNeverStarted,
   sessionWorkerRestsOnAsk,
   type OrchestrationSessionWorker
@@ -260,6 +261,7 @@ export function botChatTreeDispatchWorker(
     key,
     title: clipActivityTitle(worker.title),
     state,
+    ...(state === 'running' && !sessionWorkerIsWorking(worker) ? { idle: true as const } : {}),
     ...(state === 'running' && worker.backgroundWait ? { waitsOnBackground: true as const } : {}),
     startedAt: worker.startedAt,
     // The list's own order and cursor read this time.

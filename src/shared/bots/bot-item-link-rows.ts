@@ -323,6 +323,7 @@ export function botItemWorkerRow(
     key: link.ref,
     title: link.title ?? link.ref,
     state: botItemWorkerState(link.state),
+    ...(link.idle ? { idle: true as const } : {}),
     startedAt: link.startedAt ?? 0,
     ...(link.settledAt !== null ? { settledAt: link.settledAt } : {}),
     dispatchId: link.latest ?? link.ref,

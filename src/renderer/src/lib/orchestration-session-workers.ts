@@ -71,6 +71,7 @@ function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker
     a.state === b.state &&
     a.activity === b.activity &&
     a.pendingQuestion === b.pendingQuestion &&
+    a.backgroundWait?.since === b.backgroundWait?.since &&
     a.liveness === b.liveness &&
     a.host === b.host &&
     a.worktreeId === b.worktreeId &&

@@ -21,6 +21,8 @@ export type BotChatTreeWorker = {
   placedWorktreeId?: string
   paneKey?: string
   note?: 'handed-over' | 'from-closed-chat' | 'automation-terminal'
+  /** Its Dispatch remains open between turns. Absent from older hosts. */
+  idle?: true
   /** Running, but its turn is over and it waits on background tasks it started. Absent from older hosts. */
   waitsOnBackground?: true
   /** Stop and open go through it; absent for a handed-over agent. */
@@ -119,6 +121,12 @@ export function chatIsGoing(chat: BotChatTreeChat): boolean {
 /** A chat's workers waiting on the owner. */
 export function chatWaitingCount(chat: BotChatTreeChat): number {
   return chat.running.filter((worker) => worker.state === 'needs-you').length
+}
+
+export function botChatTreeWorkerIsWorking(
+  worker: Pick<BotChatTreeWorker, 'state' | 'idle' | 'waitsOnBackground'>
+): boolean {
+  return worker.state === 'running' && !worker.idle && !worker.waitsOnBackground
 }
 
 /** A chat's workers still running, not counting those waiting on the owner or out of sight. */

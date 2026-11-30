@@ -8,7 +8,10 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import {
+  botChatTreeWorkerIsWorking,
+  type BotChatTreeWorker
+} from '../../../src/shared/bots/bot-chat-tree'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
 type TreeBot = { id: string; name: string }
@@ -29,11 +32,14 @@ export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Transla
   }
 }
 
-function WorkerIcon({ state }: { state: BotChatTreeWorker['state'] }) {
-  switch (state) {
+function WorkerIcon({ worker }: { worker: BotChatTreeWorker }) {
+  switch (worker.state) {
     case 'running':
+      return (
+        <AgentStateDot state={botChatTreeWorkerIsWorking(worker) ? 'working' : 'done'} decorative />
+      )
     case 'asking-bot':
-      return <AgentStateDot state="working" decorative />
+      return <AgentStateDot state="idle" decorative />
     case 'unreachable':
       return <AgentStateDot state="unverifiable" decorative />
     case 'needs-you':
@@ -67,7 +73,7 @@ export function MobileBotWorkerRow({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const counting = worker.state === 'running'
+  const counting = botChatTreeWorkerIsWorking(worker)
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
   const value =
@@ -91,7 +97,12 @@ export function MobileBotWorkerRow({
   const line2 = [note, worker.branch].filter(Boolean).join(' · ')
   const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
   const resolvedSubtitle = subtitle ?? (line2 || undefined)
-  const rawStateWord = stateLabel !== undefined ? stateLabel : botWorkerStateWord(worker.state, t)
+  const rawStateWord =
+    stateLabel !== undefined
+      ? stateLabel
+      : worker.idle
+        ? t('bots.row.idle', 'Idle')
+        : botWorkerStateWord(worker.state, t)
   // Avoid repeating the state word when the subtitle or value already displays it verbatim.
   const stateWord =
     rawStateWord && rawStateWord !== resolvedSubtitle && rawStateWord !== value
@@ -104,7 +115,7 @@ export function MobileBotWorkerRow({
         title={title}
         subtitle={resolvedSubtitle}
         subtitleLines={subtitle === undefined ? undefined : 1}
-        leading={<WorkerIcon state={worker.state} />}
+        leading={<WorkerIcon worker={worker} />}
         value={value}
         accessible={onOpen === undefined ? true : undefined}
         accessibilityLabel={accessibilityLabel}

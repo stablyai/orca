@@ -121,6 +121,7 @@ function treeWorker(row: DockRow): BotChatTreeWorker {
             : row.state === 'idle'
               ? 'done'
               : 'running',
+    ...(row.state === 'waiting' || row.state === 'coordinator' ? { idle: true as const } : {}),
     startedAt: row.startedAt ?? row.changedAt ?? Date.now(),
     ...(settled && row.changedAt !== null ? { settledAt: row.changedAt } : {})
   }

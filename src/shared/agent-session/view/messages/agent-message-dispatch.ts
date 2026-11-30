@@ -1,5 +1,13 @@
-import type { AgentMessageSource } from '../../journal/agent-session-message-source'
-import type { OrchestrationSessionWorker } from '../../../orchestration-session-workers'
+import type { AgentMessageSenderView } from './agent-message-presentation'
+import type {
+  AgentMessageSender,
+  AgentMessageSource
+} from '../../journal/agent-session-message-source'
+import {
+  sessionWorkerLiveEvidence,
+  type SessionWorkerActivityFacts,
+  type OrchestrationSessionWorker
+} from '../../../orchestration-session-workers'
 
 /** A reused worker terminal or chat runs several Dispatches; its mail belongs to the newest one that
  *  had started when the mail was sent. A busy chat takes mail at its next turn edge, so a report can
@@ -113,4 +121,23 @@ export function agentMessageSessionWorker(
     found = worker
   }
   return found
+}
+
+/** An addressed live row supplies worker activity when the receiver has no record for that Dispatch. */
+export function agentMessageWorkerEvidence(
+  sender: AgentMessageSender | undefined,
+  dispatchId: string | undefined,
+  view: AgentMessageSenderView
+): SessionWorkerActivityFacts | undefined {
+  if (dispatchId && view.workerDispatchId && dispatchId !== view.workerDispatchId) {
+    return undefined
+  }
+  return view.dot &&
+    view.dot !== 'failed' &&
+    (dispatchId ||
+      view.workerDispatchId ||
+      sender?.relation === 'worker' ||
+      sender?.party.address.startsWith(DISPATCH_ADDRESS))
+    ? sessionWorkerLiveEvidence(view.dot, view.workerPendingQuestion)
+    : undefined
 }

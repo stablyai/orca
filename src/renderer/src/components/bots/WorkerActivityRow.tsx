@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { Button } from '@/components/ui/button'
 import { ActivityRowButton } from './ActivityRowButton'
@@ -23,6 +23,7 @@ import { useAppStore } from '@/store'
 import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   sessionWorkerIsRunning,
+  sessionWorkerLiveEvidence,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
@@ -139,9 +140,14 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 // The question glyph, quiet: its coordinator owes the answer, not you.
                 <AgentQuestionIcon className="size-3 text-muted-foreground" />
               ) : look ? (
-                <StatusIndicator status={look.status} />
+                <StatusIndicator
+                  status={look.status}
+                  showTooltip={worker?.state !== 'working' || look.status !== 'done'}
+                />
               ) : props.dot ? (
-                <AgentStateDot state={props.dot} />
+                <StatusIndicator
+                  status={sessionWorkerLook(sessionWorkerLiveEvidence(props.dot)).status}
+                />
               ) : null
             }
             title={props.title || t('bots.activity.worker', 'Worker')}

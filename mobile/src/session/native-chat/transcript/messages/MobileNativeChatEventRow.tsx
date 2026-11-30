@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
-import { AGENT_WORKING_COLOR, WorkingRing } from '../../../../agents/presentation/AgentStateDot'
+import {
+  AGENT_WORKING_COLOR,
+  AgentStateDot,
+  WorkingRing
+} from '../../../../agents/presentation/AgentStateDot'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -24,19 +28,23 @@ export type MobileNativeChatEventBadge = 'running' | 'failed'
 /** The row's 14pt mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
 function MobileNativeChatEventIcon({
   children,
-  badge
+  badge,
+  workerBadge
 }: {
   children: ReactNode
   badge?: MobileNativeChatEventBadge | null
+  workerBadge?: 'working' | 'idle' | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   return (
     <View style={styles.mark}>
       {children}
-      {badge ? (
+      {badge || workerBadge ? (
         <View style={styles.badge}>
-          {badge === 'running' ? (
+          {workerBadge ? (
+            <AgentStateDot state={workerBadge === 'working' ? 'working' : 'done'} decorative />
+          ) : badge === 'running' ? (
             <WorkingRing color={AGENT_WORKING_COLOR} style={styles.spinner} />
           ) : (
             <View style={styles.failed}>
@@ -57,6 +65,7 @@ function MobileNativeChatEventIcon({
 export function MobileNativeChatEventRow({
   icon,
   badge,
+  workerBadge,
   children,
   label,
   action,
@@ -72,6 +81,7 @@ export function MobileNativeChatEventRow({
   icon: ReactNode
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
+  workerBadge?: 'working' | 'idle' | null
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children: ReactNode | ((open: boolean) => ReactNode)
   /** The words as plain text: the row button's name, with the time. */
@@ -94,11 +104,13 @@ export function MobileNativeChatEventRow({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const state =
-    badge === 'running'
+    badge === 'running' || workerBadge === 'working'
       ? t('chat.eventRow.running', 'Running')
       : badge === 'failed'
         ? t('chat.eventRow.failed', 'Failed')
-        : null
+        : workerBadge === 'idle'
+          ? t('bots.row.idle', 'Idle')
+          : null
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   const time = useMobileNativeChatMessageTimeLabel(timestamp)
   const toggles = details !== undefined && details !== null && details !== false
@@ -124,7 +136,9 @@ export function MobileNativeChatEventRow({
           accessibilityLabel={!toggles && state ? state : undefined}
           style={[styles.icon, line]}
         >
-          <MobileNativeChatEventIcon badge={badge}>{icon}</MobileNativeChatEventIcon>
+          <MobileNativeChatEventIcon badge={badge} workerBadge={workerBadge}>
+            {icon}
+          </MobileNativeChatEventIcon>
         </View>
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>

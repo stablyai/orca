@@ -2,6 +2,9 @@ import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Re
 import { ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import StatusIndicator, {
+  type Status
+} from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import {
@@ -25,23 +28,27 @@ export type NativeChatEventBadge = 'running' | 'failed' | 'needs-input' | 'queue
 export function NativeChatEventIcon({
   children,
   badge,
+  statusBadge,
   badgeClassName
 }: {
   children: React.ReactNode
   badge?: NativeChatEventBadge | null
+  statusBadge?: Status
   badgeClassName?: string
 }): React.JSX.Element {
   return (
     <span className="relative flex size-3.5 items-center justify-center">
       {children}
-      {badge ? (
+      {badge || statusBadge ? (
         <span
           className={cn(
             'absolute -right-1 -bottom-1 flex size-2.5 items-center justify-center rounded-full bg-chat-pane',
             badgeClassName
           )}
         >
-          {badge === 'running' ? (
+          {statusBadge ? (
+            <StatusIndicator status={statusBadge} showTooltip={false} />
+          ) : badge === 'running' ? (
             <AgentWorkingSpinner className="size-[7px] border-[1.5px]" />
           ) : badge === 'failed' ? (
             <span className="flex size-2 items-center justify-center rounded-full bg-destructive text-chat-pane">
