@@ -91,6 +91,13 @@ export function useEditorPanelDiffContentLoader({
               0,
               file.filePath.length - file.relativePath.length - 1
             )
+            // A tab of a nested repository names the repository to git; its own file path is what
+            // remains after the repository directory, and `relativePath` stays workspace-relative.
+            const repoPath = file.repoPath || undefined
+            const diffFilePath =
+              repoPath && file.relativePath.startsWith(`${repoPath}/`)
+                ? file.relativePath.slice(repoPath.length + 1)
+                : file.relativePath
             const branchCompare =
               file.branchCompare?.baseOid &&
               file.branchCompare.headOid &&
@@ -139,8 +146,9 @@ export function useEditorPanelDiffContentLoader({
                         {
                           commitOid: commitCompare.commitOid,
                           parentOid: commitCompare.parentOid,
-                          filePath: file.relativePath,
-                          oldPath: file.branchOldPath
+                          filePath: diffFilePath,
+                          oldPath: file.branchOldPath,
+                          ...(repoPath ? { repoPath } : {})
                         },
                         readOptions
                       )
@@ -173,12 +181,13 @@ export function useEditorPanelDiffContentLoader({
                           connectionId
                         },
                         {
-                          filePath: file.relativePath,
+                          filePath: diffFilePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
                           ...(effectiveDiffSource === 'staged' && file.branchOldPath
                             ? { oldPath: file.branchOldPath }
-                            : {})
+                            : {}),
+                          ...(repoPath ? { repoPath } : {})
                         },
                         readOptions
                       )
