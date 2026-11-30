@@ -23,6 +23,8 @@ export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, '
   onPermission?: 'refuse' | 'wait'
   /** Refuse binding changes with terminal_handle_stale; never send admitted prompt text to a replacement process. */
   expectedBinding?: AgentPromptExpectedBinding
+  /** Synchronous caller fence run with the runtime's own checks right before every write, held Enters included. */
+  assertBeforeWrite?: (ptyId: string) => void
   /** Leave the paste unsent when a dialog shows after it, rather than answer the dialog with Enter. */
   withholdSubmitOnDialog?: boolean
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */

@@ -245,7 +245,7 @@ export async function startRemoteOwnedWorker(
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    settleUnansweredStart(
+    const earlierMayRun = settleUnansweredStart(
       runtime,
       link.conversation_id,
       taskId,
@@ -255,6 +255,12 @@ export async function startRemoteOwnedWorker(
       nothingSent,
       sendAttempt
     )
+    if (earlierMayRun) {
+      throw new OrchestrationError(
+        'operation_unknown',
+        `This attempt was not sent to ${server.name}, but an earlier attempt of the same start may have reached it, so Orca keeps the Task placed there. Retry with the same request to learn its outcome.`
+      )
+    }
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)
@@ -317,18 +323,21 @@ function settleUnansweredStart(
   createdByStart: boolean,
   nothingSent: boolean,
   sendAttempt: number
-): void {
+): boolean {
   const db = runtime.getOrchestrationDb()
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const outcomeUnknown =
     (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
     (serverNeverAnswered(error) && data?.effectsApplied !== false)
+  // An unsent refusal on a replay cannot clear a reservation whose earlier send may have reached the server.
+  const earlierMayRun = !nothingSent && failedBeforeSending(error)
   if (named) {
     recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
-  } else if (!outcomeUnknown) {
+  } else if (!outcomeUnknown && !earlierMayRun) {
     releaseRemotePlacement(db, taskId, key, { createdByStart })
   } else if (nothingSent && failedBeforeSending(error)) {
     markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
   }
+  return !named && !outcomeUnknown && earlierMayRun
 }

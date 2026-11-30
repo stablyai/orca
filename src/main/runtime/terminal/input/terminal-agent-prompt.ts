@@ -88,6 +88,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (this.isPtyStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
       }
+      options.assertBeforeWrite?.(ptyId)
     }
     const beforeWrite = async (signal: AbortSignal): Promise<void> => {
       assertWritable(signal)

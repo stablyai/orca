@@ -143,6 +143,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       runtime,
       handle: terminalHandle,
       beforeWrite,
+      assertBeforeWrite: assertStarting,
       ...(args.expectedBinding ? { expectedBinding: args.expectedBinding } : {}),
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
       withholdSubmitOnDialog: true,
