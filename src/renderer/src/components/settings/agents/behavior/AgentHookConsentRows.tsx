@@ -42,14 +42,14 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
   const [busy, setBusy] = useState<AgentHookTarget | null>(null)
 
   const agents = (detected ?? []).filter(isAgentHookTarget)
-  // Only detected agents' configs are read (each read is sync on main).
+  // Only detected agents' configs are read (each read parses a config file).
   const agentsKey = agents.join(',')
   const refresh = (): void => readStatuses(agentsKey, setStatuses)
   useEffect(() => {
     void ensureNativeDetectedAgents()
   }, [ensureNativeDetectedAgents])
   // Re-read disk whenever an answer lands here, on the card, or from another client.
-  // By value: settings writes republish a fresh copy of unchanged answers (each read is sync on main).
+  // By value: settings writes republish a fresh copy of unchanged answers.
   const consentKey = JSON.stringify(settings?.agentHookConsent ?? {})
   useEffect(() => {
     if (!isAgentHookDecisionInFlight()) {

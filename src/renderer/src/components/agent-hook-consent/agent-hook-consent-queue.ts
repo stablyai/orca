@@ -3,7 +3,6 @@ import { useAppStore } from '@/store/index'
 import { readThisComputerDetectedAgents } from './agent-hook-consent-inventory'
 import type { AppState } from '@/store/types'
 import { resolveWorktreeResourceTarget } from '@/runtime/hosts/platform/execution-host-facts'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { AgentHookTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
@@ -102,20 +101,10 @@ function enqueue(agent: string): void {
   void showNext()
 }
 
-// Consent covers this computer, WSL hosts included: the desktop's WSL relay installs their hooks.
-// An SSH or remote host keeps installing hooks itself.
+// Consent covers this computer only; an SSH, remote or WSL host keeps installing hooks itself.
 function isLocalWorktree(state: AppState, worktreeId: string): boolean {
   const host = resolveWorktreeResourceTarget(state, worktreeId).host
-  if (host === null || host.kind === 'local') {
-    return true
-  }
-  return (
-    host.kind === 'runtime' &&
-    (state.runtimeEnvironments ?? []).some(
-      (environment) =>
-        environment.id === host.environmentId && isWslHostRuntimeEnvironment(environment)
-    )
-  )
+  return host === null || host.kind === 'local'
 }
 
 /**

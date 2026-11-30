@@ -57,6 +57,10 @@ export function createAgentHookConsentService(
     // Why re-check here: a restored pane can appear before startup's adoption pass has run.
     // Only this agent's config: startup adoption covers the rest.
     const own = await readManagedAgentHookStatusesOffMain([agent])
+    // Unknown, not absent: asking could lead a decline to remove hooks adoption would have kept.
+    if (own.some((status) => status.state === 'error' && !status.managedHooksPresent)) {
+      throw new Error(own[0]?.detail ?? `Could not read ${agent}'s hook status`)
+    }
     adoptPresentAgentHooks({ getSettings: () => store.getSettings(), writeConsent }, own)
     const current = store.getSettings()
     if (readAgentHookConsent(current, agent) !== null) {

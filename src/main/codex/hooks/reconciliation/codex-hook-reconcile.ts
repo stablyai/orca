@@ -11,6 +11,8 @@ import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-instal
 
 type ReconcileConfig = {
   isEnabled: () => boolean
+  /** Switch on, whatever the consent answer: launches reuse prepared homes only once Codex's hashes are known. */
+  shouldWarmAnswer?: () => boolean
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
 }
@@ -58,7 +60,8 @@ export function startCodexHooks({
   ])
   startCodexHookHashLookup(pathReady, ready)
   // Warm the hash cache before the first managed launch.
-  void ready.then(() => (appConfig.isEnabled() ? resolveCodexHookAnswer() : undefined))
+  const shouldWarm = appConfig.shouldWarmAnswer ?? appConfig.isEnabled
+  void ready.then(() => (shouldWarm() ? resolveCodexHookAnswer() : undefined))
   // Early launches must join this run and wait for PATH hydration.
   void reconcileAfter(ready, { convertOlderForms: true })
 }
