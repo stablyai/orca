@@ -157,10 +157,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const argvForm = buildGuestArgv(environment, spec, 'argv')
   const wslExecutable = await resolveWslExecutablePathAsync()
   // Windows counts executable, distro and --exec prefix in the same command-line budget.
-  const fullLine = [
-    wslExecutable,
-    ...buildWslExecArgs(spec.distro, argvForm, { user: spec.user })
-  ]
+  const fullLine = [wslExecutable, ...buildWslExecArgs(spec.distro, argvForm, { user: spec.user })]
   // Prefer argv to preserve stdin; oversized unbounded hooks must use stdin or fail to spawn.
   const delivery: 'argv' | 'stdin' =
     spec.script !== undefined && commandLineLength(fullLine) > MAX_COMMAND_LINE_CHARS

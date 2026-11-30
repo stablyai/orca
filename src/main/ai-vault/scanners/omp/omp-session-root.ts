@@ -201,7 +201,9 @@ export async function ompProfileSessionsDirsAsync(
       ? join(env.XDG_DATA_HOME, 'omp', 'profiles')
       : undefined
   const dirLists = await Promise.all(
-    [profilesDir, xdgProfilesDir].map((dir) => (dir ? profileDirNamesAsync(dir) : Promise.resolve([])))
+    [profilesDir, xdgProfilesDir].map((dir) =>
+      dir ? profileDirNamesAsync(dir) : Promise.resolve([])
+    )
   )
   const names = new Set(dirLists.flat())
   const candidates = [...names]

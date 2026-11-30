@@ -7,7 +7,10 @@ import {
   classifyDaemonGeneration,
   listDaemonPidFileProtocols
 } from '../../launch/daemon-generation-liveness'
-import { getDaemonHistoryDirAsync, getDaemonRuntimeDirAsync } from '../../launch/daemon-launch-paths'
+import {
+  getDaemonHistoryDirAsync,
+  getDaemonRuntimeDirAsync
+} from '../../launch/daemon-launch-paths'
 import { readFile } from 'node:fs/promises'
 import {
   getDaemonPidPath,
@@ -114,9 +117,7 @@ export function newerDaemonStopping(protocolVersion: number): boolean {
  * their terminal RPCs. One this app relays chats through stays (and its terminals stay held):
  * stopping it would end those chats' agents.
  */
-export function reopenNewerDaemonTerminals(
-  runtimeDir?: string
-): Promise<NewerDaemonReopenResult> {
+export function reopenNewerDaemonTerminals(runtimeDir?: string): Promise<NewerDaemonReopenResult> {
   // Cleared on the stored promise: a pass that never awaits (every daemon relaying) must not stay cached.
   reopenInFlight ??= (async () => {
     const resolvedRuntimeDir = runtimeDir ?? (await getDaemonRuntimeDirAsync())

@@ -2,6 +2,7 @@ import { claudeAccountUsagePreparation } from './claude-account-usage-preparatio
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
+import { existsSync } from 'node:fs'
 import {
   writeClaudeProfilePointerAsync,
   writeClaudeProfilePointerSync
@@ -37,7 +38,11 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
-import { isDirectory, listClaudeProfileHomes, listClaudeProfileHomesAsync } from '../claude-profile-homes'
+import {
+  isDirectory,
+  listClaudeProfileHomes,
+  listClaudeProfileHomesAsync
+} from '../claude-profile-homes'
 import {
   claudeStateFile,
   readClaudeFolderLogin,

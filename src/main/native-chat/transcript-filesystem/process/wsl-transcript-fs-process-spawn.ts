@@ -76,8 +76,7 @@ void (async () => {
 })()
 
 export function forkWslTranscriptFsProcess(): ChildProcess {
-  const entryPath =
-    cachedWslTranscriptEntryPath ?? getWslTranscriptFsCandidates(__dirname)[0]
+  const entryPath = cachedWslTranscriptEntryPath ?? getWslTranscriptFsCandidates(__dirname)[0]
   if (cachedWslTranscriptEntryPath !== null && !cachedWslTranscriptEntryExists) {
     throw new Error(`WSL transcript filesystem process entry not found: ${entryPath}`)
   }

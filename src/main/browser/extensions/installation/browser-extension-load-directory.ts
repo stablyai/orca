@@ -225,9 +225,9 @@ async function buildPrivateFileOnDiskLookup(
   packageFiles: readonly string[]
 ): Promise<(resource: string) => boolean> {
   const privateIds = new Set(
-    (await Promise.all(ORCA_PRIVATE_FILES.map((file) => fileIdentity(join(directory, file))))).filter(
-      (id): id is string => id !== null
-    )
+    (
+      await Promise.all(ORCA_PRIVATE_FILES.map((file) => fileIdentity(join(directory, file))))
+    ).filter((id): id is string => id !== null)
   )
   if (privateIds.size === 0) {
     return () => false

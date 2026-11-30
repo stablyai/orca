@@ -1,6 +1,9 @@
 import { access, mkdir, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { OrcaProfileIndex, OrcaProfileListState } from '../../shared/orca-profiles/orca-profiles'
+import type {
+  OrcaProfileIndex,
+  OrcaProfileListState
+} from '../../shared/orca-profiles/orca-profiles'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import {
   getOrcaProfileDirectory,

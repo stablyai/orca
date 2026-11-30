@@ -6,7 +6,10 @@ import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
 import { removeRealHomeCodexHookForOptOut } from '../reconciliation/codex-real-home-hook-install'
-import type { CodexHookAnswer, CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
+import type {
+  CodexHookAnswer,
+  CodexHookHashes
+} from '../../trust/hooks/codex-hook-trust-derivation'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 export async function refreshCodexRuntimeUserHooksExclusively(

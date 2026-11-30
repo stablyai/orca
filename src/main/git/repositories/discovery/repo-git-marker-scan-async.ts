@@ -49,7 +49,11 @@ function stripInlineGitComment(value: string): string {
 
 function normalizeGitConfigValue(raw: string): string {
   const withoutComment = stripInlineGitComment(raw).trim()
-  if (withoutComment.startsWith('"') && withoutComment.endsWith('"') && withoutComment.length >= 2) {
+  if (
+    withoutComment.startsWith('"') &&
+    withoutComment.endsWith('"') &&
+    withoutComment.length >= 2
+  ) {
     return withoutComment.slice(1, -1).trim()
   }
   return withoutComment
@@ -199,7 +203,9 @@ async function hasValidLinkedWorktreeGitDirectoryAsync(gitDir: string): Promise<
 }
 
 async function hasValidBareRepoMarkerAsync(path: string): Promise<boolean> {
-  return (await hasValidCommonGitDirectoryAsync(path)) && !(await gitConfigDeclaresNonBareAsync(path))
+  return (
+    (await hasValidCommonGitDirectoryAsync(path)) && !(await gitConfigDeclaresNonBareAsync(path))
+  )
 }
 
 async function gitConfigDeclaresNonBareAsync(gitDir: string): Promise<boolean> {

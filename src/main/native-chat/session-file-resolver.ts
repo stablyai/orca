@@ -37,7 +37,10 @@ import type { WslTranscriptFsError } from './transcript-filesystem/wsl-transcrip
 
 // Read shared discovery roots per call; preference order prevents cross-account matches.
 async function claudeProjectsDirs(): Promise<string[]> {
-  return uniqueDirs([...claudeProjectsHostDirs(), ...(await claudeProfileHistoryDirsAsync('projects'))])
+  return uniqueDirs([
+    ...claudeProjectsHostDirs(),
+    ...(await claudeProfileHistoryDirsAsync('projects'))
+  ])
 }
 
 // Search managed Codex before user homes; use the path-only getter to avoid launch-time mkdirSync on polls.
@@ -159,17 +162,12 @@ async function resolveSessionFileById(
   // Explicit roots pin an account; fallback could silently read another account’s transcript.
   if (transcriptAgent === 'claude') {
     const override = options.claudeProjectsDir
-    return resolveTiered(
-      'claude',
-      trimmedId,
-      override ? [override] : await claudeProjectsDirs(),
-      {
-        wslTier: wslTier && !override,
-        cwd: options.cwd,
-        signal,
-        strictErrors: options.strictErrors
-      }
-    )
+    return resolveTiered('claude', trimmedId, override ? [override] : await claudeProjectsDirs(), {
+      wslTier: wslTier && !override,
+      cwd: options.cwd,
+      signal,
+      strictErrors: options.strictErrors
+    })
   }
   if (transcriptAgent === 'codex') {
     const override = options.codexSessionsDirs

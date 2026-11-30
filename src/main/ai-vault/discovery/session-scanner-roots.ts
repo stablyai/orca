@@ -114,8 +114,11 @@ export async function ompSessionsRootDirsAsync(args: {
     args.ompSessionsDir === undefined ? ompProfileSessionsDirsAsync() : Promise.resolve([])
   ])
   return uniqueDirs(
-    [primary, ...profiles, ...wslHomeSessionDirs('omp', normalizedWslHomeDirs(args.wslHomeDirs))]
-      .filter((rootDir) => rootDir.trim().length > 0)
+    [
+      primary,
+      ...profiles,
+      ...wslHomeSessionDirs('omp', normalizedWslHomeDirs(args.wslHomeDirs))
+    ].filter((rootDir) => rootDir.trim().length > 0)
   )
 }
 

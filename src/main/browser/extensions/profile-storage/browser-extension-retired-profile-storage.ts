@@ -45,11 +45,13 @@ async function writeRetiredProfiles(partitions: ReadonlySet<string>): Promise<vo
 }
 
 function enqueueRetiredProfilesMutation(mutate: (partitions: Set<string>) => void): Promise<void> {
-  const next = mutationQueue.catch(() => {}).then(async () => {
-    const pending = await readRetiredProfiles()
-    mutate(pending)
-    await writeRetiredProfiles(pending)
-  })
+  const next = mutationQueue
+    .catch(() => {})
+    .then(async () => {
+      const pending = await readRetiredProfiles()
+      mutate(pending)
+      await writeRetiredProfiles(pending)
+    })
   mutationQueue = next.catch(() => {})
   return next
 }

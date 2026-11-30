@@ -220,7 +220,10 @@ export class OpenCodeHookService {
       }
       return {}
     }
-    const exists = await access(existingConfigDir).then(() => true, () => false)
+    const exists = await access(existingConfigDir).then(
+      () => true,
+      () => false
+    )
     if (!exists && !this.tuiOnlyDirectory) {
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
     }

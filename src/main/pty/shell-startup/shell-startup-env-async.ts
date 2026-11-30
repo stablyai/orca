@@ -1,9 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
-import {
-  _shellStartupEnvInternals,
-  type ShellStartupEnvSource
-} from './shell-startup-env'
+import { _shellStartupEnvInternals, type ShellStartupEnvSource } from './shell-startup-env'
 
 async function fishSnippetPathsAsync(snippetDir: string): Promise<readonly string[]> {
   try {

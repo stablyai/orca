@@ -142,8 +142,8 @@ function installBrowserExtensionSupport(): void {
     registerBrowserExtensionNamespaces()
   })
   void Promise.all([
-    import('./installation/browser-extension-install-store').then(({ getBrowserExtensionInstallStore }) =>
-      getBrowserExtensionInstallStore().preload()
+    import('./installation/browser-extension-install-store').then(
+      ({ getBrowserExtensionInstallStore }) => getBrowserExtensionInstallStore().preload()
     ),
     import('./profile-storage/browser-extension-profile-state-store').then(
       ({ getBrowserExtensionProfileStateStore }) => getBrowserExtensionProfileStateStore().preload()

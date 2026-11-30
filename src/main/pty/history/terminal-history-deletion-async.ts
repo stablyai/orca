@@ -3,10 +3,7 @@ import { basename, join } from 'node:path'
 import { deleteFishHistoryFileAsync, resolveFishHistoryDir } from './fish-history-session'
 import { readHistoryMetaAsync } from './terminal-history'
 import { PENDING_DELETE_DIR_NAME } from './terminal-history-paths'
-import {
-  scheduleHistoryTreeRemoval,
-  wslDistroForHistoryRoot
-} from './terminal-history-deletion'
+import { scheduleHistoryTreeRemoval, wslDistroForHistoryRoot } from './terminal-history-deletion'
 
 async function tombstoneHistoryTreeAsync(dir: string, historyRoot: string): Promise<string | null> {
   try {

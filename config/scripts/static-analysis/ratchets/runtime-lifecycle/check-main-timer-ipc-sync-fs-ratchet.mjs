@@ -38,10 +38,12 @@ function moduleKeys(file) {
 function collectDirectSyncFsSites(sources) {
   const sites = new Map()
   for (const [file, contents] of sources) {
-    const found = directSyncFsCollector.collectUses(file, contents).sites.map(({ name, position }) => ({
-      position,
-      reaches: `${name} in ${file}`
-    }))
+    const found = directSyncFsCollector
+      .collectUses(file, contents)
+      .sites.map(({ name, position }) => ({
+        position,
+        reaches: `${name} in ${file}`
+      }))
     if (found.length > 0) {
       sites.set(file, found)
     }
@@ -86,17 +88,21 @@ function collectBlockingClassMethods(sf, directPositions, helperPositions) {
       }
       const marked = new Map()
       for (const method of methods) {
-        const directHit = directPositions.find((s) => s.position >= method.start && s.position < method.end)
+        const directHit = directPositions.find(
+          (s) => s.position >= method.start && s.position < method.end
+        )
         if (directHit) {
           marked.set(method.name, directHit.reaches)
           continue
         }
-        const helperHit = helperPositions.find((s) => s.position >= method.start && s.position < method.end)
+        const helperHit = helperPositions.find(
+          (s) => s.position >= method.start && s.position < method.end
+        )
         if (helperHit) {
           marked.set(method.name, helperHit.reaches)
         }
       }
-      for (let changed = true; changed; ) {
+      for (let changed = true; changed;) {
         changed = false
         for (const method of methods) {
           if (marked.has(method.name)) {

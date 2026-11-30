@@ -121,7 +121,9 @@ export async function resolvePosixTombstoneInterpreterAsync(
 }
 
 /** Async counterpart to readVerifiedShebangInterpreter. */
-export async function readVerifiedShebangInterpreterAsync(filePath: string): Promise<string | null> {
+export async function readVerifiedShebangInterpreterAsync(
+  filePath: string
+): Promise<string | null> {
   let firstLine: string
   try {
     firstLine = (await readFile(filePath, 'utf8')).split('\n', 1)[0] ?? ''

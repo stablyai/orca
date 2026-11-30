@@ -9,7 +9,10 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { getCodexSettingsBaselinePath } from '../../configuration/settings/config-settings-baseline'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
-import type { CodexHookAnswer, CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
+import type {
+  CodexHookAnswer,
+  CodexHookHashes
+} from '../../trust/hooks/codex-hook-trust-derivation'
 import { getProvenancePath } from '../../trust/hooks/hook-trust-promotion'
 import { getConfigPath, getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'

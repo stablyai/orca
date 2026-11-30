@@ -85,10 +85,7 @@ export async function readTerminalHistoryMetaFromDirAsync(
   }
 }
 
-export async function writeTerminalHistoryMetaAsync(
-  dir: string,
-  meta: SessionMeta
-): Promise<void> {
+export async function writeTerminalHistoryMetaAsync(dir: string, meta: SessionMeta): Promise<void> {
   const metaPath = join(dir, 'meta.json')
   await fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
   await tightenPathModeAsync(metaPath, PRIVATE_FILE_MODE)

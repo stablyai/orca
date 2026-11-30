@@ -8,7 +8,11 @@ export {
   type KeyedJsonRowStreamedLoad
 } from './keyed-json-row-plan'
 import SyncDatabase from '../sync-database'
-import { openVersionedCacheDatabase, prepareVersionedCacheDirectoryAsync, removeVersionedCacheDatabase } from '../versioned-cache-database'
+import {
+  openVersionedCacheDatabase,
+  prepareVersionedCacheDirectoryAsync,
+  removeVersionedCacheDatabase
+} from '../versioned-cache-database'
 import { hardenSqliteDatabaseFilesAsync } from '../harden-database-files'
 import { classifyRowCacheFailure } from './row-cache-failure'
 import { readLegacyJsonSource, removeLegacyJsonSource } from './legacy-json-source'

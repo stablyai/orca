@@ -18,11 +18,7 @@ import {
   normalizeAppIconId,
   type BuiltInAppIconId
 } from '../../../shared/app-lifecycle/identity/app-icon'
-import {
-  getCustomAppIconPath,
-  getCustomAppIconRevision,
-  hasCustomAppIcon
-} from './custom-app-icon'
+import { getCustomAppIconPath, getCustomAppIconRevision, hasCustomAppIcon } from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
 
 const isMac = process.platform === 'darwin'
@@ -90,7 +86,9 @@ let macDockIconPersistenceQueue = Promise.resolve()
 import { applyAppIconFromPath } from './app-icon-async'
 export { applyAppIconAsync } from './app-icon-async'
 
-export function getBuiltInAppIconPath(iconId: Exclude<ReturnType<typeof normalizeAppIconId>, typeof CUSTOM_APP_ICON_ID>): string {
+export function getBuiltInAppIconPath(
+  iconId: Exclude<ReturnType<typeof normalizeAppIconId>, typeof CUSTOM_APP_ICON_ID>
+): string {
   return APP_ICON_PATHS[iconId]
 }
 

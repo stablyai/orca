@@ -53,7 +53,9 @@ export async function claudeProfileTranscriptDirsAsync(): Promise<string[]> {
   return [...projects, ...transcripts]
 }
 
-export async function listClaudeTranscriptFiles(profileDirs?: readonly string[]): Promise<string[]> {
+export async function listClaudeTranscriptFiles(
+  profileDirs?: readonly string[]
+): Promise<string[]> {
   const resolvedProfileDirs = profileDirs ?? (await claudeProfileTranscriptDirsAsync())
   const roots = new Set([CLAUDE_PROJECTS_DIR, CLAUDE_TRANSCRIPTS_DIR, ...resolvedProfileDirs])
   const files = await Promise.all([...roots].map((root) => walkJsonlFiles(root)))

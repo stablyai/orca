@@ -1,10 +1,7 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
-import {
-  isSafeDescendCandidate,
-  safeRemoveOverlayAsync
-} from '../../pty/scrollback/overlay-mirror'
+import { isSafeDescendCandidate, safeRemoveOverlayAsync } from '../../pty/scrollback/overlay-mirror'
 import {
   OPENCODE_OVERLAY_MANIFEST_FILE,
   readOpenCodeOverlayManifestAsync
