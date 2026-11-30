@@ -177,14 +177,11 @@ it('a released bulk wait stops rechecking WAL pressure', async () => {
   cleanup.push(() => writer.close())
   writer.exec(`PRAGMA page_size=512; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
     CREATE TABLE writes(id INTEGER PRIMARY KEY, body BLOB);`)
-  let asks = 0
   // A worker that never answers, like one stuck behind a pinned reader.
   const silent = Object.assign(new EventEmitter(), {
     postMessage: (message: { type: string }) => {
       if (message.type === 'stop') {
         queueMicrotask(() => silent.emit('exit', 0))
-      } else {
-        asks++
       }
     },
     unref: () => {},
@@ -192,17 +189,19 @@ it('a released bulk wait stops rechecking WAL pressure', async () => {
   })
   const owner = new JournalCheckpointOwner(writer, filename, { factory: () => silent })
   cleanup.push(() => owner.close())
+  // Each recheck relieves WAL pressure once; that is the repeated work a stale wait would keep doing.
+  const rechecks = vi.spyOn(owner as unknown as { relieve(): void }, 'relieve')
   // Past the bulk ceiling and below the send ceiling.
   writer.prepare('INSERT INTO writes VALUES(1, zeroblob(6000000))').run()
   owner.afterCommit()
   const waiting = owner.beforeWrite(false)
   vi.advanceTimersByTime(1_000)
-  expect(asks).toBeGreaterThan(5)
+  expect(rechecks.mock.calls.length).toBeGreaterThan(5)
 
   owner.release(false)
   await waiting
-  const released = asks
+  const released = rechecks.mock.calls.length
   vi.advanceTimersByTime(10_000)
-  expect(asks).toBe(released)
+  expect(rechecks.mock.calls.length).toBe(released)
   expect(owner.admits(false)).toBe(false)
 })
