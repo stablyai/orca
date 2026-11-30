@@ -15,6 +15,20 @@ const AWAIT_WORKER_REPORTS =
 export const WORKER_DONE_RECORDED_NEXT = 'Recorded. End your turn.'
 // From the request, queue time included; the reader's own timeout starts only once a read runs.
 const WORKER_REPORT_WAIT_READ_DEADLINE_MS = 3_000
+// One read per Run in flight: checks that miss the deadline share it instead of queueing more.
+const reportWaitReads = new Map<string, Promise<WorkerTerminalListRow[][]>>()
+
+function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTerminalListRow[][]> {
+  const pending = reportWaitReads.get(runId)
+  if (pending) {
+    return pending
+  }
+  const read = orchestrationReader()
+    .read(db, 'workerReportWaitRows', { runId })
+    .finally(() => reportWaitReads.delete(runId))
+  reportWaitReads.set(runId, read)
+  return read
+}
 
 const ReadyWorkerStart = lazyZodSchema(() =>
   z.looseObject({
@@ -89,7 +103,7 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
   let deadline: ReturnType<typeof setTimeout> | undefined
   try {
     slices = await Promise.race([
-      orchestrationReader().read(db, 'workerReportWaitRows', { runId }),
+      reportWaitRows(db, runId),
       new Promise<undefined>((resolve) => {
         deadline = setTimeout(resolve, WORKER_REPORT_WAIT_READ_DEADLINE_MS)
       })
@@ -101,6 +115,7 @@ async function awaitsWorkerReports(runtime: OrcaRuntimeService, runId: string): 
     clearTimeout(deadline)
   }
   if (!slices) {
+    console.warn(`[orchestration] worker report wait read for ${runId} missed its deadline`)
     return false
   }
   for (const rows of slices) {
