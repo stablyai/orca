@@ -49,7 +49,7 @@ export class PushBadgeSync {
   private stopped = true
   private unsubscribe: (() => void) | null = null
   private expiryTimer: { cancel: () => void } | null = null
-  private expiredWaitingPanes: ReadonlySet<string> | undefined
+  private unverifiedWaitingPanes: ReadonlySet<string> | undefined
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
   private readonly runtime: PushBadgeSyncOptions['runtime']
@@ -65,7 +65,7 @@ export class PushBadgeSync {
     this.unsubscribe ??= subscribeNeedsYouBadgeChanges(
       this.runtime,
       () => this.request(),
-      (paneKey) => this.expiredWaitingPanes?.has(paneKey) === true
+      (paneKey) => this.unverifiedWaitingPanes?.has(paneKey) === true
     )
     this.request()
   }
@@ -187,11 +187,10 @@ export class PushBadgeSync {
       this.scheduleExpiry(undefined)
       return null
     }
-    const { count, nextExpiryMs, expiredWaitingPanes } = await countNeedsYouForBadge(
-      this.runtime,
-      now
+    const { count, nextExpiryMs, unverifiedWaitingPanes } = await countNeedsYouForBadge(
+      this.runtime
     )
-    this.expiredWaitingPanes = expiredWaitingPanes
+    this.unverifiedWaitingPanes = unverifiedWaitingPanes
     this.scheduleExpiry(nextExpiryMs)
     const stale = live.filter(
       (target) => this.accepted.get(target.registration.registrationId) !== count

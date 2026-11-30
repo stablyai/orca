@@ -70,7 +70,7 @@ describe('countNeedsYouForBadge', () => {
       }
     }
 
-    const result = await countNeedsYouForBadge(source, NOW)
+    const result = await countNeedsYouForBadge(source, () => NOW)
     // 3 live agents + 3 bot items + 1 access request
     expect(result.count).toBe(7)
     expect(result.nextExpiryMs).toBe(60_000)
@@ -84,7 +84,7 @@ describe('countNeedsYouForBadge', () => {
       ]
     }
 
-    const result = await countNeedsYouForBadge(source, NOW)
+    const result = await countNeedsYouForBadge(source, () => NOW)
     expect(result.count).toBe(0)
     expect(result.nextExpiryMs).toBeUndefined()
   })
@@ -101,7 +101,7 @@ describe('countNeedsYouForBadge', () => {
       ]
     }
 
-    const result = await countNeedsYouForBadge(source, NOW)
+    const result = await countNeedsYouForBadge(source, () => NOW)
     expect(result.count).toBe(1)
     expect(result.nextExpiryMs).toBe(AGENT_STATUS_STALE_AFTER_MS - 10_000)
   })
@@ -111,13 +111,34 @@ describe('countNeedsYouForBadge', () => {
       getAgentStatusSnapshotFn: () => [statusRow({ receivedAt: NOW - AGENT_STATUS_STALE_AFTER_MS })]
     }
 
-    await expect(countNeedsYouForBadge(source, NOW)).resolves.toEqual({
+    await expect(countNeedsYouForBadge(source, () => NOW)).resolves.toEqual({
       count: 1,
       nextExpiryMs: 1
     })
-    await expect(countNeedsYouForBadge(source, NOW + 1)).resolves.toEqual({
+    await expect(countNeedsYouForBadge(source, () => NOW + 1)).resolves.toEqual({
       count: 0,
-      expiredWaitingPanes: new Set(['tab-1:leaf-1'])
+      unverifiedWaitingPanes: new Set(['tab-1:leaf-1'])
+    })
+  })
+
+  it('records waiters that expire during source reads or have yet to be confirmed after restore', async () => {
+    let now = NOW
+    const source: NeedsYouBadgeSource = {
+      getAgentStatusSnapshotFn: () => [
+        statusRow({ receivedAt: NOW - AGENT_STATUS_STALE_AFTER_MS }),
+        statusRow({ paneKey: 'restored', restoredUnconfirmed: true })
+      ],
+      botItems: {
+        needsYouCounts: async (at) => {
+          now += 1_000
+          return { at, counts: {}, othersLast: {} }
+        }
+      }
+    }
+
+    await expect(countNeedsYouForBadge(source, () => now)).resolves.toEqual({
+      count: 0,
+      unverifiedWaitingPanes: new Set(['tab-1:leaf-1', 'restored'])
     })
   })
 })
