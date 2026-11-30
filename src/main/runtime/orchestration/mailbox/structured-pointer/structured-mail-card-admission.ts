@@ -29,6 +29,12 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   redeliver: (mailboxHandle: string) => void
 }
 
+function isResend(
+  input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[]
+): input is readonly mailCustody.StructuredMailResend[] {
+  return input.length > 0 && 'row' in input[0]!
+}
+
 /** One card for these messages, each with its own reservation under the card's one operation id.
  *  `again`: rows of an earlier card, made again. 'split' when they don't fit one card.
  *  A session whose agent is not running needs nothing first: an accepted send starts it. */
@@ -41,12 +47,11 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   senderSnapshot: SenderSnapshotResolver
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
-  const again =
-    input.length > 0 && 'row' in input[0]! ? (input as mailCustody.StructuredMailResend[]) : null
+  const again = isResend(input) ? input : null
   const members = (
-    again
-      ? again.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
-      : [...(input as readonly MessageRow[])]
+    isResend(input)
+      ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
+      : [...input]
   ).toSorted((a, b) => a.sequence - b.sequence)
   if (members.length === 0) {
     return 'next'
