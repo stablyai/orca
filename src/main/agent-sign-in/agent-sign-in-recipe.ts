@@ -36,6 +36,12 @@ import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/install
 import type { LaunchEnvironmentSettings } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { readGuestWindowsDriveMountsAsync } from '../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  installedManagedAgentCommand,
+  isManagedAgentCli,
+  recordManagedAgentUse,
+  withManagedAgentUseRecordingPaused
+} from '../managed-agent-cli/managed-agent-cli-registry'
 import type { SignInPreparation } from './sign-in-preparation'
 import { signInHostShellEnvironment } from './sign-in-shell-environment'
 
@@ -116,7 +122,7 @@ async function resolveChatProgram(
     // Chat's lookup reads a WSL guest's drive mounts once; read them here off the sync path.
     await readGuestWindowsDriveMountsAsync()
     const { command, prefixArgs } = await resolveWithAsyncCliFsReads(
-      () => chatProgram.resolve(env, settings),
+      () => withManagedAgentUseRecordingPaused(() => chatProgram.resolve(env, settings)),
       operation.signal
     )
     return { command, prefixArgs, env }
@@ -268,6 +274,10 @@ export async function prepareAgentSignInRecipe(
   }
   const agent = entry.agent
   const resolved = await resolveChatProgram(agent, input.settings, input.operation)
+  // The settled lookup records its one use of Orca's copy, as chat's resolution of it does.
+  if (isManagedAgentCli(agent) && resolved.command === installedManagedAgentCommand(agent)) {
+    recordManagedAgentUse(agent)
+  }
   const account = await applyAccount(input, agent, resolved.env)
   input.operation.signal.throwIfAborted()
   const env = { ...account.env, ...agentSessionSignInEnv(agent) }

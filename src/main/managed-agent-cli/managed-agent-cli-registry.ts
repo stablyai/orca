@@ -134,8 +134,30 @@ export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
   if (!folder) {
     return null
   }
-  managedUseListener?.(agent)
+  if (!managedUseRecordingPaused) {
+    managedUseListener?.(agent)
+  }
   return MANAGED_AGENT_CLIS[agent].executable(folder)
+}
+
+let managedUseRecordingPaused = false
+
+/** Sign-in replays one lookup against async reads; its passes record no use, its launch does. */
+export function withManagedAgentUseRecordingPaused<T>(lookup: () => T): T {
+  const previous = managedUseRecordingPaused
+  managedUseRecordingPaused = true
+  try {
+    return lookup()
+  } finally {
+    managedUseRecordingPaused = previous
+  }
+}
+
+/** Records one use of Orca's copy of `agent`, as a launch that resolved to it does. */
+export function recordManagedAgentUse(agent: string): void {
+  if (isManagedAgentCli(agent)) {
+    managedUseListener?.(agent)
+  }
 }
 
 let managedUseListener: ((agent: ManagedAgentCliId) => void) | null = null
