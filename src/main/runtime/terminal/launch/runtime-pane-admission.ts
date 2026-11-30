@@ -1,10 +1,9 @@
-import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  toSshExecutionHostId
+  normalizeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type {
@@ -92,10 +91,7 @@ function paneStillWritten(
 
 /** The saved partition the pane's layout is in: the teammates' for their own workspace. */
 function hostIdOf(args: AdmittedSpawnArgs): string | undefined {
-  return (
-    personWorkspacePartition(tabListOfPty(args)) ??
-    (args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined)
-  )
+  return paneSessionPartition(tabListOfPty(args), args.connectionId)
 }
 
 /** Takes back a pane the runtime wrote for a start that then failed, so it leaves no tab. */

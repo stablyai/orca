@@ -1,6 +1,7 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
+  toSshExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
 import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
@@ -42,6 +43,18 @@ export function personWorkspacePartition(
   worktreeId: string
 ): typeof TEAMMATE_HOMES_SESSION_PARTITION | null {
   return isPersonWorkspaceKey(worktreeId) ? TEAMMATE_HOMES_SESSION_PARTITION : null
+}
+
+/** The partition a pane's binding and layout are saved in: a teammate's own workspace's in theirs,
+ *  whatever machine runs it; else its host's (`undefined` = local). */
+export function paneSessionPartition(
+  worktreeId: string,
+  connectionId: string | null | undefined
+): WorkspaceSessionPartitionId | undefined {
+  return (
+    personWorkspacePartition(worktreeId) ??
+    (connectionId ? toSshExecutionHostId(connectionId) : undefined)
+  )
 }
 
 /** Every partition a profile saves, `local` first; the teammates' one too. */

@@ -9,7 +9,7 @@ export function ClientHostedBrowserHostRowPane({
   row,
   teammate
 }: {
-  row: ClientHostedBrowserRow
+  row: Pick<ClientHostedBrowserRow, 'url' | 'hostAbsent' | 'hostDeviceName'>
   teammate?: { name: string }
 }): React.JSX.Element {
   const t = useTranslate()

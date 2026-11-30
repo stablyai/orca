@@ -39,6 +39,11 @@ import {
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
 import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import {
+  getAgentDetectionTargetKeyForWorktree,
+  parseAgentDetectionTargetKey
+} from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { resolve } from 'node:path'
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
@@ -519,6 +524,23 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     subscribeRuntimeHostConnectionState(VIEW, (state) => states.push(state))()
     expect(states).toEqual(['connected'])
     expect([...readRuntimeStatuses().keys()]).not.toContain(VIEW)
+    window.unmount()
+  })
+
+  it('asks their workspace’s host which chat agents it runs, as for a paired server, and the owner’s own as before', async () => {
+    const host = harness()
+    ownerOnHome()
+    const ownersBefore = getAgentDetectionTargetKeyForWorktree(useAppStore.getState(), HOME)
+    const window = await enterView(host)
+    const state = useAppStore.getState()
+    // The + menu's agent probe and chat availability read this; unresolved shows "Couldn't check".
+    expect(getResolvedExecutionHostIdForWorktree(state, K)).toBe(teammateViewHostId(K))
+    expect(parseAgentDetectionTargetKey(getAgentDetectionTargetKeyForWorktree(state, K))).toEqual({
+      kind: 'runtime',
+      environmentId: VIEW,
+      worktreeId: K
+    })
+    expect(getAgentDetectionTargetKeyForWorktree(state, HOME)).toBe(ownersBefore)
     window.unmount()
   })
 
