@@ -23,12 +23,27 @@ import {
   assertFreedCommandAuthority,
   awaitWithSignal,
   canSkipFreedReopen,
+  trackRetiringFreedPage,
   validateFreedNavigationUrl,
   validateFreedProfileSwitch,
   validateFreedReclaim,
   type FreedPage
 } from './browser-client-page-freed-record'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
+
+export type BrowserClientPageMemorySaverHost = {
+  pages: Map<string, BrowserClientRetainedPage>
+  creatingPages: ReadonlyMap<string, BrowserClientHostedPageInventory>
+  deferredPages: ReadonlyMap<string, BrowserClientHostedPageInventory>
+  failedPages: Map<string, BrowserClientHostedPageInventory>
+  maxPages: () => number
+  dependencies: BrowserClientPageCommandExecutorDependencies
+  authority(): BrowserClientPageAuthorityIdentity
+  isSettled(browserPageId: string): boolean
+  assertAvailable(): void
+  retireSupersededExecutionHostPages(route: BrowserClientPageNetworkRoute): Promise<void>
+  cleanupPage(page: BrowserClientRetainedPage): Promise<void>
+}
 
 export async function recreateFreedBrowserClientPage(input: {
   browserPageId: string
@@ -43,7 +58,7 @@ export async function recreateFreedBrowserClientPage(input: {
   retireSupersededExecutionHostPages(route: BrowserClientPageNetworkRoute): Promise<void>
 }): Promise<BrowserClientRetainedPage> {
   const { browserPageId, freed } = input
-  await freed.retiring
+  await awaitWithSignal(freed.retiring, input.signal)
   const { inventory } = freed
   const event: BrowserClientHostCommandEvent = {
     ...freed.createEvent,
@@ -108,22 +123,12 @@ export function commitFreedLivePage(input: {
   const scheduler = getBrowserPageIdleDiscard()
   scheduler.retired(browserPageId, guest.id)
   guest.once('destroyed', () => scheduler.destroyed(browserPageId, guest.id))
-  const retiring = input.cleanupPage(page)
   const freed: FreedPage = {
     inventory: Object.freeze({ ...page.inventory, currentUrl }),
     createEvent: page.createEvent,
-    retiring
+    retiring: input.cleanupPage(page)
   }
-  input.freedPages.set(browserPageId, freed)
-  retiring.catch(() => {
-    if (input.freedPages.get(browserPageId) === freed) {
-      input.freedPages.delete(browserPageId)
-      input.failedPages.set(
-        browserPageId,
-        Object.freeze({ ...freed.inventory, state: 'outcomeUnknown' })
-      )
-    }
-  })
+  trackRetiringFreedPage(browserPageId, freed, input.freedPages, input.failedPages)
   return true
 }
 
@@ -146,7 +151,6 @@ export async function settleFreedPageCommand(input: {
     signal: AbortSignal,
     skipReopen: boolean
   ): Promise<(() => void) | undefined>
-  awaitReopen(browserPageId: string, signal: AbortSignal): Promise<void>
 }): Promise<FreedCommandSettlement> {
   const { event, signal, freed } = input
   switch (event.command.type) {
@@ -204,29 +208,8 @@ export async function settleFreedPageCommand(input: {
         validateFreedNavigationUrl(event.command.params.url)
       }
       const fallbackReopen = await input.remakeForCommand(event.browserPageId, signal, skipReopen)
-      if (!skipReopen) {
-        await input.awaitReopen(event.browserPageId, signal)
-      }
       return { kind: 'continue', fallbackReopen }
     }
-  }
-}
-
-export async function dropFreedPage(
-  browserPageId: string,
-  freedPages: Map<string, FreedPage>,
-  failedPages: Map<string, BrowserClientHostedPageInventory>
-): Promise<void> {
-  const freed = freedPages.get(browserPageId)
-  if (!freed) {
-    return
-  }
-  freedPages.delete(browserPageId)
-  try {
-    await freed.retiring
-  } catch (error) {
-    failedPages.set(browserPageId, Object.freeze({ ...freed.inventory, state: 'outcomeUnknown' }))
-    throw error
   }
 }
 
@@ -234,6 +217,7 @@ export type WakeEntry = {
   promise: Promise<void>
   needsReopen: boolean
   reopened: boolean
+  reopen?: Promise<void>
   published?: { page: BrowserClientRetainedPage; freed: FreedPage }
 }
 
@@ -241,14 +225,14 @@ export function createFallbackReopen(
   browserPageId: string,
   entry: WakeEntry,
   pages: ReadonlyMap<string, BrowserClientRetainedPage>,
-  reopen: (page: BrowserClientRetainedPage, freed: FreedPage) => void
+  reopen: (page: BrowserClientRetainedPage, freed: FreedPage) => Promise<void> | undefined
 ): () => void {
   return () => {
     entry.needsReopen = true
     const pub = entry.published
     if (!entry.reopened && pub && pages.get(browserPageId) === pub.page) {
       entry.reopened = true
-      reopen(pub.page, pub.freed)
+      entry.reopen = reopen(pub.page, pub.freed)
     }
   }
 }
@@ -257,22 +241,50 @@ export function startFreedPageReopen(input: {
   browserPageId: string
   page: BrowserClientRetainedPage
   freed: FreedPage
+  pages: Map<string, BrowserClientRetainedPage>
+  freedPages: Map<string, FreedPage>
+  failedPages: Map<string, BrowserClientHostedPageInventory>
   reopening: Map<string, Promise<void>>
-  navigateGuest: BrowserClientPageCommandExecutorDependencies['routeWebContents']['navigateGuest']
-}): void {
+  dependencies: BrowserClientPageCommandExecutorDependencies
+  cleanupPage(page: BrowserClientRetainedPage): Promise<void>
+}): Promise<void> | undefined {
   const targetUrl = input.freed.restoreUrl ?? input.freed.inventory.currentUrl
   if (!targetUrl) {
-    return
+    return undefined
   }
-  const nav = Promise.resolve(input.navigateGuest(input.page.lifecycleClaim, targetUrl))
-    .then(
-      () => undefined,
-      () => undefined
+  const nav = Promise.resolve()
+    .then(() =>
+      input.dependencies.routeWebContents.navigateGuest(input.page.lifecycleClaim, targetUrl)
     )
+    .then((navigated) => {
+      if (!navigated) {
+        throw new BrowserClientPageCommandError('browser_client_page_navigation_failed')
+      }
+    })
+    .catch((error) => {
+      if (
+        input.reopening.get(input.browserPageId) === nav &&
+        input.pages.get(input.browserPageId) === input.page &&
+        input.page.generation === input.freed.inventory.pageHostGeneration
+      ) {
+        input.pages.delete(input.browserPageId)
+        input.dependencies.guestBinding.release(input.page.registration, 'guest-destroyed')
+        const parked: FreedPage = { ...input.freed, retiring: input.cleanupPage(input.page) }
+        trackRetiringFreedPage(input.browserPageId, parked, input.freedPages, input.failedPages)
+      }
+      throw error instanceof BrowserClientPageCommandError
+        ? error
+        : new BrowserClientPageCommandError('browser_client_page_navigation_failed', {
+            cause: error
+          })
+    })
     .finally(() => {
       if (input.reopening.get(input.browserPageId) === nav) {
         input.reopening.delete(input.browserPageId)
       }
     })
+  // Prevent unhandled rejections on UI view wakes while propagating failure to command awaiters.
+  nav.catch(() => {})
   input.reopening.set(input.browserPageId, nav)
+  return nav
 }

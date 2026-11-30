@@ -31,8 +31,9 @@ export class BrowserClientExecutorPageCreation {
     private readonly pages: Map<string, BrowserClientRetainedPage>,
     private readonly creatingPages: Map<string, BrowserClientHostedPageInventory>,
     private readonly failedPages: Map<string, BrowserClientHostedPageInventory>,
-    // Freed pages still count: the server sees them in the inventory.
+    // Freed and dropping pages still count against admission until retirement settles.
     private readonly freedPages: ReadonlyMap<string, unknown>,
+    private readonly droppingPages: ReadonlyMap<string, unknown>,
     private readonly initializers: BrowserClientPageInitializations,
     private readonly maxPages: number,
     private readonly assertAvailable: () => void,
@@ -48,6 +49,7 @@ export class BrowserClientExecutorPageCreation {
         this.creatingPages,
         this.failedPages,
         this.freedPages,
+        this.droppingPages,
         this.initializers.deferredPages
       ],
       this.maxPages,

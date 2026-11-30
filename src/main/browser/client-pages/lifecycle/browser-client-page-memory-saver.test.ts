@@ -6,12 +6,28 @@ import {
   createCommand,
   createHarness
 } from '../execution/browser-client-page-command-executor-test-harness'
+import * as memoryRegistry from './browser-client-page-memory-registry'
 import { wakeBrowserClientPage } from './browser-client-page-memory-registry'
+import {
+  createFreedPageFromRestore,
+  dropFreedPage,
+  type FreedPage
+} from './browser-client-page-freed-record'
+import { recreateFreedBrowserClientPage } from './browser-client-page-freed-operations'
+import { assertBrowserClientPageAdmission } from './browser-client-page-admission'
 
 const activeExecutors: BrowserClientPageCommandExecutor[] = []
 
-function trackHarness(options?: { maxPages?: number }) {
+function trackHarness(options?: { maxPages?: number; bindReplacement?: boolean }) {
   const harness = createHarness(options)
+  if (options?.bindReplacement) {
+    const executor = new BrowserClientPageCommandExecutor({
+      ...harness.dependencies,
+      guestBinding: { ...harness.dependencies.guestBinding, bindReplacement: vi.fn() }
+    })
+    activeExecutors.push(harness.executor, executor)
+    return { ...harness, executor }
+  }
   activeExecutors.push(harness.executor)
   return harness
 }
@@ -24,7 +40,7 @@ afterEach(async () => {
 
 function createRestoreCommand(
   overrides: Partial<BrowserClientHostCommandEvent> = {},
-  url: string | undefined = 'https://example.com/restored'
+  url: string | null = 'https://example.com/restored'
 ): BrowserClientHostCommandEvent {
   return {
     ...createCommand('createPage', overrides),
@@ -33,7 +49,7 @@ function createRestoreCommand(
       type: 'restorePage',
       browserProfileId: 'profile-a',
       executionHostKey: 'execution-host-a',
-      ...(url !== undefined ? { url } : {})
+      ...(url !== null ? { url } : {})
     }
   }
 }
@@ -119,16 +135,13 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
   })
 
   it('handles reclaimPage, switchProfile, and closePage on a freed page without mounting a webview', async () => {
-    const { executor, renderer, dependencies } = trackHarness()
+    const { executor, renderer } = trackHarness({ bindReplacement: true })
     const signal = new AbortController().signal
-    dependencies.guestBinding = {
-      ...dependencies.guestBinding,
-      bindReplacement: vi.fn()
-    } as typeof dependencies.guestBinding
 
-    expect(await executor.handle(createRestoreCommand({}, undefined), signal)).toEqual({
+    expect(await executor.handle(createRestoreCommand({}, null), signal)).toEqual({
       status: 'completed'
     })
+    expect(executor.snapshotPageInventory()[0]?.currentUrl).toBeUndefined()
 
     // Reclaim a freed page with no currentUrl cleanly.
     const reclaimed = await executor.handle(
@@ -153,6 +166,7 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
     expect(reclaimed).toEqual({ status: 'completed' })
     expect(renderer.mountPage).not.toHaveBeenCalled()
     expect(executor.hasPage('page-a', 8)).toBe(true)
+    expect(executor.snapshotPageInventory()[0]?.currentUrl).toBeUndefined()
 
     // Switch profile on a freed page in-place without spawning a webview.
     const switched = await executor.handle(
@@ -296,10 +310,16 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
   })
 
   it('does not leak memory owner registration when maxPages validation throws', () => {
-    const { dependencies } = createHarness()
-    expect(() => new BrowserClientPageCommandExecutor({ ...dependencies, maxPages: 0 })).toThrow(
-      'browser_client_page_limit_invalid'
-    )
+    const { dependencies } = trackHarness()
+    const registerSpy = vi.spyOn(memoryRegistry, 'registerBrowserClientPageMemoryOwner')
+    try {
+      expect(() => new BrowserClientPageCommandExecutor({ ...dependencies, maxPages: 0 })).toThrow(
+        'browser_client_page_limit_invalid'
+      )
+      expect(registerSpy).not.toHaveBeenCalled()
+    } finally {
+      registerSpy.mockRestore()
+    }
   })
 
   it('clears deferredPages when dispatcher closes mid-deferred-init so reconnect can re-admit the page', async () => {
@@ -373,12 +393,8 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
   })
 
   it('switches profile in place on a freed page and wakes directly onto the new profile', async () => {
-    const { executor, renderer, dependencies } = trackHarness()
+    const { executor, renderer, dependencies } = trackHarness({ bindReplacement: true })
     const signal = new AbortController().signal
-    dependencies.guestBinding = {
-      ...dependencies.guestBinding,
-      bindReplacement: vi.fn()
-    } as typeof dependencies.guestBinding
 
     await expect(
       executor.handle(createRestoreCommand({}, 'https://example.com/keep-me'), signal)
@@ -447,15 +463,20 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
       status: 'failed',
       errorCode: 'browser_client_page_navigation_invalid'
     })
-    // Duplicate restorePage against an unretired freed page must not destroy it.
+    // Duplicate restorePage against an unretired freed page must fail conflict without dropping it.
+    const beforeInventory = executor.snapshotPageInventory()
     await expect(
-      executor.handle(createRestoreCommand({ pageHostGeneration: 8 }, 'file:///bad'), signal)
+      executor.handle(
+        createRestoreCommand({ pageHostGeneration: 8 }, 'https://example.com/other'),
+        signal
+      )
     ).resolves.toEqual({
       status: 'failed',
-      errorCode: 'browser_client_page_navigation_invalid'
+      errorCode: 'browser_client_page_generation_conflict'
     })
     expect(renderer.mountPage).not.toHaveBeenCalled()
     expect(executor.hostsPage('page-a')).toBe(true)
+    expect(executor.snapshotPageInventory()).toEqual(beforeInventory)
   })
 
   it('aborts in-flight wakes on beginAuthorityTransition and awaits in-flight wakes in close()', async () => {
@@ -478,23 +499,26 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
     })
     const wakePromise = wakeBrowserClientPage('page-a')
     await vi.waitFor(() => expect(renderer.mountPage).toHaveBeenCalledTimes(1))
+    try {
+      executor.beginAuthorityTransition()
+      // New wakes are refused while transitioning.
+      await expect(wakeBrowserClientPage('page-a')).resolves.toBe(false)
 
-    executor.beginAuthorityTransition()
-    // New wakes are refused while transitioning.
-    await expect(wakeBrowserClientPage('page-a')).resolves.toBe(false)
+      const closePromise = executor.close()
+      let closedYet = false
+      void closePromise.then(() => {
+        closedYet = true
+      })
+      await Promise.resolve()
+      expect(closedYet).toBe(false)
 
-    const closePromise = executor.close()
-    let closedYet = false
-    void closePromise.then(() => {
-      closedYet = true
-    })
-    await Promise.resolve()
-    expect(closedYet).toBe(false)
-
-    releaseMount()
-    await closePromise
-    expect(mountSettled).toBe(true)
-    await expect(wakePromise).resolves.toBe(false)
+      releaseMount()
+      await closePromise
+      expect(mountSettled).toBe(true)
+      await expect(wakePromise).resolves.toBe(false)
+    } finally {
+      releaseMount()
+    }
   })
 
   it('falls back to reopening the saved URL when browser.goto fails after waking with skipReopen', async () => {
@@ -562,5 +586,144 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
       status: 'completed',
       value: { clicked: true }
     })
+  })
+
+  it('fails document-dependent automation when reopen navigation fails and keeps page retryable', async () => {
+    const { executor, renderer, dependencies } = trackHarness()
+    const signal = new AbortController().signal
+    let attempts = 0
+    dependencies.routeWebContents.navigateGuest = vi.fn(async () => {
+      attempts += 1
+      return attempts > 1
+    })
+    dependencies.executeAutomation = vi.fn(async () => ({ clicked: true }))
+
+    await expect(executor.handle(createRestoreCommand(), signal)).resolves.toEqual({
+      status: 'completed'
+    })
+
+    const failed = await executor.handle(
+      {
+        ...createCommand('navigate', { commandSequence: 2 }),
+        commandId: 'eval-fail',
+        command: { type: 'automation', method: 'browser.eval', params: { expression: '1' } }
+      },
+      signal
+    )
+    expect(failed).toEqual({
+      status: 'failed',
+      errorCode: 'browser_client_page_navigation_failed'
+    })
+    expect(dependencies.executeAutomation).not.toHaveBeenCalled()
+    expect(executor.hostsPage('page-a')).toBe(true)
+
+    // Page was re-parked cleanly and succeeds on retry.
+    const retried = await executor.handle(
+      {
+        ...createCommand('navigate', { commandSequence: 3 }),
+        commandId: 'eval-retry',
+        command: { type: 'automation', method: 'browser.eval', params: { expression: '1' } }
+      },
+      signal
+    )
+    expect(retried).toEqual({ status: 'completed', value: { clicked: true } })
+    expect(renderer.mountPage).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses to retire a newer live page when waking a freed page with an older execution host key', async () => {
+    const { executor, renderer, dependencies } = trackHarness()
+    const signal = new AbortController().signal
+    const originalRetain = dependencies.retainNetworkRoute
+    dependencies.retainNetworkRoute = vi.fn(async (key, routeSignal) => {
+      const route = await originalRetain(key, routeSignal)
+      return { ...route, key, executionHostIdentity: 'shared-host-identity' }
+    })
+
+    // Lazily restore page-a on older key execution-host-a.
+    await expect(executor.handle(createRestoreCommand(), signal)).resolves.toEqual({
+      status: 'completed'
+    })
+    // Create a live page-b on newer key execution-host-b sharing the same executionHostIdentity.
+    await expect(
+      executor.handle(
+        createCommand('createPage', {
+          browserPageId: 'page-b',
+          pageHostGeneration: 1,
+          commandId: 'create-b',
+          command: {
+            type: 'createPage',
+            browserProfileId: 'profile-a',
+            executionHostKey: 'execution-host-b'
+          }
+        }),
+        signal
+      )
+    ).resolves.toEqual({ status: 'completed' })
+    expect(executor.hasPage('page-b', 1)).toBe(true)
+    expect(renderer.mountPage).toHaveBeenCalledTimes(1)
+
+    // Waking page-a must fail as stale and leave newer live page-b untouched.
+    await expect(wakeBrowserClientPage('page-a')).resolves.toBe(false)
+    expect(executor.hasPage('page-b', 1)).toBe(true)
+    expect(renderer.retirePage).not.toHaveBeenCalled()
+  })
+
+  it('keeps admission slot reserved while dropFreedPage awaits retirement', async () => {
+    let rejectRetiring!: (error: Error) => void
+    const retiring = new Promise<void>((_resolve, reject) => {
+      rejectRetiring = reject
+    })
+    const freed: FreedPage = { ...createFreedPageFromRestore(createRestoreCommand()), retiring }
+    const freedPages = new Map<string, FreedPage>([['page-a', freed]])
+    const droppingPages = new Map<string, FreedPage>()
+    const failedPages = new Map()
+
+    const dropPromise = dropFreedPage('page-a', freedPages, droppingPages, failedPages)
+    expect(freedPages.has('page-a')).toBe(false)
+    expect(droppingPages.has('page-a')).toBe(true)
+    expect(() =>
+      assertBrowserClientPageAdmission([freedPages, droppingPages, failedPages], 1, 'page-b')
+    ).toThrow('browser_client_page_capacity')
+
+    rejectRetiring(new Error('retire_failed'))
+    await expect(dropPromise).rejects.toThrow('retire_failed')
+    expect(droppingPages.size).toBe(0)
+    expect(failedPages.has('page-a')).toBe(true)
+    expect(() =>
+      assertBrowserClientPageAdmission([freedPages, droppingPages, failedPages], 1, 'page-b')
+    ).toThrow('browser_client_page_capacity')
+  })
+
+  it('honors abort signal while a freed page wake waits on pending retirement', async () => {
+    const { dependencies } = trackHarness()
+    let resolveRetiring!: () => void
+    const retiring = new Promise<void>((resolve) => {
+      resolveRetiring = resolve
+    })
+    const freed: FreedPage = { ...createFreedPageFromRestore(createRestoreCommand()), retiring }
+    const freedPages = new Map<string, FreedPage>([['page-a', freed]])
+    const controller = new AbortController()
+    const wake = recreateFreedBrowserClientPage({
+      browserPageId: 'page-a',
+      freed,
+      freedPages,
+      pages: new Map(),
+      failedPages: new Map(),
+      dependencies,
+      authority: {
+        authorityConnectionIdentity: 'conn-a',
+        pairingAuthorityConnectionIdentity: 'conn-a',
+        legacyAuthorityConnectionIdentity: 'conn-a'
+      },
+      signal: controller.signal,
+      assertAvailable: () => {},
+      retireSupersededExecutionHostPages: async () => {}
+    })
+
+    controller.abort()
+    await expect(wake).rejects.toThrow('browser_client_page_command_aborted')
+    // Freed entry remains recoverable for a future wake.
+    expect(freedPages.get('page-a')).toBe(freed)
+    resolveRetiring()
   })
 })

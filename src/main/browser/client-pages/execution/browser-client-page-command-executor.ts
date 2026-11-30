@@ -19,7 +19,7 @@ import { browserClientPageCommandFailure } from './browser-client-page-command-f
 import { BrowserClientPageNavigationFence } from '../lifecycle/browser-client-page-navigation-fence'
 import { BrowserClientPageMemorySaver } from '../lifecycle/browser-client-page-memory-saver'
 import { registerBrowserClientPageMemoryOwner } from '../lifecycle/browser-client-page-memory-registry'
-import { retireSupersededExecutionHostPages } from '../lifecycle/browser-client-page-execution-host-supersession'
+import { assertExecutionHostRouteNotSuperseded } from '../lifecycle/browser-client-page-execution-host-supersession'
 import {
   findBrowserClientPageByWebContentsId,
   retainedBrowserClientPageCookieJar,
@@ -90,10 +90,9 @@ export class BrowserClientPageCommandExecutor {
         !this.initializers.has(id) &&
         !this.profileSwitches.stagedPages.has(id),
       assertAvailable: this.assertAvailable,
-      retireSupersededExecutionHostPages: (route) =>
-        retireSupersededExecutionHostPages(this.pages.values(), route, (id, gen) =>
-          this.retirePage(id, gen)
-        ),
+      retireSupersededExecutionHostPages: async (route) => {
+        assertExecutionHostRouteNotSuperseded(this.pages.values(), route)
+      },
       cleanupPage
     })
     this.releaseMemoryOwner = registerBrowserClientPageMemoryOwner(this.memorySaver)
@@ -275,6 +274,7 @@ export class BrowserClientPageCommandExecutor {
       this.creatingPages,
       this.failedPages,
       this.memorySaver.freed,
+      this.memorySaver.dropping,
       this.initializers,
       this.maxPages,
       this.assertAvailable,

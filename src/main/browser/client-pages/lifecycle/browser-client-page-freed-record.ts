@@ -204,3 +204,65 @@ export function awaitWithSignal<T>(work: Promise<T>, signal: AbortSignal): Promi
     )
   })
 }
+
+export function trackRetiringFreedPage(
+  browserPageId: string,
+  freed: FreedPage,
+  freedPages: Map<string, FreedPage>,
+  failedPages: Map<string, BrowserClientHostedPageInventory>
+): void {
+  freedPages.set(browserPageId, freed)
+  freed.retiring.catch(() => {
+    if (freedPages.get(browserPageId) === freed) {
+      freedPages.delete(browserPageId)
+      failedPages.set(browserPageId, Object.freeze({ ...freed.inventory, state: 'outcomeUnknown' }))
+    }
+  })
+}
+
+export async function dropFreedPage(
+  browserPageId: string,
+  freedPages: Map<string, FreedPage>,
+  droppingPages: Map<string, FreedPage>,
+  failedPages: Map<string, BrowserClientHostedPageInventory>
+): Promise<void> {
+  const freed = freedPages.get(browserPageId)
+  if (!freed) {
+    return
+  }
+  freedPages.delete(browserPageId)
+  droppingPages.set(browserPageId, freed)
+  try {
+    await freed.retiring
+  } catch (error) {
+    failedPages.set(browserPageId, Object.freeze({ ...freed.inventory, state: 'outcomeUnknown' }))
+    throw error
+  } finally {
+    if (droppingPages.get(browserPageId) === freed) {
+      droppingPages.delete(browserPageId)
+    }
+  }
+}
+
+export async function waitWakingMap(
+  waking: ReadonlyMap<string, { promise: Promise<void> }>,
+  browserPageId: string,
+  signal?: AbortSignal
+): Promise<void> {
+  while (waking.has(browserPageId)) {
+    const work = waking.get(browserPageId)!.promise
+    await (signal ? awaitWithSignal(work, signal) : work).catch((error) => {
+      if (signal?.aborted) {
+        throw error
+      }
+    })
+  }
+}
+
+export async function settleAllWakes(
+  waking: ReadonlyMap<string, { promise: Promise<void> }>
+): Promise<void> {
+  while (waking.size > 0) {
+    await Promise.allSettled([...waking.values()].map((entry) => entry.promise))
+  }
+}

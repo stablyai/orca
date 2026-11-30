@@ -23,7 +23,7 @@ export function syncPresentationOnRefresh(
   }
   const wakeHold =
     entry.wakeHoldUntil !== undefined &&
-    Date.now() < entry.wakeHoldUntil &&
+    performance.now() < entry.wakeHoldUntil &&
     (selected.url === 'about:blank' || selected.url === 'data:text/html,')
   if (
     (!selected.loading && !wakeHold) ||
@@ -63,7 +63,7 @@ export function isGuestPresentationPreserved(
   }
   if (
     entry.wakeHoldUntil !== undefined &&
-    Date.now() >= entry.wakeHoldUntil &&
+    performance.now() >= entry.wakeHoldUntil &&
     !entry.state?.loading
   ) {
     delete entry.presentationRequest

@@ -1,28 +1,23 @@
-import type {
-  BrowserClientHostedPageInventory,
-  BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { canFreeBrowserGuest } from '../../guest-lifecycle/browser-guest-freeing'
-import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
-import type {
-  BrowserClientPageAuthorityIdentity,
-  BrowserClientPageCommandExecutorDependencies
-} from '../execution/browser-client-page-command-executor-dependencies'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { assertBrowserClientPageAdmission } from './browser-client-page-admission'
 import {
   awaitWithSignal,
   canSkipFreedReopen,
   createFreedPageFromRestore,
+  dropFreedPage,
+  settleAllWakes,
+  waitWakingMap,
   type FreedPage
 } from './browser-client-page-freed-record'
 import {
   commitFreedLivePage,
   createFallbackReopen,
-  dropFreedPage,
   recreateFreedBrowserClientPage,
   settleFreedPageCommand,
   startFreedPageReopen,
+  type BrowserClientPageMemorySaverHost,
   type WakeEntry
 } from './browser-client-page-freed-operations'
 import type { BrowserClientPageMemoryOwner } from './browser-client-page-memory-registry'
@@ -37,27 +32,14 @@ export type { FreedPage }
  */
 export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwner {
   readonly freed = new Map<string, FreedPage>()
+  readonly dropping = new Map<string, FreedPage>()
   private readonly waking = new Map<string, WakeEntry>()
   private readonly reopening = new Map<string, Promise<void>>()
   private readonly busy = new Map<string, number>()
   private readonly lifetime = new AbortController()
   private wakeEpoch = new AbortController()
 
-  constructor(
-    private readonly host: {
-      pages: Map<string, BrowserClientRetainedPage>
-      creatingPages: ReadonlyMap<string, BrowserClientHostedPageInventory>
-      deferredPages: ReadonlyMap<string, BrowserClientHostedPageInventory>
-      failedPages: Map<string, BrowserClientHostedPageInventory>
-      maxPages: () => number
-      dependencies: BrowserClientPageCommandExecutorDependencies
-      authority(): BrowserClientPageAuthorityIdentity
-      isSettled(browserPageId: string): boolean
-      assertAvailable(): void
-      retireSupersededExecutionHostPages(route: BrowserClientPageNetworkRoute): Promise<void>
-      cleanupPage(page: BrowserClientRetainedPage): Promise<void>
-    }
-  ) {}
+  constructor(private readonly host: BrowserClientPageMemorySaverHost) {}
 
   restoreAsFreed(event: BrowserClientHostCommandEvent, signal: AbortSignal): void {
     const entry = createFreedPageFromRestore(event)
@@ -65,7 +47,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     this.host.assertAvailable()
     const { pages, creatingPages, deferredPages, failedPages } = this.host
     assertBrowserClientPageAdmission(
-      [pages, creatingPages, deferredPages, failedPages, this.freed],
+      [pages, creatingPages, deferredPages, failedPages, this.freed, this.dropping],
       this.host.maxPages(),
       event.browserPageId
     )
@@ -86,10 +68,8 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     }
   }
 
-  async whenWakesSettled(): Promise<void> {
-    while (this.waking.size > 0) {
-      await Promise.allSettled([...this.waking.values()].map((entry) => entry.promise))
-    }
+  whenWakesSettled(): Promise<void> {
+    return settleAllWakes(this.waking)
   }
 
   ownsGuest(browserPageId: string, guestId: number): boolean {
@@ -161,7 +141,9 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       const freed = this.freed.get(pageId)
       let fallbackReopen: (() => void) | undefined
       if (!freed) {
-        if (event.command.type === 'automation' && !canSkipFreedReopen(event)) {
+        if (event.command.type === 'navigate' || canSkipFreedReopen(event)) {
+          this.reopening.delete(pageId)
+        } else if (event.command.type === 'automation') {
           await this.awaitReopen(pageId, signal)
         }
       } else {
@@ -174,10 +156,9 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
           assertAvailable: () => this.host.assertAvailable(),
           isWaking: (id) => this.waking.has(id),
           waitWaking: (id, cmdSignal) => this.waitWaking(id, cmdSignal),
-          drop: (id) => dropFreedPage(id, this.freed, this.host.failedPages),
+          drop: (id) => dropFreedPage(id, this.freed, this.dropping, this.host.failedPages),
           remakeForCommand: (id, cmdSignal, skipReopen) =>
-            this.remakeForCommand(id, cmdSignal, skipReopen),
-          awaitReopen: (id, cmdSignal) => this.awaitReopen(id, cmdSignal)
+            this.remakeForCommand(id, cmdSignal, skipReopen)
         })
         if (settled.kind === 'handled') {
           return undefined
@@ -204,15 +185,8 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     return this.freed.has(browserPageId) || this.waking.has(browserPageId)
   }
 
-  private async waitWaking(browserPageId: string, signal?: AbortSignal): Promise<void> {
-    while (this.waking.has(browserPageId)) {
-      const work = this.waking.get(browserPageId)!.promise
-      await (signal ? awaitWithSignal(work, signal) : work).catch((error) => {
-        if (signal?.aborted) {
-          throw error
-        }
-      })
-    }
+  private waitWaking(browserPageId: string, signal?: AbortSignal): Promise<void> {
+    return waitWakingMap(this.waking, browserPageId, signal)
   }
 
   async retire(browserPageId: string, pageHostGeneration: number): Promise<boolean | null> {
@@ -224,15 +198,18 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     if (freed.inventory.pageHostGeneration !== pageHostGeneration) {
       return false
     }
-    await dropFreedPage(browserPageId, this.freed, this.host.failedPages)
+    await dropFreedPage(browserPageId, this.freed, this.dropping, this.host.failedPages)
     return true
   }
 
   async close(): Promise<void> {
     this.lifetime.abort()
     this.wakeEpoch.abort()
-    const retirings = [...this.freed.values()].map((freed) => freed.retiring)
+    const retirings = [...this.freed.values(), ...this.dropping.values()].map(
+      (freed) => freed.retiring
+    )
     this.freed.clear()
+    this.dropping.clear()
     this.reopening.clear()
     await Promise.allSettled([this.whenWakesSettled(), ...retirings])
   }
@@ -250,6 +227,9 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       : undefined
     try {
       await awaitWithSignal(entry.promise, signal)
+      if (!skipReopen && entry.reopen) {
+        await awaitWithSignal(entry.reopen, signal)
+      }
     } catch (error) {
       fallback?.()
       throw error
@@ -300,18 +280,25 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     entry.published = { page, freed }
     if (entry.needsReopen && !entry.reopened) {
       entry.reopened = true
-      this.reopen(browserPageId, page, freed)
+      entry.reopen = this.reopen(browserPageId, page, freed)
     }
   }
 
-  private reopen(browserPageId: string, page: BrowserClientRetainedPage, freed: FreedPage): void {
-    const web = this.host.dependencies.routeWebContents
-    startFreedPageReopen({
+  private reopen(
+    browserPageId: string,
+    page: BrowserClientRetainedPage,
+    freed: FreedPage
+  ): Promise<void> | undefined {
+    return startFreedPageReopen({
       browserPageId,
       page,
       freed,
+      pages: this.host.pages,
+      freedPages: this.freed,
+      failedPages: this.host.failedPages,
       reopening: this.reopening,
-      navigateGuest: (claim, url) => web.navigateGuest(claim, url)
+      dependencies: this.host.dependencies,
+      cleanupPage: (target) => this.host.cleanupPage(target)
     })
   }
 

@@ -167,7 +167,7 @@ function armPresentationRequest(webview: Electron.WebviewTag, id: number, wakeHo
   entry.applicable = false
   entry.presentationRequest = receipt
   if (wakeHoldMs !== undefined) {
-    entry.wakeHoldUntil = Date.now() + wakeHoldMs
+    entry.wakeHoldUntil = performance.now() + wakeHoldMs
   } else {
     delete entry.wakeHoldUntil
   }
