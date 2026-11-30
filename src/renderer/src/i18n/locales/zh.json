@@ -23620,7 +23620,8 @@
         "workspace": "工作区",
         "workspaces_other": "{{count}} 个工作区",
         "ariaLabel": "代理：{{name}}",
-        "agentGone": "此代理已不再打开。"
+        "agentGone": "此代理已不再打开。",
+        "cannotFork": "无法在终端中继续此聊天。"
       }
     },
     "bots": {

@@ -126,9 +126,18 @@ export function AgentRowMenuItems({
           sessionId={target.chatSessionId}
           agent={target.chatAgent}
           beforeRun={beforeFork}
-          onRefused={() => {
+          onRefused={(reason) => {
             menu.closeAgentMenu('restore', generation)
-            notifyGone()
+            if (reason === 'gone') {
+              notifyGone()
+            } else {
+              toast.info(
+                t(
+                  'components.sidebar.agentRowMenu.cannotFork',
+                  "Can't continue this chat in terminal."
+                )
+              )
+            }
           }}
           onComplete={() => menu.closeAgentMenu('agent-action', generation)}
         />

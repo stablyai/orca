@@ -25460,7 +25460,8 @@
         "workspaces_many": "{{count}} рабочих пространств",
         "workspaces_other": "{{count}} рабочего пространства",
         "ariaLabel": "Агент: {{name}}",
-        "agentGone": "Этот агент больше не открыт."
+        "agentGone": "Этот агент больше не открыт.",
+        "cannotFork": "Этот чат нельзя продолжить в терминале."
       }
     },
     "terminal": {

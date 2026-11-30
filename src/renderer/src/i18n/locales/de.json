@@ -24646,7 +24646,8 @@
         "workspaces_one": "{{count}} Arbeitsbereich",
         "workspaces_other": "{{count}} Arbeitsbereiche",
         "ariaLabel": "Agent: {{name}}",
-        "agentGone": "Dieser Agent ist nicht mehr geöffnet."
+        "agentGone": "Dieser Agent ist nicht mehr geöffnet.",
+        "cannotFork": "Dieser Chat kann nicht im Terminal fortgesetzt werden."
       }
     },
     "terminal": {

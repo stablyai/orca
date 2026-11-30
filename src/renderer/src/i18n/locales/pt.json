@@ -25800,7 +25800,8 @@
         "workspaces_many": "{{count}} Espaços de Trabalho",
         "workspaces_other": "{{count}} Espaços de Trabalho",
         "ariaLabel": "Agente: {{name}}",
-        "agentGone": "Este agente não está mais aberto."
+        "agentGone": "Este agente não está mais aberto.",
+        "cannotFork": "Não é possível continuar este chat no terminal."
       }
     },
     "terminal": {

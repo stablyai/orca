@@ -23587,7 +23587,8 @@
         "workspace": "ワークスペース",
         "workspaces_other": "{{count}} 個のワークスペース",
         "ariaLabel": "Agent: {{name}}",
-        "agentGone": "この Agent はもう開いていません。"
+        "agentGone": "この Agent はもう開いていません。",
+        "cannotFork": "このチャットはターミナルで続行できません。"
       }
     },
     "terminal": {

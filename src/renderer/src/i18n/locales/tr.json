@@ -24552,7 +24552,8 @@
         "workspaces_one": "{{count}} Çalışma Alanı",
         "workspaces_other": "{{count}} Çalışma Alanı",
         "ariaLabel": "Ajan: {{name}}",
-        "agentGone": "Bu ajan artık açık değil."
+        "agentGone": "Bu ajan artık açık değil.",
+        "cannotFork": "Bu sohbet terminalde devam ettirilemez."
       }
     },
     "terminal": {

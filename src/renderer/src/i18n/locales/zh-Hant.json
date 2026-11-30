@@ -24306,7 +24306,8 @@
         "workspace": "工作區",
         "workspaces_other": "{{count}} 個工作區",
         "ariaLabel": "代理程式：{{name}}",
-        "agentGone": "此代理程式已不再開啟。"
+        "agentGone": "此代理程式已不再開啟。",
+        "cannotFork": "無法在終端機中繼續此聊天。"
       }
     },
     "terminal": {

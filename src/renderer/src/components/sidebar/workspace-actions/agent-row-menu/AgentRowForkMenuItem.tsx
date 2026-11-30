@@ -11,18 +11,21 @@ type ForkArgs = {
   agent: AgentType
 }
 
+/** Why nothing was started: the agent went away, or this chat cannot fork here. */
+export type AgentRowForkRefusal = 'gone' | 'unsupported'
+
 /** Loads the run path and starts the fork, reporting whether anything was started. */
 async function runAgentRowFork(
   { tab, sessionId, agent }: ForkArgs,
   beforeRun: () => boolean,
   onComplete: () => void
-): Promise<'started' | 'refused' | 'stale'> {
+): Promise<'started' | 'stale' | AgentRowForkRefusal> {
   const loaded = await Promise.all([
     import('@/components/tab-bar/session-actions/native-chat-cli-fork-run'),
     import('@/components/tab-bar/session-actions/tab-session-history-switch')
   ]).catch(() => null)
   if (!loaded) {
-    return 'refused'
+    return 'unsupported'
   }
   // The row can change while the run path loads; beforeRun reports that itself.
   if (!beforeRun()) {
@@ -40,10 +43,10 @@ async function runAgentRowFork(
     !vaultAgent ||
     subject.request.executionHostScope !== LOCAL_EXECUTION_HOST_ID
   ) {
-    return 'refused'
+    return 'unsupported'
   }
   let completed = false
-  // A run that starts always completes; one that refuses returns without completing.
+  // A run that starts always completes; one whose source chat is no longer current returns without completing.
   await runNativeChatCliFork({
     subject,
     tab,
@@ -53,7 +56,7 @@ async function runAgentRowFork(
       onComplete()
     }
   })
-  return completed ? 'started' : 'refused'
+  return completed ? 'started' : 'gone'
 }
 
 /** Continue in terminal renders with the rest of the menu from the row's own Fork gate; only its
@@ -66,8 +69,8 @@ export function AgentRowForkMenuItem({
 }: ForkArgs & {
   /** Re-checks the row; on false it has already closed the menu and told the user. */
   beforeRun: () => boolean
-  /** Nothing was started: the run path refused or could not load. */
-  onRefused: () => void
+  /** Nothing was started; the reason picks what the user is told. */
+  onRefused: (reason: AgentRowForkRefusal) => void
   onComplete: () => void
 }): React.JSX.Element | null {
   // A row's Fork is local-only, so its run is keyed to this computer's scope.
@@ -91,8 +94,8 @@ export function AgentRowForkMenuItem({
           return
         }
         void runAgentRowFork(fork, beforeRun, onComplete).then((outcome) => {
-          if (outcome === 'refused') {
-            onRefused()
+          if (outcome === 'gone' || outcome === 'unsupported') {
+            onRefused(outcome)
           }
         })
       }}

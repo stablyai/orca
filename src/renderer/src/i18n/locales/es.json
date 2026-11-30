@@ -24281,7 +24281,8 @@
         "workspaces_many": "{{count}} espacios de trabajo",
         "workspaces_other": "{{count}} espacios de trabajo",
         "ariaLabel": "Agente: {{name}}",
-        "agentGone": "Este agente ya no está abierto."
+        "agentGone": "Este agente ya no está abierto.",
+        "cannotFork": "No se puede continuar este chat en terminal."
       }
     },
     "terminal": {

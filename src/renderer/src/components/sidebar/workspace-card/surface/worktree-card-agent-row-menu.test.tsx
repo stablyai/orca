@@ -17,10 +17,13 @@ import {
 import WorktreeCard from './WorktreeCard'
 import { toast } from 'sonner'
 import type * as NativeChatCliForkRun from '@/components/tab-bar/session-actions/native-chat-cli-fork-run'
+import type * as TabSessionHistorySwitch from '@/components/tab-bar/session-actions/tab-session-history-switch'
 
 const forkRun = vi.hoisted(() => ({
   loaded: false,
-  run: vi.fn<(args: { onComplete?: () => void }) => Promise<void>>()
+  run: vi.fn<(args: { onComplete?: () => void }) => Promise<void>>(),
+  /** When set, the fork subject resolves as one that cannot fork here. */
+  unforkableSubject: false
 }))
 
 // Records when the run path is first imported, so a test can prove opening the menu does not load it.
@@ -32,6 +35,19 @@ vi.mock('@/components/tab-bar/session-actions/native-chat-cli-fork-run', async (
   }
 })
 
+vi.mock(
+  '@/components/tab-bar/session-actions/tab-session-history-switch',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof TabSessionHistorySwitch>()
+    return {
+      ...actual,
+      resolveTabSessionHistorySubject: (
+        ...args: Parameters<typeof actual.resolveTabSessionHistorySubject>
+      ) => (forkRun.unforkableSubject ? null : actual.resolveTabSessionHistorySubject(...args))
+    }
+  }
+)
+
 const declineConfirmation = async (): Promise<boolean> => false
 
 // The card menu popup is lazy; load its chunk up front so findByRole waits on React, not the transform.
@@ -41,6 +57,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   forkRun.run.mockReset()
+  forkRun.unforkableSubject = false
   vi.restoreAllMocks()
   cleanup()
   clearWorktreeAgentExpansionStateForTests()
@@ -150,6 +167,20 @@ it('closes the menu and reports the agent gone when the run path refuses', async
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
   expect(forkRun.run).toHaveBeenCalledTimes(1)
   expect(info).toHaveBeenCalledWith('This agent is no longer open.')
+  expect(info).not.toHaveBeenCalledWith("Can't continue this chat in terminal.")
+})
+
+it('closes the menu and says the chat cannot continue in terminal when its subject cannot fork', async () => {
+  const info = vi.spyOn(toast, 'info')
+  forkRun.unforkableSubject = true
+  const { rowMenu } = await openEligibleChatMenu()
+  const fork = rowMenu.getByRole('menuitem', { name: 'Continue in terminal' })
+  fork.focus()
+  fireEvent.keyDown(fork, { key: 'Enter' })
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  expect(forkRun.run).not.toHaveBeenCalled()
+  expect(info).toHaveBeenCalledWith("Can't continue this chat in terminal.")
+  expect(info).not.toHaveBeenCalledWith('This agent is no longer open.')
 })
 
 it.each(['compact', 'full'] as const)(

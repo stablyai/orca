@@ -23890,7 +23890,8 @@
         "workspace": "워크스페이스",
         "workspaces_other": "워크스페이스 {{count}}개",
         "ariaLabel": "에이전트: {{name}}",
-        "agentGone": "이 에이전트는 더 이상 열려 있지 않습니다."
+        "agentGone": "이 에이전트는 더 이상 열려 있지 않습니다.",
+        "cannotFork": "이 채팅은 터미널에서 계속할 수 없습니다."
       }
     },
     "terminal": {
