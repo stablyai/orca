@@ -212,12 +212,12 @@ function settleReachableLazyOutputs(value: unknown, seen: WeakSet<object>): void
     return
   }
   seen.add(value)
-  const kind = (value as { kind?: unknown }).kind
+  const kind: unknown = Reflect.get(value, 'kind')
   if (kind === 'tool-call' || kind === 'diff') {
     // Only these bodies are lazy, and nothing inside one (inputs, outputs) can be.
-    const key = (value as { [LAZY_OUTPUT]?: string })[LAZY_OUTPUT]
-    if (key !== undefined) {
-      void (value as Record<string, unknown>)[key]
+    const key: unknown = Reflect.get(value, LAZY_OUTPUT)
+    if (typeof key === 'string') {
+      void Reflect.get(value, key)
     }
     return
   }
@@ -240,7 +240,7 @@ export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
   if (!key || !storedMarker(bodyPayload(item.body))) {
     return item
   }
-  const body: Record<string, unknown> = { ...item.body }
+  const body: T['body'] = { ...item.body }
   Object.defineProperty(body, LAZY_OUTPUT, { value: key, configurable: true })
   pendingLazyOutputs++
   const generation = lazyGeneration
@@ -268,7 +268,7 @@ export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
     },
     set: settle
   })
-  return { ...item, body: body as T['body'] }
+  return { ...item, body }
 }
 
 /** Unreadable blobs keep the marker, so a rewrite keeps the blob rather than an empty head. */

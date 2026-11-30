@@ -22,8 +22,7 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
     if (row.turn_item_id !== turn) {
       return null
     }
-    // Only the call's name and input are read: a stored output stays unrestored.
-    const { body } = scope.parse(String(scope.examined(row).payload_json)) as AgentJournalRenderItem
+    const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     const list =
       body.kind === 'tool-call' ? normalizeNativeChatTaskList(body.name, body.input) : null
     if (list) {

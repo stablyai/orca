@@ -55,6 +55,7 @@ if (
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
 setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
+const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes'])
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -177,10 +178,7 @@ async function drain(): Promise<void> {
   const pending = queue.take()
   const urgent = pending.every((request) => request.urgent)
   const writes = pending.filter(
-    (request): request is JournalSqlWriteRequest =>
-      request.command.type !== 'close' &&
-      request.command.type !== 'promote' &&
-      request.command.type !== 'stored-output-writes'
+    (request): request is JournalSqlWriteRequest => !CONTROL_COMMANDS.has(request.command.type)
   )
   const close = pending.find((request) => request.command.type === 'close')
   const database = db

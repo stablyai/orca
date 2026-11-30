@@ -10,6 +10,7 @@ const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
 // About 8k saved outputs a minute at the shared 10% duty cycle.
 const STORED_OUTPUT_PAGES_PER_TICK = 256
+const STORED_OUTPUT_PAGE = { kind: 'stored-output-compaction' } as const
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
@@ -173,10 +174,7 @@ export class JournalSqlBackgroundMaintenance {
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
         if (!this.storedOutputDone) {
           const resumes = this.storedOutputResumes
-          const more = await this.pages(
-            { kind: 'stored-output-compaction' },
-            STORED_OUTPUT_PAGES_PER_TICK
-          )
+          const more = await this.pages(STORED_OUTPUT_PAGE, STORED_OUTPUT_PAGES_PER_TICK)
           // A resume during this run means writes came back on after a page that saw them off.
           this.storedOutputDone = !more && resumes === this.storedOutputResumes
         }

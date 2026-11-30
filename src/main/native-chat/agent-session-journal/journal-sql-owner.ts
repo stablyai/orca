@@ -19,6 +19,7 @@ import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journ
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
 import {
   journalStoredOutputWritesForLaunch,
+  loadJournalStoredOutputRollout,
   watchJournalStoredOutputRollout
 } from './journal-stored-output-rollout'
 
@@ -57,6 +58,16 @@ export class JournalSqlOwner {
 
   fault(error: Error): void {
     this.fail(error)
+  }
+
+  /** After the saved kill switch loads, so it applies from the launch's first write. */
+  static async start(
+    filename: string,
+    stateDirectory: string,
+    workerPath?: string
+  ): Promise<JournalSqlOwner> {
+    await loadJournalStoredOutputRollout()
+    return new JournalSqlOwner(filename, stateDirectory, workerPath)
   }
 
   constructor(

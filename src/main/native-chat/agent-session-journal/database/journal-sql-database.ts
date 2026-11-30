@@ -5,7 +5,6 @@ import type { AgentSessionJournalIdentity } from '../../../../shared/agent-sessi
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { AgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
-import { loadJournalStoredOutputRollout } from '../journal-stored-output-rollout'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { JournalSqlConversions } from '../journal-sql-conversions'
 import { JournalSqlActivity, JournalSqlSendingChats } from '../journal-sql-activity'
@@ -60,11 +59,6 @@ export class JournalSqlDatabase {
       () => assertJournalChatReadable(this.readOnly)
     )
     this.conversions = new JournalSqlConversions(writer, this.readers, this.activity.waitForIdle)
-    writer.onStoredOutputWrites = (enabled) => {
-      if (enabled) {
-        this.maintenance.resumeStoredOutput()
-      }
-    }
     this.maintenance = createJournalSqlMaintenance(
       writer,
       this.readers,
@@ -80,8 +74,7 @@ export class JournalSqlDatabase {
     options: JournalSqlDatabaseOptions & { writerPath?: string }
   ): Promise<JournalSqlDatabase> {
     const filename = journalDomainDatabasePath(stateDirectory)
-    await loadJournalStoredOutputRollout()
-    const writer = new JournalSqlOwner(filename, stateDirectory, options.writerPath)
+    const writer = await JournalSqlOwner.start(filename, stateDirectory, options.writerPath)
     try {
       return new JournalSqlDatabase(writer, stateDirectory, await writer.opened(), options)
     } catch (error) {
