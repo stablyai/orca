@@ -11,6 +11,7 @@ import {
 const LAN: HostEndpoint = { address: 'ws://192.168.1.5:6768', kind: 'lan' }
 const OTHER_LAN: HostEndpoint = { address: 'ws://192.168.1.9:6768', kind: 'lan' }
 const TAILNET: HostEndpoint = { address: 'ws://100.101.1.2:6768', kind: 'tailscale' }
+const CUSTOM: HostEndpoint = { address: 'wss://orca.example.com:443', kind: 'custom' }
 
 describe('host endpoint selection', () => {
   it('keeps the saved order but starts with the last good route on this network', () => {
@@ -37,6 +38,32 @@ describe('host endpoint selection', () => {
     expect(rotateHostEndpointCandidates(routes, 1)).toEqual([TAILNET, OTHER_LAN, LAN])
     expect(rotateHostEndpointCandidates(routes, 4)).toEqual([TAILNET, OTHER_LAN, LAN])
     expect(rotateHostEndpointCandidates([], 2)).toEqual([])
+  })
+
+  it('does not start a probe the remaining budget would cut short', async () => {
+    let clock = 0
+    const dialed: string[] = []
+    const openDirect = (address: string) => {
+      dialed.push(address)
+      const client = createFakeRpcClient({ getState: () => 'connecting' })
+      queueMicrotask(() => {
+        clock += address === LAN.address ? 3_000 : 6_000
+        client.pushState('disconnected')
+      })
+      return client
+    }
+
+    const picked = await openFirstReachableHostEndpoint({
+      candidates: [LAN, TAILNET, CUSTOM],
+      openDirect,
+      signal: new AbortController().signal,
+      budgetMs: 12_000,
+      now: () => clock
+    })
+
+    expect(picked).toBeNull()
+    expect(dialed).toEqual([LAN.address, TAILNET.address])
+    expect(clock).toBe(9_000)
   })
 
   it('falls back past dead routes to the first authenticated endpoint', async () => {

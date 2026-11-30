@@ -63,10 +63,15 @@ export async function openFirstReachableHostEndpoint(args: {
     if (args.signal.aborted || now() >= deadline) {
       return null
     }
+    const probeTimeoutMs = hostEndpointProbeTimeoutMs(endpoint)
+    // Leave a route the remaining budget would cut short for the next retry, where it gets a full probe.
+    if (probeTimeoutMs > deadline - now()) {
+      return null
+    }
     args.onAttempt?.(endpoint)
     const client = await openAuthenticatedDirectEndpoint(
       () => args.openDirect(endpoint.address),
-      Math.min(hostEndpointProbeTimeoutMs(endpoint), deadline - now()),
+      probeTimeoutMs,
       args.signal
     )
     if (!client) {
