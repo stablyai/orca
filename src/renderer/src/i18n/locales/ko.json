@@ -3926,6 +3926,7 @@
         "9abc59f814": "업데이트 가능",
         "aad383aecc": "릴리스 노트",
         "b1d867f4fb": "업데이트 중에 터미널 세션이 중단되지 않습니다.",
+        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다.",
         "09a55c39b5": "설치 중...",
         "ea2a41adbe": "최신 버전을 사용 중입니다.",
         "ba5ffc949c": "업데이트 확인 중...",
@@ -5783,6 +5784,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "남은 사용량 표시",
             "showUsed": "사용한 사용량 표시"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "표시 안 함",
+            "notShown": "Google 안내에 따라 표시하지 않음",
+            "why": "Google 안내에 따라 Orca는 Antigravity의 실시간 할당량을 읽지 않습니다. 할당량을 모두 사용하면 계속 알림이 표시됩니다."
           }
         }
       },
@@ -20252,7 +20258,15 @@
         "ownershipUnknownShort": "아직 재개할 준비가 되지 않았습니다.",
         "notAttachedShort": "다시 연결되지 않았습니다.",
         "dispatchRejectedShort": "에이전트가 계속하기를 거부했습니다.",
-        "unsupportedShort": "Orca가 이 에이전트를 재개할 수 없습니다."
+        "unsupportedShort": "Orca가 이 에이전트를 재개할 수 없습니다.",
+        "mayStillRunShort": "에이전트가 아직 실행 중일 수 있습니다.",
+        "notSignedInShort": "로그인되어 있지 않습니다.",
+        "notInstalledShort": "에이전트가 설치되어 있지 않습니다.",
+        "conversationGoneShort": "저장된 대화가 없어졌습니다.",
+        "otherAccountShort": "대화가 다른 계정에 있습니다.",
+        "folderGoneShort": "폴더가 없어졌습니다.",
+        "startFailedShort": "에이전트가 시작되지 않았습니다.",
+        "commandNotRunnableShort": "설정의 명령으로 에이전트가 시작되지 않았습니다."
       }
     },
     "i18n": {
@@ -21202,6 +21216,8 @@
         "orcaStopUpdate": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다.",
         "orcaStopQuit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
         "orcaStopCrash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
+        "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
         "orcaStopRemote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
         "orcaStopCanContinue": "이 대화에서 계속할 수 있습니다.",
         "orcaStopUnnamedServer": "원격 서버",

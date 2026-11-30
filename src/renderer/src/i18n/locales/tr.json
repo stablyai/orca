@@ -4691,6 +4691,7 @@
         "9abc59f814": "Güncelleme Mevcut",
         "aad383aecc": "Sürüm notları",
         "b1d867f4fb": "Güncelleme sırasında terminal oturumlarınız kesintiye uğramayacak.",
+        "2d6c3703a9": "Terminal oturumlarınız ve çoğu sohbet güncelleme sırasında kesintiye uğramaz.",
         "09a55c39b5": "Kuruluyor...",
         "ea2a41adbe": "En son sürümü kullanıyorsunuz.",
         "ba5ffc949c": "Güncellemeler kontrol ediliyor...",
@@ -6548,6 +6549,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Kalan kullanımı göster",
             "showUsed": "Kullanılan miktarı göster"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Gösterilmiyor",
+            "notShown": "Google’ın yönergeleri gereği gösterilmiyor",
+            "why": "Google’ın yönergelerine uymak için Orca, Antigravity’nin canlı kotasını okumaz. Kotanız bittiğinde yine de bir bildirim görürsünüz."
           }
         }
       },
@@ -20990,7 +20996,15 @@
         "ownershipUnknownShort": "Henüz devam ettirmeye hazır değil.",
         "notAttachedShort": "Yeniden bağlanmadı.",
         "dispatchRejectedShort": "Ajan devam etmeyi reddetti.",
-        "unsupportedShort": "Orca bu ajanı devam ettiremiyor."
+        "unsupportedShort": "Orca bu ajanı devam ettiremiyor.",
+        "mayStillRunShort": "Ajanı hâlâ çalışıyor olabilir.",
+        "notSignedInShort": "Oturum açılmadı.",
+        "notInstalledShort": "Ajan yüklü değil.",
+        "conversationGoneShort": "Kayıtlı konuşması artık yok.",
+        "otherAccountShort": "Konuşması başka bir hesapta.",
+        "folderGoneShort": "Klasörü artık yok.",
+        "startFailedShort": "Ajan başlamadı.",
+        "commandNotRunnableShort": "Ayarlar’daki komutu ajanı başlatmadı."
       },
       "task-page": {
         "checksPill": {
@@ -21556,6 +21570,8 @@
         "orcaStopUpdate": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca bir güncelleme için yeniden başlatıldı.",
         "orcaStopQuit": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca kapatıldı.",
         "orcaStopCrash": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca beklenmedik biçimde durdu.",
+        "orcaStopReboot": "Bu yanıt sürerken {{machine}} yeniden başlatıldı.",
+        "orcaStopRebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
         "orcaStopRemote": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca durdu.",
         "orcaStopCanContinue": "Bu konuşmada devam edebilirsiniz.",
         "orcaStopUnnamedServer": "uzak sunucu",

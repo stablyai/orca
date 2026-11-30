@@ -3906,6 +3906,7 @@
         "9abc59f814": "利用可能なアップデート",
         "aad383aecc": "リリースノート",
         "b1d867f4fb": "アップデート中にターミナルセッションが中断されることはありません。",
+        "2d6c3703a9": "アップデート中もターミナルのセッションとほとんどのチャットは中断されません。",
         "09a55c39b5": "インストール中…",
         "ea2a41adbe": "最新バージョンを使用しています。",
         "ba5ffc949c": "アップデートをチェックしています…",
@@ -5727,6 +5728,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "残りの使用量を表示",
             "showUsed": "使用済みの使用量を表示"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "表示しません",
+            "notShown": "Google のガイダンスに従い表示しません",
+            "why": "Google のガイダンスに従い、Orca は Antigravity のリアルタイムの割り当てを読み取りません。使い切ったときは引き続き通知が表示されます。"
           }
         }
       },
@@ -20038,7 +20044,15 @@
         "ownershipUnknownShort": "まだ再開の準備ができていません。",
         "notAttachedShort": "再接続できませんでした。",
         "dispatchRejectedShort": "Agent が続行を拒否しました。",
-        "unsupportedShort": "Orca はこの Agent を再開できません。"
+        "unsupportedShort": "Orca はこの Agent を再開できません。",
+        "mayStillRunShort": "Agent がまだ実行中の可能性があります。",
+        "notSignedInShort": "サインインしていません。",
+        "notInstalledShort": "Agent がインストールされていません。",
+        "conversationGoneShort": "保存された会話が見つかりません。",
+        "otherAccountShort": "会話は別のアカウントにあります。",
+        "folderGoneShort": "フォルダーが見つかりません。",
+        "startFailedShort": "Agent が起動しませんでした。",
+        "commandNotRunnableShort": "設定のコマンドで Agent が起動しませんでした。"
       }
     },
     "i18n": {
@@ -20961,6 +20975,8 @@
         "orcaStopUpdate": "この応答の途中で、{{machine}} の Orca がアップデートのため再起動しました。",
         "orcaStopQuit": "この応答の途中で、{{machine}} の Orca が終了しました。",
         "orcaStopCrash": "この応答の途中で、{{machine}} の Orca が予期せず停止しました。",
+        "orcaStopReboot": "この応答の処理中に {{machine}} が再起動しました。",
+        "orcaStopRebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
         "orcaStopRemote": "この応答の途中で、{{machine}} の Orca が停止しました。",
         "orcaStopCanContinue": "この会話で続行できます。",
         "orcaStopUnnamedServer": "リモートサーバー",

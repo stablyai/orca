@@ -3908,6 +3908,7 @@
         "9abc59f814": "可用更新",
         "aad383aecc": "发行说明",
         "b1d867f4fb": "更新期间你的终端会话不会中断",
+        "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。",
         "09a55c39b5": "正在安装...",
         "ea2a41adbe": "你使用的是最新版本",
         "ba5ffc949c": "正在检查更新...",
@@ -5729,6 +5730,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "显示剩余用量",
             "showUsed": "显示已用用量"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "不显示",
+            "notShown": "按 Google 的指引不显示",
+            "why": "为遵循 Google 的指引，Orca 不会读取 Antigravity 的实时配额。用完时仍会显示通知。"
           }
         }
       },
@@ -20055,7 +20061,15 @@
         "ownershipUnknownShort": "尚未准备好恢复",
         "notAttachedShort": "未重新连接",
         "dispatchRejectedShort": "智能体拒绝继续",
-        "unsupportedShort": "Orca 无法恢复此智能体"
+        "unsupportedShort": "Orca 无法恢复此智能体",
+        "mayStillRunShort": "它的智能体可能仍在运行。",
+        "notSignedInShort": "未登录。",
+        "notInstalledShort": "智能体未安装。",
+        "conversationGoneShort": "已保存的对话不见了。",
+        "otherAccountShort": "对话在另一个账户中。",
+        "folderGoneShort": "文件夹不见了。",
+        "startFailedShort": "智能体未能启动。",
+        "commandNotRunnableShort": "设置中的命令未能启动智能体。"
       },
       "RunTargetCombobox": {
         "noWslDistros": "没有找到 WSL 发行版",
@@ -20876,6 +20890,8 @@
         "orcaStopUpdate": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动",
         "orcaStopQuit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
         "orcaStopCrash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
+        "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
+        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
         "orcaStopRemote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
         "orcaStopCanContinue": "你可以在此对话中继续",
         "orcaStopUnnamedServer": "远程服务器",

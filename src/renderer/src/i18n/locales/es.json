@@ -3974,6 +3974,7 @@
         "9abc59f814": "Actualización disponible",
         "aad383aecc": "Notas de la versión",
         "b1d867f4fb": "Tus sesiones de terminal no se interrumpirán durante la actualización.",
+        "2d6c3703a9": "Tus sesiones de terminal y la mayoría de los chats no se interrumpirán durante la actualización.",
         "09a55c39b5": "Instalando...",
         "ea2a41adbe": "Estás en la última versión.",
         "ba5ffc949c": "Buscando actualizaciones...",
@@ -5870,6 +5871,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "No se muestra",
+            "notShown": "No se muestra, según las indicaciones de Google",
+            "why": "Para seguir las indicaciones de Google, Orca no lee la cuota en vivo de Antigravity. Seguirás viendo un aviso cuando se agote."
           }
         }
       },
@@ -20534,7 +20540,15 @@
         "ownershipUnknownShort": "Aún no está listo para reanudar.",
         "notAttachedShort": "No se reconectó.",
         "dispatchRejectedShort": "El agente se negó a continuar.",
-        "unsupportedShort": "Orca no puede reanudar este agente."
+        "unsupportedShort": "Orca no puede reanudar este agente.",
+        "mayStillRunShort": "Puede que su agente siga en ejecución.",
+        "notSignedInShort": "No has iniciado sesión.",
+        "notInstalledShort": "El agente no está instalado.",
+        "conversationGoneShort": "Su conversación guardada ya no existe.",
+        "otherAccountShort": "Su conversación está en otra cuenta.",
+        "folderGoneShort": "Su carpeta ya no existe.",
+        "startFailedShort": "El agente no se inició.",
+        "commandNotRunnableShort": "Su comando en Ajustes no inició el agente."
       }
     },
     "i18n": {
@@ -21614,6 +21628,8 @@
         "orcaStopUpdate": "Orca en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso.",
         "orcaStopQuit": "Orca en {{machine}} se cerró mientras esta respuesta estaba en curso.",
         "orcaStopCrash": "Orca en {{machine}} se detuvo inesperadamente mientras esta respuesta estaba en curso.",
+        "orcaStopReboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
+        "orcaStopRebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
         "orcaStopRemote": "Orca en {{machine}} se detuvo mientras esta respuesta estaba en curso.",
         "orcaStopCanContinue": "Puedes continuar en esta conversación.",
         "orcaStopUnnamedServer": "el servidor remoto",
