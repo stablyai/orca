@@ -62,15 +62,26 @@ it.each([
   AGENT_SESSION_FAILURE_COPY.claudeAccountSetupFailed,
   AGENT_SESSION_FAILURE_COPY.conversationOpenElsewhere,
   AGENT_SESSION_FAILURE_COPY.antigravitySystemNotSignedIn,
-  'The agent said: "Build failed."  Check @@42@@ at /opt/send/again. Send your message to try again.',
-  undefined
+  'The agent said: "Build failed."  Check @@42@@ at /opt/send/again. Send your message to try again.'
 ])('keeps the full reason and explains redelivery for each notice variant (%s)', (reason) => {
   const request = { id: 'msg_1', subject: 'Fix it' }
-  const opening = `Helper's chat didn't hand your handoff msg_1 ("Fix it") to its agent${reason ? ` (${reason})` : ''}, so Helper hasn't read it yet.`
+  const opening = `Helper's chat didn't hand your handoff msg_1 ("Fix it") to its agent (${reason}), so Helper hasn't read it yet.`
   expect(botRequestNotStartedText(record({}), request, { card: false, reason })).toBe(
-    `${opening} If that reason says to send it again, don't: Orca hands it over on that chat's next turn that starts. To prompt one, send a short status follow-up to that chat.`
+    `${opening} If that reason tells you to send it or try again, don't: Orca hands it over on that chat's next turn that starts. To prompt one, send a short status follow-up to that chat.`
   )
   expect(botRequestNotStartedText(record({}), request, { card: true, reason })).toBe(
-    `${opening} If that reason says to send it again, don't: it waits as a Retry card in that chat, and a later turn won't send it on its own. Ask Helper's owner to press Retry there, or decide without it and tell Helper so it doesn't also do it.`
+    `${opening} If that reason tells you to send it or try again, don't: it waits as a Retry card in that chat, and a later turn won't send it on its own. Ask Helper's owner to press Retry there, or decide without it and tell Helper so it doesn't also do it.`
+  )
+})
+
+it.each([undefined, ''])('explains redelivery when the reason is absent (%j)', (reason) => {
+  const request = { id: 'msg_1', subject: 'Fix it' }
+  const opening =
+    "Helper's chat didn't hand your handoff msg_1 (\"Fix it\") to its agent, so Helper hasn't read it yet."
+  expect(botRequestNotStartedText(record({}), request, { card: false, reason })).toBe(
+    `${opening} Orca hands it over on that chat's next turn that starts. To prompt one, send a short status follow-up to that chat.`
+  )
+  expect(botRequestNotStartedText(record({}), request, { card: true, reason })).toBe(
+    `${opening} It waits as a Retry card in that chat, and a later turn won't send it on its own. Ask Helper's owner to press Retry there, or decide without it and tell Helper so it doesn't also do it.`
   )
 })

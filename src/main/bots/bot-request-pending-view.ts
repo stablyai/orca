@@ -32,7 +32,8 @@ export function botRequestNotStartedText(
   const yours = `your ${record.purpose} ${request.id} (${JSON.stringify(request.subject)})`
   const { reason } = why
   const couldnt = `${bot}'s chat didn't hand ${yours} to its agent${reason ? ` (${reason})` : ''}, so ${bot} hasn't read it yet.`
+  const retryWarning = reason ? "If that reason tells you to send it or try again, don't: " : ''
   return why.card
-    ? `${couldnt} If that reason says to send it again, don't: it waits as a Retry card in that chat, and a later turn won't send it on its own. Ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
-    : `${couldnt} If that reason says to send it again, don't: Orca hands it over on that chat's next turn that starts. To prompt one, send a short status follow-up to that chat.`
+    ? `${couldnt} ${retryWarning}${reason ? 'it' : 'It'} waits as a Retry card in that chat, and a later turn won't send it on its own. Ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
+    : `${couldnt} ${retryWarning}Orca hands it over on that chat's next turn that starts. To prompt one, send a short status follow-up to that chat.`
 }
