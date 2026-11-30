@@ -135,6 +135,27 @@ describe('itsaplan slice', () => {
     expect(store.getState().itsaplanIssueDetails[5].state.columnId).toBe(9)
   })
 
+  it('still loads the detail when an update succeeds while the first read is in flight', async () => {
+    let resolveFirst!: (detail: unknown) => void
+    getIssue
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      )
+      .mockResolvedValueOnce({ ...issue(5, 9), subtasks: [], comments: [] })
+    updateIssue.mockResolvedValue({ ok: true, issue: issue(5, 9) })
+    const store = createTestStore()
+    const first = store.getState().loadItsaplanIssueDetail(5)
+
+    await store.getState().updateItsaplanIssue(5, { columnId: 9 })
+    resolveFirst({ ...issue(5, 1), subtasks: [], comments: [] })
+    await first
+    await vi.waitFor(() => expect(store.getState().itsaplanIssueDetails[5]).toBeDefined())
+
+    expect(store.getState().itsaplanIssueDetails[5].state.columnId).toBe(9)
+  })
+
   it('drops a list read that resolves after disconnect', async () => {
     let resolveList!: (issues: ItsaplanIssue[]) => void
     listIssues.mockReturnValue(

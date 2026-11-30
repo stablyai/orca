@@ -34,7 +34,7 @@ export function useItsaplanComposerSource({
   itsaplanReadFailed: boolean
   itsaplanSourceContext: TaskSourceContext | null
 } {
-  const { hostContext, status } = connection
+  const { hostContext, status, revision } = connection
   const instance = status?.connected ? (status.instance ?? null) : null
   const active = mode === 'itsaplan' && hostContext !== null && instance !== null
   // Why: reads go through the repo's host, so they never mix with the Tasks page's connection.
@@ -43,7 +43,7 @@ export function useItsaplanComposerSource({
       hostContext ? createItsaplanClientForTarget(taskSourceRuntimeTarget(hostContext)) : null,
     [hostContext]
   )
-  const scopeKey = active ? `${hostContext.hostId}::${instance.id}` : null
+  const scopeKey = active ? `${hostContext.hostId}::${instance.id}::${revision}` : null
 
   const [projects, setProjects] = useState<{
     scopeKey: string

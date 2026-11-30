@@ -31,6 +31,7 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
   // Why: a read that started before a create or update must not mark its stale result fresh.
   let listsVersion = 0
   const detailVersions = new Map<number, number>()
+  const detailReadsInFlight = new Map<number, number>()
   const invalidateIssue = (issueId: number): void => {
     listsVersion += 1
     detailVersions.set(issueId, (detailVersions.get(issueId) ?? 0) + 1)
@@ -196,13 +197,23 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       const version = detailVersions.get(issueId) ?? 0
       return dedupe(`detail:${issueId}:${version}`, async () => {
         const gen = generation
-        const detail = await client().getIssue({ issueId, projectRef: opts?.projectRef })
-        if (detail && version === (detailVersions.get(issueId) ?? 0)) {
-          setIfCurrent(gen, (state) => ({
-            itsaplanIssueDetails: { ...state.itsaplanIssueDetails, [issueId]: detail }
-          }))
+        detailReadsInFlight.set(issueId, (detailReadsInFlight.get(issueId) ?? 0) + 1)
+        try {
+          const detail = await client().getIssue({ issueId, projectRef: opts?.projectRef })
+          if (detail && version === (detailVersions.get(issueId) ?? 0)) {
+            setIfCurrent(gen, (state) => ({
+              itsaplanIssueDetails: { ...state.itsaplanIssueDetails, [issueId]: detail }
+            }))
+          }
+          return detail
+        } finally {
+          const left = (detailReadsInFlight.get(issueId) ?? 1) - 1
+          if (left > 0) {
+            detailReadsInFlight.set(issueId, left)
+          } else {
+            detailReadsInFlight.delete(issueId)
+          }
         }
-        return detail
       })
     },
 
@@ -224,14 +235,18 @@ export const createItsaplanSlice: StateCreator<AppState, [], [], ItsaplanSlice> 
       if (gen !== generation) {
         return result
       }
+      const detailCached = Boolean(get().itsaplanIssueDetails[issueId])
+      // Invalidation drops a first read still in flight, so that read is replaced below.
+      const detailWanted = detailCached || detailReadsInFlight.has(issueId)
       invalidateIssue(issueId)
-      if (!result.ok) {
-        // The PATCH may have committed before a later step failed, so reread from the server.
-        // Reload even when no detail is cached: invalidation drops a first read still in flight.
-        set((state) => ({ itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists) }))
+      if (detailWanted && (!result.ok || !detailCached)) {
+        // A failed PATCH may still have committed, so the server copy is read again.
         void get()
           .loadItsaplanIssueDetail(issueId, { force: true, projectRef })
           .catch(() => {})
+      }
+      if (!result.ok) {
+        set((state) => ({ itsaplanIssueLists: markIssueListsStale(state.itsaplanIssueLists) }))
       }
       if (result.ok) {
         const updated = result.issue
