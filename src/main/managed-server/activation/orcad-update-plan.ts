@@ -93,8 +93,12 @@ export function planOrcadUpdate(input: {
         'then update.'
     }
   }
+  // Kept chats live in the daemon like terminals, so the plan keeps that daemon for them too, and
+  // a candidate that can't attach to it would strand them the same way.
+  const terminals = input.census.liveSessions
+  const liveSessions = terminals === null ? null : terminals + (input.census.liveRelays ?? 0)
   const crossing = assessOrcadLiveDaemonCrossing(
-    input.census,
+    { ...input.census, liveSessions },
     input.candidateDaemonProtocol,
     input.hostDaemonProtocols
   )
@@ -109,9 +113,6 @@ export function planOrcadUpdate(input: {
         'any terminals it runs unreachable. Update when no terminals are running.'
     }
   }
-  // Kept chats live in the daemon like terminals, so the plan keeps that daemon for them too.
-  const terminals = input.census.liveSessions
-  const liveSessions = terminals === null ? null : terminals + (input.census.liveRelays ?? 0)
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
   if (
     liveSessions === null &&
