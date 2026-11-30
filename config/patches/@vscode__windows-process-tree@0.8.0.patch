@@ -457,10 +457,10 @@ index 716051d..25907c0 100644
  }
 diff --git a/src/process_job.cc b/src/process_job.cc
 new file mode 100644
-index 0000000..f5acd73
+index 0000000..2acff61
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,525 @@
+@@ -0,0 +1,521 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -687,12 +687,8 @@ index 0000000..f5acd73
 +        if (dir.size() >= 2 && dir.front() == L'"' && dir.back() == L'"') {
 +          dir = dir.substr(1, dir.size() - 2);
 +        }
-+        // A relative entry is relative to the child's cwd, as libuv reads it.
-+        const bool dir_absolute = dir.rfind(L"\\\\", 0) == 0 ||
-+                                  (dir.size() > 2 && dir[1] == L':' &&
-+                                   (dir[2] == L'\\' || dir[2] == L'/'));
 +        if (!dir.empty()) {
-+          dirs.push_back(dir_absolute ? dir : JoinPath(cwd, dir));
++          dirs.push_back(dir);
 +        }
 +        start = end + 1;
 +      }

@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events'
 import { connect, type Socket } from 'node:net'
 import { resolveSpawn } from '@orca/process-host/spawn-resolution'
 import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
-import { buildWindowsEnvironmentBlock } from '@orca/process-host/isolated-detached-spawn'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import type { WindowsJobObjectApi } from './windows-job-object'
 
@@ -14,8 +13,48 @@ type SuspendedSpawnApi = Required<
 
 export type SuspendedJobSpawn = { child: ChildProcess; assigned: boolean }
 
+// Variables libuv copies from Orca's own environment when a child's omits them.
+const REQUIRED_ENV = [
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'LOGONSERVER',
+  'PATH',
+  'SYSTEMDRIVE',
+  'SYSTEMROOT',
+  'TEMP',
+  'USERDOMAIN',
+  'USERNAME',
+  'USERPROFILE',
+  'WINDIR'
+]
+
 function hasNul(value: string): boolean {
   return value.includes('\0')
+}
+
+/** CreateProcessW's block, built as Node builds it: case-insensitive keys, first sorted wins. */
+function environmentBlock(env: NodeJS.ProcessEnv): string | null {
+  const entries = new Map<string, string>()
+  for (const key of Object.keys(env).sort()) {
+    const value = env[key]
+    if (value === undefined || entries.has(key.toUpperCase())) {
+      continue
+    }
+    if (hasNul(key) || hasNul(value)) {
+      return null
+    }
+    entries.set(key.toUpperCase(), `${key}=${value}`)
+  }
+  for (const key of REQUIRED_ENV) {
+    const value = process.env[key]
+    if (!entries.has(key) && value !== undefined && !hasNul(value)) {
+      entries.set(key, `${key}=${value}`)
+    }
+  }
+  return [...entries.keys()]
+    .sort()
+    .map((key) => entries.get(key))
+    .join('\0')
 }
 
 /** The child's PATH, which libuv searches for its program (the addon does the same). */
@@ -171,10 +210,8 @@ export function spawnSuspendedChildInJob(
   const resolved = resolveSpawn(spec, 'win32')
   const env = resolved.options.env ?? process.env
   const argv = [resolved.file, ...resolved.args]
-  const envHasNul = Object.entries(env).some(
-    ([key, value]) => hasNul(key) || (value !== undefined && hasNul(value))
-  )
-  if (envHasNul || argv.some(hasNul)) {
+  const environment = environmentBlock(env)
+  if (environment === null || argv.some(hasNul)) {
     return null
   }
   const commandLine = argv
@@ -193,7 +230,7 @@ export function spawnSuspendedChildInJob(
     resolved.file,
     commandLine,
     typeof resolved.options.cwd === 'string' ? resolved.options.cwd : '',
-    buildWindowsEnvironmentBlock(env),
+    environment,
     searchPath(env),
     pipePrefix,
     (code) => child.exited(code)
