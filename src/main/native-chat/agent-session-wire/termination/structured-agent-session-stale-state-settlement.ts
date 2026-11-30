@@ -8,6 +8,7 @@ import {
   type AgentJournalRenderItem,
   type AgentJournalItemBody
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { journalPendingSubmissionResolutions } from '../../agent-session-journal/submissions/journal-pending-submission-recovery'
@@ -33,7 +34,11 @@ import {
   turnVerdictFromReplacedRuntime
 } from './structured-agent-session-stale-turn-verdict'
 import { settledRootTurnScope } from './structured-agent-session-exit-turn-scope'
-import { isUnverifiableTurn, staleStopRow } from './structured-agent-session-stale-stop-row'
+import {
+  isUnverifiableTurn,
+  staleStopRow,
+  type StaleCut
+} from './structured-agent-session-stale-stop-row'
 import { isInProgressStructuredAgentSessionItem } from './structured-agent-session-unfinished-work'
 
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -133,11 +138,7 @@ function staleMutations(
     ...proven
   ]
   mutations.push(...turnEnds)
-  const stopRow = staleStopRow(input, items, (item) => {
-    const unverifiable = isUnverifiableTurn(item)
-    if (!unverifiable && !isInProgressStructuredAgentSessionItem(item)) {
-      return null
-    }
+  const staleCutOf = (item: AgentJournalRenderItem, unverifiable: boolean): StaleCut => {
     const fence = journal.itemFence(item.itemId)
     if (
       unverifiable
@@ -149,9 +150,27 @@ function staleMutations(
     return fence !== undefined && replacedVerdictFor(item).state === 'interrupted'
       ? { by: 'replaced', fence }
       : null
+  }
+  // A finished lead's live background work is cut too; its row goes in that work's turn.
+  const cutWork: { scope?: AgentJournalTurnScope } = {}
+  const stopRow = staleStopRow(input, items, (item) => {
+    const unverifiable = isUnverifiableTurn(item)
+    const lostWork = lostLiveWorkJournalBody(item.body) !== null
+    if (!unverifiable && !lostWork && !isInProgressStructuredAgentSessionItem(item)) {
+      return null
+    }
+    const cut = staleCutOf(item, unverifiable)
+    if (cut && lostWork && item.turnScope?.kind === 'turn') {
+      cutWork.scope = item.turnScope
+    }
+    return cut
   })
   if (stopRow && !endedByPersonsStop(journal, turnEnds)) {
-    mutations.unshift({ ...stopRow, turnScope: settledRootTurnScope(items, turnEnds) })
+    const settled = settledRootTurnScope(items, turnEnds)
+    mutations.unshift({
+      ...stopRow,
+      turnScope: settled.kind === 'thread' ? (cutWork.scope ?? settled) : settled
+    })
   }
   return mutations
 }

@@ -4716,6 +4716,7 @@
         "9abc59f814": "Update Available",
         "aad383aecc": "Release notes",
         "b1d867f4fb": "Your terminal sessions won't be interrupted during the update.",
+        "84142b46b9": "Your chat and terminal sessions won't be interrupted during the update.",
         "09a55c39b5": "Installing...",
         "ea2a41adbe": "You're on the latest version.",
         "ba5ffc949c": "Checking for updates...",
@@ -20812,7 +20813,14 @@
         "ownershipUnknownShort": "Not ready to resume yet.",
         "notAttachedShort": "Didn’t reconnect.",
         "dispatchRejectedShort": "The agent declined to continue.",
-        "unsupportedShort": "Orca can’t resume this agent."
+        "unsupportedShort": "Orca can’t resume this agent.",
+        "mayStillRunShort": "Its agent may still be running.",
+        "notSignedInShort": "Not signed in.",
+        "notInstalledShort": "The agent isn’t installed.",
+        "conversationGoneShort": "Its saved conversation is gone.",
+        "otherAccountShort": "Its conversation is in another account.",
+        "folderGoneShort": "Its folder is gone.",
+        "startFailedShort": "The agent didn’t start."
       },
       "web": {
         "preloadApi": {
@@ -21614,6 +21622,7 @@
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
         "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopUnnamedServer": "the remote server",

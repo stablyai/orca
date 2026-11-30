@@ -1,8 +1,10 @@
 // One file per runtime avoids cross-process read/modify/write loss; record start plus graceful quit/update.
 // Only a recorded start without end implies crash; missing/unreadable/pruned records leave cause unknown.
+// A run older than this boot ended with the machine: its agents died in the reboot, not by Orca.
 
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
+import { uptime } from 'node:os'
 import { join } from 'node:path'
 import { durableWriteTempPath, writeFileDurableSync } from '../../../filesystem/durable-file-write'
 import {
@@ -22,6 +24,10 @@ const MAX_RUNTIME_RECORD_BYTES = 4 * 1024
 // Reap temp files left by writers dying before rename.
 const STALE_TEMP_FILE_MS = 60_000
 const RECORD_FILE = /^([A-Za-z0-9-]{1,64})\.json$/
+// Boot time from uptime drifts by the clock's resolution; a reboot moves it far more.
+const BOOT_TOLERANCE_MS = 60_000
+// A quit this close before the boot was the OS shutting Orca down on its way to restarting.
+const SHUTDOWN_BEFORE_BOOT_MS = 10 * 60_000
 
 type RuntimeRecord = {
   runtime: string
@@ -111,7 +117,35 @@ function readTrigger(value: unknown): AgentSessionResumeTrigger | undefined {
   return AGENT_SESSION_RESUME_TRIGGERS.find((trigger) => trigger === value)
 }
 
-type RecordReading = { startedAt: number; end: AgentSessionOrcaStopCause | undefined }
+type RecordedEnd = { cause: AgentSessionOrcaStopCause; at?: number }
+type RecordReading = { startedAt: number; end: RecordedEnd | undefined }
+
+/** Windows Fast Startup keeps uptime across a shutdown, so there only a true restart reads as one. */
+export function systemBootedAt(now = Date.now()): number {
+  return now - uptime() * 1000
+}
+
+/** What cut a run's agents: a reboot after the run started (no end) or after its quit, when its agents
+ *  outlive a quit or the quit was the OS shutting down; otherwise what the run recorded. */
+export function agentSessionRuntimeEndAcrossBoot(
+  reading: RecordReading,
+  bootedAt: number,
+  agentsOutliveQuit: boolean
+): AgentSessionOrcaStopCause | undefined {
+  const { end } = reading
+  const bootAfter = (at: number) => at < bootedAt - BOOT_TOLERANCE_MS
+  if (end?.cause === 'crash') {
+    return bootAfter(reading.startedAt) ? 'reboot' : 'crash'
+  }
+  if (
+    end?.at !== undefined &&
+    bootAfter(end.at) &&
+    (agentsOutliveQuit || bootedAt - end.at <= SHUTDOWN_BEFORE_BOOT_MS)
+  ) {
+    return 'reboot'
+  }
+  return end?.cause
+}
 
 function parseRecord(text: string, runtime: string): RecordReading | undefined {
   const parsed: unknown = JSON.parse(text)
@@ -126,23 +160,32 @@ function parseRecord(text: string, runtime: string): RecordReading | undefined {
     return undefined
   }
   if (!('end' in parsed) || parsed.end === undefined) {
-    return { startedAt: parsed.startedAt, end: 'crash' }
+    return { startedAt: parsed.startedAt, end: { cause: 'crash' } }
   }
   const end = parsed.end
+  const record = typeof end === 'object' && end !== null ? end : null
+  const cause = readTrigger(record && 'trigger' in record ? record.trigger : undefined)
+  const at = record && 'at' in record && typeof record.at === 'number' ? record.at : undefined
   return {
     startedAt: parsed.startedAt,
-    end: readTrigger(
-      typeof end === 'object' && end !== null && 'trigger' in end ? end.trigger : undefined
-    )
+    end: cause ? { cause, ...(at === undefined ? {} : { at }) } : undefined
   }
 }
 
-function readRecordedEnd(path: string, runtime: string): AgentSessionOrcaStopCause | undefined {
+function readRecordedEnd(
+  path: string,
+  runtime: string,
+  bootedAt: number
+): AgentSessionOrcaStopCause | undefined {
   try {
-    return parseRecord(
+    const reading = parseRecord(
       readNodeFileSyncWithinLimit(path, MAX_RUNTIME_RECORD_BYTES).buffer.toString('utf8'),
       runtime
-    )?.end
+    )
+    // Only where the terminal host keeps agents does a quit leave them running for a reboot to end.
+    return reading
+      ? agentSessionRuntimeEndAcrossBoot(reading, bootedAt, process.platform !== 'win32')
+      : undefined
   } catch {
     return undefined
   }
@@ -182,7 +225,8 @@ export async function previousAgentSessionRuntimeStartedAt(
 
 /** Missing/unreadable runtime records give no cause; null means the directory itself could not be listed. */
 export function readAgentSessionRuntimeEnds(
-  stateDirectory: string
+  stateDirectory: string,
+  bootedAt: number = systemBootedAt()
 ): ReadonlyMap<string, AgentSessionOrcaStopCause> | null {
   const directory = join(stateDirectory, RUNTIMES_DIRECTORY)
   let names: string[]
@@ -194,7 +238,7 @@ export function readAgentSessionRuntimeEnds(
   const ends = new Map<string, AgentSessionOrcaStopCause>()
   for (const name of names) {
     const runtime = RECORD_FILE.exec(name)?.[1]
-    const end = runtime ? readRecordedEnd(join(directory, name), runtime) : undefined
+    const end = runtime ? readRecordedEnd(join(directory, name), runtime, bootedAt) : undefined
     if (runtime && end) {
       ends.set(runtime, end)
     }

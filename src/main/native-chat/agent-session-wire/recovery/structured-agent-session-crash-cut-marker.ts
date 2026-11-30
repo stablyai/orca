@@ -17,6 +17,10 @@ import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { orcaStopCauseOfRow } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import {
+  isUnplannedAgentSessionOrcaStop,
+  type AgentSessionOrcaStopCause
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import {
   isBackgroundTaskBlock,
   isSubagentBlock,
   isSubagentGroupBlock
@@ -109,7 +113,10 @@ export function crashCutResumeMarker(input: {
   const tasks = lostTasks(settled, turnItem.itemId)
   // Only this turn's cut counts; a cut turn is itself settled, so a row outside it adds nothing.
   const provenCut =
-    settled.some((item) => inTurn(item, turnItem.itemId) && orcaStopCauseOfRow(item) === 'crash') ||
+    settled.some(
+      (item) =>
+        inTurn(item, turnItem.itemId) && isUnplannedAgentSessionOrcaStop(orcaStopCauseOfRow(item))
+    ) ||
     (settled.includes(turnItem) && turn.state === 'interrupted')
   // No proof its agent exited: it may still be running, so only a person may continue it.
   const exitUnproven = !provenCut && settled.includes(turnItem) && turn.state === 'unverifiable'
@@ -124,10 +131,12 @@ export function crashCutResumeMarker(input: {
     latestUserItemId: turn.userItemId ?? null,
     recordedAt: Math.max(...settled.map((item) => item.recoveredAt ?? 0)),
     // Settlement stamps the cut with how its run ended: a quit killed mid-teardown reads as a quit.
-    trigger:
+    // A reboot, like a crash, recorded no offer; its row keeps the words.
+    trigger: markerTrigger(
       settled.flatMap(
         (item) => (inTurn(item, turnItem.itemId) && orcaStopCauseOfRow(item)) || []
-      )[0] ?? 'crash',
+      )[0]
+    ),
     teardownId: crashCutTeardownId(input.crashedRuntime),
     journalCursor: cursor,
     ...(input.record.providerContextBoundary
@@ -141,4 +150,10 @@ export function crashCutResumeMarker(input: {
       tasks
     }
   }
+}
+
+function markerTrigger(
+  cause: AgentSessionOrcaStopCause | undefined
+): AgentSessionResumeMarker['trigger'] {
+  return cause === undefined || isUnplannedAgentSessionOrcaStop(cause) ? 'crash' : cause
 }

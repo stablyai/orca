@@ -25,3 +25,10 @@ export function restartActivityWaitsOnPerson(
 ): boolean {
   return activity?.state === 'blocked' && activity.prompts.length > 0
 }
+
+/** Nothing but a person's answer is owed: its cut children (background work) still resume. */
+export function restartActivityOnlyWaitsOnPerson(
+  activity: AgentSessionRestartActivity | undefined
+): boolean {
+  return restartActivityWaitsOnPerson(activity) && activity?.tasks.length === 0
+}

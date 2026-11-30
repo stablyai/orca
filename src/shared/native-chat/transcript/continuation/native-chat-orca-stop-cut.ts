@@ -104,7 +104,8 @@ export function latestNativeChatOrcaStopCut(
   bodyOf?: AgentJournalBodyLookup
 ): NativeChatOrcaStopCut | null {
   const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf)
-  if (!latest || latest.verdict !== 'interruption') {
+  // A lead that finished can still have had its background work cut; its stop row says so.
+  if (!latest || (latest.verdict !== 'interruption' && latest.verdict !== 'success')) {
     return null
   }
   const turnItemId = latest.turnItem.itemId

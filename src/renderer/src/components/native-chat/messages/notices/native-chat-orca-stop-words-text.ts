@@ -12,6 +12,8 @@ const PIECES: Record<NativeChatOrcaStopCopyId, (machine: string | undefined) => 
     translate('components.native-chat.notices.orcaStopQuit', COPY.quit, { machine }),
   crash: (machine) =>
     translate('components.native-chat.notices.orcaStopCrash', COPY.crash, { machine }),
+  reboot: (machine) =>
+    translate('components.native-chat.notices.orcaStopReboot', COPY.reboot, { machine }),
   remote: (machine) =>
     translate('components.native-chat.notices.orcaStopRemote', COPY.remote, { machine }),
   canContinue: () =>

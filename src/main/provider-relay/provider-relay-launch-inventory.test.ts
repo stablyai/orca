@@ -11,6 +11,7 @@ import {
   noteProviderRelayRunVerdict,
   providerRelayRunUnknown
 } from './provider-relay-launch-inventory'
+import { CLAUDE_RELAY_AGENT } from '../claude/relay/claude-relay-markers'
 
 const ended = (chatKey: string, agent: string, unread: boolean): ProviderRelayInfo => ({
   relayId: `r-${chatKey}`,
@@ -94,5 +95,14 @@ describe("a chat's unknown run verdict", () => {
     dropListedProviderRelay('c')
     noteProviderRelayRunVerdict('c', late, 'unknown')
     expect(providerRelayRunUnknown('c')).toBe(false)
+  })
+})
+
+describe('a kept Claude agent that ended while Orca was closed', () => {
+  it('opens once to replay what it printed, so a reply it finished is not cut by its exit', () => {
+    expect(keptProviderRelayOutstanding(ended('claude-done', CLAUDE_RELAY_AGENT, true))).toBe(true)
+    expect(keptProviderRelayOutstanding(ended('claude-read', CLAUDE_RELAY_AGENT, false))).toBe(
+      false
+    )
   })
 })
