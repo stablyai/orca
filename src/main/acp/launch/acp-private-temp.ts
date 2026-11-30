@@ -258,7 +258,7 @@ export async function acpPrivateTempConnect<
           }
           removeKeptEarlier(root, keptChat, null, deps.logger)
           if (kept !== null) {
-            void removeFolder(join(root, kept), deps.logger)
+            void removeRunFolder(root, kept, deps.logger)
           }
         })
         return connection
