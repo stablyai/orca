@@ -120,9 +120,12 @@ export async function mcpServerConnection(
     return { on: false }
   }
   const viaRelay = async (address: (origin: string) => string) => {
-    // Re-check opt-in and revocation generation right before granting so a concurrent disable wins.
+    // Re-check owner, opt-in, and revocation generation right before granting so a delete or disable wins.
     const latest = callerTarget(runtime, caller)
-    if (hostGen !== undefined && relay.hostRevocationGeneration?.(latest.relayOwner) !== hostGen) {
+    if (
+      latest.relayOwner !== relayOwner ||
+      (hostGen !== undefined && relay.hostRevocationGeneration?.(latest.relayOwner) !== hostGen)
+    ) {
       throw notForCaller('This bot no longer uses this host’s MCP servers.')
     }
     const { origin, token } = await relay.grant(
