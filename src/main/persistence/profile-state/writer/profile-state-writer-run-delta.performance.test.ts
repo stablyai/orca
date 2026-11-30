@@ -1,10 +1,12 @@
 // Perf contract: cancelling or updating one automation run serialized every retained run on main and
-// again in the writer worker, so one change cost O(history) JSON work twice (#52857).
+// again in the writer worker, so one change cost O(history) JSON work twice (#52857). A history that
+// per-run rows can't hold (a repeated id) must not cost the writer a second pass either.
 
 import { afterEach, expect, it, vi } from 'vitest'
 import { parseAutomationRunValues } from '../automation-runs/profile-state-automation-runs-payload'
 import { automationRunSegments, serializeAutomationRun } from './profile-state-writer-run-delta'
 import {
+  automationRunValues,
   parsedAutomationRuns,
   WriterAutomationRunSnapshot
 } from './profile-state-writer-run-snapshot'
@@ -54,10 +56,28 @@ it('serializes only the changed run when one run of a large history is cancelled
     return { cancel: jsonWork(runs, cancelled), create: jsonWork(runs, created) }
   })
 
-  // One stringify on main and one in the writer, one parse in the writer, at either history size.
+  // One stringify on main and one parse in the writer, at either history size.
   expect(work[0]).toEqual({
-    cancel: { stringify: 2, parse: 1 },
-    create: { stringify: 2, parse: 1 }
+    cancel: { stringify: 1, parse: 1 },
+    create: { stringify: 1, parse: 1 }
   })
   expect(work[1]).toEqual(work[0])
+})
+
+it('parses a cold history with a repeated run id once and serializes none of it in the writer', () => {
+  for (const count of [100, 1_000]) {
+    const runs = retained(count)
+    const repeated = [runs[0], ...runs]
+    const payloads = repeated.map(serializeAutomationRun)
+    const stringify = vi.spyOn(JSON, 'stringify')
+    const parse = vi.spyOn(JSON, 'parse')
+    const history = new WriterAutomationRunSnapshot().resolve({ runPayloads: payloads })
+    const incoming = parsedAutomationRuns(history)
+    const values = automationRunValues(history)
+    const work = { stringify: stringify.mock.calls.length, parse: parse.mock.calls.length }
+    vi.restoreAllMocks()
+    expect(incoming).toBeUndefined()
+    expect(values).toEqual(repeated)
+    expect(work).toEqual({ stringify: 0, parse: count + 1 })
+  }
 })

@@ -19,6 +19,7 @@ import {
 } from '../documents/profile-state-patched-domains'
 
 import {
+  automationRunValues,
   parsedAutomationRuns,
   WriterAutomationRunSnapshot
 } from './profile-state-writer-run-snapshot'
@@ -175,8 +176,7 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       const incoming = parsedAutomationRuns(history)
       // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
-        automationRunsAfter:
-          incoming ?? history.payloads.map((payload): unknown => JSON.parse(payload)),
+        automationRunsAfter: incoming ?? automationRunValues(history),
         patches: request.patches,
         patching: profileStateWriterPatching
       })
