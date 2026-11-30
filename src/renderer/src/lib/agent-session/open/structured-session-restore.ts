@@ -19,7 +19,7 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
-import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { answersAsTeammateDevice } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 
@@ -89,7 +89,10 @@ export async function revealStructuredSession(target: {
       host,
       'agentSession.reveal',
       // A shared agent's host moves only the asking window, never its owner's.
-      { sessionId: target.sessionId, ...(sharedBotHostFor(host) && { navigation: 'caller' }) },
+      {
+        sessionId: target.sessionId,
+        ...(answersAsTeammateDevice(host) && { navigation: 'caller' })
+      },
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
         admissionSignal: target.admissionSignal,

@@ -31,7 +31,7 @@ import {
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
-import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { answersAsTeammateDevice } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../../../shared/bots/shared-bot-hosts'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
 
@@ -133,7 +133,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     return { kind: 'not-sent', parts: [...AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS] }
   }
   // A shared agent's host takes no fence, and needs no read first while it is away.
-  const shared = target.kind === 'environment' && sharedBotHostFor(target) !== null
+  const shared = answersAsTeammateDevice(target)
   let fence: number | null
   let body = entry.body
   try {

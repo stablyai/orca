@@ -6,9 +6,14 @@ import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session
 import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { runtimeCompatibilityChecks } from '../../rpc/compatibility/runtime-compatibility-cache'
 
+/** Whether an environment is a view: its calls run as one more of a teammate's devices. */
+export function isTeammateViewEnvironment(environmentId: string): boolean {
+  return isTeammateViewOwner(environmentId)
+}
+
 /** The view's status as its device's `status.get` answered it, once probed; null for any other host. */
 export function teammateViewStatus(environmentId: string): RuntimeStatus | null {
-  return isTeammateViewOwner(environmentId)
+  return isTeammateViewEnvironment(environmentId)
     ? (runtimeCompatibilityChecks.get(environmentId)?.status ?? null)
     : null
 }

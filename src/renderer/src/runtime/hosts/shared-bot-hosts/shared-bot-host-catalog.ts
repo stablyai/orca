@@ -13,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
+import { isTeammateViewEnvironment } from '../teammate-views/teammate-view-environment'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 const NO_HOSTS: readonly SharedBotHostView[] = []
@@ -110,6 +111,15 @@ export function sharedBotHostFor(target: RuntimeClientTarget): SharedBotHostView
   return target.kind === 'environment'
     ? (views.find((view) => view.environmentId === target.environmentId) ?? null)
     : null
+}
+
+/** Whether calls on `target` run as a teammate's device: a shared agent's host, or the owner's view
+ *  of a teammate's workspace, which is one more of their devices. */
+export function answersAsTeammateDevice(target: RuntimeClientTarget): boolean {
+  return (
+    sharedBotHostFor(target) !== null ||
+    (target.kind === 'environment' && isTeammateViewEnvironment(target.environmentId))
+  )
 }
 
 /** Whether `environmentId` is a shared agent's host, once main has said which are: before then (or

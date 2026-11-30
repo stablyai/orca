@@ -599,7 +599,8 @@ describe('workspace-scoped agent resolution', () => {
         expect(envCalls.slice(envCountBeforePanel)).toContainEqual({
           selector: VIEW_ENV_ID,
           method: 'agentSession.reveal',
-          params: { sessionId: 'mate-unopened-side' }
+          // As a teammate's device asks: only its own window moves, never the owner's.
+          params: { sessionId: 'mate-unopened-side', navigation: 'caller' }
         })
       )
 
