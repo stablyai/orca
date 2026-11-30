@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { Translate } from '../i18n/mobile-i18n'
 import { automationRunErrorText } from './automation-run-presentation'
 
-const t: Translate = (_key, fallback, options) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (match, name: string) => {
-    const value = (options as Record<string, unknown> | undefined)?.[name]
+const t: Translate = (_key, fallback, options) => {
+  const params: Record<string, unknown> = options ?? {}
+  return fallback.replace(/\{\{(\w+)\}\}/g, (match, name: string) => {
+    const value = params[name]
     return typeof value === 'string' ? value : match
   })
+}
 
 const STORED = "Codex couldn't use model-x. Pick another model and send again."
 const NAMED = "model-x isn't available. Change it in Edit."
