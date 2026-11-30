@@ -130,6 +130,8 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       }
     }
     home = createWorkerReleaseFixture({ orchestrationEnvironmentTransport: transport })
+    // Installing the fixture's database arms the relay before the test can take over delivery.
+    home.runtime.stopOrchestrationFederationRelay()
     server = createWorkerReleaseFixture()
     writes = []
     duringBrief = {}
@@ -291,6 +293,7 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
   it('starts the retry in the same session, and a repeated request starts nothing more', async () => {
     const failed = await failedOnServer()
     const retried = await retry(failed, 'req_same')
+    relayHome(dispatchIdOf(retried))
     const again = await retry(failed, 'req_same')
 
     expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
@@ -306,6 +309,18 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     })
     expect(writes).toEqual(BRIEF_TO_SESSION)
     expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+
+    server.db.settleWorkerReport({
+      taskId: failed.taskId,
+      dispatchId: latest.id,
+      outcome: 'failed',
+      result: 'retry failed'
+    })
+    relayHome(latest.id)
+    expect(home.db.getTask(failed.taskId)).toMatchObject({
+      status: 'failed',
+      result: 'retry failed'
+    })
   })
 
   it('takes a session the person kept open, and keeps it kept open', async () => {

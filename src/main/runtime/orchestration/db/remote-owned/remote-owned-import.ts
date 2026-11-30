@@ -255,6 +255,7 @@ function importWorkerState(
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
   }
+  const terminal = isRemoteDispatchTerminal(record)
   // The Task here follows the server's Task through the ordinary owner's Task half, unless this
   // Orca already settled it for this attempt: the first result stands.
   // The server's restart recovery lost its worker and readied its Task: as the local rule does,
@@ -262,7 +263,7 @@ function importWorkerState(
   if (
     task.status === 'ready' &&
     !state.removed &&
-    isRemoteDispatchTerminal(record) &&
+    terminal &&
     currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
   ) {
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
@@ -271,7 +272,8 @@ function importWorkerState(
   if (record.task_settled_here) {
     return undefined
   }
-  if (state.removed || task.status === 'failed') {
+  // A retry's first snapshot can still carry the previous attempt's Task result.
+  if (terminal && (state.removed || task.status === 'failed')) {
     db.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
@@ -279,7 +281,7 @@ function importWorkerState(
       result: state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
       correctedUnobservedPrompt: !state.removed && state.correctedUnobservedPrompt
     })
-  } else if (task.status === 'completed') {
+  } else if (terminal && task.status === 'completed') {
     db.settleRemoteAttemptResult({
       taskId: dispatch.taskId,
       dispatchId: dispatch.id,
