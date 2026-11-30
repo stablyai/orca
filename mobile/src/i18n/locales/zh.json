@@ -3293,7 +3293,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "关闭工作区创建警告",
-      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。"
+      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "关闭更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行添加注释",

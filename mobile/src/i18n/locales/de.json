@@ -3296,7 +3296,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Warnung zur Erstellung des Arbeitsbereichs ausblenden",
-      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig."
+      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig.",
+      "dismissSetupUpdateNotice": "Update-Hinweis schließen"
     },
     "diffLineRow": {
       "addNoteLabel": "Notiz zu Zeile {{line}} hinzufügen",

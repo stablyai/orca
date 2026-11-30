@@ -3294,7 +3294,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "워크스페이스 생성 경고 닫기",
-      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다."
+      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다.",
+      "dismissSetupUpdateNotice": "업데이트 알림 닫기"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}}행에 메모 추가",

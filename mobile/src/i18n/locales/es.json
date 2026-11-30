@@ -3407,7 +3407,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Descartar la advertencia de creación del espacio de trabajo",
-      "setupNeedsNewerOrca": "Se aprobó la configuración. Ejecutarla aquí requiere una versión más reciente."
+      "setupNeedsNewerOrca": "Se aprobó la configuración. Ejecutarla aquí requiere una versión más reciente.",
+      "dismissSetupUpdateNotice": "Descartar aviso de actualización"
     },
     "diffLineRow": {
       "addNoteLabel": "Agregar nota en la línea {{line}}",

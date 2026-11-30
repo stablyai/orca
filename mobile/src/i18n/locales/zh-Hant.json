@@ -3284,7 +3284,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "關閉工作區建立警告",
-      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。"
+      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "關閉更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行新增備註",
