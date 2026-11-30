@@ -157,11 +157,22 @@ function subagentClockStart(
     if (own === null || own === agent.startedAt) {
       continue
     }
-    const working = normalizeSubagentState(agent.state) === 'working'
-    if (working) {
+    if (normalizeSubagentState(agent.state) === 'working') {
       start = Math.min(start!, own)
-    } else if (liveFrom === null && settledAt !== null && typeof agent.settledAt === 'number') {
-      start = Math.min(start!, settledAt - Math.max(0, agent.settledAt - own))
+      continue
+    }
+    if (typeof agent.settledAt !== 'number') {
+      continue
+    }
+    const total = Math.max(0, agent.settledAt - own)
+    if (liveFrom !== null) {
+      // Only its work before the live span adds to it: the rest may overlap the live runs.
+      start = Math.min(
+        start!,
+        liveFrom - Math.max(0, total - Math.max(0, agent.settledAt - liveFrom))
+      )
+    } else if (settledAt !== null) {
+      start = Math.min(start!, settledAt - total)
     }
   }
   return start
