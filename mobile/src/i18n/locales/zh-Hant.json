@@ -5671,8 +5671,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "原始代理程式窗格已無法開啟。已儲存的輸出仍保留在此處。",
       "allRuns": "所有執行",
       "scheduledFor": "排定時間",
-      "capturedTruncated": "擷取於 {{date}} · 輸出已由主機截斷",
-      "capturedDate": "擷取於 {{date}}",
       "openAgent": "開啟代理程式",
       "retryHistory": "重試歷程記錄",
       "fullOutputUnavailable": "無法載入完整輸出。",

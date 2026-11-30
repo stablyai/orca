@@ -1,7 +1,7 @@
-// One MCP servers page: Back, the centred title over its subtitle, the grouped content on the grey
-// page, and the bar's hairline only once the content scrolls under it.
-import { useRef, type ReactNode } from 'react'
-import { Animated, View } from 'react-native'
+// One MCP servers page: Back, the centred title over its subtitle, and the grouped content on the
+// grey page under the bar's hairline, as every other bar draws it.
+import type { ReactNode } from 'react'
+import { ScrollView, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../components/nav-bar/NavBar'
@@ -26,18 +26,12 @@ export function McpPageFrame(props: {
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const scrollY = useRef(new Animated.Value(0)).current
-  const dividerOpacity = scrollY.interpolate({
-    inputRange: [0, spacing.sm],
-    outputRange: [0, 1],
-    extrapolate: 'clamp'
-  })
   return (
     <View style={styles.page}>
       <SafeAreaView edges={['top']} style={styles.page}>
         <NavBar
+          grouped
           style={styles.bar}
-          dividerOpacity={dividerOpacity}
           leading={
             <NavBarButton
               icon={ChevronLeft}
@@ -49,20 +43,16 @@ export function McpPageFrame(props: {
           subtitle={props.subtitle || undefined}
           trailing={props.trailing}
         />
-        <Animated.ScrollView
+        <ScrollView
           contentContainerStyle={[
             settingsScreenStyles.scrollContent,
             props.fill && settingsScreenStyles.fill,
             { paddingBottom: insets.bottom + (props.footer ? 96 : spacing.xl) }
           ]}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-            useNativeDriver: false
-          })}
-          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         >
           {props.children}
-        </Animated.ScrollView>
+        </ScrollView>
       </SafeAreaView>
       {props.footer ? (
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>

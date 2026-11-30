@@ -5842,8 +5842,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "El panel original del agente ya no se puede abrir. La salida guardada permanece aquí.",
       "allRuns": "Todas las ejecuciones",
       "scheduledFor": "Programada para",
-      "capturedTruncated": "Capturado {{date}} · Salida truncada por el host",
-      "capturedDate": "Capturado {{date}}",
       "openAgent": "Abrir agente",
       "retryHistory": "Reintentar historial",
       "fullOutputUnavailable": "No se pudo cargar la salida completa.",

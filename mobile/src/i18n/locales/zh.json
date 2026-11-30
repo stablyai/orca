@@ -5683,8 +5683,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "原始代理窗格已无法打开。已保存的输出仍保留在此处",
       "allRuns": "所有运行",
       "scheduledFor": "计划时间",
-      "capturedTruncated": "捕获于 {{date}} · 输出已被主机截断",
-      "capturedDate": "捕获于 {{date}}",
       "openAgent": "打开代理",
       "retryHistory": "重试历史记录",
       "fullOutputUnavailable": "无法加载完整输出",
