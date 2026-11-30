@@ -127,7 +127,7 @@ export type AgentWaitVerdict =
   | {
       status: 'timed_out'
       stage: 'queued' | 'submitted' | 'turn_running'
-      blockedOn?: 'question'
+      blockedOn?: 'question' | 'permission'
     }
   | { status: 'fenced'; reason: string }
   | { status: 'refused'; reason: string; message?: string }

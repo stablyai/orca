@@ -16,8 +16,8 @@ export type StructuredSendObservation = {
   card: AgentSessionQueuedMessage | null | undefined
   /** The rows that place the send's turn, not the whole chat. */
   journal: AgentJournalSnapshot
-  /** Whether the live agent is asking the person something in that turn now. */
-  asking: (turnItemId: string) => Promise<boolean>
+  /** What the live agent is asking the person in that turn now, if anything. */
+  asking: (turnItemId: string) => Promise<'question' | 'permission' | null>
 }
 
 /** Reads the queue before the journal, so a card handed over between the two reads shows its handoff. */
@@ -40,15 +40,16 @@ export async function observeStructuredSend(
     // Only the live agent's questions count: one left by an agent that has since stopped gets no answer.
     asking: async (turnItemId) => {
       const work = await host.currentWork(sessionId)
-      return (
-        work !== null &&
-        snapshot.items.some(
-          (item) =>
-            item.turnScope?.kind === 'turn' &&
-            item.turnScope.turnItemId === turnItemId &&
-            pendingStructuredAgentSessionPrompt(work.scope)(item)
-        )
-      )
+      const prompt =
+        work === null
+          ? undefined
+          : snapshot.items.find(
+              (item) =>
+                item.turnScope?.kind === 'turn' &&
+                item.turnScope.turnItemId === turnItemId &&
+                pendingStructuredAgentSessionPrompt(work.scope)(item)
+            )
+      return !prompt ? null : prompt.body.kind === 'approval' ? 'permission' : 'question'
     }
   }
 }

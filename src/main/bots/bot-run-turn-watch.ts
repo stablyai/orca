@@ -93,7 +93,7 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
   const shared = placed.kind === 'shared'
   const outcome = readAgentJournalTurnOutcome(sent.turn)
   // A turn that stops on a question for the user has not finished yet; a failure still ends it.
-  const asking = await observed.asking(sent.itemId)
+  const asking = (await observed.asking(sent.itemId)) !== null
   if (sent.turn.state === 'running' || (outcome === 'success' && asking)) {
     return null
   }

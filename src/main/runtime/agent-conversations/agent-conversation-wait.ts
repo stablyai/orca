@@ -202,10 +202,10 @@ export async function readAgentSendVerdict(
   }
   const outcome = readAgentJournalTurnOutcome(sent.turn)
   if (sent.turn.state === 'running' || outcome === 'success') {
-    // A turn stopped on a question for the person has not finished.
+    // A turn stopped on a question or permission for the person has not finished.
     const asking = await observed.asking(sent.itemId)
     if (sent.turn.state === 'running' || asking) {
-      return { status: 'timed_out', stage: 'turn_running', ...(asking ? { blockedOn: 'question' } : {}) }
+      return { status: 'timed_out', stage: 'turn_running', ...(asking ? { blockedOn: asking } : {}) }
     }
   }
   switch (outcome) {

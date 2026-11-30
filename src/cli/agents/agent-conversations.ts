@@ -204,7 +204,7 @@ function formatAgentWait(result: AgentWaitResult): string {
     case 'done':
       return `done: the turn that took the message ended (${result.outcome}${result.turn === 'shared' ? ', shared with another message' : ''}).${result.outcome === 'success' && result.orcaSessionId ? ` Read the reply with \`orca agent read ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}\`.` : ''}`
     case 'timed_out':
-      return `timed_out: ${result.stage === 'queued' ? 'the message is still queued' : result.stage === 'submitted' ? "the agent hasn't started a turn for it yet" : 'its turn is still running'}${result.blockedOn ? ', waiting for an answer to a question' : ''}. Run the same wait again to keep waiting.`
+      return `timed_out: ${result.stage === 'queued' ? 'the message is still queued' : result.stage === 'submitted' ? "the agent hasn't started a turn for it yet" : 'its turn is still running'}${result.blockedOn ? `, waiting for a person to answer a ${result.blockedOn === 'permission' ? 'permission request' : 'question'}` : ''}. Run the same wait again to keep waiting.`
     case 'unproven':
       return `unproven (${result.reason}): Orca can't tell from this host's records whether the message's turn ended.${result.orcaSessionId ? ` Check with \`orca agent read ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}\`.` : ''}`
     case 'fenced':
