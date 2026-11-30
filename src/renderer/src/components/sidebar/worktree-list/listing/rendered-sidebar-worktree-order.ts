@@ -160,7 +160,7 @@ export function computeRenderedSidebarRows(
         },
         {
           workspaceHostScope: state.workspaceHostScope,
-          visibleWorkspaceHostIds: state.visibleWorkspaceHostIds ?? null,
+          visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()
         },
