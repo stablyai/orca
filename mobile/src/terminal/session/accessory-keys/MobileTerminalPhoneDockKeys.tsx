@@ -30,6 +30,7 @@ import {
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
+import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout'
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
@@ -56,7 +57,14 @@ const CHORDS = [
 ].map(builtIn)
 const CTRL_PREFIX = 'Ctrl+'
 const BACKSPACE_KEY = builtIn('backspace')
-const LEADING_EDIT_KEYS = ['escape', 'tab', 'shiftTab'].map(builtIn)
+const LEADING_EDIT_KEYS = ['escape', 'tab'].map(builtIn)
+// As the ⋯ sheet's own row: Esc, Tab, Ctrl, Alt and the arrows always show (the bar has ↑ ↓ ⌫ and
+// Enter), and the other built-in keys only as the key settings show and order them.
+const ALWAYS_SHOWN_IDS: ReadonlySet<string> = new Set([
+  ...TERMINAL_RAIL_KEY_IDS,
+  'enter',
+  ...CHORDS.map((key) => key.id)
+])
 const SPECIAL_EDIT_IDS = ['home', 'end', 'pageUp', 'pageDown', 'insert']
 const FUNCTION_IDS = Array.from({ length: 12 }, (_, index) => `f${index + 1}`)
 const PLAIN = { ctrl: false, alt: false, shift: false }
@@ -68,7 +76,8 @@ type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']
  * the user's own keys and the terminal's actions. They scroll inside a fixed height, keep the
  * keyboard up, and stay open while keys are sent; pickers and dialogs close them first. Every
  * key is 48 pt; grids drop columns at a narrow width or large text instead of shrinking labels.
- * The Ctrl shortcuts are always all nine here, whatever the key settings show or hide elsewhere.
+ * The Ctrl shortcuts are always all nine here, whatever the key settings show or hide; the other
+ * built-in keys follow the settings as the ⋯ sheet does.
  */
 export function MobileTerminalPhoneDockKeys({
   controller,
@@ -109,6 +118,7 @@ export function MobileTerminalPhoneDockKeys({
     insets,
     isAttaching,
     terminalModes,
+    visibleBuiltInAccessoryKeys,
     prepareAccessoryPress,
     cancelAccessoryRepeat
   } = controller
@@ -118,7 +128,8 @@ export function MobileTerminalPhoneDockKeys({
   const touch = useTerminalKeyRowTouch({
     scrollRef,
     latest: latestSmartKeys,
-    cancelAccessoryRepeat
+    cancelAccessoryRepeat,
+    vertical: true
   })
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // The page's content swipe opens the tabs sidebar; a drag through these keys only scrolls them.
@@ -310,9 +321,10 @@ export function MobileTerminalPhoneDockKeys({
           />,
           dockKey(builtIn('arrowLeft'), editWidth),
           dockKey(builtIn('arrowRight'), editWidth),
+          ...visibleBuiltInAccessoryKeys
+            .filter((key) => !ALWAYS_SHOWN_IDS.has(key.id))
+            .map((key) => dockKey(key, editWidth)),
           ...specialKeys.edit.map((key) => dockKey(key, editWidth)),
-          dockKey(builtIn('delete'), editWidth),
-          dockKey(builtIn('space'), editWidth),
           showDelete ? dockKey(BACKSPACE_KEY, editWidth) : null
         ])}
         {section(

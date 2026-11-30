@@ -10,6 +10,7 @@ import {
   type StickyModifiers
 } from '../../key-input/terminal-sticky-modifiers'
 import { applyMobileColorScheme } from '../../../theme/mobile-theme'
+import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
 import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
@@ -63,6 +64,7 @@ type DockFields = Pick<
   | 'insets'
   | 'isAttaching'
   | 'terminalModes'
+  | 'visibleBuiltInAccessoryKeys'
   | 'attachImage'
   | 'toggleDisplayMode'
 >
@@ -79,7 +81,13 @@ afterEach(() => {
   applyMobileColorScheme('dark')
 })
 
-function renderDock(options: { canSend?: boolean; modifiers?: StickyModifiers } = {}) {
+function renderDock(
+  options: {
+    canSend?: boolean
+    modifiers?: StickyModifiers
+    visible?: DockFields['visibleBuiltInAccessoryKeys']
+  } = {}
+) {
   const sent: string[] = []
   const events: string[] = []
   const fields: DockFields = {
@@ -128,6 +136,7 @@ function renderDock(options: { canSend?: boolean; modifiers?: StickyModifiers } 
     insets: { top: 0, right: 0, bottom: 0, left: 0 },
     isAttaching: false,
     terminalModes: new Map(),
+    visibleBuiltInAccessoryKeys: options.visible ?? TERMINAL_ACCESSORY_KEY_DEFINITIONS,
     attachImage: vi.fn<DockFields['attachImage']>(async () => {
       events.push('picker')
     }),
@@ -286,6 +295,32 @@ it('sends the other keys with their sequences: Esc, Tab, Shift Tab, Home, F12', 
     assistiveClick(key(label, dock()))
   }
   expect(sent).toEqual(['\x1b', '\t', '\x1b[Z', '\x1b[H', '\x1b[5~', '\x1b[24~', ' '])
+})
+
+it('shows the other built-in keys as the key settings show and order them, the nine shortcuts always', () => {
+  const byId = (id: string) => TERMINAL_ACCESSORY_KEY_DEFINITIONS.find((key) => key.id === id)!
+  // Settings show Space before Del and hide ⇧Tab and every Ctrl shortcut.
+  renderDock({ visible: ['escape', 'space', 'delete', 'enter'].map(byId) })
+  const keys = [...dock().querySelectorAll('[aria-label]')].map((node) =>
+    node.getAttribute('aria-label')
+  )
+  expect(keys).not.toContain('Shift Tab')
+  expect(keys.indexOf('Space')).toBeLessThan(keys.indexOf('Forward delete'))
+  expect(keys.indexOf('Arrow Right')).toBeLessThan(keys.indexOf('Space'))
+  // The ⋯ sheet's own row always showed these, so they stay.
+  for (const label of [
+    'Escape',
+    'Tab',
+    'Control',
+    'Alt',
+    'Arrow Left',
+    'Arrow Right',
+    'Home',
+    'F1'
+  ]) {
+    expect(keys).toContain(label)
+  }
+  expect(keys.filter((label) => label?.startsWith('Control '))).toHaveLength(9)
 })
 
 it('repeats none of the bar: Paste, ↑, ↓ and Enter stay only on the bar', () => {

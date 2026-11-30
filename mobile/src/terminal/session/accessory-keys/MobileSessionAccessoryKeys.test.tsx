@@ -62,6 +62,7 @@ type KeyRowFields = Pick<
   | 'insets'
   | 'isAttaching'
   | 'terminalModes'
+  | 'visibleBuiltInAccessoryKeys'
 >
 type DockKeys = MobileSessionController['dockKeys']
 
@@ -102,6 +103,7 @@ function fakeController(
     insets: { top: 0, right: 0, bottom: 0, left: 0 },
     isAttaching: false,
     terminalModes: new Map(),
+    visibleBuiltInAccessoryKeys: [],
     ...overrides
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionAccessoryKeys and its open keys read while rendering (their destructures plus activeHandleRef); they read no other member in any variant, and the open keys' pickers and dialogs, which read more, are never pressed here.

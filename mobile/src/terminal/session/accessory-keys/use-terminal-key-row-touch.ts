@@ -20,9 +20,10 @@ export function isAccessibilityClick(event: GestureResponderEvent): boolean {
   return event.type === 'click' && 'detail' in event.nativeEvent && event.nativeEvent.detail === 0
 }
 
-// Where the touch is: on the page the event is the DOM's, which keeps its points in `touches`.
-function touchPoint(event: GestureResponderEvent): { pageX: number; pageY: number } {
-  return event.nativeEvent.touches?.[0] ?? event.nativeEvent
+// The phone dock's open keys read the finger from the page's own touch event, which keeps its
+// points in `touches`; the row is left as it was, cancelled by its sideways scroll on the page.
+function touchPoint(event: GestureResponderEvent, fromPage: boolean) {
+  return (fromPage && event.nativeEvent.touches?.[0]) || event.nativeEvent
 }
 
 /** A web click from a finger or mouse; one that never pressed its key landed on a key that moved. */
@@ -38,18 +39,21 @@ function isPointerClick(event: GestureResponderEvent): boolean {
 export function useTerminalKeyRowTouch({
   scrollRef,
   latest,
-  cancelAccessoryRepeat
+  cancelAccessoryRepeat,
+  vertical = false
 }: {
   scrollRef: RefObject<ScrollViewInstance | null>
   latest: AgentSmartKeySet | null
   cancelAccessoryRepeat: () => void
+  /** The phone dock's open keys, which scroll up and down. */
+  vertical?: boolean
 }) {
   const [shown, setShown] = useState(latest)
   const touchRef = useRef({ down: false, moved: false, x: 0, y: 0 })
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pressRevisionRef = useRef(0)
   const armedRef = useRef(new Map<string, number>())
-  const scrollOffsetRef = useRef({ x: 0, y: 0 })
+  const scrollOffsetRef = useRef(0)
   const latestRef = useRef(latest)
   // From touch-down until that touch's press lands (or the settle timer runs out).
   const holding = () => touchRef.current.down || settleTimerRef.current !== null
@@ -100,12 +104,12 @@ export function useTerminalKeyRowTouch({
     shown,
     rowTouchHandlers: {
       onTouchStart: (event: GestureResponderEvent) => {
-        const { pageX, pageY } = touchPoint(event)
+        const { pageX, pageY } = touchPoint(event, vertical)
         touchRef.current = { down: true, moved: false, x: pageX, y: pageY }
         clearSettleTimer()
       },
       onTouchMove: (event: GestureResponderEvent) => {
-        const { pageX, pageY } = touchPoint(event)
+        const { pageX, pageY } = touchPoint(event, vertical)
         const start = touchRef.current
         if (!start.moved && Math.hypot(pageX - start.x, pageY - start.y) > PRESS_MOVE_SLOP) {
           start.moved = true
@@ -119,11 +123,11 @@ export function useTerminalKeyRowTouch({
       }
     },
     // Only a finger moving the row cancels: the page also reports settling, focus and reset scrolls.
-    // The phone dock's open keys scroll up and down, the row sideways.
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { x, y } = event.nativeEvent.contentOffset
-      const moved = x !== scrollOffsetRef.current.x || y !== scrollOffsetRef.current.y
-      scrollOffsetRef.current = { x, y }
+      const offset = vertical ? y : x
+      const moved = offset !== scrollOffsetRef.current
+      scrollOffsetRef.current = offset
       if (moved && touchRef.current.down) {
         cancelPresses()
       }
