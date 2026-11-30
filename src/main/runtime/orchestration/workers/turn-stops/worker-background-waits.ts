@@ -56,6 +56,11 @@ export class WorkerBackgroundWaits {
 
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {}
 
+  /** True while `paneKey` is inside its bounded self-wake fallback window. */
+  hasPendingFallback(paneKey: string): boolean {
+    return this.pendingFallbackWakes.has(paneKey)
+  }
+
   observe(change: AgentPaneChange): void {
     // A held turn's row is always working: a resting pane reads nothing unless it was waiting.
     const phase = change.kind === 'moved' ? change.to : change.phase
@@ -95,8 +100,9 @@ export class WorkerBackgroundWaits {
             })
             return
           }
-        } else if (!row && recorded.wakeFallback) {
-          // A background chat whose daemon idle-stopped across restart has no seeded row; recover its fallback wake.
+        } else if (!row && recorded.fallbackPending) {
+          // A background chat whose task ended before restart and whose daemon idle-stopped has no
+          // seeded row; recover its pending fallback wake once.
           const dispatch = db.getDispatchContextById(dispatchId)
           if (
             dispatch?.status === 'dispatched' &&
@@ -194,14 +200,7 @@ export class WorkerBackgroundWaits {
             rest: {
               from: worker.from,
               reason: 'background-wait',
-              backgroundWait: {
-                ...wait,
-                paneKey,
-                ...(row?.structuredHost ? { chat: true } : {}),
-                ...(row?.structuredHost && chatBackgroundExitWake(row.agentType) === 'fallback'
-                  ? { wakeFallback: true as const }
-                  : {})
-              },
+              backgroundWait: { ...wait, paneKey, ...(row?.structuredHost ? { chat: true } : {}) },
               lastOutput: row?.lastAssistantMessage,
               turnStartedAt: row?.turnStartedAt
             }
@@ -233,7 +232,7 @@ export class WorkerBackgroundWaits {
       const userStopped =
         sessionId !== null && this.deps.backgroundStopRequestedSince?.(sessionId, since) === true
       if (mode === 'fallback' && !userStopped) {
-        this.scheduleSelfWakeFallback(paneKey, { since, commands })
+        this.scheduleSelfWakeFallback(paneKey, row, { since, commands })
         return
       }
       if (userStopped) {
@@ -268,9 +267,36 @@ export class WorkerBackgroundWaits {
   /** Give a self-waking agent a short window to start its own turn; if none starts, Orca wakes it. */
   private scheduleSelfWakeFallback(
     paneKey: string,
+    row: AgentStatusIpcPayload,
     wait: { since: number; commands?: string[] }
   ): void {
     this.cancelFallbackWake(paneKey)
+    // Persist that the task actually ended so restart recovery only wakes pending fallbacks, never running tasks.
+    for (const worker of this.workersOf(paneKey, row)) {
+      observeWorker(
+        worker.db,
+        worker.target,
+        {
+          presence: 'at-rest',
+          fence: `background-fallback:${wait.since}`,
+          legacyStopKey: `${paneKey}:background-fallback:${wait.since}`,
+          rest: {
+            from: worker.from,
+            reason: 'background-wait',
+            backgroundWait: {
+              since: wait.since,
+              commands: wait.commands ?? [],
+              paneKey,
+              chat: true,
+              fallbackPending: true
+            },
+            lastOutput: row.lastAssistantMessage,
+            turnStartedAt: row.turnStartedAt
+          }
+        },
+        this.deps
+      )
+    }
     const timer = this.deps.setTimer(() => {
       this.pendingFallbackWakes.delete(paneKey)
       this.fallbackWakeChat(paneKey, wait)
@@ -395,7 +421,13 @@ export class WorkerBackgroundWaits {
 function recordedWait(
   db: OrchestrationDb,
   dispatchId: string
-): { since: number; paneKey?: string; chat?: true; wakeFallback?: true; commands?: string[] } | null {
+): {
+  since: number
+  paneKey?: string
+  chat?: true
+  fallbackPending?: true
+  commands?: string[]
+} | null {
   const row = readWorkerPresence(db, dispatchId)
   if (!row?.report || row.presence !== 'resting') {
     return null
@@ -412,7 +444,7 @@ function recordedWait(
           since: wait.since,
           ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
           ...(wait.chat === true ? { chat: true as const } : {}),
-          ...(wait.wakeFallback === true ? { wakeFallback: true as const } : {}),
+          ...(wait.fallbackPending === true ? { fallbackPending: true as const } : {}),
           ...(commands?.length ? { commands } : {})
         }
       : null

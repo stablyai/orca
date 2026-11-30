@@ -119,6 +119,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     markApprovalReported: (approvalId) => this.terminalWorkerApprovals.markReported(approvalId)
   })
 
+  protected override hasPendingBackgroundFallback(paneKey: string): boolean {
+    return this.terminalWorkerTurnStops.backgroundWaits.hasPendingFallback(paneKey)
+  }
+
   private readonly externalConversations = installExternalConversations(this.store, this)
 
   // The sidebar feed's activity facts already announce row changes when it is on.

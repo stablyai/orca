@@ -9,6 +9,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { WorkerBackgroundWaits } from './worker-background-waits'
+import { chatWaitsOnBackground } from './worker-background-wait-rows'
 import {
   SELF_WAKE_FALLBACK_MS,
   chatBackgroundExitWake
@@ -437,6 +438,11 @@ describe('a worker waiting on its own background task', () => {
     it('lets a reactive ACP chat worker take its own turn without sending a second Orca wake', () => {
       const orca = endWait('antigravity')
       expect(workerMail()).toEqual([])
+      expect(
+        chatWaitsOnBackground({ getStatusSnapshotForPane: () => (row ? [row] : []) }, SESSION, (p) =>
+          orca.hasPendingFallback(p)
+        )
+      ).toBe(true)
 
       // The agent starts its own reactive turn within the fallback window.
       row = {
@@ -455,6 +461,7 @@ describe('a worker waiting on its own background task', () => {
         transition: null
       })
 
+      expect(orca.hasPendingFallback(CHAT_PANE)).toBe(false)
       advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
@@ -494,6 +501,24 @@ describe('a worker waiting on its own background task', () => {
       expect(workerMail()).toEqual([
         { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
       ])
+    })
+
+    it('does not wake a still-running background task on restart when no status row is seeded yet', () => {
+      const orca = startOrca()
+      row = chatRow('working', 'antigravity')
+      orca.observe({
+        kind: 'observed',
+        paneKey: CHAT_PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+
+      // Restart before the task ends (kept agent not yet reattached, so no row is seeded).
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
     })
 
     it('does not wake a user-stopped background task after a restart before the finish report fires', () => {
