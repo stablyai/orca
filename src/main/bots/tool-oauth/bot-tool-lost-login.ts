@@ -42,6 +42,7 @@ const FAILURE_TTL_MS = 30_000
 // One probe is shared by every caller, so none of their signals stop it: its own deadline does,
 // counted from when it is asked for, so a queue for a slot can't stretch it.
 const PROBE_DEADLINE_MS = 10_000
+let probeDeadlineMs = PROBE_DEADLINE_MS
 const probeSlots = new PrioritySemaphore(4)
 type CachedFix = {
   at: number
@@ -57,7 +58,7 @@ type CachedFix = {
 const fixes = new BoundedMap<string, CachedFix>({ maxEntries: 256 })
 
 async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
-  const deadline = AbortSignal.timeout(PROBE_DEADLINE_MS)
+  const deadline = AbortSignal.timeout(probeDeadlineMs)
   let release: (() => void) | undefined
   try {
     release = await probeSlots.acquire(0, deadline)
@@ -201,4 +202,10 @@ export async function adoptLostBotToolSignIn(
 /** Test-only: forget every server's answer. */
 export function _resetLostBotToolLoginsForTests(): void {
   fixes.clear()
+  probeDeadlineMs = PROBE_DEADLINE_MS
+}
+
+/** Test-only: a shorter probe deadline, so a test can wait it out. */
+export function _setLostBotToolLoginProbeDeadlineForTests(ms: number): void {
+  probeDeadlineMs = ms
 }

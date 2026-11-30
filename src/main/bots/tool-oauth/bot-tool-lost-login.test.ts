@@ -36,6 +36,7 @@ import {
 } from '../tool-relay/bot-tool-relay.test-fixtures'
 import {
   _resetLostBotToolLoginsForTests,
+  _setLostBotToolLoginProbeDeadlineForTests,
   BOT_TOOL_LOST_LOGIN,
   lostBotToolLoginFix
 } from './bot-tool-lost-login'
@@ -65,12 +66,25 @@ const home = (folder: string): BotToolsHome => ({
 const INITIALIZE = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
 
 /** A server that is its own authorization server, as Context7 is; `held` holds its answers. */
+type ServerMode = 'sign-in' | 'key' | 'down' | 'silent'
+
 async function signInServer(
   mcpStatus = 401,
-  held: Promise<void> = Promise.resolve()
+  held: Promise<void> = Promise.resolve(),
+  mode: () => ServerMode = () => 'sign-in'
 ): Promise<{ url: string; seen: Seen[] }> {
   let base = ''
   const server = await upstream((seen, res) => {
+    const now = mode()
+    if (now === 'silent') {
+      return
+    }
+    if (now !== 'sign-in') {
+      // Down: a 5xx. Key: a 401 with no sign-in metadata anywhere.
+      res.writeHead(now === 'down' ? 503 : seen.path === '/mcp' ? 401 : 404, json)
+      res.end('{"error":"no"}')
+      return
+    }
     void held.then(() => answerSignIn(seen, res))
   })
   const answerSignIn = (seen: Seen, res: ServerResponse) => {
@@ -230,6 +244,72 @@ it('a cancelled problems check stops at once without stopping the probe another 
     { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
   ])
   expect(app.seen.filter((entry) => entry.path === '/mcp')).toHaveLength(1)
+})
+
+it('a probe queued behind four busy ones still gives up its deadline after it was asked for', async () => {
+  _setLostBotToolLoginProbeDeadlineForTests(400)
+  const silent = await Promise.all(
+    Array.from({ length: 5 }, () => signInServer(401, undefined, () => 'silent'))
+  )
+  const folder = tempDir('lost-login-queued-')
+  writeToolsFile(
+    folder,
+    Object.fromEntries(silent.map((server, i) => [`cred-queued-${i}`, server.url]))
+  )
+
+  const started = performance.now()
+  await botToolProblems(home(folder))
+  // The fifth waits for a slot; counted from the ask it gives up at 400 ms, not 800.
+  expect(performance.now() - started).toBeLessThan(700)
+})
+
+it('a settled "server can\'t say" stays shown while the next probe runs, not the answer before it', async () => {
+  let mode: ServerMode = 'sign-in'
+  let clock = 1_000_000
+  setBotToolOAuthDeps({ now: () => clock })
+  const app = await signInServer(401, undefined, () => mode)
+  const folder = tempDir('lost-login-null-')
+  writeToolsFile(folder, { 'cred-null-0001': app.url })
+
+  expect(await probedList(folder)).toEqual([
+    { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
+  ])
+  mode = 'down'
+  clock += 10 * 60_000 + 1
+  expect(await probedList(folder)).toEqual([{ name: 'tool-0', detail: app.url, remote: false }])
+  // Its failure kept 30 s; the next probe hangs, and the list shows the last answer meanwhile.
+  mode = 'silent'
+  clock += 31_000
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: app.url, remote: false }
+  ])
+})
+
+it('a refreshed answer re-reads every folder that listed it, including one that read it settled', async () => {
+  let mode: ServerMode = 'sign-in'
+  let clock = 1_000_000
+  setBotToolOAuthDeps({ now: () => clock })
+  const app = await signInServer(401, undefined, () => mode)
+  const first = tempDir('lost-login-first-')
+  const second = tempDir('lost-login-second-')
+  writeToolsFile(first, { 'cred-shared-001': app.url })
+  writeToolsFile(second, { 'cred-shared-002': app.url })
+
+  expect((await probedList(first))[0]!.signIn).toEqual({ state: 'lost' })
+  // Read after the answer settled.
+  expect((await listBotTools(home(second))).own[0]!.signIn).toEqual({ state: 'lost' })
+  const changed: string[] = []
+  const stop = onBotToolSignInChanged((at) => changed.push(at))
+
+  // Only the first folder's list starts the refresh, and the server now takes a key.
+  mode = 'key'
+  clock += 10 * 60_000 + 1
+  await probedList(first)
+  await expect
+    .poll(() => [...new Set(changed)].sort())
+    .toEqual([resolve(first), resolve(second)].sort())
+  stop()
+  expect((await listBotTools(home(second))).own[0]).toMatchObject({ keyMissing: true })
 })
 
 it('an unreadable saved key at a key-only server asks for the key, and saving it makes the tool work', async () => {
