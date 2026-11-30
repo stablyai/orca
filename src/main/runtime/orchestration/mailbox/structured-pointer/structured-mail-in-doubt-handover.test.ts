@@ -2,6 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   orchestrationMailNotice,
@@ -232,7 +236,7 @@ function readWholeOfferOpId(db: OrchestrationDb, messageId: string): string | nu
 
 async function checkRunAsSession(
   db: OrchestrationDb,
-  sessionId: string,
+  sessionId: OrcaSessionId,
   runId: string
 ): Promise<string[]> {
   const runtime = new OrcaRuntimeService(null)
@@ -243,8 +247,19 @@ async function checkRunAsSession(
   if (!method || 'stream' in method) {
     throw new Error('orchestration.check method not found')
   }
-  const parsed = method.params ? method.params.parse({ terminal: sessionId, run: runId }) : undefined
-  const result = (await method.handler(parsed, { runtime })) as {
+  const address = formatOrcaSessionAddress(sessionId)
+  const parsed = method.params ? method.params.parse({ terminal: address, run: runId }) : undefined
+  const result = (await method.handler(parsed, {
+    runtime,
+    orchestrationCaller: {
+      address,
+      terminalHandle: null,
+      paneKey: null,
+      orcaSessionId: sessionId,
+      sessionId,
+      workspaceId: 'ws_test'
+    }
+  })) as {
     messages?: Record<string, unknown>[]
   }
   const messages = result.messages ?? []
