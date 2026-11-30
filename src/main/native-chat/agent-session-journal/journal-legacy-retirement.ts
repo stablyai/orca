@@ -23,7 +23,7 @@ import {
   legacyProofFailureOutcome,
   type LegacyJournalRetirementOutcome
 } from './journal-legacy-retirement-outcome'
-import { LEGACY_JOURNAL_RETIREMENT_DELETES } from './journal-legacy-retirement-deletion'
+import { legacyJournalRetirementDeletes } from './journal-legacy-retirement-rollout'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalSqlConversions } from './journal-sql-conversions'
 import { JournalLegacyProof, type LegacyProofObservation } from './journal-legacy-proof'
@@ -69,6 +69,9 @@ export class JournalLegacyRetirement {
   private finishedWalk: FinishedWalk | undefined
   // Removing the side files a removal cut short left, after the main file was gone.
   private leftovers = false
+  /** This install's rollout cohort, read again at each attempt and right before deleting. */
+  private readonly resolveDeletes: () => boolean
+  private deletes: boolean
 
   constructor(
     private readonly directory: string,
@@ -85,10 +88,12 @@ export class JournalLegacyRetirement {
     rest: (started: number) => Promise<void> = async () => {},
     private readonly eligibility = createJournalLegacyFileEligibility(),
     private readonly version = journalRunningOrcaVersion(),
-    private readonly deletes = LEGACY_JOURNAL_RETIREMENT_DELETES
+    deletes: boolean | (() => boolean) = legacyJournalRetirementDeletes
   ) {
     this.filename = journalDatabasePath(directory)
-    this.reporter = new LegacyJournalRetirementReporter(writer, version, deletes)
+    this.resolveDeletes = typeof deletes === 'function' ? deletes : () => deletes
+    this.deletes = this.resolveDeletes()
+    this.reporter = new LegacyJournalRetirementReporter(writer, version, () => this.deletes)
     this.proof = new JournalLegacyProof(
       writer,
       readers,
@@ -142,6 +147,7 @@ export class JournalLegacyRetirement {
     if (this.done || this.stopped.signal.aborted || performance.now() < this.retryAt) {
       return
     }
+    this.deletes = this.resolveDeletes()
     if (this.launchReport.reported) {
       return
     }
@@ -266,6 +272,7 @@ export class JournalLegacyRetirement {
       lease = await this.lock(this.filename, signal)
       // Checked again while held: from here no SQLite connection can open or write the original.
       if (
+        !this.resolveDeletes() ||
         !lease.held() ||
         !this.ownsProfile() ||
         !(await legacySourceUnchanged(this.filename, this.directory, observation))
