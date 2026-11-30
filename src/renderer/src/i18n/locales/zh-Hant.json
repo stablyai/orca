@@ -2097,8 +2097,7 @@
         "add": "為此存放庫新增伺服器",
         "files": "來自此存放庫的檔案",
         "open": "開啟 {{file}}"
-      },
-      "unreadable": "無法在這台電腦上開啟已儲存的登入或金鑰"
+      }
     },
     "navigation": {
       "accounts": {
@@ -22902,7 +22901,6 @@
         "close": "關閉",
         "loading": "載入中…",
         "notRunning": "傳送下一則訊息時連線",
-        "unsupported": "更新此聊天主機上的 Orca，即可在這裡管理",
         "readFailed": "無法載入",
         "retry": "重試",
         "empty": "此聊天尚未設定",
@@ -27933,7 +27931,9 @@
       "updateHost": "請更新 {{host}} 上的 Orca 以登入應用程式",
       "updateServer": "請更新伺服器上的 Orca 以登入應用程式",
       "updateHostShort": "更新 {{host}} 上的 Orca",
-      "updateServerShort": "更新伺服器上的 Orca"
+      "updateServerShort": "更新伺服器上的 Orca",
+      "keyMissing": "找不到已儲存的金鑰",
+      "enterKey": "輸入金鑰"
     },
     "handToBot": {
       "cantMove": "無法從這裡把 {{name}} 移到 {{bot}} 之下。",

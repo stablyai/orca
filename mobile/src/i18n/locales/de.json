@@ -7095,6 +7095,7 @@
       "signInMissing": "{{agent}} ist nicht angemeldet",
       "signInHeld": "Von {{agent}} verwaltet",
       "wontStart": "Startet nicht",
+      "keyMissing": "Gespeicherter Schlüssel fehlt",
       "unconfirmed": "Nicht bestätigt",
       "checkAgain": "Erneut prüfen",
       "uses": "Nutzt",
@@ -8319,7 +8320,6 @@
     "fromPlugins": "Aus Plugins",
     "inYourAgents": "In den Agenteneinstellungen",
     "needsSignIn": "Anmeldung erforderlich",
-    "wontStart": "Startet nicht",
     "signIn": "Anmelden",
     "projectsOnly": "Nur {{projects}}",
     "moreFor": "Weitere Aktionen für {{name}}",
@@ -8369,8 +8369,7 @@
     "workspacesCount": "{{count}} Arbeitsbereiche",
     "workspacesAllButCount": "Alle außer {{count}}",
     "headerMissing": "{{header}} ausfüllen, um diesen Server hinzuzufügen.",
-    "servers": "Server",
-    "unreadable": "Gespeicherte Anmeldung oder Schlüssel lässt sich nicht öffnen. Erneut anmelden."
+    "servers": "Server"
   },
   "hostFolders": {
     "chooseFolderTitle": "Ordner auswählen",

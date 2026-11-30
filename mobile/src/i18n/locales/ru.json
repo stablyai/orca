@@ -7641,6 +7641,7 @@
       "signInMissing": "{{agent}} не выполнил вход",
       "signInHeld": "Хранится у {{agent}}",
       "wontStart": "Не запускается",
+      "keyMissing": "Сохранённый ключ отсутствует",
       "unconfirmed": "Не подтверждено",
       "checkAgain": "Проверить снова",
       "uses": "Использует",
@@ -9092,7 +9093,6 @@
     "fromPlugins": "Из плагинов",
     "inYourAgents": "В настройках агентов",
     "needsSignIn": "Требуется вход",
-    "wontStart": "Не запускается",
     "signIn": "Войти",
     "projectsOnly": "Только {{projects}}",
     "moreFor": "Другие действия: {{name}}",
@@ -9142,8 +9142,7 @@
     "workspacesCount": "Рабочих пространств: {{count}}",
     "workspacesAllButCount": "Все, кроме {{count}}",
     "headerMissing": "Заполните заголовок {{header}}, чтобы добавить этот сервер.",
-    "servers": "Серверы",
-    "unreadable": "Сохранённый вход или ключ нельзя открыть. Войдите снова."
+    "servers": "Серверы"
   },
   "hostFolders": {
     "chooseFolderTitle": "Выбрать папку",

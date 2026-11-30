@@ -5,6 +5,7 @@ import {
   type AgentSenderPublication,
   type AgentSenderRevision
 } from '../../../shared/orchestration/mailbox/agent-sender-associations'
+import { stripDispatchActorRows } from './agent-sender-terminal-scope'
 
 export type AgentSenderScope = AgentSenderPublication & {
   associations: AgentSenderAssociation[]
@@ -93,6 +94,18 @@ export class AgentSenderPublisher {
     return base && current && base.epoch === current.epoch && base.revision === current.revision
       ? { agentSenderRevision: current }
       : { agentSenderAssociations: this.publication }
+  }
+
+  /** Unread custody cannot prove any worker, including historical aliases; a relevant change retries. */
+  withdrawDispatchActors(): void {
+    const current = this.current()
+    if (current.associations.some((row) => row.dispatchActor === true)) {
+      this.publish({
+        ...current,
+        associations: stripDispatchActorRows(current.associations),
+        attachments: [...current.attachments]
+      })
+    }
   }
 
   publish(next: Content): void {

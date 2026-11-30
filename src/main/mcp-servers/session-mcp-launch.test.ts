@@ -6,7 +6,9 @@ import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-s
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
 import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
 import { setMcpServerAgentEnabled } from './mcp-host-list'
+import { deliverHostMcpServers, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 import {
+  sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
   sessionMcpLaunchTools
@@ -144,15 +146,39 @@ describe('the MCP servers a chat launches with', () => {
     expect((await launchBot(false)).tools.servers).toEqual([own])
 
     const opted = await launchBot(true)
-    // Its home isn't a user workspace, so postgres comes too; its own notion wins the name.
-    expect(opted.tools.servers.map((server) => server.name)).toEqual([
-      'notion',
-      'linear',
-      'postgres',
-      'sentry'
-    ])
+    // Bots follow `workspaces.later`, so repo-1-only postgres is excluded; its own notion wins.
+    expect(opted.tools.servers.map((server) => server.name)).toEqual(['notion', 'linear', 'sentry'])
     expect(opted.tools.servers[0]).toEqual(own)
     expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
+  })
+
+  it('tracks bridged host servers as delivered so edits restart running chats and surface changes', async () => {
+    process.env.ORCA_MCP_SERVERS = '1'
+    const hostFolder = await hostList()
+    const { tools, launched } = await sessionMcpLaunchTools(
+      null,
+      session('grok', 'repo-2::/d'),
+      '/d',
+      { relay, hostFolder }
+    )
+    if (!launched) {
+      throw new Error('expected host launch tools')
+    }
+    const kept = await deliverHostMcpServers('grok-session-1', 'grok', tools, async () => ({
+      own: ['notion', 'linear-orca-abc123'],
+      bridged: ['linear']
+    }))
+    // Bridged `linear` is excluded from direct launch args so Grok doesn't load it twice.
+    expect(kept.servers.map((server) => server.name)).toEqual(['sentry'])
+    const delivered = sessionHostMcpDelivered('grok-session-1')
+    expect(delivered instanceof Set && delivered.has('linear')).toBe(true)
+    expect(delivered instanceof Set && delivered.has('notion')).toBe(false)
+
+    await setMcpServerAgentEnabled('id-linear-1', 'grok', false, hostFolder)
+    expect(await sessionHostMcpChanges(launched, delivered)).toEqual(
+      new Map([['linear', 'removed']])
+    )
+    expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
   })
 
   it('restarts a running chat only when a server it got, or would get now, changes', async () => {
