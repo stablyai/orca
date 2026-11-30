@@ -129,7 +129,7 @@ export function useNativeChatSideChatForkPointReport(
   useLayoutEffect(() => () => report?.({ kind: 'no-reply' }), [report])
 }
 
-function sideChatRefusal(
+export function sideChatRefusal(
   point: Exclude<NativeChatSideChatForkPoint, { kind: 'ready' }>,
   t: Translate
 ): string {

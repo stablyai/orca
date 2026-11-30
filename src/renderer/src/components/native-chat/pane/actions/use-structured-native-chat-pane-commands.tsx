@@ -12,7 +12,11 @@ import type { NativeChatSurfaceMenu } from '../../use-native-chat-surface'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
-import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
+import {
+  sideChatRefusal,
+  type NativeChatSideChat
+} from '../../messages/actions/use-native-chat-side-chat'
+import { useTranslate } from '@/i18n/use-translate'
 import { formatNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 /** A structured chat's own menu rows and split target, for its chat surface. */
@@ -27,7 +31,11 @@ export function useStructuredNativeChatPaneCommands({
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
   handOff: NativeChatHandOff
-  sessionContext: { messages: readonly NativeChatMessage[]; epoch: string | null }
+  sessionContext: {
+    messages: readonly NativeChatMessage[]
+    epoch: string | null
+    isWorking: boolean
+  }
   ownerWorktreeId: string | null
   composerRef: React.RefObject<NativeChatComposerHandle | null>
   rewind?: NativeChatSurfaceMenu['rewind']
@@ -35,6 +43,7 @@ export function useStructuredNativeChatPaneCommands({
 }): { menu: NativeChatSurfaceMenu; onSplit: (shortcut: NativeChatPaneShortcut) => boolean } {
   const { tabId, groupId, isVisible, sessionId, target } = pane
   const terminalPaneActions = pane.contextMenuActions
+  const t = useTranslate()
   const focusSource = useCallback(() => composerRef.current?.focus(), [composerRef])
   const resolveOrcaSessionId = useMemo(
     () =>
@@ -61,7 +70,10 @@ export function useStructuredNativeChatPaneCommands({
   const menu: NativeChatSurfaceMenu = {
     rewind,
     sideChat: sideChat && {
-      blockedReason: sideChat.notReadyReason,
+      // A fork made mid-reply leaves that turn out, so the quote could come from a reply it lacks.
+      blockedReason:
+        sideChat.notReadyReason ??
+        (sessionContext.isWorking ? sideChatRefusal({ kind: 'reply-running' }, t) : null),
       ask: (selection) => {
         void sideChat.open({ draft: formatNativeChatQuote(selection) }).then((result) => {
           if ('refused' in result) {
