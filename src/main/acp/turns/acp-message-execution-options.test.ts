@@ -88,3 +88,32 @@ it('does not resend a model the agent already reports as current', async () => {
   expect(writes).toEqual([])
   expect(options.appliedInput.get('model')).toBe(MIMO)
 })
+
+it('resends the reported value once a withdrawn write leaves the agent unobserved', async () => {
+  // A withdrawn write may still land; the stale currentValue proves nothing, so the value goes out.
+  const spec = acpLaunchSpecFor('antigravity')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: configFor(MIMO, 'default') }, 'new')
+  options.invalidateInput('model')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: configFor(MIMO, 'default') }
+    },
+    setModel: async () => {
+      throw new Error('agy lists a model option')
+    }
+  }
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    const bound = { agent: spec.agent, timeoutMs: 1000, key, value }
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, bound)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  await expect(
+    applyAcpMessageOptions(session, { model: MIMO }, setOption, () => true)
+  ).resolves.toBe(true)
+  expect(writes).toEqual([`model=${MIMO}`])
+})

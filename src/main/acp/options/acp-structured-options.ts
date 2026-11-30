@@ -62,7 +62,7 @@ export class AcpStructuredOptions {
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
   // A control without refreshed options leaves the prior current values unproven.
-  private readonly unobservedCurrent = new Set<'model' | 'effort'>()
+  readonly unobservedCurrent = new Set<'model' | 'effort'>()
   writeRevision = 0
   /** Orca's own writes in flight; config changes outside them are the agent's own. */
   writing = 0

@@ -83,7 +83,7 @@ export async function applyAcpMessageOptions(
           continue
         }
         await modelCommand(value)
-      } else if (write && writeSatisfied(session, write)) {
+      } else if (write && writeSatisfied(session, key, write)) {
         // The agent already reports this value; a resend only risks a harmful re-application.
         session.options.notePick(key)
         session.options.adoptOwnWrite(key, value)
@@ -129,8 +129,16 @@ export async function applyAcpMessageOptions(
 }
 
 /** Resending a value the agent already reports risks a harmful re-application (#53112). */
-function writeSatisfied(session: AcpStructuredSession, write: AcpOptionWrite): boolean {
+function writeSatisfied(
+  session: AcpStructuredSession,
+  key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
+  write: AcpOptionWrite
+): boolean {
   if (write.method !== 'config') {
+    return false
+  }
+  // A withdrawn write leaves what the agent runs unproven, so its stale value earns no skip.
+  if ((key === 'model' || key === 'effort') && session.options.unobservedCurrent.has(key)) {
     return false
   }
   const option = session.options.configOptions.find((entry) => entry.id === write.configId)
