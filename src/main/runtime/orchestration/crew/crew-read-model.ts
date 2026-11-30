@@ -298,10 +298,10 @@ export class CrewReadModel {
       const deps = this.readDependencies(this.identitySkipped ? undefined : previous.deps)
       this.identitySkipped = false
       if (dirty.has('status')) {
-        const { statuses, panes } = this.statusPanes.current(previous.deps, deps, this.relevance)
+        const read = this.statusPanes.current(previous.deps, deps, this.relevance)
         previous.registry.refreshRecordNames(deps.records, renamed)
-        this.host = sameShownBindings(previous.deps.statuses, statuses, this.relevance, panes)
-          ? refreshCrewStatuses(previous, statuses)
+        this.host = sameShownBindings(read.before, read.after, this.relevance)
+          ? refreshCrewStatuses(previous, read.statuses)
           : this.rebuilt(
               // A rebuild re-reads every source, statuses too.
               this.hosts.build('status-identity', { ...deps, records: previous.deps.records })

@@ -1,4 +1,4 @@
-import { crewShownBindings, type CrewInvalidation, type CrewRelevance } from './crew-changes'
+import type { CrewInvalidation, CrewRelevance } from './crew-changes'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 
 type Statuses = CrewReadDependencies['statuses']
@@ -43,29 +43,42 @@ export class CrewStatusPanes {
     this.fullAt = now
   }
 
-  /** The held statuses with the noted panes' evidence read again, each pane in its old place
-   *  (equal delivery times keep the first), and those panes; every pane's after a change that
-   *  named none, with `panes` null. */
+  /** The held statuses with the noted and shown panes' evidence read again, each pane in its old
+   *  place (equal delivery times keep the first), and those panes' evidence before and after;
+   *  every pane's when a change named none. */
   current(
     { statuses: held }: Pick<CrewReadDependencies, 'statuses'>,
     deps: CrewReadDependencies,
     shown: CrewRelevance | undefined,
     now = Date.now()
-  ): { statuses: Statuses; panes: ReadonlySet<string> | null } {
+  ): { statuses: Statuses; before: Statuses; after: Statuses } {
     if (this.broad || !shown || !deps.statusesOfPanes || now - this.fullAt >= FULL_READ_EVERY_MS) {
       this.clear(now)
-      return { statuses: deps.statuses, panes: null }
+      return { statuses: deps.statuses, before: held, after: deps.statuses }
     }
     // Shown panes too: a freshness-only refresh moves their clocks without naming them.
-    const panes = new Set([...this.panes, ...shown.panes, ...crewShownBindings(held, shown).keys()])
+    const panes = new Set([...this.panes, ...shown.panes])
+    for (const { activity, binding } of held) {
+      if (
+        (binding.kind !== 'unresolved' && shown.handles.has(binding.terminalHandle)) ||
+        (binding.kind === 'worker' && shown.dispatches.has(binding.dispatchId))
+      ) {
+        panes.add(activity.paneKey)
+      }
+    }
     this.panes.clear()
-    const fresh = Map.groupBy(deps.statusesOfPanes(panes), (status) => status.activity.paneKey)
+    const after = deps.statusesOfPanes(panes)
+    const fresh = Map.groupBy(after, (status) => status.activity.paneKey)
     const statuses: Statuses[number][] = []
+    const before: Statuses[number][] = []
     for (const status of held) {
       const pane = status.activity.paneKey
       if (!panes.has(pane)) {
         statuses.push(status)
-      } else if (fresh.has(pane)) {
+        continue
+      }
+      before.push(status)
+      if (fresh.has(pane)) {
         statuses.push(...fresh.get(pane)!)
         fresh.delete(pane)
       }
@@ -73,6 +86,6 @@ export class CrewStatusPanes {
     for (const added of fresh.values()) {
       statuses.push(...added)
     }
-    return { statuses, panes }
+    return { statuses, before, after }
   }
 }

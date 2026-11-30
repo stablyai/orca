@@ -230,19 +230,16 @@ export function crewShownBindings(
   return shown
 }
 
-/** Whether the shown panes keep their bindings; with `panes`, only those were read again (every other
- *  pane's evidence is the same object), so only they are compared. */
+/** Whether the shown panes keep their bindings, given the evidence read again before and after
+ *  (every other pane's is the same object). */
 export function sameShownBindings(
-  held: CrewReadDependencies['statuses'],
-  next: CrewReadDependencies['statuses'],
-  relevance: CrewRelevance | undefined,
-  panes: ReadonlySet<string> | null
+  before: CrewReadDependencies['statuses'],
+  after: CrewReadDependencies['statuses'],
+  relevance: CrewRelevance | undefined
 ): boolean {
-  const read = (all: CrewReadDependencies['statuses']) =>
-    panes ? all.filter((status) => panes.has(status.activity.paneKey)) : all
   return isDeepStrictEqual(
-    crewShownBindings(read(held), relevance),
-    crewShownBindings(read(next), relevance)
+    crewShownBindings(before, relevance),
+    crewShownBindings(after, relevance)
   )
 }
 
