@@ -242,13 +242,14 @@ function DialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  const { unified } = useDialogLayout()
+  const { unified, hasCloseButton } = useDialogLayout()
   return (
     <div
       data-slot="dialog-header"
       className={cn(
         'flex flex-col gap-2 text-center sm:text-left',
         unified && 'gap-0.5 text-left',
+        hasCloseButton && '[&>[data-slot=dialog-title]]:pr-8',
         className
       )}
       {...props}
@@ -349,7 +350,7 @@ function DialogTitle({
    *  confirmation's title. */
   size?: 'default' | 'display' | 'compact'
 }) {
-  const { unified, hasCloseButton } = useDialogLayout()
+  const { unified } = useDialogLayout()
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
@@ -357,7 +358,6 @@ function DialogTitle({
       className={cn(
         'text-lg leading-snug font-semibold break-words data-[size=compact]:text-sm data-[size=display]:text-2xl data-[size=display]:leading-tight data-[size=display]:tracking-tight md:data-[size=display]:text-[1.75rem]',
         unified && 'text-[15px] data-[size=compact]:text-[15px]',
-        hasCloseButton && 'pr-8',
         className
       )}
       {...props}

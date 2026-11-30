@@ -2,18 +2,14 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from './dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
 
 afterEach(cleanup)
 
-describe('DialogTitle close-button spacing', () => {
-  it('reserves right padding on the title (not the description) when the close button is shown', () => {
+const TITLE_CLOSE_SPACE_CLASS = '[&>[data-slot=dialog-title]]:pr-8'
+
+describe('DialogHeader close-button spacing', () => {
+  it('reserves right padding for direct DialogTitle children when the close button is shown', () => {
     render(
       <Dialog open>
         <DialogContent>
@@ -28,9 +24,10 @@ describe('DialogTitle close-button spacing', () => {
     const title = screen.getByRole('heading', {
       name: 'Delete Claude Code and Codex history from deleted workspaces?'
     })
+    const header = title.closest('[data-slot="dialog-header"]')
     const description = screen.getByText('Deleted chats cannot be recovered.')
 
-    expect(title.className).toContain('pr-8')
+    expect(header?.className).toContain(TITLE_CLOSE_SPACE_CLASS)
     expect(description.className).not.toContain('pr-8')
   })
 
@@ -46,7 +43,10 @@ describe('DialogTitle close-button spacing', () => {
       </Dialog>
     )
 
-    expect(screen.getByRole('heading', { name: 'No close button' }).className).not.toContain('pr-8')
+    const header = screen
+      .getByRole('heading', { name: 'No close button' })
+      .closest('[data-slot="dialog-header"]')
+    expect(header?.className).not.toContain(TITLE_CLOSE_SPACE_CLASS)
   })
 
   it('keeps full title width on unified dialogs by default and reserves space when showCloseButton is true', () => {
@@ -61,7 +61,10 @@ describe('DialogTitle close-button spacing', () => {
       </Dialog>
     )
 
-    expect(screen.getByRole('heading', { name: 'Unified confirm' }).className).not.toContain('pr-8')
+    const getHeader = () =>
+      screen.getByRole('heading', { name: 'Unified confirm' }).closest('[data-slot="dialog-header"]')
+
+    expect(getHeader()?.className).not.toContain(TITLE_CLOSE_SPACE_CLASS)
 
     rerender(
       <Dialog open>
@@ -74,7 +77,7 @@ describe('DialogTitle close-button spacing', () => {
       </Dialog>
     )
 
-    expect(screen.getByRole('heading', { name: 'Unified confirm' }).className).toContain('pr-8')
+    expect(getHeader()?.className).toContain(TITLE_CLOSE_SPACE_CLASS)
   })
 
   it('keeps title padding stable while busy so the dialog never resizes while open', () => {
@@ -89,6 +92,9 @@ describe('DialogTitle close-button spacing', () => {
       </Dialog>
     )
 
-    expect(screen.getByRole('heading', { name: 'Busy dialog' }).className).toContain('pr-8')
+    const header = screen
+      .getByRole('heading', { name: 'Busy dialog' })
+      .closest('[data-slot="dialog-header"]')
+    expect(header?.className).toContain(TITLE_CLOSE_SPACE_CLASS)
   })
 })

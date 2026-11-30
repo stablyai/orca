@@ -99,7 +99,7 @@ export function SkillDetailDialog({
         {/* Why: pr-10 keeps the title clear of the dialog's own close button. */}
         <DialogHeader className="space-y-1 border-b border-border py-4 pr-10 pl-5">
           <div className="flex min-w-0 items-center gap-2">
-            <DialogTitle className="min-w-0 pr-0 text-base break-words">{skill.name}</DialogTitle>
+            <DialogTitle className="min-w-0 break-words text-base">{skill.name}</DialogTitle>
             {!skill.installed ? (
               <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px]">
                 {t('auto.components.skills.SkillsPage.35b9a724a0', 'Available')}
