@@ -42,6 +42,12 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
   target: ClaudeAccountSelectionTarget
 ): Env | Record<string, string> {
   const profileEnv = installed?.terminalEnv(target)
+  // Re-check the guest folder's login so the pane's claude refuses a mismatched account.
+  if (target.runtime === 'wsl' && target.wslDistro) {
+    installedWsl?.publish(target.wslDistro).catch((error: unknown) => {
+      console.warn('[claude-profile] Could not refresh the WSL Claude account:', error)
+    })
+  }
   return profileEnv ? { ...env, ...profileEnv } : env
 }
 

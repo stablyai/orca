@@ -3,6 +3,7 @@ import { posix } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_PROFILE_POINTER_LOGIN_MISMATCH,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { WSL_CLAUDE_PROFILE_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
@@ -12,17 +13,15 @@ import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { guestClaudeLogin } from './claude-profile-wsl-guest-login'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import {
+  claudeLoginMismatch,
   claudeProfileMissing,
   claudeProfileSetupFailed
 } from '../routing/claude-profile-launch-errors'
-import {
-  isSameClaudeLogin,
-  readClaudeFolderLoginAsync,
-  type ClaudeFolderLogin
-} from '../../sign-in/claude-account-folder'
+import { isSameClaudeLogin } from '../../sign-in/claude-account-folder'
 import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
@@ -89,11 +88,11 @@ export class ClaudeWslProfileRouter {
     home: string,
     selected: ClaudeProfileDescriptor | null
   ): Promise<ClaudeProfileDescriptor | null> {
-    if (!selected || (await guestLogin(distro, posix.join(selected.home, '.claude.json')))) {
+    if (!selected || (await guestClaudeLogin(distro, home, selected.home))) {
       return selected
     }
     const saved = findClaudeAccount(this.args.getSettings(), selected.accountId)
-    const systemDefault = await guestLogin(distro, posix.join(home, '.claude.json'))
+    const systemDefault = await guestClaudeLogin(distro, home)
     return saved && systemDefault && isSameClaudeLogin(saved, systemDefault) ? null : selected
   }
 
@@ -120,7 +119,7 @@ export class ClaudeWslProfileRouter {
       })
       return
     }
-    await writePointer(distro, this.pointerIn(home), profile?.home ?? '')
+    await writePointer(distro, this.pointerIn(home), await this.pointerHome(distro, home, profile))
     // Create missing or covered folders so the account can sign in separately.
     if (selected) {
       this.setUpInBackground(distro, home, selected.accountId)
@@ -136,6 +135,10 @@ export class ClaudeWslProfileRouter {
   /** Wait for initial setup; later refreshes run in the background. */
   async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
     const { home, profile } = await this.resolve(distro)
+    const mismatch = await this.loginMismatch(distro, home, profile)
+    if (mismatch) {
+      throw mismatch
+    }
     if (profile && !(await hasMarker(distro, profile))) {
       await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)
@@ -148,7 +151,11 @@ export class ClaudeWslProfileRouter {
     // Re-read selection after setup so a concurrent switch cannot be overwritten by a stale pointer.
     if (this.accountIn(distro)) {
       const current = await this.routed(distro, home, this.selectedProfile(home, distro))
-      await writePointer(distro, this.pointerIn(home), current?.home ?? '')
+      await writePointer(
+        distro,
+        this.pointerIn(home),
+        await this.pointerHome(distro, home, current)
+      )
     }
     return this.preparationFor(distro, home, profile)
   }
@@ -160,9 +167,9 @@ export class ClaudeWslProfileRouter {
       return null
     }
     const login =
-      (await guestLogin(distro, posix.join(selected.home, '.claude.json'))) ??
+      (await guestClaudeLogin(distro, home, selected.home)) ??
       findClaudeAccount(this.args.getSettings(), selected.accountId)
-    const systemDefault = await guestLogin(distro, posix.join(home, '.claude.json'))
+    const systemDefault = await guestClaudeLogin(distro, home)
     return !login || !systemDefault || !isSameClaudeLogin(login, systemDefault)
   }
 
@@ -178,7 +185,7 @@ export class ClaudeWslProfileRouter {
 
   async preparation(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
     const { home, profile } = await this.resolve(distro)
-    await this.assertPresent(distro, profile)
+    await this.assertPresent(distro, home, profile)
     return this.preparationFor(distro, home, profile)
   }
 
@@ -201,10 +208,36 @@ export class ClaudeWslProfileRouter {
   }
 
   /** Falling back would run the wrong account. */
-  private async assertPresent(distro: string, profile: ClaudeProfileDescriptor | null) {
+  private async assertPresent(
+    distro: string,
+    home: string,
+    profile: ClaudeProfileDescriptor | null
+  ) {
     if (profile && !(await guestStat(distro, profile.home))?.isDirectory()) {
       throw claudeProfileMissing()
     }
+    const mismatch = await this.loginMismatch(distro, home, profile)
+    if (mismatch) {
+      throw mismatch
+    }
+  }
+
+  /** A folder holding another login would run the wrong account. */
+  private async loginMismatch(
+    distro: string,
+    home: string,
+    profile: ClaudeProfileDescriptor | null
+  ) {
+    if (!profile) {
+      return null
+    }
+    const saved = findClaudeAccount(this.args.getSettings(), profile.accountId)
+    return claudeLoginMismatch(saved, await guestClaudeLogin(distro, home, profile.home))
+  }
+
+  private async pointerHome(distro: string, home: string, profile: ClaudeProfileDescriptor | null) {
+    const mismatch = await this.loginMismatch(distro, home, profile)
+    return mismatch ? CLAUDE_PROFILE_POINTER_LOGIN_MISMATCH : (profile?.home ?? '')
   }
 
   private preparationFor(
@@ -243,10 +276,6 @@ export class ClaudeWslProfileRouter {
     this.setups.set(accountId, run)
     return run
   }
-}
-
-function guestLogin(distro: string, stateFile: string): Promise<ClaudeFolderLogin | null> {
-  return readClaudeFolderLoginAsync(toWindowsWslPath(stateFile, distro))
 }
 
 // Read over the share to avoid spawning a guest process for stats.
