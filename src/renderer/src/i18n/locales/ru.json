@@ -6188,11 +6188,7 @@
             "0f9e50eb07": "Прочее",
             "d406915b78": "Процесс отрисовки",
             "81cd37af99": "Основной процесс",
-            "e9a5d3c2b1f0": "Завершить {{value0}}?",
-            "endOrphanTerminals_few": "Завершить {{count}} терминала без владельца",
-            "endOrphanTerminals_many": "Завершить {{count}} терминалов без владельца",
-            "orphanCount_few": "без владельца: {{count}}",
-            "orphanCount_many": "без владельца: {{count}}"
+            "e9a5d3c2b1f0": "Завершить {{value0}}?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Управление удалёнными серверами…",
@@ -27455,8 +27451,6 @@
       "checkingTabs": "Проверка вкладок…",
       "ending": "Завершение…",
       "unassigned": "Не назначено",
-      "localOwnedCount_few": "PTY Orca на этом компьютере: {{count}}",
-      "localOwnedCount_many": "PTY Orca на этом компьютере: {{count}}",
       "observedTime": "Последнее наблюдение: {{time}}",
       "retry": "Повторить",
       "loading": "Загрузка терминалов…",

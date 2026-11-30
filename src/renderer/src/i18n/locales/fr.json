@@ -5717,9 +5717,7 @@
             "81cd37af99": "Main",
             "e9a5d3c2b1f0": "Tuer {{value0}} ?",
             "8a0472ab54": "Impossible de joindre {{value0}} ; ses ressources sont inconnues.",
-            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources.",
-            "endOrphanTerminals_many": "Terminer {{count}} terminaux orphelins",
-            "orphanCount_many": "{{count}} orphelins"
+            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Gérer les hôtes distants…",
@@ -26338,7 +26336,6 @@
       "checkingTabs": "Vérification des onglets…",
       "ending": "Arrêt…",
       "unassigned": "Non attribué",
-      "localOwnedCount_many": "{{count}} PTY Orca sur cet ordinateur",
       "observedTime": "Dernière observation : {{time}}",
       "retry": "Réessayer",
       "loading": "Chargement des terminaux…",

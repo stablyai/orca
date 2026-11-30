@@ -27012,7 +27012,6 @@
       "checkingTabs": "Verificando abas…",
       "copyId": "Copiar ID da sessão do Orca",
       "ending": "Encerrando…",
-      "localOwnedCount_many": "{{count}} PTYs do Orca neste computador",
       "loading": "Carregando terminais…",
       "endNamed": "Encerrar {{terminal}}",
       "openNamed": "Abrir {{terminal}}",

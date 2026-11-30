@@ -5335,9 +5335,7 @@
             "81cd37af99": "Principal",
             "e9a5d3c2b1f0": "¿Terminar {{value0}}?",
             "8a0472ab54": "No se pudo contactar con {{value0}}; se desconocen sus recursos.",
-            "1ea066b73f": "Actualiza {{value0}} para ver sus recursos.",
-            "endOrphanTerminals_many": "Terminar {{count}} terminales huérfanos",
-            "orphanCount_many": "{{count}} huérfanos"
+            "1ea066b73f": "Actualiza {{value0}} para ver sus recursos."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Administrar hosts remotos…",
@@ -26348,7 +26346,6 @@
       "checkingTabs": "Comprobando pestañas…",
       "ending": "Finalizando…",
       "unassigned": "Sin asignar",
-      "localOwnedCount_many": "{{count}} PTY de Orca en este equipo",
       "observedTime": "Última observación: {{time}}",
       "retry": "Reintentar",
       "loading": "Cargando terminales…",
