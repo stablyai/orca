@@ -11,6 +11,8 @@ import { readJournalDomainLatestTaskList } from './journal-domain-latest-task-li
 import { readJournalDomainItems } from './journal-sql-item-reads'
 import { readJournalDomainItemDetail } from './journal-domain-item-presentation'
 import { readJournalStoredItem } from './journal-stored-output-rows'
+import { readJournalSqlProjection } from './journal-sql-read-transaction'
+import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 
 const decodes = vi.hoisted(() => ({ count: 0 }))
 vi.mock('node:zlib', async (load) => {
@@ -94,4 +96,18 @@ it('decompresses a stored output only when a read uses it', () => {
     output: { head: OUTPUT, truncated: false }
   })
   expect(decodes.count).toBe(2)
+})
+
+it('restores what a read sends inside its snapshot, so the reply is measured at full size', () => {
+  const db = chat()
+  decodes.count = 0
+  const items = readJournalSqlProjection(db, target.sessionId, (scope) =>
+    readOperationWindowItems(scope, 0, {})
+  )
+  expect(decodes.count).toBe(1)
+  const tool = items.find((item) => item.itemId === 'tool')!
+  expect(Object.getOwnPropertyDescriptor(tool.body, 'output')?.get).toBeUndefined()
+  expect(measureJournalReaderReply({ type: 'point', id: 1, result: items }).bytes).toBeGreaterThan(
+    OUTPUT.length
+  )
 })

@@ -180,6 +180,34 @@ export function journalItemOutputPreview<T extends AgentJournalRenderItem>(item:
  * The item with its stored text restored on the first read of its output (or patch). A read that
  * never touches it never decodes; sending, saving or comparing the item reads it, so they get it whole.
  */
+const LAZY_OUTPUT = Symbol('journal lazy output')
+
+/**
+ * Restores every lazy output inside `value`, so nothing crossing a worker boundary is a getter and
+ * reply sizing sees what is sent. Call it inside the read's snapshot, before it commits.
+ */
+export function settleJournalLazyOutputs(value: unknown, seen = new WeakSet<object>()): void {
+  if (typeof value !== 'object' || value === null || seen.has(value) || ArrayBuffer.isView(value)) {
+    return
+  }
+  seen.add(value)
+  const key = (value as { [LAZY_OUTPUT]?: string })[LAZY_OUTPUT]
+  if (key !== undefined) {
+    void (value as Record<string, unknown>)[key]
+  }
+  const children =
+    value instanceof Map
+      ? value.values()
+      : value instanceof Set
+        ? value.values()
+        : Array.isArray(value)
+          ? value
+          : Object.values(value)
+  for (const child of children) {
+    settleJournalLazyOutputs(child, seen)
+  }
+}
+
 export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
   item: T,
   blob: () => Uint8Array | null
@@ -189,13 +217,16 @@ export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
     return item
   }
   const body: Record<string, unknown> = { ...item.body }
-  const settle = (value: unknown) =>
+  Object.defineProperty(body, LAZY_OUTPUT, { value: key, configurable: true })
+  const settle = (value: unknown) => {
+    Reflect.deleteProperty(body, LAZY_OUTPUT)
     Object.defineProperty(body, key, {
       value,
       writable: true,
       enumerable: true,
       configurable: true
     })
+  }
   Object.defineProperty(body, key, {
     enumerable: true,
     configurable: true,

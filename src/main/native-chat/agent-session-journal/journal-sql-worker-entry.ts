@@ -32,7 +32,7 @@ import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
-import { setJournalStoredOutputWrites } from './journal-stored-output'
+import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -158,6 +158,7 @@ port.on('message', (request: JournalSqlRequest) => {
 })
 
 function reply(response: JournalSqlResponse): void {
+  settleJournalLazyOutputs(response)
   port.postMessage(response)
 }
 
