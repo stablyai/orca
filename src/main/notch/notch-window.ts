@@ -1,81 +1,102 @@
 // The notch status window: a transparent, non-focusable panel pinned to the top of the
 // primary display, sized to exactly the bar it paints.
-import { app, BrowserWindow, screen, type Display, type WebContents } from 'electron'
-import { join } from 'node:path'
-import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
-import { registerChromeWindow } from '../window/app-window-lookup'
-import { installPrivilegedWindowNavigationPolicy } from '../window/security/privileged-window-navigation'
-import { buildCollapsedBarLayout } from '../../shared/notch/notch-bar-geometry'
+import {
+  app,
+  BrowserWindow,
+  screen,
+  type Display,
+  type WebContents,
+} from "electron";
+import { join } from "node:path";
+import { deferAppKitSceneMutation } from "../window/desktop-integration/appkit-scene-mutation";
+import { registerChromeWindow } from "../window/app-window-lookup";
+import { installPrivilegedWindowNavigationPolicy } from "../window/security/privileged-window-navigation";
+import { buildCollapsedBarLayout } from "../../shared/notch/notch-bar-geometry";
 import {
   collapsedWindowRect,
   computeNotchPanelMetrics,
   expandedWindowRect,
   type NotchDisplayInfo,
-  type NotchPanelMetrics
-} from '../../shared/notch/notch-panel-rect'
-import type { NotchStatusSummary } from '../../shared/notch/notch-status-summary'
+  type NotchPanelMetrics,
+} from "../../shared/notch/notch-panel-rect";
+import type { NotchStatusSummary } from "../../shared/notch/notch-status-summary";
 import {
   NOTCH_SNAPSHOT_CHANNEL,
   toNotchSnapshot,
-  type NotchRow
-} from '../../shared/notch/notch-snapshot'
-import { readScreenGeometry, type ScreenNotchGeometry } from './screen-geometry'
+  type NotchRow,
+} from "../../shared/notch/notch-snapshot";
+import {
+  readScreenGeometry,
+  type ScreenNotchGeometry,
+} from "./screen-geometry";
 
-const NOTCH_PARTITION = 'orca-notch'
+const NOTCH_PARTITION = "orca-notch";
 
-let notchWindow: BrowserWindow | null = null
-let revision = 0
+let notchWindow: BrowserWindow | null = null;
+let revision = 0;
 
 export function getNotchWindow(): BrowserWindow | null {
-  return notchWindow && !notchWindow.isDestroyed() && !notchWindow.webContents.isDestroyed()
+  return notchWindow &&
+    !notchWindow.isDestroyed() &&
+    !notchWindow.webContents.isDestroyed()
     ? notchWindow
-    : null
+    : null;
 }
 
 export function isNotchRenderer(sender: WebContents): boolean {
-  return getNotchWindow()?.webContents === sender
+  return getNotchWindow()?.webContents === sender;
 }
 
 /** Merges Electron's display with the native helper's cutout reading. */
 export function toNotchDisplayInfo(
   display: Display,
-  geometry: ScreenNotchGeometry | undefined
+  geometry: ScreenNotchGeometry | undefined,
 ): NotchDisplayInfo {
-  const leading = geometry?.notchLeadingOffsetX
-  const trailing = geometry?.notchTrailingOffsetX
+  const leading = geometry?.notchLeadingOffsetX;
+  const trailing = geometry?.notchTrailingOffsetX;
   return {
     displayId: display.id,
     bounds: display.bounds,
     menuBarHeight: display.workArea.y - display.bounds.y,
     safeAreaTop: geometry?.safeAreaTop ?? null,
     // Helper offsets are screen-relative; Electron bounds are global.
-    notchLeadingX: typeof leading === 'number' ? display.bounds.x + leading : null,
-    notchTrailingX: typeof trailing === 'number' ? display.bounds.x + trailing : null
-  }
+    notchLeadingX:
+      typeof leading === "number" ? display.bounds.x + leading : null,
+    notchTrailingX:
+      typeof trailing === "number" ? display.bounds.x + trailing : null,
+  };
 }
 
 export type NotchWindowOptions = {
-  getSummary: () => NotchStatusSummary
-  subscribe: (listener: (summary: NotchStatusSummary) => void) => () => void
+  getSummary: () => NotchStatusSummary;
+  subscribe: (listener: (summary: NotchStatusSummary) => void) => () => void;
   /** Resolves row labels from main's synchronous stores. */
-  buildRows: (summary: NotchStatusSummary) => NotchRow[]
-}
+  buildRows: (summary: NotchStatusSummary) => NotchRow[];
+};
 
-let expanded = false
-let repaint: (() => void) | null = null
-let detachListeners: (() => void) | null = null
+let expanded = false;
+let repaint: (() => void) | null = null;
+let detachListeners: (() => void) | null = null;
 
 /** Expansion lives in main because the window must already be the right size to paint into. */
 export function setNotchExpanded(next: boolean): void {
   if (expanded === next) {
-    return
+    return;
   }
-  expanded = next
-  repaint?.()
+  expanded = next;
+  repaint?.();
+}
+
+/**
+ * Resends the current snapshot. Why: `did-finish-load` does not wait for React to attach
+ * onSnapshot, so the first send can be dropped; the renderer asks again once it listens.
+ */
+export function requestNotchSnapshot(): void {
+  repaint?.();
 }
 
 export function isNotchExpanded(): boolean {
-  return expanded
+  return expanded;
 }
 
 /**
@@ -90,16 +111,16 @@ export function isNotchExpanded(): boolean {
  * events flowing to the renderer so it can still detect that.
  */
 export function setNotchInteractive(interactive: boolean): void {
-  const window = getNotchWindow()
-  window?.setIgnoreMouseEvents(!interactive, { forward: true })
+  const window = getNotchWindow();
+  window?.setIgnoreMouseEvents(!interactive, { forward: true });
 }
 
 function loadNotchRenderer(window: BrowserWindow): void {
   // Mirrors the dashboard pop-out's dev/prod branch.
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/notch.html`)
+    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/notch.html`);
   } else {
-    void window.loadFile(join(__dirname, '../renderer/notch.html'))
+    void window.loadFile(join(__dirname, "../renderer/notch.html"));
   }
 }
 
@@ -108,13 +129,15 @@ function loadNotchRenderer(window: BrowserWindow): void {
  * Returns null off macOS — the same shape as createSystemTray, so Windows and Linux carry no
  * dead window code and never evaluate display geometry.
  */
-export function createNotchWindow(options: NotchWindowOptions): BrowserWindow | null {
-  if (process.platform !== 'darwin') {
-    return null
+export function createNotchWindow(
+  options: NotchWindowOptions,
+): BrowserWindow | null {
+  if (process.platform !== "darwin") {
+    return null;
   }
-  const existing = getNotchWindow()
+  const existing = getNotchWindow();
   if (existing) {
-    return existing
+    return existing;
   }
 
   const window = new BrowserWindow({
@@ -136,44 +159,44 @@ export function createNotchWindow(options: NotchWindowOptions): BrowserWindow | 
     focusable: false,
     skipTaskbar: true,
     acceptFirstMouse: true,
-    type: 'panel',
+    type: "panel",
     // Why: without this macOS clamps the window to the work area — a request for y=0 comes
     // back as y=<menu bar height>, putting the bar below the notch instead of inside it.
     // This single option is what makes a notch-hugging surface possible in Electron at all.
     enableLargerThanScreen: true,
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: join(__dirname, "../preload/index.js"),
       sandbox: true,
       partition: NOTCH_PARTITION,
-      webviewTag: false
-    }
-  })
+      webviewTag: false,
+    },
+  });
 
-  notchWindow = window
+  notchWindow = window;
   // Keeps the bar out of every "is the app window visible/focused?" lookup.
-  registerChromeWindow(window)
-  installPrivilegedWindowNavigationPolicy(window.webContents)
-  window.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) =>
-    callback(false)
-  )
-  window.webContents.session.setPermissionCheckHandler(() => false)
+  registerChromeWindow(window);
+  installPrivilegedWindowNavigationPolicy(window.webContents);
+  window.webContents.session.setPermissionRequestHandler(
+    (_wc, _permission, callback) => callback(false),
+  );
+  window.webContents.session.setPermissionCheckHandler(() => false);
 
-  window.setAlwaysOnTop(true, 'status')
+  window.setAlwaysOnTop(true, "status");
   // Why no `visibleOnFullScreen`: that option makes Electron demote the whole app to
   // NSApplicationActivationPolicyAccessory so a window can float over fullscreen apps — which
   // silently removes Orca from the Dock and from Cmd+Tab. Measured per-process: with the
   // option the app reports UIElement, without it Foreground, and every other window option
   // here is innocent. The bar therefore follows Spaces but not fullscreen apps, which is also
   // where macOS hides the menu bar it lives in.
-  window.setVisibleOnAllWorkspaces(true)
+  window.setVisibleOnAllWorkspaces(true);
   // Start inert: the renderer opts in per painted region. See setNotchInteractive.
-  window.setIgnoreMouseEvents(true, { forward: true })
+  window.setIgnoreMouseEvents(true, { forward: true });
 
-  let metrics: NotchPanelMetrics | null = null
+  let metrics: NotchPanelMetrics | null = null;
 
   const reposition = (summary: NotchStatusSummary): void => {
     if (!metrics || window.isDestroyed()) {
-      return
+      return;
     }
     const layout = buildCollapsedBarLayout({
       summary,
@@ -181,19 +204,19 @@ export function createNotchWindow(options: NotchWindowOptions): BrowserWindow | 
       panelWidth: metrics.panelWidth,
       panelOriginX: metrics.panelOriginX,
       notchLeadingX: metrics.notchLeadingX,
-      notchWidth: metrics.notchWidth
-    })
-    const rows = options.buildRows(summary)
+      notchWidth: metrics.notchWidth,
+    });
+    const rows = options.buildRows(summary);
     // Collapsing with no sessions left would otherwise leave an empty card hanging open; clearing
     // the flag stops the next agent from reopening it unprompted.
     if (rows.length === 0) {
-      expanded = false
+      expanded = false;
     }
-    const isExpanded = expanded
+    const isExpanded = expanded;
     const rect = isExpanded
       ? expandedWindowRect(metrics, rows.length)
-      : collapsedWindowRect(metrics, layout)
-    revision += 1
+      : collapsedWindowRect(metrics, layout);
+    revision += 1;
     const snapshot = toNotchSnapshot(
       summary,
       layout,
@@ -205,79 +228,79 @@ export function createNotchWindow(options: NotchWindowOptions): BrowserWindow | 
         cornerStyle: metrics.cornerStyle,
         topShoulderRadius: metrics.topShoulderRadius,
         bottomCornerRadius: metrics.bottomCornerRadius,
-        expandedContentSideInset: metrics.expandedContentSideInset
+        expandedContentSideInset: metrics.expandedContentSideInset,
       },
       rows,
       isExpanded,
-      revision
-    )
+      revision,
+    );
 
     deferAppKitSceneMutation(() => {
       if (window.isDestroyed()) {
-        return
+        return;
       }
-      window.setBounds(rect)
+      window.setBounds(rect);
       if (!window.isVisible()) {
-        window.showInactive()
+        window.showInactive();
       }
       if (!window.webContents.isDestroyed()) {
-        window.webContents.send(NOTCH_SNAPSHOT_CHANNEL, snapshot)
+        window.webContents.send(NOTCH_SNAPSHOT_CHANNEL, snapshot);
       }
-    })
-  }
+    });
+  };
 
   const refreshGeometry = async (): Promise<void> => {
-    const geometryByDisplayId = await readScreenGeometry()
+    const geometryByDisplayId = await readScreenGeometry();
     if (window.isDestroyed()) {
-      return
+      return;
     }
     // v1 pins the bar to the primary display; per-display panels are out of scope.
-    const display = screen.getPrimaryDisplay()
+    const display = screen.getPrimaryDisplay();
     metrics = computeNotchPanelMetrics(
-      toNotchDisplayInfo(display, geometryByDisplayId.get(display.id))
-    )
-    reposition(options.getSummary())
-  }
+      toNotchDisplayInfo(display, geometryByDisplayId.get(display.id)),
+    );
+    reposition(options.getSummary());
+  };
 
-  repaint = () => reposition(options.getSummary())
+  repaint = () => reposition(options.getSummary());
 
   const onDisplayChanged = (): void => {
-    void refreshGeometry()
-  }
-  screen.on('display-metrics-changed', onDisplayChanged)
-  screen.on('display-added', onDisplayChanged)
-  screen.on('display-removed', onDisplayChanged)
+    void refreshGeometry();
+  };
+  screen.on("display-metrics-changed", onDisplayChanged);
+  screen.on("display-added", onDisplayChanged);
+  screen.on("display-removed", onDisplayChanged);
 
-  const unsubscribe = options.subscribe((summary) => reposition(summary))
+  const unsubscribe = options.subscribe((summary) => reposition(summary));
 
-  let detached = false
+  let detached = false;
   const detach = (): void => {
     if (detached) {
-      return
+      return;
     }
-    detached = true
-    screen.removeListener('display-metrics-changed', onDisplayChanged)
-    screen.removeListener('display-added', onDisplayChanged)
-    screen.removeListener('display-removed', onDisplayChanged)
-    unsubscribe()
-  }
-  detachListeners = detach
+    detached = true;
+    screen.removeListener("display-metrics-changed", onDisplayChanged);
+    screen.removeListener("display-added", onDisplayChanged);
+    screen.removeListener("display-removed", onDisplayChanged);
+    unsubscribe();
+  };
+  detachListeners = detach;
 
-  window.on('closed', () => {
-    detach()
+  window.on("closed", () => {
+    detach();
     if (notchWindow === window) {
-      notchWindow = null
-      repaint = null
-      expanded = false
-      detachListeners = null
+      notchWindow = null;
+      repaint = null;
+      expanded = false;
+      detachListeners = null;
     }
-  })
+  });
 
-  window.webContents.once('did-finish-load', () => {
-    void refreshGeometry()
-  })
-  loadNotchRenderer(window)
-  return window
+  window.webContents.once("did-finish-load", () => {
+    void refreshGeometry();
+  });
+  loadNotchRenderer(window);
+  return window;
 }
 
 /**
@@ -293,41 +316,41 @@ export function createNotchWindow(options: NotchWindowOptions): BrowserWindow | 
  * still alive at that moment strands the app: no event, no re-triggered quit, no exit.
  */
 function teardownNotchWindow(immediate: boolean): void {
-  const window = notchWindow
-  notchWindow = null
-  repaint = null
-  expanded = false
+  const window = notchWindow;
+  notchWindow = null;
+  repaint = null;
+  expanded = false;
   // Why synchronously and not on 'closed': that fires after destroy, leaving the status
   // subscription live across the whole teardown gap and free to schedule another repaint.
-  detachListeners?.()
-  detachListeners = null
+  detachListeners?.();
+  detachListeners = null;
   if (!window || window.isDestroyed()) {
-    return
+    return;
   }
   if (window.isVisible()) {
-    window.hide()
+    window.hide();
   }
   if (immediate) {
-    window.destroy()
-    return
+    window.destroy();
+    return;
   }
   deferAppKitSceneMutation(() => {
     if (window.isDestroyed()) {
-      return
+      return;
     }
     // Why hide again here: reposition's own deferred callback re-shows a hidden window, and
     // setTimeout is FIFO — one queued before this teardown runs first and makes the panel
     // visible again. Destroying a *visible* transparent panel kills the process outright
     // (exit 0, no stderr), so re-assert the hide immediately before destroying.
     if (window.isVisible()) {
-      window.hide()
+      window.hide();
     }
-    window.destroy()
-  })
+    window.destroy();
+  });
 }
 
 export function closeNotchWindow(): void {
-  teardownNotchWindow(false)
+  teardownNotchWindow(false);
 }
 
 /**
@@ -336,5 +359,5 @@ export function closeNotchWindow(): void {
  * with no owner. Tearing down synchronously here is what lets Orca quit at all.
  */
 export function closeNotchWindowForQuit(): void {
-  teardownNotchWindow(true)
+  teardownNotchWindow(true);
 }
