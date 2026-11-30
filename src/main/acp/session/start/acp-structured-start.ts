@@ -81,7 +81,8 @@ export async function startAcpStructuredSession(
       poisoned: { has: children.isPoisonedSession, clear: children.clearPoisonedSession },
       onSettled: (settlement) => deps.onDispatchSettledLate?.({ sessionId, ...settlement }),
       forceClose: (id, reason) => children.stopAfterFailure(id, reason),
-      interrupt: (id, reason) => children.interrupt(id, reason)
+      interrupt: (id, reason) => children.interrupt(id, reason),
+      recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason)
     })
     if (attempt.signal.aborted) {
       session.dispose()

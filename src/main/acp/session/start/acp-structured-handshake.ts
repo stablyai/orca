@@ -61,6 +61,7 @@ type AcpHandshakeInput = {
   onSettled: AcpStructuredTurnsDeps['settle']
   onSessionLost: AcpStructuredTurnsDeps['sessionLost']
   poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
+  onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
 }
 
 export async function initializeAcpStructuredSession(
@@ -293,6 +294,8 @@ export async function initializeAcpStructuredSession(
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
+    cancelGraceMs: deps.stopGraceMs,
+    onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
   if (deferredPermission !== undefined) {

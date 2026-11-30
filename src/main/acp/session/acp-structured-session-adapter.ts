@@ -11,7 +11,7 @@ import type {
   StructuredAgentSessionSetOptionInput as SetOptionInput
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
-import { rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
+import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import { applyAcpMessageOptions, mailModelCommand } from '../turns/acp-message-execution-options'
@@ -39,7 +39,6 @@ import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
-import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
@@ -130,11 +129,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
-    if (this.children.sessions.get(input.sessionId) !== session || session.journalClosed !== null) {
+    const { sessionId, fence, signal } = input
+    const isCurrent = () =>
+      this.children.sessions.get(sessionId) === session &&
+      session.journalClosed === null &&
+      (!session.closeRequested || session.turns.steerCancel.is('recycling'))
+    if (!isCurrent()) {
       // Attachment reads may outlive the child; this send never reached it.
       return rejectedAcpDispatch(session)
     }
-    const { sessionId, fence, signal } = input
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
@@ -142,17 +145,18 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         session,
         input.executionOptions,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
-        () =>
-          this.children.sessions.get(input.sessionId) === session && session.journalClosed === null,
+        () => isCurrent() && !session.closeRequested,
         signal,
         mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns)
       )
       if (!optionsApplied) {
         return rejectedAcpDispatch(session)
       }
-      await acpControlsSettled(session, signal)
-      // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
-      await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
+      if (!session.turns.steerCancel.is('recycling')) {
+        await acpControlsSettled(session, signal)
+        // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
+        await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
+      }
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
@@ -166,9 +170,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           mail ? 'mail' : 'cancel'
         )
       )
-      await admitStructuredAgentSessionInput(input.admitFreshInput, commit)
-      // Admission precedes provider confirmation of the send.
-      return { state: 'admitted' }
+      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
   }
 

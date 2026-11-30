@@ -58,6 +58,7 @@ export async function acquireAcpStructuredSession(input: {
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
   interrupt: (sessionId: string, reason: string) => void
+  recycleAfterCancelTimeout: (sessionId: string, reason: string) => void
 }): Promise<{
   acquisition: AgentSessionAcquisition
   session: childState.AcpStructuredChild
@@ -203,11 +204,8 @@ export async function acquireAcpStructuredSession(input: {
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),
       logger,
-      onInputAccepted: (clientMessageId) => {
-        if (childState.isAcpReadySession(session)) {
-          session.turns?.accept(clientMessageId)
-        }
-      },
+      onInputAccepted: (clientMessageId) =>
+        void (childState.isAcpReadySession(session) && session.turns.accept(clientMessageId)),
       onFailed: (reason) =>
         input.forceClose(
           sessionId,
@@ -287,7 +285,8 @@ export async function acquireAcpStructuredSession(input: {
         },
         onSettled: input.onSettled,
         onSessionLost: (error) => input.onConnectionLost(child, error),
-        poisoned: input.poisoned
+        poisoned: input.poisoned,
+        onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
       })
         // Before the first turn, so no tool of this session runs without its identity.
         .then((opened) => sharedTools?.publishFor(opened) ?? opened)
