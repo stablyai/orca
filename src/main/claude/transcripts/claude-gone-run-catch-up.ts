@@ -23,31 +23,43 @@ import { restoreJournalSqlFailure } from '../../native-chat/agent-session-journa
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-import { createClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
+import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
+import { isStructuredAgentSessionCommandTurnId } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 
 type Journal = StructuredAgentSessionGoneRun['journal']
 
 /** Startup opens many chats at once; each reads at most one transcript tail. */
 const CATCH_UPS = new PrioritySemaphore(4)
+/** Opening the chat waits on this read: past these, the death settles it as it would without. */
+const SLOT_WAIT_MS = 5_000
+const FIND_MS = 5_000
+const IMPORT_MS = 10_000
 
 export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun): Promise<void> {
   const { record, journal } = input
-  const home = record.accountHome
   const head = activeProviderContext(record).head?.handle
   if (
     record.provider !== 'claude' ||
     !supportsClaudeStructuredLocation(record.location) ||
-    !isLegacyAgentSessionAccountHome(home) ||
+    !isLegacyAgentSessionAccountHome(record.accountHome) ||
     !head ||
     !isAgentSessionProviderHandleInNamespace(head, CLAUDE_STRUCTURED_HANDLE_NAMESPACE)
   ) {
     return
   }
-  const release = await CATCH_UPS.acquire(0)
+  const release = await CATCH_UPS.acquire(0, AbortSignal.timeout(SLOT_WAIT_MS)).catch(() => null)
+  if (!release) {
+    input.logger.warn("reading a gone Claude run's transcript waited too long", {
+      scope: 'claude-gone-run',
+      sessionId: record.sessionId
+    })
+    return
+  }
   try {
     const providerSessionId = head.nativeId
-    const claudeConfigDir = await transcriptHome(providerSessionId, home.path)
-    if (!claudeConfigDir) {
+    const cwd = record.launchDirectory
+    const found = await findTranscript(record, providerSessionId, cwd)
+    if (!found) {
       input.logger.warn("a gone Claude run's transcript was not found", {
         scope: 'claude-gone-run',
         sessionId: record.sessionId
@@ -56,37 +68,67 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
     }
     const leafUuid = claudeProviderHandleLeafUuid(head) ?? ''
     const origin = usableJournalHistoryOrigin(await journal.reads.historyOrigin())
-    const turnEnd = createClaudeTranscriptTurnEnd()
-    const caughtUp = await catchUpClaudeTranscript({
+    const runningItem = (await journal.reads.runningTurn())?.item
+    const running = readAgentJournalTurn(runningItem?.body)
+    const read: { end?: ClaudeTranscriptTurnEnd } = {}
+    await catchUpClaudeTranscript({
       sessionId: record.sessionId,
       providerSessionId,
       leafUuid,
       fromFirstPrompt: !leafUuid && origin?.kind !== 'native_copy',
-      claudeConfigDir,
+      claudeConfigDir: found.home,
+      transcriptPath: found.filePath,
+      ...(cwd ? { cwd } : {}),
       sink: atRestHistorySink(journal, record.currentFence),
-      observeRow: turnEnd.observe,
+      timeoutMs: IMPORT_MS,
+      // A command turn (such as a compaction) ends by its own result, never by a reply's text.
+      ...(runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
+        ? {
+            runningTurn: {
+              itemId: runningItem.itemId,
+              ...(running.userItemId ? { userItemId: running.userItemId } : {}),
+              ended: (end: ClaudeTranscriptTurnEnd) => {
+                read.end = end
+              }
+            }
+          }
+        : {}),
       logger: input.logger
     })
-    const end = turnEnd.ended()
-    // Only a whole import may end the turn: a reply cut short by the caps stays the death's to settle.
-    if (caughtUp && end) {
-      await completeRunningTurn(journal, record.currentFence, end)
+    if (read.end && runningItem) {
+      await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end)
     }
   } finally {
     release()
   }
 }
 
-/** The account home holding the run's transcript: the chat's own, or one it last ran under. */
-async function transcriptHome(providerSessionId: string, home: string): Promise<string | null> {
+/** The run's transcript, found once: under the home it last launched in, the chat's, or another. */
+async function findTranscript(
+  record: StructuredAgentSessionGoneRun['record'],
+  providerSessionId: string,
+  cwd: string | undefined
+): Promise<{ home: string; filePath: string } | null> {
+  const launched = record.launchedAccount?.accountHome
   const router = getClaudeProfileRouter()
-  const homes = [home, ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])]
-  for (const dir of new Set(homes)) {
-    const found = await resolveSessionFilePath('claude', providerSessionId, {
-      claudeProjectsDir: join(dir, 'projects')
-    }).catch(() => null)
-    if (found) {
-      return dir
+  const homes = [
+    ...(launched && isLegacyAgentSessionAccountHome(launched) ? [launched.path] : []),
+    ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
+    ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
+  ]
+  const signal = AbortSignal.timeout(FIND_MS)
+  for (const home of new Set(homes)) {
+    const filePath = await resolveSessionFilePath(
+      'claude',
+      providerSessionId,
+      { claudeProjectsDir: join(home, 'projects'), ...(cwd ? { cwd } : {}) },
+      signal
+    ).catch(() => null)
+    if (filePath) {
+      return { home, filePath }
+    }
+    if (signal.aborted) {
+      return null
     }
   }
   return null
@@ -96,11 +138,12 @@ async function transcriptHome(providerSessionId: string, home: string): Promise<
 async function completeRunningTurn(
   journal: Journal,
   fence: number,
-  end: { at?: number; durationMs?: number }
+  itemId: string,
+  end: ClaudeTranscriptTurnEnd
 ): Promise<void> {
   const running = await journal.reads.runningTurn()
   const turn = readAgentJournalTurn(running?.item.body)
-  if (!running || turn?.state !== 'running') {
+  if (!running || running.item.itemId !== itemId || turn?.state !== 'running') {
     return
   }
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
@@ -116,6 +159,7 @@ async function completeRunningTurn(
         body: agentJournalTurnBody({
           ...kept,
           state: 'completed',
+          outcome: 'success',
           ...(completedAt === undefined ? {} : { completedAt }),
           ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
         }),

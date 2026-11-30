@@ -205,3 +205,11 @@ it('a turn Claude died in mid-reply still imports what it wrote and is cut and o
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
   expect(relaunched.replies.some((text) => text.endsWith('300'))).toBe(true)
 })
+
+it("the turn before's end never finishes a prompt Claude never wrote down", async () => {
+  const relaunched = await relaunchAfter(before)
+  expect(relaunched.warnings).toEqual([])
+
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.offer?.activity?.state).toBe('working')
+})

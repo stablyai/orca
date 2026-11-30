@@ -34,6 +34,10 @@ import {
 } from '../structured/journal/claude-structured-item-translation'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
+import {
+  isClaudeTranscriptFinalReply,
+  type ClaudeTranscriptTurnEnd
+} from './claude-transcript-turn-end'
 import { idleClaudeJournalTurn } from '../structured/turns/claude-session-state-turn-over'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
 import { claudeTranscriptImportBatches } from './claude-transcript-import-batches'
@@ -51,6 +55,8 @@ export function createClaudeTranscriptImportPlan(input: {
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
   check: () => void
+  /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
+  runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
@@ -59,6 +65,11 @@ export function createClaudeTranscriptImportPlan(input: {
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
+  const running = input.runningTurn
+  // Only rows after the running turn's own prompt can end it, never an earlier turn's trailing end.
+  let inRunningTurn = running?.prompted === true
+  let runningTurnEnd: ClaudeTranscriptTurnEnd | null = null
+  const stamp = () => (sourceObservedAt === undefined ? {} : { at: sourceObservedAt })
   const matchSource = (identities: AgentJournalItemIdentity[]) => {
     const matches = identities.flatMap((identity) => saved(agentJournalItemKey(identity)) ?? [])
     if (new Set(matches.map((item) => item.itemId)).size > 1) {
@@ -145,8 +156,16 @@ export function createClaudeTranscriptImportPlan(input: {
         const parsedAt = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
         sourceObservedAt = Number.isFinite(parsedAt) && parsedAt > 0 ? parsedAt : undefined
         const boundary = isRecoverableClaudeBoundary(row)
+        const mainChain = row.isSidechain !== true
         if (!envelope && !queued && !boundary) {
           if (row.type === 'system' && row.subtype === 'turn_duration') {
+            if (inRunningTurn && mainChain) {
+              const { durationMs } = row
+              runningTurnEnd = {
+                ...stamp(),
+                ...(typeof durationMs === 'number' && durationMs >= 0 ? { durationMs } : {})
+              }
+            }
             idle(sourceObservedAt)
           }
           return
@@ -183,6 +202,13 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         uuids.push(uuid)
+        if (mainChain) {
+          // Anything Claude does after an end (a tool result, a steer, a new prompt) reopens it.
+          runningTurnEnd =
+            inRunningTurn && !decoded && !internalTurnStart && isClaudeTranscriptFinalReply(row)
+              ? stamp()
+              : null
+        }
         if (!decoded) {
           if (hasWork && sourceObservedAt !== undefined) {
             workAt = Math.max(workAt ?? sourceObservedAt, sourceObservedAt)
@@ -212,16 +238,24 @@ export function createClaudeTranscriptImportPlan(input: {
           uuid: sourceUuid ?? decoded.id
         }
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
+        const scope = existing ? promptScope(existing, queued) : undefined
+        if (!queued && mainChain) {
+          inRunningTurn =
+            !!running &&
+            !!existing &&
+            (existing.itemId === running.userItemId ||
+              (scope?.kind === 'turn' && scope.turnItemId === running.itemId))
+        }
         if (existing) {
           compactions.sawSavedHistory()
-          historicalScope = promptScope(existing, queued) ?? historicalScope
+          historicalScope = scope ?? historicalScope
           return
         }
-        const scope = historicalScope ?? translator.currentTurnScope()
+        const into = historicalScope ?? translator.currentTurnScope()
         append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {
           turnScope: queued
-            ? scope.kind === 'turn'
-              ? scope
+            ? into.kind === 'turn'
+              ? into
               : { kind: 'unknown' }
             : AGENT_JOURNAL_THREAD_SCOPE
         })
@@ -256,6 +290,8 @@ export function createClaudeTranscriptImportPlan(input: {
         check: input.check
       })
     },
+    /** Where the running turn ended in the rows read, if it did. */
+    runningTurnEnd: () => runningTurnEnd,
     dispose: () => translator.dispose()
   }
 }

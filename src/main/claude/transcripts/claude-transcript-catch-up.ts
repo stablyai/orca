@@ -20,6 +20,7 @@ import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { readClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
+import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
   claudeTranscriptItemKeys,
   createClaudeTranscriptItemReader
@@ -71,13 +72,20 @@ export async function catchUpClaudeTranscript(input: {
   assertCurrent?: () => void
   timeoutMs?: number
   logger?: StructuredAgentSessionLogger
-  /** Sees every transcript row the import reads, in order. */
-  observeRow?: (row: Record<string, unknown>) => void
+  /** The transcript file, when the caller already found it. */
+  transcriptPath?: string
+  /** A gone run's running turn: the import may join it, and reports where its rows ended it. */
+  runningTurn?: {
+    itemId: string
+    userItemId?: string
+    ended: (end: ClaudeTranscriptTurnEnd) => void
+  }
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
   }
   let complete = false
+  let runningTurnEnd: ClaudeTranscriptTurnEnd | null = null
   let settle: (() => void) | undefined
   const outcome = await runHistoryCatchUp({
     agentName: 'Claude',
@@ -134,6 +142,10 @@ export async function catchUpClaudeTranscript(input: {
   const caughtUp = complete && (outcome === 'committed' || outcome === 'checked')
   if (caughtUp) {
     settle?.()
+    // Only a whole import may end the turn: a reply cut short by the caps stays the death's to settle.
+    if (runningTurnEnd) {
+      input.runningTurn?.ended(runningTurnEnd)
+    }
   }
   return caughtUp
 
@@ -159,12 +171,14 @@ export async function catchUpClaudeTranscript(input: {
     }
     const claudeProjectsDir = join(input.claudeConfigDir, 'projects')
     // A moved project can leave its transcript outside the cwd's bucket; the resolver probes both.
-    const filePath = await resolveSessionFilePath(
-      'claude',
-      input.providerSessionId,
-      { claudeProjectsDir, ...(input.cwd ? { cwd: input.cwd } : {}) },
-      signal
-    )
+    const filePath =
+      input.transcriptPath ??
+      (await resolveSessionFilePath(
+        'claude',
+        input.providerSessionId,
+        { claudeProjectsDir, ...(input.cwd ? { cwd: input.cwd } : {}) },
+        signal
+      ))
     check()
     if (!filePath) {
       return null
@@ -212,7 +226,8 @@ export async function catchUpClaudeTranscript(input: {
             : undefined
         return [row.uuid, source].filter((uuid): uuid is string => typeof uuid === 'string')
       }),
-      (tail?.rows ?? []).flatMap((row) => claudeTranscriptItemKeys(row, input.providerSessionId))
+      (tail?.rows ?? []).flatMap((row) => claudeTranscriptItemKeys(row, input.providerSessionId)),
+      input.runningTurn?.itemId
     )
     const staging = createClaudeTranscriptImportPlan({
       sessionId: input.sessionId,
@@ -220,14 +235,22 @@ export async function catchUpClaudeTranscript(input: {
       epoch: history.cursor().epoch,
       items,
       rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
-      check
+      check,
+      ...(input.runningTurn
+        ? {
+            runningTurn: {
+              itemId: input.runningTurn.itemId,
+              ...(input.runningTurn.userItemId ? { userItemId: input.runningTurn.userItemId } : {}),
+              prompted: afterFirstPrompt
+            }
+          }
+        : {})
     })
     try {
       // A tail starts after the first prompt; a whole-chain scan finds it first.
       let prompted = !afterFirstPrompt || tail !== null
       const restore = async (row: Record<string, unknown>) => {
         check()
-        input.observeRow?.(row)
         if (!prompted) {
           // The chat already shows its first prompt; the active chain after it is what's missing.
           prompted = isClaudeTranscriptRootPrompt(row)
@@ -245,7 +268,9 @@ export async function catchUpClaudeTranscript(input: {
         await recoverClaudeTranscript({ filePath, signal, restore, yieldTurn })
       }
       complete = true
-      return await staging.finish()
+      const plans = await staging.finish()
+      runningTurnEnd = staging.runningTurnEnd()
+      return plans
     } finally {
       staging.dispose()
     }
