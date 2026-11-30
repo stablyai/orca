@@ -12,6 +12,7 @@ export type CrewRebuildTrigger =
   | 'expiry'
   | 'status-identity'
   | 'stale-dispatch'
+  | 'party-joined'
 
 /** Why a full rebuild runs, from what the read found. */
 export function crewRebuildTrigger(

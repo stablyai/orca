@@ -151,6 +151,7 @@ it('caps captures across 50 approvals updates delivered to an unsubscribed crew'
         }
       })
     })
+    expect(readCrewApprovals(crew.db, [approvalsParty])).toHaveLength(edge + 1)
     await Promise.resolve()
   }
   expect(workerReads).toBe(50)

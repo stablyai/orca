@@ -152,6 +152,7 @@ export function createCrewHostDerivation(deps: CrewReadDependencies, capacity?: 
   return indexCrewStatuses(
     {
       registry,
+      identity,
       sourceInputs,
       recipientInputs: deps.db
         ? createCrewRecipientInputs(

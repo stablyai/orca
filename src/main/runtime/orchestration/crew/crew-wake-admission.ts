@@ -11,6 +11,8 @@ export type CrewWakeSkips = {
   patch: (id: string) => void
   /** A Dispatch no row shows: a read that shows it later rebuilds. */
   stale: (id: string) => void
+  parties: (parties: ReadonlySet<string>) => void
+  traffic: (addresses: Iterable<string> | undefined) => void
 }
 
 /** Admit before any rebuild: a scoped wake about panes or dispatches no row shows changes no row. */
@@ -45,12 +47,20 @@ export function admitCrewWake(
   }
   if (facetList.every((facet) => facet === 'traffic')) {
     if (facets.trafficAddresses) {
-      return [...facets.trafficAddresses].some((address) => relevance.addresses.has(address))
+      const shown = [...facets.trafficAddresses].some((address) => relevance.addresses.has(address))
+      if (!shown) {
+        skips.traffic(facets.trafficAddresses)
+      }
+      return shown
     }
     if (facets.dispatchIds) {
-      return [...facets.dispatchIds].some(
+      const shown = [...facets.dispatchIds].some(
         (id) => relevance.dispatches.has(id) || relevance.addresses.has(`dispatch:${id}`)
       )
+      if (!shown) {
+        skips.traffic(facets.dispatchIds.values().map((id) => `dispatch:${id}`))
+      }
+      return shown
     }
   }
   if (
@@ -68,6 +78,9 @@ export function admitCrewWake(
       } else if (!shown) {
         skips.stale(id)
       }
+    }
+    if (!shown && facets.parties) {
+      skips.parties(facets.parties)
     }
     return shown
   }
