@@ -53,9 +53,9 @@ function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal
 
 /** The chip's text. Short of room (the open header beside its actions), what needs you or runs
  *  ("2 needs you") stays whole and the worker count after it ("· 5 workers") drops out whole, onto a
- *  hidden second line, rather than being cut to a dangling "·…"; a lone worker's title truncates. */
-function WorkerDockChipLabel({ label, titled }: { label: string; titled: boolean }) {
-  const [lead, ...rest] = titled ? [label] : label.split(' · ')
+ *  hidden second line, rather than being cut to a dangling "·…". */
+function WorkerDockChipLabel({ label }: { label: string }) {
+  const [lead, ...rest] = label.split(' · ')
   return (
     <span data-worker-dock-pill-title="" className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
       <span className={rest.length ? 'shrink-0' : 'min-w-0 truncate'}>{lead}</span>
@@ -74,7 +74,6 @@ export function WorkerDockPill({
   label,
   spokenLabel = label,
   ariaLabel,
-  titled = false,
   commandsOnly = false,
   latest,
   total,
@@ -86,14 +85,12 @@ export function WorkerDockPill({
 }: {
   pill: RefObject<HTMLButtonElement | null>
   glyph: Glyph | false
-  /** The chip's text: the one worker's title, how many run or need you, or what is known. */
+  /** The chip's text: how many run or need you, or what is known. */
   label: string
   /** The chip's count for assistive technology, both groups in full. */
   spokenLabel?: string
   /** The chip's whole accessible name, when it lists no worker of this chat (Other chats only). */
   ariaLabel?: string
-  /** The label is a worker's own title: drawn whole (truncated), never split at a " · ". */
-  titled?: boolean
   /** Only background commands are listed: the running chip draws a terminal, not the worker grid. */
   commandsOnly?: boolean
   /** The most relevant worker's title, for assistive technology. */
@@ -110,8 +107,9 @@ export function WorkerDockPill({
   const t = useTranslate()
   return (
     <div
+      data-worker-dock-header=""
       className={cn(
-        'group/dock-header flex shrink-0 items-center border-b transition-[border-color] duration-[280ms] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none',
+        'group/dock-header flex shrink-0 items-center border-b',
         // Open, as tall as a row (32px, taller only if a long Stop label wraps) and a width container
         // for its actions; folded, 24px and no container (one would give the chip no width). Its
         // height steps at once: the list's own growth carries the motion, and what reads the
@@ -127,7 +125,7 @@ export function WorkerDockPill({
         data-worker-dock-pill=""
         aria-expanded={expanded}
         aria-controls={expanded ? listId : undefined}
-        // A lone worker's chip is its title, which already names it.
+        // The visible text leads the name; the latest worker's title follows it.
         aria-label={
           ariaLabel ??
           (total === 0 || label === latest
@@ -141,11 +139,14 @@ export function WorkerDockPill({
           'flex min-w-0 items-center self-stretch rounded-[inherit] text-xs whitespace-nowrap hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           // Open, the list's 4px inset plus a row's 8px puts the dot over the rows' marks.
           // Open, it takes its text's width and gives way first, down to room for its label's lead
-          // ("12 needs you"); only then do the actions beside it wrap.
+          // ("12 needs you"); only then do the actions beside it wrap. Folded, the same start
+          // alignment, left inset and gap (the shape fits its text at rest), so the text never
+          // shifts inside the shape as it opens or folds.
+          'justify-start gap-2 pl-3',
           expanded
             ? // Beside the actions, its right corners are square; only the card's top-left is its own.
-              'min-w-[7.5rem] shrink-[10000] grow justify-start gap-2 pr-2 pl-3 group-has-[[data-worker-dock-actions]]/dock-header:rounded-r-none'
-            : 'flex-1 justify-center gap-1.5 px-2.5'
+              'min-w-[7.5rem] shrink-[10000] grow pr-2 group-has-[[data-worker-dock-actions]]/dock-header:rounded-r-none'
+            : 'flex-1 pr-3'
         )}
         onClick={onToggle}
         onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
@@ -157,7 +158,7 @@ export function WorkerDockPill({
         }}
       >
         <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
-        <WorkerDockChipLabel label={label} titled={titled} />
+        <WorkerDockChipLabel label={label} />
       </button>
       {expanded ? action : null}
     </div>
@@ -231,6 +232,21 @@ export function useWorkerDockJumpLift({
   /** The slot the chip draws in: moved to another, it measures again there. */
   placement: HTMLElement | null
 }): void {
+  // The transcript's end room and the pane's floor are the folded chip's and outlive the card's
+  // opening and folding: dropped and set again around a toggle, the transcript lost its end padding
+  // for the layout read in between, which moved a transcript pinned to its end.
+  useLayoutEffect(() => {
+    const scope = workerDockScope(root.current)
+    const pane = card.current?.closest<HTMLElement>('[data-native-chat-root]')
+    if (!shown || !scope || !pane) {
+      return
+    }
+    return () => {
+      scope.style.removeProperty(CHIP_ROOM)
+      scope.style.removeProperty(JUMP_LIFT)
+      pane.style.removeProperty(CHIP_FLOOR)
+    }
+  }, [root, card, shown, placement])
   useLayoutEffect(() => {
     const row = root.current
     const element = card.current
@@ -257,10 +273,13 @@ export function useWorkerDockJumpLift({
         0,
         row.getBoundingClientRect().top - element.getBoundingClientRect().bottom
       )
-      scope.style.setProperty(CHIP_ROOM, `${above + folded}px`)
+      // Measured on the folded chip only: the open card's geometry must not move the transcript.
+      if (!list || !scope.style.getPropertyValue(CHIP_ROOM)) {
+        writeWorkerDockVar(scope, CHIP_ROOM, `${above + folded}px`)
+        writeWorkerDockVar(pane, CHIP_FLOOR, `${above + folded}px`)
+      }
       // Jump keeps its 12px rest above the chip, and 8px above the open panel.
-      scope.style.setProperty(JUMP_LIFT, `${above + full + (list ? 8 : 12)}px`)
-      pane.style.setProperty(CHIP_FLOOR, `${above + folded}px`)
+      writeWorkerDockVar(scope, JUMP_LIFT, `${above + full + (list ? 8 : 12)}px`)
     }
     const observer = workerDockHeightObserver(place)
     observer.observe(header)
@@ -268,13 +287,15 @@ export function useWorkerDockJumpLift({
       observer.observe(list)
     }
     place()
-    return () => {
-      observer.disconnect()
-      scope.style.removeProperty(CHIP_ROOM)
-      scope.style.removeProperty(JUMP_LIFT)
-      pane.style.removeProperty(CHIP_FLOOR)
-    }
+    return () => observer.disconnect()
   }, [root, card, content, shown, open, placement])
+}
+
+/** Writes only a changed value, so an unchanged one restyles nothing. */
+function writeWorkerDockVar(element: HTMLElement, name: string, value: string): void {
+  if (element.style.getPropertyValue(name) !== value) {
+    element.style.setProperty(name, value)
+  }
 }
 
 /** A ResizeObserver that calls `onHeight` only when an observed element's height changes. */

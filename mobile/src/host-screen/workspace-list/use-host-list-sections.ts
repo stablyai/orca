@@ -31,6 +31,7 @@ import type { HostScreenState } from '../use-host-screen-state'
 import { isProjectListRow, type HostBotListing } from '../../bots/host-bot-sections'
 import { useHostBotSections } from '../../bots/use-host-bot-sections'
 import { useHostBotsShownAll } from '../../bots/host-bots-shown-all-store'
+import { drawnHostBotSections } from '../../bots/host-bots-cap'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -309,11 +310,7 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
       return { ...base, ...paused }
     }
     // Only what the list draws is capped; the full section keeps its counts and statuses.
-    const { capped } = botSections
-    const drawnBots =
-      capped && inputs.capBots && !shownAll
-        ? botSections.sections.map((section) => ({ ...section, data: capped.data }))
-        : botSections.sections
+    const drawnBots = drawnHostBotSections(botSections, inputs.capBots, shownAll)
     return {
       ...base,
       ...paused,

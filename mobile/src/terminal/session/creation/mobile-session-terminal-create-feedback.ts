@@ -1,4 +1,5 @@
 import { triggerError } from '../../../platform/haptics/haptics'
+import { toastContent, type ToastContent } from '../../../components/feedback/toast-content'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
 import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
 import type { MobileSessionTerminalCreateOptions } from './mobile-session-terminal-create-request'
@@ -12,13 +13,14 @@ export function createMobileSessionTerminalCreateFeedback(args: {
 }) {
   const { sourceFork, isCurrent, setCreateError, showToast, options } = args
 
-  const reportFork = (message: string): void => {
+  // Words alone, or the shared toast with its action (a computer too old to fork: its Update).
+  const reportFork = (toast: string | ToastContent): void => {
     if (!sourceFork || !isCurrent()) {
       return
     }
-    setCreateError(message)
+    setCreateError(toastContent(toast).message)
     triggerError()
-    showToast(message, 3000)
+    showToast(toast, 3000)
   }
 
   // Surface host-specific create errors so users can distinguish exhausted PTYs, disabled agents and missing ownership.

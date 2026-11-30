@@ -45,7 +45,7 @@ export type CreateOrAttachRequest = {
     env?: Record<string, string>
     envToDelete?: string[]
     command?: string
-    /** v66+: the session runs this program instead of a shell. */
+    /** v67+: the session runs this program instead of a shell. */
     program?: unknown
     /** Optional; an old daemon ignores it. */
     startupNotice?: string
