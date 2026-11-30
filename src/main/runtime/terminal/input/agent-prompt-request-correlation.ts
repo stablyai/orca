@@ -10,6 +10,8 @@ export type AgentPromptRequestBaseline = {
   requestId: string
   baselineWorkingSequence: number
   baselineExplicitWorkingStartedAt: number | null
+  /** The agent reported idle at Enter, so no earlier request can still be queued. */
+  baselineIdle: boolean
 }
 
 type TurnStartClaim = {
@@ -88,14 +90,7 @@ export class AgentPromptRequestCorrelation {
       this.allocateLifecycleClaims(ptyId, generation, evidence)
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
-      const first = requests.find(
-        (candidate) =>
-          candidate.generation === generation && isTurnStartAfterBaseline(evidence, candidate)
-      )
-      if (first && first.requestId !== requestId) {
-        return false
-      }
-      claim = this.nextFreeClaim(ptyId, generation, baselineWorkingSequence, evidence, requestId)
+      claim = this.allocateHookClaims(ptyId, generation, evidence, requestId)
     }
     if (!claim) {
       return false
@@ -107,6 +102,69 @@ export class AgentPromptRequestCorrelation {
     this.recordClaim(ptyId, claim)
     this.forget(ptyId, generation, requestId)
     return true
+  }
+
+  /** Like allocateLifecycleClaims: a stalled request whose observer is gone must not block the pane. */
+  private allocateHookClaims(
+    ptyId: string,
+    generation: number,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'hook' }>,
+    requestId: string
+  ): TurnStartClaim | null {
+    const requests = this.requestsByPty.get(ptyId) ?? []
+    // An Enter that met a reported idle proves no earlier request is still queued.
+    const idle = Math.max(
+      requests.findLastIndex(
+        (candidate) => candidate.generation === generation && candidate.baselineIdle
+      ),
+      0
+    )
+    for (const stalled of requests.slice(0, idle)) {
+      this.forget(ptyId, generation, stalled.requestId)
+    }
+    const unsettled = requests.filter(
+      (candidate) =>
+        candidate.generation === generation &&
+        !this.findClaim(ptyId, generation, candidate.requestId)
+    )
+    // A baseline turn began after every earlier Enter, so the oldest unsettled request owns it.
+    for (const [index, candidate] of unsettled.entries()) {
+      const startedAt = candidate.baselineExplicitWorkingStartedAt
+      if (startedAt !== null) {
+        this.claimOldestUnsettled(
+          ptyId,
+          generation,
+          { kind: 'hook', workingStartedAt: startedAt },
+          unsettled.slice(0, index)
+        )
+      }
+    }
+    this.claimOldestUnsettled(ptyId, generation, evidence, unsettled)
+    return this.findClaim(ptyId, generation, requestId)
+  }
+
+  private claimOldestUnsettled(
+    ptyId: string,
+    generation: number,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'hook' }>,
+    candidates: AgentPromptRequestBaseline[]
+  ): void {
+    if (this.claimOwner(ptyId, { generation, kind: 'hook', value: evidence.workingStartedAt })) {
+      return
+    }
+    const owner = candidates.find(
+      (candidate) =>
+        isTurnStartAfterBaseline(evidence, candidate) &&
+        !this.findClaim(ptyId, generation, candidate.requestId)
+    )
+    if (owner) {
+      this.recordClaim(ptyId, {
+        generation,
+        kind: 'hook',
+        value: evidence.workingStartedAt,
+        requestId: owner.requestId
+      })
+    }
   }
 
   private allocateLifecycleClaims(
@@ -144,7 +202,10 @@ export class AgentPromptRequestCorrelation {
     )
   }
 
-  private claimOwner(ptyId: string, claim: TurnStartClaim): string | null {
+  private claimOwner(
+    ptyId: string,
+    claim: Pick<TurnStartClaim, 'generation' | 'kind' | 'value'>
+  ): string | null {
     return (
       this.claimsByPty
         .get(ptyId)
@@ -180,12 +241,9 @@ export class AgentPromptRequestCorrelation {
     ptyId: string,
     generation: number,
     baselineWorkingSequence: number,
-    evidence: AgentPromptTurnStartEvidence,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
     requestId: string
   ): TurnStartClaim | null {
-    if (evidence.kind === 'hook') {
-      return { generation, kind: 'hook', value: evidence.workingStartedAt, requestId }
-    }
     const claimed = new Set(
       (this.claimsByPty.get(ptyId) ?? [])
         .filter((claim) => claim.generation === generation && claim.kind === 'lifecycle')

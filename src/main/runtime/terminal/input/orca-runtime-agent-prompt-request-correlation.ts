@@ -130,13 +130,15 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     generation: number,
     requestId: string,
     baselineWorkingSequence: number,
-    baselineExplicitWorkingStartedAt: number | null
+    baselineExplicitWorkingStartedAt: number | null,
+    baselineIdle: boolean
   ): void {
     this.agentPromptCorrelation.register(ptyId, {
       generation,
       requestId,
       baselineWorkingSequence,
-      baselineExplicitWorkingStartedAt
+      baselineExplicitWorkingStartedAt,
+      baselineIdle
     })
   }
 
