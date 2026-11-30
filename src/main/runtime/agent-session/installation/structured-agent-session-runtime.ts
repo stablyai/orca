@@ -1,6 +1,7 @@
 // Install lazily after Electron finalizes the profile path; runtimes without structured requests need no store. Journal-open failures install a refusal.
 
 import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-runtime'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   structuredAgentSessionTeardownTrigger,
@@ -41,10 +42,26 @@ export const STRUCTURED_AGENT_LAUNCH_ARGS_REQUIRED =
 export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
   'structured agent-session host requires a logger'
 
-/** A factory runs only when this call installs: building deps has side effects (e.g. the bot tool-secret sweep). */
+export const STRUCTURED_AGENT_SESSION_HOST_SHUTTING_DOWN =
+  'structured agent-session host is shutting down'
+
+/** Cancels a request for the chat host once the app or server is shutting down: teardown owns it. */
+export class StructuredAgentSessionHostShutdownError extends Error {
+  constructor() {
+    super(STRUCTURED_AGENT_SESSION_HOST_SHUTTING_DOWN)
+    this.name = 'AbortError'
+  }
+}
+
+/** A factory runs only when this call installs: building deps has side effects (e.g. the bot tool-secret sweep).
+ *  Once the host is shutting down nothing installs: a host still up is returned until its stop
+ *  begins, and every later request is cancelled instead of reinstalling after the stop. */
 export function ensureStructuredAgentSessionHost(
   deps: StructuredAgentSessionRuntimeDeps | (() => StructuredAgentSessionRuntimeDeps)
 ): Promise<StructuredAgentSessionHost> {
+  if (isHostShuttingDown() && (stopping || !installing)) {
+    return Promise.reject(new StructuredAgentSessionHostShutdownError())
+  }
   if (stopping) {
     return stopping.then(() => ensureStructuredAgentSessionHost(deps))
   }
