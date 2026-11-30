@@ -9,6 +9,8 @@ import {
 } from './daemon-pty-runtime-state'
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { HISTORY_SEED_TRANSFER_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { daemonServes } from '../../protocol/daemon-capabilities'
+import { prepareAppShellWrapperRoot } from '../../shell-readiness/shell-ready'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
@@ -116,6 +118,11 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
+      // New terminals get this build's shell integration even on a daemon an older build started.
+      const shellWrapperRoot =
+        !context.attachOnly && daemonServes(this.client.getDaemonIdentity(), 'appShellWrappers')
+          ? prepareAppShellWrapperRoot()
+          : null
       const payload = {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
@@ -130,6 +137,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: context.attachOnly ? undefined : opts.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
+        ...(shellWrapperRoot ? { shellWrapperRoot } : {}),
         terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
         terminalWindowsPowerShellImplementation: context.attachOnly
           ? undefined

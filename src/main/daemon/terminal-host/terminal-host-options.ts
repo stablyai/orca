@@ -19,6 +19,7 @@ export type TerminalHostOptions = {
     launchAgent?: TuiAgent
     shellOverride?: string
     terminalShellArgs?: string[]
+    shellWrapperRoot?: string
     terminalWindowsWslDistro?: string | null
     terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
     onCreationDisposition?: (disposition: PtyCreationDisposition) => void

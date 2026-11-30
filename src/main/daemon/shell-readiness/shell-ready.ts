@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { basename, join, win32 as pathWin32 } from 'node:path'
+import { basename, isAbsolute, join, relative, win32 as pathWin32 } from 'node:path'
 import { statSync } from 'node:fs'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
@@ -56,8 +56,8 @@ function getRequiredShellReadyWrapperPaths(root = getShellReadyWrapperRoot()): r
 }
 
 // A zero-byte .zshenv can suppress user config, so mere file presence is insufficient.
-function shellReadyWrappersExist(): boolean {
-  return getRequiredShellReadyWrapperPaths().every((path) => {
+function wrapperTreeComplete(root: string): boolean {
+  return getRequiredShellReadyWrapperPaths(root).every((path) => {
     try {
       return statSync(path).size > 0
     } catch {
@@ -66,18 +66,46 @@ function shellReadyWrappersExist(): boolean {
   })
 }
 
+// Why: a daemon outlives app updates, so the app writes its own wrappers and names them per spawn.
+// Their entry paths (`getDaemonShellReadyWrapperPaths`) are a contract with older daemons: never move them.
+function appWrapperRoot(root: string | undefined): string | null {
+  if (!root || !isAbsolute(root)) {
+    return null
+  }
+  const inside = relative(getShellReadyWrapperBaseDir(), root)
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) {
+    return null
+  }
+  return wrapperTreeComplete(root) ? root : null
+}
+
+function resolveSpawnWrapperRoot(appRoot: string | undefined): string | null {
+  return appWrapperRoot(appRoot) ?? (ensureShellReadyWrappers() ? getShellReadyWrapperRoot() : null)
+}
+
+let preparedAppWrapperRoot: string | null = null
+
+/** App side: write this build's wrappers once (content-addressed) and return the root to send. */
+export function prepareAppShellWrapperRoot(): string | null {
+  const root = getShellReadyWrapperRoot()
+  if (preparedAppWrapperRoot !== root) {
+    preparedAppWrapperRoot = ensureShellReadyWrappers() ? root : null
+  }
+  return preparedAppWrapperRoot
+}
+
 function ensureShellReadyWrappers(): boolean {
   if (process.platform === 'win32') {
     return false
   }
   const root = getShellReadyWrapperRoot()
   // Reuse nonempty files at the content-derived path to avoid replacing live wrappers on each spawn.
-  if (!shellReadyWrappersExist()) {
+  if (!wrapperTreeComplete(root)) {
     const written = writeShellWrapperFiles(
       buildDaemonShellReadyWrapperFiles(root),
       '[daemon/shell-ready]'
     )
-    if (!written || !shellReadyWrappersExist()) {
+    if (!written || !wrapperTreeComplete(root)) {
       return false
     }
   }
@@ -126,6 +154,7 @@ export function getShellLaunchConfig(
     hasStartupCommand?: boolean
     inheritedXdgDataDirs: string | undefined
     shellArgs?: readonly string[]
+    appWrapperRoot?: string
   }
 ): ShellLaunchConfig {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
@@ -134,7 +163,8 @@ export function getShellLaunchConfig(
     if (features.length === 0) {
       return UNWRAPPED
     }
-    if (!ensureShellReadyWrappers()) {
+    const root = resolveSpawnWrapperRoot(options?.appWrapperRoot)
+    if (!root) {
       // Fall back rather than point ZDOTDIR at incomplete wrappers that suppress user config.
       return { args: ['-l'], env: {}, supportsReadyMarker: false }
     }
@@ -142,7 +172,7 @@ export function getShellLaunchConfig(
       args: ['-l'],
       env: {
         ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
-        ZDOTDIR: join(getShellReadyWrapperRoot(), 'zsh'),
+        ZDOTDIR: join(root, 'zsh'),
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
       },
       supportsReadyMarker: features.includes('ready')
@@ -150,11 +180,12 @@ export function getShellLaunchConfig(
   }
 
   if (shellName === 'bash') {
-    if (features.length === 0 || !ensureShellReadyWrappers()) {
+    const root = features.length === 0 ? null : resolveSpawnWrapperRoot(options?.appWrapperRoot)
+    if (!root) {
       return UNWRAPPED
     }
     return {
-      args: ['--rcfile', join(getShellReadyWrapperRoot(), 'bash', 'rcfile')],
+      args: ['--rcfile', join(root, 'bash', 'rcfile')],
       env: {
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
       },
@@ -190,14 +221,11 @@ export function getShellLaunchConfig(
   }
 
   // Preserve plain fish argv by delivering integrations through its environment.
-  if (shellName === 'fish' && ensureShellReadyWrappers()) {
+  const fishRoot = shellName === 'fish' ? resolveSpawnWrapperRoot(options?.appWrapperRoot) : null
+  if (fishRoot) {
     return {
       args: null,
-      env: getFishXdgDataDirsLaunchEnv(
-        getShellReadyWrapperRoot(),
-        options?.inheritedXdgDataDirs,
-        options?.shellArgs
-      ),
+      env: getFishXdgDataDirsLaunchEnv(fishRoot, options?.inheritedXdgDataDirs, options?.shellArgs),
       supportsReadyMarker: false
     }
   }
