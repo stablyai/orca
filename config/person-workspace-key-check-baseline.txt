@@ -16,7 +16,6 @@
 4 src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts # old saves: a saved view key loads as the owner's own workspace
 10 src/renderer/src/lib/workspace/persistence/workspace-session-view-routing.ts # saves: a view's entries route to a partition never written
 1 src/renderer/src/runtime/hosts/teammate-views/teammate-view-environment.ts # the view environment's facts (its status) for the paired paths
-1 src/renderer/src/runtime/native-chat/local-sessions/local-structured-session-owner.ts # chats in a view run on this computer's chat host (chat actions are another PR)
 1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts # own-workspaces filter: their workspace is never published as this window's to its phone
 1 src/renderer/src/runtime/teammate-view/teammate-tab-changes.ts # People panel: which teammates opened a tab since last viewed
 2 src/renderer/src/runtime/teammate-view/teammate-view-lifetime.ts # view lifetime: leave when their list is refused or ends
