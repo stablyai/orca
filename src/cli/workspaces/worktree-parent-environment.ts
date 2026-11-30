@@ -223,7 +223,7 @@ export async function resolveCrossEnvironmentParent(
       ? ((await getOptionalParentSelector(flags, cwd, parentClient)) ?? raw)
       : raw
     const parent = await parentClient
-      .call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+      .call<{ worktree: RuntimeWorktreeRecord; botOwned?: true }>('worktree.show', {
         worktree: selector,
         ...(mayNameFolderWorkspace(selector) ? { matchFolderWorkspaces: true } : {})
       })
@@ -250,7 +250,7 @@ export async function resolveCrossEnvironmentParent(
         "Couldn't confirm the parent's workspace identity. Refresh it in the Orca app and try again."
       )
     }
-    return ref
+    return parent.result.botOwned ? { ...ref, botOwned: true } : ref
   } catch (error) {
     throw unavailableError(error, environment)
   }
