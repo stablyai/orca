@@ -222,9 +222,7 @@ export function updateAutomationRun(
   if (
     isFinalAutomationRunStatus(previous.status) &&
     (!isFinalAutomationRunStatus(result.status) ||
-      (previous.status === 'dispatch_failed' &&
-        previous.error === AUTOMATION_RUN_CANCELLED_ERROR &&
-        !result.usage))
+      (previous.error === AUTOMATION_RUN_CANCELLED_ERROR && result.status !== previous.status))
   ) {
     return previous
   }

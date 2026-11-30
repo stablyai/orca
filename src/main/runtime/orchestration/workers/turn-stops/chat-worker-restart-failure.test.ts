@@ -85,6 +85,7 @@ it('fails a proven-exited worker once on repeated restart failures, so its Task 
   const restart = {
     runtimeId: THIS_ORCA,
     leaseSettled: () => true,
+    idleNow: () => true,
     runLiveness: async () => 'exited' as const
   }
 
@@ -109,6 +110,7 @@ it('never settles a worker whose agent may still be running', async () => {
   const restart = {
     runtimeId: THIS_ORCA,
     leaseSettled: () => true,
+    idleNow: () => true,
     runLiveness: async () => 'unverifiable' as const
   }
 
@@ -123,6 +125,7 @@ it('leaves a worker this Orca started to its coordinator, since its restart can 
   const restart = {
     runtimeId: THIS_ORCA,
     leaseSettled: () => true,
+    idleNow: () => true,
     runLiveness: async () => 'exited' as const
   }
 
