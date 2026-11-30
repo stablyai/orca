@@ -120,7 +120,8 @@ export class ClaudeForkedCommandReports {
     }
     closeClaudeFollowedFork(followed)
     if (this.held === followed) {
-      this.unpark()
+      this.held = null
+      this.wakeParked()
     }
     if (this.followed.get(followed.taskId) === followed) {
       this.followed.delete(followed.taskId)
@@ -290,11 +291,6 @@ export class ClaudeForkedCommandReports {
     this.schedule(followed, claudeFollowedForkDelay(followed, read, untilExpiry))
   }
 
-  private unpark(): void {
-    this.held = null
-    this.wakeParked()
-  }
-
   private wakeParked(): void {
     for (const followed of this.followed.values()) {
       if (followed.parked) {
@@ -307,7 +303,6 @@ export class ClaudeForkedCommandReports {
   private stage(followed: ClaudeFollowedFork, rows: readonly ClaudeForkedRow[]): void {
     if (rows.length > 0) {
       followed.pending = [...(followed.pending ?? []), ...rows]
-      this.held = followed
       this.write(followed)
     }
   }
@@ -321,6 +316,11 @@ export class ClaudeForkedCommandReports {
       this.revoke(followed)
       return false
     }
+    // One batch is held at a time; a later one waits behind it, parked.
+    if (this.held !== null && this.held !== followed) {
+      return false
+    }
+    this.held = followed
     if (!this.deps.writable() || this.holds > 0) {
       return false
     }
@@ -330,14 +330,13 @@ export class ClaudeForkedCommandReports {
       return false
     }
     followed.pending = written < followed.pending.length ? followed.pending.slice(written) : null
-    followed.blockedRetries = followed.pending ? followed.blockedRetries : 0
+    followed.blockedRetries = written > 0 ? 0 : followed.blockedRetries
     if (!followed.pending && this.held === followed) {
-      this.unpark()
+      this.held = null
+      this.wakeParked()
     }
     return followed.pending === null
   }
 
-  private now(): number {
-    return this.deps.now?.() ?? Date.now()
-  }
+  private readonly now = (): number => this.deps.now?.() ?? Date.now()
 }

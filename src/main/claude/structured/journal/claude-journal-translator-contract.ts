@@ -78,7 +78,10 @@ export type ClaudeJournalTranslator = {
   retryPendingCancellations?: () => StructuredAgentSessionSinkAdmission
   /** Forked command transcripts this acquisition follows: Stop holds and revokes them, and journal
    *  pressure easing retries their held rows. */
-  forkedCommands?: Pick<ClaudeForkedCommandReports, 'hold' | 'revoke' | 'retryHeld'> | null
+  forkedCommands?: Pick<
+    ClaudeForkedCommandReports,
+    'hold' | 'revoke' | 'retryHeld' | 'dispose'
+  > | null
   /** Streamed blocks awaiting final frames; settlement clears them. */
   readonly pendingStreamedBlocks: number
   /** Advances on conversation activity; history catch-up refuses to finish past it. */

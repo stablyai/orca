@@ -82,7 +82,7 @@ export function createClaudeSessionJournalTranslator(
         }
       })
     : null
-  attempt.delivery.onDisposed = () => translator?.forkedCommands?.revoke()
+  attempt.delivery.onDisposed = () => translator?.forkedCommands?.dispose()
   return translator
 }
 

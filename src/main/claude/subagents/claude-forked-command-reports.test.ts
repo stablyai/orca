@@ -214,6 +214,19 @@ describe('a forked command followed through its own transcript', () => {
     expect(reportTexts()).toEqual([])
   })
 
+  it('lands nothing while a stop is being decided, and resumes once it is released', async () => {
+    const held = chat()
+    held.send(started)
+    appendFileSync(file, call(10, 't1'))
+    await vi.waitFor(() => expect(tool('t1')).toBeDefined())
+    const release = held.translator.forkedCommands!.hold()
+    appendFileSync(file, call(11, 't2'))
+    await settle(600)
+    expect(tool('t2')).toBeUndefined()
+    release()
+    await vi.waitFor(() => expect(tool('t2')).toMatchObject({ state: 'running' }))
+  })
+
   it('leaves the report missing after a failure, and while its last line is still open', async () => {
     const failed = chat()
     failed.send(started)

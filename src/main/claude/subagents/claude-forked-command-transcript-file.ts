@@ -81,14 +81,16 @@ export class ClaudeForkedParentTranscript {
     scan: boolean
   ): Promise<string | null> {
     if (!this.found) {
-      const wide = scan && this.scans < 2
-      this.scans += wide ? 1 : 0
-      this.search ??= locateClaudeForkedParentTranscript(
-        { projectsDir: route.projectsDir, cwd: route.cwd, sessionId: route.providerSessionId },
-        { scan: wide, signal: this.lookup.signal }
-      ).finally(() => {
-        this.search = null
-      })
+      if (!this.search) {
+        const wide = scan && this.scans < 2
+        this.scans += wide ? 1 : 0
+        this.search = locateClaudeForkedParentTranscript(
+          { projectsDir: route.projectsDir, cwd: route.cwd, sessionId: route.providerSessionId },
+          { scan: wide, signal: this.lookup.signal }
+        ).finally(() => {
+          this.search = null
+        })
+      }
       this.found = await this.search
     }
     return this.found && claudeForkedChildTranscript(this.found, route.providerSessionId, taskId)
@@ -122,7 +124,7 @@ async function findInCutBuckets(
   try {
     // Streamed: nothing but the match is kept.
     for await (const entry of await opendir(projectsDir)) {
-      // Leaving the loop closes the listing; a revoked follow stops scanning at once.
+      // Leaving the loop closes the listing; a retired acquisition stops scanning at once.
       if (signal?.aborted) {
         return null
       }
