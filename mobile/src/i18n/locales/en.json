@@ -335,7 +335,8 @@
       "updateAnywayUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.",
       "updateAnywayCounted": "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.",
       "serverUpdatedTo": "{{server}} updated to {{version}}",
-      "sshTerminal": "SSH terminal"
+      "sshTerminal": "SSH terminal",
+      "updateComputerFirst": "Update {{computer}} first"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
@@ -3772,6 +3773,8 @@
       "update": "Orca on {{machine}} restarted for an update while this response was in progress.",
       "quit": "Orca on {{machine}} was closed while this response was in progress.",
       "crash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
+      "reboot": "{{machine}} restarted while this response was in progress.",
+      "rebootUnnamed": "The remote server restarted while this response was in progress.",
       "remote": "Orca on {{machine}} stopped while this response was in progress.",
       "canContinue": "You can continue in this conversation.",
       "unnamedServer": "the remote server"

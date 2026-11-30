@@ -1,6 +1,6 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { constants as fsConstants, writeFileSync } from 'node:fs'
-import { access, rm } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
@@ -107,15 +107,17 @@ export function launchWatcherChild(
   let canaryDir: string | null = null
   let child: ChildProcess | null = null
   try {
+    canaryDir = currentCanaryDir ?? createWatcherCanaryDirectory()
     if (sidecarPath) {
       try {
         child = spawn(sidecarPath, ['watch'], {
           stdio: ['pipe', 'pipe', 'pipe'],
+          env: {
+            ...process.env,
+            ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
+          },
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
-        if (currentCanaryDir) {
-          void rm(currentCanaryDir, { recursive: true, force: true }).catch(() => undefined)
-        }
       } catch (spawnError) {
         console.error(
           '[parcel-watcher-process] failed to spawn orca-sidecar, falling back to Node:',
@@ -126,7 +128,6 @@ export function launchWatcherChild(
       }
     }
     if (!child) {
-      canaryDir = currentCanaryDir ?? createWatcherCanaryDirectory()
       child = forkNodeWatcherChild(entryPath, canaryDir)
     }
   } catch (error) {

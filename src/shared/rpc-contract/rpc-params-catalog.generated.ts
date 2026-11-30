@@ -946,6 +946,7 @@ import {
   DictationStart,
   OpenAiSpeechKeySet,
   SpeechModelAction,
+  SpeechModelDelete,
   SpeechSetupRead
 } from './speech/speech-params'
 import {
@@ -2245,7 +2246,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'speech.dictation.finish': DictationHandle,
   'speech.dictation.setup': DictationSetup,
   'speech.dictation.start': DictationStart,
-  'speech.models.delete': SpeechModelAction,
+  'speech.models.delete': SpeechModelDelete,
   'speech.models.download': SpeechModelAction,
   'speech.models.list': SpeechSetupRead,
   'speech.openAiKey.clear': null,

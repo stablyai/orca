@@ -527,6 +527,8 @@
       "canContinue": "你可以在此對話中繼續。",
       "crash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
       "quit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
+      "reboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+      "rebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
       "remote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
       "unnamedServer": "遠端伺服器",
       "update": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。"
@@ -2593,7 +2595,8 @@
       "sshTerminal": "SSH 終端機",
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
-      "upToDate": "已是最新"
+      "upToDate": "已是最新",
+      "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",

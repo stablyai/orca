@@ -534,6 +534,8 @@
       "canContinue": "Você pode continuar nesta conversa.",
       "crash": "O Orca ({{machine}}) parou inesperadamente enquanto esta resposta estava em andamento.",
       "quit": "O Orca ({{machine}}) foi fechado enquanto esta resposta estava em andamento.",
+      "reboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
+      "rebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
       "remote": "O Orca ({{machine}}) parou enquanto esta resposta estava em andamento.",
       "unnamedServer": "o servidor remoto",
       "update": "O Orca ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento."
@@ -2671,7 +2673,8 @@
       "terminals_many": "{{count}} terminais",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
-      "upToDate": "Atualizado"
+      "upToDate": "Atualizado",
+      "updateComputerFirst": "Atualize {{computer}} primeiro"
     },
     "updateNotice": {
       "toast": "Requer um Orca mais recente em {{host}}",
