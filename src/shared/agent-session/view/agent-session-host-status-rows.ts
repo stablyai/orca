@@ -12,9 +12,9 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** The same, when replies above were dropped from the agent's history elsewhere. */
   'continued-outside-rewound':
     "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
-  /** An `agy` that reports a finished background call only with the next prompt. */
+  /** An `agy` that can lose a background subagent to the idle stop. */
   'antigravity-outdated':
-    'Your Antigravity CLI is older than 1.5.10, so a finished background command only shows after your next message. Run "agy update", then start a new chat.'
+    'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.'
 } as const
 
 export type AgentSessionHostStatusPresentation = keyof typeof AGENT_SESSION_HOST_STATUS_COPY

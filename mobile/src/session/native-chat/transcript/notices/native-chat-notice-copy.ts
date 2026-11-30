@@ -27,7 +27,7 @@ export function nativeChatHostStatusCopy(t: Translate) {
     ),
     'antigravity-outdated': t(
       'chat.hostStatus.antigravityOutdated',
-      'Your Antigravity CLI is older than 1.5.10, so a finished background command only shows after your next message. Run "agy update", then start a new chat.'
+      'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.'
     )
   }
 }
