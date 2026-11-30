@@ -20,7 +20,7 @@ import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './Nat
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
-import { readNativeChatVisual } from './native-chat-visual-read-client'
+import { peekCachedNativeChatVisual, readNativeChatVisual } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
 import type { NativeChatVisualOwner } from './native-chat-visual-owner'
@@ -89,7 +89,14 @@ export function NativeChatInlineVisual({
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
-  const [near, setNear] = useState(false)
+  const [near, setNear] = useState(
+    () =>
+      peekCachedNativeChatVisual({
+        target: owner.target,
+        sessionId: owner.sessionId,
+        file
+      }) !== null
+  )
   const [retired, setRetired] = useState(false)
   // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
   const [shareOpen, setShareOpen] = useState(false)

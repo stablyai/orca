@@ -18,6 +18,20 @@ import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-gues
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
+const KEPT_VISUAL_HEIGHTS = 64
+const keptVisualHeights = new Map<string, number>()
+
+function rememberVisualHeight(revision: string, height: number): void {
+  keptVisualHeights.delete(revision)
+  keptVisualHeights.set(revision, height)
+  while (keptVisualHeights.size > KEPT_VISUAL_HEIGHTS) {
+    const oldest = keptVisualHeights.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    keptVisualHeights.delete(oldest)
+  }
+}
 // Allow one link per Chromium activation window so one click cannot open multiple pages.
 const LINK_COOLDOWN_MS = 5_000
 
@@ -44,11 +58,15 @@ export function NativeChatVisualFrame({
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
+  const revisionRef = useRef(visual.revision)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
-  }, [onReaderGesture, theme])
-  const [height, setHeight] = useState(NATIVE_CHAT_VISUAL_RESERVED_HEIGHT)
+    revisionRef.current = visual.revision
+  }, [onReaderGesture, theme, visual.revision])
+  const [height, setHeight] = useState(
+    () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
+  )
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -80,6 +98,7 @@ export function NativeChatVisualFrame({
       }
       const decision = governor.decide(latestReported, performance.now())
       if (decision.kind === 'apply') {
+        rememberVisualHeight(revisionRef.current, decision.height)
         setHeight(decision.height)
       } else if (decision.kind === 'defer') {
         deferred = setTimeout(applyHeight, decision.retryInMs)
