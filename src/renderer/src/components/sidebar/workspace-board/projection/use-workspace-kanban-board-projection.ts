@@ -32,8 +32,10 @@ export function useWorkspaceKanbanBoardProjection(args: {
     allWorktrees: args.allWorktrees,
     repoMap: args.repoMap
   })
-  // Why worktree stamps only: the board shows no folders, so a folder stamp must not regroup it.
-  const worktreeActivityStamps = useAppStore((s) => s.worktreeActivityStamps)
+  // Why worktree stamps only, outside Manual: the board shows no folders and Manual reads no activity.
+  const worktreeActivityStamps = useAppStore((s) =>
+    args.sortBy === 'manual' ? NO_ACTIVITY_STAMPS : s.worktreeActivityStamps
+  )
   const worktreesByStatus = useMemo(
     () =>
       groupWorkspaceKanbanWorktrees({

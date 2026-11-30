@@ -29,28 +29,87 @@ export type UnreadBadgeCountSources = {
   hiddenOtherDevicePairings: ReadonlyMap<string, string> | null
 }
 
+type WorktreeCountSources = Omit<
+  UnreadBadgeCountSources,
+  'worktreeBuckets' | 'folders' | 'projectGroups'
+>
+
+export type BucketUnread = {
+  count: number
+  /** Unread rows hidden only as another device's; the sidebar still shows one that is a shown row's lineage parent. */
+  ownedElsewhere: readonly Worktree[]
+}
+
+const NOT_OWNED_ELSEWHERE: readonly Worktree[] = []
+
+// Why: the sidebar never renders an archived worktree, nor one on a host it is not showing.
+function isListedOnVisibleHost(worktree: Worktree, sources: WorktreeCountSources): boolean {
+  return (
+    !worktree.isArchived &&
+    !isWorktreeRetiredByRemoval(worktree) &&
+    worktreeMatchesVisibleHost(
+      worktree,
+      sources.visibleHostIds,
+      sources.repoMap,
+      sources.defaultHostId
+    )
+  )
+}
+
 /** Unread worktrees in one repo bucket; each row counts its flag, as the sidebar dot does. */
 export function countUnreadWorktreesInBucket(
   worktrees: readonly Worktree[],
-  sources: Omit<UnreadBadgeCountSources, 'worktreeBuckets' | 'folders' | 'projectGroups'>
-): number {
-  const { visibleHostIds, defaultHostId } = sources
+  sources: WorktreeCountSources
+): BucketUnread {
+  const pairings = sources.hiddenOtherDevicePairings
   // Why host-keyed: the sidebar shows same-id copies on two hosts as two rows; ids embed the repo, so buckets never share one.
   const unreadWorktrees = new Set<string>()
+  let ownedElsewhere: Worktree[] | null = null
   for (const worktree of worktrees) {
-    // Why: the sidebar never renders an archived worktree, nor one on a host it is not showing.
-    if (
-      worktree.isUnread &&
-      !worktree.isArchived &&
-      !isWorktreeRetiredByRemoval(worktree) &&
-      (!sources.hiddenOtherDevicePairings ||
-        !isWorkspaceOwnedBySomeoneElse(worktree, sources.hiddenOtherDevicePairings)) &&
-      worktreeMatchesVisibleHost(worktree, visibleHostIds, sources.repoMap, defaultHostId)
-    ) {
+    if (!worktree.isUnread || !isListedOnVisibleHost(worktree, sources)) {
+      continue
+    }
+    if (pairings && isWorkspaceOwnedBySomeoneElse(worktree, pairings)) {
+      ;(ownedElsewhere ??= []).push(worktree)
+    } else {
       unreadWorktrees.add(getWorktreeHostIdentity(worktree))
     }
   }
-  return unreadWorktrees.size
+  return { count: unreadWorktrees.size, ownedElsewhere: ownedElsewhere ?? NOT_OWNED_ELSEWHERE }
+}
+
+/** Of the rows hidden as another device's, those the sidebar keeps as the lineage parent of a row it shows. */
+export function countUnreadParentsKeptByChildren(
+  ownedElsewhere: readonly Worktree[],
+  childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
+  sources: WorktreeCountSources
+): number {
+  const pairings = sources.hiddenOtherDevicePairings
+  const shown = new Map<string, boolean>()
+  const hasShownChild = (identity: string): boolean =>
+    (childrenByParent.get(identity) ?? []).some(isShown)
+  function isShown(row: Worktree): boolean {
+    const identity = getWorktreeHostIdentity(row)
+    const known = shown.get(identity)
+    if (known !== undefined) {
+      return known
+    }
+    // Why preset: a lineage loop must not recurse forever.
+    shown.set(identity, false)
+    const result =
+      isListedOnVisibleHost(row, sources) &&
+      (!pairings || !isWorkspaceOwnedBySomeoneElse(row, pairings) || hasShownChild(identity))
+    shown.set(identity, result)
+    return result
+  }
+  const kept = new Set<string>()
+  for (const row of ownedElsewhere) {
+    const identity = getWorktreeHostIdentity(row)
+    if (hasShownChild(identity)) {
+      kept.add(identity)
+    }
+  }
+  return kept.size
 }
 
 /** Unread folder workspaces through the same membership steps the sidebar runs before building rows. */

@@ -4,7 +4,10 @@ import { getPairedDeviceIdsByEnvironment } from '../../../../../shared/workspace
 import type { HostStatusReplacement } from './host-status-transaction-draft'
 
 /** Resolved on first read, so a catalog write reads no host list until something counts pairings. */
-export type PairedDeviceIds = { readonly resolve: () => ReadonlyMap<string, string> }
+export type PairedDeviceIds = {
+  readonly resolve: () => ReadonlyMap<string, string>
+  readonly isResolved: () => boolean
+}
 
 export type PairedDeviceIdState = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
@@ -13,7 +16,7 @@ export type PairedDeviceIdState = {
 }
 
 function resolvedPairings(map: ReadonlyMap<string, string>): PairedDeviceIds {
-  return { resolve: () => map }
+  return { resolve: () => map, isResolved: () => true }
 }
 
 export const NO_PAIRED_DEVICE_IDS: PairedDeviceIds = resolvedPairings(new Map())
@@ -23,7 +26,10 @@ function lazyPairings(
   statuses: ReadonlyMap<string, RuntimeEnvironmentStatus>
 ): PairedDeviceIds {
   let map: ReadonlyMap<string, string> | null = null
-  return { resolve: () => (map ??= getPairedDeviceIdsByEnvironment(environments, statuses)) }
+  return {
+    resolve: () => (map ??= getPairedDeviceIdsByEnvironment(environments, statuses)),
+    isResolved: () => map !== null
+  }
 }
 
 const environmentIndexes = new WeakMap<
@@ -62,6 +68,14 @@ export function stagePairedDeviceIds(
     ) {
       return
     }
+    next.pairedDeviceIdByEnvironmentId = lazyPairings(
+      next.runtimeEnvironments,
+      next.runtimeStatusByEnvironmentId
+    )
+    return
+  }
+  if (!slot.isResolved()) {
+    // Why: with no reader yet, keep deferring instead of reading the catalog for a status write.
     next.pairedDeviceIdByEnvironmentId = lazyPairings(
       next.runtimeEnvironments,
       next.runtimeStatusByEnvironmentId

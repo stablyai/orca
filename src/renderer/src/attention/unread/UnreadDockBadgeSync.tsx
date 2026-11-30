@@ -28,15 +28,17 @@ export function UnreadDockBadgeSync({
   // Why capped here: past 99+ the Dock cannot show a change, so this component need not rerender for one.
   const unreadWorkspaceCount = useAppStore((s) => Math.min(100, selectUnreadBadgeCount?.(s) ?? 0))
   // Why: the floating terminal has no workspace flag, so it counts exactly while its launcher shows the dot.
+  // Skipped while the panel is open or the count is capped, where it cannot change the label.
   const floatingTerminalHasUnread = useAppStore(
     (s) =>
-      enabled && s.settings?.floatingTerminalEnabled === true && selectFloatingWorkspaceHasUnread(s)
+      enabled &&
+      !floatingTerminalOpen &&
+      unreadWorkspaceCount < 100 &&
+      s.settings?.floatingTerminalEnabled === true &&
+      selectFloatingWorkspaceHasUnread(s)
   )
   // Why capped: the Dock shows 99+ above 99, so larger counts would send without a visible change.
-  const unreadCount = Math.min(
-    100,
-    unreadWorkspaceCount + (floatingTerminalHasUnread && !floatingTerminalOpen ? 1 : 0)
-  )
+  const unreadCount = Math.min(100, unreadWorkspaceCount + (floatingTerminalHasUnread ? 1 : 0))
 
   useEffect(() => {
     setUnreadDockBadgeCountBestEffort(unreadCount)

@@ -2,6 +2,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import {
+  NO_ACTIVITY_STAMPS,
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
@@ -67,8 +68,14 @@ export function useBotSidebarArrangement(
   homeWorkers: readonly BotHomeWorkersEntry[]
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
-  const worktreeActivityStamps = useAppStore((s) => s.worktreeActivityStamps)
-  const folderActivityStamps = useAppStore((s) => s.folderActivityStamps)
+  // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
+  const readsActivity = view.sortBy !== 'manual' && view.sortBy !== 'name'
+  const worktreeActivityStamps = useAppStore((s) =>
+    readsActivity ? s.worktreeActivityStamps : NO_ACTIVITY_STAMPS
+  )
+  const folderActivityStamps = useAppStore((s) =>
+    readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
+  )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     entries.map((entry, index) => ({ ...entry, index })),

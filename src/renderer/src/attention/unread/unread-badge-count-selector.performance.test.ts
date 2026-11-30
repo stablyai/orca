@@ -218,3 +218,27 @@ it.each([100, 1_000])('an unread flip in one repo reads only that repo at %i', (
   expect(select(store.getState())).toBe(count + ROWS_PER_REPO / 2)
   expect(flagReads).toBe(ROWS_PER_REPO)
 })
+
+it.each([100, 1_000])('a catalog write that keeps every pairing reads no rows at %i', (size) => {
+  const store = storeOfSize(size)
+  const environments = store.getState().runtimeEnvironments
+  expect(
+    flagReadsAfter(store, () =>
+      store
+        .getState()
+        .setRuntimeEnvironments(environments.map((entry) => ({ ...entry, name: `${entry.name}!` })))
+    )
+  ).toBe(0)
+})
+
+it.each([100, 1_000])('a stamp checks at most two held stamps at %i', (size) => {
+  const store = storeOfSize(size)
+  const rows = Object.values(store.getState().worktreesByRepo).flat()
+  rows.forEach((row) => store.getState().bumpWorktreeActivity(row.id))
+  // The last stamped row sits at the back, so the two oldest are removed rows.
+  const survivor = rows.at(-1)!
+  store.setState({ worktreesByRepo: { [survivor.repoId]: [survivor] } })
+  store.getState().bumpWorktreeActivity(survivor.id)
+  // Two removed rows retired; the survivor was already held.
+  expect(store.getState().worktreeActivityStamps.table.byKey.size).toBe(size - 2)
+})

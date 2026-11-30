@@ -14,9 +14,9 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 
 type StampTable = {
+  /** Insertion order is check order: a checked stamp that is still live moves to the back. */
   byKey: Map<string, number>
   keysById: Map<string, Set<string>>
-  sizeAfterPrune: number
 }
 
 /**
@@ -39,13 +39,11 @@ type StampTarget = { id: string; hostId?: ExecutionHostId }
 
 /** Shared by every store's initial state; the first write gives a store its own table. */
 export const NO_ACTIVITY_STAMPS: ActivityStamps = {
-  table: { byKey: new Map(), keysById: new Map(), sizeAfterPrune: 0 }
+  table: { byKey: new Map(), keysById: new Map() }
 }
 
 function ownTable(stamps: ActivityStamps): StampTable {
-  return stamps === NO_ACTIVITY_STAMPS
-    ? { byKey: new Map(), keysById: new Map(), sizeAfterPrune: 0 }
-    : stamps.table
+  return stamps === NO_ACTIVITY_STAMPS ? { byKey: new Map(), keysById: new Map() } : stamps.table
 }
 
 function isFolderKey(workspaceId: string): boolean {
@@ -102,24 +100,28 @@ function deleteKey(table: StampTable, key: string): void {
   }
 }
 
-const PRUNE_FLOOR = 64
+// Why two: each write retires more stale stamps than it adds, so the table tracks live workspaces.
+const STAMPS_CHECKED_PER_WRITE = 2
 
-/** Drops stamps whose copy is gone or whose record caught up; runs once the table doubles, so it is amortized O(1). */
-function pruneIfDoubled(state: StampState, table: StampTable): void {
-  if (table.byKey.size < Math.max(PRUNE_FLOOR, table.sizeAfterPrune * 2)) {
-    return
-  }
-  // Deleting the entry being visited is safe in Map and Set iteration.
-  for (const [id, keys] of table.keysById) {
-    const copies = workspaceCopies(state, id)
-    for (const key of keys) {
-      const stamp = table.byKey.get(key)!
-      if (!copies.some(([identity, recorded]) => identity === key && recorded < stamp)) {
-        deleteKey(table, key)
-      }
+/** Checks the oldest stamps: drops one whose copy is gone or whose record caught up, else moves it to the back. */
+function retireStaleStamps(state: StampState, table: StampTable): void {
+  const checks = Math.min(STAMPS_CHECKED_PER_WRITE, table.byKey.size)
+  for (let check = 0; check < checks; check += 1) {
+    const oldest = table.byKey.entries().next()
+    if (oldest.done) {
+      return
+    }
+    const [key, stamp] = oldest.value
+    const live = workspaceCopies(state, getWorktreeIdFromHostIdentity(key)).some(
+      ([identity, recorded]) => identity === key && recorded < stamp
+    )
+    if (live) {
+      table.byKey.delete(key)
+      table.byKey.set(key, stamp)
+    } else {
+      deleteKey(table, key)
     }
   }
-  table.sizeAfterPrune = table.byKey.size
 }
 
 /**
@@ -137,8 +139,10 @@ export function stampWorkspaceActivity(
   }
   const slot = isFolderKey(workspaceId) ? 'folderActivityStamps' : 'worktreeActivityStamps'
   const table = ownTable(state[slot])
-  pruneIfDoubled(state, table)
+  retireStaleStamps(state, table)
   for (const [identity] of stamped) {
+    // Why delete first: a fresh stamp goes to the back of the check order.
+    table.byKey.delete(identity)
     table.byKey.set(identity, at)
     const id = getWorktreeIdFromHostIdentity(identity)
     const keys = table.keysById.get(id)
@@ -175,6 +179,28 @@ export function retireWorkspaceActivityStamps(
     patch[slot] = { table }
   }
   return patch
+}
+
+/** Teardown patch for the folder copies a catalog write dropped; free while no folder is stamped. */
+export function retireDroppedFolderStamps(
+  state: Pick<WorkspaceActivityStampSlots, 'folderActivityStamps'>,
+  previous: readonly FolderWorkspace[],
+  next: readonly FolderWorkspace[]
+): Partial<WorkspaceActivityStampSlots> {
+  const table = state.folderActivityStamps.table
+  if (table.byKey.size === 0 || previous === next) {
+    return {}
+  }
+  const kept = new Set(next.map(getFolderWorkspaceHostIdentity))
+  let retired = false
+  for (const folder of previous) {
+    const key = getFolderWorkspaceHostIdentity(folder)
+    if (!kept.has(key) && table.byKey.has(key)) {
+      deleteKey(table, key)
+      retired = true
+    }
+  }
+  return retired ? { folderActivityStamps: { table } } : {}
 }
 
 /** The slot holding a workspace id's stamps. */

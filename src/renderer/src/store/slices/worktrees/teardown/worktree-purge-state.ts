@@ -28,7 +28,12 @@ import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/h
 import type { AppState } from '../../../types'
 import type { WorktreePurgeTarget, WorktreePurgeTargets } from './worktree-purge-target'
 import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-unread-removal'
-import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
+import {
+  retireDroppedFolderStamps,
+  retireWorkspaceActivityStamps
+} from '../session/workspace-activity-stamps'
+import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 
 /**
  * Builds a bulk cleanup patch and clears auxiliary warning records without requiring individual
@@ -246,4 +251,19 @@ export function buildFullWorktreePurgeState(
   }
   releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, worktreeIdSet)
   return patch
+}
+
+/** A removed host's stamps: a copy whose id survives on another host skips the full purge, and dropped folders have none. */
+export function retireRemovedHostStamps(
+  s: AppState,
+  removedTargets: readonly WorktreePurgeTarget[],
+  survivingFolders: readonly FolderWorkspace[]
+): Partial<AppState> {
+  return {
+    ...retireWorkspaceActivityStamps(
+      s,
+      removedTargets.filter((target) => target.hostId)
+    ),
+    ...retireDroppedFolderStamps(s, selectFolderWorkspaces(s), survivingFolders)
+  }
 }
