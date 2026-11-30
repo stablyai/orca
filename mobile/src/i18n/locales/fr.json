@@ -5708,7 +5708,14 @@
       "openingWorkspace": "Ouverture de l'espace de travail",
       "renderProcessGone": "L'espace de travail ne répond plus.",
       "statusUnreadable": "Impossible de lire l'état de cet hôte. Revenez en arrière, puis rouvrez-le.",
-      "tryAgain": "Réessayer"
+      "tryAgain": "Réessayer",
+      "sameBuildFailed": "Votre ordinateur fournit toujours la même version de l’application. Mettez à jour Orca sur votre ordinateur ou consultez le diagnostic.",
+      "generationUnreadableDetail": "Impossible de lire les fichiers en cache de l’application.",
+      "pageFaultDetail": "L’application a rencontré une erreur lors de l’ouverture.",
+      "documentLoadTimeoutDetail": "Le chargement de l’application a pris trop de temps.",
+      "pageReadyTimeoutDetail": "L’application s’est chargée, mais n’a pas terminé son démarrage.",
+      "documentLoadFailedDetail": "Impossible de charger la page.",
+      "diagnostics": "Diagnostic"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Mettre Orca à jour",

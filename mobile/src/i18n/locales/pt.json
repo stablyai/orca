@@ -5708,7 +5708,14 @@
       "openingWorkspace": "Abrindo espaço de trabalho",
       "renderProcessGone": "O espaço de trabalho parou de responder.",
       "statusUnreadable": "Não foi possível ler o status deste host. Volte e abra-o novamente.",
-      "tryAgain": "Tentar novamente"
+      "tryAgain": "Tentar novamente",
+      "sameBuildFailed": "Seu computador ainda está fornecendo o mesmo build do app. Atualize o Orca no seu computador ou verifique o diagnóstico.",
+      "generationUnreadableDetail": "Não foi possível ler os arquivos em cache do app.",
+      "pageFaultDetail": "O app encontrou um erro ao abrir.",
+      "documentLoadTimeoutDetail": "O app demorou demais para carregar.",
+      "pageReadyTimeoutDetail": "O app carregou, mas não terminou de iniciar.",
+      "documentLoadFailedDetail": "Não foi possível carregar a página.",
+      "diagnostics": "Diagnóstico"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Atualize o Orca",

@@ -5540,7 +5540,14 @@
       "openingWorkspace": "正在開啟工作區",
       "renderProcessGone": "工作區已停止回應。",
       "statusUnreadable": "無法讀取此主機的狀態。請返回後重新開啟。",
-      "tryAgain": "重試"
+      "tryAgain": "重試",
+      "sameBuildFailed": "你的電腦仍在提供相同的應用程式建置版本。請在電腦上更新 Orca 或查看診斷資訊。",
+      "generationUnreadableDetail": "無法讀取已快取的應用程式檔案。",
+      "pageFaultDetail": "開啟應用程式時發生錯誤。",
+      "documentLoadTimeoutDetail": "應用程式載入時間過長。",
+      "pageReadyTimeoutDetail": "應用程式已載入，但未能完成啟動。",
+      "documentLoadFailedDetail": "無法載入頁面。",
+      "diagnostics": "診斷"
     },
     "pageRouteUnavailable": {
       "updateTitle": "更新 Orca",
