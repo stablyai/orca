@@ -325,6 +325,8 @@ export function createRemoteRuntimePtyTransport(
   let publishedHandleWaitEpoch: number | null = null
   // Why: a spent auto-recovery window is the evidence that licenses reattaching the fenced handle; explicit retries must not erase it.
   let autoRecoveryWindowSpent = false
+  // Why: unchanged republishes of a handle whose post-cutoff probe failed must not re-arm the window forever.
+  let postDeadlineProbedSurface: string | null = null
   let settleHostSessionAttachRetry: ((retry: boolean) => void) | null = null
   let sameHandleEndReuseHandle: string | null = null
   let sameHandleEndReuseCount = 0
@@ -470,6 +472,7 @@ export function createRemoteRuntimePtyTransport(
     if (recovery.currentPhase === 'idle') {
       recoveryCause = null
       autoRecoveryWindowSpent = false
+      postDeadlineProbedSurface = null
       // Why before the reset: input that outlived the grace must not release into the recovered pane.
       discardExpiredDisconnectedInput()
       disconnectedInputGrace.reset()
@@ -1324,6 +1327,10 @@ export function createRemoteRuntimePtyTransport(
     }
     if (!hostHandle) {
       connecting = false
+      // Why: a replayed attach keeps its recovery epoch, which a proven-closed surface leaves nothing to retry.
+      if (recovery.isActive) {
+        recovery.cancel()
+      }
       emitRecoveryState()
       surfaceErrorMessage('Remote terminal was closed.')
       return undefined
@@ -2683,7 +2690,12 @@ export function createRemoteRuntimePtyTransport(
             }
             return
           }
-          // After deadline, renewed surface publication permits one fenced-handle reattach per spent window, not one per snapshot.
+          // After deadline, a published surface permits one fenced-handle reattach per handle and incarnation, not one per snapshot or window.
+          const probedSurface = `${previousHandle}\u0000${update.incarnationId ?? ''}`
+          if (postDeadlineProbedSurface === probedSurface) {
+            return
+          }
+          postDeadlineProbedSurface = probedSurface
           autoRecoveryWindowSpent = false
           const reattachEpoch = recovery.begin()
           clearPublishedHandleWait()
@@ -2768,7 +2780,8 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     connecting = false
-    if (recovery.hasOwnerRefresh) {
+    // Why isActive too: a fatal error ends the attempt in flight, so staying 'recovering' would spin with nothing to retry.
+    if (recovery.isActive || recovery.hasOwnerRefresh) {
       recovery.markDisconnected()
     }
     discardPendingInput()
@@ -2880,6 +2893,7 @@ export function createRemoteRuntimePtyTransport(
       )
       // Why: a stale error can strengthen policy after inventory returns but before this continuation runs.
       if (effectivePolicy === 'require-replacement' && nextHandle === previousHandle) {
+        recovery.parkRetryForExternalTrigger(recoveryEpoch, retryResubscribe)
         return
       }
       if (nextHandle !== previousHandle) {
@@ -4278,7 +4292,12 @@ export function createRemoteRuntimePtyTransport(
     },
 
     retryRecovery() {
-      if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
+      // Why: a parked wait offers Reconnect, which must fire it rather than fall through the latched-only paths.
+      if (
+        recovery.hasOwnerRefresh ||
+        surfacedErrorMessages.has(ownerChanged) ||
+        recovery.awaitingExternalTrigger
+      ) {
         return recovery.retryNow()
       }
       if (
