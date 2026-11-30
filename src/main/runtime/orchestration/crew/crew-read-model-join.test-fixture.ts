@@ -2,10 +2,15 @@ import { fixture } from './crew-read-model.test-fixture'
 import { CrewReadModel } from './crew-read-model'
 import type { CrewIdentityRead, CrewReadDependencies } from './crew-read-dependencies'
 
-export function crewJoinFixture(options: { assignBeforeBuild?: boolean; onRead?: () => void } = {}) {
+export function crewJoinFixture(
+  options: { assignBeforeBuild?: boolean; onRead?: () => void } = {}
+) {
   const f = fixture()
   const { db, handles } = f
-  const captures = new WeakMap<NonNullable<CrewReadDependencies['openIdentityRead']>, CrewIdentityRead>()
+  const captures = new WeakMap<
+    NonNullable<CrewReadDependencies['openIdentityRead']>,
+    CrewIdentityRead
+  >()
   const readDependencies = (previous?: CrewReadDependencies): CrewReadDependencies => {
     options.onRead?.()
     // Like the runtime reader, keep the previous frozen facts for status-only and names-only reads.

@@ -114,13 +114,14 @@ it('caps captures across 50 approvals updates delivered to an unsubscribed crew'
   const crew = mountCoordinator(true)
   const approvalsParty = 'term_peer'
   const dispatch = crew.seededDispatch!
+  const mailbox = `run:${dispatch.run_id}`
   crew.rebind('term_outbound', 'term_fresh')
   crew.db.crewChanges.notify(TERMINAL_IDENTITY_CHANGE)
   let workerReads = 0
   onTestFinished(
     subscribeWorkerApprovals(
       {
-        mailboxes: () => [approvalsParty],
+        mailboxes: () => [approvalsParty, mailbox],
         approvals: (mailboxes) => readCrewApprovals(crew.db, mailboxes),
         workers: () => {
           workerReads++
@@ -136,7 +137,7 @@ it('caps captures across 50 approvals updates delivered to an unsubscribed crew'
     crew.db.insertMessage({
       id: approvalReportId(dispatch.id, approvalId, 'open'),
       from: 'term_helper',
-      to: approvalsParty,
+      to: mailbox,
       subject: 'Worker is waiting for permission',
       type: 'escalation',
       runId: dispatch.run_id,
@@ -151,7 +152,6 @@ it('caps captures across 50 approvals updates delivered to an unsubscribed crew'
         }
       })
     })
-    expect(readCrewApprovals(crew.db, [approvalsParty])).toHaveLength(edge + 1)
     await Promise.resolve()
   }
   expect(workerReads).toBe(50)

@@ -246,7 +246,9 @@ export class CrewReadModel {
     const generation = this.generation
     const joining = hadHost && !this.partyRelevance.has(address)
     if (joining && this.host && (this.staleTraffic.size > 0 || this.staleTrafficBroad)) {
-      this.host.sourceInputs.invalidateTraffic(this.staleTrafficBroad ? undefined : this.staleTraffic)
+      this.host.sourceInputs.invalidateTraffic(
+        this.staleTrafficBroad ? undefined : this.staleTraffic
+      )
       this.staleTraffic.clear()
       this.staleTrafficBroad = false
     }
@@ -268,9 +270,10 @@ export class CrewReadModel {
         this.joinChecked.add(address)
       }
       const fresh = this.readDependencies()
-      const probe = parseOrcaSessionAddress(address) || shown.handles.has(address)
-        ? shown
-        : { panes: shown.panes, handles: new Set([...shown.handles, address]) }
+      const probe =
+        parseOrcaSessionAddress(address) || shown.handles.has(address)
+          ? shown
+          : { panes: shown.panes, handles: new Set([...shown.handles, address]) }
       if (
         crewIdentityFingerprint(probe, identity) !==
         crewIdentityFingerprint(probe, fresh.openIdentityRead?.() ?? fresh)
