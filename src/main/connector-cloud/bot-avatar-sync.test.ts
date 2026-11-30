@@ -198,6 +198,8 @@ it('sends a drawn icon only for the look the bot has now, and the mascot id only
 
   // Quit after a look's save, before its drawing: the restarted host still leaves the last drawing.
   await records.shownRecords.finalSave()
+  // finalSave has a production quit deadline; this restart fixture requires the actual disk receipt.
+  await records.shownRecords.settled()
   records = shownIn(folder)
   sync = start()
   const restarted = reads

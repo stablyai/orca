@@ -1,12 +1,16 @@
 import { ipcMain, powerMonitor } from 'electron'
 import { join } from 'node:path'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
-import { installConnectorHost } from '../../connector-cloud/connector-host-install'
+import {
+  installConnectorHost,
+  type ConnectorHost
+} from '../../connector-cloud/connector-host-install'
 import { registerLazyIpcHandleGroup } from '../../ipc/lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { mainProcessState as state } from '../main-process-state'
+let connectorHost: ConnectorHost | undefined
 
 /**
  * The desktop's or Electron `orca serve`'s connector, as this process's own Orca account.
@@ -25,6 +29,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     kind: serve ? 'serve' : 'desktop',
     isFenced: () => state.isQuitting
   })
+  connectorHost = host
   // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
   installGoogleSetupHostWatch(runtime, {
     setStandingDownloadClaim: (resolver) => browserManager.setStandingDownloadClaim(resolver),
@@ -81,13 +86,9 @@ export function fenceMainProcessCloudOnQuit(): void {
 }
 /** Unlike quit, switching holds cloud work only until the store either commits or aborts. */
 export async function pauseMainProcessConnectorForProfileSwitch(): Promise<() => void> {
-  const connector = mainProcessConnectorCloud()
   const outgoing = state.store?.getProfileSessionOwner().generation
-  if (!connector) {
-    return () => {}
-  }
-  const resume = await connector.pauseForProfileSwitch()
-  return () => resume(state.store?.getProfileSessionOwner().generation !== outgoing)
+  const resume = await connectorHost?.pauseForProfileSwitch?.()
+  return () => resume?.(state.store?.getProfileSessionOwner().generation !== outgoing)
 }
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.
