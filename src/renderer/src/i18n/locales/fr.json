@@ -18060,6 +18060,11 @@
           "docLinkAmbiguous": "Le lien vers le document est ambigu",
           "docLinkNotFound": "Document introuvable"
         },
+        "MarkdownImageCarousel": {
+          "label": "Carrousel d’images",
+          "roledescription": "carrousel",
+          "unavailable": "Image indisponible"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Aucun titre",
           "bbe8369097": "Fermer la table des matières",

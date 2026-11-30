@@ -1616,6 +1616,11 @@
       "disableLineWrap": "行の折り返しを無効にする",
       "codeLabel": "コード"
     },
+    "markdownCarousel": {
+      "label": "画像カルーセル",
+      "previous": "前の画像",
+      "next": "次の画像"
+    },
     "markdownCallout": {
       "note": "メモ",
       "tip": "ヒント",

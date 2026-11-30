@@ -1720,6 +1720,11 @@
       "disableLineWrap": "Выключить перенос строк",
       "codeLabel": "Код"
     },
+    "markdownCarousel": {
+      "label": "Карусель изображений",
+      "previous": "Предыдущее изображение",
+      "next": "Следующее изображение"
+    },
     "markdownCallout": {
       "note": "Заметка",
       "tip": "Совет",

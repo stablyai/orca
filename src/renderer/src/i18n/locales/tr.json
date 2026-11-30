@@ -18217,6 +18217,11 @@
           "docLinkAmbiguous": "Belge bağlantısı belirsiz",
           "docLinkNotFound": "Belge bulunamadı"
         },
+        "MarkdownImageCarousel": {
+          "label": "Görsel döngüsü",
+          "roledescription": "döngü",
+          "unavailable": "Görsel kullanılamıyor"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Başlık yok",
           "bbe8369097": "İçindekiler'i kapat",

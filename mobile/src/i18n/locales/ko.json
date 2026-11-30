@@ -1616,6 +1616,11 @@
       "disableLineWrap": "줄 바꿈 끄기",
       "codeLabel": "코드"
     },
+    "markdownCarousel": {
+      "label": "이미지 캐러셀",
+      "previous": "이전 이미지",
+      "next": "다음 이미지"
+    },
     "markdownCallout": {
       "note": "참고",
       "tip": "팁",

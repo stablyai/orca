@@ -18217,6 +18217,11 @@
           "docLinkAmbiguous": "Dokumentlink ist mehrdeutig",
           "docLinkNotFound": "Dokument nicht gefunden"
         },
+        "MarkdownImageCarousel": {
+          "label": "Bildkarussell",
+          "roledescription": "Karussell",
+          "unavailable": "Bild nicht verfügbar"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Keine Überschriften",
           "bbe8369097": "Inhaltsverzeichnis schließen",

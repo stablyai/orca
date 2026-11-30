@@ -18721,6 +18721,11 @@
           "docLinkAmbiguous": "Неоднозначная ссылка на документ",
           "docLinkNotFound": "Документ не найден"
         },
+        "MarkdownImageCarousel": {
+          "label": "Карусель изображений",
+          "roledescription": "карусель",
+          "unavailable": "Изображение недоступно"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Нет заголовков",
           "bbe8369097": "Закрыть содержание",

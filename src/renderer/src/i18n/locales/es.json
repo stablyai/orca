@@ -17688,6 +17688,11 @@
           "docLinkAmbiguous": "El enlace al documento es ambiguo",
           "docLinkNotFound": "Documento no encontrado"
         },
+        "MarkdownImageCarousel": {
+          "label": "Carrusel de imágenes",
+          "roledescription": "carrusel",
+          "unavailable": "Imagen no disponible"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Sin encabezados",
           "bbe8369097": "Cerrar tabla de contenido",

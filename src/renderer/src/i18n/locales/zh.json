@@ -17306,6 +17306,11 @@
           "docLinkAmbiguous": "文档链接不明确",
           "docLinkNotFound": "未找到文档"
         },
+        "MarkdownImageCarousel": {
+          "label": "图集",
+          "roledescription": "轮播",
+          "unavailable": "无法加载图片"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "无标题",
           "bbe8369097": "关闭目录",
