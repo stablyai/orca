@@ -28,50 +28,27 @@ function chatHandles(sessionId: string): string {
   return JSON.stringify([...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`))
 }
 
-/** Asks to this chat in the wait window, newest first. Chats of the same bot also match the asker
- *  by address. The asked chat's mail may be stored under the Run it coordinates. */
+/** Asks from a peer bot to this chat or the Run it coordinates. */
 function recentAsks(
   db: OrchestrationDb,
-  asker: { id: string; sessionId: string | null },
+  askerBotId: string,
   askedBotId: string,
   sessionId: string
 ): Ask[] {
   const chats = chatHandles(sessionId)
-  // Siblings share a bot pair, so seek their exact mailbox pair.
-  const from = asker.sessionId
-    ? 'messages m INDEXED BY idx_messages_chat_request_pair CROSS JOIN bot_requests br ON br.message_id = m.id'
-    : 'bot_requests br JOIN messages m ON m.id = br.message_id'
-  const mailboxes = asker.sessionId
-    ? `AND m.from_handle IN (SELECT value FROM json_each(?5))
-       AND m.to_handle IN (
-         SELECT value FROM json_each(?4)
-         UNION
-         SELECT 'run:' || run_id FROM run_coordinator_handles
-          WHERE terminal_handle IN (SELECT value FROM json_each(?4))
-       )
-       AND (m.to_handle NOT GLOB 'run:*' OR m.to_handle = 'run:' || m.run_id)
-       AND m.type IN ('question', 'handoff') AND m.from_handle GLOB 'orca_session_id:*'
-       AND julianday(m.created_at) >= julianday('now', ?3)`
-    : `AND (m.to_handle IN (SELECT value FROM json_each(?4))
-           OR (m.to_handle = 'run:' || m.run_id AND EXISTS (
-             SELECT 1 FROM run_coordinator_handles h
-              WHERE h.run_id = m.run_id AND h.terminal_handle IN (SELECT value FROM json_each(?4)))))`
   return db.db
     .prepare(
       `SELECT br.message_id AS id, br.purpose AS purpose, br.record AS record
-         FROM ${from}
-        WHERE br.from_bot_id = ?1 AND br.to_bot_id = ?2 AND br.purpose IN ('question', 'handoff')
-          AND br.created_at >= datetime('now', ?3)
-          ${mailboxes}
+         FROM bot_requests br JOIN messages m ON m.id = br.message_id
+        WHERE br.from_bot_id = ? AND br.to_bot_id = ? AND br.purpose IN ('question', 'handoff')
+          AND br.created_at >= datetime('now', ?)
+          AND (m.to_handle IN (SELECT value FROM json_each(?))
+            OR (m.to_handle = 'run:' || m.run_id AND EXISTS (
+              SELECT 1 FROM run_coordinator_handles h
+               WHERE h.run_id = m.run_id AND h.terminal_handle IN (SELECT value FROM json_each(?)))))
         ORDER BY m.sequence DESC`
     )
-    .all(
-      asker.id,
-      askedBotId,
-      `-${BOT_ASK_WAIT_HOURS} hours`,
-      chats,
-      ...(asker.sessionId ? [chatHandles(asker.sessionId)] : [])
-    )
+    .all(askerBotId, askedBotId, `-${BOT_ASK_WAIT_HOURS} hours`, chats, chats)
     .flatMap((row) =>
       typeof row.id === 'string' &&
       typeof row.purpose === 'string' &&
@@ -79,6 +56,63 @@ function recentAsks(
         ? [{ id: row.id, purpose: row.purpose, record: row.record }]
         : []
     )
+}
+
+/** Each mailbox pair seeks one candidate, so a refusal needn't load older requests. */
+function* siblingAsks(
+  db: OrchestrationDb,
+  botId: string,
+  askerSessionId: string,
+  sessionId: string
+): Iterable<Ask> {
+  const sender = chatHandles(askerSessionId)
+  const recipient = chatHandles(sessionId)
+  const cutoff = new Date(Date.now() - BOT_ASK_WAIT_HOURS * 60 * 60 * 1000).toISOString()
+  const next = db.db.prepare(
+    `WITH recipients(handle, run_id) AS (
+       SELECT value, NULL FROM json_each(?3)
+       UNION
+       SELECT 'run:' || run_id, run_id FROM run_coordinator_handles
+        WHERE terminal_handle IN (SELECT value FROM json_each(?3))
+     )
+     SELECT br.message_id AS id, br.purpose AS purpose, br.record AS record,
+            m.created_at, m.sequence
+       FROM json_each(?2) sender CROSS JOIN recipients target
+       CROSS JOIN messages m ON m.sequence = (
+         SELECT candidate.sequence
+           FROM messages candidate INDEXED BY idx_messages_chat_request_pair
+           CROSS JOIN bot_requests request ON request.message_id = candidate.id
+          WHERE candidate.from_handle = sender.value AND candidate.to_handle = target.handle
+            AND candidate.type IN ('question', 'handoff')
+            AND substr(candidate.from_handle, 1, 16) = 'orca_session_id:'
+            AND candidate.created_at >= datetime(?4)
+            AND (candidate.created_at, candidate.sequence) < (?5, ?6)
+            AND (target.run_id IS NULL OR candidate.run_id = target.run_id)
+            AND request.from_bot_id = ?1 AND request.to_bot_id = ?1
+            AND request.purpose IN ('question', 'handoff') AND request.created_at >= datetime(?4)
+          ORDER BY candidate.created_at DESC, candidate.sequence DESC LIMIT 1
+       )
+       CROSS JOIN bot_requests br ON br.message_id = m.id
+      ORDER BY m.created_at DESC, m.sequence DESC LIMIT 1`
+  )
+  let before = '9999-12-31 23:59:59'
+  let sequence = Number.MAX_SAFE_INTEGER
+  for (;;) {
+    const row = next.get(botId, sender, recipient, cutoff, before, sequence)
+    if (
+      !row ||
+      typeof row.id !== 'string' ||
+      typeof row.purpose !== 'string' ||
+      typeof row.record !== 'string' ||
+      typeof row.created_at !== 'string' ||
+      typeof row.sequence !== 'number'
+    ) {
+      return
+    }
+    before = row.created_at
+    sequence = row.sequence
+    yield { id: row.id, purpose: row.purpose, record: row.record }
+  }
 }
 
 /** The item an ask is about: the one `bot item add --for` made, or the one `send --item` named. */
@@ -103,7 +137,10 @@ export async function assertNoWaitingAsk(
   namedItem: BotItemRecord | null
 ): Promise<void> {
   const closedItems = new Set<string>()
-  for (const ask of recentAsks(db, asker, askedBotId, sessionId)) {
+  const asks = asker.sessionId
+    ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
+    : recentAsks(db, asker.id, askedBotId, sessionId)
+  for (const ask of asks) {
     const uid = askItemUid(ask)
     if (uid) {
       if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {

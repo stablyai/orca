@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { BotItemsStore } from '../../../../../bots/bot-items-store'
 import {
   BOT_ITEMS_OPS,
@@ -195,6 +196,50 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(messageCount()).toEqual({ n: 3 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(2)
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
+  })
+
+  it("keeps a worker's status passive while its creator owes a sibling chat a reply", async () => {
+    const { db, runtime } = mail
+    const { uid } = addItem('Fix the install docs')
+    await mail.send(RANGER_CHAT, { to: RANGER_HOME_ADDRESS, type: 'question', body: 'Is it ready?' })
+    const run = db.createRun({
+      objective: 'Check the install docs',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: harness.coordinatorPaneKey
+    })
+    if (!isOrcaSessionId(RANGER_THREAD)) {
+      throw new Error('Expected an Orca session ID')
+    }
+    const { dispatch } = db.createStartingWorkerDispatch({
+      taskSpec: 'Check the install docs',
+      taskRunId: run.id,
+      creator: { kind: 'session', orcaSessionId: RANGER_THREAD },
+      maxDepth: 10,
+      startOptions: { agent: 'codex' }
+    })
+    const handle = 'term_worker'
+    const paneKey = 'tab_worker:55555555-5555-4555-8555-555555555555'
+    vi.mocked(runtime.getTerminalPaneKey).mockReturnValue(paneKey)
+    db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle,
+      paneKey,
+      processIncarnation: 'runtime_test:term_worker:1',
+      worktreeId: 'repo_1::/tmp/wt',
+      effects: [],
+      setupState: 'not_applicable'
+    })
+    db.markWorkerDispatchReady(dispatch.id)
+
+    await expect(
+      harness.call(
+        'orchestration.send',
+        { from: handle, to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' },
+        { runtime }
+      )
+    ).resolves.toMatchObject({ recorded: { item: items.get(uid)!.number, bot: 'Ranger' } })
+    expect(messageCount()).toEqual({ n: 1 })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(0)
   })
 
   it('only names a question between the two chats involved in the status', async () => {
