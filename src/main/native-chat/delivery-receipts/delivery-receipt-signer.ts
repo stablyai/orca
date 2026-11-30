@@ -27,7 +27,8 @@ export type DeliveryReceiptInput = {
 
 type SigningKey = { privateKey: KeyObject; keyId: string }
 
-/** The text a provider is handed: its non-empty text blocks, joined as Claude's dispatch joins them. */
+/** The text a provider is handed: non-empty text blocks joined by `\n`, as
+ *  `claudeDispatchMessageContent` (claude-structured-dispatch-content.ts) joins them. */
 export function deliveredText(body: Pick<AgentJournalMessageItem, 'blocks'>): string {
   return body.blocks
     .flatMap((block) => (block.type === 'text' && block.text.length > 0 ? [block.text] : []))
@@ -53,6 +54,8 @@ function messageType(body: AgentJournalMessageItem): string {
  */
 export class DeliveryReceiptSigner {
   private key: Promise<SigningKey> | null = null
+  /** Per chat folder, so a prune never removes a receipt written after it looked. */
+  private readonly folders = new Map<string, Promise<unknown>>()
 
   constructor(
     private readonly userDataPath: string,
@@ -86,8 +89,21 @@ export class DeliveryReceiptSigner {
       signature: sign(null, bytes, privateKey).toString('base64url')
     }
     const path = deliveryReceiptPath(this.userDataPath, input.recipientChatId, textSha256)
-    await writeReplacing(path, `${JSON.stringify(file)}\n`)
-    void pruneExpired(dirname(path)).catch(() => undefined)
+    const folder = dirname(path)
+    await this.inFolder(folder, () => writeReplacing(path, `${JSON.stringify(file)}\n`))
+    void this.inFolder(folder, () => pruneExpired(folder)).catch(() => undefined)
+  }
+
+  private inFolder<T>(folder: string, task: () => Promise<T>): Promise<T> {
+    const run = (this.folders.get(folder) ?? Promise.resolve()).catch(() => undefined).then(task)
+    const settled = run.catch(() => undefined)
+    this.folders.set(folder, settled)
+    void settled.then(() => {
+      if (this.folders.get(folder) === settled) {
+        this.folders.delete(folder)
+      }
+    })
+    return run
   }
 
   private signingKey(): Promise<SigningKey> {

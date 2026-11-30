@@ -116,9 +116,20 @@ it('treats a missing, altered, foreign, expired or replayed receipt as unsigned'
   const original = await readFile(path, 'utf8')
 
   expect(await check('something never delivered')).toEqual({ signed: false, reason: 'missing' })
-  expect(await check('stop the lane', new Set(), 'another-chat')).toMatchObject({
-    signed: false
+  const bound = async (prompt: string, recipientChatId: string) =>
+    verifyDeliveryReceipt({
+      receipt: original,
+      publicKeyPem: await readFile(deliveryReceiptPublicKeyPath(root), 'utf8'),
+      prompt,
+      recipientChatId,
+      now,
+      accept: () => true
+    })
+  expect(await bound('stop the lane', 'another-chat')).toEqual({
+    signed: false,
+    reason: 'other-recipient'
   })
+  expect(await bound('lift the stop', CHAT)).toEqual({ signed: false, reason: 'other-text' })
 
   const seen = new Set<string>()
   expect((await check('stop the lane', seen)).signed).toBe(true)

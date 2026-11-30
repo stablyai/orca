@@ -37,3 +37,17 @@ export async function recordStructuredDelivery(
     )
   }
 }
+
+/** A fresh admission prepares its body again just before the provider gets it; sign that body. */
+export function withDeliveryReceipt(
+  chat: { sessionId: string; record: () => AgentSessionRecord | null },
+  messageId: string,
+  sentAt: number,
+  prepare: (fence: number) => Promise<AgentJournalMessageItem>
+): (fence: number) => Promise<AgentJournalMessageItem> {
+  return async (fence) => {
+    const body = await prepare(fence)
+    await recordStructuredDelivery(chat, messageId, sentAt, body)
+    return body
+  }
+}

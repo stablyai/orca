@@ -48,7 +48,8 @@ export type DeliveryReceiptPayload = {
   recipientChatId: string
   /** `chat` for a typed message, `task` for a Dispatch, else the orchestration mail type. */
   messageType: string
-  /** SHA-256 (hex) of the delivered text: its text blocks joined by a blank line. */
+  /** SHA-256 (hex) of the delivered text: its non-empty text blocks joined by `\n`, as
+   *  `claudeDispatchMessageContent` joins them into the one text block Claude is sent. */
   textSha256: string
   keyId: string
 }

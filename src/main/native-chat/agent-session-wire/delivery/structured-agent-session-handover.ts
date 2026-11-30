@@ -1,5 +1,8 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
-import { recordStructuredDelivery } from '../../delivery-receipts/delivery-receipt-host'
+import {
+  recordStructuredDelivery,
+  withDeliveryReceipt
+} from '../../delivery-receipts/delivery-receipt-host'
 
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import {
@@ -260,7 +263,12 @@ async function dispatchSafely(
       ...(admitFreshInput
         ? {
             admitFreshInput: (enqueue, _signal, kind) =>
-              admitFreshInput(enqueue, signal, prepare, kind)
+              admitFreshInput(
+                enqueue,
+                signal,
+                withDeliveryReceipt(ctx, clientMessageId, requestedAt, prepare),
+                kind
+              )
           }
         : {}),
       isCurrent,
