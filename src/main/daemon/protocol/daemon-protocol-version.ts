@@ -1,7 +1,7 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
 // Bump only to break the wire: a new daemon socket strands no terminals but adds a daemon per
 // update. Additions ship as hello capabilities (daemon-capabilities.ts); new daemon code reaches
-// users when the running daemon has no terminals left and is replaced, never through a bump.
+// users when the running daemon has no terminals left and is replaced (src/main/daemon/AGENTS.md).
 // v65 adds the tool relay front, so a bot chat's tools outlive the app.
 // v64 guarantees the relay keep and batched-ack capabilities, which some v63 bundles lacked.
 // v63 adds the provider relay (`relaySpawn` and friends) so a chat agent can outlive the app.

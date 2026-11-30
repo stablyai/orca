@@ -55,13 +55,17 @@ Every `PROTOCOL_VERSION` gets its own socket, so each bump leaves the previous d
 until its last terminal and chat agent end. For users who keep terminals open, that is days or
 weeks, so bumps on a frequent release train pile up old daemons.
 
-- **Never bump to ship daemon code.** New daemon behavior reaches users when the running daemon
-  has no terminals left and is replaced (`daemon-replacement-preflight.ts`). Live terminals keep the
-  code they started with, as they always have.
+- **Don't bump to ship daemon code.** A same-protocol daemon from an older build is replaced
+  once it has no terminals: at the next launch on every platform, and before a new terminal
+  mid-session where stale-daemon recycling is on (packaged macOS, orcad everywhere;
+  `daemon-replacement-preflight.ts`, `daemon-pty-daemon-recovery.ts`). Until then, new terminals
+  get that daemon's code.
+- **Exception:** a daemon fix that must reach new terminals before the old daemon drains (data loss,
+  security, a broken spawn) may still bump. Say why in the version comment.
 - **Additions are hello capabilities.** A new request type, or a new field an older daemon would
-  mishandle, gets an entry in `DAEMON_CAPABILITIES` (`protocol/daemon-capabilities.ts`). The app
-  sends it only when `DaemonClient.supportsCapability` says so. A new request type fails typecheck
-  until it names its capability.
+  mishandle, gets an entry in `DAEMON_CAPABILITIES` (`protocol/daemon-capabilities.ts`). Check
+  `daemonServes(client.getDaemonIdentity(), capability)` before using it. A new request type fails
+  typecheck until `DAEMON_REQUEST_CAPABILITY` names its capability.
 - **Old apps still drive new daemons.** A downgraded app speaks the same protocol to a newer
   daemon. Keep every shipped request and field meaning what it meant, and add fields as optional.
 - **Bump only for a change an older client or daemon cannot survive.** Examples: removing or

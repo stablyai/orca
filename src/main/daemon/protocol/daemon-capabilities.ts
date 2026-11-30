@@ -11,7 +11,8 @@ export const DAEMON_CAPABILITIES = [] as const satisfies readonly string[]
 
 export type DaemonCapability = (typeof DAEMON_CAPABILITIES)[number]
 
-/** The request types every v65 daemon serves; a newer type must name its capability below. */
+/** Frozen: the request types every v65 daemon serves. A newer type is never added here; it goes in
+ *  DAEMON_REQUEST_CAPABILITY with the capability that gates it. */
 type BaselineDaemonRequestType =
   | 'probeProviderCwd'
   | 'spawnProvider'
