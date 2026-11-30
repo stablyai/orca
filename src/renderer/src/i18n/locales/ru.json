@@ -1489,6 +1489,7 @@
         "conflicts": "Конфликты"
       },
       "conflict": "{{binding}} конфликтует с {{titles}}.",
+      "dashboardOff": "Панель отключена",
       "groups": {
         "agents": "Агенты",
         "browser": "Браузер",

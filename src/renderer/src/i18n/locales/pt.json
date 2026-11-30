@@ -2345,6 +2345,7 @@
         "conflicts": "Conflitos"
       },
       "conflict": "{{binding}} entra em conflito com {{titles}}.",
+      "dashboardOff": "Painel desativado",
       "groups": {
         "agents": "Agentes",
         "browser": "Navegador",

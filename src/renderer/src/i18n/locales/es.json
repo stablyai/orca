@@ -707,6 +707,7 @@
         "conflicts": "Conflictos"
       },
       "conflict": "{{binding}} entra en conflicto con {{titles}}.",
+      "dashboardOff": "Panel desactivado",
       "groups": {
         "agents": "Agentes",
         "browser": "Navegador",
