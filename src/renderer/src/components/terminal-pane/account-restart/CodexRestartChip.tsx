@@ -156,10 +156,27 @@ function LoudRestartOverlay({
             </div>
           </div>
         </div>
-        <div id={bodyId} className="text-sm leading-relaxed text-muted-foreground">
-          {t('auto.components.CodexRestartChip.9375620cc3', 'Restart to use {{value0}}.', {
-            value0: restartNotice.nextAccountLabel
-          })}
+        <div
+          id={bodyId}
+          className="flex whitespace-pre text-sm leading-relaxed text-muted-foreground"
+        >
+          <Trans
+            i18n={i18n}
+            defaults={t(
+              'auto.components.CodexRestartChip.9375620cc3',
+              'Restart to use {{value0}}.',
+              {
+                value0: '<account/>'
+              }
+            )}
+            components={{
+              account: (
+                <span className="min-w-0 truncate" title={restartNotice.nextAccountLabel}>
+                  {restartNotice.nextAccountLabel}
+                </span>
+              )
+            }}
+          />
         </div>
         <div className="mt-1 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" size="sm" onClick={onDismiss}>

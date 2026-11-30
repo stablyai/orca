@@ -47,3 +47,12 @@ export const accountSwitchedNarrowLongEmail = defineFixture({
   store: notice('a.very.long.name@example-company.com', 'acct-b@example.com'),
   render: () => <Pane />
 })
+
+export const accountSwitchedNarrowLongDestination = defineFixture({
+  width: 360,
+  store: notice(
+    'acct-a@example.com',
+    'another.long.account.label.for.billing@operations.example.org'
+  ),
+  render: () => <Pane />
+})
