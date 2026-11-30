@@ -8,7 +8,10 @@ const stormScript = path.join(rigDir, 'storm-output.mjs')
 const chatStub = path.join(rigDir, 'streaming-claude-stub.cjs')
 const echoScript = path.join(rigDir, 'echo-raw.mjs')
 
-/** A command line for the terminal's default shell (PowerShell on Windows). */
+// Windows terminals get PowerShell explicitly: the default shell varies by machine (Git Bash, cmd), and so would quoting.
+const windowsShell = process.platform === 'win32' ? 'powershell.exe' : undefined
+
+/** A command line for the rig's terminal shell (PowerShell on Windows). */
 function shellCommand(executable, args) {
   if (process.platform === 'win32') {
     return `& ${[executable, ...args].map((part) => `"${part}"`).join(' ')}`
@@ -53,26 +56,29 @@ async function rigWorktrees(page) {
 /** Opens a terminal tab in the first rig workspace, makes it the focused pane, and runs `cat` in it. */
 export async function setupFocusedCat(page) {
   const [focus] = await rigWorktrees(page)
-  const ptyId = await page.evaluate(async (worktreeId) => {
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-    const store = window.__store
-    store.getState().setActiveView?.('terminal')
-    store.getState().setActiveWorktree(worktreeId)
-    await sleep(500)
-    const tab = store.getState().createTab(worktreeId)
-    store.getState().setActiveTab?.(tab.id)
-    const started = performance.now()
-    let id = null
-    while (!id && performance.now() - started < 60_000) {
-      const manager = window.__paneManagers?.get(tab.id)
-      const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()?.[0] ?? null
-      id = pane?.container?.dataset?.ptyId ?? null
-      if (!id) {
-        await sleep(50)
+  const ptyId = await page.evaluate(
+    async ({ worktreeId, shell }) => {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      const store = window.__store
+      store.getState().setActiveView?.('terminal')
+      store.getState().setActiveWorktree(worktreeId)
+      await sleep(500)
+      const tab = store.getState().createTab(worktreeId, undefined, shell)
+      store.getState().setActiveTab?.(tab.id)
+      const started = performance.now()
+      let id = null
+      while (!id && performance.now() - started < 60_000) {
+        const manager = window.__paneManagers?.get(tab.id)
+        const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()?.[0] ?? null
+        id = pane?.container?.dataset?.ptyId ?? null
+        if (!id) {
+          await sleep(50)
+        }
       }
-    }
-    return id
-  }, focus.id)
+      return id
+    },
+    { worktreeId: focus.id, shell: windowsShell }
+  )
   if (!ptyId) {
     throw new Error('focused terminal never bound a pty')
   }
@@ -137,13 +143,18 @@ export async function startTerminalStorms(page, { count, offset, bytesPerSecond,
     String(seconds)
   ])
   return page.evaluate(
-    async ({ ids, command }) => {
+    async ({ ids, command, shell }) => {
       let ok = 0
       const errors = []
       for (const id of ids) {
         const response = await window.api.runtime.call({
           method: 'terminal.create',
-          params: { worktree: `id:${id}`, command, clientMutationId: crypto.randomUUID() }
+          params: {
+            worktree: `id:${id}`,
+            command,
+            clientMutationId: crypto.randomUUID(),
+            ...(shell ? { shell } : {})
+          }
         })
         if (response.ok) {
           ok += 1
@@ -153,7 +164,7 @@ export async function startTerminalStorms(page, { count, offset, bytesPerSecond,
       }
       return { requested: ids.length, ok, errors }
     },
-    { ids: worktrees.map((worktree) => worktree.id), command }
+    { ids: worktrees.map((worktree) => worktree.id), command, shell: windowsShell }
   )
 }
 
