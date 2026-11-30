@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status/aggregation/worktree-agent-status'
+// Why: load the real store first; the layout-apply mocks otherwise re-enter it mid-init (cycle).
+import '@/store/index'
 import '../../../../../shared/orca-profiles/constants'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { seedThreePaneLayout } from './three-pane-layout.test-fixture'

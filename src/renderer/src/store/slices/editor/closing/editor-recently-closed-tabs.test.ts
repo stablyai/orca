@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+// Why: load the real store first; the layout-apply mocks otherwise re-enter it mid-init (cycle).
+import '@/store/index'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>

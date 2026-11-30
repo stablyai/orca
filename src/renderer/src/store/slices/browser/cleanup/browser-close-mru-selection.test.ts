@@ -1,5 +1,7 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status/aggregation/worktree-agent-status'
+// Why: load the real store first; the layout-apply mocks otherwise re-enter it mid-init (cycle).
+import '@/store/index'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
