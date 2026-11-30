@@ -250,6 +250,10 @@ export const workspaceSessionStateSchema: z.ZodType<WorkspaceSessionState> = z.o
     'lastVisitedAtByWorktreeId',
     salvagingRecord(worktreeIdSchema, z.number().finite().nonnegative())
   ),
+  tabListChangedAtByWorktree: salvagedOptional(
+    'tabListChangedAtByWorktree',
+    salvagingRecord(worktreeIdSchema, z.number().finite().nonnegative())
+  ),
   defaultTerminalTabsAppliedByWorktreeId: salvagedOptional(
     'defaultTerminalTabsAppliedByWorktreeId',
     salvagingRecord(worktreeIdSchema, z.literal(true))

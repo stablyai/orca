@@ -31039,6 +31039,17 @@
       "alreadyUpToDate": "The link is already up to date"
     },
     "people": {
+      "tab": "People",
+      "heading": "People with access",
+      "share": "Share with teammates",
+      "search": "Search people",
+      "yourTabs": "Your tabs",
+      "viewTabs": "View tabs",
+      "removeAccess": "Remove access…",
+      "noMatch": "No one matches.",
+      "newSinceLooked": "New since you looked",
+      "emptyNote": "Teammates get their own workspace with {{name}}, running on your computer. Their work stays visible to you.",
+      "shareButton": "Share",
       "viewing": "Viewing {{name}}’s workspace",
       "back": "Back",
       "backTip": "Back (Esc)"

@@ -27,6 +27,7 @@ import {
 } from '../../restoring-sessions/session-owner-removal'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import { storePartitionSession } from './teammate-tab-list-stamp'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import {
   pruneMissingLocalWorktreeSessionsForRepo as pruneMissingLocalWorktreeSessions,
@@ -240,10 +241,13 @@ export function removeWorkspaceSessionOwnerInPartition(
   if (resolved === LOCAL_EXECUTION_HOST_ID) {
     owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSession = session
   } else {
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId = {
-      ...owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId,
-      [resolved]: session
-    }
+    // Whole-workspace drop clears the owner's stamp; do not re-stamp the removed key.
+    storePartitionSession(
+      owner[sessionHostPartitionOperationsContext].runtime.state,
+      resolved,
+      session,
+      { stampTeammateTabList: false }
+    )
   }
   scheduleSave(
     owner[sessionHostPartitionOperationsContext].scheduling,
@@ -311,12 +315,11 @@ export function setHostWorkspaceSession(
     pruneWorkspaceSessionBrowserHistory(scrollbackKept),
     runtime.state.workspaceSession
   )
-  runtime.state.workspaceSessionsByHostId = {
-    ...runtime.state.workspaceSessionsByHostId,
-    [hostId]: withRequiredWorkspaceSessionMaps(
-      orderTerminalRowsByTabGroups(pruned, rewrites?.worktreeIds)
-    )
-  }
+  storePartitionSession(
+    runtime.state,
+    hostId,
+    withRequiredWorkspaceSessionMaps(orderTerminalRowsByTabGroups(pruned, rewrites?.worktreeIds))
+  )
   scheduleSave(
     scheduling,
     ['workspaceSessionsByHostId'],

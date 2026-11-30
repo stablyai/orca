@@ -152,6 +152,7 @@ export const WORKSPACE_SESSION_DISPOSITIONS = {
   tabGroupLayouts: moveDisposition(27),
   activeGroupIdByWorktree: moveDisposition(27),
   lastVisitedAtByWorktreeId: moveDisposition(32),
+  tabListChangedAtByWorktree: moveDisposition(32),
   defaultTerminalTabsAppliedByWorktreeId: moveDisposition(32),
   activeWorkspaceKey: moveDisposition(32, { rewriteDesktopCopy: true }),
   activeWorktreeIdsOnShutdown: moveDisposition(32),

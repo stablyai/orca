@@ -118,6 +118,7 @@ const FIELDS: {
   activeBrowserTabIdByWorktree: (ws) => byWorkspace(ws, (w) => `${w.n}-bw`),
   activeTabTypeByWorktree: (ws) => byWorkspace(ws, () => 'terminal' as const),
   activeTabIdByWorktree: (ws) => byWorkspace(ws, tab),
+  tabListChangedAtByWorktree: (ws) => byWorkspace(ws, () => NOW),
   browserTabsByWorktree: (ws) =>
     byWorkspace(ws, (w) => [
       {
