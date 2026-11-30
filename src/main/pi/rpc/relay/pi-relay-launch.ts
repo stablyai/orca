@@ -100,7 +100,7 @@ async function launchRelayedPi(
       folder && input.backgroundDirectory ? join(dirname(input.backgroundDirectory), folder) : null,
     idScope,
     replayed: () => {
-      const seq = relayed.child.stdout.relayRecords.seq()
+      const seq = relayed.child.stdout.relayRecords.seq?.() ?? null
       const through = relayed.child.attachResult?.replayThroughSeq ?? 0
       return relayed.reattached && seq !== null && seq <= through
     },
