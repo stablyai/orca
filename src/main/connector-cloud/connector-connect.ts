@@ -41,6 +41,8 @@ const FLOW_ERRORS = {
 type LoginKey = ReturnType<typeof createConnectLoginKey>
 /** GitHub: the trip adds access, for the org or user login named if any. */
 export type ConnectAddAccess = { workspace?: string }
+/** The asking device signs in in its own browser, whose "Open Orca" link it hands back to redeem. */
+export type ConnectReturnTo = 'client'
 // Saves the person's own login a trip handed this computer (Linear), with whom it linked.
 export type KeepConnectLogin = (
   login: ConnectLogin,
@@ -134,6 +136,7 @@ export async function connectConnector(
     // Also ask for the person's own login, sealed to a key this trip alone holds.
     keepLogin?: KeepConnectLogin
     addAccess?: ConnectAddAccess
+    returnTo?: ConnectReturnTo
   }
 ): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
   running.get(source)?.abort()
@@ -164,6 +167,20 @@ export async function connectConnector(
     await options.openExternal(started.value.authorizeUrl)
   }
 
+  if (options.returnTo === 'client') {
+    // This computer's port is out of the device's reach: the trip ends at "Open Orca" there.
+    try {
+      await start(null)
+      return { ok: true, value: null }
+    } catch (error) {
+      fallbacks.delete(source)
+      return { ok: false, error: errorCode(error) }
+    } finally {
+      if (running.get(source) === controller) {
+        running.delete(source)
+      }
+    }
+  }
   try {
     const result = await serveLoopbackCallback<string>({
       path: CONNECTOR_CONNECT_LOOPBACK_PATH,
