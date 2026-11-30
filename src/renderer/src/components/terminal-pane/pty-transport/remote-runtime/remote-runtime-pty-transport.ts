@@ -1381,7 +1381,10 @@ export function createRemoteRuntimePtyTransport(
     if (!isCurrent() || recovery.currentPhase === 'disconnected') {
       return undefined
     }
-    if (paneHandle && wakesSleptTerminal && hostHandle !== paneHandle && keepsTypingThroughWake()) {
+    const keysFollowWake = Boolean(
+      paneHandle && wakesSleptTerminal && hostHandle !== paneHandle && keepsTypingThroughWake()
+    )
+    if (paneHandle && keysFollowWake) {
       // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
       recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
     }
@@ -1390,7 +1393,7 @@ export function createRemoteRuntimePtyTransport(
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
     connected = true
-    settleBindExpectation(hostHandle)
+    settleBindExpectation(hostHandle, keysFollowWake)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -2085,14 +2088,14 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
-  function settleBindExpectation(boundHandle: string): void {
+  function settleBindExpectation(boundHandle: string, keysFollowWake = false): void {
     const pending = bindExpectation
     bindExpectation = null
     if (!pending) {
       return
     }
     const endpoint = pending.expectation.endpoint
-    if (endpoint && endpoint.handle !== boundHandle) {
+    if (endpoint && endpoint.handle !== boundHandle && !keysFollowWake) {
       // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
       inputBatcher.clear()
       discardPendingInput()

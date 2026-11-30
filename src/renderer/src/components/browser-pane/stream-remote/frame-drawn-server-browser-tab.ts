@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 /** A frame-drawn server tab a page shows in; `clientHosted` when a desktop hosts that page for the server. */
@@ -21,4 +22,14 @@ export function frameDrawnServerTabOfPage(
     }
   }
   return null
+}
+
+/** Switch point: a new page of a frame-drawn server tab joins that tab under its own id, so the next frame does not draw it as a second tab. */
+export function joinFrameDrawnServerTab(
+  lookup: ((environmentId: string, pageId: string) => FrameDrawnServerTab | null) | undefined,
+  token: { environmentId: string; tabId: string }
+): { browserTabId?: string; page?: string } {
+  const tab =
+    ORCA_LAYOUT_OWNER_IS_MAIN && token.tabId ? lookup?.(token.environmentId, token.tabId) : null
+  return tab ? { browserTabId: tab.id, page: token.tabId } : {}
 }

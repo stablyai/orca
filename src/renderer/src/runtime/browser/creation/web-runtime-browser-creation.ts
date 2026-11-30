@@ -1,7 +1,6 @@
 import { translate } from '../../../i18n/i18n'
 import { useAppStore } from '../../../store/index'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
@@ -41,6 +40,7 @@ import {
   waitForLayoutFrame
 } from './web-runtime-browser-frame-drawn-create'
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import { navigateCreatedWebRuntimeBrowserTab } from './web-runtime-browser-created-tab-goto'
 import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
@@ -129,25 +129,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     )
     context.createdPageId = created.browserPageId
     if (navigateAfterCreate) {
-      const goto = context
-        .callEnvironment({
-          method: 'browser.goto',
-          params: {
-            worktree: toRuntimeWorktreeSelector(args.worktreeId),
-            page: created.browserPageId,
-            url: args.url
-          },
-          timeoutMs: 15_000
-        })
-        .then((response) => unwrapRuntimeRpcResult(response))
-      void pendingInitialOpen
-        .followRemoteBrowserInitialOpenGoto(stagedPageId, goto)
-        .catch((error) => {
-          console.warn(
-            '[web-runtime-session] created browser tab navigation failed:',
-            browserCreateErrorForLog(args.failureLogMode, error)
-          )
-        })
+      navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
     }
     await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.

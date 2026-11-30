@@ -6,7 +6,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-bl
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import type { FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
+import { joinFrameDrawnServerTab, type FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
 import * as pending from './remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
@@ -295,12 +295,6 @@ export class RemoteBrowserPageSession {
     const currentUrl = getCurrentUrl()
     const initialUrl =
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
-    // Switch point: a page of a frame-drawn server tab joins that tab under its own id, so the next
-    // frame does not draw it as a second tab.
-    const joining =
-      ORCA_LAYOUT_OWNER_IS_MAIN && token.tabId
-        ? (this.deps.frameDrawnServerTab?.(token.environmentId, token.tabId)?.id ?? null)
-        : null
     const openingUrl = navigating ? '' : initialUrl
     return pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, async () => {
       const { browserPageId } = await callRpc<{ browserPageId: string }>(
@@ -309,7 +303,7 @@ export class RemoteBrowserPageSession {
         {
           worktree,
           url: initialUrl,
-          ...(joining ? { browserTabId: joining, page: token.tabId } : {})
+          ...joinFrameDrawnServerTab(this.deps.frameDrawnServerTab, token)
         },
         { timeoutMs: 30_000, suppressFeatureInteraction: true }
       )
