@@ -38,6 +38,7 @@ describe('createNativeMediaVerbServer', () => {
         ]
       }),
       launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchGallery: async () => ({ canceled: true, assets: [] }),
       readClipboardImage: async () => null,
       stageBase64: () => 'file:///clip.png',
       openFile: (uri) => {
@@ -90,6 +91,7 @@ describe('createNativeMediaVerbServer', () => {
         ]
       }),
       launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchGallery: async () => ({ canceled: true, assets: [] }),
       readClipboardImage: async () => null,
       stageBase64: () => 'file:///clip.png',
       openFile: () => fakeFile(CLIPBOARD_IMAGE_MAX_SOURCE_BYTES + 1),
@@ -134,6 +136,7 @@ describe('createNativeMediaVerbServer', () => {
         ]
       }),
       launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchGallery: async () => ({ canceled: true, assets: [] }),
       readClipboardImage: async () => null,
       stageBase64: () => 'file:///clip.png',
       openFile: (uri) =>

@@ -11,10 +11,12 @@ import {
   Text,
   View
 } from 'react-native'
-import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
+import { X } from 'lucide-react-native'
 import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { mobileAttachmentExtension } from '../../../../files/attachments/mobile-attachment-file-kind'
+import { MobileAttachmentFileIcon } from '../../../../files/attachments/MobileAttachmentFileIcon'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
@@ -28,17 +30,22 @@ const THUMB_SIZE = 58
 const ITEM_RADIUS = concentricRadius(radii.floating, 12)
 
 function composerFileMeta(
-  file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength'>,
+  file: Pick<PendingNativeChatFile, 'name' | 'mime' | 'byteLength' | 'path' | 'sentBytes'>,
   t: Translate,
   locale: SupportedUiLocale
 ) {
   const extension = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1]
   const subtype = /^[^/]+\/([a-z0-9]{1,8})$/i.exec(file.mime)?.[1]
   const type = (extension ?? subtype ?? t('chat.composerAttachments.file', 'File')).toUpperCase()
-  return t('chat.composerAttachments.fileMeta', '{{type}} · {{size}}', {
-    type,
-    size: formatPreviewByteLength(file.byteLength, t, locale)
-  })
+  const size = formatPreviewByteLength(file.byteLength, t, locale)
+  if (file.path === null && file.sentBytes !== undefined && file.byteLength > 0) {
+    return t('chat.composerAttachments.uploadMeta', '{{type}} · {{percent}}% of {{size}}', {
+      type,
+      size,
+      percent: Math.min(100, Math.floor((file.sentBytes / file.byteLength) * 100))
+    })
+  }
+  return t('chat.composerAttachments.fileMeta', '{{type}} · {{size}}', { type, size })
 }
 
 function imageLabel(path: string, t: Translate): string {
@@ -78,53 +85,86 @@ export function MobileNativeChatComposerAttachments({
       style={styles.strip}
       contentContainerStyle={styles.stripContent}
     >
-      {images.map((image, index) => (
-        <View key={image.id} style={styles.thumb}>
-          {isRenderableImageUri(image.previewUri) ? (
-            <Pressable
-              disabled={!openImage}
-              accessibilityRole={openImage ? 'button' : 'image'}
-              accessibilityLabel={imageLabel(image.path, t)}
-              onPress={() =>
-                openImage?.({ uri: image.previewUri, label: imageLabel(image.path, t) })
-              }
-            >
-              <Image
-                source={{ uri: image.previewUri }}
-                style={styles.thumbImage}
-                resizeMode="cover"
-              />
-            </Pressable>
-          ) : (
-            <View style={styles.fileIcon} accessible accessibilityLabel={imageLabel(image.path, t)}>
-              <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
+      {images.map((image, index) => {
+        const removeImage = onRemoveImage ? (
+          <RemoveBadge
+            label={t('chat.composerAttachments.removeImage', 'Remove image')}
+            onPress={() => onRemoveImage(image.id)}
+          />
+        ) : null
+        const number = numbered ? (
+          <View style={styles.number}>
+            <Text style={styles.numberText}>{index + 1}</Text>
+          </View>
+        ) : null
+        const uploading = image.path ? null : (
+          <View
+            style={styles.uploading}
+            accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
+          >
+            <ActivityIndicator size="small" color={colors.onAccent} />
+          </View>
+        )
+        if (isRenderableImageUri(image.previewUri)) {
+          return (
+            <View key={image.id} style={styles.thumb}>
+              <Pressable
+                disabled={!openImage}
+                accessibilityRole={openImage ? 'button' : 'image'}
+                accessibilityLabel={imageLabel(image.path, t)}
+                onPress={() =>
+                  openImage?.({ uri: image.previewUri, label: imageLabel(image.path, t) })
+                }
+              >
+                <Image
+                  source={{ uri: image.previewUri }}
+                  style={styles.thumbImage}
+                  resizeMode="cover"
+                />
+              </Pressable>
+              {uploading}
+              {number}
+              {removeImage}
             </View>
-          )}
-          {image.path ? null : (
-            <View
-              style={styles.uploading}
-              accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
-            >
-              <ActivityIndicator size="small" color={colors.onAccent} />
+          )
+        }
+        // No thumbnail (a video, archive or document): show it as a named file card, not a bare square.
+        const name =
+          image.upload?.name ||
+          image.path.split(/[\\/]/).at(-1) ||
+          t('chat.composerAttachments.attachedImage', 'Attached image')
+        return (
+          <View key={image.id} style={styles.fileCard}>
+            <View style={styles.fileIcon}>
+              <MobileAttachmentFileIcon name={name} size={17} color={colors.textSecondary} />
             </View>
-          )}
-          {numbered ? (
-            <View style={styles.number}>
-              <Text style={styles.numberText}>{index + 1}</Text>
+            <View style={styles.fileText}>
+              <Text style={styles.fileName} numberOfLines={1}>
+                {name}
+              </Text>
+              <Text style={styles.fileMeta} numberOfLines={1}>
+                {image.upload
+                  ? composerFileMeta({ ...image.upload, path: null }, t, locale)
+                  : (
+                      mobileAttachmentExtension(name) ?? t('chat.composerAttachments.file', 'File')
+                    ).toUpperCase()}
+              </Text>
             </View>
-          ) : null}
-          {onRemoveImage ? (
-            <RemoveBadge
-              label={t('chat.composerAttachments.removeImage', 'Remove image')}
-              onPress={() => onRemoveImage(image.id)}
-            />
-          ) : null}
-        </View>
-      ))}
+            {uploading}
+            {number}
+            {removeImage}
+          </View>
+        )
+      })}
       {files.map((file) => (
         <View key={file.id} style={styles.fileCard}>
           <View style={styles.fileIcon}>
-            <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
+            <MobileAttachmentFileIcon
+              name={file.name}
+              mime={file.mime}
+              size={17}
+              color={colors.textSecondary}
+            />
           </View>
           <Pressable
             style={styles.fileText}
@@ -243,6 +283,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: ITEM_RADIUS,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 2,
     backgroundColor: 'rgba(0, 0, 0, 0.45)'
   },
   number: {

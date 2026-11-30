@@ -77,6 +77,7 @@ export function MobileNativeChatComposer({
   contextUsage = null,
   onAttachImage,
   onPasteImages,
+  fileActions,
   attachments = NO_ATTACHMENTS,
   onRemoveAttachment,
   isAttaching = false,
@@ -120,7 +121,8 @@ export function MobileNativeChatComposer({
   const onWebPaste = mobileNativeChatComposerPasteHandler({
     disabled: disabled || offline || editSession?.locked === true,
     onPasteImages,
-    onAttachPastedText: hidden.stripping(structured?.onAttachPastedText)
+    onAttachPastedText: hidden.stripping(structured?.onAttachPastedText),
+    onPasteFiles: structured ? structured.onPasteFiles : onPasteImages && fileActions?.paste
   })
   // Only a structured chat's sends reach the host's mention context, as on the desktop.
   const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
@@ -188,19 +190,16 @@ export function MobileNativeChatComposer({
     getComposerEditGeneration
   })
   const sending = delivery.sending
-  const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
-  const filesUploading = files.some((file) => file.path === null)
   const micLive = micActive || micStarting === true || micProcessing === true
+  const attachBusy = isAttaching || micLive || files.some((file) => file.path === null)
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
   const canSend =
     (value.trim().length > 0 || attachmentCount > 0) &&
     !disabled &&
     !sendDisabled &&
     !sending &&
-    !isAttaching &&
-    !filesUploading &&
-    !micLive &&
-    !sessionOptionDispatching
+    !attachBusy &&
+    sessionOptions?.controller.pendingId == null
 
   const handleSend = async (
     intent?: MobileNativeChatSendIntent,
@@ -343,7 +342,7 @@ export function MobileNativeChatComposer({
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
-                  onAttachFiles={structured?.onAttachFiles}
+                  onAttachFiles={structured?.onAttachFiles ?? fileActions?.attach}
                   structured={structured !== null}
                   isAttaching={isAttaching}
                   disabled={disabled || offline}
@@ -394,7 +393,7 @@ export function MobileNativeChatComposer({
                   steerHead={headChord}
                   pickerOpen={menu.rows.length > 0}
                   sendDisabled={sendDisabled}
-                  attaching={isAttaching || filesUploading || micLive}
+                  attaching={attachBusy}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
                   onWidth={collapse.onSlotWidth}
                 />

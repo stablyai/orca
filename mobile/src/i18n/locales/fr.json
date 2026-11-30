@@ -905,13 +905,10 @@
       "connectionChanged": "La connexion a changé. Réessayez d’ouvrir la pièce jointe.",
       "hostChanged": "L’hôte de la pièce jointe a changé. Fermez-la et rouvrez-la.",
       "readFailed": "Impossible de lire cette pièce jointe. Reconnectez-vous et réessayez. Le fichier a peut-être été supprimé ou modifié.",
-      "copyFrame": "La copie intégrale de cette pièce jointe nécessite la prochaine mise à jour du téléphone.",
       "copyFailed": "Impossible de copier la pièce jointe. Réessayez.",
       "pastedText": "Texte collé",
       "textAttachment": "Pièce jointe texte",
       "byteSize": "{{size}} octets",
-      "saveUpdate": "L’enregistrement sera disponible dans une mise à jour du téléphone.",
-      "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone.",
       "hostUpdateFeature": "Les pièces jointes texte nécessitent une version plus récente."
     },
     "newChat": {
@@ -3771,7 +3768,6 @@
       "plan": "Planifier d’abord",
       "goal": "Définir un objectif",
       "files": "Fichiers",
-      "photos": "Photos",
       "skills": "Skills",
       "workspaceFile": "Fichier d'espace de travail"
     },
