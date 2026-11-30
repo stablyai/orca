@@ -312,11 +312,12 @@ export function useMobileScreenDictation(
   }, [dictation, startDictation])
 
   const handleDictationPressOut = useCallback(() => {
-    // Speech is held from the press, so a release while starting finishes once the host answers.
+    // Speech is held from the press, so a release while starting finishes once the host answers. The
+    // system ends a hold too (a prompt, the shade), so unlike a Stop tap this never shows the user is back.
     if (dictation.isStarting || dictation.isRecording) {
-      stopDictation()
+      host.stop()
     }
-  }, [dictation, stopDictation])
+  }, [dictation, host])
 
   return {
     dictation,
