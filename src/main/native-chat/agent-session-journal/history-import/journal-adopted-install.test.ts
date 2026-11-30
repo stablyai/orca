@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs'
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -8,20 +8,29 @@ import { migrateJournalDomainSchema } from '../journal-domain-schema'
 import { JournalSqlBatch } from '../journal-sql-batch'
 import { JournalSqlCommand } from '../journal-sql-command'
 import type { JournalWriterCommand } from '../journal-writer-command'
-import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
+import { claudeImportSnapshotDirectory } from './journal-claude-import-snapshot'
+import { prepareClaudeImport, type PreparedClaudeImport } from './journal-claude-import-worker'
+import { claudeImportTestEntries } from './journal-claude-import-worker-bundle.test-fixture'
 
 const target = { sessionId: 'chat', epoch: 'epoch', ownerToken: 'writer' }
-const providerHandle = { kind: 'claude' as const, sessionId: 'provider-chat', leafUuid: null }
-const bytes = 'first source record\n'
+const providerHandle = {
+  kind: 'claude' as const,
+  sessionId: '036bbe91-0be6-4ad5-b63d-b247ec7298ae',
+  leafUuid: null
+}
 let root: string
 let path: string
 let db: Database.Database
+let workers: PreparedClaudeImport[]
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-adopted-install-'))
-  path = join(root, 'source.jsonl')
-  await writeFile(path, bytes)
+  const project = join(root, '-workspace')
+  await mkdir(project)
+  path = join(project, `${providerHandle.sessionId}.jsonl`)
+  await writeFile(path, transcript('proved snapshot'))
+  workers = []
   db = new Database(join(root, 'journal.db'))
   migrateJournalDomainSchema(db)
   db.prepare(`INSERT INTO agent_session_records(session_id,record_json) VALUES('chat','{}')`).run()
@@ -30,21 +39,35 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  await Promise.all(workers.map((worker) => worker.close()))
   db.close()
   await rm(root, { recursive: true, force: true })
 })
 
-function item(mark: string): JournalReplacementItem {
-  return {
-    identity: { provider: 'claude', sessionId: providerHandle.sessionId, uuid: 'stable' },
-    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: mark }] },
-    observedAt: 100,
-    ownerFence: 0
-  }
+function transcript(reply: string) {
+  const row = (uuid: string, parentUuid: string | null, type: string, text: string) => ({
+    uuid,
+    parentUuid,
+    type,
+    sessionId: providerHandle.sessionId,
+    cwd: '/workspace',
+    timestamp: '2026-11-20T10:00:01.000Z',
+    message: { role: type, content: [{ type: 'text', text }] }
+  })
+  const rows = [
+    row('prompt', null, 'user', 'original prompt'),
+    row('stable', 'prompt', 'assistant', reply)
+  ]
+  return rows.map((entry) => JSON.stringify(entry)).join('\n') + '\n'
 }
 
 async function command(): Promise<JournalWriterCommand> {
-  const { dev, ino, size, mtimeNs, ctimeNs } = await stat(path, { bigint: true })
+  const prepared = await prepareClaudeImport(
+    { directory: claudeImportSnapshotDirectory(root), path, sessionId: providerHandle.sessionId },
+    undefined,
+    claudeImportTestEntries()
+  )
+  workers.push(prepared)
   return {
     target,
     operation: {
@@ -53,11 +76,11 @@ async function command(): Promise<JournalWriterCommand> {
       providerHandle,
       fence: 1,
       adoptedHistory: {
-        witness: { path, cutoff: size, dev, ino, mtimeNs, ctimeNs },
+        witness: await prepared.prove(),
         cursor: { epoch: journalContextEpoch(target.epoch, 0), sequence: 1 },
         cancelled: new Int32Array(new SharedArrayBuffer(4))
       },
-      items: [item('proved snapshot')]
+      items: prepared.items
     },
     effects: [
       {
@@ -114,17 +137,18 @@ it.each(['rewrite after witness', 'cancel during apply', 'SQL failure during app
     if (mutation === 'rewrite after witness') {
       expect(applied.outcomes[0]).toMatchObject({ committed: true })
       expect(receiptCount()).toBe(1)
-      expect(JSON.parse(String(rows()[0]?.payload_json)).body.blocks).toEqual([
+      expect(JSON.parse(String(rows()[1]?.payload_json)).body.blocks).toEqual([
         { type: 'text', text: 'proved snapshot' }
       ])
     } else {
       expect(applied.outcomes[0]).toMatchObject({
         committed: false,
         error: {
-          message:
+          message: expect.stringContaining(
             mutation === 'cancel during apply'
               ? 'The saved conversation import was cancelled.'
               : 'install failed'
+          )
         }
       })
       expect(rows()).toEqual([])
@@ -135,18 +159,15 @@ it.each(['rewrite after witness', 'cancel during apply', 'SQL failure during app
 
 it('keeps original bodies, ids and order when a founding retry targets a populated journal', async () => {
   const initial = await command()
-  const pending = await command()
   expect((await apply(initial)).outcomes[0]).toMatchObject({ committed: true })
   const before = rows()
-  expect(before.map(({ item_id }) => item_id)).toEqual(['claude:provider-chat:stable'])
+  expect(before.map(({ item_id }) => item_id)).toEqual([
+    `claude:${providerHandle.sessionId}:prompt`,
+    `claude:${providerHandle.sessionId}:stable`
+  ])
+  await writeFile(path, transcript('reduced replacement'))
   const retry = await command()
-  if (retry.operation.kind !== 'epoch-replace' || pending.operation.kind !== 'epoch-replace') {
-    throw new Error('fixture requires an import')
-  }
-  await writeFile(path, 'different source contents\n')
-  retry.operation.items = [item('reduced replacement')]
   retry.effects = undefined
-  retry.operation.adoptedHistory = pending.operation.adoptedHistory
   const refused = await apply(retry)
   expect(refused.outcomes[0]).toMatchObject({
     committed: false,

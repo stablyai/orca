@@ -1,5 +1,3 @@
-// @orca-isolated-worker -- The suite owns its preparation worker and SDK child.
-import { build } from 'esbuild'
 import {
   appendFile,
   mkdir,
@@ -13,13 +11,8 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
-import {
-  ORCAD_BUNDLE_PLUGINS,
-  ORCAD_COMMONJS_MODULE_OPTIONS,
-  ORCAD_EXTERNAL_MODULES
-} from '../../../../../config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { JournalSqlDatabase } from '../database/journal-sql-database'
 import { SqlAgentSessionJournal } from '../journal-sql-store'
 import {
@@ -30,50 +23,17 @@ import Database from '../../../sqlite/sync-database'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
 import { claudeImportSnapshotDirectory } from './journal-claude-import-snapshot'
 import { prepareClaudeImport, type PreparedClaudeImport } from './journal-claude-import-worker'
+import { claudeImportTestEntries } from './journal-claude-import-worker-bundle.test-fixture'
 
 const sessionId = '036bbe91-0be6-4ad5-b63d-b247ec7298ae'
 const timestamp = '2026-11-20T10:00:01.000Z'
 const cwd = '/workspace'
-let bundle: string
 let root: string
 let source: string
 let directory: string
 let workers: PreparedClaudeImport[]
 let database: JournalSqlDatabase | undefined
 let journal: SqlAgentSessionJournal | undefined
-
-beforeAll(async () => {
-  bundle = await mkdtemp(join(tmpdir(), 'orca-claude-history-worker-'))
-  const entryRoot = 'src/main/native-chat/agent-session-journal/history-import'
-  await build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [
-      resolve(entryRoot, 'journal-claude-import-worker-entry.ts'),
-      resolve(entryRoot, 'journal-claude-selection-entry.ts')
-    ],
-    outdir: bundle,
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    external: ORCAD_EXTERNAL_MODULES,
-    plugins: [
-      {
-        name: 'installed-sdk',
-        setup(plugin) {
-          plugin.onResolve({ filter: /^@anthropic-ai\/claude-agent-sdk$/ }, () => ({
-            path: import.meta.resolve('@anthropic-ai/claude-agent-sdk'),
-            external: true
-          }))
-        }
-      },
-      ...ORCAD_BUNDLE_PLUGINS
-    ]
-  })
-})
-
-afterAll(async () => {
-  await rm(bundle, { recursive: true, force: true })
-})
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-claude-history-'))
@@ -165,10 +125,7 @@ async function prepare(
       source: { workspaceCwd: cwd, providerSessionId: sessionId }
     },
     options.signal,
-    {
-      worker: join(bundle, 'journal-claude-import-worker-entry.js'),
-      selection: options.selection ?? join(bundle, 'journal-claude-selection-entry.js')
-    }
+    claudeImportTestEntries(options.selection)
   )
   workers.push(prepared)
   return prepared
@@ -402,9 +359,7 @@ it('returns unavailable for the selected empty chain and for an isolated loader 
   await expect(prepare([u, hidden, row('terminal', 'hidden', 'system')])).rejects.toThrow(
     'could not be read'
   )
-  await expect(prepare([u], { selection: join(bundle, 'missing.js') })).rejects.toThrow(
-    'could not be read'
-  )
+  await expect(prepare([u], { selection: 'missing.js' })).rejects.toThrow('could not be read')
   expect(await readdir(directory)).toEqual([])
   expect(await readFile(source, 'utf8')).toBe(JSON.stringify(u) + '\n')
 })
@@ -501,10 +456,7 @@ it('keeps the full oversized newest item and still refuses an oversized raw reco
       source: { workspaceCwd: '/probe', providerSessionId: sessionId }
     },
     undefined,
-    {
-      worker: join(bundle, 'journal-claude-import-worker-entry.js'),
-      selection: join(bundle, 'journal-claude-selection-entry.js')
-    }
+    claudeImportTestEntries()
   )
   workers.push(prepared)
   expect(prepared.items).toHaveLength(1)
