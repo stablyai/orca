@@ -257,7 +257,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       reconcileStructuredPromptAttention: (state) =>
         this.mobileNotifications.reconcileStructuredPromptAttention(state),
       workerTurnStopReportDeps: this.workerTurnStopReportDeps,
-      backfillBotBackgroundChats: () => this.backfillBotBackgroundChats()
+      backfillBotBackgroundChats: () => this.backfillBotBackgroundChats(),
+      redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
     })
     // Starts watches not yet running once the host has served: a failed first start or a teardown retries here.
     this.startPullRequestWatches()

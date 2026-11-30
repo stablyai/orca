@@ -5,7 +5,9 @@ import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
+import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
+import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -24,7 +26,7 @@ import {
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   isBotBackgroundRun,
@@ -66,7 +68,35 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   }
 })
 
-export const BOT_CHATS_METHODS = [BOT_CHATS_METHOD, BOT_CHATS_UNSEEN_METHOD, BOT_CHATS_SEEN_METHOD]
+/** Gives a chat that lost its tab (a restart can drop one) its tab back, so its owner can open it. */
+const BOT_CHATS_OPEN_METHOD = defineMethod({
+  name: 'bots.chats.open',
+  permission: 'workspace',
+  params: BotChatOpen,
+  handler: async (params, context) => {
+    const { runtime } = context
+    const { bot } = namedOrCallerBot(params, context)
+    const raw = params.chatId.trim()
+    const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw
+    const chat = await botChatTakingMail(runtime, bot, chatId)
+    if (!chat) {
+      throw new InvalidArgumentError(
+        `${bot.name} has no open chat ${chatId}. \`orca bot chats --bot ${bot.name}\` lists them.`
+      )
+    }
+    const agent = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider ?? bot.agent
+    const focus = params.focus === true
+    await showBotSessionTab(runtime, { ...bot, agent }, chat.sessionId, { activate: focus })
+    return { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title, focused: focus }
+  }
+})
+
+export const BOT_CHATS_METHODS = [
+  BOT_CHATS_METHOD,
+  BOT_CHATS_UNSEEN_METHOD,
+  BOT_CHATS_SEEN_METHOD,
+  BOT_CHATS_OPEN_METHOD
+]
 
 /** A bot's chats on this host; with `all`, its closed ones (earlier Home Chats) too. */
 export async function readBotChats(

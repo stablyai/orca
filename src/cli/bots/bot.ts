@@ -122,6 +122,31 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, (value) => formatBotChats(value))
   },
+  'bot chats open': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const result = await callBots<{
+      bot: string
+      chatId: string
+      title: string | null
+      focused: boolean
+    }>(client, 'bots.chats.open', {
+      ...callerChat(),
+      ...(botId ? { botId } : {}),
+      chatId,
+      ...(flags.has('focus') ? { focus: true } : {})
+    })
+    printResult(
+      result,
+      json,
+      (value) =>
+        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
+    )
+  },
   'bot list': async ({ client, json }) => {
     const result = await client.call<{
       bots: BotRosterEntry[]

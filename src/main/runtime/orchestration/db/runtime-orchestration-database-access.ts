@@ -79,6 +79,17 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
+  /** The startup repoint ran before chats could be resolved, so it parked no chat's mail: redo it now. */
+  redriveRestoredStructuredMail(): void {
+    try {
+      if (this.getExistingOrchestrationDb()) {
+        this.scheduleRestoredMessageRepoints()
+      }
+    } catch (error) {
+      console.warn('[orchestration] restored chat mail was not redriven', error)
+    }
+  }
+
   /** Desktop only: only the desktop quit converts the file. */
   allowOrchestrationDbConversion(): void {
     this.orchestrationDbConversionAllowed = true

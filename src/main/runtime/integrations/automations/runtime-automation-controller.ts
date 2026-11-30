@@ -33,7 +33,8 @@ import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-peopl
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
 
 export class RuntimeAutomationController {
-  private service: AutomationService | null = null
+  /** Null until the runtime starts automations. */
+  service: AutomationService | null = null
   /** Set once this host can make webhooks. */
   readonly webhooks = new AutomationWebhookSaves()
 

@@ -18,6 +18,7 @@ import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -84,10 +85,19 @@ function lastReportWasUsageLimit(
   return sentSince === undefined
 }
 
+/** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
+export type ChatWorkerRunLiveness = (
+  sessionId: string
+) => Promise<'live' | 'unverifiable' | 'exited'>
+
+/** Lets a restart that failed on a proven-ended agent settle its Dispatch instead of reporting a rest. */
+export type ChatWorkerRestartFailure = { runtimeId: string; runLiveness: ChatWorkerRunLiveness }
+
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
 export async function escalateChatWorkerError(
   request: StructuredAgentSessionRequestFailure,
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  restart?: ChatWorkerRestartFailure
 ): Promise<void> {
   try {
     const db = deps.getDb()
@@ -119,6 +129,12 @@ export async function escalateChatWorkerError(
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    // Nothing runs and each mail would only fail the same restart again: the Dispatch fails once, so
+    // its coordinator can retry it. Unknown liveness is no proof, so that worker reports a rest as before.
+    const ended =
+      restart && kind === 'restartFailed'
+        ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
+        : false
     for (const { dispatch, from } of targets) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)
@@ -127,6 +143,27 @@ export async function escalateChatWorkerError(
         current.assignee_handle !== dispatch.assignee_handle ||
         movedOnSince(db, dispatch.id, seen.get(dispatch.id))
       ) {
+        continue
+      }
+      if (ended && restart) {
+        observeWorkerEnd(
+          db,
+          restart.runtimeId,
+          dispatch,
+          {
+            fence: `restart-failed:${request.sessionId}`,
+            from,
+            error: text,
+            options: { workerProcessExited: true, terminationReason: 'exited' },
+            processExited: true,
+            gone: {
+              reason: 'exited',
+              cause: `its agent couldn't restart: ${text}`,
+              lastOutput: undefined
+            }
+          },
+          deps
+        )
         continue
       }
       observeWorker(

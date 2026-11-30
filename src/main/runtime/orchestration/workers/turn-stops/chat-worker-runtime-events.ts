@@ -10,6 +10,21 @@ import {
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
 import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/runtime-structured-agent-host'
+import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
+
+/** Reads only where the chat's last run ran; never starts or asks an agent. */
+async function chatWorkerRunLiveness(
+  sessionId: string
+): Promise<'live' | 'unverifiable' | 'exited'> {
+  const record = readStructuredAgentSessionRecord(sessionId)
+  if (!record) {
+    return 'unverifiable'
+  }
+  const { providerRelayRunLiveness } =
+    await import('../../../../provider-relay/app-provider-relays')
+  const verdict = await providerRelayRunLiveness(record, { observe: true })
+  return verdict === 'gone' ? 'exited' : verdict === 'kept' ? 'live' : 'unverifiable'
+}
 
 export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost {
   abstract onStructuredSessionStatusForMail(
@@ -29,7 +44,10 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
 
   /** A chat worker whose request settled failed tells the Run that dispatched it; a bot, its senders. */
   onStructuredRequestFailureForErrorMail(failure: StructuredAgentSessionRequestFailure): void {
-    void escalateChatWorkerError(failure, this.workerTurnStopReportDeps)
+    void escalateChatWorkerError(failure, this.workerTurnStopReportDeps, {
+      runtimeId: this.getRuntimeId(),
+      runLiveness: chatWorkerRunLiveness
+    })
     this.botSessions.requestFailed(failure)
   }
 

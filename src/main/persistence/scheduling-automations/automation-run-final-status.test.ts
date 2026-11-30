@@ -1,0 +1,44 @@
+import { expect, it } from 'vitest'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { updateAutomationRun, type AutomationRunOperations } from './automation-run-operations'
+
+function chatRunMidTurn(): AutomationRun {
+  return {
+    id: 'run-1',
+    automationId: 'auto-1',
+    title: 'Nightly',
+    scheduledFor: 1_000,
+    status: 'dispatched',
+    trigger: 'manual',
+    workspaceId: 'ws-1',
+    sessionKind: 'chat',
+    chatSessionId: 'chat-1',
+    terminalSessionId: null,
+    terminalPaneKey: null,
+    terminalPtyId: null,
+    outputSnapshot: null,
+    precheckResult: null,
+    usage: null,
+    error: null,
+    startedAt: 1_000,
+    dispatchedAt: 1_000,
+    createdAt: 1_000
+  }
+}
+
+it('keeps a cancelled run final when its launch or watcher answers late', () => {
+  const operations: AutomationRunOperations = {
+    state: { automations: [], automationRuns: [chatRunMidTurn()] } as unknown as PersistedState,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+
+  updateAutomationRun(operations, { runId: 'run-1', status: 'dispatch_failed', error: 'Cancelled' })
+  const late = updateAutomationRun(operations, { runId: 'run-1', status: 'dispatched' })
+
+  expect(late.status).toBe('dispatch_failed')
+  expect(operations.state.automationRuns[0].status).toBe('dispatch_failed')
+  expect(operations.state.automationRuns[0].error).toBe('Cancelled')
+})

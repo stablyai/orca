@@ -214,6 +214,10 @@ export function updateAutomationRun(
   }
   const now = Date.now()
   const previous = operations.state.automationRuns[index]
+  // A final run never reopens: a launch or watcher that answers after a cancel must not revive it.
+  if (isFinalAutomationRunStatus(previous.status) && !isFinalAutomationRunStatus(result.status)) {
+    return previous
+  }
   const { errorCode: _code, errorParams: _params, ...current } = previous
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')

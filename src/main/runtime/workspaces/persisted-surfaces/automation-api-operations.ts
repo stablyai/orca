@@ -180,6 +180,23 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     )
   }
 
+  cancelAutomationRun(
+    id: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition
+  ): Promise<AutomationRun> {
+    return this.automation.withExternalProbePriority(async () => {
+      const service = this.automation.service
+      if (!service) {
+        throw new Error('runtime_unavailable')
+      }
+      this.automation.assertOwner(id, expectedOwner, 'execute')
+      const { cancelAutomationRun } =
+        await import('../../../automations/run-history/automation-run-cancel')
+      return cancelAutomationRun(service, this.automation.listRuns(id), runId)
+    })
+  }
+
   listAutomationsForScope(params = {}): AutomationListResult {
     return this.automation.withExternalProbePriority(() => this.automation.listForScope(params))
   }
