@@ -18,6 +18,7 @@ export type MainBlockingCall = { source: string; label: string; startedAt: numbe
 let slot: { sequence: Int32Array; view: DataView; bytes: Uint8Array } | undefined
 let lastSource: string | undefined
 let lastLabel: string | undefined
+let lastTail: boolean | undefined
 /** Only main writes, so a local counter replaces a read-modify-write on shared memory. */
 let written = 0
 
@@ -99,9 +100,10 @@ export function publishMainBlockingCall(
     writeText(bytes, SOURCE, SOURCE_BYTES, source, false)
     lastSource = source
   }
-  if (label !== lastLabel) {
+  if (label !== lastLabel || tail !== lastTail) {
     writeText(bytes, LABEL, LABEL_BYTES, label, tail)
     lastLabel = label
+    lastTail = tail
   }
   Atomics.store(sequence, SEQUENCE, ++written)
 }
@@ -110,8 +112,11 @@ export function clearMainBlockingCall(): void {
   if (!slot) {
     return
   }
-  // No sequence bump: a reader seeing the old start names a call that has just ended, never a mix.
-  slot.view.setFloat64(STARTED_AT, 0, true)
+  // Bracketed like a publish: a Float64 store is not atomic, so a reader must not accept a torn start.
+  const { sequence, view } = slot
+  Atomics.store(sequence, SEQUENCE, ++written)
+  view.setFloat64(STARTED_AT, 0, true)
+  Atomics.store(sequence, SEQUENCE, ++written)
 }
 
 /** Any thread; null when main is in no annotated call or the slot was never created. */

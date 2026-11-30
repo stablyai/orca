@@ -7,8 +7,14 @@ import {
 } from './hang-observation-schema'
 import { recentWorkerSends } from './hang-recent-worker-sends'
 
-/** Read without main's help: a main stuck in the kernel still names the call it entered. */
-export function currentHangBlockingCall(now: number): HangBlockingCall | null {
+/**
+ * Read without main's help: a main stuck in the kernel still names the call it entered. Main stamps
+ * calls as its time origin plus monotonic time; measuring on the same basis keeps wall-clock
+ * adjustments out of the age.
+ */
+export function currentHangBlockingCall(
+  now: number = performance.timeOrigin + performance.now()
+): HangBlockingCall | null {
   const current = readMainBlockingCall()
   if (!current) {
     return null
@@ -27,6 +33,6 @@ export function heartbeatStallContext(
   now: number,
   live: boolean
 ): Pick<HangObservation, 'workerSends' | 'blockingCall'> {
-  const blockingCall = live ? currentHangBlockingCall(now) : null
+  const blockingCall = live ? currentHangBlockingCall() : null
   return { workerSends: recentWorkerSends(now), ...(blockingCall ? { blockingCall } : {}) }
 }
