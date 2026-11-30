@@ -28,8 +28,8 @@ async function sameProcess(record: LiveRecord): Promise<boolean | null> {
 type LiveRecord = { users: string; pid: number; identity: string }
 type ReleaseUsage = { records: LiveRecord[] } | 'unknown'
 
-/** Records of processes that still exist; drops the rest. */
-async function readUsage(folder: string): Promise<ReleaseUsage> {
+/** Records of processes that still exist, with their identity only when `identity`; drops the rest. */
+async function readUsage(folder: string, identity: boolean): Promise<ReleaseUsage> {
   const users = join(folder, RELEASE_USERS_DIRECTORY)
   let names: string[]
   try {
@@ -41,8 +41,10 @@ async function readUsage(folder: string): Promise<ReleaseUsage> {
   for (const name of names) {
     const pid = Number(name)
     if (Number.isSafeInteger(pid) && pid > 0 && processExists(pid)) {
-      const identity = (await readFile(join(users, name), 'utf8').catch(() => '')).trim()
-      records.push({ users, pid, identity })
+      const recorded = identity
+        ? (await readFile(join(users, name), 'utf8').catch(() => '')).trim()
+        : ''
+      records.push({ users, pid, identity: recorded })
     } else {
       await unlink(join(users, name)).catch(() => undefined)
     }
@@ -61,7 +63,7 @@ export async function runtimeReleasesUse(
   folders: readonly string[],
   { identity }: { identity: boolean }
 ): Promise<ReleaseUse[]> {
-  const usage = await Promise.all(folders.map(readUsage))
+  const usage = await Promise.all(folders.map((folder) => readUsage(folder, identity)))
   return Promise.all(
     usage.map(async (entry): Promise<ReleaseUse> => {
       if (entry === 'unknown') {
