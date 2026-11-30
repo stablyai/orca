@@ -10558,12 +10558,12 @@
           "repair": "Re-pair…",
           "serverAccessRevoked": "Access revoked",
           "pairedTwice": "Same server as {{value0}}, paired twice. Remove one so its projects can be edited.",
-          "removeDefaultServerDescription": "This server is the default host for new projects. Choose another one under New projects open on before removing it. Existing host sessions are left alone.",
-          "connectedNewProjectsHint": "Connected to {{value0}}. To create new projects there by default, choose it under New projects open on.",
-          "removeDefaultServerBlocked": "This server is the default host for new projects. Choose another one under New projects open on before removing it.",
           "serverReplaced": "{{value0}} is not the Orca server this computer paired with: Orca connects to the host as a different SSH user, or its server was reinstalled. Open the ⋯ menu here and choose Forget…, then connect the SSH host to pair with its current server.",
           "6f303a89a3": "Switch server",
-          "4ae8a4a381": "Remove server"
+          "4ae8a4a381": "Remove server",
+          "removeDefaultServerRowMenuDescription": "This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.",
+          "connectedNewProjectsRowMenuHint": "Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.",
+          "removeDefaultServerRowMenuBlocked": "This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it."
         },
         "RuntimePairingGeneratedUrlRows": {
           "0495f68959": "Copy {{value0}}"
@@ -13245,8 +13245,8 @@
           "remoteServer": "Remote server: {{value0}}",
           "remoteServerRateLimit": "{{value0}} API budget is fetched from the CLI on this remote server. Choose another host in the Host menu at the top of Settings to see its budget.",
           "localRateLimit": "{{value0}} API budget is fetched from the CLI on this desktop client. Choose a server in the Host menu at the top of Settings to see its budget.",
-          "remoteServerCredentialsNewProjects": "Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Orca Servers > New projects open on.",
-          "localCredentialsNewProjects": "Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Orca Servers > New projects open on."
+          "remoteServerCredentialsDefaultHost": "Credentials and account checks for this provider are owned by this remote server. To use another host, change the default host in Settings > Remote Orca Servers.",
+          "localCredentialsDefaultHost": "Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Orca Servers."
         },
         "settingOwnership": {
           "clientDefault": "Client default",
@@ -13679,7 +13679,7 @@
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
-          "managedOverSshHelp": "This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers."
+          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
@@ -14442,13 +14442,13 @@
             "stopIncomplete": "Not done: Orca couldn’t confirm the current server exited, so it did not start the update. Check orcad.log in the server’s install folder under ~/.orca-remote on the host before trying again.",
             "rollbackStopIncomplete": "Not done: Orca couldn’t confirm the current server exited, so it did not roll back. Check orcad.log in the server’s install folder under ~/.orca-remote on the host before trying again.",
             "failed": "Orca couldn’t finish this on the server. Try again.",
-            "defaultServer": "Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it.",
             "wslMoveRunning": "Not done: a project is moving onto this server. Orca updates it once the move finishes.",
             "recoveryRequired": "Not done: an interrupted update or stop holds this host. Use Recover or Cancel stop if Orca offers it, then try again.",
             "snapshotSpace": "Not done: this host has no room for the copy Orca takes before updating. Free space on the host, then try again.",
             "policyRefused": "Not done: Orca won’t activate this build on this host. Check the host and update again, or update Orca first if a newer Orca last ran it.",
             "hostNewer": "Not done: a newer Orca last ran this host’s server. Update Orca, then try again.",
-            "preflightFailed": "Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was."
+            "preflightFailed": "Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was.",
+            "defaultServerRowMenu": "Not done: this server is the default host for new projects. Change the default from a server’s ⋯ menu before stopping it."
           },
           "reassurance": "Runs on each host, reached over your own SSH connection. Your code and files stay where they are. Only Orca’s list of projects, tabs and terminals moves to the host."
         },

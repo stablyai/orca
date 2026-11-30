@@ -43,13 +43,15 @@ type RuntimeServerListProps = {
   removingId: string | null
   isBusy: boolean
   managedCatalog: ManagedServerCatalog
-  onOpenUpdate: () => void
   onConnect: (environment: PublicKnownRuntimeEnvironment) => void
   onDisconnect: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
-  onMakeDefault: (environment: PublicKnownRuntimeEnvironment) => void
-  onMakeLocalDefault?: () => void
-  onCheckForUpdates: (options: UpdateCheckOptions) => void
+  onMakeDefault: (
+    environment: PublicKnownRuntimeEnvironment,
+    trigger: HTMLButtonElement | null
+  ) => void
+  onMakeLocalDefault?: (trigger: HTMLButtonElement | null) => void
+  onCheckForUpdates: (options: UpdateCheckOptions, trigger: HTMLButtonElement | null) => void
   onRecheck: () => void
   rechecking: boolean
   onChanged: () => void
@@ -67,7 +69,6 @@ export function RuntimeServerList({
   removingId,
   isBusy,
   managedCatalog,
-  onOpenUpdate,
   onConnect,
   onDisconnect,
   onRemove,
@@ -111,7 +112,6 @@ export function RuntimeServerList({
           isBusy,
           sshAccessApi: api ?? null,
           sshTargets: targets,
-          onOpenUpdate,
           onConnect,
           onDisconnect,
           onRemove,

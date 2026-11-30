@@ -155,7 +155,6 @@ function Section({
             removingId={null}
             isBusy={false}
             managedCatalog={managedCatalog}
-            onOpenUpdate={() => {}}
             onConnect={() => {}}
             onDisconnect={() => {}}
             onRemove={() => {}}
@@ -248,6 +247,7 @@ function sectionFixture({
       remoteServerUpdates,
       remoteServerUpdatesRunning: running,
       runtimeEnvironments: [...environments, ...savedOnly],
+      runtimeEnvironmentCatalogHydrated: true,
       runtimeStatusByEnvironmentId: new Map(revokedIds.map((id) => [id, revokedStatus(id)])),
       settings: { ...getDefaultSettings('/tmp'), machineName }
     },
@@ -328,6 +328,30 @@ export const longServerList = sectionFixture(longListOptions)
 // The 600px window has a 280px sidebar, 64px of gutters and up to 12px for the scrollbar.
 // The fixture frame adds 32px of padding around the resulting 244px settings column.
 const settingsMinimumWidth = 276
+const settings248Width = 280
+export const ownerAt248 = sectionFixture({ width: settings248Width })
+export const sharedAt248 = sectionFixture({ width: settings248Width, links: 1 })
+export const noServersAt248 = sectionFixture({ width: settings248Width, environments: [] })
+export const noUpdatesAt248 = sectionFixture({
+  width: settings248Width,
+  phases: ['current', 'current', 'current']
+})
+export const disconnectedAt248 = sectionFixture({
+  width: settings248Width,
+  phases: ['current', 'current', 'current'],
+  details: { 'gpu-runner': disconnectedDetails }
+})
+export const repairAt248 = sectionFixture({ width: settings248Width, revokedIds: ['home-desktop'] })
+export const updatingAt248 = sectionFixture({
+  width: settings248Width,
+  phases: ['downloading', 'queued', 'current'],
+  running: true
+})
+export const longComputerNameAt248 = sectionFixture({
+  width: settings248Width,
+  machineName: LONG_COMPUTER_NAME,
+  links: 1
+})
 export const settingsMinimum = sectionFixture({ width: settingsMinimumWidth, links: 2 })
 export const minimumNotShared = sectionFixture({ width: settingsMinimumWidth })
 export const minimumLongServerList = sectionFixture({
@@ -374,6 +398,10 @@ export const addServerMenu = defineFixture({
 })
 export const minimumAddServerMenu = defineFixture({
   ...sectionFixture({ width: settingsMinimumWidth }),
+  interact: openMenu('button[aria-label="Add server"]')
+})
+export const addServerMenuAt248 = defineFixture({
+  ...sectionFixture({ width: settings248Width }),
   interact: openMenu('button[aria-label="Add server"]')
 })
 export const defaultServerMenu = defineFixture({

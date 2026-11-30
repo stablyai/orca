@@ -10442,9 +10442,6 @@
           "repair": "Erneut koppeln…",
           "serverAccessRevoked": "Zugriff widerrufen",
           "pairedTwice": "Derselbe Server wie {{value0}}, zweimal gekoppelt. Einen Eintrag entfernen, damit seine Projekte bearbeitet werden können.",
-          "removeDefaultServerDescription": "Dieser Server ist der Standard-Host für neue Projekte. Vor dem Entfernen unter „Neue Projekte öffnen auf“ einen anderen auswählen. Bestehende Host-Sitzungen bleiben unverändert.",
-          "connectedNewProjectsHint": "Mit {{value0}} verbunden. Um dort standardmäßig neue Projekte zu erstellen, diesen Host unter „Neue Projekte öffnen auf“ auswählen.",
-          "removeDefaultServerBlocked": "Dieser Server ist der Standard-Host für neue Projekte. Vor dem Entfernen unter „Neue Projekte öffnen auf“ einen anderen auswählen.",
           "serverReplaced": "{{value0}} ist nicht der Orca-Server, mit dem dieser Computer gekoppelt wurde: Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne hier das Menü ⋯ und wähle „Vergessen…“. Verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln.",
           "6f303a89a3": "Server wechseln",
           "4ae8a4a381": "Server entfernen"
@@ -13118,9 +13115,7 @@
         "providerAccountScope": {
           "remoteServer": "Entfernter Server: {{value0}}",
           "remoteServerRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem entfernten Server abgerufen. Um das Kontingent eines anderen Hosts anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "remoteServerCredentialsNewProjects": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Für einen anderen Host die Option Einstellungen > Entfernte Orca-Server > Neue Projekte öffnen auf ändern.",
-          "localCredentialsNewProjects": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Für einen Server die Option Einstellungen > Entfernte Orca-Server > Neue Projekte öffnen auf ändern."
+          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen."
         },
         "settingOwnership": {
           "clientDefault": "Client-Standard",
@@ -13549,8 +13544,7 @@
           "headlessServeHelp": "Remote-Updates sind aus: Dieser Server führt orca serve ohne Update-Supervisor aus und kann sich daher nicht selbst in einer neuen Version neu starten. Aktualisiere Orca auf dem Server und starte dann den Dienst neu.",
           "systemPackageHelp": "Remote-Updates sind aus: Orca wurde auf diesem Server über ein Systempaket oder einen anderen Installer installiert, der es auch aktualisieren muss. Aktualisiere es auf demselben Weg, zum Beispiel mit apt oder dnf bei einem .deb- oder .rpm-Paket.",
           "devBuildHelp": "Remote-Updates sind aus: Dieser Server führt einen Entwicklungs-Build aus. Aktualisiere ihn über seinen Quellcode-Checkout.",
-          "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren.",
-          "managedOverSshHelp": "Dieser Desktop aktualisiert diesen Server über SSH. In dessen Zeile unter „Entfernte Orca-Server“ auf „Aktualisieren“ klicken."
+          "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren."
         },
         "BrowserLinkRoutingSetting": {
           "description": "http(s)-Links aus ganz Orca im integrierten Browser von Orca öffnen. Anmeldeseiten und {{shortcut}} verwenden immer den Systembrowser.",
@@ -14313,7 +14307,6 @@
             "stopIncomplete": "Nicht abgeschlossen: Orca konnte nicht bestätigen, dass der aktuelle Server beendet wurde, und hat das Update daher nicht gestartet. Vor einem erneuten Versuch orcad.log im Installationsordner des Servers unter ~/.orca-remote auf dem Host prüfen.",
             "rollbackStopIncomplete": "Nicht abgeschlossen: Orca konnte nicht bestätigen, dass der aktuelle Server beendet wurde, und hat daher nicht zurückgesetzt. Vor einem erneuten Versuch orcad.log im Installationsordner des Servers unter ~/.orca-remote auf dem Host prüfen.",
             "failed": "Orca konnte diesen Vorgang auf dem Server nicht abschließen. Erneut versuchen.",
-            "defaultServer": "Nicht abgeschlossen: Dieser Server ist der Standard-Host für neue Projekte. Vor dem Stoppen unter „Neue Projekte öffnen auf“ einen anderen Host auswählen.",
             "wslMoveRunning": "Nicht abgeschlossen: Ein Projekt wird auf diesen Server verschoben. Orca aktualisiert ihn, sobald der Vorgang abgeschlossen ist.",
             "recoveryRequired": "Nicht abgeschlossen: Ein unterbrochenes Update oder ein unterbrochener Stopp blockiert diesen Host. „Wiederherstellen“ oder „Stoppen abbrechen“ verwenden, falls Orca dies anbietet, und dann erneut versuchen.",
             "snapshotSpace": "Nicht abgeschlossen: Auf diesem Host ist kein Platz für die Kopie, die Orca vor dem Update anlegt. Speicherplatz auf dem Host freigeben und dann erneut versuchen.",

@@ -9,7 +9,7 @@ type RuntimeDefaultHostFallbackProps = {
   activeValue: string
   environments: PublicKnownRuntimeEnvironment[]
   isBusy: boolean
-  onUseThisComputer: () => void
+  onUseThisComputer: (trigger: HTMLButtonElement) => void
 }
 
 /** Listed defaults show a Default tag on their row; this line covers a default the list omits. */
@@ -22,7 +22,10 @@ export function RuntimeDefaultHostFallback({
 }: RuntimeDefaultHostFallbackProps): React.JSX.Element | null {
   const t = useTranslate()
   const savedEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  // Before the catalog loads every saved id looks missing; say nothing until it settles.
+  const catalogHydrated = useAppStore((state) => state.runtimeEnvironmentCatalogHydrated)
   if (
+    !catalogHydrated ||
     activeValue === LOCAL_RUNTIME_VALUE ||
     activeValue === NO_RUNTIME_VALUE ||
     environments.some((environment) => environment.id === activeValue)
@@ -54,7 +57,7 @@ export function RuntimeDefaultHostFallback({
             size="inlineText"
             className="shrink-0"
             disabled={isBusy}
-            onClick={onUseThisComputer}
+            onClick={(event) => onUseThisComputer(event.currentTarget)}
           >
             {t('auto.components.settings.serverList.useThisComputer', 'Use this computer')}
           </Button>

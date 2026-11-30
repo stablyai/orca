@@ -1,17 +1,21 @@
+import { useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { RuntimeAddServerMenu } from '../runtime-add-server-menu'
+import { useRuntimeServersPage } from '../runtime-servers-page-context'
+import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
 
 /** The Servers caption: update status beside the label, Add server on the row's right edge. */
 export function RuntimeServerListHeader(): React.JSX.Element {
   const t = useTranslate()
   const remoteServerUpdates = useAppStore((state) => state.remoteServerUpdates)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const setRemoteServerUpdateDialogOpen = useAppStore(
-    (state) => state.setRemoteServerUpdateDialogOpen
-  )
+  const { addButtonRef } = useRuntimeServersPage()
+  const updateButtonRef = useRef<HTMLButtonElement>(null)
+  const openUpdates = (): void =>
+    openRemoteServerUpdateDialog(() => updateButtonRef.current ?? addButtonRef.current)
   let availableCount = 0
   for (const entry of remoteServerUpdates.values()) {
     if (entry.phase === 'available') {
@@ -35,6 +39,7 @@ export function RuntimeServerListHeader(): React.JSX.Element {
           <>
             <span aria-hidden>·</span>
             <Button
+              ref={updateButtonRef}
               type="button"
               variant="link-muted"
               size="inlineText"
@@ -43,7 +48,7 @@ export function RuntimeServerListHeader(): React.JSX.Element {
                 'auto.components.status.bar.RemoteServerUpdateStatusSegment.updatingTooltip',
                 'Remote Orca Server updates are in progress'
               )}
-              onClick={() => setRemoteServerUpdateDialogOpen(true)}
+              onClick={openUpdates}
             >
               <LoadingSpinner className="size-3" />
               {t('auto.components.settings.RuntimeEnvironmentsPane.updatingServers', 'Updating…')}
@@ -63,12 +68,13 @@ export function RuntimeServerListHeader(): React.JSX.Element {
             </span>
             <span aria-hidden>·</span>
             <Button
+              ref={updateButtonRef}
               type="button"
               variant="link-quiet"
               size="inlineText"
               aria-haspopup="dialog"
               className="shrink-0"
-              onClick={() => setRemoteServerUpdateDialogOpen(true)}
+              onClick={openUpdates}
             >
               {availableCount === 1
                 ? t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update')

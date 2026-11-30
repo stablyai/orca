@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
@@ -29,6 +29,7 @@ import {
   ServerListRow,
   ServerRowDetailsToggle,
   ServerRowTag,
+  isHealthyServerRowStatus,
   type ServerRowStatus
 } from '../../host-rows/ServerListRow'
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
@@ -44,6 +45,7 @@ import {
   ManagedServerPrimaryAction
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
+import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
@@ -65,14 +67,16 @@ type RuntimeServerRowProps = {
   sshAccessApi?: Pick<ManagedOrcadPreloadApi, 'linkSshAccess' | 'unlinkSshAccess'> | null
   sshTargets?: SshTarget[]
   managed?: ManagedServerLifecycle | null
-  onOpenUpdate: () => void
   onDisconnect: (environment: PublicKnownRuntimeEnvironment) => void
   onConnect: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
-  onMakeDefault?: (environment: PublicKnownRuntimeEnvironment) => void
+  onMakeDefault?: (
+    environment: PublicKnownRuntimeEnvironment,
+    trigger: HTMLButtonElement | null
+  ) => void
   /** Desktop only: send new projects back to this computer from the default server's menu. */
-  onMakeLocalDefault?: () => void
-  onCheckForUpdates?: (options: UpdateCheckOptions) => void
+  onMakeLocalDefault?: (trigger: HTMLButtonElement | null) => void
+  onCheckForUpdates?: (options: UpdateCheckOptions, trigger: HTMLButtonElement | null) => void
   onChanged?: () => void
   /** Re-reads SSH hosts; the route dialog lists them. */
   onRefreshSshTargets?: () => void
@@ -96,7 +100,6 @@ export function RuntimeServerRow({
   sshAccessApi = null,
   sshTargets = NO_SSH_TARGETS,
   managed = null,
-  onOpenUpdate,
   onDisconnect,
   onConnect,
   onRemove,
@@ -111,6 +114,8 @@ export function RuntimeServerRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [repairOpen, setRepairOpen] = useState(false)
+  const repairTriggerRef = useRef<HTMLButtonElement>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const row = useRuntimeServerRowState(environment, details)
@@ -196,25 +201,46 @@ export function RuntimeServerRow({
   const infoParts = [sshRoute ?? address, versionText].filter(Boolean)
   const newerThanAppText = getRuntimeServerNewerThanAppText(remoteUpdate, t)
 
+  // Narrow rows that already spell out the status leave the full problem to Details.
+  const problemYieldsToStatus = !isHealthyServerRowStatus(status)
   const meta = problemLine ? (
     <>
-      <span className={cn('truncate', problemLine.destructive && 'text-destructive')}>
+      <span
+        className={cn(
+          // Shrinks first so the status label before it stays readable.
+          'min-w-0 shrink-100 truncate',
+          problemLine.destructive && 'text-destructive',
+          problemYieldsToStatus && '@max-xs/server-row:hidden'
+        )}
+      >
         {problemLine.text}
       </span>
-      <span aria-hidden>·</span>
+      <span
+        aria-hidden
+        className={cn('shrink-0', problemYieldsToStatus && '@max-xs/server-row:hidden')}
+      >
+        ·
+      </span>
       <ServerRowDetailsToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
     </>
   ) : (
-    <span className="flex min-w-0 flex-1 items-center gap-1">
-      {infoParts.length > 0 ? <span className="truncate">{infoParts.join(' · ')}</span> : null}
+    <span className="flex min-w-0 flex-1 shrink-100 items-center gap-1 overflow-hidden">
+      {infoParts.length > 0 ? (
+        <span className="min-w-0 shrink-100 truncate">{infoParts.join(' · ')}</span>
+      ) : null}
       {availableVersion ? (
-        <span className="shrink-0 text-status-warning" title={availableText ?? undefined}>
+        <span
+          className="max-w-full shrink-0 truncate text-status-warning"
+          title={availableText ?? undefined}
+        >
           {t('auto.components.settings.serverList.updateArrow', '→ {{version}}', {
             version: availableVersion
           })}
         </span>
       ) : availableText ? (
-        <span className="shrink-0 truncate text-status-warning">{availableText}</span>
+        <span className="max-w-full shrink-0 truncate text-status-warning" title={availableText}>
+          {availableText}
+        </span>
       ) : null}
       {newerThanAppText ? (
         <span className="min-w-0 truncate" title={newerThanAppText}>
@@ -229,6 +255,7 @@ export function RuntimeServerRow({
       <ManagedServerPrimaryAction lifecycle={managed} />
     ) : primary === 'repair' ? (
       <Button
+        ref={repairTriggerRef}
         type="button"
         variant="ghost"
         size="xs"
@@ -318,6 +345,7 @@ export function RuntimeServerRow({
         meta={meta}
         status={status}
         primaryAction={primaryAction}
+        menuTriggerRef={menuTriggerRef}
         menuItems={
           <RuntimeServerRowMenuItems
             showUpdate={updateActionable}
@@ -340,12 +368,16 @@ export function RuntimeServerRow({
                 <ManagedServerMenuItems lifecycle={managed} forgettable={managedForgettable} />
               ) : null
             }
-            onUpdate={onOpenUpdate}
+            onUpdate={() => openRemoteServerUpdateDialog(() => menuTriggerRef.current)}
             onConnect={() => onConnect(environment)}
             onDisconnect={() => onDisconnect(environment)}
-            onMakeDefault={() => onMakeDefault?.(environment)}
-            onMakeLocalDefault={() => onMakeLocalDefault?.()}
-            onCheckForUpdates={onCheckForUpdates}
+            onMakeDefault={() => onMakeDefault?.(environment, menuTriggerRef.current)}
+            onMakeLocalDefault={() => onMakeLocalDefault?.(menuTriggerRef.current)}
+            onCheckForUpdates={
+              onCheckForUpdates
+                ? (options) => onCheckForUpdates(options, menuTriggerRef.current)
+                : undefined
+            }
             onSshAccess={() => {
               onRefreshSshTargets?.()
               setSshDialogOpen(true)
@@ -361,6 +393,13 @@ export function RuntimeServerRow({
         onOpenChange={setRepairOpen}
         environmentId={environment.id}
         name={environment.name}
+        onCloseAutoFocus={(event) => {
+          const trigger = repairTriggerRef.current ?? menuTriggerRef.current
+          if (trigger?.isConnected) {
+            event.preventDefault()
+            trigger.focus()
+          }
+        }}
       />
       {showSshAccess && sshAccessApi ? (
         <RuntimeSshAccessDialog
