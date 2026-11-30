@@ -29,7 +29,7 @@ export function viewedPageTabId(key: PersonWorkspaceKey, browserPageId: string):
   return pageTabIdsByView.get(key)?.get(browserPageId) ?? null
 }
 
-function draw(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTabsResult): void {
+function drawViewFrame(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTabsResult): void {
   const { frame, pageRows, pageTabIds } = toViewedFrame(snapshot, key)
   pageTabIdsByView.set(key, pageTabIds)
   const settle = applyWebSessionTabsStorePatch(
@@ -63,7 +63,7 @@ function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | n
     ...(state.unifiedTabsByWorktree[key] ?? []).flatMap((tab) => [tab.id, tab.entityId])
   ])
   if (last) {
-    draw(key, {
+    drawViewFrame(key, {
       worktree: key,
       publicationEpoch: last.publicationEpoch,
       snapshotVersion: last.snapshotVersion + 1,
@@ -128,7 +128,7 @@ function startMirror(key: PersonWorkspaceKey): () => void {
     }
     const { type: _type, ...snapshot } = response.result
     last = snapshot
-    draw(key, snapshot)
+    drawViewFrame(key, snapshot)
   }
   void window.api.runtime
     .subscribe(
