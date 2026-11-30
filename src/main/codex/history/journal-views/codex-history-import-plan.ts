@@ -1,3 +1,4 @@
+import { withSavedCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import { projectCodexHistoryItem } from './codex-history-projection'
 import { isDeepStrictEqual } from 'node:util'
 import { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'
@@ -87,10 +88,11 @@ export function createCodexHistoryImportPlan(input: {
       [...turn.items.values()].some(({ item, native }) => item.type === 'userMessage' && !native)
     const append = (
       identity: AgentJournalItemIdentity,
-      body: AgentJournalItemBody,
+      given: AgentJournalItemBody,
       scope: AgentJournalTurnScope,
       saved: AgentJournalRenderItem | null
     ): boolean => {
+      const body = withSavedCutOutput(given, saved)
       const key = agentJournalItemKey(identity)
       if (
         journal.presentationRemoved(key) ||
