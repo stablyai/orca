@@ -34,6 +34,7 @@ import {
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
+import { withProjectDefaultAgent } from '../runtime/new-worktree-agent-selection'
 import { useNewWorkspaceCreateSubmit } from '../runtime/use-new-workspace-create-submit'
 import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-execution-target'
 import { useNewWorkspaceRepositories } from '../runtime/use-new-workspace-repositories'
@@ -181,10 +182,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const projectDefaultAgent = selectedRepo?.agentLaunchDefaults?.defaultTuiAgent
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
-    // The project default holds while host settings load, so an early create still uses it.
-    runtimeSettings: projectDefaultAgent
-      ? { ...runtime.runtimeSettings, defaultTuiAgent: projectDefaultAgent }
-      : runtime.runtimeSettings,
+    runtimeSettings: withProjectDefaultAgent(runtime.runtimeSettings, projectDefaultAgent),
     detectedAgentIds: executionTarget.detectedAgentIds
   })
   const retiredNamesRefreshKey = useMemo(
