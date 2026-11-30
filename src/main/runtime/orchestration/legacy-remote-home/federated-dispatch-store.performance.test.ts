@@ -46,40 +46,66 @@ function statementsRun(read: () => unknown): string[] {
   return seen
 }
 
+function newRun(): string {
+  return db.createRun({ objective: 'o', coordinatorHandle: null, coordinatorPaneKey: null }).id
+}
+
+function listed(runId?: string): { ids: string[]; statements: string[]; drivenBy: string } {
+  let rows: { dispatch_id: string }[] = []
+  const statements = statementsRun(() => (rows = db.listActiveFederatedDispatches(runId)))
+  const listing = statements.at(-1) ?? ''
+  const args = listing.includes('?') && runId != null ? [runId] : []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EXPLAIN QUERY PLAN rows always carry a detail column.
+  const plan = db.db.prepare(`EXPLAIN QUERY PLAN ${listing}`).all(...args) as { detail: string }[]
+  return { ids: rows.map((row) => row.dispatch_id), statements, drivenBy: plan[0]?.detail ?? '' }
+}
+
+const BY_LIVE_WORKERS =
+  /^(SCAN|SEARCH) wd USING (COVERING )?INDEX idx_worker_dispatches_recoverable\b/
+const BY_FEDERATED_ROWS = /^SCAN fd\b/
+
 describe('listActiveFederatedDispatches read bound', () => {
-  it('answers a local-only profile with one probe, however many workers are live', () => {
-    const run = db.createRun({
-      objective: 'o',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null
-    }).id
+  it('answers a local-only profile from the rowid span alone, however many workers are live', () => {
+    const run = newRun()
     for (let i = 0; i < 40; i += 1) {
       startWorker(run, false)
     }
-    let rows: unknown
-    const seen = statementsRun(() => (rows = db.listActiveFederatedDispatches(run)))
-    expect(rows).toEqual([])
-    expect(seen).toEqual(['SELECT 1 FROM federated_dispatches LIMIT 1'])
+    const { ids, statements } = listed(run)
+    expect(ids).toEqual([])
+    expect(statements).toHaveLength(1)
   })
 
-  it('drives a profile with federated history from the live workers index', () => {
-    const run = db.createRun({
-      objective: 'o',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null
-    }).id
+  it('drives a profile with long federated history and few live workers from the live workers', () => {
+    const run = newRun()
     for (let i = 0; i < 20; i += 1) {
       db.failDispatch(startWorker(run, true), 'done', { workerProcessExited: true })
     }
     const live = startWorker(run, true)
-    let rows: { dispatch_id: string }[] = []
-    const seen = statementsRun(() => (rows = db.listActiveFederatedDispatches(run)))
-    expect(rows.map((row) => row.dispatch_id)).toEqual([live])
-    const listing = seen.at(-1) ?? ''
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EXPLAIN QUERY PLAN rows always carry a detail column.
-    const plan = db.db.prepare(`EXPLAIN QUERY PLAN ${listing}`).all(run) as { detail: string }[]
-    expect(plan[0]?.detail).toMatch(
-      /^(SCAN|SEARCH) wd USING (COVERING )?INDEX idx_worker_dispatches_recoverable\b/
-    )
+    const { ids, drivenBy } = listed(run)
+    expect(ids).toEqual([live])
+    expect(drivenBy).toMatch(BY_LIVE_WORKERS)
+  })
+
+  it('drives sparse federated history with many live local workers from the federated rows', () => {
+    const run = newRun()
+    db.failDispatch(startWorker(run, true), 'done', { workerProcessExited: true })
+    for (let i = 0; i < 40; i += 1) {
+      startWorker(run, false)
+    }
+    const { ids, drivenBy } = listed(run)
+    expect(ids).toEqual([])
+    expect(drivenBy).toMatch(BY_FEDERATED_ROWS)
+  })
+
+  it('returns only the asked Run, and every Run when none is named', () => {
+    const mine = newRun()
+    const other = newRun()
+    const a = startWorker(mine, true)
+    const b = startWorker(other, true)
+    for (let i = 0; i < 5; i += 1) {
+      startWorker(other, false)
+    }
+    expect(listed(mine).ids).toEqual([a])
+    expect(listed().ids).toEqual([a, b])
   })
 })

@@ -35,23 +35,37 @@ export function listActiveFederatedDispatches(
   this: OrchestrationDb,
   runId?: string
 ): FederatedDispatchRow[] {
-  // Local-only profiles have no federated rows; one page answers them without visiting live workers.
-  if (!this.db.prepare('SELECT 1 FROM federated_dispatches LIMIT 1').get()) {
+  // Each waiting coordinator re-arms every 15 s on main, so read the smaller of the federated rows and the
+  // live workers: the rowid span bounds the former in two seeks, and the live count stops at that bound.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one scalar column per row.
+  const span = this.db
+    .prepare(
+      `SELECT (SELECT max(rowid) FROM federated_dispatches)
+            - (SELECT min(rowid) FROM federated_dispatches) + 1 AS n`
+    )
+    .get() as { n: number | null }
+  if (span.n == null) {
     return []
   }
-  // Driven from the live workers' partial index (its IN list must match the index's text), so a waiting
-  // coordinator's re-arm reads the live fleet, not every federated Dispatch or every Dispatch of its Run.
-  const live = `SELECT fd.* FROM worker_dispatches wd
-       CROSS JOIN federated_dispatches fd ON fd.dispatch_id = wd.dispatch_id
-       CROSS JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id`
-  const order = `WHERE wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
+  // The IN list must match the live workers' partial index text for either plan to use it.
+  const liveStates = `wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one scalar column per row.
+  const live = this.db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM (SELECT 1 FROM worker_dispatches wd WHERE ${liveStates} LIMIT ?)`
+    )
+    .get(span.n) as { n: number }
+  const drive =
+    live.n < span.n
+      ? `worker_dispatches wd CROSS JOIN federated_dispatches fd ON fd.dispatch_id = wd.dispatch_id`
+      : `federated_dispatches fd CROSS JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id`
+  const sql = `SELECT fd.* FROM ${drive}
+       CROSS JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id
+       WHERE ${liveStates}${runId == null ? '' : ' AND dc.run_id = ?'}
        ORDER BY fd.rowid`
+  const statement = this.db.prepare(sql)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT fd.* is exactly the federated_dispatches row shape.
-  return (
-    runId == null
-      ? this.db.prepare(`${live} ${order}`).all()
-      : this.db.prepare(`${live} AND dc.run_id = ? ${order}`).all(runId)
-  ) as FederatedDispatchRow[]
+  return (runId == null ? statement.all() : statement.all(runId)) as FederatedDispatchRow[]
 }
 
 export function findNextTerminalFederatedDispatchPendingAcknowledgment(
