@@ -1,12 +1,13 @@
-// Share one read-only host status stream per target. Retain latest summaries across disconnect and merge fresh snapshots; tab maps own visibility, so this feed never retracts summaries.
+// Share one read-only host status stream per target. Retain latest summaries across disconnect and merge fresh snapshots; tab maps own visibility, so this feed retracts only deleted chats' summaries.
 
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type {
+  AgentSessionConversationName,
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../../shared/agent-session/agent-session-wire'
 import {
-  foldAgentSessionConversationNames,
+  applyAgentSessionConversationNames,
   type AgentSessionConversationNames
 } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-names'
 import {
@@ -29,7 +30,9 @@ export type StructuredAgentSessionStatusFeedOwner = {
   activate: () => () => void
   /** The live map, updated in place: read entries, never use its identity as a change signal. */
   getSnapshot: () => AgentSessionStatusSnapshot
+  /** Updated in place alongside `getNamingRevision`; read entries, compare `getNamingRevision` for changes. */
   getNamingSnapshot: () => AgentSessionConversationNames
+  getNamingRevision: () => number
   getAssociationRevision: () => number
   getSessionSleepState: (sessionId: string) => number | null | undefined
   getNamingActive: (sessionId: string) => boolean | null
@@ -54,7 +57,8 @@ export function structuredAgentSessionStatusFeedKey(target: RuntimeClientTarget)
 function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   // Updated in place like a keyed entity store: one session's change must not copy every retained summary.
   const snapshot = new Map<string, AgentSessionStatusSummary>()
-  let names: AgentSessionConversationNames = new Map()
+  const names = new Map<string, AgentSessionConversationName>()
+  let namingRevision = 0
   const associations = new AgentSessionAssociationObservation()
   let namingActiveSessionIds: Set<string> | null = null
   const confirmedSessions = new Set<string>()
@@ -105,12 +109,19 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
         event.session.sessionId,
         event.session.hostExecutionOwned ? null : (event.session.sleptAt ?? null)
       )
+    } else if (event.type === 'removed' && Array.isArray(event.sessionIds)) {
+      for (const sessionId of event.sessionIds) {
+        confirmedSessions.delete(sessionId)
+        knownSleep.delete(sessionId)
+      }
     } else {
       return
     }
     associations.observe(event)
-    // Names stay copy-on-write: tab-name observation compares this map's identity, and it copies only on a rename.
-    names = foldAgentSessionConversationNames(names, event)
+    // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
+    if (applyAgentSessionConversationNames(names, event)) {
+      namingRevision += 1
+    }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
       touched.add(sessionId)
     }
@@ -255,6 +266,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     },
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
+    getNamingRevision: () => namingRevision,
     getAssociationRevision: () => associations.revision,
     getSessionSleepState: (sessionId) => {
       const known = knownSleep.get(sessionId)

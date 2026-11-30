@@ -163,6 +163,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
   // Default-on, but hidden until a key is saved or a reading exists.
   const showCommandCode = visibleCommandCode !== null && statusBarItems.includes('command-code')
+  // Why positive detection only: Orca reads no Antigravity state, and a remote owner's PATH is unknown here.
+  const showAntigravityUsageNotice = detectedAgentIds?.includes('antigravity') === true
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
@@ -282,6 +284,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     setMenuOpen,
     setMenuPoint,
     setStatusBarUsageMode,
+    showAntigravityUsageNotice,
     showEmptyUsageCta,
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,

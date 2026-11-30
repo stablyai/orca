@@ -2,6 +2,11 @@ import { readdir, readFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import {
   createPackedRefsLookup,
@@ -20,8 +25,8 @@ import {
 // Keep refresh spawn-free: bounded metadata reads avoid Git subprocess pressure on terminal input.
 
 const MAX_SYMREF_DEPTH = 5
-// Bound parallel metadata reads without serial WSL/UNC round trips per worktree.
-const HEAD_IDENTITY_READ_CONCURRENCY = 8
+// Share the global background FS semaphore so bulk rebaselines cannot saturate Node's 4-thread libuv pool.
+const HEAD_IDENTITY_READ_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
 /** Cache scoped identities; unresolved reads must retry rather than becoming permanent misses. */
 export type WorktreeHeadIdentityCache = {
@@ -299,7 +304,10 @@ export async function readGitCommonHeadIdentities(
   // Bound libuv fanout; publish in listing order rather than completion order.
   const worktreesDir = joinLeaf(commonDirPath, 'worktrees')
   const reads = await mapWithConcurrency(staleNames, HEAD_IDENTITY_READ_CONCURRENCY, (name) =>
-    readLinkedEntryIdentity(commonDirPath, worktreesDir, name, packedRefs, resolved)
+    withBackgroundWorktreeFsSlot(
+      () => readLinkedEntryIdentity(commonDirPath, worktreesDir, name, packedRefs, resolved),
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
+    )
   )
   const headlessEntryKeys = new Set<string>()
   staleNames.forEach((name, index) => {

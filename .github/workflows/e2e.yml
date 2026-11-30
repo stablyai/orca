@@ -6,6 +6,11 @@ run-name: E2E ${{ inputs.ref || github.ref }}
 permissions:
   contents: read
 
+# Why per-run off PRs: a shared group lets a third dispatch cancel a pending one with different test_files.
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.artifact_suffix || 'default' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 on:
   workflow_call:
     inputs:
