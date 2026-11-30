@@ -2,6 +2,7 @@ import type { NativeChatTextBlock } from '../../../../../../src/shared/native-ch
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
+import { agentSessionOrcaStopCauseOf } from '../../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
@@ -18,7 +19,7 @@ export function noticeLineText(
   if (notice.orcaStop) {
     const say = nativeChatOrcaStopSay(t)
     return nativeChatOrcaStopRowText(
-      notice.orcaStop.cause,
+      agentSessionOrcaStopCauseOf(notice.orcaStop),
       names.hostName ?? say('unnamedServer'),
       { continueAvailable: names.continuation?.continueAvailable === true, remoteHost: true },
       say

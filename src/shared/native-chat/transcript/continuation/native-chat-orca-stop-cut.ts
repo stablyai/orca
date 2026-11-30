@@ -111,7 +111,8 @@ export function latestNativeChatOrcaStopCut(
   const causes = new Map<string, AgentSessionOrcaStopCause>()
   const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf, (item) => {
     const cause = item.turnScope?.kind === 'turn' ? orcaStopCauseOfRow(item) : null
-    if (cause && item.turnScope?.kind === 'turn' && !causes.has(item.turnScope.turnItemId)) {
+    // Newest first, so the last write is the turn's first stop row, as the SQL reader picks.
+    if (cause && item.turnScope?.kind === 'turn') {
       causes.set(item.turnScope.turnItemId, cause)
     }
   })

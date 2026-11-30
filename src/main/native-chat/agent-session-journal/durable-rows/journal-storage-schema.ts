@@ -143,7 +143,13 @@ const block = lazyZodSchema(() =>
         .object({ operationId: z.string(), afterFence: z.number(), clearedAt: z.number() })
         .optional(),
       failure: storedFailureFact.optional(),
-      orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
+      orcaStop: z
+        .object({
+          cause: z.string(),
+          machineRestarted: z.literal(true).optional(),
+          turnItemId: text
+        })
+        .optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,
       automationResultCleared: z.literal(true).optional(),
