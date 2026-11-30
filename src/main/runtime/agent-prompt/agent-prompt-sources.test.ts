@@ -44,6 +44,7 @@ function terminalRuntime(): {
   keys: string[]
   sends: number
   rows: Map<string, AgentStatusIpcPayload>
+  replaceSshProcess: () => void
   beforeWrite: (() => void) | null
 } {
   const rows = new Map<string, AgentStatusIpcPayload>([
@@ -80,6 +81,26 @@ function terminalRuntime(): {
   ])
   const keys: string[] = []
   const state: { sends: number; beforeWrite: (() => void) | null } = { sends: 0, beforeWrite: null }
+  let sshIncarnation = 'inc-9'
+  const terminalHandleForPane = (paneKey: string) =>
+    paneKey === SSH_PANE ? 'term-ssh' : paneKey === FOLDER_PANE ? 'term-folder' : 'term-shell'
+  const terminalIncarnation = (handle: string) =>
+    handle === 'term-ssh' ? sshIncarnation : handle === 'term-folder' ? 'inc-1' : 'inc-shell'
+  const observed = new Map(
+    [...rows].map(([paneKey, statusRow]) => {
+      const terminalHandle = terminalHandleForPane(paneKey)
+      return [
+        paneKey,
+        {
+          kind: 'observed' as const,
+          terminalHandle,
+          processIncarnation: terminalIncarnation(terminalHandle),
+          dispatchId: null,
+          statusRow: { ...statusRow }
+        }
+      ] as const
+    })
+  )
   const runtime = {
     agentTransitions: {
       trackedPanes: () => [
@@ -89,11 +110,13 @@ function terminalRuntime(): {
       ],
       latestRow: (paneKey: string) => rows.get(paneKey) ?? null
     },
-    getTerminalHandleForPaneKey: (paneKey: string) =>
-      paneKey === SSH_PANE ? 'term-ssh' : paneKey === FOLDER_PANE ? 'term-folder' : 'term-shell',
+    getTerminalHandleForPaneKey: terminalHandleForPane,
+    getTerminalProcessIncarnation: terminalIncarnation,
+    readObservedAgentStatusPaneIdentityFn: (paneKey: string) =>
+      observed.get(paneKey) ?? { kind: 'unobserved' },
     getTerminalPromptRequestBinding: (handle: string) => {
       if (handle === 'term-ssh') {
-        return { ptyId: 'pty:ssh:1', processIncarnation: 'inc-9' }
+        return { ptyId: 'pty:ssh:1', processIncarnation: sshIncarnation }
       }
       if (handle === 'term-folder') {
         return { ptyId: 'folder-pty', processIncarnation: 'inc-1' }
@@ -130,6 +153,9 @@ function terminalRuntime(): {
       return state.sends
     },
     rows,
+    replaceSshProcess() {
+      sshIncarnation = 'inc-10'
+    },
     set beforeWrite(value: (() => void) | null) {
       state.beforeWrite = value
     },
@@ -205,6 +231,19 @@ describe('agent prompt sources', () => {
       reason: 'stale'
     })
     expect(harness.sends).toBe(0)
+    expect(harness.keys).toEqual([])
+  })
+
+  it('does not reattribute a retained approval to a replacement terminal process', async () => {
+    const harness = terminalRuntime()
+    const directory = createAgentPromptDirectory(harness.runtime)
+    const approval = directory.list().find((item) => item.promptId === SSH_PROMPT)!
+    harness.replaceSshProcess()
+    expect(directory.list().map((item) => item.promptId)).toEqual([FOLDER_PROMPT])
+    expect(await directory.apply(approval, 'allow_once', 'op-1', 'phone-1')).toEqual({
+      ok: false,
+      reason: 'stale'
+    })
     expect(harness.keys).toEqual([])
   })
 
