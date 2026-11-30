@@ -246,8 +246,8 @@ mod unix_tests {
             &json!({ "id": "5", "type": "getSize", "payload": { "sessionId": "s1" } }),
         );
         let size = read_json_line(&mut ctrl_r);
-        assert_eq!(size["payload"]["cols"], 100);
-        assert_eq!(size["payload"]["rows"], 30);
+        assert_eq!(size["payload"]["size"]["cols"], 100);
+        assert_eq!(size["payload"]["size"]["rows"], 30);
 
         send_json(&mut ctrl_w, &json!({ "id": "6", "type": "listSessions" }));
         let list = read_json_line(&mut ctrl_r);
@@ -272,6 +272,21 @@ mod unix_tests {
         );
         let fg = read_json_line(&mut ctrl_r);
         assert_eq!(fg["payload"]["confirmed"], true);
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c2", "type": "getForegroundProcess", "payload": { "sessionId": "s1" } }),
+        );
+        let fg_name = read_json_line(&mut ctrl_r);
+        assert!(fg_name["payload"]["foregroundProcess"].is_string());
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c3", "type": "inspectProcess", "payload": { "sessionId": "s1" } }),
+        );
+        let insp = read_json_line(&mut ctrl_r);
+        assert_eq!(insp["payload"]["verdict"], "confirmed");
+        assert!(insp["payload"]["foregroundProcess"].is_string());
 
         send_json(
             &mut ctrl_w,

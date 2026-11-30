@@ -174,7 +174,7 @@ export function createOutOfProcessLauncher(
       }
       const launchGeneration = generation && 'launch' in generation ? generation.launch : null
       const userDataPath = environment.getPath('userData')
-      const rustHandle = await tryLaunchRustDaemon({
+      const rustLaunched = await tryLaunchRustDaemon({
         entryPath,
         userDataPath,
         socketPath,
@@ -184,8 +184,9 @@ export function createOutOfProcessLauncher(
         macosLoginSessionWatch,
         ...(spawnAdmission ? { spawnAdmission } : {})
       })
-      if (rustHandle) {
-        return rustHandle
+      if (rustLaunched) {
+        adoptionClient = rustLaunched.client
+        return await preserveDaemon()
       }
       const macHandle = await launchMacDaemonFromStableBundle(
         {

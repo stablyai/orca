@@ -71,6 +71,7 @@ pub struct HeadlessEmulator {
     osc_esc_pending: bool,
     suppress_color_query_replies: bool,
     saved_normal_scrollback_ansi: String,
+    alt_scan_tail: Vec<u8>,
 }
 
 impl HeadlessEmulator {
@@ -100,6 +101,7 @@ impl HeadlessEmulator {
             osc_esc_pending: false,
             suppress_color_query_replies: false,
             saved_normal_scrollback_ansi: String::new(),
+            alt_scan_tail: Vec::new(),
         }
     }
 
@@ -112,8 +114,16 @@ impl HeadlessEmulator {
         self.scan_osc_cwd(bytes);
         let was_alt = self.term.mode().contains(TermMode::ALT_SCREEN);
         if !was_alt {
-            if let Some(pos) = find_alt_screen_enter(bytes) {
-                self.processor.advance(&mut self.term, &bytes[..pos]);
+            // Scan across chunk boundary using the last 7 bytes so split `\x1b[?1049h` is caught.
+            let tail_len = self.alt_scan_tail.len();
+            let mut combined = Vec::with_capacity(tail_len + bytes.len());
+            combined.extend_from_slice(&self.alt_scan_tail);
+            combined.extend_from_slice(bytes);
+            if let Some(pos) = find_alt_screen_enter(&combined) {
+                let split_at = pos.saturating_sub(tail_len);
+                if split_at > 0 {
+                    self.processor.advance(&mut self.term, &bytes[..split_at]);
+                }
                 if !self.term.mode().contains(TermMode::ALT_SCREEN) {
                     let grid = self.term.grid();
                     let (normal_ansi, _) = serialize_grid_range(
@@ -125,11 +135,16 @@ impl HeadlessEmulator {
                     );
                     self.saved_normal_scrollback_ansi = normal_ansi;
                 }
-                self.processor.advance(&mut self.term, &bytes[pos..]);
+                self.processor.advance(&mut self.term, &bytes[split_at..]);
             } else {
                 self.processor.advance(&mut self.term, bytes);
             }
+            let keep = combined.len().min(7);
+            self.alt_scan_tail.clear();
+            self.alt_scan_tail
+                .extend_from_slice(&combined[combined.len() - keep..]);
         } else {
+            self.alt_scan_tail.clear();
             self.processor.advance(&mut self.term, bytes);
         }
         if !self.term.mode().contains(TermMode::ALT_SCREEN) {

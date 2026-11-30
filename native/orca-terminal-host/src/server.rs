@@ -458,9 +458,11 @@ fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Re
             Ok(json!({ "cwd": cwd }))
         }
         "getSize" => {
-            let session = get_session(state, payload)?;
-            let (cols, rows) = session.size();
-            Ok(json!({ "cols": cols, "rows": rows }))
+            let size = get_session(state, payload).ok().map(|s| {
+                let (cols, rows) = s.size();
+                json!({ "cols": cols, "rows": rows })
+            });
+            Ok(json!({ "size": size }))
         }
         "getSnapshot" => {
             let visible_projection = payload["visibleProjection"].as_bool().unwrap_or(false);
@@ -518,22 +520,11 @@ fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Re
             }
             Ok(json!({ "ok": true }))
         }
-        "getForegroundProcess" => {
+        "getForegroundProcess" | "confirmForegroundProcess" => {
             let name = get_session(state, payload)
                 .ok()
                 .and_then(|s| s.foreground_process_name());
-            Ok(json!({ "processName": name }))
-        }
-        "confirmForegroundProcess" => {
-            let expected = payload["processName"].as_str().unwrap_or("");
-            let actual = get_session(state, payload)
-                .ok()
-                .and_then(|s| s.foreground_process_name());
-            let confirmed = !expected.is_empty()
-                && actual
-                    .as_deref()
-                    .is_some_and(|a| a.eq_ignore_ascii_case(expected));
-            Ok(json!({ "confirmed": confirmed, "processName": actual }))
+            Ok(json!({ "foregroundProcess": name }))
         }
         "confirmShellForeground" => {
             let actual = get_session(state, payload)
@@ -542,17 +533,24 @@ fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Re
             let confirmed = actual
                 .as_deref()
                 .is_some_and(process_inspect::is_known_shell_name);
-            Ok(json!({ "confirmed": confirmed, "processName": actual }))
+            Ok(json!({ "confirmed": confirmed }))
         }
         "inspectProcess" => {
-            let pid = payload["pid"].as_u64().map(|p| p as u32);
-            let exists = pid.is_some_and(process_inspect::process_exists);
-            let name = if exists {
-                pid.and_then(process_inspect::process_name_for_pid)
-            } else {
-                None
-            };
-            Ok(json!({ "exists": exists, "processName": name }))
+            let expected_inc = payload["expectedIncarnationId"].as_str();
+            let session = get_session(state, payload).ok().filter(|s| {
+                expected_inc.is_none_or(|exp| s.incarnation_id == exp)
+            });
+            let fg = session.and_then(|s| s.foreground_process_name());
+            let has_child = fg
+                .as_deref()
+                .is_some_and(|name| !process_inspect::is_known_shell_name(name));
+            let verdict = if fg.is_some() { "confirmed" } else { "unknown" };
+            Ok(json!({
+                "foregroundProcess": fg,
+                "hasChildProcesses": has_child,
+                "verdict": verdict,
+                "reason": Value::Null
+            }))
         }
         "shutdown" => {
             let kill_sessions = payload["killSessions"].as_bool().unwrap_or(false);

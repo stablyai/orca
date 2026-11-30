@@ -70,21 +70,6 @@ pub fn process_name_for_pid(_pid: u32) -> Option<String> {
 }
 
 #[cfg(unix)]
-pub fn process_exists(pid: u32) -> bool {
-    // SAFETY: kill(pid, 0) checks process existence without delivering a signal.
-    let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
-    if rc == 0 {
-        return true;
-    }
-    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-}
-
-#[cfg(not(unix))]
-pub fn process_exists(_pid: u32) -> bool {
-    false
-}
-
-#[cfg(unix)]
 pub fn foreground_process_name(master_fd: Option<RawFd>, fallback_pid: Option<u32>) -> Option<String> {
     if let Some(fd) = master_fd {
         // SAFETY: fd is a live PTY master descriptor owned by the session.
@@ -120,7 +105,6 @@ mod tests {
     #[test]
     fn inspects_current_process() {
         let pid = std::process::id();
-        assert!(process_exists(pid));
         assert!(process_name_for_pid(pid).is_some());
     }
 }

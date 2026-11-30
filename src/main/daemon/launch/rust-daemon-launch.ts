@@ -1,12 +1,11 @@
 import { spawnProcess } from '@orca/process-host'
+import type { ChildProcess } from 'node:child_process'
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DaemonClient } from '../transport/client/daemon-client'
-import { holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { terminateLaunchedDaemonChild } from './daemon-launched-child'
-import type { DaemonProcessHandle } from './daemon-spawner'
 
 const RUST_DAEMON_STARTUP_TIMEOUT_MS = 5_000
 const RUST_DAEMON_POLL_INTERVAL_MS = 40
@@ -72,24 +71,35 @@ export type RustDaemonLaunchParams = {
   spawnAdmission?: 'observe' | 'enforce'
 }
 
+export type RustDaemonLaunchResult = {
+  child: ChildProcess
+  client: DaemonClient
+}
+
 /** Opt-in launcher for `native/orca-terminal-host` (`ORCA_USE_RUST_DAEMON=1`); returns null to fall back to Node. */
 export async function tryLaunchRustDaemon(
   params: RustDaemonLaunchParams
-): Promise<DaemonProcessHandle | null> {
+): Promise<RustDaemonLaunchResult | null> {
   const binPath = await resolveRustDaemonBinary()
   if (!binPath) {
     return null
   }
   const args = buildDaemonScriptArgs(params, binPath)
   let exited = false
-  const child = spawnProcess({
-    program: binPath,
-    args,
-    cwd: params.userDataPath,
-    detached: true,
-    stdio: 'ignore',
-    env: { ...process.env, ORCA_USER_DATA_PATH: params.userDataPath }
-  })
+  let child: ChildProcess
+  try {
+    child = spawnProcess({
+      program: binPath,
+      args,
+      cwd: params.userDataPath,
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, ORCA_USER_DATA_PATH: params.userDataPath }
+    })
+  } catch (error) {
+    console.warn('[daemon] failed to spawn orca-terminal-host, falling back to Node:', error)
+    return null
+  }
   child.once('exit', () => {
     exited = true
   })
@@ -106,13 +116,5 @@ export async function tryLaunchRustDaemon(
     await terminateLaunchedDaemonChild(child)
     return null
   }
-  return await holdDaemonAdoptionLease(
-    { shutdown: () => terminateLaunchedDaemonChild(child) },
-    {
-      socketPath: params.socketPath,
-      tokenPath: params.tokenPath,
-      pidPath: params.pidPath,
-      connectedClient: client
-    }
-  )
+  return { child, client }
 }
