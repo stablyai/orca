@@ -30,7 +30,6 @@ import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-cre
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-release'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
-import { runLifecycleWriteTransaction } from './lifecycle-write-transaction-runner'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -105,19 +104,19 @@ class OrchestrationDbCore {
       )
       for (const column of columns) {
         if (!existing.has(column)) {
-          const addColumnSql =
+          this.db.exec(
             table === 'messages' && column === 'whole_offer_operation_id'
-              ? `ALTER TABLE ${table} ADD COLUMN ${column} TEXT;
+              ? `BEGIN IMMEDIATE;
+                 ALTER TABLE ${table} ADD COLUMN ${column} TEXT;
                  UPDATE messages SET whole_offer_operation_id =
                    (SELECT s.operation_id FROM structured_mail_sends s
                      WHERE s.message_id = messages.id
                      ORDER BY (s.mailbox_handle = messages.to_handle) DESC, s.minted_at_ms ASC
                      LIMIT 1)
-                 WHERE id IN (SELECT message_id FROM structured_mail_sends);`
+                 WHERE id IN (SELECT message_id FROM structured_mail_sends);
+                 COMMIT;`
               : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
-          runLifecycleWriteTransaction(this.db, `add_${table}_${column}`, () => {
-            this.db.exec(addColumnSql)
-          })
+          )
         }
       }
     }
