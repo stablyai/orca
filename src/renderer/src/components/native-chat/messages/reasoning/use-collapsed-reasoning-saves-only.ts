@@ -1,17 +1,18 @@
 import { useEffect } from 'react'
 import { documentRowCollapsed } from '../../session/structured/read/document-viewer-visibility'
 
-/** While a streaming thought is collapsed its chat takes saves only, not every live text window. */
+/** While the live thought is collapsed its chat takes saves only, not every live text window. Only
+ *  the live line asks: it discloses a thought only when nothing newer is drawn. */
 export function useCollapsedReasoningSavesOnly(
   sessionId: string | undefined,
   rowKey: string | undefined,
-  collapsedStreaming: boolean
+  collapsed: boolean
 ): void {
   useEffect(
     () =>
-      collapsedStreaming && sessionId !== undefined && rowKey !== undefined
+      collapsed && sessionId !== undefined && rowKey !== undefined
         ? documentRowCollapsed(sessionId, rowKey)
         : undefined,
-    [collapsedStreaming, sessionId, rowKey]
+    [collapsed, sessionId, rowKey]
   )
 }
