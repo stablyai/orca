@@ -172,6 +172,8 @@ export async function acpLaunchConnect<
   discardTemp: () => void
   /** Right before the terminal host spawns a fresh agent: the chat's temp folder is emptied. */
   beforeHostSpawn?: () => Promise<void>
+  /** Before a direct spawn: its private temp folder made ready. */
+  beforeDirectSpawn: () => Promise<void>
 }> {
   const temp = deps.spec.privateTempDirectory
     ? await acpPrivateTempConnect(deps, closedBeforeSpawn, sessionId).catch((error: unknown) => {
@@ -189,6 +191,7 @@ export async function acpLaunchConnect<
     connect: acpReleaseWithChild(connect, launch.release),
     tempEnv: temp?.env ?? {},
     discardTemp: temp?.discard ?? (() => {}),
-    ...(temp ? { beforeHostSpawn: temp.beforeHostSpawn } : {})
+    ...(temp ? { beforeHostSpawn: temp.beforeHostSpawn } : {}),
+    beforeDirectSpawn: temp?.beforeDirectSpawn ?? (async () => {})
   }
 }

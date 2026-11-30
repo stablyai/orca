@@ -26,12 +26,8 @@ export async function relayAcpStructuredLaunch(
   const sessionId = input.acquire.identity.sessionId
   const { spec } = launch
   // Keep the last abort check and spawn synchronous when no temp directory is needed.
-  const { connect, tempEnv, discardTemp, beforeHostSpawn } = await acpLaunchConnect(
-    input.deps,
-    launch,
-    closedBeforeSpawn,
-    sessionId
-  )
+  const { connect, tempEnv, discardTemp, beforeHostSpawn, beforeDirectSpawn } =
+    await acpLaunchConnect(input.deps, launch, closedBeforeSpawn, sessionId)
   const { command, args, cwd } = launch
   const { env, envToDelete } = acpProcessEnvironment(launch)
   // The terminal host spawns a relayed agent itself, so it gets the private temp folder here.
@@ -50,6 +46,9 @@ export async function relayAcpStructuredLaunch(
         beforeHostSpawn
       )
     )
+    if (!relayed) {
+      await beforeDirectSpawn()
+    }
     // The last wait before the synchronous spawn; a relayed agent already runs on its login.
     const ready = relayed
       ? accountReady

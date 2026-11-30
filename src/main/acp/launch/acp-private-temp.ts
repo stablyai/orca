@@ -4,8 +4,7 @@
 // only once the last one is gone. Anything else runs in a folder of its own run.
 
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { ensureOwnedPrivateDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
@@ -123,14 +122,49 @@ function sweepRoot(root: string, logger?: StructuredAgentSessionLogger): Promise
   return attempt
 }
 
+type Folder = { path: string; remove: () => void }
+
 /** A folder of one process's own, gone with it. */
-function oneRunFolder(root: string, logger?: StructuredAgentSessionLogger) {
-  const path = mkdtempSync(join(root, RUN_PREFIX))
+async function oneRunFolder(root: string, logger?: StructuredAgentSessionLogger): Promise<Folder> {
+  const path = await mkdtemp(join(root, RUN_PREFIX))
   const name = path.slice(root.length + 1)
   named(madeThisRun, root).add(name)
   return {
     path,
     remove: () => void removeFolder(path, logger).finally(() => madeThisRun.get(root)?.delete(name))
+  }
+}
+
+/** Names the chat a folder is for, so a hash shared with another chat is never emptied. */
+const OWNER_FILE = '.orca-chat'
+/** Per chat folder: its removal under way, which a fresh spawn of that chat waits for. */
+const removingChat = new Map<string, Promise<void>>()
+
+/** Empties the chat's folder for its fresh agent; false when another chat's name is on it. */
+async function emptyChatFolder(path: string, sessionId: string): Promise<boolean> {
+  await removingChat.get(path)
+  const owner = await readFile(join(path, OWNER_FILE), 'utf8').catch(() => null)
+  if (owner !== null && owner !== sessionId) {
+    return false
+  }
+  await rm(path, { recursive: true, force: true })
+  await mkdir(path, { mode: 0o700 })
+  await writeFile(join(path, OWNER_FILE), sessionId, { mode: 0o600 })
+  return true
+}
+
+/** The chat's folder, gone once its agent's exit is proven; its chat's next spawn waits for that. */
+function chatFolder(path: string, logger?: StructuredAgentSessionLogger): Folder {
+  return {
+    path,
+    remove: () => {
+      const removal = removeFolder(path, logger).finally(() => {
+        if (removingChat.get(path) === removal) {
+          removingChat.delete(path)
+        }
+      })
+      removingChat.set(path, removal)
+    }
   }
 }
 
@@ -140,6 +174,8 @@ export type AcpPrivateTemp<Connection> = {
   connect: ConnectAcpAgent<Connection>
   /** Right before the terminal host spawns a fresh agent for the chat: its folder is emptied. */
   beforeHostSpawn: () => Promise<void>
+  /** Before a direct spawn, the last wait: the chat's folder emptied, or one of the spawn's own. */
+  beforeDirectSpawn: () => Promise<void>
   /** For a launch that never connects: a folder of its own goes. */
   discard: () => void
 }
@@ -147,9 +183,9 @@ export type AcpPrivateTemp<Connection> = {
 const tempEnv = (path: string) => ({ TMPDIR: path, TEMP: path, TMP: path })
 
 /**
- * The launch's temp folder. A chat's (with `sessionId`) is its chat's: a reattached agent goes on in
- * it, and only a fresh spawn empties it. If emptying fails, or the host may have spawned an agent
- * for this launch already (an unanswered spawn), the direct spawn runs in a folder of its own.
+ * The launch's temp folder. A chat's (with `sessionId`) is its chat's: a reattached agent goes on
+ * in it, only a fresh spawn empties it, and a proven exit removes it. If emptying fails, or the host
+ * may have spawned an agent for this launch already, a direct spawn runs in a folder of its own.
  */
 export async function acpPrivateTempConnect<
   Connection extends Pick<AcpStructuredConnection, 'onExit'> = AcpStructuredConnection
@@ -162,94 +198,70 @@ export async function acpPrivateTempConnect<
   /** The chat a structured launch is for; a task or listing has none, and never outlives Orca. */
   sessionId?: string
 ): Promise<AcpPrivateTemp<Connection>> {
+  const { logger } = deps
   const dataRoot = join(deps.dataDirectory, 'acp-temp', deps.spec.agent)
-  const root = acpTempRoot(dataRoot, deps.logger)
+  const root = acpTempRoot(dataRoot, logger)
   const chat = sessionId === undefined ? null : chatFolderName(sessionId)
   if (chat !== null) {
     named(launchedThisRun, root).add(chat)
   }
   // Why: runs from before the /tmp root left their folders (about 1 GB each) in the data root.
-  await Promise.all([...new Set([dataRoot, root])].map((at) => sweepRoot(at, deps.logger)))
+  await Promise.all([...new Set([dataRoot, root])].map((at) => sweepRoot(at, logger)))
   const own = await mkdir(root, { recursive: true })
-    .then(() => (chat === null ? oneRunFolder(root, deps.logger) : null))
+    .then(() => (chat === null ? oneRunFolder(root, logger) : null))
     .catch((error: unknown) => {
       throw launchPreparationFailure(error)
     })
-  const chatPath = chat === null ? null : join(root, chat)
+  const chatFolderOf = chat === null ? null : chatFolder(join(root, chat), logger)
   let hostSpawned = false
+  let direct: Folder | null = own
   let connected = false
   return {
-    env: tempEnv(own?.path ?? chatPath ?? root),
+    env: tempEnv(own?.path ?? chatFolderOf?.path ?? root),
     beforeHostSpawn: async () => {
-      if (chatPath !== null && sessionId !== undefined) {
+      if (chatFolderOf !== null && sessionId !== undefined) {
         hostSpawned = true
-        if (!emptyChatFolder(chatPath, sessionId)) {
+        if (!(await emptyChatFolder(chatFolderOf.path, sessionId))) {
           throw launchPreparationFailure(new Error('another chat holds this chat temp folder'))
         }
       }
     },
+    beforeDirectSpawn: async () => {
+      if (chatFolderOf === null || sessionId === undefined) {
+        return
+      }
+      const emptied =
+        !hostSpawned && (await emptyChatFolder(chatFolderOf.path, sessionId).catch(() => false))
+      // A file still held open (Windows) keeps the folder; this spawn gets one of its own.
+      direct = emptied ? chatFolderOf : await oneRunFolder(root, logger)
+    },
     discard: () => {
       if (!connected) {
         connected = true
-        own?.remove()
+        direct?.remove()
       }
     },
     connect: (launch, options) => {
       connected = true
-      let folder: { path: string; remove?: () => void } | null = own
+      // A relayed agent runs in its chat's folder, which the host spawned it with.
+      const folder = options.relayed ? (own ?? chatFolderOf) : direct
       try {
         closedBeforeSpawn()
-        // A relayed agent runs in what the host spawned it with; only a direct spawn prepares one.
-        folder = options.relayed
-          ? own
-          : (own ?? directChatFolder(root, chatPath, hostSpawned, sessionId))
-        const env = folder ? tempEnv(folder.path) : {}
+        const env = folder && !options.relayed ? tempEnv(folder.path) : {}
         const connection = deps.connect({ ...launch, env: { ...launch.env, ...env } }, options)
-        connection.onExit(() => folder?.remove?.())
+        // An exit the host couldn't prove leaves the folder to the chat's next spawn.
+        connection.onExit((exit) => {
+          if (!exit.outcomeLost) {
+            folder?.remove()
+          }
+        })
         return connection
       } catch (error) {
-        folder?.remove?.()
+        if (!options.relayed) {
+          folder?.remove()
+        }
         throw error
       }
     }
   }
-}
-
-/** Names the chat a folder is for, so a hash shared with another chat is never emptied. */
-const OWNER_FILE = '.orca-chat'
-
-/** Empties the chat's folder for its fresh agent; false when another chat's name is on it. */
-function emptyChatFolder(path: string, sessionId: string): boolean {
-  let owner: string | null = null
-  try {
-    owner = readFileSync(join(path, OWNER_FILE), 'utf8')
-  } catch {
-    // None yet: a new folder, or one from before it was named.
-  }
-  if (owner !== null && owner !== sessionId) {
-    return false
-  }
-  rmSync(path, { recursive: true, force: true })
-  mkdirSync(path, { mode: 0o700 })
-  writeFileSync(join(path, OWNER_FILE), sessionId, { mode: 0o600 })
-  return true
-}
-
-/** The chat's folder emptied for a direct spawn, else a folder of the spawn's own. */
-function directChatFolder(
-  root: string,
-  chatPath: string | null,
-  hostSpawned: boolean,
-  sessionId: string | undefined
-): { path: string; remove?: () => void } {
-  if (chatPath !== null && sessionId !== undefined && !hostSpawned) {
-    try {
-      if (emptyChatFolder(chatPath, sessionId)) {
-        return { path: chatPath }
-      }
-    } catch {
-      // A file still held open (Windows) keeps the folder; this spawn gets one of its own.
-    }
-  }
-  return oneRunFolder(root)
 }

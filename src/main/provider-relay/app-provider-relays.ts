@@ -1,5 +1,5 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
-import { unansweredSpawn } from './provider-relay-unanswered-spawn'
+import { settleUnansweredSpawn, spawnUnlessEarlier } from './provider-relay-unanswered-spawn'
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
 import { policyFor, type ProviderRelayOpenWork } from './provider-relay-detach-policy-for'
 export {
@@ -261,20 +261,20 @@ async function launchRelayed(
     front,
     client?.getDaemonIdentity()?.launchNonce
   )
+  // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
+  const earlier = await settleUnansweredSpawn(client && providerRelayChannel(client), relay.chatKey)
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (!client || !spec || !(await daemonReadsFolder(client, spec.cwd))) {
+  if (!client || !spec || (!earlier && !(await daemonReadsFolder(client, spec.cwd)))) {
     return null
   }
-  await relay.beforeSpawn?.()
   const channel = providerRelayChannel(client)
-  let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
-  try {
-    const { chatKey, markers, keep } = relay
-    const policy = policyFor(markers)
-    spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
-  } catch {
-    spawned = await unansweredSpawn(channel, relay.chatKey)
+  if (!earlier) {
+    await relay.beforeSpawn?.()
   }
+  const { chatKey, markers, keep } = relay
+  const spawned = await spawnUnlessEarlier(channel, chatKey, earlier, () =>
+    channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept)
+  )
   if (!('relayId' in spawned)) {
     return null
   }
