@@ -43,6 +43,8 @@ export function clampPanZoom(zoom: number, fitScale: number): number {
   return Math.min(getMaxPanZoom(fitScale), Math.max(getMinPanZoom(fitScale), zoom))
 }
 
+const NO_INSETS: PanZoomInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+
 /** With `visible`, content stops at the viewport edges past the insets and stays centered between them while it fits. */
 function clampAxis(
   center: number,
@@ -85,8 +87,6 @@ function clampPanZoomCenter(
     )
   }
 }
-
-const NO_INSETS: PanZoomInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 
 /** Moves the content by a distance in viewport pixels. */
 export function panView(

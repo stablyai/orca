@@ -55,7 +55,7 @@ function pinchOf(points: PanZoomPoint[]): Pinch {
 export function useMobilePanZoom(
   content: PanZoomSize | null,
   upscale: boolean,
-  /** Chrome over the canvas edges: fit stays full-bleed, but zoomed content can pan clear of it. */
+  /** Chrome over the canvas edges: fit scale still uses the whole canvas, but content is centered and panned clear of the chrome. */
   insets?: PanZoomInsets
 ): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
@@ -118,13 +118,13 @@ export function useMobilePanZoom(
       zoomViewAt({ ...g, view: from, nextZoom, anchor, contain: true })
     const toggleZoom = (point: PanZoomPoint, g: Geometry): void => {
       setManualView((current) => {
-        // A drag at fit leaves a view at zoom 1; that still counts as fitted.
+        // A drag at fit leaves a view at zoom 1; that still counts as fitted, so zoom in from where it sits.
         if (current && current.zoom !== 1) {
           return null
         }
         // Prefer actual size when it is a real step up from fit; otherwise a fixed magnification.
         const actual = 1 / g.fitScale
-        return zoomAt(containedView(null, g), actual > 1.5 ? actual : DOUBLE_TAP_ZOOM, point, g)
+        return zoomAt(containedView(current, g), actual > 1.5 ? actual : DOUBLE_TAP_ZOOM, point, g)
       })
     }
     const endPointer = (event: React.PointerEvent<HTMLDivElement>): void => {

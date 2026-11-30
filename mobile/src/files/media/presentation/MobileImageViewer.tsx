@@ -61,7 +61,7 @@ export function MobileImageViewer({
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
   const controlsTop = insets.top + spacing.sm
-  // The stage stays full-bleed; these let zoomed content pan out from under the notch, cutouts and control row.
+  // The stage stays full-bleed and fit uses all of it; content is centered and panned clear of the notch, cutouts and control row.
   const contentInsets = {
     top: controlsTop + BUTTON_SIZE + spacing.sm,
     right: insets.right,
