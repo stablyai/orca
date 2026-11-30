@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/agent-launch/choices/project-agent-launch-defaults'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -127,7 +128,29 @@ function RepositoryAgentDefaultsEditor({
   }
   const disabled = pending || saving
   const inherit = t('settings.projectAgentDefaults.inherit', 'Use host default')
+  const blankLabel = t('settings.projectAgentDefaults.blank', 'Blank terminal')
   const agents = getAgentCatalog()
+  const hostAgent = pending ? undefined : hostSettings?.defaultTuiAgent
+  const hostAgentLabel =
+    hostAgent === 'blank'
+      ? blankLabel
+      : agents.find((candidate) => candidate.id === hostAgent)?.label
+  // Name what "inherit" resolves to, so the choice is not a guess.
+  const inheritAgent = hostAgentLabel
+    ? t('settings.projectAgentDefaults.inheritNamed', 'Use host default ({{value0}})', {
+        value0: hostAgentLabel
+      })
+    : inherit
+  const saveFailed =
+    hostId === LOCAL_EXECUTION_HOST_ID
+      ? t(
+          'settings.projectAgentDefaults.saveFailedLocal',
+          'Could not save project defaults. Try again.'
+        )
+      : t(
+          'settings.projectAgentDefaults.saveFailed',
+          'Could not save project defaults. Check the connection and update the project’s runtime if needed.'
+        )
   return (
     <SearchableSetting {...entry} forceVisible={forceVisible}>
       <SettingsGroup title={entry.title} description={entry.description}>
@@ -142,7 +165,10 @@ function RepositoryAgentDefaultsEditor({
                   value === 'inherit'
                     ? undefined
                     : (agents.find((candidate) => candidate.id === value)?.id ?? 'blank')
-                setEditingAgent(null)
+                // A new concrete default moves the model editor to it; inherit or blank keeps the agent being inspected.
+                if (next && next !== 'blank') {
+                  setEditingAgent(null)
+                }
                 void save({ ...defaults, defaultTuiAgent: next })
               }}
             >
@@ -150,10 +176,8 @@ function RepositoryAgentDefaultsEditor({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="inherit">{inherit}</SelectItem>
-                <SelectItem value="blank">
-                  {t('settings.projectAgentDefaults.blank', 'Blank terminal')}
-                </SelectItem>
+                <SelectItem value="inherit">{inheritAgent}</SelectItem>
+                <SelectItem value="blank">{blankLabel}</SelectItem>
                 {agents.map((candidate) => (
                   <SelectItem key={candidate.id} value={candidate.id}>
                     {candidate.label}
@@ -209,14 +233,11 @@ function RepositoryAgentDefaultsEditor({
             disabled={disabled || !defaults}
             onClick={() => void save(undefined)}
           >
-            {t('settings.projectAgentDefaults.reset', 'Reset to host defaults')}
+            {t('settings.projectAgentDefaults.resetAll', 'Reset all project defaults')}
           </Button>
           {error ? (
             <p role="alert" className="text-xs text-destructive">
-              {t(
-                'settings.projectAgentDefaults.saveFailed',
-                'Could not save project defaults. Check the connection and update the project’s runtime if needed.'
-              )}
+              {saveFailed}
             </p>
           ) : null}
         </div>

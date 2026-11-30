@@ -2010,11 +2010,13 @@
       "title": "Agent defaults",
       "description": "Default agent and model for new work in this project. Unset choices inherit this host’s defaults.",
       "inherit": "Use host default",
+      "inheritNamed": "Use host default ({{value0}})",
       "agent": "Default agent",
       "blank": "Blank terminal",
       "modelsFor": "Model defaults for",
-      "reset": "Reset to host defaults",
+      "resetAll": "Reset all project defaults",
       "saveFailed": "Could not save project defaults. Check the connection and update the project’s runtime if needed.",
+      "saveFailedLocal": "Could not save project defaults. Try again.",
       "keywords": "agent model reasoning effort default"
     },
     "groupHooks": {
