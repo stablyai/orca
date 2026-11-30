@@ -35,17 +35,18 @@ export function listActiveFederatedDispatches(
   this: OrchestrationDb,
   runId?: string
 ): FederatedDispatchRow[] {
-  return this.db
-    .prepare(
-      `SELECT fd.*
-       FROM federated_dispatches fd
-       INNER JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id
-       INNER JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id
-       WHERE wd.state IN ('starting', 'ready', 'stopping', 'start_unknown', 'stop_unknown')
-         AND (? IS NULL OR dc.run_id = ?)
+  // Driven from the live workers' partial index (its IN list must match the index's text), so a waiting
+  // coordinator's re-arm reads the live fleet, not every federated Dispatch or every Dispatch of its Run.
+  const live = `SELECT fd.* FROM worker_dispatches wd
+       CROSS JOIN federated_dispatches fd ON fd.dispatch_id = wd.dispatch_id
+       CROSS JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id`
+  const order = `WHERE wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
        ORDER BY fd.rowid`
-    )
-    .all(runId ?? null, runId ?? null) as FederatedDispatchRow[]
+  return (
+    runId === undefined
+      ? this.db.prepare(`${live} ${order}`).all()
+      : this.db.prepare(`${live} AND dc.run_id = ? ${order}`).all(runId)
+  ) as FederatedDispatchRow[]
 }
 
 export function findNextTerminalFederatedDispatchPendingAcknowledgment(

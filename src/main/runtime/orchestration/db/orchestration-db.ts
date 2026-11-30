@@ -146,6 +146,10 @@ class OrchestrationDbCore {
         ON dispatch_contexts(creator_dispatch_id, status);
       CREATE INDEX IF NOT EXISTS idx_runs_current_coordinator_handle ON runs(coordinator_handle);
       CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at, id);
+      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_follow_up_mail
+        ON dispatch_contexts(follow_up_mail_at) WHERE follow_up_mail_at IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_messages_stop_escalations
+        ON messages(sequence) WHERE type = 'escalation' AND id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
       CREATE INDEX IF NOT EXISTS idx_runs_current_pane_exact
         ON runs(coordinator_pane_key) WHERE legacy = 0 AND coordinator_pane_key IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_runs_current_pane_leaf
