@@ -11,7 +11,7 @@ import { readWorkerPresence } from '../../db/worker-presence/worker-presence-sto
 import { WorkerBackgroundWaits } from './worker-background-waits'
 import {
   SELF_WAKE_FALLBACK_MS,
-  chatWakesItselfOnBackgroundExit
+  chatBackgroundExitWake
 } from './chat-worker-background-wake'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
@@ -425,12 +425,13 @@ describe('a worker waiting on its own background task', () => {
       expect(reactiveAcpAgents).toEqual(
         expect.arrayContaining(['antigravity', 'qwen-code', 'codebuddy'])
       )
-      for (const agent of [...reactiveAcpAgents, 'claude', 'grok']) {
-        expect(chatWakesItselfOnBackgroundExit(agent)).toBe(true)
+      for (const agent of [...reactiveAcpAgents, 'grok']) {
+        expect(chatBackgroundExitWake(agent)).toBe('fallback')
       }
-      expect(chatWakesItselfOnBackgroundExit('codex')).toBe(false)
-      expect(chatWakesItselfOnBackgroundExit('pi')).toBe(false)
-      expect(chatWakesItselfOnBackgroundExit('opencode')).toBe(false)
+      expect(chatBackgroundExitWake('claude')).toBe('guaranteed')
+      expect(chatBackgroundExitWake('codex')).toBe('none')
+      expect(chatBackgroundExitWake('pi')).toBe('none')
+      expect(chatBackgroundExitWake('opencode')).toBe('none')
     })
 
     it('lets a reactive ACP chat worker take its own turn without sending a second Orca wake', () => {
@@ -471,25 +472,21 @@ describe('a worker waiting on its own background task', () => {
       ])
     })
 
-    it('leaves a Claude worker to wake itself', () => {
-      const orca = endWait('claude')
+    it('wakes a fallback-mode chat worker if Orca restarts during the fallback window', () => {
+      endWait('antigravity')
       expect(workerMail()).toEqual([])
 
-      row = {
-        ...chatRow('working', 'claude'),
-        workingMode: undefined,
-        backgroundCommands: undefined,
-        mainAgent: { state: 'working', stateStartedAt: TURN_END + 1_000 }
-      }
-      orca.observe({
-        kind: 'moved',
-        paneKey: CHAT_PANE,
-        workspace: { worktreeId: 'repo::/w', sshHostId: null },
-        from: 'done',
-        to: 'working',
-        at: 3,
-        transition: null
-      })
+      // Orca restarts while the chat is still idle on the same turn end; arm() recovers the wake.
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([
+        { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
+      ])
+    })
+
+    it('leaves a Claude worker to wake itself even when its turn takes longer than the fallback bound', () => {
+      endWait('claude')
+      expect(workerMail()).toEqual([])
 
       advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])

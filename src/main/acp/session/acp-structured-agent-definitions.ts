@@ -27,7 +27,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     ...spec.account.pin,
     instructionsEachStart: spec.instructions?.eachStart ?? false,
     ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
-      ? { wakesOnBackgroundExit: true as const }
+      ? { wakesOnBackgroundExit: 'fallback' as const }
       : {}),
     capabilities: {
       // ACP has no stable rewind or goal methods.

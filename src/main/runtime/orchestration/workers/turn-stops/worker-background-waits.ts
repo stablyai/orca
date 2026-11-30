@@ -15,7 +15,7 @@ import {
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   SELF_WAKE_FALLBACK_MS,
-  chatWakesItselfOnBackgroundExit,
+  chatBackgroundExitWake,
   heldTurnFinished,
   wakeChatWorkerAfterBackgroundExit
 } from './chat-worker-background-wake'
@@ -85,11 +85,34 @@ export class WorkerBackgroundWaits {
     }
     const row = recorded.paneKey ? this.deps.readHookRow(recorded.paneKey) : null
     if (!rowsShowWait(row ? [row] : [], recorded)) {
+      if (
+        recorded.chat &&
+        recorded.paneKey &&
+        row?.structuredHost &&
+        heldTurnFinished(row, recorded.since)
+      ) {
+        // After a restart any in-process self-wake is gone; wake or report finish now so a worker can't stall.
+        if (chatBackgroundExitWake(row.agentType) === 'guaranteed') {
+          this.deps.setTimer(
+            () => this.reportChatFinish(recorded.paneKey!, recorded.since),
+            AGENT_DONE_QUIET_MS
+          )
+        } else {
+          this.wakeOrReportChatFinish(recorded.paneKey, row, {
+            since: recorded.since,
+            commands: recorded.commands
+          })
+        }
+        return
+      }
       settleWorkerRestUnreported(db, dispatchId)
       return
     }
     if (recorded.paneKey) {
       this.waitingSince.set(recorded.paneKey, recorded.since)
+      if (recorded.commands?.length) {
+        this.waitCommands.set(recorded.paneKey, recorded.commands)
+      }
     }
   }
 
@@ -188,17 +211,19 @@ export class WorkerBackgroundWaits {
       if (!heldTurnFinished(row, since)) {
         return
       }
+      const mode = chatBackgroundExitWake(row.agentType)
+      if (mode === 'guaranteed') {
+        this.deps.setTimer(() => this.reportChatFinish(paneKey, since), AGENT_DONE_QUIET_MS)
+        return
+      }
       const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
       const userStopped =
         sessionId !== null && this.deps.backgroundStopRequestedSince?.(sessionId, since) === true
-      if (!userStopped && chatWakesItselfOnBackgroundExit(row.agentType)) {
+      if (mode === 'fallback' && !userStopped) {
         this.scheduleSelfWakeFallback(paneKey, { since, commands })
         return
       }
-      this.deps.setTimer(() => this.reportChatFinish(paneKey, since), AGENT_DONE_QUIET_MS)
-      if (!userStopped) {
-        this.wakeChat(paneKey, row, { since, commands })
-      }
+      this.wakeOrReportChatFinish(paneKey, row, { since, commands }, userStopped)
       return
     }
     // Its lead took a turn again (a finished task woke it, or mail did): the wait is over. A rest,
@@ -225,15 +250,11 @@ export class WorkerBackgroundWaits {
     wait: { since: number; commands?: string[] }
   ): void {
     this.cancelFallbackWake(paneKey)
-    let fired = false
     const timer = this.deps.setTimer(() => {
-      fired = true
       this.pendingFallbackWakes.delete(paneKey)
       this.fallbackWakeChat(paneKey, wait)
     }, SELF_WAKE_FALLBACK_MS)
-    if (!fired) {
-      this.pendingFallbackWakes.set(paneKey, timer)
-    }
+    this.pendingFallbackWakes.set(paneKey, timer)
   }
 
   private fallbackWakeChat(
@@ -245,10 +266,21 @@ export class WorkerBackgroundWaits {
       if (!row?.structuredHost || !heldTurnFinished(row, wait.since)) {
         return
       }
-      this.deps.setTimer(() => this.reportChatFinish(paneKey, wait.since), AGENT_DONE_QUIET_MS)
-      this.wakeChat(paneKey, row, wait)
+      this.wakeOrReportChatFinish(paneKey, row, wait)
     } catch (error) {
       console.warn('[orchestration] fallback wake for a self-waking chat worker failed', error)
+    }
+  }
+
+  private wakeOrReportChatFinish(
+    paneKey: string,
+    row: AgentStatusIpcPayload,
+    wait: { since: number; commands?: string[] },
+    userStopped?: boolean
+  ): void {
+    this.deps.setTimer(() => this.reportChatFinish(paneKey, wait.since), AGENT_DONE_QUIET_MS)
+    if (!userStopped) {
+      this.wakeChat(paneKey, row, wait)
     }
   }
 
@@ -342,7 +374,7 @@ export class WorkerBackgroundWaits {
 function recordedWait(
   db: OrchestrationDb,
   dispatchId: string
-): { since: number; paneKey?: string; chat?: true } | null {
+): { since: number; paneKey?: string; chat?: true; commands?: string[] } | null {
   const row = readWorkerPresence(db, dispatchId)
   if (!row?.report || row.presence !== 'resting') {
     return null
@@ -351,11 +383,15 @@ function recordedWait(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only observeWorker writes this column, from a stored rest; every field is checked below.
     const rest = JSON.parse(row.report) as Partial<WorkerTurnStop> | null
     const wait = rest?.reason === 'background-wait' ? rest.backgroundWait : undefined
+    const commands = Array.isArray(wait?.commands)
+      ? wait.commands.filter((command): command is string => typeof command === 'string')
+      : undefined
     return typeof wait?.since === 'number'
       ? {
           since: wait.since,
           ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
-          ...(wait.chat === true ? { chat: true as const } : {})
+          ...(wait.chat === true ? { chat: true as const } : {}),
+          ...(commands?.length ? { commands } : {})
         }
       : null
   } catch {

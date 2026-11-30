@@ -6,16 +6,18 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 
-/** How long Orca waits for a self-waking agent to start its own turn after a background exit
- *  before falling back to waking it through its Dispatch mailbox. */
-export const SELF_WAKE_FALLBACK_MS = 20_000
+/** How long Orca waits for a best-effort self-waking agent to start its own turn after a
+ *  background exit before falling back to waking it through its Dispatch mailbox. */
+export const SELF_WAKE_FALLBACK_MS = 30_000
 
-/** True when `agentType`'s runtime definition declares that it wakes itself on background exit. */
-export function chatWakesItselfOnBackgroundExit(agentType: string | undefined): boolean {
-  return (
-    agentType !== undefined &&
-    structuredAgentRuntimeMetadata(agentType)?.definition.wakesOnBackgroundExit === true
-  )
+export type ChatBackgroundExitWake = 'guaranteed' | 'fallback' | 'none'
+
+/** How `agentType`'s runtime definition handles background-task exits. */
+export function chatBackgroundExitWake(agentType: string | undefined): ChatBackgroundExitWake {
+  if (agentType === undefined) {
+    return 'none'
+  }
+  return structuredAgentRuntimeMetadata(agentType)?.definition.wakesOnBackgroundExit ?? 'none'
 }
 
 /** Still idle on the turn end it waited from, which neither failed nor was cut: the held turn finished. */
@@ -42,7 +44,7 @@ export function wakeChatWorkerAfterBackgroundExit(
     .slice(0, 24)}`
   const to = `dispatch:${dispatch.id}`
   // Mail already waiting (an `orca-bg-wake` WAKE, say) starts that turn by itself.
-  if (db.getMessageById(id) || db.getUnreadMessages(to).length > 0) {
+  if (db.getMessageById(id) || db.hasUnreadMessages(to)) {
     return
   }
   const commands = wait.commands?.length
