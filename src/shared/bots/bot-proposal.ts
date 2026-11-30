@@ -6,6 +6,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalPlainStatusItem
 } from '../agent-session/journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '../agent-session/journal/agent-session-journal-item-key'
 import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
 import { type Bot, type BotAgent, BotNameSchema } from '../bot-types'
@@ -198,10 +199,16 @@ export function botCreateOfferCardId(offerId: string): string {
 }
 
 export function botCreateOfferIdOfCard(cardId: string): string | null {
-  if (!cardId.startsWith(BOT_CREATE_OFFER_CARD_PREFIX)) {
+  const raw = cardId.startsWith(BOT_CREATE_OFFER_CARD_PREFIX)
+    ? cardId
+    : (() => {
+        const parsed = parseAgentJournalItemKey(cardId)
+        return parsed?.provider === 'orca' ? parsed.clientMessageId : null
+      })()
+  if (!raw || !raw.startsWith(BOT_CREATE_OFFER_CARD_PREFIX)) {
     return null
   }
-  const offerId = cardId.slice(BOT_CREATE_OFFER_CARD_PREFIX.length)
+  const offerId = raw.slice(BOT_CREATE_OFFER_CARD_PREFIX.length)
   return offerId.length > 0 ? offerId : null
 }
 
@@ -210,12 +217,12 @@ export function isBotCreateOfferDismissed(
   offerAnswers: Bot['offerAnswers'],
   cardId?: string
 ): boolean {
-  const canonical = botCreateOfferCardId(offerId)
   return (
     offerAnswers?.some(
       (entry) =>
         entry.dismissed === true &&
-        (entry.cardId === canonical || (cardId !== undefined && entry.cardId === cardId))
+        (botCreateOfferIdOfCard(entry.cardId) === offerId ||
+          (cardId !== undefined && entry.cardId === cardId))
     ) === true
   )
 }

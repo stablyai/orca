@@ -59,8 +59,8 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   const view = useContext(NativeChatBotKickoffContext)
   const { bot, ref } = useCardBot(botId)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
-  const [pending, setPending] = useState(false)
-  const pendingRef = useRef(false)
+  const [pendingCount, setPendingCount] = useState(0)
+  const pendingFieldsRef = useRef(new Set<'dismissed' | 'sent'>())
   // Claimed on the host before the send, so a second window, device or press sends nothing; only a send the host
   // refused gives the claim back and leaves the card to press again.
   const answerOffer = (
@@ -68,11 +68,12 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     tell: () => Promise<boolean>,
     again = false
   ): void => {
-    if (pendingRef.current) {
+    const field: 'dismissed' | 'sent' = update.sent ? 'sent' : 'dismissed'
+    if (pendingFieldsRef.current.has(field)) {
       return
     }
-    pendingRef.current = true
-    setPending(true)
+    pendingFieldsRef.current.add(field)
+    setPendingCount((count) => count + 1)
     // The card stays answered after a send that may have reached the bot, so it can't say try again.
     let kept = false
     const ops = {
@@ -111,8 +112,8 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
         )
       })
       .finally(() => {
-        pendingRef.current = false
-        setPending(false)
+        pendingFieldsRef.current.delete(field)
+        setPendingCount((count) => count - 1)
       })
   }
   const typed = (text: string) => async (): Promise<boolean> => (await view?.send(text)) === true
@@ -135,7 +136,7 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     : typed(t('components.native-chat.offerCard.dismiss', 'Dismiss'))
   return {
     dismissed: answer?.dismissed === true,
-    pending,
+    pending: pendingCount > 0,
     sent: answer?.sent?.chosen ?? null,
     dismiss: () => answerOffer({ cardId, dismissed: true }, dismissed),
     send: (text, chosen) => answerOffer({ cardId, sent: { chosen: [...chosen] } }, told(text)),

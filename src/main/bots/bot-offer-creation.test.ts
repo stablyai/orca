@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { Bot } from '../../shared/bot-types'
 import { BOT_CREATE_OFFER_COPY, botCreateOfferView } from '../../shared/bots/bot-create-offer-view'
 import {
@@ -6,7 +7,11 @@ import {
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswerUpdate
 } from '../../shared/bots/bot-offer-answers'
-import { botCreateOfferState, type BotCreateOffer } from '../../shared/bots/bot-proposal'
+import {
+  botCreateOfferCardId,
+  botCreateOfferState,
+  type BotCreateOffer
+} from '../../shared/bots/bot-proposal'
 import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { botOfferCreation } from './bot-offer-creation'
 
@@ -41,7 +46,8 @@ const OFFER: BotCreateOffer = {
   }
 }
 
-const CARD_ID = `bot-create-offer:${OFFER.offerId}`
+// Real transcript rows carry the journal-encoded key (`orca:bot-create-offer%3A<offerId>`).
+const CARD_ID = agentJournalSubmissionKey(botCreateOfferCardId(OFFER.offerId))
 const say = (id: keyof typeof BOT_CREATE_OFFER_COPY) => BOT_CREATE_OFFER_COPY[id]
 
 function makeHost() {

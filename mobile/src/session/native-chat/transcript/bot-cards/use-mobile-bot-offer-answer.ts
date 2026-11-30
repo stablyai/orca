@@ -42,19 +42,20 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
   const takesCardAnswers = useRouteCapability(BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
   const bot = useHostBotById(botId)
   const [error, setError] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
-  const pendingRef = useRef(false)
+  const [pendingCount, setPendingCount] = useState(0)
+  const pendingFieldsRef = useRef(new Set<'dismissed' | 'sent'>())
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
   const answerOffer = (
     update: BotOfferAnswer & ({ dismissed: true } | { sent: { chosen: string[] } }),
     text: string
   ): void => {
     const client = host?.client
-    if (!client || !host || !bot || pendingRef.current) {
+    const field: 'dismissed' | 'sent' = update.sent ? 'sent' : 'dismissed'
+    if (!client || !host || !bot || pendingFieldsRef.current.has(field)) {
       return
     }
-    pendingRef.current = true
-    setPending(true)
+    pendingFieldsRef.current.add(field)
+    setPendingCount((count) => count + 1)
     setError(null)
     const cardAnswer = takesCardAnswers
       ? async (line: string, sessionId: string) =>
@@ -79,14 +80,14 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
       })
       .catch((caught: unknown) => setError(errorMessage(caught)))
       .finally(() => {
-        pendingRef.current = false
-        setPending(false)
+        pendingFieldsRef.current.delete(field)
+        setPendingCount((count) => count - 1)
       })
   }
   return {
     ready: bot !== null && host?.client != null,
     dismissed: answer?.dismissed === true,
-    pending,
+    pending: pendingCount > 0,
     sent: answer?.sent?.chosen ?? null,
     error,
     clearError: () => setError(null),
