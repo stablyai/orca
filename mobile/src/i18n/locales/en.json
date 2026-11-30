@@ -1539,7 +1539,8 @@
       "loadingProjects": "Loading projects…",
       "newWorkspace": "New workspace",
       "create": "Create",
-      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version."
+      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version.",
+      "noProjectsYet": "No projects yet"
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository"
@@ -1547,7 +1548,8 @@
     "newWorktreeModalDrawers": {
       "project": "Project",
       "runOn": "Run on",
-      "agent": "Agent"
+      "agent": "Agent",
+      "addProject": "Add project…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Project",
@@ -5029,7 +5031,11 @@
       "hostUnsupported": "Approved. Update Orca on the workspace host to run setup for an existing workspace.",
       "changedAgain": "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.",
       "runFailed": "Could not start setup."
-    }
+    },
+    "groupProjects_one": "Group · {{count}} project",
+    "groupProjects_other": "Group · {{count}} projects",
+    "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet.",
+    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
   },
   "tasks": {
     "legacySurface": {
@@ -5303,7 +5309,10 @@
       "reopenItem": "Reopen item",
       "closeItem": "Close item",
       "mergePullRequest": "Merge pull request",
-      "mergeRepositoryRequirement": "Merge requires this repository in Orca."
+      "mergeRepositoryRequirement": "Merge requires this repository in Orca.",
+      "notInOrca": "Not in Orca",
+      "cloneTo": "Clone to {{host}}",
+      "chooseItsFolder": "Choose its folder…"
     },
     "projectFieldEditors": {
       "projectFields": "Project fields",
@@ -5576,6 +5585,9 @@
     "github": {
       "needsNewerOrca": "Editing GitHub items needs a newer version.",
       "repositoryServer": "the server running this repository"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
     }
   },
   "terminal": {
@@ -6417,7 +6429,10 @@
       "offline": "Offline",
       "offEnd": "Bots are off on {{host}}.",
       "readFailed": "Couldn’t load the bots on {{host}}.",
-      "updateToSee": "Update Orca on {{host}} to see its bots."
+      "updateToSee": "Update Orca on {{host}} to see its bots.",
+      "showMore": "Show {{count}} more",
+      "showMoreBots_one": "Show {{count}} more bot",
+      "showMoreBots_other": "Show {{count}} more bots"
     },
     "chats": {
       "replying": "Replying…",
@@ -7257,10 +7272,6 @@
       "leftMoved": "{{reason}} {{name}} is under {{bot}} now; move it back from its menu."
     },
     "import": {
-      "chooseFolderTitle": "Choose a folder",
-      "onHost": "On {{host}}",
-      "loadingFolders": "Loading folders…",
-      "selectFolder": "Select folder",
       "oldBot": "Old bot",
       "importedAs": "imported before as {{bot}}",
       "defaultProfile": "default profile",
@@ -7292,7 +7303,6 @@
       "keysStay": "Keys and logins stay behind",
       "nudgeOne": "We found a bot in {{app}}.",
       "nudgeMany": "We found {{count}} bots in {{app}}.",
-      "noFolders": "No folders",
       "more": "More actions",
       "makeNew": "Make a new bot instead",
       "needsNewerOrca": "Importing bots needs a newer version."
@@ -8836,5 +8846,41 @@
       "legendNoReset": "Usage since the first reading",
       "collecting": "Collecting usage history. The graph fills in as the desktop checks usage."
     }
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Choose a folder",
+    "onHost": "On {{host}}",
+    "loadingFolders": "Loading folders…",
+    "noFolders": "No folders",
+    "computer": "Computer",
+    "enclosingFolder": "Enclosing folder",
+    "chooseADrive": "Choose a drive",
+    "selectFolder": "Select folder"
+  },
+  "projectAdmission": {
+    "openFolder": "Open folder",
+    "cloneFromUrl": "Clone from URL",
+    "newRepository": "New repository",
+    "addRepo": "Add “{{name}}”",
+    "addAsFolder": "Add “{{name}}” as a folder",
+    "addProject": "Add project",
+    "computer": "Computer",
+    "cloningName": "Cloning {{name}}",
+    "cloneRepository": "Clone repository",
+    "clone": "Clone",
+    "cloningElapsed": "Cloning… {{elapsed}}",
+    "repositoryUrl": "Repository URL",
+    "name": "Name",
+    "into": "Into",
+    "cloneTargetTaken": "{{path}} already exists. Change the name.",
+    "clonesTo": "Clones to {{path}}",
+    "create": "Create",
+    "in": "In",
+    "createsWithGit": "Creates {{path}} with Git.",
+    "cloneLost": "Lost touch with {{host}}",
+    "cloneLostMessage": "It may still be cloning {{name}} there. It shows in your projects when it’s done.",
+    "hostUnavailable": "That computer isn’t reachable",
+    "cloneAccessFailed": "Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.",
+    "cloneFailedLine": "Couldn’t clone {{name}}."
   }
 }

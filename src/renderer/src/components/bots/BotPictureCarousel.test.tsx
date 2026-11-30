@@ -8,7 +8,14 @@ const KEYS = ['a', 'b', 'c', 'd', 'e', 'f']
 const FACES: BotPictureFace[] = KEYS.map((key) => ({
   key,
   src: `data:image/png;base64,${key}`,
-  outfit: { src: `data:image/webp;base64,${key}`, at: [0, 0, 128, 128] },
+  outfit: {
+    sprite: {
+      sheet: `data:image/webp;base64,${key}`,
+      sheetSize: [128, 128],
+      rect: [0, 0, 128, 128]
+    },
+    at: [0, 0, 128, 128]
+  },
   fallback: ''
 }))
 
