@@ -13,12 +13,18 @@ export class ProviderRelayChatIndex<Relay extends { readonly chatKey: string }> 
     return relay
   }
 
-  remove(relay: Relay): void {
+  /** Takes `relay` out of `all` (the daemon's relays by id) and out of this index. */
+  removeFrom(all: Map<string, Relay>, relay: Relay & { readonly relayId: string }): void {
+    all.delete(relay.relayId)
     const relays = this.byChat.get(relay.chatKey)
     relays?.delete(relay)
     if (relays?.size === 0) {
       this.byChat.delete(relay.chatKey)
     }
+  }
+
+  clear(): void {
+    this.byChat.clear()
   }
 
   /** The relays of the named chats; null when the request names none it can read (list them all). */

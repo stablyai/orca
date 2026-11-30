@@ -11,6 +11,8 @@ type Vault = {
 }
 /** How often relayed agys whose exit the host couldn't prove are checked against the hosts' lists. */
 const UNPROVEN_EXIT_RECHECK_MS = 2 * 60_000
+/** The longest wait between them once their answers stop changing. */
+const UNPROVEN_EXIT_RECHECK_MAX_MS = 32 * 60_000
 
 /** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
 type Process = { onExit(listener: (exit?: { outcomeLost?: true }) => void): void }
@@ -44,6 +46,7 @@ export class AgyAccountSelection {
   private recheck: ReturnType<typeof setTimeout> | null = null
   /** A list round is under way: it, not `spawned`, decides whether another follows. */
   private rechecking = false
+  private recheckDelay = UNPROVEN_EXIT_RECHECK_MS
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
@@ -144,6 +147,7 @@ export class AgyAccountSelection {
       return
     }
     this.unproven.set(chat, process)
+    this.recheckDelay = UNPROVEN_EXIT_RECHECK_MS
     this.recheckUnproven()
   }
 
@@ -162,17 +166,23 @@ export class AgyAccountSelection {
         .then((running) => {
           this.rechecking = false
           this.recheck = null
+          let released = false
           for (const [chat, process] of asked) {
             if (running && !running.has(chat) && this.unproven.get(chat) === process) {
               this.unproven.delete(chat)
               this.ended(process)
+              released = true
             }
           }
+          // An unchanged answer waits twice as long next time, up to the cap.
+          this.recheckDelay = released
+            ? UNPROVEN_EXIT_RECHECK_MS
+            : Math.min(this.recheckDelay * 2, UNPROVEN_EXIT_RECHECK_MAX_MS)
           if (this.unproven.size > 0) {
             this.recheckUnproven()
           }
         })
-    }, UNPROVEN_EXIT_RECHECK_MS)
+    }, this.recheckDelay)
     this.recheck.unref?.()
   }
 

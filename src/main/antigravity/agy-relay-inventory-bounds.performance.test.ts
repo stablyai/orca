@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe('unproven agy exits', () => {
   it.each([10, 100])(
-    'ask the daemons once per recheck for %i held chats, and never once none is held',
+    'ask the daemons once per recheck for %i held chats, less often while nothing changes, and never once none is held',
     async (chats) => {
       vi.useFakeTimers()
       const selection = new AgyAccountSelection()
@@ -59,16 +59,21 @@ describe('unproven agy exits', () => {
       expect(runningChats).toHaveBeenCalledTimes(1)
       // The daemons are asked about the held chats alone, never every relay they run.
       expect(runningChats.mock.calls[0][0]).toHaveLength(chats)
-      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      // An unchanged answer doubles the wait: 4 minutes, then 8.
+      await vi.advanceTimersByTimeAsync(4 * MINUTE)
       expect(runningChats).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(7 * MINUTE)
+      expect(runningChats).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1 * MINUTE)
+      expect(runningChats).toHaveBeenCalledTimes(3)
       // Each chat's next agy ends its hold; the last one stops the rechecks.
       for (const sessionId of ids) {
         const next = lostAgy()
         selection.started(next)
         selection.spawned(next, { sessionId, key: 'a', relayed: true })
       }
-      await vi.advanceTimersByTimeAsync(20 * MINUTE)
-      expect(runningChats).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(60 * MINUTE)
+      expect(runningChats).toHaveBeenCalledTimes(3)
     }
   )
 })

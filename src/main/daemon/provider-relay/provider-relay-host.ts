@@ -288,6 +288,7 @@ export class ProviderRelayHost {
     this.retention.dispose()
     const relays = [...this.relays.values()]
     this.relays.clear()
+    this.byChat.clear()
     await waitAtMost(Promise.all(relays.map((relay) => relay.dispose())), DISPOSE_WAIT_MS)
   }
 
@@ -321,8 +322,7 @@ export class ProviderRelayHost {
     this.retention.clear(relay)
     this.toolRelayFront?.forgetKept(relay.relayId)
     if (this.registered(relay)) {
-      this.relays.delete(relay.relayId)
-      this.byChat.remove(relay)
+      this.byChat.removeFrom(this.relays, relay)
       void relay.dispose()
       this.options.onLiveCountChanged()
     }

@@ -4,7 +4,7 @@
 // only once the last one is gone. Anything else runs in a folder of its own run.
 
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { ensureOwnedPrivateDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
@@ -12,49 +12,28 @@ import { launchPreparationFailure } from '../../native-chat/agent-session-wire/p
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
-import { providerRelayRunningChats } from '../../provider-relay/provider-relay-running-chats'
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
-import { emptyOrSetAside, removeFolder } from './acp-temp-folder-removal'
+import { removeFolder } from './acp-temp-folder-removal'
+import {
+  CHAT_FOLDER,
+  RUN_PREFIX,
+  chatFolder,
+  chatFolderName,
+  countLaunch,
+  emptyChatFolder,
+  chatFolderLeftBehind,
+  listRoot,
+  sweepChatFoldersSoon,
+  type Folder
+} from './acp-chat-temp-folders'
 
 const wipes = new Map<string, Promise<void>>()
-const CHAT_FOLDER = /^[0-9a-f]{16}$/
-const RUN_PREFIX = 'run-'
 // Why: agent children bind sockets under TMPDIR; reported MCP proxy names run 43-46 bytes.
 const SOCKET_UNDER_RUN_FOLDER = `/${'x'.repeat(16)}/${'x'.repeat(56)}`
-/** Per root: chat folders with a launch of this app run still live (counted), which no sweep
- *  removes; a lost agent's chat counts no more, so a later sweep asks the daemons about it. */
-const liveLaunches = new Map<string, Map<string, number>>()
-const liveLaunch = (root: string, name: string): boolean =>
-  (liveLaunches.get(root)?.get(name) ?? 0) > 0
-
-function countLaunch(root: string, name: string, delta: 1 | -1): void {
-  const counts = liveLaunches.get(root) ?? new Map<string, number>()
-  liveLaunches.set(root, counts)
-  const count = (counts.get(name) ?? 0) + delta
-  if (count > 0) {
-    counts.set(name, count)
-  } else {
-    counts.delete(name)
-  }
-}
 /** Per root: run folders this app run made and hasn't removed. */
 const madeThisRun = new Map<string, Set<string>>()
-/** Per root: its run folders' sweep, and its chat folders', in flight or done (true). */
+/** Per root: its run folders' sweep, in flight or done (true). */
 const runSweeps = new Map<string, Promise<void> | true>()
-const chatSweeps = new Map<string, Promise<void> | true>()
-/** Per root: a chat folder left behind while its sweep ran, so that sweep can't mark it done. */
-const resweepRoots = new Set<string>()
-/** Per root: when a chat folders' sweep may run again after one that couldn't finish, or after a
- *  launch left a folder behind. */
-const chatSweepNext = new Map<string, number>()
-// Why: an earlier run's agent left running keeps a sweep from finishing; each one lists every daemon.
-const CHAT_RESWEEP_MS = 5 * 60_000
-/** Per chat folder: its removal under way, which a fresh spawn of that chat waits for. */
-const removingChat = new Map<string, Promise<void>>()
-
-const chatFolderName = (sessionId: string): string =>
-  nativeChatScratchFolderName(sessionId).slice(0, 16)
 
 const named = (map: Map<string, Set<string>>, root: string): Set<string> => {
   const names = map.get(root) ?? new Set<string>()
@@ -100,13 +79,6 @@ function acpTempRoot(dataRoot: string, logger?: StructuredAgentSessionLogger): s
   return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, 8))
 }
 
-function listRoot(root: string): Promise<string[] | null> {
-  return readdir(root).then(
-    (names) => names,
-    (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? [] : null)
-  )
-}
-
 /** Earlier runs' run folders and other leftovers go before a launch makes its own. */
 async function sweepRunFolders(root: string, logger?: StructuredAgentSessionLogger) {
   const listed = await listRoot(root)
@@ -118,61 +90,6 @@ async function sweepRunFolders(root: string, logger?: StructuredAgentSessionLogg
     await removeFolder(join(root, name), logger)
   }
   return listed !== null
-}
-
-/** Chat folders whose agent no terminal host runs now go (a chat's agent kept through a restart
- *  goes on in its folder), each removal one its chat's next spawn waits for. Until every daemon
- *  answers and no earlier run's agent runs, a later launch sweeps again. */
-async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLogger) {
-  const chats = (await listRoot(root))?.filter((name) => CHAT_FOLDER.test(name))
-  if (!chats?.length) {
-    return chats !== undefined
-  }
-  // Each folder names its chat, so the daemons are asked about those chats alone. One with no
-  // name never got as far as its agent's spawn.
-  const owners = new Map<string, string | null>()
-  for (const name of chats.filter((each) => !liveLaunch(root, each))) {
-    owners.set(name, await readFile(join(root, name, OWNER_FILE), 'utf8').catch(() => null))
-  }
-  const named = [...new Set([...owners.values()].filter((owner) => owner !== null))]
-  const running = await providerRelayRunningChats(named)
-  if (!running) {
-    return false
-  }
-  const kept = new Set(
-    [...owners].flatMap(([name, owner]) => (owner && running.has(owner) ? [name] : []))
-  )
-  // One removal at a time: a background sweep never floods the disk.
-  for (const name of owners.keys()) {
-    if (kept.has(name) || liveLaunch(root, name)) {
-      continue
-    }
-    chatFolder(join(root, name), logger).remove()
-    await removingChat.get(join(root, name))
-  }
-  // An earlier run's agent still running may never be reattached here, so its exit leaves its
-  // folder to a later launch's sweep.
-  return !chats.some((name) => kept.has(name) && !liveLaunch(root, name))
-}
-
-/** Sweeps a root's chat folders in the background until one sweep finishes with nothing left to
- *  ask about; one that couldn't waits CHAT_RESWEEP_MS before a launch tries again. */
-function sweepChatFoldersSoon(root: string, logger?: StructuredAgentSessionLogger): void {
-  if (chatSweeps.has(root) || Date.now() < (chatSweepNext.get(root) ?? 0)) {
-    return
-  }
-  resweepRoots.delete(root)
-  const attempt = sweepChatFolders(root, logger)
-    .catch(() => false)
-    .then((swept) => {
-      if (swept && !resweepRoots.has(root)) {
-        chatSweeps.set(root, true)
-        return
-      }
-      chatSweeps.delete(root)
-      chatSweepNext.set(root, Date.now() + CHAT_RESWEEP_MS)
-    })
-  chatSweeps.set(root, attempt)
 }
 
 /** Runs a root's sweep once it succeeds; a failed one is tried again by a later launch. */
@@ -199,8 +116,6 @@ function sweepOnce(
   return attempt
 }
 
-type Folder = { path: string; remove: () => void }
-
 /** A folder of one process's own, gone with it. */
 async function oneRunFolder(root: string, logger?: StructuredAgentSessionLogger): Promise<Folder> {
   const path = await mkdtemp(join(root, RUN_PREFIX))
@@ -209,37 +124,6 @@ async function oneRunFolder(root: string, logger?: StructuredAgentSessionLogger)
   return {
     path,
     remove: () => void removeFolder(path, logger).finally(() => madeThisRun.get(root)?.delete(name))
-  }
-}
-
-/** Names the chat a folder is for, so a hash shared with another chat is never emptied. */
-const OWNER_FILE = '.orca-chat'
-
-/** Empties the chat's folder for its fresh agent; false when another chat's name is on it. */
-async function emptyChatFolder(path: string, sessionId: string): Promise<boolean> {
-  await removingChat.get(path)
-  const owner = await readFile(join(path, OWNER_FILE), 'utf8').catch(() => null)
-  if (owner !== null && owner !== sessionId) {
-    return false
-  }
-  await emptyOrSetAside(path, RUN_PREFIX)
-  await mkdir(path, { mode: 0o700 })
-  await writeFile(join(path, OWNER_FILE), sessionId, { mode: 0o600 })
-  return true
-}
-
-/** The chat's folder, gone once its agent's exit is proven; its chat's next spawn waits for that. */
-function chatFolder(path: string, logger?: StructuredAgentSessionLogger): Folder {
-  return {
-    path,
-    remove: () => {
-      const removal = removeFolder(path, logger).finally(() => {
-        if (removingChat.get(path) === removal) {
-          removingChat.delete(path)
-        }
-      })
-      removingChat.set(path, removal)
-    }
   }
 }
 
@@ -289,16 +173,8 @@ export async function acpPrivateTempConnect<
     if (!released && chat !== null) {
       released = true
       countLaunch(root, chat, -1)
-      if (left) {
-        resweepRoots.add(root)
-        if (chatSweeps.get(root) === true) {
-          // A finished sweep is asked for again, but no sooner than any other.
-          chatSweeps.delete(root)
-          chatSweepNext.set(
-            root,
-            Math.max(chatSweepNext.get(root) ?? 0, Date.now() + CHAT_RESWEEP_MS)
-          )
-        }
+      if (left && sessionId !== undefined) {
+        chatFolderLeftBehind(root, chat, sessionId)
       }
     }
   }
