@@ -5,7 +5,10 @@ import type {
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
-import { isStructuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  isReopenedChatTabId,
+  isStructuredAgentSessionHostTabId
+} from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   collectHeadlessParentTabOrder,
   getHeadlessMobileSessionGroupId
@@ -144,7 +147,11 @@ export function mergeMobileSessionTabGroups(
   // Publishers place chats/editors/browsers; preserve listed chat positions before their rows restore.
   const liveTabIds = new Set([
     ...tabs.flatMap(getMobileSessionTabOrderIds),
-    ...groups.flatMap((group) => group.tabOrder.filter(isStructuredAgentSessionHostTabId))
+    ...groups.flatMap((group) =>
+      group.tabOrder.filter(
+        (tabId) => isStructuredAgentSessionHostTabId(tabId) || isReopenedChatTabId(tabId)
+      )
+    )
   ])
   const activeParentId = activeTab?.parentTabId ?? null
   const activeGroupId =

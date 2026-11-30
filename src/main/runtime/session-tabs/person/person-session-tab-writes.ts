@@ -27,6 +27,7 @@ import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-
 import { OrcaRuntimeWithPersonSessionTabs } from './person-session-tab-publication'
 import { holderOfTabList, personTabListOf } from './person-workspace-target'
 import type { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh as ActivationMethods } from '../../session-lifecycle/projection/perform-mobile-session-pty-records-refresh'
+import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession as HydrationMethods } from '../restoration/mobile-session-hydration'
 
 /** A chat tab write: the publication, and the person it is for. */
 export type PersonChatTabPublication = StructuredSessionTabPublicationInput & { person: TabPerson }
@@ -46,6 +47,9 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     changes: readonly ChatTabChange[]
   ): Promise<void>
   protected abstract emitMobileSessionTabsSnapshot(snapshot: RuntimeMobileSessionTabsSnapshot): void
+  protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
+    ...args: Parameters<HydrationMethods['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']>
+  ): ReturnType<HydrationMethods['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']>
   abstract getStatusTabList(identity: {
     paneKey: string
     worktreeId?: string
@@ -65,6 +69,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     emit: (snapshot) => this.emitMobileSessionTabsSnapshot(snapshot),
     savedLists: () => this.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION),
     saveChanges: (list, changes) => this.changeWindowlessChatTabs(list, changes),
+    hydrateList: (list) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list),
     project: (input) => this.projectStructuredAgentSessionTab(input),
     forgetTabs: (list, tabIds) => this.clientSessionTabSelections.forgetTabs(list, tabIds),
     restoring: () =>

@@ -31,6 +31,7 @@ import {
 import { appendBrowserTabOrder } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
 import { headlessMobileSnapshotContentUnchanged } from '../publication/mobile-session-snapshot-equality'
 import { windowOwns } from '../person/person-workspace-target'
+import { liveTabGroupsFromSaved } from '../layout/headless-chat-tab-group-ids'
 
 export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession extends RuntimeSessionTabsInventoryPublication {
   protected abstract buildHeadlessMobileSessionBrowserTabs(
@@ -247,9 +248,11 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
         .map((tab) => tab.id)
       // Restore persisted split groups or cold rebuilds coalesce them into one.
       const hasCurrentNavigation = currentNavigation?.tabGroups !== undefined
-      const navigationGroups = hasCurrentNavigation
-        ? currentNavigation.tabGroups
-        : session.tabGroups?.[entryWorktreeId]
+      const savedGroups = liveTabGroupsFromSaved(
+        session.tabGroups?.[entryWorktreeId],
+        session.unifiedTabs?.[entryWorktreeId]
+      )
+      const navigationGroups = hasCurrentNavigation ? currentNavigation.tabGroups : savedGroups
       const navigationLayout = hasCurrentNavigation
         ? currentNavigation.tabGroupLayout
         : session.tabGroupLayouts?.[entryWorktreeId]
@@ -277,7 +280,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
               restoredGroups,
               mergedTabs,
               mergedActiveTab?.type === 'terminal' ? mergedActiveTab : null,
-              session.tabGroups?.[entryWorktreeId]
+              savedGroups
             ),
             mergedBrowserOrder
           )
