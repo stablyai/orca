@@ -16,6 +16,7 @@ import type {
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
+import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
 import { structuredMailMessage } from '../structured-mail/structured-mail-source'
 import {
@@ -40,6 +41,8 @@ class Chat {
   /** A crash inside the send: 'before' admission; 'unjoined', once the journal has the card but
    *  before the lane hears it was admitted; or 'after' that, before the send returns. */
   crash: 'before' | 'unjoined' | 'after' | null = null
+  /** The journal epoch its observations are read in. */
+  epoch = 'epoch-1'
   /** The chat can't say whether the agent got what it was handed. */
   inDoubt = false
   /** Cards wait in the chat's queue instead of being handed over at once. */
@@ -93,7 +96,7 @@ class Chat {
       },
       observe: async (_sessionId, operationId) => observe(operationId),
       observeMail: async (attempt) => ({
-        epoch: '',
+        epoch: this.epoch,
         state: observe(attempt.operation_id),
         body: this.cards.get(attempt.operation_id)?.body ?? null,
         withdrawal:
@@ -497,6 +500,46 @@ describe('structured mail: one turn per wake', () => {
       expect(block?.type === 'text' && block.text).toMatch(/^You have 2 orchestration messages /)
     }
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
+  })
+
+  it('a handoff left unanswered is timed per journal epoch: a newer epoch restarts its clock', async () => {
+    chat.queues = true
+    const ids = [send('a', 'question'), send('b')]
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    chat.queues = false
+    for (const card of chat.cards.values()) {
+      card.state = 'handing-over'
+    }
+    const delivery = lane(db, chat)
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS / 2)
+    // Read again in a newer epoch halfway through: what the earlier epoch saw can't make it overdue.
+    chat.epoch = 'epoch-2'
+    delivery.withdrawStale([MAILBOX])
+    await drain()
+    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS / 2)
+    expect(chat.handed()).toEqual([ids])
+    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS / 2)
+    expect(chat.handed()).toEqual([ids, ids])
+  })
+
+  it('a newer attempt for the same message is timed on its own', () => {
+    const overdue = new StructuredMailOverdue(() => undefined)
+    const attempt = (operation_id: string) => ({
+      mailbox_handle: MAILBOX,
+      message_id: 'msg_a',
+      session_id: SESSION,
+      operation_id,
+      minted_at_ms: 0
+    })
+    expect(overdue.overdue(attempt('op-1'), 'epoch-1', true, 0)).toBe(false)
+    const later = ORCHESTRATION_READINESS_TIMEOUT_MS
+    expect(overdue.overdue(attempt('op-2'), 'epoch-1', true, later)).toBe(false)
+    expect(overdue.overdue(attempt('op-1'), 'epoch-1', true, later)).toBe(true)
+    expect(overdue.overdue(attempt('op-2'), 'epoch-1', true, 2 * later)).toBe(true)
+    overdue.forget(MAILBOX)
   })
 
   it('a check that takes part of a waiting card sends only the rest again, as one card', async () => {

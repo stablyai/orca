@@ -24,7 +24,7 @@ export async function settleStructuredMailSends(input: {
   /** Whether a send the chat still holds as waiting is overdue, so in doubt; and, after the settle,
    *  the sends still waiting. */
   overdue?: {
-    check: (row: StructuredMailSendRow) => Promise<boolean>
+    check: (row: StructuredMailSendRow, epoch: string) => Promise<boolean>
     waiting: (rows: readonly StructuredMailSendRow[]) => void
   }
 }): Promise<StructuredMailSettlement> {
@@ -60,7 +60,8 @@ export async function settleStructuredMailSends(input: {
     if (
       observation.state.kind === 'waiting' &&
       observation.state.handingOver === true &&
-      (await input.overdue?.check(first))
+      isCurrentAttempt(db, first) &&
+      (await input.overdue?.check(first, observation.epoch))
     ) {
       observation = { ...observation, state: { kind: 'unknown' } }
     }
@@ -139,6 +140,12 @@ async function joinAdmittedCards(
     }
     cards.set(key, kept)
   }
+}
+
+/** The mailbox's attempt for this message is still this one, for this chat. */
+function isCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): boolean {
+  const current = db.getStructuredMailSend(row.mailbox_handle, row.message_id)
+  return current?.operation_id === row.operation_id && current.session_id === row.session_id
 }
 
 export type StructuredMailSettlement = {

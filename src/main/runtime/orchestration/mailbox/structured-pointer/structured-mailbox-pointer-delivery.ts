@@ -216,7 +216,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 cliCommand: this.deps.getCliCommand(),
                 repoint: (row) => this.authority.repointOnce(row),
                 overdue: {
-                  check: async (row) => this.overdue.overdue(row, await idleOnce(row.session_id)),
+                  check: async (row, epoch) =>
+                    this.overdue.overdue(row, epoch, await idleOnce(row.session_id)),
                   waiting: (rows) => this.overdue.keepOnly(mailboxHandle, rows)
                 },
                 owed: (sessionId, messageIds) =>

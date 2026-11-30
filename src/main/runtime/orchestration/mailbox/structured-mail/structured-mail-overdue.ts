@@ -12,10 +12,12 @@ export class StructuredMailOverdue {
 
   constructor(private readonly recheck: (mailboxHandle: string) => void) {}
 
-  /** Whether this waiting send is overdue now; a send not yet overdue is checked again when it would be. */
-  overdue(row: StructuredMailSendRow, idle: boolean, now = Date.now()): boolean {
+  /** Whether this waiting send is overdue now; a send not yet overdue is checked again when it would be.
+   *  Timed per attempt and per journal epoch: a newer attempt, or the same one read in a newer epoch,
+   *  starts its own clock, so an earlier observation can never make it overdue. */
+  overdue(row: StructuredMailSendRow, epoch: string, idle: boolean, now = Date.now()): boolean {
     const sends = this.since.get(row.mailbox_handle) ?? new Map<string, number>()
-    const key = sendKey(row)
+    const key = `${sendKey(row)}\0${epoch}`
     if (!idle) {
       // A working or held chat hands it over at its own pace.
       sends.delete(key)
@@ -39,7 +41,7 @@ export class StructuredMailOverdue {
     if (sends) {
       const kept = new Set(waiting.map(sendKey))
       for (const key of sends.keys()) {
-        if (!kept.has(key)) {
+        if (!kept.has(key.slice(0, key.lastIndexOf('\0')))) {
           sends.delete(key)
         }
       }
