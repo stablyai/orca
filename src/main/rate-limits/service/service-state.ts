@@ -114,6 +114,8 @@ export abstract class RateLimitServiceState {
   }
   // Runtime policy may change between cycles.
   protected kimiHomeResolver: KimiHomeResolver | null = null
+  protected kimiUsageEnabledResolver: (() => boolean) | null = null
+  protected kimiUsageAbortController = new AbortController()
   protected claudeAuthPreparationResolver: ClaudeAuthPreparationResolver | null = null
   protected claudeFetchTarget: NormalizedClaudeAccountSelectionTarget = {
     runtime: 'host',

@@ -180,6 +180,50 @@ it('preserves a Codex reading when its home becomes gated during a full read', a
   }
 })
 
+it('skips disabled Kimi usage and cancels a running read without stopping other providers', async () => {
+  const service = new RateLimitService()
+  let enabled = false
+  const resolveHome = vi.fn(async () => ({
+    runtime: 'host' as const,
+    wslDistro: null,
+    path: '/kimi'
+  }))
+  const fetchKimi = vi.mocked(fetchKimiRateLimits)
+  service.setKimiHomeResolver(resolveHome)
+  service.setKimiUsageEnabledResolver(() => enabled)
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 36))
+
+  try {
+    expect(await service.refresh()).toMatchObject({
+      kimi: null,
+      codex: { session: { usedPercent: 36 } }
+    })
+    expect(resolveHome).not.toHaveBeenCalled()
+    expect(fetchKimi).not.toHaveBeenCalled()
+
+    enabled = true
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const readingReady = Promise.withResolvers<ProviderRateLimits>()
+    fetchKimi.mockImplementationOnce((options) => {
+      started.resolve(options?.signal)
+      return readingReady.promise
+    })
+    const pending = service.refresh()
+    const signal = await started.promise
+    enabled = false
+    service.discardKimiUsage()
+    readingReady.resolve(reading('kimi', 21))
+    expect(signal?.aborted).toBe(true)
+    expect(await pending).toMatchObject({ kimi: null, codex: { session: { usedPercent: 36 } } })
+
+    enabled = true
+    fetchKimi.mockImplementationOnce(async () => reading('kimi', 52))
+    expect((await service.refresh()).kimi?.session?.usedPercent).toBe(52)
+  } finally {
+    service.stop()
+  }
+})
+
 function claudeFailure(error: string, retryAtMs?: number): ProviderRateLimits {
   return {
     provider: 'claude',

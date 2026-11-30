@@ -66,13 +66,27 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         }
   }
 
+  protected isKimiUsageEnabled(): boolean {
+    return this.kimiUsageEnabledResolver?.() ?? true
+  }
+
   // WSL home resolution probes wsl.exe; chain it so other providers start immediately.
-  protected async fetchKimiWithResolvedHome(): Promise<ProviderRateLimits> {
+  protected async fetchKimiWithResolvedHome(
+    cycleSignal: AbortSignal
+  ): Promise<ProviderRateLimits | null> {
+    if (cycleSignal.aborted || !this.isKimiUsageEnabled()) {
+      return null
+    }
+    const signal = AbortSignal.any([cycleSignal, this.kimiUsageAbortController.signal])
     const [home, { fetchKimiRateLimits }] = await Promise.all([
       this.kimiHomeResolver?.(),
       import('../providers/kimi/kimi-fetcher')
     ])
-    return fetchKimiRateLimits({ home })
+    if (signal.aborted || !this.isKimiUsageEnabled()) {
+      return null
+    }
+    const reading = await fetchKimiRateLimits({ home, signal })
+    return signal.aborted ? null : reading
   }
 
   protected isSameCodexTarget(

@@ -499,6 +499,19 @@ describe('the managed CLI, which follows its latest release', () => {
     expect((await subject.status()).available).toBe(false)
   })
 
+  it('reports a damaged copy from the local receipt before a release lookup', async () => {
+    await seedRelease(OLD)
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, refreshPin: async () => {}, pin: () => null })
+    })
+    await rm(join(root, '1.5.0', 'server'))
+    expect(await subject.status()).toMatchObject({
+      damaged: true,
+      installedVersion: null,
+      version: null
+    })
+  })
+
   it('publishes when an automatic lookup learns that a host build is unavailable', async () => {
     await seedRelease(OLD)
     let hostHasBuild = true

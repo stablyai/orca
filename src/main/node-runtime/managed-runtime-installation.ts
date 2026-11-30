@@ -134,6 +134,7 @@ export class ManagedRuntimeInstallation {
     }
     // A pinned update this process will still run needs no Update; otherwise it does.
     const pinPending = await this.autoUpdater.pending({ source, ...installed })
+    const damaged = !installedCurrent && (pin ? broken.includes(pin.version) : broken.length > 0)
     return {
       // A runtime that follows its latest release has no pin until something installed asks.
       available:
@@ -142,7 +143,7 @@ export class ManagedRuntimeInstallation {
       version: pin?.version ?? null,
       ...(pin && { downloadBytes: pin.archiveBytes }),
       ...installed,
-      ...(pin && !release?.current && broken.includes(pin.version) && { damaged: true }),
+      ...(damaged && { damaged: true }),
       canRemove: release !== null || broken.length > 0,
       source,
       // A copy Orca isn't keeping current offers its own Update.

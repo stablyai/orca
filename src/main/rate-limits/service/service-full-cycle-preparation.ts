@@ -119,7 +119,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       opencodeGo: opencodeConfigChanged
         ? this.withFetchingStatus(null, 'opencode-go')
         : this.withFetchingStatus(previousState.opencodeGo, 'opencode-go'),
-      kimi: this.withFetchingStatus(previousState.kimi, 'kimi'),
+      kimi: this.isKimiUsageEnabled() ? this.withFetchingStatus(previousState.kimi, 'kimi') : null,
       minimax: miniMaxConfigChanged
         ? this.withFetchingStatus(null, 'minimax')
         : this.withFetchingStatus(previousState.minimax, 'minimax'),
@@ -229,7 +229,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
               signal
             })
         ),
-        this.fetchKimiWithResolvedHome(),
+        this.fetchKimiWithResolvedHome(signal),
         miniMaxConfigResult.error
           ? Promise.resolve(this.getMiniMaxCredentialError(miniMaxConfigResult.error))
           : import('../providers/minimax/minimax-fetcher').then(({ fetchMiniMaxRateLimits }) =>

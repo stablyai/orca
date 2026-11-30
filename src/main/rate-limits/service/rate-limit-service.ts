@@ -53,6 +53,19 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.kimiHomeResolver = resolver
   }
 
+  setKimiUsageEnabledResolver(resolver: () => boolean): void {
+    this.kimiUsageEnabledResolver = resolver
+  }
+
+  discardKimiUsage(): void {
+    this.kimiUsageAbortController.abort()
+    this.kimiUsageAbortController = new AbortController()
+    this.activeFailureStreakByProvider.kimi = 0
+    if (this.state.kimi !== null) {
+      this.updateState({ ...this.state, kimi: null })
+    }
+  }
+
   setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
     this.claudeAuthPreparationResolver = resolver
   }

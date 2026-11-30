@@ -160,8 +160,8 @@ function settledView(
     const reinstall = t('components.managed-runtime.reinstall', 'Reinstall {{agent}}', {
       agent
     })
-    // Reinstalling a current copy checks it and repairs what's missing, so it needs the pin.
-    const label = !state.installedCurrent
+    const offerUpdate = !state.installedCurrent || (state.available && state.version === null)
+    const label = offerUpdate
       ? t('components.managed-runtime.update', 'Update')
       : state.available
         ? reinstall
@@ -173,9 +173,9 @@ function settledView(
         version: state.installedVersion
       }
     )
-    return state.installedCurrent
-      ? view(status, null, null, label)
-      : { ...view(status, label), prominent: true, reason: true }
+    return offerUpdate
+      ? { ...view(status, label), prominent: true, reason: true }
+      : view(status, null, null, label)
   }
   if (!state.available) {
     return {

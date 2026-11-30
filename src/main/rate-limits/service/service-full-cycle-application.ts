@@ -101,8 +101,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             status: 'error'
           } satisfies ProviderRateLimits)
 
-    const kimi =
-      kimiResult.status === 'fulfilled'
+    const kimi = !this.isKimiUsageEnabled()
+      ? null
+      : kimiResult.status === 'fulfilled'
         ? kimiResult.value
         : ({
             provider: 'kimi',
@@ -164,7 +165,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyOpencode) {
       this.trackActiveFailureStreak('opencode-go', opencodeGo)
     }
-    this.trackActiveFailureStreak('kimi', kimi)
+    if (kimi) {
+      this.trackActiveFailureStreak('kimi', kimi)
+    }
     if (shouldApplyMiniMax) {
       this.trackActiveFailureStreak('minimax', miniMax)
     }
@@ -185,7 +188,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? opencodeGo
           : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
         : this.state.opencodeGo,
-      kimi: this.applyStalePolicy(kimi, previousState.kimi),
+      kimi: kimi ? this.applyStalePolicy(kimi, previousState.kimi) : null,
       minimax: shouldApplyMiniMax
         ? miniMaxConfigChanged
           ? miniMax
