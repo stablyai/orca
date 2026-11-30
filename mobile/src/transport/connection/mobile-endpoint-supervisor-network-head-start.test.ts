@@ -193,7 +193,7 @@ describe('direct-grace head start across network changes', () => {
 
   it('ignores out-of-order stale reads across rapid network flips and newer connections', async () => {
     vi.useFakeTimers()
-    const resolvers: Array<(value: boolean) => void> = []
+    const resolvers: ((value: boolean) => void)[] = []
     const h = createHarness({
       lastGoodPathWasDirectHere: () =>
         new Promise<boolean>((resolve) => {
@@ -239,7 +239,7 @@ describe('direct-grace head start across network changes', () => {
   it('serializes path writes and blocks refreshes from racing ahead of the latest write', async () => {
     vi.useFakeTimers()
     const startedPaths: string[] = []
-    const finishWrites: Array<() => void> = []
+    const finishWrites: (() => void)[] = []
     let persistedPath = 'relay'
     const h = createHarness({
       recordGoodPath: (_hostId, path) => {
