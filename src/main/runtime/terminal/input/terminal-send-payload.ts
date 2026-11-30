@@ -7,6 +7,7 @@ export function buildTerminalSendPayload(action: {
   text?: string
   enter?: boolean
   interrupt?: boolean
+  agentInterrupt?: true
 }): string | null {
   let payload = ''
   if (typeof action.text === 'string' && action.text.length > 0) {
@@ -17,6 +18,9 @@ export function buildTerminalSendPayload(action: {
   }
   if (action.interrupt) {
     payload += '\x03'
+  }
+  if (action.agentInterrupt) {
+    payload += '\x1b'
   }
   return payload.length > 0 ? payload : null
 }

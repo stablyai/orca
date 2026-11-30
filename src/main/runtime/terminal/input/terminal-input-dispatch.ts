@@ -136,7 +136,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
   /** sendTerminal once plugin hooks decided (terminal-plugin-hooked-input.ts). */
   protected async sendTerminalAfterPluginHooks(
     handle: string,
-    action: { text?: string; enter?: boolean; interrupt?: boolean },
+    action: { text?: string; enter?: boolean; interrupt?: boolean; agentInterrupt?: true },
     options: RuntimeTerminalWriteOptions
   ): Promise<RuntimeTerminalSend> {
     // An idle agent ignores a bare interrupt; a slept one is not woken for it, nor for a terminal's

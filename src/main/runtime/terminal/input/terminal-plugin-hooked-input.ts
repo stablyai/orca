@@ -41,6 +41,14 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
     )
   }
 
+  /** Send the agent’s Stop key as a control, without waking a slept agent. */
+  sendTerminalAgentInterrupt(
+    handle: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<RuntimeTerminalSend> {
+    return this.sendTerminalAfterPluginHooks(handle, { agentInterrupt: true }, options)
+  }
+
   async sendTerminalAgentPrompt(
     handle: string,
     prompt: string,

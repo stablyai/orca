@@ -2,7 +2,13 @@ import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-sessi
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { hookRowAgentPhase } from '../../../../../../shared/agent-status/lifecycle/agent-transitions'
+import { delayUnlessAborted } from '../../../../../../shared/concurrency/abort-aware-delay'
 import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { NATIVE_CHAT_QUESTION_STEP_MS } from '../../../../../../shared/native-chat/input/questions/native-chat-answer-stepping'
+import {
+  isNativeChatSupportedAgent,
+  nativeChatStopSendsSecondEscape
+} from '../../../../../../shared/native-chat/native-chat-agent-support'
 import type { WorkerInterruptReceipt } from '../../../../../../shared/orchestration/workers/worker-interrupt-send'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -227,14 +233,15 @@ async function interruptTerminalTurn(
   if (phase === 'done' || phase === 'rest') {
     return IDLE
   }
+  if (!isNativeChatSupportedAgent(turn.agentType)) {
+    throw refuseWorkerInterrupt('Orca cannot safely interrupt this terminal agent.')
+  }
   const timeout = AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)
   const interruptSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
-  const result = await runtime.sendTerminal(
-    handle,
-    { interrupt: true },
-    {
+  const writeEscape = async (writeSignal: AbortSignal): Promise<void> => {
+    const written = await runtime.sendTerminalAgentInterrupt(handle, {
       inputKind: 'orchestration',
-      signal: interruptSignal,
+      signal: writeSignal,
       requireWriteSettlement: true,
       beforeWrite: () => {
         requireCurrent()
@@ -251,10 +258,19 @@ async function interruptTerminalTurn(
           throw refuseWorkerInterrupt('The terminal worker’s turn changed before the interrupt.')
         }
       }
+    })
+    if (!written.accepted || written.bytesWritten === 0) {
+      throw refuseWorkerInterrupt('Orca could not confirm the interrupt reached the terminal worker.')
     }
-  )
-  if (!result.accepted || result.bytesWritten === 0) {
-    throw refuseWorkerInterrupt('Orca could not confirm the interrupt reached the terminal worker.')
+  }
+  await writeEscape(interruptSignal)
+  if (nativeChatStopSendsSecondEscape(turn.agentType)) {
+    await delayUnlessAborted(NATIVE_CHAT_QUESTION_STEP_MS, timeout)
+    const current = status()
+    const currentPhase = current && hookRowAgentPhase(current)
+    if (currentPhase === 'working' || currentPhase === 'needs-you') {
+      await writeEscape(timeout)
+    }
   }
   const settled = await runtime
     .waitForTerminal(handle, {
@@ -263,7 +279,10 @@ async function interruptTerminalTurn(
       signal: timeout
     })
     .catch(() => null)
-  if (!settled?.satisfied || !processCurrent(handle)) {
+  const currentStart = status()?.turnStartedAt
+  const nextTurnBegan =
+    currentStart !== undefined && currentStart > (turn.turnStartedAt ?? turn.stateStartedAt)
+  if ((!settled?.satisfied && !nextTurnBegan) || !processCurrent(handle)) {
     throw refuseWorkerInterrupt('Orca could not confirm the terminal worker’s turn ended.')
   }
   return INTERRUPTED
