@@ -170,7 +170,7 @@ export function exportedComponentCallers(sf, rel, callers, callersByModule) {
         exported.add(isDefault ? 'default' : statement.name.text)
       }
     } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
-      const value = statement.expression
+      const value = unwrapExpression(statement.expression)
       if (
         (ts.isIdentifier(value) && names.has(value.text)) ||
         (isFunctionNode(value) && callsAny(value, callers))
@@ -328,9 +328,17 @@ function isMutableCellWrite(properties, isPropsObject) {
 }
 
 function isDefaultExportFunction(fn) {
+  let outer = fn
+  while (
+    ts.isParenthesizedExpression(outer.parent) ||
+    ts.isAsExpression(outer.parent) ||
+    ts.isSatisfiesExpression(outer.parent)
+  ) {
+    outer = outer.parent
+  }
   return (
     (ts.isFunctionDeclaration(fn) && hasModifier(fn, ts.SyntaxKind.DefaultKeyword)) ||
-    ts.isExportAssignment(fn.parent)
+    ts.isExportAssignment(outer.parent)
   )
 }
 

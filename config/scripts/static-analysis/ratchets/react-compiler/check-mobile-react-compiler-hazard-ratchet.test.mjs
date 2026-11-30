@@ -173,11 +173,11 @@ export function Outer() {
 }
 `,
         'mobile/src/default-title.ts': `import { useState } from 'react'
-export default (props: { title: string }) => {
+export default ((props: { title: string }) => {
   useState(0)
   props.title = 'changed'
   return null
-}
+})
 `,
         'mobile/src/not-writes.ts': `import { useCallback, useEffect } from 'react'
 type Model = { ready?: boolean; count: number; ref: { current: number } }
