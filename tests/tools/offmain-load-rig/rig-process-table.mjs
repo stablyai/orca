@@ -121,3 +121,14 @@ export function stopWindowsDaemons(userDataDir) {
   }
   return pids
 }
+
+// `node rig-process-table.mjs --self-test`: burns ~1 s on this thread and reads it back, to prove the probe on a machine.
+if (process.argv[1] === import.meta.filename && process.argv.includes('--self-test')) {
+  const before = mainThreadCpuMs(process.pid)
+  const end = Date.now() + 1000
+  while (Date.now() < end) {}
+  const after = mainThreadCpuMs(process.pid)
+  console.log(
+    JSON.stringify({ before, after, burnedMs: after - before, processes: listProcesses().length })
+  )
+}
