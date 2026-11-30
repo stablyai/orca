@@ -27,9 +27,10 @@ type IdentitySources = {
 type OrderedKeys = ReadonlyMap<string, number>
 type IndexedKeys = Map<string, Map<string, number>>
 
-type PaneCandidateLookup = {
+type TerminalCandidateLookup = {
   leavesForId: (id: string) => Iterable<string>
   ptysForPane?: (pane: string) => Iterable<string>
+  firstReversePtyId: (handle: string) => string | undefined
 }
 
 function add(index: IndexedKeys, key: string, value: string, order: number): void {
@@ -179,7 +180,7 @@ export class TerminalIdentityReadContext {
   constructor(
     private readonly source: IdentitySources,
     private readonly inputs = new TerminalIdentityRawInputs(source),
-    private readonly paneCandidates?: PaneCandidateLookup
+    private readonly candidates?: TerminalCandidateLookup
   ) {}
 
   get structured(): StructuredWorkerReadContext {
@@ -193,12 +194,14 @@ export class TerminalIdentityReadContext {
     this.inputs.captureProjectionRecords(read)
 
   leavesForId = (id: string): Iterable<string> =>
-    this.paneCandidates?.leavesForId(id) ?? this.inputs.leavesForId(id)
+    this.candidates?.leavesForId(id) ?? this.inputs.leavesForId(id)
   ptysForPane = (pane: string): Iterable<string> =>
-    this.paneCandidates?.ptysForPane?.(pane) ?? this.inputs.ptysForPane(pane)
+    this.candidates?.ptysForPane?.(pane) ?? this.inputs.ptysForPane(pane)
   sshAttachmentIds = (handle: string): Iterable<string> => this.inputs.sshAttachmentIds(handle)
-  reversePtyIds = (handle: string): readonly string[] =>
-    ordered(this.reverseEdits.get(handle) ?? this.inputs.reverseKeys(handle))
+  firstReversePtyId = (handle: string): string | undefined =>
+    this.candidates
+      ? this.candidates.firstReversePtyId(handle)
+      : ordered(this.reverseEdits.get(handle) ?? this.inputs.reverseKeys(handle))[0]
   syntheticHandles = (ptyId: string): Iterable<string> =>
     ordered(this.handleEdits.get(ptyId) ?? this.inputs.syntheticKeys(ptyId))
 

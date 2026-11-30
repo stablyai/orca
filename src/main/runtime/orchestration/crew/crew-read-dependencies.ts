@@ -27,8 +27,8 @@ export type CrewReadDependencies = {
   maxDepth?: () => number
   statuses: readonly FleetAgentStatusEvidence[]
   now?: number
-  openIdentityRead?: (useIndexedPaneCandidates?: boolean) => CrewIdentityRead
-  openRuntimeIdentityRead?: (useIndexedPaneCandidates?: boolean) => TerminalIdentityReadContext
+  openIdentityRead?: (useIndexedTerminalCandidates?: boolean) => CrewIdentityRead
+  openRuntimeIdentityRead?: (useIndexedTerminalCandidates?: boolean) => TerminalIdentityReadContext
 }
 
 export type CrewIdentityRead = Pick<
