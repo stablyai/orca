@@ -1,10 +1,8 @@
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  checkingRemoteServerUpdateEntry,
-  type RemoteServerUpdateEntry
-} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
+import { pairingRevisionOf } from '../runtime-status/runtime-environment-peer-replacement'
 
 export type RemoteServerUpdateCheck = {
   revision: number
@@ -13,12 +11,8 @@ export type RemoteServerUpdateCheck = {
   fullInventory?: boolean
   /** Listed environment IDs actually checked by this pass. */
   checkedEnvironmentIds?: readonly string[]
-}
-
-export function listedRemoteServerIds(
-  environments: readonly PublicKnownRuntimeEnvironment[]
-): string[] {
-  return environments.filter(isListedRemoteServer).map((environment) => environment.id)
+  /** Pairing revision observed per checked environment ID. */
+  checkedPairingsByEnvironmentId?: Readonly<Record<string, number | null>>
 }
 
 export function mergeDeferredRemoteServerUpdateCheck(
@@ -30,24 +24,53 @@ export function mergeDeferredRemoteServerUpdateCheck(
   const mergedIds = [
     ...new Set([...(first.checkedEnvironmentIds ?? []), ...(followUp.checkedEnvironmentIds ?? [])])
   ]
+  const mergedPairings =
+    first.checkedPairingsByEnvironmentId || followUp.checkedPairingsByEnvironmentId
+      ? {
+          ...first.checkedPairingsByEnvironmentId,
+          ...followUp.checkedPairingsByEnvironmentId
+        }
+      : undefined
   const checked = new Set(mergedIds)
+  const listed = environments.filter(isListedRemoteServer)
+  const coversAll = listed.every(
+    (environment) =>
+      checked.has(environment.id) &&
+      (!mergedPairings ||
+        (Object.hasOwn(mergedPairings, environment.id) &&
+          mergedPairings[environment.id] === pairingRevisionOf(environment)))
+  )
   return {
     ...followUp,
-    fullInventory:
-      wasFullPass && listedRemoteServerIds(environments).every((id) => checked.has(id)),
-    checkedEnvironmentIds: mergedIds
+    fullInventory: wasFullPass && coversAll,
+    checkedEnvironmentIds: mergedIds,
+    ...(mergedPairings ? { checkedPairingsByEnvironmentId: mergedPairings } : {})
   }
 }
 
-/** Whether Start bound to this check may act on the server: the check observed it itself. */
+/**
+ * Whether Start bound to this check may act on the server: the check observed it itself, on the
+ * pairing the server has now. A re-pair since is another server the check never saw.
+ */
 export function remoteServerUpdateCheckCovers(
   check: RemoteServerUpdateCheck | null | undefined,
-  environmentId: string
+  environmentId: string,
+  currentPairing: number | null | undefined
 ): boolean {
-  return !check?.checkedEnvironmentIds || check.checkedEnvironmentIds.includes(environmentId)
+  if (!check) {
+    return true
+  }
+  if (check.checkedEnvironmentIds && !check.checkedEnvironmentIds.includes(environmentId)) {
+    return false
+  }
+  const pairings = check.checkedPairingsByEnvironmentId
+  return (
+    !pairings ||
+    (Object.hasOwn(pairings, environmentId) && pairings[environmentId] === currentPairing)
+  )
 }
 
-/** Whether a completed check covers every displayed update entry and listed remote server. */
+/** Whether a completed check covers every displayed update entry and listed remote server (and pairing). */
 export function checkCoversRemoteServerInventory(
   check: RemoteServerUpdateCheck,
   entries: readonly RemoteServerUpdateEntry[],
@@ -56,52 +79,33 @@ export function checkCoversRemoteServerInventory(
   if (check.fullInventory === false) {
     return false
   }
-  if (!check.checkedEnvironmentIds) {
+  const checked = check.checkedEnvironmentIds ? new Set(check.checkedEnvironmentIds) : null
+  const pairings = check.checkedPairingsByEnvironmentId
+  if (!checked && !pairings) {
     return true
   }
-  const checked = new Set(check.checkedEnvironmentIds)
-  return (
-    entries.every((entry) => checked.has(entry.environmentId)) &&
-    listedRemoteServerIds(environments).every((id) => checked.has(id))
-  )
-}
-
-export function planRemoteServerUpdateRefresh(input: {
-  environments: readonly PublicKnownRuntimeEnvironment[]
-  previous: ReadonlyMap<string, RemoteServerUpdateEntry>
-  environmentIds: ReadonlySet<string> | null
-  runningPhases: ReadonlySet<RemoteServerUpdateEntry['phase']>
-  checkOptions: UpdateCheckOptions | undefined
-  batchRunning: boolean
-}): {
-  targetedEnvironments: PublicKnownRuntimeEnvironment[]
-  skippedExplicitIds: string[]
-  initial: Map<string, RemoteServerUpdateEntry>
-  changed: boolean
-} {
-  const targetedEnvironments: PublicKnownRuntimeEnvironment[] = []
-  const skippedExplicitIds: string[] = []
-  const initial = new Map<string, RemoteServerUpdateEntry>()
-  let changed = false
-  for (const environment of input.environments) {
-    const existing = input.previous.get(environment.id)
-    const targeted = input.environmentIds === null || input.environmentIds.has(environment.id)
-    if (targeted && (!existing || !input.runningPhases.has(existing.phase))) {
-      targetedEnvironments.push(environment)
-    } else if (targeted && input.checkOptions && input.batchRunning) {
-      skippedExplicitIds.push(environment.id)
-    }
-    if (existing) {
-      const kept =
-        existing.name === environment.name ? existing : { ...existing, name: environment.name }
-      if (kept !== existing) {
-        changed = true
+  const listed = environments.filter(isListedRemoteServer)
+  if (
+    checked &&
+    (!entries.every((entry) => checked.has(entry.environmentId)) ||
+      !listed.every((environment) => checked.has(environment.id)))
+  ) {
+    return false
+  }
+  if (pairings) {
+    for (const entry of entries) {
+      if (!Object.hasOwn(pairings, entry.environmentId)) {
+        return false
       }
-      initial.set(environment.id, kept)
-    } else if (targeted) {
-      changed = true
-      initial.set(environment.id, checkingRemoteServerUpdateEntry(environment))
+    }
+    for (const environment of listed) {
+      if (
+        !Object.hasOwn(pairings, environment.id) ||
+        pairings[environment.id] !== pairingRevisionOf(environment)
+      ) {
+        return false
+      }
     }
   }
-  return { targetedEnvironments, skippedExplicitIds, initial, changed }
+  return true
 }

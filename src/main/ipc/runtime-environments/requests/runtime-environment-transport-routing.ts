@@ -100,7 +100,9 @@ export async function callPairedRuntimeEnvironment(
         userDataPath,
         selector,
         timeoutMs,
-        statusOptions,
+        expectedEnvironmentPairingRevision === undefined
+          ? statusOptions
+          : { ...statusOptions, expectedEnvironmentPairingRevision },
         expectedEnvironmentPairingRevision === undefined
       )
     )

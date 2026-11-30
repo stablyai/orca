@@ -49,7 +49,11 @@ import {
   prepareSharedHostOutboundParams,
   scopeSharedHostWindowResponse
 } from '../shared-host-folder-scope'
-import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+import {
+  getPassiveRuntimeEnvironmentStatus,
+  getRuntimeEnvironmentStatus,
+  type RuntimeEnvironmentPassiveStatusArgs
+} from '../status/runtime-environment-status-probe'
 import {
   answerTeammateViewCall,
   answerTeammateViewStatus,
@@ -210,7 +214,7 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
     'runtimeEnvironments:getStatus',
     async (
       event,
-      args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
+      args: RuntimeEnvironmentPassiveStatusArgs
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewStatus(args.selector, isHostWindowDocument(event))
@@ -219,16 +223,12 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
       if (ended && !ended.ok) {
         return ended
       }
-      const environment = await resolveEnvironment(getUserDataPath(), args.selector)
+      const userDataPath = getUserDataPath()
+      const environment = await resolveEnvironment(userDataPath, args.selector)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)
       }
-      const response = await getRuntimeEnvironmentStatus(
-        getUserDataPath(),
-        environment.id,
-        args.timeoutMs,
-        { observeOnly: args.observeOnly, force: args.force }
-      )
+      const response = await getPassiveRuntimeEnvironmentStatus(userDataPath, environment.id, args)
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)

@@ -278,16 +278,17 @@ export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus']
   selector,
   timeoutMs,
   observeOnly,
-  force
+  force,
+  expectedEnvironmentPairingRevision
 }) =>
   observeOnly
-    ? observeWebRuntimeStatus(selector, timeoutMs, force)
+    ? observeWebRuntimeStatus(selector, timeoutMs, force, expectedEnvironmentPairingRevision)
     : callEnvironmentEnvelope<RuntimeStatus>(
         selector,
         'status.get',
         undefined,
         timeoutMs,
-        undefined,
+        expectedEnvironmentPairingRevision,
         undefined,
         force
       )

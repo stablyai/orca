@@ -143,6 +143,8 @@ export type RuntimeApi = {
       observeOnly?: true
       /** A user-requested check that probes now even while a recent failure is backing off. */
       force?: true
+      /** Fails instead of following a re-pair once the pairing is no longer this revision. */
+      expectedEnvironmentPairingRevision?: number
     }) => Promise<RuntimeRpcResponse<RuntimeStatus>>
     onSharedControlDiagnostics?: (
       callback: (event: {

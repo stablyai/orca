@@ -1,18 +1,16 @@
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-
-export async function runRemoteServerUpdateBatch(
-  entries: readonly RemoteServerUpdateEntry[],
+export async function runRemoteServerUpdateBatch<T>(
+  items: readonly T[],
   maxConcurrent: number,
-  worker: (entry: RemoteServerUpdateEntry) => Promise<void>
+  worker: (item: T) => Promise<void>
 ): Promise<void> {
-  const pending = [...entries]
+  const pending = [...items]
   const workers = Array.from(
     { length: Math.min(Math.max(1, maxConcurrent), pending.length) },
     async () => {
       while (pending.length > 0) {
-        const entry = pending.shift()
-        if (entry) {
-          await worker(entry)
+        const item = pending.shift()
+        if (item !== undefined) {
+          await worker(item)
         }
       }
     }
