@@ -5480,6 +5480,7 @@
       "repositoryServer": "dem Server, auf dem dieses Repository läuft"
     },
     "trackerAccount": {
+      "destinationChanged": "Der Computer, der dieses Konto speichert, hat sich geändert. Öffne die Einrichtung erneut, um das neue Ziel zu bestätigen.",
       "destinationUnconfirmed": "Es konnte nicht bestätigt werden, welcher Computer dieses Konto speichert. Verbinde dich neu und versuche es dann erneut."
     }
   },

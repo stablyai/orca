@@ -5633,6 +5633,7 @@
       "repositoryServer": "o servidor que executa este repositório"
     },
     "trackerAccount": {
+      "destinationChanged": "O computador que salva esta conta mudou. Reabra a configuração para confirmar o novo destino.",
       "destinationUnconfirmed": "Não foi possível confirmar qual computador salva esta conta. Reconecte e tente novamente."
     }
   },

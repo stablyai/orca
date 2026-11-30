@@ -5477,6 +5477,7 @@
       "repositoryServer": "运行此仓库的服务器"
     },
     "trackerAccount": {
+      "destinationChanged": "保存此账户的计算机已更改。请重新打开设置以确认新目标。",
       "destinationUnconfirmed": "无法确认由哪台电脑保存此账户。请重新连接后再试。"
     }
   },

@@ -5475,6 +5475,7 @@
       "repositoryServer": "이 저장소를 실행하는 서버"
     },
     "trackerAccount": {
+      "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
       "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
     }
   },
