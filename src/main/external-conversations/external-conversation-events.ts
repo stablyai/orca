@@ -18,6 +18,7 @@ import type { ConnectorWorkLink } from '../../shared/connector-work-link-contrac
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ChatNews } from './external-conversation-chat'
 import { ChatTurns, conversationWorking } from './external-conversation-chat-turns'
+import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
 import {
   allLinks,
   findLinkForPane,
@@ -28,7 +29,6 @@ import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { ConversationWorkersDeps } from './external-conversation-workers'
 import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
 import {
   conversationPane,
@@ -119,7 +119,7 @@ export type ConversationEventsDeps = {
   onChatNews: (listener: (news: ChatNews) => void) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
-  chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+  chatTurnOrigin: ChatTurnsDeps['chatTurnOrigin']
   /** Whether a delivery was sent to the chat (or its running turn claims some) and it hasn't ended. */
   chatTurnDelivered: (sessionId: string) => boolean
   /** The delivery a chat turn that began at `turnAt` answers; taken once. */
@@ -130,7 +130,7 @@ export type ConversationEventsDeps = {
   runningTurnReported: (sessionId: string) => boolean
   /** The pull requests a bot conversation's work opened, read once per ended turn. */
   workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
-  workerActivities: ConversationWorkersDeps['workerActivities']
+  workerActivities: ChatTurnsDeps['workerActivities']
   /** Whether the cloud routes a bot's prompts by who raised them (prompts.audience). */
   promptsAudience: () => boolean
   /** The ended turn's owner posts to its Slack thread, taken once; null when none posted. */
