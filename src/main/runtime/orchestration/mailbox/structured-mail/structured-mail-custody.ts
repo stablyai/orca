@@ -226,6 +226,17 @@ export function settleStructuredMailAttempt(
       break
     }
     case 'unknown':
+      // In doubt whether the agent got the content: point it at the mail once, with its whole offer
+      // kept, so the next card names it and `check` reads it. A pointer in doubt ends here.
+      if (
+        owed === 'owed' &&
+        db.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id
+      ) {
+        retire(false)
+        db.markAsUndelivered([row.message_id])
+        decision.released = true
+        break
+      }
       retireUnconsumed()
       break
     case 'refused':

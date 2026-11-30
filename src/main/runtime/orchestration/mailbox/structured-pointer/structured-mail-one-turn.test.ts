@@ -27,7 +27,7 @@ const MAILBOX = `orca_session_id:${SESSION}`
 type Card = {
   operationId: string
   body: AgentJournalMessageItem
-  state: 'accepted' | 'waiting' | 'withdrawn'
+  state: 'accepted' | 'waiting' | 'withdrawn' | 'unknown'
 }
 
 /** The chat's journal: cards it admitted, by operation id. Survives a restart of the lane. */
@@ -396,6 +396,38 @@ describe('structured mail: one turn per wake', () => {
       // An older build resends in its own row order; what counts is each message once, and read.
       expect(chat.handed().flat().toSorted()).toEqual(ids.toSorted())
       expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
+      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    }
+  )
+
+  it.each([1, 3])(
+    'a send of %i in doubt at restart wakes the agent once with a pointer, never the content twice',
+    async (count) => {
+      chat.crash = 'after'
+      const ids = ['a', 'b', 'c'].slice(0, count).map((subject) => send(subject, 'question'))
+      lane(db, chat).deliverForHandle(MAILBOX)
+      await drain()
+      expect(chat.handed()).toEqual([ids])
+      // Restart: recovery could not tell whether the agent got it.
+      chat.crash = null
+      const [sent] = [...chat.cards.values()]
+      sent!.state = 'unknown'
+      const delivery = lane(db, chat)
+      delivery.deliverForHandle(MAILBOX)
+      await drain()
+      expect(chat.handed()).toEqual([ids, ids])
+      const pointer = [...chat.cards.values()][1]!.body.blocks[0]
+      expect(pointer?.type === 'text' && pointer.text).toMatch(
+        new RegExp(`^You have ${count} orchestration messages? \\(${ids.join(', ')}\\)\\. Run`)
+      )
+      // The pointer in doubt too: nothing more is sent, and the mail stays for `check`.
+      for (const card of chat.cards.values()) {
+        card.state = 'unknown'
+      }
+      delivery.deliverForHandle(MAILBOX)
+      await drain()
+      expect(chat.handed()).toEqual([ids, ids])
+      expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
       expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )

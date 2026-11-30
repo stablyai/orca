@@ -192,12 +192,20 @@ export function moveStructuredMailSends(
       `UPDATE structured_mail_sends SET operation_id = ?
         WHERE mailbox_handle = ? AND message_id = ? AND operation_id = ?`
     )
-    return rows.map((row) =>
-      row.operation_id !== operationId &&
-      move.run(operationId, row.mailbox_handle, row.message_id, row.operation_id).changes === 1
-        ? { ...row, operation_id: operationId }
-        : row
+    // The send a message was offered whole under moves with it.
+    const marker = this.db.prepare(
+      'UPDATE messages SET whole_offer_operation_id = ? WHERE id = ? AND whole_offer_operation_id = ?'
     )
+    return rows.map((row) => {
+      if (
+        row.operation_id === operationId ||
+        move.run(operationId, row.mailbox_handle, row.message_id, row.operation_id).changes !== 1
+      ) {
+        return row
+      }
+      marker.run(operationId, row.message_id, row.operation_id)
+      return { ...row, operation_id: operationId }
+    })
   })
 }
 

@@ -16,8 +16,7 @@ import type {
   StructuredMailFollowUp,
   StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
-import { structuredMailMessage } from '../structured-mail/structured-mail-source'
-import { structuredMailBatchMessage } from '../structured-mail/structured-mail-batch'
+import { structuredMailCardBody } from '../structured-mail/structured-mail-batch'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -80,22 +79,24 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     conversationPlace: (from: AgentMessageSource) =>
       ctx.deps.conversationPlace?.(sessionId, from) ?? null
   }
-  const body =
-    members.length === 1
-      ? structuredMailMessage({
-          ...render,
-          message: members[0]!,
-          followUp: ctx.replyFollowUp(db, members[0]!, sessionId),
-          reportItem: reportItems[0]
-        }).body
-      : structuredMailBatchMessage({
-          ...render,
-          members: members.map((message, index) => ({
-            message,
-            followUp: ctx.replyFollowUp(db, message, sessionId),
-            reportItem: reportItems[index]
-          }))
-        })
+  // Re-read after the awaits above: a message offered whole under another send (one in doubt, or
+  // another chat's) is never offered whole again, only pointed at.
+  const current = members.map((message) => db.getMessageById(message.id) ?? message)
+  const offered = current.map(
+    (message) =>
+      message.whole_offer_operation_id != null &&
+      message.whole_offer_operation_id !==
+        again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
+  )
+  const { body, whole } = structuredMailCardBody({
+    ...render,
+    members: current.map((message, index) => ({
+      message,
+      followUp: ctx.replyFollowUp(db, message, sessionId),
+      reportItem: reportItems[index],
+      offered: offered[index]!
+    }))
+  })
   if (!body) {
     if (!again) {
       return 'split'
@@ -138,7 +139,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       minted_at_ms: mintedAt
     }
     const previous = again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
-    if (db.reserveStructuredMailSend(attempt, previous)) {
+    if (db.reserveStructuredMailSend(attempt, previous, whole)) {
       attempts.push(attempt)
     }
   }

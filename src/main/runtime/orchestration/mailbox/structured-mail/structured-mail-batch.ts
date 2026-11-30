@@ -7,10 +7,17 @@ import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import { formatMessageBannerWithContent } from '../formatting/message-formatting'
+import {
+  formatMessageBannerWithContent,
+  formatMessagePointer
+} from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
-import { structuredMailSource, withConversationNotes } from './structured-mail-source'
+import {
+  structuredMailMessage,
+  structuredMailSource,
+  withConversationNotes
+} from './structured-mail-source'
 
 /** One member of a folded card: the message and what its own card would have carried. */
 export type StructuredMailBatchMember = {
@@ -85,5 +92,58 @@ export function structuredMailBatchMessage(input: {
         }))
       }
     }
+  }
+}
+
+/** Several messages already offered whole, whose send is in doubt: one card that names them and says
+ *  to read them with `check`, never their content again. */
+export function structuredMailPointerBatchMessage(input: {
+  db: OrchestrationDb
+  mailboxHandle: string
+  dispatchId: string | null
+  members: readonly MessageRow[]
+  cliCommand: OrchestrationCliCommand
+  senderSnapshot: SenderSnapshotResolver
+  sessionId?: string
+}): AgentJournalMessageItem {
+  const { members } = input
+  const text = formatMessagePointer(
+    members.length,
+    input.mailboxHandle,
+    input.cliCommand,
+    undefined,
+    undefined,
+    members.map((message) => message.id)
+  ).trim()
+  return {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }],
+    from: structuredMailSource({ ...input, batch: [...members] })
+  }
+}
+
+/** A card's body for its messages, and whether it carries them whole. `offered`: the message was
+ *  offered whole under another send, so it is only pointed at. Null when they go one by one. */
+export function structuredMailCardBody(
+  input: Omit<Parameters<typeof structuredMailBatchMessage>[0], 'members'> & {
+    members: readonly (StructuredMailBatchMember & { offered: boolean })[]
+  }
+): { body: AgentJournalMessageItem | null; whole: boolean } {
+  const { members } = input
+  if (members.length === 1) {
+    const [only] = members
+    return structuredMailMessage({ ...input, ...only!, allowWhole: !only!.offered })
+  }
+  if (members.every((member) => member.offered)) {
+    const messages = members.map((member) => member.message)
+    return {
+      body: structuredMailPointerBatchMessage({ ...input, members: messages }),
+      whole: false
+    }
+  }
+  return {
+    body: members.some((member) => member.offered) ? null : structuredMailBatchMessage(input),
+    whole: true
   }
 }
