@@ -61,7 +61,10 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   permission: 'workspace',
   params: BotChatsSeen,
   handler: (params, { runtime }) => {
-    params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId))
+    params.sessionIds.forEach((sessionId) => {
+      runtime.markBotThreadSeen(sessionId)
+      runtime.botRunChatCloser?.userOpened(sessionId)
+    })
     return { ok: true as const }
   }
 })

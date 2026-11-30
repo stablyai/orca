@@ -292,8 +292,15 @@ export class CrewChanges {
   hasActiveListeners = (): boolean => [...this.listeners.values()].some((idle) => !idle())
 
   notify = (facets: CrewInvalidation = new Set(['topology'])): void => {
-    for (const listener of this.listeners.keys()) {
-      listener(facets)
+    for (const listener of Array.from(this.listeners.keys())) {
+      if (!this.listeners.has(listener)) {
+        continue
+      }
+      try {
+        listener(facets)
+      } catch (error) {
+        console.warn('[orchestration] a crew change listener threw', error)
+      }
     }
   }
 }

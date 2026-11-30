@@ -11,6 +11,7 @@ import {
 } from '../../federation/peer-mail/peer-questions-out'
 import { storePeerReply } from '../../federation/peer-mail/peer-reply-store'
 import { OrchestrationDb } from '../orchestration-db'
+import { closeRemoteRunLinksOfRemovedServer } from '../remote-owned/remote-run-links'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { sessionAwaitsMail, sessionAwaitsMailSql } from './bot-request-sender-pending'
 
@@ -44,7 +45,7 @@ function ask(from: string, purpose: 'status' | 'handoff' | 'question'): string {
   return admitted.message.id
 }
 
-it('a chat waits on mail from its open requests, paired asks and undelivered mail, until each ends', () => {
+it('a chat waits on mail from its open requests, paired asks and undelivered mail, until each ends', async () => {
   ask('status-only', 'status')
   const question = ask('root', 'question')
   const handoff = ask('live', 'handoff')
@@ -132,7 +133,16 @@ it('a chat waits on mail from its open requests, paired asks and undelivered mai
     subject: 'Re: Hi'
   })
   expect(sessionAwaitsMail(db, ['live'])).toBe(true)
-  db.db.prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id = ?").run(answer.id)
+  const reservation = {
+    mailbox_handle: answer.to_handle,
+    message_id: answer.id,
+    session_id: 'live',
+    operation_id: 'test-delivery',
+    minted_at_ms: 1
+  }
+  expect(db.reserveStructuredMailSend(reservation)).toBe(true)
+  expect(sessionAwaitsMail(db, ['live'])).toBe(true)
+  expect(db.retireStructuredMailSend(reservation, { read: false, taker: null })).toBe(true)
   expect(sessionAwaitsMail(db, ['live'])).toBe(false)
 
   // An ask of an ordinary chat is owed until a reply names it, wherever that reply is routed.
@@ -255,8 +265,16 @@ it('a chat waits on mail from its open requests, paired asks and undelivered mai
   expect(helperHolds("worker_state = 'succeeded'")).toBe(false)
   expect(helperHolds("worker_state = 'running', task_settled_here = 2")).toBe(false)
   expect(helperHolds('task_settled_here = 0')).toBe(true)
-  db.db.prepare("UPDATE remote_run_links SET state = 'closed'").run()
+  const woken: string[] = []
+  db.sessionWorkersListener = (sessionId) => {
+    expect(sessionAwaitsMail(db, [sessionId])).toBe(false)
+    woken.push(sessionId)
+  }
+  closeRemoteRunLinksOfRemovedServer(db, 'server', 'unpaired', () => {})
+  await Promise.resolve()
   expect(sessionAwaitsMail(db, ['helping'])).toBe(false)
+  expect(woken).toEqual(['helping'])
+  db.sessionWorkersListener = undefined
 
   // A worker the chat started reports back to it.
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'Check the build' })
@@ -276,7 +294,7 @@ it('a chat waits on mail from its open requests, paired asks and undelivered mai
   // Looked up by sender and recipient, never by scanning the mail.
   const plan = db.db
     .prepare(`EXPLAIN QUERY PLAN ${sessionAwaitsMailSql(2)}`)
-    .all(...Array.from({ length: 8 }, () => ['x', 'y']).flat())
+    .all(...Array.from({ length: 9 }, () => ['x', 'y']).flat())
     .map((row) => String(row.detail))
   expect(plan.filter((detail) => detail.startsWith('SCAN'))).toEqual([])
 })

@@ -11,7 +11,8 @@ import { remoteDispatchOpenSql } from '../remote-owned/remote-dispatch-records'
  *  idx_dispatch_creator_orca_session_id, and idx_runs_coordinator_orca_session_id with
  *  idx_messages_native_account_work or idx_remote_placements_run (under an open link only). Four lists of `count` addresses,
  *  then four of `count` ids. A worker on a paired server, or a helper it started there, is read
- *  from idx_remote_dispatches_creator. */
+ *  from idx_remote_dispatches_creator. A direct delivery still in handover uses the session index
+ *  on structured_mail_sends. */
 export function sessionAwaitsMailSql(count: number): string {
   const list = Array.from({ length: count }, () => '?').join(',')
   // A bot request is owed until its outcome; an ask of any other chat until a reply names it (a
@@ -30,6 +31,8 @@ export function sessionAwaitsMailSql(count: number): string {
     SELECT 1 FROM messages
     WHERE to_handle IN (${list}) AND read = 0 AND delivered_at IS NULL
       AND delivery_contract <> 'audit_only'
+    UNION ALL
+    SELECT 1 FROM structured_mail_sends WHERE session_id IN (${list})
     UNION ALL
     SELECT 1 FROM dispatch_contexts
     WHERE creator_orca_session_id IN (${list}) AND status IN ('pending', 'dispatched')
@@ -59,7 +62,17 @@ export function sessionAwaitsMail(db: OrchestrationDb, sessionIds: readonly stri
   return (
     db.db
       .prepare(sessionAwaitsMailSql(ids.length))
-      .get(...[1, 2, 3, 4].flatMap(() => addresses), ...ids, ...ids, ...ids, ...ids) !== undefined
+      .get(
+        ...addresses,
+        ...addresses,
+        ...addresses,
+        ...addresses,
+        ...ids,
+        ...ids,
+        ...ids,
+        ...ids,
+        ...ids
+      ) !== undefined
   )
 }
 

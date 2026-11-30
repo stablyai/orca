@@ -1,3 +1,5 @@
+import { translate } from '../i18n/mobile-i18n'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   useCallback,
   useEffect,
@@ -78,6 +80,8 @@ export function useMobileScreenDictation(
   // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
   const navigation = useNavigation()
 
+  // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
+  const hostUpdateLine = useHostUpdateToast().message
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
@@ -87,9 +91,9 @@ export function useMobileScreenDictation(
         return
       }
       triggerError()
-      showToast(dictationFailureMessage(message))
+      showToast(dictationFailureMessage(message, translate, hostUpdateLine))
     },
-    [setShowDictationSetup, showToast]
+    [hostUpdateLine, setShowDictationSetup, showToast]
   )
 
   const clipboard = useClipboardWriter()

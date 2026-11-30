@@ -16,7 +16,7 @@ import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply
 } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-fixing-reply-body'
+import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
 import { useAppStore } from '@/store/index'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { getGitHubMutationTarget } from '@/components/github/github-work-item-mutation-target'
@@ -169,7 +169,7 @@ export function ConversationTab({
         sourceContext,
         projectOrigin,
         body: resolvedBodyDraft,
-        parsedSlug: bodySlug
+        parsedSlug: prRepo
       })
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
@@ -193,9 +193,9 @@ export function ConversationTab({
     bodyChanged,
     resolvedBodyDraft,
     bodySaving,
-    bodySlug,
     item,
     onBodyUpdated,
+    prRepo,
     projectOrigin,
     repoPath,
     sourceContext
@@ -308,7 +308,7 @@ export function ConversationTab({
                   repoId: item.repoId,
                   sourceContext,
                   type: item.type,
-                  prRepo: bodySlug
+                  prRepo
                 })
           }}
           item={item}

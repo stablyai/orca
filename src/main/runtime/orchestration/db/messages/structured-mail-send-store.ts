@@ -172,6 +172,10 @@ function deleteCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): 
       .run(row.mailbox_handle, row.message_id, row.operation_id).changes === 1
   if (deleted) {
     noteQuestionEdge({ kind: 'mail', ids: [row.message_id] })
+    // Run after the enclosing transaction publishes the completed handover.
+    if (db.sessionMailSettledListener) {
+      queueMicrotask(() => db.sessionMailSettledListener?.(row.session_id))
+    }
   }
   return deleted
 }

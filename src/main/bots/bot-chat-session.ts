@@ -341,7 +341,7 @@ export async function startBotSession(
 export function closeBotSession(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  options: Pick<StructuredAgentSessionCloseOptions, 'admitClose'> = {}
+  options: Pick<StructuredAgentSessionCloseOptions, 'admitClose' | 'retireSurface'> = {}
 ): ReturnType<typeof closeStructuredAgentSessionChild> {
   return closeStructuredAgentSessionChild(sessionId, { runtime, ...options })
 }

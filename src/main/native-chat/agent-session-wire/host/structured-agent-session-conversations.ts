@@ -25,6 +25,7 @@ export class StructuredAgentSessionConversations extends Map<
   StructuredAgentSessionHostSession
 > {
   private readonly observers = new Map<string, Set<{ observer: PublicationObserver }>>()
+  private readonly queueSettled = new Set<(sessionId: string) => void>()
   private readonly attachments = new Map<
     string,
     { journal: AgentSessionJournal; release: () => void }
@@ -60,6 +61,11 @@ export class StructuredAgentSessionConversations extends Map<
   loadedSessionIds = (): string[] =>
     [...this].flatMap(([sessionId, { child }]) => (child ? [sessionId] : []))
 
+  onQueueSettled = (listener: (sessionId: string) => void): (() => void) => {
+    this.queueSettled.add(listener)
+    return () => this.queueSettled.delete(listener)
+  }
+
   override set(sessionId: string, session: StructuredAgentSessionHostSession): this {
     session.workChanged = () => this.delivery.workChanged?.(sessionId)
     const { journal } = session
@@ -91,6 +97,14 @@ export class StructuredAgentSessionConversations extends Map<
       session.workChanged?.()
       this.settledTurns.deliver(sessionId, journal, commit)
       try {
+        if (
+          this.queueSettled.size > 0 &&
+          commit.publication?.cards.some(
+            ({ state }) => state === 'withdrawn' || state === 'dispatched'
+          )
+        ) {
+          this.queueSettled.forEach((listener) => listener(sessionId))
+        }
         this.delivery.observe?.(sessionId, journal, commit)
       } catch (error) {
         this.delivery.logger.warn('observing committed requests failed', {

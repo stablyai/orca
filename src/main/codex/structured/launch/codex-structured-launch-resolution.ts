@@ -1,8 +1,3 @@
-import {
-  codexBotToolsThreadConfig,
-  readCodexInheritedToolNames,
-  readCodexStdioToolNames
-} from '../../../bots/bot-tools-codex'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
@@ -63,6 +58,8 @@ export type CodexStructuredLaunchPartDeps = {
     pathEnv?: string | null
     homePath?: string
   }) => StructuredAgentCommand
+  /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
+  sharedServers?: () => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -181,9 +178,14 @@ export function codexStructuredLaunchPart(
     const tools = await deliverHostMcpServers(
       record.sessionId,
       'Codex',
-      await basis.toolServers(),
+      // A chat's own app-server runs under the terminal daemon (as its connection opens it).
+      await basis.toolServers(
+        !configuredProgram && process.platform !== 'win32' && deps.sharedServers?.() !== true
+      ),
       async () => [
-        ...(await readCodexInheritedToolNames(codexHome)),
+        ...(await (
+          await import('../../../bots/bot-tools-codex')
+        ).readCodexInheritedToolNames(codexHome)),
         ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
         ...codexArgsMcpServerNames(args)
       ]
@@ -191,7 +193,10 @@ export function codexStructuredLaunchPart(
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
-        ? codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
+        ? await import('../../../bots/bot-tools-codex').then(
+            async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
+              codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
+          )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
@@ -210,6 +215,8 @@ export function codexStructuredLaunchPart(
         prefixArgs,
         // A custom command may be a wrapper that depends on its folder; it never shares a server.
         ...(configuredProgram ? { customCommand: true } : {}),
+        // A token this app's tool relay issued for this run ends with it, so the agent does too.
+        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,

@@ -79,8 +79,12 @@ const sessionFanOuts = new WeakMap<ReadonlyMap<string, Subscriber>, LiveTextFanO
 
 /** A subscriber joined or left this session, or one of its viewers said it is shown or hidden. */
 export function noteLiveTextReadersChanged(
-  subscribers: ReadonlyMap<string, Subscriber> | undefined
+  subscribers: ReadonlyMap<string, Subscriber> | undefined,
+  wentHidden?: string
 ): void {
+  if (wentHidden && !hasSessionViewer(subscribers)) {
+    noteAgentSessionViewerLeft(wentHidden)
+  }
   const fanOut = subscribers && sessionFanOuts.get(subscribers)
   if (!fanOut) {
     return
@@ -198,6 +202,17 @@ export function subscriberAtHead(subscriber: Subscriber, journal: AgentSessionJo
 /** Tries a shown viewer's catch-up waits behind before it is sent its newest text. */
 const SHOWN_TAIL_ATTEMPTS = 3
 
+export function hasSessionViewer(
+  subscribers: ReadonlyMap<string, Subscriber> | undefined
+): boolean {
+  for (const subscriber of subscribers?.values() ?? []) {
+    if (!subscriber.liveTextViewer || subscriber.liveTextShown) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Viewers saying they are shown or hidden. A viewer that becomes shown is sent the newest live
  *  text once, in its own delivery order, after any catch-up already queued ahead of it. */
 export class LiveTextViewerShows {
@@ -223,7 +238,8 @@ export class LiveTextViewerShows {
     }
     if (subscriber.liveTextShown !== shown) {
       subscriber.liveTextShown = shown
-      noteLiveTextReadersChanged(this.deps.session(subscriber.sessionId))
+      const session = this.deps.session(subscriber.sessionId)
+      noteLiveTextReadersChanged(session, shown ? undefined : subscriber.sessionId)
       if (shown) {
         this.sendTail(subscriber, SHOWN_TAIL_ATTEMPTS)
       }
@@ -297,3 +313,4 @@ export function forgetEndedTurnRows(
     }
   }
 }
+import { noteAgentSessionViewerLeft } from './agent-session-viewer-left'

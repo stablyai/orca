@@ -17,9 +17,9 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { triggerError } from '../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { BOT_NAME_MAX_LENGTH } from '../../../src/shared/bot-types'
 import { botInitial } from '../../../src/shared/bots/bot-avatar-fallback'
@@ -37,9 +37,9 @@ import type { BotImportSourcesRead } from './bot-import-host-reads'
 import type { ListedBot } from './host-bots-operations'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { MobileBotImportHero } from './MobileBotImportHero'
-import { MobileBotExportFolderPage, type ExportFolder } from './MobileBotExportFolderPage'
+import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFolderBrowserPage'
 import { MobileBotImportExportSteps } from './MobileBotImportExportSteps'
-import { groupFieldStyles } from './MobileNewBotPickers'
+import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 
 export type BotImportFrom = NonNullable<BotCreateParams['importFrom']>
 
@@ -47,13 +47,13 @@ type ImportPick = { source: BotImportSource; bot: BotImportCandidate }
 
 const TILE = 28
 
-function pickKey(pick: ImportPick): string {
-  return `${pick.source.app}:${pick.bot.agent}`
-}
+const pickKey = (pick: ImportPick): string => `${pick.source.app}:${pick.bot.agent}`
 
 export function MobileBotImportSheet(props: {
   visible: boolean
   hostLabel: string
+  /** The update notice for a computer too old to list other apps' bots. */
+  updateNotice: ReactNode
   /** The route to the bot's computer, for its folders; null once it can't be reached. */
   client: RpcClient | null
   read: BotImportSourcesRead
@@ -75,7 +75,9 @@ export function MobileBotImportSheet(props: {
   onAfterClose?: () => void
   onCreate: (name: string, importFrom: BotImportFrom) => void
 }) {
-  useMobileColorScheme()
+  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const pager = useOptionPager<'folder'>()
@@ -83,7 +85,7 @@ export function MobileBotImportSheet(props: {
   const [pickedKey, setPickedKey] = useState<string | null>(null)
   // Follows the picked bot, or the exported folder, until the owner types one.
   const [typedName, setTypedName] = useState<string | null>(null)
-  const [folder, setFolder] = useState<ExportFolder | null>(null)
+  const [folder, setFolder] = useState<HostFolder | null>(null)
   const [reply, setReply] = useState('')
   const [copied, setCopied] = useState(false)
   // Make a new bot instead: a pick imported before names another bot rather than updating it.
@@ -337,11 +339,7 @@ export function MobileBotImportSheet(props: {
           </SettingsSection>
         )}
         {again ? null : props.pickerNote}
-        {read.status === 'failed' ? (
-          <SettingsNote error>
-            {t('bots.list.updateOrcaOn', 'Update Orca on {{host}}', { host: props.hostLabel })}
-          </SettingsNote>
-        ) : null}
+        {read.status === 'failed' ? props.updateNotice : null}
         {props.error ? <SettingsNote error>{props.error}</SettingsNote> : null}
         {again ? null : (
           <SettingsNote>{t('bots.import.keysStay', 'Keys and logins stay behind')}</SettingsNote>
@@ -394,9 +392,11 @@ export function MobileBotImportSheet(props: {
         main={main}
         page={
           pager.page === 'folder' ? (
-            <MobileBotExportFolderPage
+            <HostFolderBrowserPage
               client={props.client}
               hostLabel={props.hostLabel}
+              // The old bot saves its copy in Downloads.
+              openChild="Downloads"
               onBack={pager.close}
               onPick={(picked) => {
                 setFolder(picked)
@@ -411,7 +411,7 @@ export function MobileBotImportSheet(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1 },
   tile: {
     width: TILE,

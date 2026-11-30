@@ -58,17 +58,35 @@ export class RunChatList {
   private path: string | null = null
   private readonly byChat = new Map<string, Entry>()
   private readonly parkedByBot = new Map<string, Set<string>>()
+  private readonly userTabs = new Set<string>()
   private lines = 0
 
   constructor(private readonly file: RunChatListFile) {}
 
-  async load(): Promise<ReadonlyMap<string, Entry>> {
-    const path = this.file.path()
+  userHasTab(sessionId: string): boolean {
+    return this.userTabs.has(sessionId) || this.byChat.get(sessionId)?.reopened !== true
+  }
+
+  claimUserTab(sessionId: string, enqueue: (op: () => Promise<void>) => void): void {
+    if (this.userHasTab(sessionId)) {
+      return
+    }
+    this.userTabs.add(sessionId)
+    enqueue(async () => {
+      const entry = (await this.load()).get(sessionId)
+      if (entry?.reopened) {
+        await this.save([{ ...entry, reopened: undefined }])
+      }
+      this.userTabs.delete(sessionId)
+    })
+  }
+
+  async load(path = this.file.path()): Promise<ReadonlyMap<string, Entry>> {
     if (this.path !== path) {
+      const text = await this.file.read(path)
       this.byChat.clear()
       this.parkedByBot.clear()
       this.lines = 0
-      const text = await this.file.read(path).catch(() => null)
       for (const line of text?.split('\n') ?? []) {
         const parsed = parseLine(line)
         if (parsed) {
@@ -91,9 +109,9 @@ export class RunChatList {
     if (changes.length === 0) {
       return
     }
-    await this.load()
-    changes.forEach((line) => this.apply(line))
     const path = this.file.path()
+    await this.load(path)
+    changes.forEach((line) => this.apply(line))
     try {
       const lines = this.lines + changes.length
       if (lines > Math.max(COMPACT_MIN_LINES, this.byChat.size * COMPACT_LINES_PER_CHAT)) {

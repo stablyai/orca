@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { runPeerMailCli } from './peer-mail-cli.test-fixture'
+import { assertPeerMailLoss } from './peer-mail-loss.test-fixture'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,13 +12,8 @@ import {
 } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PeerMailSender } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import {
-  agentSessionLeaseFixture,
-  agentSessionRecordFixture
-} from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { botChat, DANA_ASKER, DANA_OPENER, runningTurnReads } from './sending-bot-turn.test-fixture'
+import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -29,9 +26,7 @@ import { ORCHESTRATION_METHODS } from '../orchestration'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
-import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
-import { STATUS_METHODS } from '../../host-management/status'
-import { TERMINAL_QUERY_METHODS } from '../../terminal/terminal-query-methods'
+import type { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 
 // Retries run at once so a recovering pull loop is observable without waiting out its backoff.
 vi.mock(
@@ -59,46 +54,8 @@ describe('agent mail between paired Orca servers', () => {
   let hasEnvironment: () => boolean
   const cliServers = new Map<Side, OrcaRuntimeRpcServer>()
 
-  async function cli(side: Side, ...args: string[]) {
-    for (const name of [
-      'AGENT_SESSION_ID',
-      'TERMINAL_HANDLE',
-      'PANE_KEY',
-      'PAIRING_CODE',
-      'REMOTE_PAIRING',
-      'ENVIRONMENT',
-      'AGENT_LAUNCH_TOKEN'
-    ]) {
-      vi.stubEnv(`ORCA_${name}`, '')
-    }
-    for (const name of ['ID', 'INCARNATION', 'PROFILE_PATH']) {
-      vi.stubEnv(`ORCA_RUNTIME_SOURCE_${name}`, '')
-    }
-    const userDataPath = join(dir, side === a ? 'cli-a' : 'cli-b')
-    vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
-    if (!cliServers.has(side)) {
-      mkdirSync(userDataPath, { recursive: true })
-      const server = new OrcaRuntimeRpcServer({
-        runtime: side.runtime,
-        userDataPath,
-        methods: [...STATUS_METHODS, ...TERMINAL_QUERY_METHODS, ...ORCHESTRATION_METHODS]
-      })
-      await server.start()
-      cliServers.set(side, server)
-    }
-    const logs = vi.spyOn(console, 'log').mockImplementation(() => {})
-    process.exitCode = 0
-    try {
-      const cliPath = '../../../../../../cli/index'
-      const { main } = await import(cliPath)
-      await main(['orchestration', ...args, '--json', '--full'])
-      const last: unknown = logs.mock.lastCall?.[0]
-      return typeof last === 'string' ? JSON.parse(last) : undefined
-    } finally {
-      logs.mockRestore()
-      process.exitCode = 0
-    }
-  }
+  const cli = (side: Side, ...args: string[]) =>
+    runPeerMailCli(side, join(dir, side === a ? 'cli-a' : 'cli-b'), cliServers, args)
 
   function openSide(name: string, machine: string, transport?: OrchestrationEnvironmentTransport) {
     const db = new OrchestrationDb(join(dir, `${name}.db`))
@@ -218,22 +175,22 @@ describe('agent mail between paired Orca servers', () => {
     return side.db.getUnreadMessages(handle)
   }
 
-  function receivingBotHome(held = false): string[] {
+  /** `sending`: a bot on A whose chat's running turn opened with this message. */
+  function receivingBotHome(held = false, sending?: { opener: unknown }): string[] {
     const sessionId = CHAT_ON_B.slice('orca_session_id:'.length)
-    const bot = makeTestBot({ name: 'Docs', agent: 'claude', chatSessionId: sessionId })
-    const saved = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
-    const record = agentSessionConversationView({
-      ...saved,
-      location: { ...saved.location, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
-    })
+    const { bot, record } = botChat('Docs', sessionId)
+    const senderId = CHAT_ON_A.slice('orca_session_id:'.length)
+    const sender = botChat('Scout', senderId)
     const notes: string[] = []
     const host = {
       deps: {
         store: {
-          getConversation: (id: string) => (id === sessionId ? record : null),
+          getConversation: (id: string) =>
+            id === sessionId ? record : sending && id === senderId ? sender.record : null,
           listConversations: () => [record]
         }
       },
+      journalReads: runningTurnReads(sending?.opener),
       conversation: async () => ({
         journal: { queuedMessages: { failureHolds: async () => held } }
       }),
@@ -249,7 +206,34 @@ describe('agent mail between paired Orca servers', () => {
     vi.spyOn(b.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
     vi.spyOn(b.runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
     vi.spyOn(b.runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    if (sending) {
+      vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
+      vi.spyOn(a.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    }
     return notes
+  }
+
+  async function botAsksAcross(opener: unknown, to = 'bot:Docs') {
+    receivingBotHome(false, { opener })
+    const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
+    const sessionId = CHAT_ON_A.slice('orca_session_id:'.length)
+    const context = {
+      runtime: a.runtime,
+      orchestrationCaller: {
+        address: CHAT_ON_A,
+        terminalHandle: null,
+        orcaSessionId: sessionId,
+        sessionId,
+        paneKey: null
+      }
+    }
+    await send.handler(
+      { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type: 'question' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      context as unknown as RpcContext
+    )
+    const [message] = mailFor(b, CHAT_ON_B)
+    return JSON.parse(b.db.getBotRequest(message!.id)!.record)
   }
 
   async function requestFromPeer(sender: PeerMailSender | undefined, machine: string) {
@@ -316,6 +300,77 @@ describe('agent mail between paired Orca servers', () => {
     )
   })
 
+  it.each(['bot:Docs', CHAT_ON_B, CHAT_ON_B.slice('orca_session_id:'.length)])(
+    "holds a teammate's turn on A to the teammate on B, never to the owner alone (to %s)",
+    async (to) => {
+      const record = await botAsksAcross(DANA_OPENER, to)
+      expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
+      expect(record.askedBy).toEqual([{ kind: 'owner' }, DANA_ASKER])
+      expect(turnActsForOwner({ askers: record.askers })).toBe(false)
+    }
+  )
+
+  it("keeps the owner's own turn on A the owner's on B", async () => {
+    const record = await botAsksAcross({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'ask Docs to review' }],
+      typedBy: { by: 'host' }
+    })
+    expect(record.askers).toEqual([{ kind: 'owner' }])
+    expect(turnActsForOwner({ askers: record.askers })).toBe(true)
+  })
+
+  it('still names a person a newer Orca describes in ways it does not know, and ignores fields it does not know', async () => {
+    receivingBotHome()
+    const { conversation_id } = a.db.openHomePeerMailConversation({
+      environmentId: 'env_b',
+      peerFingerprint: 'fingerprint_b',
+      localParty: CHAT_ON_A,
+      localPaneKey: null
+    })
+    const result = await transport.call('devB', 'orchestration.peerMailDeliver', {
+      conversationId: conversation_id,
+      messageId: 'msg_aaaaaaaaaaaa',
+      to: 'bot:Docs',
+      senderLabel: `${CHAT_ON_A} on Laptop`,
+      subject: 'Review the sidebar',
+      type: 'question',
+      askers: [
+        // Nobody it can name: left out.
+        { kind: 'team', id: 'T9' },
+        { ...DANA_ASKER, placeKind: 'huddle' },
+        {
+          kind: 'person_v2',
+          source: 'teams',
+          userId: 'U_EVE',
+          name: 'Eve',
+          role: 'member',
+          mood: 1
+        }
+      ],
+      // A field from a newer Orca, as an older one reads `askers`.
+      fromLaterOrca: { depth: 2 }
+    })
+    expect(result).toMatchObject({ ok: true })
+    const [message] = mailFor(b, CHAT_ON_B)
+    const record = JSON.parse(b.db.getBotRequest(message!.id)!.record)
+    const { placeKind: _, ...dana } = DANA_ASKER
+    expect(record.askers).toEqual([
+      { kind: 'owner' },
+      dana,
+      {
+        kind: 'person',
+        source: 'teams',
+        userId: 'U_EVE',
+        name: 'Eve',
+        workspaceId: null,
+        role: 'member'
+      }
+    ])
+    expect(turnActsForOwner({ askers: record.askers })).toBe(false)
+  })
+
   it.each([
     {
       sender: { name: 'Sidebar', computer: "Morgan's MacBook Pro" },
@@ -333,6 +388,30 @@ describe('agent mail between paired Orca servers', () => {
     expect(requestSender).toBe("an agent on Morgan's MacBook Pro")
     expect(header).toBe("──── From: an agent on Morgan's MacBook Pro (question) ────")
     expect(notes).toEqual([])
+  })
+
+  it('keeps local replies in the original thread with a stable subject', async () => {
+    const opened = await cli(
+      a,
+      'send',
+      '--from',
+      'term_a',
+      '--to',
+      'term_b',
+      '--subject',
+      '  re:build notes'
+    )
+    expect(opened).toMatchObject({ result: { message: { to_handle: 'term_b' } } })
+    const [original] = mailFor(a, 'term_b')
+    await cli(a, 'reply', '--id', original!.id, '--body', 'Green.', '--from', 'term_b')
+    const [reply] = mailFor(a, 'term_a')
+    await cli(a, 'reply', '--id', reply!.id, '--body', 'Re: Thanks.', '--from', 'term_a')
+    const [followup] = mailFor(a, 'term_b')
+    expect(followup).toMatchObject({
+      subject: 'Re:   re:build notes',
+      body: 'Re: Thanks.',
+      thread_id: original!.id
+    })
   })
 
   it('carries a terminal agent mail to the paired server and its flagless reply back', async () => {
@@ -641,46 +720,21 @@ describe('agent mail between paired Orca servers', () => {
     expect(b.db.getInbox(10).filter((message) => message.subject === 'Once')).toHaveLength(1)
   })
 
-  it('keeps a question or handoff the server took though its answer was lost, not one it refused', async () => {
-    const out = () => [
-      ...a.db.db.prepare('SELECT message_id FROM peer_questions_out WHERE awaiting = 1').all(),
-      ...a.db.db.prepare('SELECT message_id FROM peer_handoffs_out').all()
-    ]
-    loseDeliverAnswer = true
-    for (const type of ['question', 'handoff']) {
-      const sent = await mutation(a, 'orchestration.send', {
-        from: 'term_a',
-        on: 'devB',
-        to: 'term_b',
-        subject: `Lost answer ${type}`,
-        type
-      })
-      expect(sent).toMatchObject({ ok: false })
-    }
-    expect(b.db.getInbox(10)).toHaveLength(2)
-    expect(out()).toHaveLength(2)
-
-    // A refusal there is an answer: nothing was taken, so nothing is waited on.
-    loseDeliverAnswer = false
-    vi.spyOn(b.db, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote' } as never) : undefined
-    )
-    const refused = await mutation(a, 'orchestration.send', {
-      from: 'term_a',
-      on: 'devB',
-      to: 'term_b',
-      subject: 'Refused question',
-      type: 'question'
-    })
-    expect(refused).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(out()).toHaveLength(2)
-  })
+  it('keeps a question or handoff the server took though its answer was lost, not one it refused', () =>
+    assertPeerMailLoss({
+      asker: a.db,
+      server: b.db,
+      recipientPane: B_PANE,
+      send: (params) => mutation(a, 'orchestration.send', params),
+      loseResponse: (lose) => {
+        loseDeliverAnswer = lose
+      }
+    }))
 
   it('refuses mail to a worker another Orca coordinates', async () => {
     vi.spyOn(b.db, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote' } as never) : undefined
+      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote', state: 'ready' } as never) : undefined
     )
 
     const sent = await mutation(a, 'orchestration.send', {
@@ -690,7 +744,7 @@ describe('agent mail between paired Orca servers', () => {
       subject: 'Side mail'
     })
 
-    expect(sent).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(sent).toMatchObject({ ok: false, error: { code: 'capability_unsupported' } })
     expect(b.db.getInbox(10)).toEqual([])
   })
 

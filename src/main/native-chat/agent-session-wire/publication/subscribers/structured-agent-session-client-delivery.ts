@@ -35,7 +35,6 @@ import type { StructuredAgentSessionStatusSubscriber as StatusSubscriber } from 
 import type { CapturedChildWorkStops } from '../../observations/structured-agent-session-status-ownership'
 import { createStructuredAgentSessionHostStatusFeed } from '../../observations/structured-agent-session-host-status-feed'
 import type { StructuredAgentSessionChildWorkProducer } from '../../observations/structured-agent-session-subagent-rows'
-import { noteAgentSessionViewerLeft } from './agent-session-viewer-left'
 import {
   StructuredAgentSessionTurnCompletionFeed,
   type StructuredAgentSessionTurnCompletionSubscriber as TurnCompletionSubscriber
@@ -128,8 +127,7 @@ export class StructuredAgentSessionClientDelivery {
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
       onPromptSuggestionInterest: (sessionId, wanted) =>
-        this.deps().adapter.promptSuggestionInterestChanged?.(sessionId, wanted),
-      onLastViewerLeft: noteAgentSessionViewerLeft
+        this.deps().adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
     })
   }
 
@@ -270,6 +268,8 @@ export class StructuredAgentSessionClientDelivery {
 
   subscribeStatus = (subscriber: StatusSubscriber) => this.statusFeed.subscribe(subscriber)
   forgetStatus = (sessionId: string): void => this.statusFeed.forget(sessionId)
+  removeStatus: StructuredAgentSessionStatusFeed['remove'] = (sessions) =>
+    this.statusFeed.remove(sessions)
 
   readStatusSummary = (sessionId: string): AgentSessionStatusSummary | undefined =>
     this.statusFeed.readPublished(sessionId)

@@ -2,18 +2,14 @@
 // so it takes mail again. Nothing reopens a chat on its own.
 import { isBotAgent } from '../../../../shared/bot-types'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
-import {
-  formatOrcaSessionAddress,
-  isOrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { BotChatReopen } from '../../../../shared/rpc-contract/bot-chats-params'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { runsCoordinatedBy } from '../../orchestration/db/bot-requests/bot-request-sender-pending'
+import { deliverReopenedChatMail } from '../../orchestration/mailbox/notifications/reopened-chat-mail'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -63,26 +59,10 @@ export const BOT_CHATS_REOPEN_METHOD = defineMethod({
     if (!after || after.closed) {
       throw new InvalidArgumentError('That chat could not be reopened, so it still takes no mail.')
     }
-    const sessionIds = [...new Set([row.id, live?.sessionId ?? row.id])]
     // A run's chat is released again once its next conversation is over.
     runtime.botRunChatCloser?.reopened(bot, row.id)
     // Mail that waited while it was closed goes in now, as it would have to an open chat.
-    deliverWaitingMail(runtime, sessionIds)
+    deliverReopenedChatMail(runtime, live?.sessionId ?? row.id)
     return { reopened: true, chatId: row.id }
   }
 })
-
-/** Wakes the chat's mailbox and its Runs' so mail stored while it was closed is handed over now. */
-function deliverWaitingMail(
-  runtime: Pick<OrcaRuntimeService, 'notifyMessageArrived' | 'getOrchestrationDb'>,
-  sessionIds: readonly string[]
-): void {
-  for (const id of sessionIds) {
-    if (isOrcaSessionId(id)) {
-      runtime.notifyMessageArrived(formatOrcaSessionAddress(id))
-    }
-  }
-  for (const run of runsCoordinatedBy(runtime.getOrchestrationDb(), sessionIds)) {
-    runtime.notifyMessageArrived(`run:${run}`)
-  }
-}

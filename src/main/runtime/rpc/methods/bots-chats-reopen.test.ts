@@ -6,6 +6,8 @@ import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-se
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { BOT_CHATS_REOPEN_METHOD } from './bots-chats-reopen'
+import { refuseUndeliverableSessionRecipient } from './orchestration/messaging/session-recipient'
+import { formatOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 
 // An agent reopens one closed chat: right after a restart too, by the id it had before a /clear,
 // with the mail that waited for it, and at a cost that doesn't grow with the bot's other chats.
@@ -37,15 +39,19 @@ function reopenWith(otherChats: number) {
   const visible = new Set<string>()
   const counts = { lists: 0, reads: 0, statements: 0 }
   const lineage = {}
+  const getConversation = (id: string) => {
+    counts.reads += 1
+    return views.get(id) ?? null
+  }
+  const listConversations = () => {
+    counts.lists += 1
+    return [...views.values()]
+  }
   const store = {
-    getConversation: (id: string) => {
-      counts.reads += 1
-      return views.get(id) ?? null
-    },
-    listConversations: () => {
-      counts.lists += 1
-      return [...views.values()]
-    },
+    getConversation,
+    getRecord: getConversation,
+    listConversations,
+    listRecords: listConversations,
     getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [...visible] }),
     lineageRevision: () => lineage
   }
@@ -84,8 +90,10 @@ function reopenWith(otherChats: number) {
     visible,
     woken,
     reopened,
+    store,
     run,
     db,
+    prepare: runtime.ensureStructuredAgentSessionHost,
     call: () =>
       BOT_CHATS_REOPEN_METHOD.handler(
         { chatId: LIVE },
@@ -97,15 +105,28 @@ function reopenWith(otherChats: number) {
 
 it('reopens a /clear chat after a restart into its live session and hands over its waiting mail', async () => {
   const reopen = reopenWith(0)
+  await reopen.prepare()
+  const sessionId = testOrcaSessionId(ROOT)
+  const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
+  const refusal = () =>
+    refuseUndeliverableSessionRecipient(recipient, reopen.store, reopen.db, null)
+  expect(refusal()).toMatchObject({
+    unreachable: 'ended',
+    message: expect.stringContaining(`orca bot reopen --chat ${ROOT}`)
+  })
   const result = await reopen.call()
+  expect(refusal()).toBeNull()
+  expect(await reopen.call()).toEqual({ reopened: false, chatId: ROOT })
   reopen.db.close()
 
   expect(result).toEqual({ reopened: true, chatId: ROOT })
   expect([...reopen.visible]).toEqual([LIVE])
   expect(reopen.reopened).toEqual([ROOT])
-  expect(reopen.woken).toEqual(
-    expect.arrayContaining([`orca_session_id:${LIVE}`, `run:${reopen.run}`])
-  )
+  expect(reopen.woken).toEqual([
+    `orca_session_id:${ROOT}`,
+    `orca_session_id:${LIVE}`,
+    `run:${reopen.run}`
+  ])
 })
 
 it("reads the same records for one chat whatever the bot's history", async () => {

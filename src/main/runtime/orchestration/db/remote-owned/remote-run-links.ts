@@ -219,12 +219,12 @@ export function closeRemoteRunLink(
         notify
       )
     }
-    db.db
+    const closed = db.db
       .prepare(
         `UPDATE remote_run_links SET state = 'closed', last_error = ?
-         WHERE conversation_id = ? AND state <> 'closed'`
+         WHERE conversation_id = ? AND state <> 'closed' RETURNING run_id`
       )
-      .run(reason, conversationId)
+      .get(reason, conversationId)
     // Nothing there can prove a stop now, and nothing here may send one.
     db.db
       .prepare(
@@ -232,6 +232,20 @@ export function closeRemoteRunLink(
       )
       .run(conversationId)
     commitLifecycleWriteTransaction(db.db, transaction)
+    if (closed && db.sessionWorkersListener) {
+      // A helper without a Task can be the only work holding its creator's chat open.
+      const sessions = db.db
+        .prepare(`SELECT creator_orca_session_id AS id FROM remote_dispatches
+          WHERE conversation_id = ? AND creator_orca_session_id IS NOT NULL
+          UNION SELECT coordinator_orca_session_id AS id FROM runs
+          WHERE id = ? AND coordinator_orca_session_id IS NOT NULL`)
+        .all(conversationId, String(closed.run_id))
+      queueMicrotask(() => {
+        for (const { id } of sessions) {
+          db.sessionWorkersListener?.(String(id))
+        }
+      })
+    }
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error

@@ -120,6 +120,15 @@ export function journalDomainQueueAwaitsReopen(db: Database.Database, target: Ta
   return waiting !== undefined || owedDispatchedCards(db, target, () => true).length > 0
 }
 
+export function journalDomainHasUnsettledQueue(db: Database.Database, target: Target): boolean {
+  return (
+    db
+      .prepare(`SELECT 1 FROM journal_queue_cards INDEXED BY journal_queue_order
+      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') LIMIT 1`)
+      .get(target.sessionId, target.epoch) !== undefined
+  )
+}
+
 /** Clear and reopen membership are listed only for cards a pause can hold. */
 export function readJournalDomainQueuePauses(
   db: Database.Database,

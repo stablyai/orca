@@ -2,14 +2,12 @@ import { MobileNativeChatQueueFrame } from './MobileNativeChatQueueFrame'
 import { DragReorderList } from '../../../../components/reorder/DragReorderList'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react'
-import { Pressable, Text, View, type LayoutRectangle } from 'react-native'
-import { ChevronDown, ChevronUp, Pencil, Play, Trash2 } from 'lucide-react-native'
+import type { LayoutRectangle } from 'react-native'
+import { ArrowUpRight, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
-import { colors } from '../../../../theme/mobile-theme'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import {
@@ -22,13 +20,23 @@ import type { AgentSessionQueuePause } from '../../../../../../src/shared/agent-
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow } from './MobileQueuedMessageCardRow'
+import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
-import { queuedMessageStyles as styles } from './mobile-native-chat-queued-message-styles'
+import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
+import {
+  agentMessagePrimarySender,
+  agentMessageSenderCanOpen
+} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import {
+  MobileAgentMessageOpenContext,
+  useMobileAgentMessageName
+} from '../../transcript/agent-messages/mobile-agent-message-context'
 import {
   MobileNativeChatQueueAbovePromptContext,
   useMobileNativeChatLowerRegion
 } from '../../lower-region/mobile-native-chat-lower-region-context'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 // Use NUL-prefixed header keys because message ids cannot contain NUL.
 // Resume and Clear all share one key: a Resume would send the cards a Clear is deleting.
@@ -74,10 +82,8 @@ export type MobileNativeChatQueuedMessagesProps = {
   steerHeld?: boolean
   /** Lights the head card while the composer previews sending it (Steer queued). */
   headLight?: MobileQueuedHeadLight
-  /** The agent is working: a steerable card's action reads Steer, otherwise Send. */
+  /** The agent is working: a steerable card's Send steers into the turn. */
   agentWorking?: boolean
-  /** The queue the steer shortcut presses the head of; the cards unless waiting mail leads. */
-  steerOrder?: readonly MobileQueuedMessageCard[]
 }
 
 export function MobileNativeChatQueuedMessages({
@@ -95,10 +101,10 @@ export function MobileNativeChatQueuedMessages({
   onResume,
   steerHeld = false,
   headLight,
-  agentWorking = false,
-  steerOrder
+  agentWorking = false
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
-  useMobileColorScheme()
+  const styles = useThemedStyles(queuedMessageStylesSheet)
+  const colors = useMobileColors()
   const lowerRegion = useMobileNativeChatLowerRegion()
   useLayoutEffect(() => lowerRegion?.layoutChanged())
   const t = useMobileTranslation()
@@ -115,12 +121,16 @@ export function MobileNativeChatQueuedMessages({
     cards?.filter((card) => card.needsAttention).map((card) => card.messageId) ?? []
   const liveKey = `${liveIds.join('\u0000')}\u0001${attentionIds.join('\u0000')}`
   const [seen, setSeen] = useState({ key: liveKey, ids: liveIds, attentionIds })
-  const largeText = useLargeSystemText()
   // The card a failure opened the list for, scrolled into view once its row lays out.
   const [showRowId, setShowRowId] = useState(
-    () => cards?.slice(1).find((card) => card.needsAttention)?.messageId ?? null
+    () => cards?.find((card) => card.needsAttention)?.messageId ?? null
   )
   const measureRow = useQueuedRowShow(showRowId, setShowRowId, liveIds)
+  // Open in the ⋯ menu goes to the sender's chat, as the name does in the row.
+  const openSender = useContext(MobileAgentMessageOpenContext)
+  const menuFrom = cards?.find((card) => card.messageId === menuFor)?.from
+  const menuSender = menuFrom ? agentMessagePrimarySender(menuFrom) : undefined
+  const menuSenderName = useMobileAgentMessageName(menuSender)
   // A choice made in one placement never comes back in a later one (a new prompt folds again);
   // checked first, so a choice this render makes below wins.
   if (openChoice !== null && openChoice.abovePrompt !== abovePrompt) {
@@ -140,21 +150,19 @@ export function MobileNativeChatQueuedMessages({
       setOpenChoice({ open: true, abovePrompt })
       setShowRowId(newest.messageId)
     }
-    // A card that newly needs attention (failed or returned) behind the fold opens the list,
-    // so its own Send is in reach.
-    const failedBehindFold = attentionIds.find(
-      (messageId) => messageId !== liveIds[0] && !seen.attentionIds.includes(messageId)
-    )
-    if (failedBehindFold !== undefined) {
+    // A card that newly needs attention (failed or returned) opens a folded list, so its own
+    // Send is in reach.
+    const newlyFailed = attentionIds.find((messageId) => !seen.attentionIds.includes(messageId))
+    if (newlyFailed !== undefined) {
       setOpenChoice({ open: true, abovePrompt })
-      setShowRowId(failedBehindFold)
+      setShowRowId(newlyFailed)
     }
     // Forget expanded ids of cards that left the queue.
     if ([...expandedIds].some((messageId) => !liveIds.includes(messageId))) {
       setExpandedIds(new Set([...expandedIds].filter((messageId) => liveIds.includes(messageId))))
     }
   }
-  // A paused queue holding only agent mail, which the transcript draws, still offers Resume.
+  // A paused queue with no card left (its last one on its way) still offers Resume.
   if (!cards || (cards.length === 0 && !pause)) {
     if (openChoice !== null) {
       setOpenChoice(null)
@@ -169,18 +177,15 @@ export function MobileNativeChatQueuedMessages({
       }
       return next
     })
-  // Folded by default only while nothing behind the fold needs attention.
-  const attentionHidden = cards.slice(1).some((card) => card.needsAttention)
-  const open =
-    openChoice?.abovePrompt === abovePrompt ? openChoice.open : !abovePrompt || attentionHidden
-  // An inline editor on a folded-away card keeps the list open so the edit stays in view.
-  const editingHidden =
-    editor !== undefined && cards.length > 0 && editor.messageId !== cards[0]!.messageId
-  const showAll = open || cards.length === 1 || editingHidden
-  const shownCards = showAll ? cards : cards.slice(0, 1)
+  // Folded to its header by default above a prompt card, unless a message needs attention.
+  const attention = cards.some((card) => card.needsAttention)
+  const open = openChoice?.abovePrompt === abovePrompt ? openChoice.open : !abovePrompt || attention
+  // An inline editor keeps the list open so the edit stays in view; the header cannot fold it.
+  const showAll = open || editor !== undefined
+  const foldable = cards.length > 0 && editor === undefined
   const queueBusy = busyIds.has(QUEUE_KEY)
-  // The shortcut's own head, which is waiting agent mail (no card) when that is first in line.
-  const headId = headSteerableQueuedMessageCard(steerOrder ?? cards)?.messageId
+  // The card the steer shortcut presses.
+  const headId = headSteerableQueuedMessageCard(cards)?.messageId
   const messageIds = cards.map((card) => card.messageId)
   const clearIds = heldIds ? [...heldIds] : messageIds
   // Clear all takes every held message, so it waits for any one's own action rather than skip it.
@@ -226,19 +231,16 @@ export function MobileNativeChatQueuedMessages({
       />
     </>
   ) : null
-  const hiddenCount = cards.length - 1
-  const foldLabel = showAll
-    ? t('chat.queuedMessages.showLess', 'Show less')
-    : hiddenCount === 1
-      ? t('chat.queuedMessages.moreCount_one', '{{count}} more', { count: hiddenCount })
-      : t('chat.queuedMessages.moreCount_other', '{{count}} more', { count: hiddenCount })
+  const toggleFold = () => {
+    setShowRowId(null)
+    setOpenChoice({ open: !showAll, abovePrompt })
+  }
   const renderRow = (
     card: MobileQueuedMessageCard,
     reveal: (row: LayoutRectangle) => void,
     show: (row: LayoutRectangle) => void,
     handle?: ReactNode
   ) => {
-    const first = card.messageId === cards[0]!.messageId
     return (
       <MobileQueuedMessageCardRow
         key={card.messageId}
@@ -249,22 +251,7 @@ export function MobileNativeChatQueuedMessages({
         headLight={card.messageId === headId ? headLight : undefined}
         steerHeld={steerHeld}
         agentWorking={agentWorking}
-        // A returned or failed head reads its own caption, not "Queued".
-        lead={
-          first && !pause && card.state !== 'returned' && !card.needsAttention
-            ? t('chat.queuedMessages.queuedState', 'Queued')
-            : undefined
-        }
-        leadLabel={
-          cards.length === 1
-            ? t('chat.queuedMessages.queuedCount_one', '{{count}} queued message', {
-                count: cards.length
-              })
-            : t('chat.queuedMessages.queuedCount_other', '{{count}} queued messages', {
-                count: cards.length
-              })
-        }
-        divided={!first || pause != null}
+        divided
         expanded={expandedIds.has(card.messageId)}
         onToggleExpanded={() => toggleExpanded(card.messageId)}
         onSend={() => void run(card.messageId, onSend)}
@@ -283,102 +270,75 @@ export function MobileNativeChatQueuedMessages({
   return (
     <MobileNativeChatQueueFrame editing={editor !== undefined}>
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
-        {pause ? (
-          <>
-            {/* A polite region, as the app's other notices: React Native has no status role. */}
-            <View
-              testID="queued-header"
-              style={[styles.header, styles.headerPaused]}
-              accessibilityLiveRegion="polite"
-            >
-              <View style={styles.headerLabels}>
-                <Text style={[styles.headerLabel, styles.headerLabelPaused]}>
-                  {t('chat.queuedMessages.pausedState', 'Paused')}
-                </Text>
-                {cards.length > 0 ? (
-                  <>
-                    <Text
-                      style={styles.headerLabel}
-                      importantForAccessibility="no"
-                      accessibilityElementsHidden
-                    >
-                      ·
-                    </Text>
-                    <Text style={styles.headerCount}>{cards.length}</Text>
-                  </>
-                ) : null}
-              </View>
-              {largeText ? null : headerActions}
-            </View>
-            {largeText ? (
-              <View style={[styles.headerActionsLine, styles.headerPaused]}>{headerActions}</View>
-            ) : null}
-          </>
-        ) : null}
-        <MobileQueuedMessageScrollList
-          messageIds={messageIds}
-          newestIsPersons={!cards.at(-1)?.from}
-          inlineEditorActive={editor !== undefined}
-        >
-          {(reveal, drag, show) => {
-            // Order matters only with two or more cards in view, so the grip shows only then.
-            return onMove && !editor && showAll && cards.length > 1 ? (
-              <DragReorderList
-                items={cards}
-                itemKey={(card) => card.messageId}
-                isMoveDisabled={(card) => busyIds.has(MOVE_KEY) || busyIds.has(card.messageId)}
-                rowPresentation="plain"
-                liftFromRow
-                renderRow={(card, handle) => renderRow(card, reveal, show, handle)}
-                onMove={(move) => run(move.movedId, () => onMove(move), [MOVE_KEY], 'move')}
-                {...drag}
-              />
-            ) : (
-              shownCards.map((card) => renderRow(card, reveal, show))
-            )
-          }}
-        </MobileQueuedMessageScrollList>
-        {cards.length > 1 && !editingHidden ? (
-          <Pressable
-            testID="queued-fold-toggle"
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showAll }}
-            style={({ pressed }) => [styles.foldToggle, pressed && styles.pressed]}
-            onPress={() => {
-              setShowRowId(null)
-              setOpenChoice({ open: !showAll, abovePrompt })
-            }}
+        <MobileQueuedCardHeader
+          cards={cards}
+          paused={pause != null}
+          open={showAll}
+          foldable={foldable}
+          attention={attention}
+          actions={headerActions}
+          onToggle={toggleFold}
+        />
+        {showAll && cards.length > 0 ? (
+          <MobileQueuedMessageScrollList
+            messageIds={messageIds}
+            newestIsPersons={!cards.at(-1)?.from}
+            inlineEditorActive={editor !== undefined}
           >
-            <Text
-              style={styles.foldLabel}
-              numberOfLines={1}
-              accessibilityLiveRegion="polite"
-              accessibilityLabel={
-                !showAll && attentionHidden
-                  ? t(
-                      'chat.queuedMessages.foldNeedsAttention',
-                      '{{more}}, a message needs attention',
-                      {
-                        more: foldLabel
-                      }
-                    )
-                  : undefined
-              }
-            >
-              {foldLabel}
-            </Text>
-            {showAll ? (
-              <ChevronUp size={12} color={colors.textSecondary} strokeWidth={2} />
-            ) : (
-              <ChevronDown size={12} color={colors.textSecondary} strokeWidth={2} />
-            )}
-          </Pressable>
+            {(reveal, drag, show) => {
+              // Order matters only with two or more cards in view, so the grip shows only then.
+              return onMove && !editor && cards.length > 1 ? (
+                <DragReorderList
+                  items={cards}
+                  itemKey={(card) => card.messageId}
+                  isMoveDisabled={(card) => busyIds.has(MOVE_KEY) || busyIds.has(card.messageId)}
+                  rowPresentation="plain"
+                  liftFromRow
+                  renderRow={(card, handle) => renderRow(card, reveal, show, handle)}
+                  onMove={(move) => run(move.movedId, () => onMove(move), [MOVE_KEY], 'move')}
+                  {...drag}
+                />
+              ) : (
+                cards.map((card) => renderRow(card, reveal, show))
+              )
+            }}
+          </MobileQueuedMessageScrollList>
         ) : null}
       </MobileNativeChatQueueFrame>
       <ActionSheetModal
         visible={menuCard !== undefined}
         title={menuCard?.line}
         actions={[
+          ...(menuCard && !menuCard.waitsForAgent
+            ? [
+                {
+                  id: 'sendNow',
+                  label: t('session.queuedMessageCardRow.sendNow', 'Send now'),
+                  icon: Send,
+                  disabled: busyIds.has(menuCard.messageId) || steerHeld,
+                  onPress: () => void run(menuCard.messageId, onSend)
+                }
+              ]
+            : []),
+          ...(menuCard?.from && menuSender && openSender && agentMessageSenderCanOpen(menuSender)
+            ? [
+                {
+                  id: 'openSender',
+                  label: t('chat.agentMessage.open', 'Open {{name}}', {
+                    name:
+                      menuSenderName ??
+                      t('session.agentMessageAttribution.unnamedSender', 'an agent')
+                  }),
+                  icon: ArrowUpRight,
+                  closeBeforePress: true,
+                  onPress: () => {
+                    if (menuCard.from) {
+                      openSender(menuCard.from, menuSender)
+                    }
+                  }
+                }
+              ]
+            : []),
           ...(menuCard?.command
             ? []
             : [

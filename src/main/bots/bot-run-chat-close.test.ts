@@ -26,7 +26,7 @@ function closerWith(input: {
   /** Targeted by an automation, which holds it. */
   targets?: string[]
   /** What happens to a chat between the sweep's checks and its close. */
-  late?: Record<string, 'asked' | 'opened' | 'targeted'>
+  late?: Record<string, 'asked' | 'opened' | 'targeted' | 'owns-item'>
 }) {
   let now = 0
   let file = ''
@@ -67,9 +67,9 @@ function closerWith(input: {
           ? 'item'
           : null,
     owesReply: (sessionId) => owes.has(sessionId),
-    close: async (sessionId, admit) => {
+    close: async (sessionId, admit, beforeRetire) => {
       const late = input.late?.[sessionId]
-      if (late) {
+      if (late && late !== 'owns-item') {
         ;(late === 'asked' ? owes : late === 'targeted' ? targets : inUse).add(sessionId)
         if (late === 'targeted') {
           // Saving an automation publishes its edit, as the runtime's change notice does.
@@ -78,6 +78,13 @@ function closerWith(input: {
       }
       if (!admit()) {
         return false
+      }
+      if (late === 'owns-item') {
+        input.items?.push(sessionId)
+        const retire = await beforeRetire()
+        if (!retire?.()) {
+          return false
+        }
       }
       closed.push(sessionId)
       return true
@@ -134,12 +141,19 @@ describe('BotRunChatCloser', () => {
         asked: { lastActivityAt: 0, kept: false },
         askedLate: { lastActivityAt: 0, kept: false },
         openedLate: { lastActivityAt: 0, kept: false },
+        ownsItemLate: { lastActivityAt: 0, kept: false },
         targetedLate: { lastActivityAt: 0, kept: false }
       },
       busy: ['working'],
       inUse: ['inTab'],
       asked: ['asked'],
-      late: { askedLate: 'asked', openedLate: 'opened', targetedLate: 'targeted' }
+      items: [],
+      late: {
+        askedLate: 'asked',
+        openedLate: 'opened',
+        targetedLate: 'targeted',
+        ownsItemLate: 'owns-item'
+      }
     })
     for (const [bot, sessionId] of [
       [bots[0], 'due'],
@@ -153,6 +167,7 @@ describe('BotRunChatCloser', () => {
       [bots[0], 'asked'],
       [bots[0], 'askedLate'],
       [bots[0], 'openedLate'],
+      [bots[0], 'ownsItemLate'],
       [bots[0], 'targetedLate'],
       [botOf('elsewhere'), 'otherProfile']
     ] as const) {
@@ -174,6 +189,7 @@ describe('BotRunChatCloser', () => {
       'inTab',
       'openedLate',
       'otherProfile',
+      'ownsItemLate',
       'renamed',
       'targetedLate',
       'weekly',
@@ -201,12 +217,13 @@ describe('BotRunChatCloser', () => {
   it('a parked chat sets no timer, and counts down again when what held it ends', async () => {
     const bots = [botOf('follows'), botOf('other')]
     const idle = { lastActivityAt: 0, kept: false }
+    const items = ['item', 'elsewhere']
     const run = closerWith({
       bots,
       chats: { asked: idle, item: idle, elsewhere: idle, viewed: idle },
       asked: ['asked'],
       inUse: ['viewed'],
-      items: ['item', 'elsewhere']
+      items
     })
     run.closer.arm(bots[0], 'asked')
     run.closer.arm(bots[0], 'item')
@@ -222,6 +239,11 @@ describe('BotRunChatCloser', () => {
     run.closer.wake(['asked'])
     await run.closer.sweep()
     const afterTurn = run.parked()
+    // A notice about an item that remains open should not start a timer.
+    run.closer.itemsChanged(['follows'])
+    await run.closer.sweep()
+    expect(run.parked().sort()).toEqual(['elsewhere', 'item', 'viewed'])
+    items.splice(0, 1)
     run.closer.itemsChanged(['follows'])
     await run.closer.sweep()
     const wokenTimer = run.closer.nextSweepAt()
@@ -251,6 +273,24 @@ describe('BotRunChatCloser', () => {
     expect(launchReads).toBe(2)
     expect(secondReads).toBe(0)
     expect(afterCheck).toBe(54 * HOUR)
+  })
+
+  it('gives each nearby chat its full close window', async () => {
+    const bots = [botOf('follows')]
+    const idle = { lastActivityAt: 0, kept: false }
+    const run = closerWith({ bots, chats: { first: idle, next: idle } })
+    const gap = 9 * 60_000
+    run.closer.arm(bots[0], 'first')
+    run.at(gap)
+    run.closer.arm(bots[0], 'next')
+    run.at(24 * HOUR)
+    await run.closer.sweep()
+    expect(run.closed).toEqual(['first'])
+    expect(run.closer.nextSweepAt()).toBe(24 * HOUR + gap)
+    run.at(24 * HOUR + gap)
+    await run.closer.sweep()
+    run.closer.clear()
+    expect(run.closed).toEqual(['first', 'next'])
   })
 
   it('a chat an automation stops targeting counts down again', async () => {
