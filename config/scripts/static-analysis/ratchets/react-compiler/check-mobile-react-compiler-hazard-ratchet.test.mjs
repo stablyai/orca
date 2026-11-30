@@ -153,8 +153,27 @@ export function Label(props: { value: string }) {
   return <Text />
 }
 `,
-        'mobile/src/title.ts': `import { useState } from 'react'
+        'mobile/src/title.tsx': `import { useState } from 'react'
+import { View } from 'react-native'
 export function Title(props: { title: string }) {
+  useState(0)
+  props.title = 'changed'
+  ;(() => {
+    props.title = 'again'
+  })()
+  return null
+}
+export function Outer() {
+  function Inner(props: { title: string }) {
+    useState(0)
+    props.title = 'nested'
+    return null
+  }
+  return <View>{String(Inner)}</View>
+}
+`,
+        'mobile/src/default-title.ts': `import { useState } from 'react'
+export default (props: { title: string }) => {
   useState(0)
   props.title = 'changed'
   return null
@@ -188,6 +207,11 @@ export function useNotWrites(
 }
 `
       })
-    ).toEqual({ 'mobile/src/writes.ts': 5, 'mobile/src/label.tsx': 1, 'mobile/src/title.ts': 1 })
+    ).toEqual({
+      'mobile/src/writes.ts': 5,
+      'mobile/src/label.tsx': 1,
+      'mobile/src/title.tsx': 3,
+      'mobile/src/default-title.ts': 1
+    })
   })
 })

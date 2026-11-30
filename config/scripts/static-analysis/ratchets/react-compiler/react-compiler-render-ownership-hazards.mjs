@@ -327,22 +327,30 @@ function isMutableCellWrite(properties, isPropsObject) {
   return current === 0 || (properties.length === 1 && properties[0] === 'value')
 }
 
-function isComponentOwner(fn) {
+function isDefaultExportFunction(fn) {
   return (
-    reactFunctionKind(fn) === 'component' ||
-    (/^[A-Z]/.test(functionName(fn) ?? '') && isComponentFunction(fn))
+    (ts.isFunctionDeclaration(fn) && hasModifier(fn, ts.SyntaxKind.DefaultKeyword)) ||
+    ts.isExportAssignment(fn.parent)
   )
 }
 
-// The component or hook a node renders in, including a component that only calls hooks.
+function isComponentOwner(fn) {
+  return (
+    reactFunctionKind(fn) === 'component' ||
+    ((/^[A-Z]/.test(functionName(fn) ?? '') || isDefaultExportFunction(fn)) &&
+      isComponentFunction(fn))
+  )
+}
+
+// The nearest component or hook a node renders in, including one that only calls hooks or is a
+// default export; plain functions between them (an IIFE, a callback) are passed through.
 function renderOwner(node) {
-  const owner = owningReactFunction(node)
-  if (owner) {
-    return owner
-  }
   for (let current = node.parent; current; current = current.parent) {
-    if (isFunctionNode(current)) {
-      return isComponentOwner(current) ? current : null
+    if (
+      isFunctionNode(current) &&
+      (reactFunctionKind(current) === 'hook' || isComponentOwner(current))
+    ) {
+      return current
     }
   }
   return null
