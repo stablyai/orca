@@ -185,8 +185,11 @@ export function applyDesktopViewSettings(
         : isGroupBy(settings.groupBy)
           ? settings.groupBy
           : current.groupBy,
+    // A read that carries groupBy is the desktop's whole view; only it can say the flag is gone.
     groupByHostSupported:
-      settings.groupByHost !== undefined || current.groupByHostSupported === true,
+      settings.groupBy !== undefined
+        ? settings.groupByHost !== undefined
+        : current.groupByHostSupported,
     sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
     filters,
     collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,

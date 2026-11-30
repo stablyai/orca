@@ -13,6 +13,7 @@ import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sect
 import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
 import { normalizeVisibleExecutionHostIds } from '../../../../shared/execution-host/execution-host'
+import { getFewestMachinesInHostIds } from '../../../../shared/workspace-view/workspace-host-visibility'
 import {
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
@@ -44,11 +45,13 @@ export function normalizeLoadedUiState(
   if (parsed.ui?._explorerDisplayRootMigrated !== true) {
     markNeedsSave()
   }
-  // A 2+ host filter used to draw host sections; Group by Host keeps them once, and groupBy stays for rollback.
+  // A filter of 2+ machines used to draw host sections; Group by Host keeps them once, and groupBy stays for rollback.
   const groupByHostMigrated = parsed.ui?._groupByHostFromHostFilterMigrated === true
   const groupByHostFromHostFilter =
     !groupByHostMigrated &&
-    (normalizeVisibleExecutionHostIds(parsed.ui?.visibleWorkspaceHostIds)?.length ?? 0) >= 2
+    getFewestMachinesInHostIds(
+      normalizeVisibleExecutionHostIds(parsed.ui?.visibleWorkspaceHostIds) ?? []
+    ) >= 2
   if (!groupByHostMigrated) {
     markNeedsSave()
   }

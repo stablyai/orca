@@ -1,7 +1,4 @@
-import {
-  ALL_GROUP_KEY,
-  PINNED_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
@@ -16,6 +13,7 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
   let currentKey: string | null = null
   let currentIds: string[] | null = null
   let folderLaneIds: Map<string, string[]> | undefined
+  let headerlessIds: Map<string, string[]> | undefined
   let naturalWorktreeKeys: Set<string> | undefined
 
   for (let i = 0; i < rows.length; i += 1) {
@@ -52,9 +50,21 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
       ids.push(worktreeKey)
       continue
     }
+    // Group by Host draws no lane headers, so each row drags within its own section, across hosts.
+    if (currentKey === null) {
+      headerlessIds ??= new Map<string, string[]>()
+      let ids = headerlessIds.get(row.sectionKey)
+      if (!ids) {
+        ids = []
+        headerlessIds.set(row.sectionKey, ids)
+        groups.push({ key: row.sectionKey, worktreeIds: ids })
+      }
+      ids.push(worktreeKey)
+      continue
+    }
     if (!currentIds) {
       currentIds = []
-      groups.push({ key: currentKey ?? ALL_GROUP_KEY, worktreeIds: currentIds })
+      groups.push({ key: currentKey, worktreeIds: currentIds })
     }
     currentIds.push(worktreeKey)
   }

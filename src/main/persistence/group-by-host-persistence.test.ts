@@ -72,6 +72,14 @@ describe('Group by Host persistence', () => {
     expect(readPersistedState().ui.groupBy).toBe('repo')
   })
 
+  it('leaves Host when an older client picks a grouping with groupBy alone', async () => {
+    writeDataFile(profileWithUI({ groupBy: 'repo' }))
+    const store = createStore()
+    store.updateUI(getGroupByChoiceUpdate('host'))
+    store.updateUI({ groupBy: 'none' })
+    expect(resolveWorkspaceGroupBy(store.getUI())).toBe('none')
+  })
+
   it('converts a saved 2-of-3 host filter to Group by Host once, keeping the filter and groupBy', async () => {
     writeDataFile(
       profileWithUI({ groupBy: 'none', visibleWorkspaceHostIds: ['local', 'ssh:devbox'] })
@@ -92,7 +100,12 @@ describe('Group by Host persistence', () => {
   it.each([
     ['no host filter', {}],
     ['all hosts', { visibleWorkspaceHostIds: null }],
-    ['one host', { visibleWorkspaceHostIds: ['ssh:devbox'], workspaceHostScope: 'ssh:devbox' }]
+    ['one host', { visibleWorkspaceHostIds: ['ssh:devbox'], workspaceHostScope: 'ssh:devbox' }],
+    // One picker row: an SSH host and its managed server save both ids.
+    [
+      'one machine on two routes',
+      { visibleWorkspaceHostIds: ['ssh:devbox', 'runtime:devbox-orcad'] }
+    ]
   ])('leaves %s on its grouping', async (_label, filter) => {
     writeDataFile(profileWithUI({ groupBy: 'repo', ...filter }))
     const store = createStore()

@@ -23,6 +23,23 @@ export function resolveVisibleWorkspaceHostIds(
   return legacyScope === 'all' ? null : [legacyScope]
 }
 
+/** The fewest machines a saved host list can name: one picker row for SSH and its managed server saves an id of each. */
+export function getFewestMachinesInHostIds(hostIds: readonly ExecutionHostId[]): number {
+  let local = 0
+  let ssh = 0
+  let runtime = 0
+  for (const hostId of hostIds) {
+    if (hostId === 'local') {
+      local = 1
+    } else if (hostId.startsWith('ssh:')) {
+      ssh += 1
+    } else {
+      runtime += 1
+    }
+  }
+  return local + Math.max(ssh, runtime)
+}
+
 /** Visibility also selects the default host for new workspaces. Keep it for multiple hosts; explicitly write "all" to prevent legacy-scope fallback. */
 export function workspaceHostScopeForVisibleHosts(
   visibleHostIds: readonly ExecutionHostId[] | null,
