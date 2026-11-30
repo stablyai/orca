@@ -1,5 +1,5 @@
 import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
-import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
+import { prepareSessionRecipient, type TerminalAgentRecipient } from './session-recipient'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -160,7 +160,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return await replyToRemoteRunHome({ runtime, db, original, params, signal })
     }
     // Await first, so the refusals and routing below read state as it is after the wait.
-    const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
+    const terminalRecipient = await prepareSessionRecipient(runtime, original.from_handle)
     // A finished task's worker never reads a reply to its report; refuse before marking or storing anything.
     const reportDispatchId = completionReportDispatchId(db, original)
     const followUp = reportDispatchId ? reportFollowUpAction(db, reportDispatchId) : undefined
