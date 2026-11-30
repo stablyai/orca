@@ -20268,7 +20268,7 @@
         "otherAccountShort": "대화가 다른 계정에 있습니다.",
         "folderGoneShort": "폴더가 없어졌습니다.",
         "startFailedShort": "에이전트가 시작되지 않았습니다.",
-        "commandNotRunnableShort": "설정의 명령을 실행할 수 없습니다."
+        "commandNotRunnableShort": "설정의 명령으로 에이전트가 시작되지 않았습니다."
       }
     },
     "i18n": {

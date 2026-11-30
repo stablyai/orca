@@ -21017,7 +21017,7 @@
         "otherAccountShort": "Die Unterhaltung liegt in einem anderen Konto.",
         "folderGoneShort": "Der Ordner ist weg.",
         "startFailedShort": "Der Agent ist nicht gestartet.",
-        "commandNotRunnableShort": "Sein Befehl in den Einstellungen lässt sich nicht ausführen."
+        "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agent nicht gestartet."
       }
     },
     "i18n": {

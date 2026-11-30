@@ -20821,7 +20821,7 @@
         "otherAccountShort": "Its conversation is in another account.",
         "folderGoneShort": "Its folder is gone.",
         "startFailedShort": "The agent didn’t start.",
-        "commandNotRunnableShort": "Its Command in Settings can’t run."
+        "commandNotRunnableShort": "Its Command in Settings didn’t start the agent."
       },
       "web": {
         "preloadApi": {

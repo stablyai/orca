@@ -22211,7 +22211,7 @@
         "otherAccountShort": "A conversa está em outra conta.",
         "folderGoneShort": "A pasta não existe mais.",
         "startFailedShort": "O agente não iniciou.",
-        "commandNotRunnableShort": "O comando nas Configurações não pode ser executado."
+        "commandNotRunnableShort": "O comando nas Configurações não iniciou o agente."
       }
     },
     "startup": {

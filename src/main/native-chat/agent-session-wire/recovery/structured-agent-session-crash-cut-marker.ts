@@ -59,7 +59,7 @@ function cancelledPrompts(
     .slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_PROMPTS)
 }
 
-/** Live work the settlement marked lost, including background tasks earlier turns left running. */
+/** Live work the settlement marked lost in the cut turn, including a task the turn left running. */
 function lostTasks(items: readonly AgentJournalRenderItem[]): AgentSessionRestartTask[] {
   return items
     .flatMap(({ body }): AgentSessionRestartTask[] =>

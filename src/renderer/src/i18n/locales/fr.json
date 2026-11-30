@@ -20920,7 +20920,7 @@
         "otherAccountShort": "Sa conversation se trouve dans un autre compte.",
         "folderGoneShort": "Son dossier a disparu.",
         "startFailedShort": "L’agent n’a pas démarré.",
-        "commandNotRunnableShort": "Sa commande dans les Réglages ne peut pas s’exécuter."
+        "commandNotRunnableShort": "Sa commande dans les Réglages n’a pas démarré l’agent."
       }
     },
     "i18n": {

@@ -85,7 +85,7 @@ function startGuidance(detail: string | undefined, t: Translate): ResumeFailureG
     return open(
       t(
         'auto.components.NativeChatResumeFailureGuidance.commandNotRunnableShort',
-        'Its Command in Settings can’t run.'
+        'Its Command in Settings didn’t start the agent.'
       )
     )
   }

@@ -21006,7 +21006,7 @@
         "otherAccountShort": "Konuşması başka bir hesapta.",
         "folderGoneShort": "Klasörü artık yok.",
         "startFailedShort": "Ajan başlamadı.",
-        "commandNotRunnableShort": "Ayarlar’daki komutu çalıştırılamıyor."
+        "commandNotRunnableShort": "Ayarlar’daki komutu ajanı başlatmadı."
       },
       "task-page": {
         "checksPill": {

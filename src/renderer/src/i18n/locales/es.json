@@ -20552,7 +20552,7 @@
         "otherAccountShort": "Su conversación está en otra cuenta.",
         "folderGoneShort": "Su carpeta ya no existe.",
         "startFailedShort": "El agente no se inició.",
-        "commandNotRunnableShort": "Su comando en Ajustes no se puede ejecutar."
+        "commandNotRunnableShort": "Su comando en Ajustes no inició el agente."
       }
     },
     "i18n": {

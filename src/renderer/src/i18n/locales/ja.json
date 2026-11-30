@@ -20052,7 +20052,7 @@
         "otherAccountShort": "会話は別のアカウントにあります。",
         "folderGoneShort": "フォルダーが見つかりません。",
         "startFailedShort": "Agent が起動しませんでした。",
-        "commandNotRunnableShort": "設定のコマンドを実行できません。"
+        "commandNotRunnableShort": "設定のコマンドで Agent が起動しませんでした。"
       }
     },
     "i18n": {

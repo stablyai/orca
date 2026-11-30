@@ -21620,7 +21620,7 @@
         "otherAccountShort": "Разговор находится в другой учётной записи.",
         "folderGoneShort": "Папка пропала.",
         "startFailedShort": "Агент не запустился.",
-        "commandNotRunnableShort": "Его команду из настроек нельзя запустить."
+        "commandNotRunnableShort": "Его команда из настроек не запустила агента."
       },
       "task-page": {
         "checksPill": {
