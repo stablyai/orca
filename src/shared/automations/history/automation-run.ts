@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
   | 'pending'
@@ -17,7 +18,7 @@ export type AutomationRunStatus =
 export type AutomationRunTrigger = 'scheduled' | 'manual' | 'event'
 
 /** The error a cancelled run records; a later completion of its agent does not replace it. */
-export const AUTOMATION_RUN_CANCELLED_ERROR = 'Cancelled before Orca saw it finish.'
+export const AUTOMATION_RUN_CANCELLED_ERROR = AUTOMATION_RUN_FAILURE_COPY.runCancelled
 
 /** Statuses a run can never leave; only these are safe to evict from history. */
 /**

@@ -27056,6 +27056,7 @@
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
+      "runCancelled": "在 Orca 确认其完成之前已取消。",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行"
     },
     "extraAgentArgs": {

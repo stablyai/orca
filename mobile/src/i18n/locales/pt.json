@@ -5996,6 +5996,7 @@
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Orca ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
       "botFolderMissing": "A pasta do bot não está mais disponível.",
+      "runCancelled": "Cancelada antes de o Orca ver a conclusão.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução."
     },
     "botTarget": {

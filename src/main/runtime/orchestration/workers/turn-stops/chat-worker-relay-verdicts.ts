@@ -7,19 +7,20 @@ export type ChatWorkerRunVerdict = 'live' | 'unverifiable' | 'exited'
 
 const asks = new Map<string, Promise<ChatWorkerRunVerdict>>()
 
+/** `runKey` names the session and the run it asks about. */
 export function sharedRelayVerdict(
-  sessionId: string,
+  runKey: string,
   ask: () => Promise<ChatWorkerRunVerdict>
 ): Promise<ChatWorkerRunVerdict> {
-  const asked = asks.get(sessionId)
+  const asked = asks.get(runKey)
   if (asked) {
     return asked
   }
   const verdict = ask()
-  asks.set(sessionId, verdict)
+  asks.set(runKey, verdict)
   setTimeout(() => {
-    if (asks.get(sessionId) === verdict) {
-      asks.delete(sessionId)
+    if (asks.get(runKey) === verdict) {
+      asks.delete(runKey)
     }
   }, RELAY_ASK_INTERVAL_MS).unref?.()
   return verdict

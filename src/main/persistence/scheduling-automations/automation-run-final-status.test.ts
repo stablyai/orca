@@ -3,6 +3,7 @@ import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { updateAutomationRun, type AutomationRunOperations } from './automation-run-operations'
 
@@ -42,9 +43,15 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   updateAutomationRun(operations, {
     runId: 'run-1',
     status: 'dispatch_failed',
-    error: AUTOMATION_RUN_CANCELLED_ERROR
+    ...automationRunFailure('runCancelled')
   })
   updateAutomationRun(operations, { runId: 'run-1', status: 'dispatched' })
+  // An agent still running after the cancel reports its own failure.
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    ...automationRunFailure('agentNoCompletion')
+  })
   updateAutomationRun(operations, { runId: 'run-1', status: 'completed' })
   // Terminal retention forgets a closed run terminal with the run's own status.
   updateAutomationRun(operations, {
@@ -57,5 +64,6 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   const [run] = operations.state.automationRuns
   expect(run.status).toBe('dispatch_failed')
   expect(run.error).toBe(AUTOMATION_RUN_CANCELLED_ERROR)
+  expect(run.errorCode).toBe('runCancelled')
   expect(run.terminalPaneKey).toBeNull()
 })

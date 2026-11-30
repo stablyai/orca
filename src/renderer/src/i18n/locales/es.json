@@ -27896,6 +27896,7 @@
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
+      "runCancelled": "Cancelada antes de que Orca viera que terminaba.",
       "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución."
     },
     "extraAgentArgs": {

@@ -1,8 +1,8 @@
 import {
-  AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationService } from '../automation-service'
 
 /** Ends a started run still shown as running, such as one a restart left stuck; its agent keeps running.
@@ -26,6 +26,6 @@ export async function cancelAutomationRun(
   return service.markDispatchResult({
     runId: run.id,
     status: 'dispatch_failed',
-    error: AUTOMATION_RUN_CANCELLED_ERROR
+    ...automationRunFailure('runCancelled')
   })
 }

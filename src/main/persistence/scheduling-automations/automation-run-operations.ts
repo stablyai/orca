@@ -192,12 +192,11 @@ function resultErrorCodeFields(
   result: AutomationDispatchResult,
   previous: AutomationRun
 ): Pick<AutomationRun, 'errorCode' | 'errorParams'> {
-  const source = result.errorCode
-    ? result
-    : result.error && result.error === previous.error
-      ? previous
-      : null
-  if (!result.error || !source?.errorCode) {
+  // A cancelled run keeps its code: a late agent failure's would show over the cancel's.
+  const cancelled = previous.error === AUTOMATION_RUN_CANCELLED_ERROR
+  const source =
+    cancelled || (!result.errorCode && result.error === previous.error) ? previous : result
+  if (!(cancelled || result.error) || !source.errorCode) {
     return {}
   }
   return {

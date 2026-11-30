@@ -8341,6 +8341,7 @@
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",
       "botFolderMissing": "The bot's folder is no longer available.",
+      "runCancelled": "Cancelled before Orca saw it finish.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run."
     },
     "botTarget": {

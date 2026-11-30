@@ -149,6 +149,7 @@ const COPY: Record<
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
   botFolderMissing: (_params, t) =>
     t('automations.runFailures.botFolderMissing', EN.botFolderMissing),
+  runCancelled: (_params, t) => t('automations.runFailures.runCancelled', EN.runCancelled),
   botPaused: (params, t) => {
     const bot = params?.bot
     return typeof bot === 'string'

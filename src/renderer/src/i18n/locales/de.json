@@ -27404,6 +27404,7 @@
       "botsOffByTeam": "Bots sind vom Team ausgeschaltet, daher hat Orca diese Ausführung übersprungen.",
       "botMissing": "Der Bot, als der diese Automatisierung läuft, existiert nicht mehr.",
       "botFolderMissing": "Der Ordner des Bots ist nicht mehr verfügbar.",
+      "runCancelled": "Abgebrochen, bevor Orca das Ende dieses Laufs gesehen hat.",
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen."
     },
     "extraAgentArgs": {

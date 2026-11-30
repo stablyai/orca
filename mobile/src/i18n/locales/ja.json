@@ -5821,6 +5821,7 @@
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
+      "runCancelled": "Orca が完了を確認する前にキャンセルされました。",
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。"
     },
     "botTarget": {

@@ -96,10 +96,11 @@ export type ChatWorkerRunLiveness = (
 ) => Promise<'live' | 'unverifiable' | 'exited'>
 
 /** Lets a restart that failed on a proven-ended agent settle its Dispatch instead of reporting a rest.
- *  `leaseSettled` is read as the failure arrives: a lease adjudicated later does not explain this refusal. */
+ *  `settledRun` is read as the failure arrives: a lease adjudicated later does not explain this refusal. */
 export type ChatWorkerRestartFailure = {
   runtimeId: string
-  leaseSettled: (sessionId: string) => boolean
+  /** The lease's run fence once adjudicated with no handoff under way; null otherwise. */
+  settledRun: (sessionId: string) => number | null
   runLiveness: ChatWorkerRunLiveness
   /** Read again with no await before settling: an agent started meanwhile keeps its Dispatch. */
   idleNow: (sessionId: string) => boolean
@@ -128,7 +129,7 @@ export async function escalateChatWorkerError(
   restart?: ChatWorkerRestartFailure
 ): Promise<void> {
   // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
-  const leaseSettled = restart?.leaseSettled(request.sessionId) ?? false
+  const failedRun = restart?.settledRun(request.sessionId) ?? null
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
@@ -170,7 +171,7 @@ export async function escalateChatWorkerError(
     const ended =
       restart &&
       kind === 'restartFailed' &&
-      leaseSettled &&
+      failedRun !== null &&
       targets.every(({ dispatch }) => startedEarlier(dispatch.id))
         ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
         : false
@@ -184,7 +185,14 @@ export async function escalateChatWorkerError(
       ) {
         continue
       }
-      if (ended && restart && startedEarlier(dispatch.id) && restart.idleNow(request.sessionId)) {
+      if (
+        ended &&
+        restart &&
+        startedEarlier(dispatch.id) &&
+        // A newer run since the failure is not the one proven exited.
+        restart.settledRun(request.sessionId) === failedRun &&
+        restart.idleNow(request.sessionId)
+      ) {
         observeWorkerEnd(
           db,
           restart.runtimeId,
