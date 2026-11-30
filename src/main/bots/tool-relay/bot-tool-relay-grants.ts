@@ -91,6 +91,11 @@ export class RelayGrants {
       folders.host !== undefined &&
       hostRevocationGeneration !== undefined &&
       hostRevocationGeneration !== this.hostRevocationGeneration(owner)
+    const existingToken = this.tokens.get(owner)
+    if (staleHostGrant && existingToken) {
+      // Never let a stale launch overwrite a newer fresh grant (which may have re-enabled host).
+      return existingToken
+    }
     const effective = staleHostGrant
       ? folders.bot !== undefined
         ? { bot: folders.bot }
@@ -102,7 +107,7 @@ export class RelayGrants {
         current.active = false
       }
     }
-    let token = this.tokens.get(owner)
+    let token = existingToken
     if (!token) {
       token = randomBytes(32).toString('base64url')
       this.tokens.set(owner, token)
@@ -164,7 +169,8 @@ export class RelayGrants {
 
   /** Every token of the owner stops working, kept agents' included. */
   revoke(owner: string): void {
-    this.hostRevocation.delete(owner)
+    // Advance generation instead of deleting so in-flight grants captured before revoke stay stale.
+    this.hostRevocation.set(owner, { gen: this.hostRevocationGeneration(owner) + 1, active: true })
     for (const hash of this.hashesOf.get(owner) ?? []) {
       this.grants.delete(hash)
     }
