@@ -50,17 +50,16 @@ export function showOsc52ClipboardFailedToast(): void {
     return
   }
 
-  toast.error(
+  toast(
     translate(
       'auto.components.terminal.pane.osc52.clipboard.failed.toast.62a0af2cb4',
-      'Terminal clipboard copy could not be confirmed'
+      "Couldn't copy to your clipboard"
     ),
     {
       description: translate(
         'auto.components.terminal.pane.osc52.clipboard.failed.toast.fdd3e7e977',
-        'The terminal app requested a copy, but Orca could not confirm that it reached the system clipboard.'
-      ),
-      duration: 12_000
+        'Copy it again from the terminal.'
+      )
     }
   )
   // Latch only after successful display, as for blocked writes.

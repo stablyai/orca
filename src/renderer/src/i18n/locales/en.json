@@ -5581,8 +5581,8 @@
               },
               "failed": {
                 "toast": {
-                  "62a0af2cb4": "Terminal clipboard copy could not be confirmed",
-                  "fdd3e7e977": "The terminal app requested a copy, but Orca could not confirm that it reached the system clipboard.",
+                  "62a0af2cb4": "Couldn't copy to your clipboard",
+                  "fdd3e7e977": "Copy it again from the terminal.",
                   "de286dcfe1": "Terminal copy needs a click",
                   "84c938ffa2": "The browser blocked a copy from the terminal app. Click Copy to put the text on your clipboard.",
                   "a73165c6c5": "Copy"
