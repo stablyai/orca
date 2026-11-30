@@ -1,7 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PeerMailAckParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
+import { PeerMailRelay } from '../../federation/peer-mail/peer-mail-relay'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import { importRemoteOwnedItem } from './remote-owned-import'
 import { adoptRemoteAttempt, recordRemoteStart, reserveRemotePlacement } from './remote-placements'
@@ -57,9 +60,8 @@ describe('worker_done from a worker on a paired server', () => {
     return createRootDispatch(server, taskId, terminal).id
   }
 
-  /** Sends worker_done on the server, imports everything it queued home, and rereads it here. */
-  function deliverWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
-    const sent = server.insertMessage({
+  function queueWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
+    return server.insertMessage({
       from: 'term_worker',
       to: `run:${peerRunId}`,
       subject: 'done',
@@ -69,6 +71,11 @@ describe('worker_done from a worker on a paired server', () => {
       runId: peerRunId,
       senderDispatchId: dispatchId
     })
+  }
+
+  /** Sends worker_done on the server, imports everything it queued home, and rereads it here. */
+  function deliverWorkerDone(dispatchId: string, payload: { taskId: string; dispatchId: string }) {
+    const sent = queueWorkerDone(dispatchId, payload)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
     const items = server.db
       .prepare(
@@ -105,6 +112,84 @@ describe('worker_done from a worker on a paired server', () => {
     const { result, message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
     expect(result).toEqual({ action: 'ignored' })
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
+  })
+
+  it('imports and acknowledges a queued report after a pull stops answering', async () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    const report = queueWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    const stalled = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(stalled.signal)
+    const firstPull = Promise.withResolvers<void>()
+    const canAnswer = Promise.withResolvers<void>()
+    let started = false
+    const queued = () => server.listPendingFederationRelay(link.conversation_id, 'to_home')
+    const respond = async (method: string, params: unknown): Promise<unknown> => {
+      if (method === 'orchestration.peerMailAck') {
+        for (const ack of PeerMailAckParams.parse(params).acknowledgments) {
+          server.acknowledgeFederationRelay({
+            dispatchId: ack.conversationId,
+            direction: 'to_home',
+            throughSequence: ack.throughSequence
+          })
+        }
+      }
+      if (method !== 'orchestration.peerMailPull') {
+        return {}
+      }
+      if (!started) {
+        started = true
+        firstPull.resolve()
+        return new Promise<never>(() => {})
+      }
+      await canAnswer.promise
+      const pending = queued()
+      if (pending.length === 0) {
+        return new Promise<never>(() => {})
+      }
+      return {
+        items: pending.map((item) => ({
+          conversationId: item.dispatch_id,
+          sequence: item.sequence,
+          messageId: item.message_id,
+          kind: item.kind,
+          payload: item.payload
+        }))
+      }
+    }
+    const runtime = {
+      getOrchestrationDb: () => home,
+      resolveOrchestrationWorkerServer: async () => SERVER,
+      notifyMessageArrived: () => {},
+      callOrchestrationWorkerServer: (_id: string, method: string, params: unknown) =>
+        respond(method, params)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture supplies the runtime methods used by this paired Run.
+    const relay = new PeerMailRelay(runtime as unknown as OrcaRuntimeService, () => ({
+      resolve: () => SERVER,
+      call: async (_id, method, params) => ({
+        id: method,
+        ok: true,
+        result: await respond(method, params),
+        _meta: { runtimeId: 'server' }
+      })
+    }))
+    try {
+      relay.ensure()
+      await firstPull.promise
+      stalled.abort(new Error('Pull deadline expired'))
+      await vi.waitFor(() =>
+        expect(relay.answerStatus(SERVER.environmentId)?.syncError).toBe(
+          'Timed out waiting for orchestration.peerMailPull.'
+        )
+      )
+      canAnswer.resolve()
+      await vi.waitFor(() => expect(queued()).toEqual([]), { timeout: 5_000 })
+      expect(home.getMessageById(report.id)?.subject).toBe('done')
+    } finally {
+      relay.stop()
+      canAnswer.resolve()
+      timeout.mockRestore()
+    }
   })
 
   it("delivers a follow-up's report although its Task exists only on the server", () => {

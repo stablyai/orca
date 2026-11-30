@@ -69,6 +69,10 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     : runtime.getPeerServerAnswerStatus(record.environment_id)
   const reachable = heard?.unreachableSince ? false : heard?.answeredAt ? true : undefined
   const closedBecause = link?.state === 'closed' ? link.last_error : null
+  const syncWarning =
+    heard?.syncError || (link?.state === 'open' && link.last_error)
+      ? ' Worker report sync is retrying.'
+      : ''
   const owedStop = record.stop_owed
     ? ` A stop is owed; this Orca sends it when ${server.name} answers.`
     : ''
@@ -97,7 +101,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     observation: {
       status: 'unverifiable' as const,
       exactWorker: false,
-      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${owedStop}`
+      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${owedStop}${syncWarning}`
     },
     server: {
       ...server,

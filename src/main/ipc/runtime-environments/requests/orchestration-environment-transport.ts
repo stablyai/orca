@@ -60,6 +60,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
         expectedPairingRevision,
         envelope,
         send && {
+          ...(send.signal ? { signal: send.signal } : {}),
           ...(send.prepareRequest ? { prepareRequest: send.prepareRequest } : {}),
           ...(send.prepareGuard ? { prepareGuard: send.prepareGuard } : {}),
           ...(send.expectedRuntimeId === undefined

@@ -108,6 +108,7 @@ export class RuntimeOrchestrationFederation {
           : envelope,
         internal?.expectedEnvironmentPairingRevision,
         {
+          ...(internal?.signal ? { signal: internal.signal } : {}),
           prepareRequest: internal?.prepareRequest,
           prepareGuard: internal?.prepareGuard,
           expectedRuntimeId,

@@ -66,6 +66,9 @@ export function importRemoteOwnedItem(
       throw unreadable(item, `it names no Run this Orca placed on ${server.environment_id}`)
     }
     if (item.sequence <= link.last_imported_sequence) {
+      if (link.state === 'open' && link.last_error !== null) {
+        advanceImportPosition(db, link, link.last_imported_sequence)
+      }
       return undefined
     }
     advanceImportPosition(db, link, item.sequence)
@@ -153,7 +156,11 @@ function advanceImportPosition(
   sequence: number
 ): void {
   db.db
-    .prepare(`UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?`)
+    .prepare(
+      `UPDATE remote_run_links SET last_imported_sequence = ?,
+         last_error = CASE WHEN state = 'open' THEN NULL ELSE last_error END
+       WHERE conversation_id = ?`
+    )
     .run(sequence, link.conversation_id)
 }
 

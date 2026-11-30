@@ -17,6 +17,7 @@ export type OrchestrationWorkerServer = {
 
 /** Callers that already proved the contract, or that pin the pairing generation they resolved against. */
 export type OrchestrationEnvironmentCallOptions = {
+  signal?: AbortSignal
   prepareRequest?: RuntimeRequestPreparation
   prepareGuard?: RuntimeRequestGuard
   contractVerified?: boolean
@@ -26,6 +27,7 @@ export type OrchestrationEnvironmentCallOptions = {
 }
 
 export type OrchestrationEnvironmentSendOptions = {
+  signal?: AbortSignal
   prepareRequest?: RuntimeRequestPreparation
   prepareGuard?: RuntimeRequestGuard
   /** Send only to this host incarnation; any other answers runtime_environment_changed before sending. */
