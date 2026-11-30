@@ -88,6 +88,10 @@ const RATCHET_INPUTS = {
     'config/oxlint-zod-prefer-lazy-ratchet.json'
   ],
   'check-workspace-record-read-ratchet.mjs': ['src/renderer/src/'],
+  'check-whole-workspace-map-walk-ratchet.mjs': [
+    'src/renderer/src/',
+    'config/whole-workspace-map-walk-baseline.txt'
+  ],
   'check-worktree-id-composer-ratchet.mjs': ['src/', 'mobile/src/']
 }
 

@@ -5,6 +5,7 @@ import { BotChatsSkeleton } from '../bots/BotChatsSkeleton'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 import '../../../../shared/plugins/manifest/plugin-manifest'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/frames/plugin-tab-key'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 const FileExplorer = lazy(() => import('./file-explorer/panel/FileExplorer'))
 const FolderWorkspaceSourceControl = lazy(
@@ -38,8 +39,10 @@ export function RightSidebarPanelContent({
   focusVaultSearch,
   onVaultSearchFocusHandled
 }: RightSidebarPanelContentProps): React.JSX.Element {
-  const isFolderWorkspace = useAppStore(
-    (state) => state.activeWorkspaceKey?.startsWith('folder:') ?? false
+  const isFolderWorkspace = useAppStore((state) =>
+    state.activeWorkspaceKey
+      ? physicalWorkspaceOf(state.activeWorkspaceKey).startsWith('folder:')
+      : false
   )
   return (
     <div

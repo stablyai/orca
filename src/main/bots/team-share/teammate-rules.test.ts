@@ -164,14 +164,14 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
     // The Home tab write API: each takes the person (`person` or `people`) as a required field.
     const writes =
       /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
-    // Sources: the caller's scope at a handler, a chat's stamp, the host's own state, the list a close
-    // names (`sessionTabCloseTarget`, which reads one of those), the teammate the list resolved from
-    // the caller's scope at admission names (`listHolder`, `browserTabListOf`); or the field of a function that took
-    // one of those (its own callers are in this census too). A create names its person from its
-    // creator before the chat exists (whom a bot chat acts for, a worker's Run), never the new
-    // chat's own stamp, and no one when the creator cannot say.
+    // Sources: the caller's scope at a handler, a chat's stamp, the host's own state, the list a
+    // session-tab call names (`resolveSessionTabTarget`, which reads one of those), the teammate the
+    // list resolved from the caller's scope at admission names (`listHolder`, `browserTabListOf`);
+    // or the field of a function that took one of those (its own callers are in this census too).
+    // A create names its person from its creator before the chat exists (whom a bot chat acts for,
+    // a worker's Run), never the new chat's own stamp, and no one when the creator cannot say.
     const source =
-      /^(callerTabPerson\(\w+\.callerScope\)|closeTarget\.person|callerTabPerson\(callerScope\)|(\w+\.)?runtime\.chatTab(Person|People)\(|HOST_STATE_PERSON|'no-one'|workerTabPerson\(|person === 'no-one' \? runtime\.chatTabPeople\(sessionId\) : \[person$|chatPerson$|input\.background \? 'no-one' : actsForTabPerson\(|(prepared\.)?tab\.person|args\.person|input\.person|options\.person|opts\.person|caller\.person|listHolder)/
+      /^(callerTabPerson\(\w+\.callerScope\)|tabTarget\.person|callerTabPerson\(callerScope\)|(\w+\.)?runtime\.chatTab(Person|People)\(|HOST_STATE_PERSON|'no-one'|workerTabPerson\(|person === 'no-one' \? runtime\.chatTabPeople\(sessionId\) : \[person$|chatPerson$|input\.background \? 'no-one' : actsForTabPerson\(|(prepared\.)?tab\.person|args\.person|input\.person|options\.person|opts\.person|caller\.person|listHolder)/
     const calls = files.flatMap(({ file, text }) =>
       [...text.matchAll(writes)].flatMap((match) => {
         const at = match.index + match[0].length
@@ -198,13 +198,13 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
     )
     expect(calls.length).toBeGreaterThan(10)
     expect(calls.filter((call) => !source.test(call.named))).toEqual([])
-    // A `closeTarget` is only ever the one close resolver's.
+    // A `tabTarget` is only ever the one shared resolver's.
     expect(
       files
         .filter(
           ({ text }) =>
-            text.includes('closeTarget.person') &&
-            !text.includes('const closeTarget = await sessionTabCloseTarget(')
+            text.includes('tabTarget.person') &&
+            !text.includes('const tabTarget = await resolveSessionTabTarget(')
         )
         .map(({ file }) => file)
     ).toEqual([])

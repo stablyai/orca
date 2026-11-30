@@ -20,6 +20,7 @@
 7 src/renderer/src/lib/workspace/persistence/workspace-session-hydration-keys.ts
 25 src/renderer/src/lib/workspace/persistence/workspace-session-patch.ts
 3 src/renderer/src/lib/workspace/persistence/workspace-session-staged-browser-tabs.ts
+16 src/renderer/src/lib/workspace/persistence/workspace-session-teammate-views.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-unified-tabs.ts
 17 src/renderer/src/lib/workspace/persistence/workspace-session.ts
 1 src/renderer/src/runtime/browser/client-hosting/client-hosted-browser-row-state.ts
@@ -32,14 +33,15 @@
 10 src/renderer/src/runtime/sync-runtime-graph/mobile-session-group-projection.ts
 2 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts
 2 src/renderer/src/runtime/sync-runtime-graph/sync-key.ts
+3 src/renderer/src/runtime/teammate-view/teammate-view-mirror.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/agent-status/agent-status-primitives.ts
+1 src/renderer/src/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot.ts
+3 src/renderer/src/runtime/web-session-tabs-sync/placement/web-session-client-owned-tab-placement.ts
 8 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-active-state.ts
 18 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-final-patch.ts
 2 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-preparation-groups.ts
 4 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-terminal-records.ts
 4 src/renderer/src/runtime/web-session-tabs-sync/snapshots/apply-worktree-records.ts
-1 src/renderer/src/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot.ts
-3 src/renderer/src/runtime/web-session-tabs-sync/placement/web-session-client-owned-tab-placement.ts
 2 src/renderer/src/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence.ts
 10 src/renderer/src/store/slices/browser/cleanup/browser-close-actions.ts
 2 src/renderer/src/store/slices/browser/create-browser-slice.ts

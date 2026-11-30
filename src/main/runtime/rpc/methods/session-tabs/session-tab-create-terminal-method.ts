@@ -2,11 +2,11 @@ import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-fea
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { defineMethod } from '../../core'
-import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import { CreateTerminalTab } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { resolveSessionTabTarget } from './session-tab-target'
 
 export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineMethod({
   name: 'session.tabs.createTerminal',
@@ -15,7 +15,8 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineMethod({
   share: 'not-shared',
   params: CreateTerminalTab,
   handler: async (params, context) => {
-    const { runtime, signal, clientKind, pairedDeviceId, clientCapabilities, callerScope } = context
+    const { runtime, signal, clientKind, clientCapabilities } = context
+    const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command) {
       await assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
         runtime.ensureStructuredAgentSessionHost()
@@ -44,14 +45,14 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineMethod({
       ...(params.viewMode ? { viewMode: params.viewMode } : {}),
       activate: params.activate,
       select: params.select,
-      clientNavigationId: pairedDeviceId,
+      clientNavigationId: tabTarget.clientNavigationId,
       navigation: resolveRuntimeNavigationTarget({
         navigation: params.navigation,
         clientKind
       }),
       clientMutationId: params.clientMutationId,
-      person: callerTabPerson(callerScope),
-      ...(pairedDeviceId
+      person: tabTarget.person,
+      ...(tabTarget.clientNavigationId
         ? {
             supportsSplitGroupPlacement:
               clientCapabilities?.includes(

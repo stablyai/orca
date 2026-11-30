@@ -20,6 +20,7 @@ import { getIndexedAllWorktrees } from '../../../../store/slices/worktrees/listi
 import { runWorktreeDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { UNATTRIBUTED_REPO_ID } from '../workspace-attribution/merge-snapshot-and-sessions'
 import type { UnifiedSessionRow } from '../workspace-attribution/resource-usage-merge-types'
 import type { PtyListedSession as DaemonSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
@@ -114,8 +115,8 @@ export function useResourceUsageActions({
       return
     }
     // Folder activation owns host/path gating; git-worktree target resolution cannot handle folder keys.
-    if (parseWorkspaceKey(worktreeId)?.type === 'folder') {
-      activateAndRevealWorkspace(worktreeId)
+    if (parseWorkspaceKey(physicalWorkspaceOf(worktreeId))?.type === 'folder') {
+      activateAndRevealWorkspace(physicalWorkspaceOf(worktreeId))
       return
     }
     const target = resolveResourceManagerWorktreeTarget(

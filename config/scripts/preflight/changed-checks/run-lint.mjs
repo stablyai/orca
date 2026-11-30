@@ -40,6 +40,7 @@ export const LINT_STEPS = [
   'check:mobile-shared-dependency-versions',
   'check:ts-nocheck-ratchet',
   'check:workspace-record-read-ratchet',
+  'check:whole-workspace-map-walk-ratchet',
   'check:tab-map-seam-ratchet',
   'check:agent-status-map-ratchet',
   'check:terminal-parking-ownership-ratchet',

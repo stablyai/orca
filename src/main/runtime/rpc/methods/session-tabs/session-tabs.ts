@@ -55,7 +55,7 @@ export const SESSION_TAB_METHODS = [
           })
       const result = projectSessionTabUnreadForClient(
         runtime,
-        projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime),
+        projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, !!params.person),
         unreadVerdictClient(callerScope, clientKind, params.person !== undefined)
       )
       if (!params.person) {
@@ -159,7 +159,7 @@ export const SESSION_TAB_METHODS = [
       ) =>
         projectSessionTabUnreadForClient(
           runtime,
-          projectSessionTabsForClient(snapshot, clientKind, capabilities, runtime),
+          projectSessionTabsForClient(snapshot, clientKind, capabilities, runtime, !!watching),
           unreadClient
         )
       let sentUnreadMarks = ''

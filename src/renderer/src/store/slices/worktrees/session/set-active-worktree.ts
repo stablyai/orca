@@ -17,6 +17,7 @@ import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -46,6 +47,7 @@ export function createSetActiveWorktree(
       cancelActiveWorktreeRemoval()
     }
     const workspaceScope = worktreeId ? parseWorkspaceKey(worktreeId) : null
+    const isPersonWorkspace = worktreeId ? isPersonWorkspaceKey(worktreeId) : false
     if (worktreeId && shouldDeferActivationTerminalPrep()) {
       markInputQuietSchedulerInput()
     }
@@ -79,9 +81,10 @@ export function createSetActiveWorktree(
         }
       }
 
-      const nextActiveWorkspaceKey = isWorkspaceKey(worktreeId)
-        ? worktreeId
-        : worktreeWorkspaceKey(worktreeId)
+      const nextActiveWorkspaceKey =
+        isWorkspaceKey(worktreeId) || isPersonWorkspaceKey(worktreeId)
+          ? worktreeId
+          : worktreeWorkspaceKey(worktreeId)
       const worktree = findKnownWorktreeById(s, worktreeId, executionHostId)
       const {
         restoredRightSidebarExplorerView,
@@ -97,24 +100,28 @@ export function createSetActiveWorktree(
       )
 
       // Defer prep until input quiet. First activation tags even rehydrated PTYs to suppress click activity; bump generation only for dead tabs or remount kills live shells.
-      const tabs = s.tabsByWorktree[worktreeId ?? ''] ?? []
+      const skipSpawn = isPersonWorkspace || options?.skipActivationSpawn === true
+      const tabs = skipSpawn ? [] : (s.tabsByWorktree[worktreeId ?? ''] ?? [])
       const wakeable = tabs.filter(isWakeable)
       const allDead =
+        !skipSpawn &&
         worktreeId != null &&
         wakeable.length > 0 &&
         wakeable.every((tab) => !tabHasLivePty(s.ptyIdsByTabId, tab.id))
-      const isFirstActivation = worktreeId != null && !s.everActivatedWorktreeIds.has(worktreeId)
-      const shouldTagTabs = worktreeId != null && wakeable.length > 0 && isFirstActivation
+      const isFirstActivation =
+        !skipSpawn && worktreeId != null && !s.everActivatedWorktreeIds.has(worktreeId)
+      const shouldTagTabs =
+        !skipSpawn && worktreeId != null && wakeable.length > 0 && isFirstActivation
       // Why: bump generation in the same set() as activation so a dead-transport pane can't go visible-but-dead before remount.
       shouldPrepareTerminalTabs = Boolean(
-        worktreeId && wakeable.length > 0 && shouldTagTabs && !allDead
+        !skipSpawn && worktreeId && wakeable.length > 0 && shouldTagTabs && !allDead
       )
       shouldTagTerminalTabs = shouldTagTabs
       const nextEverActivated = isFirstActivation
         ? new Set([...s.everActivatedWorktreeIds, worktreeId!])
         : s.everActivatedWorktreeIds
       const nextActiveRepoId =
-        workspaceScope?.type === 'folder'
+        workspaceScope?.type === 'folder' || isPersonWorkspace
           ? null
           : stateTransition
             ? (worktree?.repoId ?? s.activeRepoId)
@@ -214,7 +221,7 @@ export function createSetActiveWorktree(
     }
 
     // Why: activation is explicit enough to revalidate PR state now; the coordinator still coalesces and rate-guards.
-    if (worktreeId && workspaceScope?.type !== 'folder') {
+    if (worktreeId && workspaceScope?.type !== 'folder' && !isPersonWorkspace) {
       get().refreshGitHubForWorktreeIfStale(worktreeId)
     }
 

@@ -3,6 +3,7 @@ import { readRecordChanges } from '@/store/record-transitions/keyed-record-chang
 import { isIndexKey } from '@/store/record-transitions/keyed-record-index-keys'
 import { graphState } from './graph-state'
 import type { TabsProjectionCacheEntry } from './types'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 function tabsProjectionEntry(
   worktreeId: string,
@@ -63,7 +64,7 @@ export function buildRuntimeMobileTabsProjection(
   const previousOrder = cached ? [...cached.entries.values()] : []
   let changed = !cached
   let index = 0
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(tabsByWorktree)) {
     const prior = previousOrder[index++]
     const entry = tabsProjectionEntry(worktreeId, tabs, cached?.entries.get(worktreeId))
     changed ||= prior?.worktreeId !== worktreeId || prior.projection !== entry.projection

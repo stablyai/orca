@@ -14,6 +14,7 @@ import type {
   OpenFilesProjectionCache,
   TabsProjectionCache
 } from './types'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export const NO_TRANSPORT_GRACE_MS = 10_000
 export const RUNTIME_GRAPH_SYNC_COALESCE_MS = 16
@@ -124,7 +125,7 @@ export function indexTerminalTabsByWorktree(
     return cached
   }
   const terminalTabsByWorktree = new Map<string, Map<string, TerminalTab>>()
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(tabsByWorktree)) {
     const tabsById = new Map<string, TerminalTab>()
     for (const tab of tabs) {
       // Duplicate persisted tab IDs cannot prove mounted PTY ownership.

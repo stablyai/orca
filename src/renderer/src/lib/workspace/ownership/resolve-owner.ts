@@ -43,6 +43,7 @@ import {
   getNestedSshTargetIdForFolderWorkspace
 } from './folder-workspace-runtime-owner'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { warnAmbiguousOwnerOnce } from './ambiguous-owner-warning'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -103,7 +104,10 @@ export function resolveOwner(
   state: WorktreeOperationRouteState,
   ref: WorkspaceOwnerRef
 ): ExecutionHostOwnerMatch<HostAuthority> {
-  if (getFloatingWorkspaceOperationRoute(ref.workspaceId)) {
+  if (
+    getFloatingWorkspaceOperationRoute(ref.workspaceId) ||
+    isPersonWorkspaceKey(ref.workspaceId)
+  ) {
     return { kind: 'resolved', owner: SELF_LOCAL_AUTHORITY }
   }
   const hostId = namedHostForOwnerRef(state, ref)
