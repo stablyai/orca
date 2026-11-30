@@ -457,10 +457,10 @@ index 716051d..25907c0 100644
  }
 diff --git a/src/process_job.cc b/src/process_job.cc
 new file mode 100644
-index 0000000..09b1290
+index 0000000..f5acd73
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,505 @@
+@@ -0,0 +1,525 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -687,8 +687,12 @@ index 0000000..09b1290
 +        if (dir.size() >= 2 && dir.front() == L'"' && dir.back() == L'"') {
 +          dir = dir.substr(1, dir.size() - 2);
 +        }
++        // A relative entry is relative to the child's cwd, as libuv reads it.
++        const bool dir_absolute = dir.rfind(L"\\\\", 0) == 0 ||
++                                  (dir.size() > 2 && dir[1] == L':' &&
++                                   (dir[2] == L'\\' || dir[2] == L'/'));
 +        if (!dir.empty()) {
-+          dirs.push_back(dir);
++          dirs.push_back(dir_absolute ? dir : JoinPath(cwd, dir));
 +        }
 +        start = end + 1;
 +      }
@@ -918,13 +922,29 @@ index 0000000..09b1290
 +    return SpawnFailure(env, "create-process", create_error);
 +  }
 +
++  // A root outside its job would be owned by nothing; end it so the caller starts it as before.
++  if (!AssignToJob(job, info.hProcess)) {
++    const DWORD code = GetLastError();
++    TerminateProcess(info.hProcess, 1);
++    CloseHandle(info.hThread);
++    CloseHandle(info.hProcess);
++    return SpawnFailure(env, "assign", code);
++  }
 +  auto* spawned = new SpawnedProcess();
 +  spawned->process = info.hProcess;
 +  spawned->thread = info.hThread;
-+  const bool assigned = AssignToJob(job, info.hProcess);
 +  spawned->exited = Napi::ThreadSafeFunction::New(
 +      env, args[7].As<Napi::Function>(), "orca-spawned-exit", 0, 1,
-+      [](Napi::Env, SpawnedProcess* data) { UnrefSpawned(data); }, spawned);
++      [](Napi::Env, SpawnedProcess* data) {
++        // At environment teardown the wait may still be armed: wait out any running callback
++        // before the handles close and `data` is freed.
++        if (data->wait != nullptr) {
++          UnregisterWaitEx(data->wait, INVALID_HANDLE_VALUE);
++          data->wait = nullptr;
++        }
++        UnrefSpawned(data);
++      },
++      spawned);
 +  if (!RegisterWaitForSingleObject(&spawned->wait, info.hProcess, OnSpawnedExit, spawned,
 +                                   INFINITE, WT_EXECUTEONLYONCE)) {
 +    const DWORD code = GetLastError();
@@ -940,7 +960,7 @@ index 0000000..09b1290
 +  result.Set("pid", static_cast<double>(info.dwProcessId));
 +  result.Set("process", Napi::External<SpawnedProcess>::New(env, spawned, FinalizeSpawned));
 +  result.Set("brokeAway", broke_away);
-+  result.Set("assigned", assigned);
++  result.Set("assigned", true);
 +  return result;
 +}
 +
