@@ -6,6 +6,10 @@ import {
 } from '../options/structured-agent-session-catalog-reads'
 import { revealStructuredAgentSession } from './structured-agent-session-reveal'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
+import {
+  ORDERED_WORK_READ_MS,
+  readOrderedHostStructuredAgentSessionWork
+} from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
@@ -77,11 +81,35 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
   }))
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
-    currentWorkAtRest: async (sessionId: string, signal?: AbortSignal) => {
+    currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()
-      return hostStructuredAgentSessionCurrentWork({ store: deps.store, sessions }, sessionId, signal)
+      return hostStructuredAgentSessionCurrentWork({ store: deps.store, sessions }, sessionId)
     },
+    workerInterruptTurn: (sessionId: string, signal: AbortSignal) =>
+      context().serialize(sessionId, async () => {
+        signal.throwIfAborted()
+        const { deps, sessions } = context()
+        if (!sessions.get(sessionId)) {
+          return null
+        }
+        try {
+          const { activeTurn } = await readOrderedHostStructuredAgentSessionWork(
+            { store: deps.store, sessions },
+            sessionId,
+            { kind: 'turn' },
+            signal
+          )
+          return { turnId: activeTurn?.turnId ?? null }
+        } catch (error) {
+          if (error instanceof Error && error.name === 'TimeoutError') {
+            throw new Error(
+              `Orca could not read the current turn within ${ORDERED_WORK_READ_MS / 1_000} second.`
+            )
+          }
+          throw error
+        }
+      }),
     namingPrompt: async (sessionId: string, hostStartedAt?: number) =>
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>

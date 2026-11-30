@@ -540,7 +540,7 @@ it.each(['settled', 'fallback', 'error', 'refused', 'guard-error'] as const)(
       }
       if (outcome === 'guard-error') {
         const read = vi
-          .spyOn(worker.journal, 'readWork')
+          .spyOn(worker.journal.reads, 'work')
           .mockRejectedValueOnce(new Error('The turn read was interrupted'))
         try {
           await resolveLiveTurnId?.()

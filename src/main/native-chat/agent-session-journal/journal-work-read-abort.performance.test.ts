@@ -2,10 +2,12 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import { journalSqlReads } from './journal-sql-reads'
 import type { JournalSqlWorkRead } from './journal-work-read'
+import { createQueuedMessageTestRig } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { HOST_TEST_SESSION } from '../agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 it.each([100, 1_000])('withdraws %i expired work reads without posting them', async (count) => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-work-read-abort-'))
@@ -22,6 +24,52 @@ const answer = (id) =>
   parentPort.postMessage({ type: 'point', id, result: { kind: 'work', answer: { id } } })
 const watcher = watch(dirname(release), () => {
   if (existsSync(release)) for (const id of blocked.splice(0)) answer(id)
+})
+
+it.each([100, 1_000])('admits one interrupt snapshot with %i prior output rows', async (count) => {
+  const rig = await createQueuedMessageTestRig()
+  try {
+    const { journal } = await rig.host.conversation(HOST_TEST_SESSION)
+    const fence = rig.store.requireWritableRecord(HOST_TEST_SESSION).lease.runtimeFence
+    await journal.appendLifecycleBatch({
+      settlementId: 'seed-stream',
+      fence,
+      mutations: Array.from({ length: count }, (_, index) => ({
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId: `line-${index}` },
+        turnScope: { kind: 'thread' },
+        body: { kind: 'status', text: 'Streaming output' }
+      }))
+    })
+    const original = journal.reads.work.bind(journal.reads)
+    const read = vi.spyOn(journal.reads, 'work')
+    let attempts = 0
+    read.mockImplementation(async (input, signal) => {
+      const answer = await original(input, signal)
+      if (input.operation.kind !== 'turn' || !signal) {
+        return answer
+      }
+      attempts++
+      return attempts === 1
+        ? { ...answer, physicalCursor: { ...answer.physicalCursor, sequence: 0 } }
+        : answer
+    })
+    const signal = new AbortController().signal
+    try {
+      await expect(rig.host.workerInterruptTurn(HOST_TEST_SESSION, signal)).rejects.toThrow(
+        'The worker changed'
+      )
+      expect(attempts).toBe(1)
+      await expect(rig.host.workerInterruptTurn(HOST_TEST_SESSION, signal)).resolves.toEqual({
+        turnId: null
+      })
+      expect(attempts).toBe(2)
+    } finally {
+      read.mockRestore()
+    }
+  } finally {
+    await rig.dispose()
+  }
 })
 watcher.unref()
 parentPort.on('message', ({ id }) => {

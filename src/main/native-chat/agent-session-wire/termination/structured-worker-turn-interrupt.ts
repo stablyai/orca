@@ -1,13 +1,14 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
+import {
+  ORDERED_WORK_READ_MS,
+  readContextStructuredAgentSessionTurn
+} from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { settleTakenStop } from './structured-agent-session-taken-stop-settle'
 
 export const WORKER_INTERRUPT_GRACE_MS = 5_000
-const FALLBACK_READ_MS = 1_000
-export const WORKER_INTERRUPT_MINIMUM_MS = WORKER_INTERRUPT_GRACE_MS + FALLBACK_READ_MS
+export const WORKER_INTERRUPT_MINIMUM_MS = WORKER_INTERRUPT_GRACE_MS + ORDERED_WORK_READ_MS
 
 export type StructuredWorkerInterruptResult =
   | { state: 'settled' }
@@ -43,17 +44,23 @@ export async function finishStructuredWorkerInterrupt(
   }
 
   if (remaining() > 0) {
-    const early = await readInterruptTurn(ctx, interrupt.signal)
+    const early = await withTimeoutResult(
+      readContextStructuredAgentSessionTurn(ctx),
+      ORDERED_WORK_READ_MS
+    )
     if (early.ok && early.value.activeTurnId !== turnId) {
       return { state: 'settled' }
     }
     await delay(remaining())
   }
-  const answer = await readInterruptTurn(ctx, interrupt.signal)
+  const answer = await withTimeoutResult(
+    readContextStructuredAgentSessionTurn(ctx),
+    ORDERED_WORK_READ_MS
+  )
   if (!answer.ok) {
     return {
       state: 'refused',
-      message: `Orca could not verify the current turn within ${FALLBACK_READ_MS / 1_000} second after the interrupt grace.`
+      message: `Orca could not verify the current turn within ${ORDERED_WORK_READ_MS / 1_000} second after the interrupt grace.`
     }
   }
   if (answer.value.activeTurnId !== turnId) {
@@ -63,22 +70,4 @@ export async function finishStructuredWorkerInterrupt(
   interrupt.requireCurrent()
   await stopChild()
   return { state: 'restarting', graceMs: WORKER_INTERRUPT_GRACE_MS }
-}
-
-function readInterruptTurn(ctx: AgentSessionTurnContext, budget: AbortSignal) {
-  // Hold the writer for one short read so unrelated output cannot invalidate every snapshot.
-  const signal = AbortSignal.any([budget, AbortSignal.timeout(FALLBACK_READ_MS)])
-  const readWork = ctx.readWork
-  return withTimeoutResult(
-    ctx.journal.readInOrder(async () => {
-      signal.throwIfAborted()
-      return waitForPromiseWithSignal(
-        readContextStructuredAgentSessionTurn({
-          readWork: readWork && ((operation) => readWork(operation, signal))
-        }),
-        signal
-      )
-    }),
-    FALLBACK_READ_MS
-  )
 }

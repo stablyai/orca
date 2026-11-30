@@ -233,12 +233,18 @@ async function prepareChatInterrupt(
     throw refuseWorkerInterrupt('The worker chat host is unavailable.')
   }
   const fence = host.deps.store.getConversation(sessionId)?.currentFence
-  const work = await host.currentWorkAtRest(sessionId, preparationSignal)
+  const work = await host
+    .workerInterruptTurn(sessionId, preparationSignal)
+    .catch((error: unknown) => {
+      throw refuseWorkerInterrupt(
+        error instanceof Error ? error.message : 'Orca could not verify the chat worker’s current turn.'
+      )
+    })
   requireCurrent()
   if (!work) {
     throw refuseWorkerInterrupt('Orca could not verify the chat worker’s current turn.')
   }
-  const turnId = work.activeTurnId()
+  const { turnId } = work
   if (turnId === null) {
     return null
   }

@@ -88,7 +88,10 @@ export async function acceptChatStop(
     const accepted = await ctx.journal.acceptStop(
       {
         ...input,
-        liveTurnId: (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId()
+        liveTurnId:
+          input.event.reason === 'worker-interrupt'
+            ? (input.event.turnId ?? null)
+            : (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId()
       },
       committedBefore ? undefined : receipt
     )
