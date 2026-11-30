@@ -13,7 +13,10 @@ import {
   registerRuntimeEnvironmentPassiveHandlers
 } from '../connectivity/runtime-environment-connectivity-handlers'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
-import { closeRemoteRuntimeRequestConnection } from '../connections/runtime-environment-request-connections'
+import {
+  closeRemoteRuntimeRequestConnection,
+  getRemoteRuntimeSharedControlDiagnostics
+} from '../connections/runtime-environment-request-connections'
 import { setTeammateViewHost } from './teammate-view-channel'
 import { subscribeRuntimeEnvironmentFromPreload } from '../../../../preload/runtime/runtime-environment-subscriptions'
 import { addEnvironmentFromPairingCode } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -129,13 +132,23 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
     })
     const normalize = (value: unknown): string =>
       JSON.stringify(value, (key, entry) =>
-        key === 'id' || key === 'uptimeMs' || key === 'lastConnectedAt' ? '<dynamic>' : entry
+        key === 'id' || key === 'uptimeMs' || key === 'lastConnectedAt' || key === 'lastRttMs'
+          ? '<dynamic>'
+          : entry
       )
     const exercisePaired = async () => {
       closeRemoteRuntimeRequestConnection(environmentId)
       const at = hostWindow()
       const connected = Response.parse(
         await handlers.get('runtimeEnvironments:connect')!(at.event, { selector: environmentId })
+      )
+      // Connect opens the shared control link asynchronously; wait for its onReady and ready-probe
+      // requests to settle so getStatus snapshots remoteControl deterministically under load.
+      await vi.waitFor(() =>
+        expect(getRemoteRuntimeSharedControlDiagnostics(environmentId)).toMatchObject({
+          state: 'ready',
+          pendingRequestCount: 0
+        })
       )
       const status = Response.parse(
         await handlers.get('runtimeEnvironments:getStatus')!(at.event, {

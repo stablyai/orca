@@ -496,7 +496,7 @@ it('carries a terminal’s bytes both ways over the view’s binary lane', async
       expect.objectContaining({ result: expect.objectContaining({ type: 'subscribed' }) })
     )
   )
-  r.runtime.onPtyData(ptyId, 'out of the host', Date.now())
+  r.runtime.onPtyData(ptyId, 'out of the host', 1_700_000_000_000)
   frame(TerminalStreamOpcode.Input, encodeTerminalStreamText('typed in the view'))
 
   await vi.waitFor(() =>
