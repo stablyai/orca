@@ -227,16 +227,13 @@ it("drops the failure when another session's attempt retried the Task", async ()
   expect(retired).toEqual([`worker:${failed}`])
 })
 
-it('drops a local failure once a paired server runs the retry', async () => {
-  const orchestration = openDb()
-  const runId = orchestration.createRun({
-    objective: 'o',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null
-  }).id
-  const task = orchestration.createTask({ runId, spec: 'move it to the server' }).id
-  const failed = attempt(orchestration, task)
-  orchestration.failDispatch(failed, 'boom')
+/** A Run with a paired server, and the Task placed there as its attempt `dispatchId`. */
+function placeOnServer(
+  orchestration: OrchestrationDb,
+  runId: string,
+  task: string,
+  dispatchId: string
+) {
   const link = openRemoteRunLink(orchestration, runId, {
     environmentId: 'env_server',
     name: 'Server',
@@ -248,21 +245,87 @@ it('drops a local failure once a paired server runs the retry', async () => {
     link,
     taskId: task,
     requestKey: 'key',
-    create: { spec: 'move it to the server' },
+    create: { spec: 'server work' },
     creator: { kind: 'session', orcaSessionId: CHAT }
   })
   recordRemoteStart(orchestration, {
     conversationId: link.conversation_id,
     taskId: task,
-    dispatchId: 'ctx_remote000001',
+    dispatchId,
     requestKey: 'key',
     agent: 'claude',
     worktreeId: 'repo::/server/child'
   })
+}
+
+function serverRun(orchestration: OrchestrationDb): string {
+  return orchestration.createRun({
+    objective: 'o',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  }).id
+}
+
+it('drops a local failure once a paired server runs the retry', async () => {
+  const orchestration = openDb()
+  const runId = serverRun(orchestration)
+  const task = orchestration.createTask({ runId, spec: 'move it to the server' }).id
+  const failed = attempt(orchestration, task)
+  orchestration.failDispatch(failed, 'boom')
+  placeOnServer(orchestration, runId, task, 'ctx_remote000001')
 
   const { workers, failedTotal } = await rows(orchestration)
   expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([
     ['ctx_remote000001', 'running']
   ])
   expect(failedTotal).toBe(0)
+})
+
+it("drops a server's failure once a local start retried it, whatever the clocks say", async () => {
+  const orchestration = openDb()
+  const runId = serverRun(orchestration)
+  const task = orchestration.createTask({ runId, spec: 'back home' }).id
+  placeOnServer(orchestration, runId, task, 'ctx_remote000002')
+  // The server reports a failure that reads as settled after the local retry was made.
+  orchestration.db
+    .prepare(
+      `UPDATE remote_dispatches SET status = 'failed', worker_state = 'failed',
+         last_failure = 'boom', updated_at = '2099-01-01 00:00:00' WHERE dispatch_id = ?`
+    )
+    .run('ctx_remote000002')
+  orchestration.db.prepare("UPDATE tasks SET status = 'ready' WHERE id = ?").run(task)
+  const retry = attempt(orchestration, task)
+
+  const { workers, failedTotal } = await rows(orchestration)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([[retry, 'running']])
+  expect(failedTotal).toBe(0)
+})
+
+it("keeps the failure when another bot's retry had its chat deleted", async () => {
+  const orchestration = openDb()
+  const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'deleted elsewhere' }).id
+  const failed = attempt(orchestration, task)
+  orchestration.failDispatch(failed, 'boom')
+  const retryChat = testOrcaSessionId('other-bot-worker')
+  attempt(orchestration, task, { creator: testOrcaSessionId('other-bot'), worker: retryChat })
+
+  const { workers, failedTotal } = await rows(orchestration, (id) => id === retryChat)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([[failed, 'failed']])
+  expect(failedTotal).toBe(1)
+})
+
+it('keeps only the newest shown failure when the latest retry had its chat deleted', async () => {
+  const orchestration = openDb()
+  const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'three tries' }).id
+  const first = attempt(orchestration, task)
+  orchestration.failDispatch(first, 'boom')
+  const second = attempt(orchestration, task)
+  orchestration.failDispatch(second, 'boom again')
+  const retryChat = testOrcaSessionId('third-try')
+  attempt(orchestration, task, { worker: retryChat })
+
+  const { workers, failedTotal, retired } = await rows(orchestration, (id) => id === retryChat)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([[second, 'failed']])
+  expect(failedTotal).toBe(1)
+  expect(retired).toEqual([`worker:${first}`])
 })

@@ -8,50 +8,63 @@ import {
   type BotChatTreePlaced
 } from './bot-chat-tree-model'
 
-/** A Task's latest attempt as Orca's retry admission reads it. */
-export type BotTaskLatestAttempt = {
-  /** The paired server's Dispatch its placement holds; a local start retires the placement. */
-  placed: string | null
-  /** Its newest local Dispatch by write order, and when it was created. */
-  local: { id: string; createdAt: number } | null
+/** A Task's attempts as Orca's retry admission orders them. */
+export type BotTaskAttempts = {
+  /** Its placement on a paired server, when one holds it: that server's Dispatch is the newest
+   *  attempt once it has one. Only a local start (or a reset, which drops the server's records too)
+   *  retires a placement that holds a Dispatch. */
+  placement: { dispatchId: string | null } | null
+  /** Its local Dispatches in write order, oldest first. */
+  local: readonly BotTaskAttempt[]
 }
 
-/** The attempt that speaks for this one's Task now, when a newer one does. Unsure, it says none, so a
+export type BotTaskAttempt = { id: string; workerSessionId?: string }
+
+/** The attempt that speaks for this failed one's Task now, when a newer one does. Attempts `hidden`
+ *  (their chat deleted, any bot's) show nothing, so they speak for nothing; unsure, it says none, so a
  *  failure is never hidden by an attempt that may be older. */
 function newerAttempt(
-  dispatch: Pick<BotChatTreeDispatch, 'id' | 'at' | 'serverEnvironmentId'>,
-  latest: BotTaskLatestAttempt | undefined
+  dispatch: Pick<BotChatTreeDispatch, 'id' | 'serverEnvironmentId'>,
+  task: BotTaskAttempts | undefined,
+  hidden: (attempt: BotTaskAttempt) => boolean
 ): string | null {
-  if (!latest) {
+  if (!task) {
     return null
   }
-  if (latest.placed) {
-    return latest.placed === dispatch.id ? null : latest.placed
+  const placed = task.placement?.dispatchId
+  if (placed) {
+    return placed === dispatch.id || hidden({ id: placed }) ? null : placed
   }
-  if (!latest.local || latest.local.id === dispatch.id) {
-    return null
+  if (dispatch.serverEnvironmentId) {
+    // Its placement is gone, so a local start came after it: the last local attempt is newer.
+    const last = task.local.at(-1)
+    return !task.placement && last && !hidden(last) ? last.id : null
   }
-  // A server's attempt is in no local write order: only a local start made after it settled is newer.
-  return !dispatch.serverEnvironmentId || latest.local.createdAt > dispatch.at
-    ? latest.local.id
-    : null
+  // The newest local attempt still shown, if it came after this one.
+  for (let index = task.local.length - 1; index >= 0; index -= 1) {
+    const attempt = task.local[index]!
+    if (attempt.id === dispatch.id) {
+      return null
+    }
+    if (!hidden(attempt)) {
+      return attempt.id
+    }
+  }
+  return null
 }
 
-/** The failed attempts whose Task ran a newer attempt since, so their error no longer stands. The newer
- *  attempt may be any bot's; one whose chat was deleted (`hidden`) shows nothing, so the failure stays. */
+/** The failed attempts whose Task ran a newer attempt since, so their error no longer stands. */
 export function retriedFailures(
   placed: readonly BotChatTreePlaced[],
-  latest: ReadonlyMap<string, BotTaskLatestAttempt>,
-  hidden: ReadonlySet<string> = new Set()
+  attempts: ReadonlyMap<string, BotTaskAttempts>,
+  hidden: (attempt: BotTaskAttempt) => boolean = () => false
 ): Set<string> {
   const retired = new Set<string>()
   for (const { dispatch } of placed) {
-    if (!dispatch.failed || !dispatch.taskId) {
-      continue
-    }
-    const newer = newerAttempt(dispatch, latest.get(dispatch.taskId))
-    if (newer && !hidden.has(newer)) {
-      retired.add(dispatch.id)
+    if (dispatch.failed && dispatch.taskId) {
+      if (newerAttempt(dispatch, attempts.get(dispatch.taskId), hidden)) {
+        retired.add(dispatch.id)
+      }
     }
   }
   return retired

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type { BotChatTreeDispatch, BotChatTreePlaced } from './bot-chat-tree-model'
-import { mergeShownFinished, retriedFailures } from './bot-chat-tree-shown'
+import { mergeShownFinished, retriedFailures, type BotTaskAttempts } from './bot-chat-tree-shown'
 
 function row(key: string, patch: Partial<BotChatTreeWorker>): BotChatTreeWorker {
   return { key, title: key, state: 'done', startedAt: 0, ...patch }
@@ -21,30 +21,45 @@ const failed = (id: string, patch: Partial<BotChatTreeDispatch> = {}): BotChatTr
   }
 })
 
+const task = (attempts: BotTaskAttempts): Map<string, BotTaskAttempts> =>
+  new Map([['t1', attempts]])
+const local = (...ids: string[]) => ids.map((id) => ({ id }))
+const retired = (...args: Parameters<typeof retriedFailures>) => [...retriedFailures(...args)]
+
 describe('retriedFailures', () => {
-  it('retires a failure a newer local attempt replaced, keeping the newest one', () => {
-    const latest = new Map([['t1', { placed: null, local: { id: 'b', createdAt: 50 } }]])
-    expect([...retriedFailures([failed('a'), failed('b')], latest)]).toEqual(['a'])
+  it('retires failures a newer local attempt replaced, keeping the newest', () => {
+    const attempts = task({ placement: null, local: local('a', 'b') })
+    expect(retired([failed('a'), failed('b')], attempts)).toEqual(['a'])
   })
 
-  it("retires a local failure a server's attempt replaced", () => {
-    const latest = new Map([['t1', { placed: 'remote', local: { id: 'a', createdAt: 50 } }]])
-    expect([...retriedFailures([failed('a')], latest)]).toEqual(['a'])
+  it("retires a local failure once a server's attempt holds the Task", () => {
+    const attempts = task({ placement: { dispatchId: 'remote' }, local: local('a') })
+    expect(retired([failed('a')], attempts)).toEqual(['a'])
   })
 
-  it("keeps a server's failure unless a local start came strictly after it", () => {
-    const remote = failed('remote', { serverEnvironmentId: 'env', at: 100 })
-    const tie = new Map([['t1', { placed: null, local: { id: 'a', createdAt: 100 } }]])
-    const later = new Map([['t1', { placed: null, local: { id: 'a', createdAt: 101 } }]])
-    expect([...retriedFailures([remote], tie)]).toEqual([])
-    expect([...retriedFailures([remote], later)]).toEqual(['remote'])
+  it("retires a server's failure once a local start retired its placement", () => {
+    const remote = failed('remote', { serverEnvironmentId: 'env' })
+    expect(retired([remote], task({ placement: null, local: local('a') }))).toEqual(['remote'])
+    // Still placed, or placed again with no attempt yet: nothing newer is known.
+    expect(retired([remote], task({ placement: { dispatchId: 'remote' }, local: [] }))).toEqual([])
+    expect(retired([remote], task({ placement: { dispatchId: null }, local: local('a') }))).toEqual(
+      []
+    )
   })
 
-  it('keeps a failure whose newer attempt is hidden, or whose Task is unknown', () => {
-    const latest = new Map([['t1', { placed: null, local: { id: 'b', createdAt: 50 } }]])
-    expect([...retriedFailures([failed('a')], latest, new Set(['b']))]).toEqual([])
-    expect([...retriedFailures([failed('a', { taskId: undefined })], latest)]).toEqual([])
-    expect([...retriedFailures([failed('a')], new Map())]).toEqual([])
+  it('skips hidden attempts: the newest shown attempt speaks for the Task', () => {
+    const attempts = task({ placement: null, local: local('a', 'b', 'c') })
+    const hidden = (attempt: { id: string }) => attempt.id === 'c'
+    expect(retired([failed('a'), failed('b')], attempts, hidden)).toEqual(['a'])
+    expect(
+      retired([failed('a')], task({ placement: null, local: local('a', 'c') }), hidden)
+    ).toEqual([])
+  })
+
+  it('keeps a failure whose Task is unknown', () => {
+    const attempts = task({ placement: null, local: local('a', 'b') })
+    expect(retired([failed('a', { taskId: undefined })], attempts)).toEqual([])
+    expect(retired([failed('a')], new Map())).toEqual([])
   })
 })
 

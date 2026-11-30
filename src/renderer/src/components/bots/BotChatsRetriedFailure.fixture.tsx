@@ -74,7 +74,7 @@ function retriedFixture(placed: readonly BotChatTreePlaced[]) {
 export const beforeFix = retriedFixture(PLACED)
 const RETIRED = retriedFailures(
   PLACED,
-  new Map([['task_relay', { placed: null, local: { id: 'retry', createdAt: now - 4 * min } }]])
+  new Map([['task_relay', { placement: null, local: [{ id: 'failed-attempt' }, { id: 'retry' }] }]])
 )
 /** The retry alone stands for the work. */
 export const afterFix = retriedFixture(PLACED.filter(({ dispatch }) => !RETIRED.has(dispatch.id)))

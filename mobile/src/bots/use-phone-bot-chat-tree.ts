@@ -142,9 +142,10 @@ export function usePhoneBotChatTree({
       return null
     }
     // A worker running again shows only as running, as on desktop.
-    const runningKeys = byChat
-      ? new Set(tree.chats.flatMap((chat) => chat.running.map((worker) => worker.key)))
-      : undefined
+    const runningKeys =
+      byChat && Object.keys(byChat).length > 0
+        ? new Set(tree.chats.flatMap((chat) => chat.running.map((worker) => worker.key)))
+        : undefined
     return orderBotChats(
       tree.chats.map((chat) => {
         const loaded = byChat?.[chat.chatId]

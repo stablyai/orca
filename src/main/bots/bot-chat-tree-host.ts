@@ -8,8 +8,7 @@ import {
   placeBotChatDispatches,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
-import { retriedFailures } from '../../shared/bots/bot-chat-tree-shown'
-import { readTaskLatestAttempts } from '../runtime/orchestration/db/dispatch-context/task-latest-attempts'
+import { retiredFailures, retiredKeysByChat } from './bot-chat-tree-retired'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
 import {
   readAgentSessionRecordStore,
@@ -239,12 +238,7 @@ export async function readBotChatTreeParts(
     homeWorkspaceIds: [...handedWorkspaces],
     page
   })
-  const retiredByChat = new Map<string, string[]>()
-  for (const { dispatch, chatId } of shown) {
-    if (retired.has(dispatch.id)) {
-      retiredByChat.set(chatId, [...(retiredByChat.get(chatId) ?? []), `worker:${dispatch.id}`])
-    }
-  }
+  const retiredByChat = retiredKeysByChat(shown, retired)
   const homeNeedsYou = Boolean(host.pairedServerCards?.(bot.id))
   const tree =
     homeNeedsYou || retiredByChat.size > 0
@@ -260,27 +254,6 @@ export async function readBotChatTreeParts(
         }
       : built
   return { tree, placed, rootOf }
-}
-
-/** The bot's failed attempts whose Task ran a newer attempt since. One read covers every failed Task. */
-function retiredFailures(
-  host: Pick<BotChatTreeHost, 'db'>,
-  shown: ReturnType<typeof placeBotChatDispatches>,
-  hidden: ReadonlySet<string>
-): Set<string> {
-  const failedTasks = shown.flatMap(({ dispatch }) =>
-    dispatch.failed && dispatch.taskId ? [dispatch.taskId] : []
-  )
-  if (failedTasks.length === 0) {
-    return new Set()
-  }
-  try {
-    return retriedFailures(shown, readTaskLatestAttempts(host.db(), failedTasks), hidden)
-  } catch (error) {
-    // An unreadable record leaves every failure showing, as before.
-    console.error('[bots] failed to read the latest attempts for the chats tree:', error)
-    return new Set()
-  }
 }
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeRead>()
