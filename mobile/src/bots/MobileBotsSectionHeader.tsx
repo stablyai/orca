@@ -133,6 +133,27 @@ export function MobileBotsListEnd({
   )
 }
 
+/** "Show {n} more" after a long Bots list's first bots, which lists the rest. */
+export function MobileBotsShowMore({ hidden, onPress }: { hidden: number; onPress: () => void }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={t('bots.list.showMoreBots', 'Show {{count}} more bots', {
+        count: hidden,
+        defaultValue_one: 'Show {{count}} more bot'
+      })}
+      style={({ pressed }) => [styles.showMore, pressed && styles.togglePressed]}
+    >
+      <Text style={styles.showMoreText}>
+        {t('bots.list.showMore', 'Show {{count}} more', { count: hidden })}
+      </Text>
+    </Pressable>
+  )
+}
+
 const stylesSheet = themedStyleSheet((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center' },
   toggle: { flex: 1, minWidth: 0 },
@@ -154,5 +175,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // A bot row's picture (32) and its gap.
   endUnderRows: { paddingLeft: spacing.lg + 32 + spacing.md },
-  endLine: { fontSize: 13, color: colors.textMuted }
+  endLine: { fontSize: 13, color: colors.textMuted },
+  // Starts where the bot rows' pictures do.
+  showMore: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg },
+  showMoreText: { fontSize: 12, color: colors.textMuted }
 }))

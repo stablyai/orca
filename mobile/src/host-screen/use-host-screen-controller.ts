@@ -194,7 +194,8 @@ export function useHostScreenController({
     hostInstallationId,
     hostCapabilities,
     state,
-    bots
+    bots,
+    capBots: !embedded && !isWideLayout
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos } = sectionsResult

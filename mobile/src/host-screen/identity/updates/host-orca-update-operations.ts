@@ -92,7 +92,12 @@ const ImpactSchema = z
         title: z.string().nullable().catch(null)
       })
     ),
-    terminalPtyIds: z.array(z.string())
+    terminalPtyIds: z.array(z.string()),
+    // Absent from hosts before plain SSH terminals were reported.
+    plainSshTerminals: z
+      .array(z.looseObject({ targetId: z.string(), label: z.string().nullable().catch(null) }))
+      .optional()
+      .catch(undefined)
   })
   .transform((impact): RemoteServerUpdateRestartImpact => impact)
 
