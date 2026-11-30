@@ -25,6 +25,7 @@ import {
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
+import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
@@ -291,13 +292,15 @@ export function NativeChatNoticeRow({
             )
           : (agentSessionRestartNoteText(block.text, t) ?? agentSessionGoalControlWords(block.text))
   const failureDetail = agentSessionFailureDetailText(failure)
-  // The chat's current stop is the dock's card; a pure past one leaves only Antigravity's sign-in offer.
+  // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
+  // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
   // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.
   if (
     suppressUsageLimitRow &&
     !inSubagentSheet &&
     block.orcaStop === undefined &&
-    failure?.kind === 'usageLimitReached'
+    failure?.kind === 'usageLimitReached' &&
+    block.usageLimitTurnItemId !== nativeChatTranscriptUsageLimitTurnItemId(orcaStopView)
   ) {
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }

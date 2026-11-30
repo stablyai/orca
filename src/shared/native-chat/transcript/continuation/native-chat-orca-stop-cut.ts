@@ -50,6 +50,8 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
+const NO_COMMAND_TURNS: ReadonlySet<string> = new Set()
+
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
  *  When `ignoreUnconfirmedPending` is true, pending/unknown write-ahead submissions do not supersede
  *  the turn until confirmed accepted or a newer turn appears in the journal. */
@@ -60,7 +62,11 @@ export function latestNativeChatTurnSinceRequest(
   bodyOf?: AgentJournalBodyLookup,
   /** Each row the scan passes before it reaches the turn, newest first. */
   onPassed?: (item: AgentJournalRenderItem) => void,
-  options?: { ignoreUnconfirmedPending?: boolean }
+  options?: {
+    ignoreUnconfirmedPending?: boolean
+    /** A conversation command's own turn (e.g. /compact) counts as the latest turn. */
+    countCommandTurns?: boolean
+  }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
   const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
   if (
@@ -69,7 +75,7 @@ export function latestNativeChatTurnSinceRequest(
   ) {
     return null
   }
-  const commandTurns = commandTurnsOf(items, bodyOf)
+  const commandTurns = options?.countCommandTurns ? NO_COMMAND_TURNS : commandTurnsOf(items, bodyOf)
   const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
   if (ignoreUnconfirmedPending) {
     for (const submission of submissions) {
