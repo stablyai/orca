@@ -171,7 +171,7 @@ export class RuntimeOrchestrationFederation {
     }
     const status = statusResponse.result as RuntimeStatus
     if (!status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
-      throw new OrchestrationError(
+      throw new UnsentRequestError(
         'orchestration_migration_required',
         'The connected worker server does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')

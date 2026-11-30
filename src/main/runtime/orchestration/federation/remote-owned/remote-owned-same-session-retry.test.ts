@@ -45,7 +45,8 @@ type Attempt = { taskId: string; dispatchId: string; resourceId: string }
 type ServerHost = {
   runtimeId: string
   older: boolean
-  restartBeforeSend?: { older: boolean }
+  missingContract?: boolean
+  restartBeforeSend?: { older: boolean; missingContract?: boolean }
   loseNextReply?: boolean
 }
 
@@ -78,7 +79,9 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       call: async (_selector, method, params, _timeoutMs, envelope, _revision, send) => {
         calls += 1
         if (method === 'status.get') {
-          const capabilities = [CONTRACT, REMOTE_OWNED, ...(host.older ? [] : [SAME_SESSION])]
+          const capabilities = host.missingContract
+            ? []
+            : [CONTRACT, REMOTE_OWNED, ...(host.older ? [] : [SAME_SESSION])]
           return {
             id: `status_${calls}`,
             ok: true,
@@ -88,6 +91,7 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
         }
         if (host.restartBeforeSend && send?.expectedRuntimeId) {
           host.older = host.restartBeforeSend.older
+          host.missingContract = host.restartBeforeSend.missingContract
           host.restartBeforeSend = undefined
           host.runtimeId = `${host.runtimeId}_restarted`
         }
@@ -634,28 +638,34 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     expectNothingStarted(failed)
   })
 
-  it('keeps the Task placed when a retry of a start whose reply was lost cannot be sent', async () => {
-    const failed = await failedOnServer()
-    host.loseNextReply = true
-    // The server starts the retry, but this computer never hears back.
-    await expect(retry(failed, 'req_lost')).rejects.toBeDefined()
-    const started = latestOnServer(failed.taskId)
-    expect(started.id).not.toBe(failed.dispatchId)
+  it.each([
+    { missingCapability: 'same-session retry', missingContract: false },
+    { missingCapability: 'the orchestration contract', missingContract: true }
+  ])(
+    'keeps the Task placed after a lost reply when the server restarts without $missingCapability',
+    async ({ missingContract }) => {
+      const failed = await failedOnServer()
+      host.loseNextReply = true
+      // The server starts the retry, but this computer never hears back.
+      await expect(retry(failed, 'req_lost')).rejects.toBeDefined()
+      const started = latestOnServer(failed.taskId)
+      expect(started.id).not.toBe(failed.dispatchId)
 
-    // The same request again, once the server restarted onto an older Orca: not sent this time.
-    host.restartBeforeSend = { older: true }
-    await expect(retry(failed, 'req_lost')).rejects.toMatchObject<Failure>({
-      code: 'operation_unknown'
-    })
-    // The started attempt keeps its placement here, so no second start runs for the Task.
-    expect(
-      home.db.db
-        .prepare('SELECT task_id FROM remote_placements WHERE task_id = ?')
-        .get(failed.taskId)
-    ).toEqual({ task_id: failed.taskId })
-    expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
-    expect(latestOnServer(failed.taskId).id).toBe(started.id)
-  })
+      // The same request again, once the server restarted onto an older Orca: not sent this time.
+      host.restartBeforeSend = { older: true, missingContract }
+      await expect(retry(failed, 'req_lost')).rejects.toMatchObject<Failure>({
+        code: 'operation_unknown'
+      })
+      // The started attempt keeps its placement here, so no second start runs for the Task.
+      expect(
+        home.db.db
+          .prepare('SELECT task_id FROM remote_placements WHERE task_id = ?')
+          .get(failed.taskId)
+      ).toEqual({ task_id: failed.taskId })
+      expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+      expect(latestOnServer(failed.taskId).id).toBe(started.id)
+    }
+  )
 
   it('is refused for a start this computer runs for its own coordinator', async () => {
     const failed = await server.startSettledWorker('failed')
