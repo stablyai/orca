@@ -60,8 +60,9 @@ export function NativeChatTurnActivityLine({
   const labelId = useId()
   // The body unmounts when collapsed; this line outlives it, so its reveal resumes on reopening.
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
+  // Only agents whose replies save as they grow withhold live text; others stream it regardless.
   useCollapsedReasoningSavesOnly(
-    context?.heldTextSession,
+    context?.savesAsRepliesGrow === true ? context.heldTextSession : undefined,
     disclosureKey,
     reasoning !== null && !open
   )
