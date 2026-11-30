@@ -1,11 +1,6 @@
-import { access } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import * as path from 'node:path'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import {
   gitReadOptionsForWorktree,
@@ -13,28 +8,27 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { readStampWithinDeadline, type StampProbes } from './deadline-bounded-stamp'
-import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 import {
   canProveUnchangedByStamp,
   readHostFilesStamp,
   type WorktreeDiffStamp
 } from './worktree-diff-stamp'
+import {
+  buildConfigCandidates,
+  buildStampedGitConfig,
+  configFileKey,
+  dedupeConfigFiles,
+  hasRelativeConfigEnvOverride,
+  isWithinDirectory,
+  parseStampedGitConfigList,
+  repoConfigCacheKey,
+  resolveConfigLocations,
+  waitBounded,
+  type ConfigLocations,
+  type StampedGitConfigKey
+} from './stamped-git-config-parser'
 
-// Only keys callers inspect are retained; heavy repos can carry tens of thousands of branch.* entries.
-export type StampedGitConfigKey =
-  | 'attr.tree'
-  | 'core.attributesfile'
-  | 'status.showuntrackedfiles'
-  | 'core.untrackedcache'
-  | 'feature.manyfiles'
-
-const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
-  ['attr.tree', 'attr.tree'],
-  ['core.attributesfile', 'core.attributesfile'],
-  ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
-  ['core.untrackedcache', 'core.untrackedcache'],
-  ['feature.manyfiles', 'feature.manyfiles']
-])
+export type { StampedGitConfigKey }
 
 /** Effective Git config of a worktree whose config inputs the host can stamp. */
 export type StampedGitConfig = {
@@ -53,18 +47,28 @@ type CachedConfig = {
   atMs: number
 }
 
+type SharedRepoConfig = {
+  values: ReadonlyMap<StampedGitConfigKey, string>
+  sharedFiles: readonly string[]
+  stamp: WorktreeDiffStamp
+  atMs: number
+}
+
 // System config created after a read has no known path to stamp; bound how long that can go unseen.
 const STAMPED_GIT_CONFIG_MAX_AGE_MS = 5 * 60_000
+const SHARED_REPO_READ_WAIT_MS = 2_000
 const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 256 })
+const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 128 })
+const discoveredSystemConfigFiles = new BoundedMap<string, string>({ maxEntries: 16 })
 const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
-
+const sharedRepoReads = new Map<string, Promise<unknown>>()
 const configStampProbes: StampProbes = new Map()
 
 function readConfigFilesStamp(
-  worktreePath: string,
+  scopeKey: string,
   files: readonly string[]
 ): Promise<WorktreeDiffStamp | null> {
-  return readStampWithinDeadline(configStampProbes, JSON.stringify([worktreePath, files]), () =>
+  return readStampWithinDeadline(configStampProbes, JSON.stringify([scopeKey, files]), () =>
     readHostFilesStamp(files)
   )
 }
@@ -98,6 +102,43 @@ export async function readStampedGitConfig(
   return configReads.run(key, () => readConfig(worktreePath, sharedOptions, cached))
 }
 
+async function tryReuseSharedRepoConfig(
+  worktreePath: string,
+  locations: ConfigLocations,
+  repoKey: string,
+  worktreeConfigPath: string
+): Promise<StampedGitConfig | null> {
+  const shared = cachedRepoConfigs.get(repoKey)
+  if (!shared || performance.now() - shared.atMs >= STAMPED_GIT_CONFIG_MAX_AGE_MS) {
+    return null
+  }
+  const files = dedupeConfigFiles([...shared.sharedFiles, worktreeConfigPath])
+  // Capture fullStamp before revalidating sharedStamp so a deletion during reuse cannot pin stale values.
+  const fullStamp = await readConfigFilesStamp(worktreePath, files)
+  if (!fullStamp) {
+    return null
+  }
+  const [worktreeConfigStamp, sharedStamp] = await Promise.all([
+    readConfigFilesStamp(worktreePath, [worktreeConfigPath]),
+    readConfigFilesStamp(locations.commonDir, shared.sharedFiles)
+  ])
+  if (
+    !worktreeConfigStamp ||
+    worktreeConfigStamp.newestTimestampMs !== Number.NEGATIVE_INFINITY ||
+    !sharedStamp ||
+    sharedStamp.value !== shared.stamp.value
+  ) {
+    return null
+  }
+  const config = buildStampedGitConfig(shared.values, files, locations)
+  cachedConfigs.set(worktreePath, {
+    config,
+    stamp: canProveUnchangedByStamp(fullStamp) ? fullStamp : null,
+    atMs: shared.atMs
+  })
+  return config
+}
+
 async function readConfig(
   worktreePath: string,
   options: GitRuntimeOptions,
@@ -107,9 +148,90 @@ async function readConfig(
   if (!locations) {
     return null
   }
+  const worktreeConfigPath = path.join(locations.gitDir, 'config.worktree')
+  const allowRepoSharing = !hasRelativeConfigEnvOverride()
+  const repoKey = repoConfigCacheKey(locations.commonDir)
+  if (allowRepoSharing) {
+    // Only await reuse when a shared entry exists so cold-start callers register sharedRepoReads without yielding.
+    if (cachedRepoConfigs.has(repoKey)) {
+      const reused = await tryReuseSharedRepoConfig(
+        worktreePath,
+        locations,
+        repoKey,
+        worktreeConfigPath
+      )
+      if (reused) {
+        return reused
+      }
+    }
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const inFlightRepoRead = sharedRepoReads.get(repoKey)
+      if (!inFlightRepoRead) {
+        break
+      }
+      await waitBounded(inFlightRepoRead, SHARED_REPO_READ_WAIT_MS)
+      if (cachedRepoConfigs.has(repoKey)) {
+        const reusedAfterInFlight = await tryReuseSharedRepoConfig(
+          worktreePath,
+          locations,
+          repoKey,
+          worktreeConfigPath
+        )
+        if (reusedAfterInFlight) {
+          return reusedAfterInFlight
+        }
+      }
+    }
+  }
+  const readPromise = readUncachedConfig(
+    worktreePath,
+    options,
+    cached,
+    locations,
+    repoKey,
+    worktreeConfigPath,
+    allowRepoSharing
+  )
+  if (allowRepoSharing && !sharedRepoReads.has(repoKey)) {
+    sharedRepoReads.set(repoKey, readPromise)
+    void readPromise.finally(() => {
+      if (sharedRepoReads.get(repoKey) === readPromise) {
+        sharedRepoReads.delete(repoKey)
+      }
+    })
+  }
+  return readPromise
+}
+
+async function readUncachedConfig(
+  worktreePath: string,
+  options: GitRuntimeOptions,
+  cached: CachedConfig | undefined,
+  locations: ConfigLocations,
+  repoKey: string,
+  worktreeConfigPath: string,
+  allowRepoSharing: boolean
+): Promise<StampedGitConfig | null> {
+  // Build candidates synchronously at read time so system configs discovered during prior awaits are always stamped.
+  const candidates = buildConfigCandidates(
+    locations.hostWorktreePath,
+    locations.gitDir,
+    locations.commonDir,
+    discoveredSystemConfigFiles.values()
+  )
   // Stamp before reading, including inputs the last read named, so an edit during the read invalidates.
-  const stampedFiles = [...new Set([...locations.candidates, ...(cached?.config.files ?? [])])]
-  const stampBefore = await readConfigFilesStamp(worktreePath, stampedFiles)
+  const stampedFiles = dedupeConfigFiles([...candidates, ...(cached?.config.files ?? [])])
+  const worktreeConfigKey = configFileKey(worktreeConfigPath)
+  const sharedStampedFiles = stampedFiles.filter(
+    (file) => configFileKey(file) !== worktreeConfigKey
+  )
+  const [stampBefore, worktreeConfigStamp, sharedStampBefore] = await Promise.all([
+    readConfigFilesStamp(worktreePath, stampedFiles),
+    readConfigFilesStamp(worktreePath, [worktreeConfigPath]),
+    allowRepoSharing
+      ? readConfigFilesStamp(locations.commonDir, sharedStampedFiles)
+      : Promise.resolve(null)
+  ])
   if (!stampBefore) {
     return null
   }
@@ -124,138 +246,68 @@ async function readConfig(
   } catch {
     return null
   }
-  const { values, inputFiles } = parseConfigList(stdout, locations)
-  const files = [...new Set([...stampedFiles, ...inputFiles])]
-  const config: StampedGitConfig = {
+  const {
     values,
-    files,
-    attributeFiles: [
-      path.join(locations.commonDir, 'info', 'attributes'),
-      globalAttributesFile(values.get('core.attributesfile'), locations.hostWorktreePath)
-    ]
+    inputFiles,
+    originFiles,
+    conditionalIncludeTargets,
+    hasConditionalInclude,
+    hasNonFileOrigin
+  } = parseStampedGitConfigList(stdout, locations)
+  if (!process.env.GIT_CONFIG_NOSYSTEM && !process.env.GIT_CONFIG_SYSTEM) {
+    const candidateKeys = new Set(candidates.map(configFileKey))
+    for (const originFile of originFiles) {
+      const originKey = configFileKey(originFile)
+      if (
+        !candidateKeys.has(originKey) &&
+        !conditionalIncludeTargets.has(originKey) &&
+        !isWithinDirectory(originFile, locations.commonDir) &&
+        !isWithinDirectory(originFile, locations.gitDir)
+      ) {
+        discoveredSystemConfigFiles.set(originKey, originFile)
+      }
+    }
   }
+  const files = dedupeConfigFiles([...stampedFiles, ...inputFiles])
+  const config = buildStampedGitConfig(values, files, locations)
   // Inputs first named by this read were not stamped before it; keep them so the next read can cache.
-  const provable =
-    stampBefore !== null &&
-    files.length === stampedFiles.length &&
-    canProveUnchangedByStamp(stampBefore)
+  const provable = files.length === stampedFiles.length && canProveUnchangedByStamp(stampBefore)
+  const atMs = performance.now()
   cachedConfigs.set(worktreePath, {
     config,
     stamp: provable ? stampBefore : null,
-    atMs: performance.now()
+    atMs
   })
+  const worktreeConfigMissing =
+    worktreeConfigStamp !== null &&
+    worktreeConfigStamp.newestTimestampMs === Number.NEGATIVE_INFINITY
+  let hasWorktreeConfigOrigin = false
+  for (const originFile of originFiles) {
+    if (configFileKey(originFile) === worktreeConfigKey) {
+      hasWorktreeConfigOrigin = true
+      break
+    }
+  }
+  const hasWorktreeScopedInput =
+    hasWorktreeConfigOrigin ||
+    (configFileKey(locations.gitDir) !== configFileKey(locations.commonDir) &&
+      inputFiles.some((file) => isWithinDirectory(file, locations.gitDir)))
+  if (
+    allowRepoSharing &&
+    provable &&
+    worktreeConfigMissing &&
+    !hasConditionalInclude &&
+    !hasNonFileOrigin &&
+    !hasWorktreeScopedInput &&
+    sharedStampBefore !== null &&
+    canProveUnchangedByStamp(sharedStampBefore)
+  ) {
+    cachedRepoConfigs.set(repoKey, {
+      values,
+      sharedFiles: sharedStampedFiles,
+      stamp: sharedStampBefore,
+      atMs
+    })
+  }
   return config
-}
-
-type ConfigLocations = {
-  hostWorktreePath: string
-  gitDir: string
-  commonDir: string
-  candidates: string[]
-}
-
-async function resolveConfigLocations(
-  worktreePath: string,
-  options: GitRuntimeOptions
-): Promise<ConfigLocations | null> {
-  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-  if (!hostWorktreePath) {
-    return null
-  }
-  const gitDir = await resolveGitDir(hostWorktreePath, options)
-  // A folder inside a repository has no gitdir of its own, so its repo config path is unknown.
-  let commonDir: string
-  try {
-    await access(gitDir)
-    commonDir = await resolveGitCommonDir(gitDir)
-  } catch {
-    return null
-  }
-  const { home, xdgConfigHome } = gitHomeDirectories()
-  const candidates = [
-    path.join(commonDir, 'config'),
-    path.join(gitDir, 'config.worktree'),
-    ...(process.env.GIT_CONFIG_GLOBAL
-      ? [process.env.GIT_CONFIG_GLOBAL]
-      : [path.join(home, '.gitconfig'), path.join(xdgConfigHome, 'git', 'config')]),
-    ...(process.env.GIT_CONFIG_SYSTEM ? [process.env.GIT_CONFIG_SYSTEM] : [])
-  ]
-  return { hostWorktreePath, gitDir, commonDir, candidates }
-}
-
-/** Parse `--list --show-origin -z` (`<origin>\0<key>\n<value>\0`) into values and every file that feeds them. */
-function parseConfigList(
-  stdout: string,
-  locations: ConfigLocations
-): { values: Map<StampedGitConfigKey, string>; inputFiles: string[] } {
-  const values = new Map<StampedGitConfigKey, string>()
-  const inputFiles = new Set<string>()
-  let origin: string | null = null
-  for (const field of iterateNulDelimitedFields(stdout)) {
-    if (origin === null) {
-      origin = field
-      continue
-    }
-    // Repository files print relative to the worktree.
-    const originFile = origin.startsWith('file:')
-      ? path.resolve(locations.hostWorktreePath, origin.slice('file:'.length))
-      : null
-    origin = null
-    const newline = field.indexOf('\n')
-    const rawKey = newline === -1 ? field : field.slice(0, newline)
-    const rawValue = newline === -1 ? 'true' : field.slice(newline + 1)
-    const retainedKey = RETAINED_CONFIG_KEYS.get(rawKey)
-    if (retainedKey !== undefined) {
-      // Detach slices so cached config maps do not pin the full `git config --list -z` stdout.
-      values.set(retainedKey, ownRetainedString(rawValue))
-    }
-    // Every field repeats its origin; copy each file path once.
-    if (originFile && !inputFiles.has(originFile)) {
-      inputFiles.add(ownRetainedString(originFile))
-    }
-    // Include targets may be empty or missing now and filled in later.
-    if (
-      rawKey === 'include.path' ||
-      (rawKey.startsWith('includeif.') && rawKey.endsWith('.path'))
-    ) {
-      inputFiles.add(
-        ownRetainedString(
-          resolveConfigPath(
-            rawValue,
-            originFile ? path.dirname(originFile) : locations.hostWorktreePath
-          )
-        )
-      )
-    }
-    // onbranch: conditions switch with the checked-out branch.
-    if (rawKey.startsWith('includeif.') && rawKey.toLowerCase().includes('.onbranch:')) {
-      inputFiles.add(path.join(locations.gitDir, 'HEAD'))
-    }
-  }
-  return { values, inputFiles: [...inputFiles] }
-}
-
-function resolveConfigPath(value: string, baseDirectory: string): string {
-  if (value.startsWith('~/')) {
-    return path.join(gitHomeDirectories().home, value.slice(2))
-  }
-  return path.resolve(baseDirectory, value)
-}
-
-function globalAttributesFile(configured: string | undefined, hostWorktreePath: string): string {
-  if (configured) {
-    return resolveConfigPath(configured, hostWorktreePath)
-  }
-  return path.join(gitHomeDirectories().xdgConfigHome, 'git', 'attributes')
-}
-
-/** Git's own HOME resolution, including Windows' HOMEDRIVE/HOMEPATH before USERPROFILE. */
-function gitHomeDirectories(): { home: string; xdgConfigHome: string } {
-  const env = process.env
-  const windowsHome =
-    process.platform === 'win32' && env.HOMEDRIVE && env.HOMEPATH
-      ? path.join(env.HOMEDRIVE, env.HOMEPATH)
-      : undefined
-  const home = env.HOME || windowsHome || homedir()
-  return { home, xdgConfigHome: env.XDG_CONFIG_HOME || path.join(home, '.config') }
 }

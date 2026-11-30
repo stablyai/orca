@@ -13,8 +13,11 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { resolveItem } from '../../bots-items-write-support'
-import { refuse } from './bot-recipient'
-import { mayReachBot, sendToBot } from './bot-request-send'
+import { botChatTakingMail } from '../../bots-chats'
+import { mayReachBot, refuse } from './bot-recipient'
+import { sendToBot } from './bot-request-send'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
@@ -41,8 +44,16 @@ export async function routeBotMail(
     attachments?: readonly string[]
   }
 ): Promise<{ to: string; body?: string } | { receipt: unknown }> {
-  const chat = await chatForItem(context.runtime, input.to, input.params)
-  const mail = await withItemMailFiles(context.runtime, input)
+  const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const statusSender = await recordedStatusSender(
+    context.runtime,
+    input,
+    input.sender,
+    callerSessionId
+  )
+  assertNoStatusFiles(statusSender, input.params.files)
+  const chat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
   if (newChat) {
@@ -61,11 +72,14 @@ export async function routeBotMail(
   return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
 }
 
-/** `--item <n>` names the chat that owns item n, or the Home Chat once that chat is gone. */
+/** `--item <n>` names the chat that owns item n while it takes mail, else the Home Chat, as the
+ *  item's own change mail goes. */
 async function chatForItem(
   runtime: OrcaRuntimeService,
   to: string,
-  { chat, item }: { chat?: string; item?: string }
+  { chat, item }: { chat?: string; item?: string },
+  /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
+  statusSender: Bot | null = null
 ): Promise<string | undefined> {
   if (item === undefined) {
     return chat
@@ -78,14 +92,16 @@ async function chatForItem(
   }
   const bot = addressedBot(runtime, to, '--item')
   const record = await resolveItem(runtime.botItems.store(), item)
+  if (record.ownerBotId === statusSender?.id) {
+    return undefined
+  }
   if (record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'invalid_argument',
       `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot "${bot.name}"\` lists.`
     )
   }
-  const owning = runtime.botItems.owningChat(record)
-  return owning.gone ? undefined : owning.id
+  return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
 }
 
 function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string): Bot {

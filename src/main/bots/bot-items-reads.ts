@@ -34,9 +34,6 @@ export type BotItemListQuery = {
   cursor?: { at: number; number: number }
 }
 
-/** Events back from an item's newest a close is looked for; one further back reads as unknown. */
-const CLOSE_LOOKBACK_EVENTS = 200
-
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
 export class BotItemsReads extends BotItemsTables {
@@ -91,6 +88,21 @@ export class BotItemsReads extends BotItemsTables {
       .map((row) => String(row.ref))
   }
 
+  /** In progress items that link at least one Dispatch: the only non-waiting items a usage-limit stop can move. */
+  workingDispatchItemUids(): string[] {
+    return this.db
+      .prepare(
+        `SELECT items.uid FROM items
+         WHERE items.status = 'working'
+           AND EXISTS (
+             SELECT 1 FROM item_links
+             WHERE item_links.item_uid = items.uid AND item_links.kind = 'dispatch'
+           )`
+      )
+      .all()
+      .map((row) => String(row.uid))
+  }
+
   /** The bot's own items, newest change first, with exact counts per status. */
   list(query: BotItemListQuery): {
     items: BotItemRecord[]
@@ -136,22 +148,30 @@ export class BotItemsReads extends BotItemsTables {
     return { items, counts }
   }
 
-  /** Every Needs you item's bot, last activity and snooze, so the bot list counts what needs the owner. */
-  needsYou(): { botId: string; lastActivityAt: number; snoozedUntil: number | null }[] {
+  /** Every Needs you item's bot, last activity, snooze and newest event by anyone but the owner, so the
+   *  bot list counts what needs the owner and says whether any of it is new to them. */
+  needsYou(): {
+    botId: string
+    lastActivityAt: number
+    snoozedUntil: number | null
+    othersLastEventId: number
+  }[] {
     return this.db
       .prepare(
-        `SELECT owner_bot_id, last_activity_at, snoozed_until FROM items WHERE status = 'needs_you'`
+        `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
+           WHERE status = 'needs_you'`
       )
       .all()
       .map((row) => ({
         botId: String(row.owner_bot_id),
         lastActivityAt: Number(row.last_activity_at),
-        snoozedUntil: optionalInteger(row, 'snoozed_until')
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        othersLastEventId: Number(row.others_last_event_id)
       }))
   }
 
   /** The close each item's `closedAt` names: who made it, and whom its chat acted for when it says.
-   *  Read among each item's newest events only, so comments after a close don't grow the read. */
+   *  Seeks each by item and time on the status-event index, so later events never grow the read. */
   closes(items: readonly { uid: string; closedAt: number }[]): Record<string, BotItemClose> {
     const closes: Record<string, BotItemClose> = {}
     for (const row of this.db
@@ -160,12 +180,9 @@ export class BotItemsReads extends BotItemsTables {
            WHERE item_uid = json_extract(named.value, '$.uid') AND kind = 'status'
              AND created_at = json_extract(named.value, '$.closedAt')
              AND json_extract(data, '$.to') IN ('done', 'canceled')
-             AND id >= COALESCE((SELECT id FROM item_events
-               WHERE item_uid = json_extract(named.value, '$.uid')
-               ORDER BY id DESC LIMIT 1 OFFSET ?), 0)
            ORDER BY id DESC LIMIT 1) FROM json_each(?) AS named)`
       )
-      .all(CLOSE_LOOKBACK_EVENTS - 1, JSON.stringify(items))) {
+      .all(JSON.stringify(items))) {
       const event = eventRecordOf(row)
       const { actsFor } = event.data
       closes[event.itemUid] = {
@@ -236,5 +253,22 @@ export class BotItemsReads extends BotItemsTables {
       }
     }
     return { items, links, questions, waits, othersLast, waitingAsks }
+  }
+
+  showRows(
+    uid: string,
+    afterId: number,
+    limit: number
+  ): {
+    rows: ReturnType<BotItemsReads['viewRows']>
+    events: BotItemEventRecord[]
+  } {
+    // A version must describe the history the caller could have read.
+    this.db.exec('BEGIN')
+    try {
+      return { rows: this.viewRows([uid]), events: this.events(uid, afterId, limit) }
+    } finally {
+      this.db.exec('ROLLBACK')
+    }
   }
 }

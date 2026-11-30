@@ -151,6 +151,10 @@ export type ProjectRepoNotInOrcaPrompt = {
   owner: string
   repo: string
   url: string | null
+  /** The item whose Create Workspace stopped here; it runs again once its repository is added. */
+  row?: GitHubProjectRow
+  /** The Project's GitHub host, so a clone of an Enterprise repo goes to that host. */
+  githubHost?: string
 }
 
 export type TaskListEntry =
