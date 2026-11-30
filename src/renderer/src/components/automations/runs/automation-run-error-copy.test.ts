@@ -22,7 +22,8 @@ describe('a run whose agent could not use its model', () => {
   it('says "This model" when the run recorded none fit to show', () => {
     for (const errorParams of [
       undefined,
-      { model: '\u202emodel-x' },
+      { model: '‮model-x' },
+      { model: 'model-x ' },
       { model: '[redacted-path]' }
     ]) {
       const run = { error: STORED, errorCode: 'agentModelUnavailable', errorParams }
@@ -35,30 +36,11 @@ describe('a run whose agent could not use its model', () => {
     }
   })
 
-  it('rewords the Chat sentence an older run stored, whose "send again" fits no run', () => {
-    expect(automationRunErrorText({ error: STORED })).toBe(
-      "model-x isn't available. Change it in Edit."
-    )
-    expect(automationRunModelUnavailable({ error: STORED })?.model).toBe('model-x')
-    const unnamed = "Claude couldn't use this model. Pick another model and send again."
-    expect(automationRunErrorText({ error: unnamed })).toBe(UNKNOWN)
-    const notAnId = "Codex couldn't use [redacted-path]. Pick another model and send again."
-    expect(automationRunErrorText({ error: notAnId })).toBe(UNKNOWN)
-    // Main replaced format characters in what it stored, so this line is not one it stored.
-    const bidi = "Codex couldn't use \u202eevil. Pick another model and send again."
-    expect(automationRunErrorText({ error: bidi })).toBe(bidi)
-  })
-
-  it('keeps the stored error for other failures, unknown agents and codes, and existing chats', () => {
-    const other = 'The sample worker could not start.'
-    const stranger = "Mallory couldn't use model-x. Pick another model and send again."
-    expect(automationRunErrorText({ error: other })).toBe(other)
-    expect(automationRunErrorText({ error: stranger })).toBe(stranger)
+  // Only main's code unlocks the new message: a record without it shows what it stored, as before.
+  it('keeps the stored sentence of a run without the code, and of codes this build does not know', () => {
+    expect(automationRunErrorText({ error: STORED })).toBe(STORED)
+    expect(automationRunModelUnavailable({})).toBeNull()
     expect(automationRunErrorText({ error: STORED, errorCode: 'someNewerCode' })).toBe(STORED)
-    expect(automationRunErrorText({ error: STORED }, undefined, 'chat')).toBe(STORED)
-    expect(automationRunModelUnavailable({ error: STORED }, 'chat')).toBeNull()
-    expect(automationRunModelUnavailable({ error: other, errorCode: 'agentNoCompletion' })).toBe(
-      null
-    )
+    expect(automationRunModelUnavailable({ errorCode: 'agentNoCompletion' })).toBeNull()
   })
 })

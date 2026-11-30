@@ -3,10 +3,7 @@ import {
   AUTOMATION_RUN_UNKNOWN_MODEL,
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
-import {
-  automationRunModelFailure,
-  automationRunRecordedModel
-} from '../../../src/shared/automations/history/automation-run-model-failure'
+import { automationRunRecordedModel } from '../../../src/shared/automations/history/automation-run-model-failure'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
@@ -160,13 +157,12 @@ const COPY: Record<
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
   },
-  agentModelUnavailable: (params, t) => modelUnavailableText(automationRunRecordedModel(params), t)
-}
-
-function modelUnavailableText(model: string | null, t: Translate): string {
-  return t('automations.runFailures.agentModelUnavailable', EN.agentModelUnavailable, {
-    model: model ?? t('automations.runFailures.unknownModel', AUTOMATION_RUN_UNKNOWN_MODEL)
-  })
+  agentModelUnavailable: (params, t) =>
+    t('automations.runFailures.agentModelUnavailable', EN.agentModelUnavailable, {
+      model:
+        automationRunRecordedModel(params) ??
+        t('automations.runFailures.unknownModel', AUTOMATION_RUN_UNKNOWN_MODEL)
+    })
 }
 
 function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailureCode {
@@ -178,13 +174,8 @@ export function automationRunErrorText(
   run: Pick<MobileAutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   t: Translate
 ): string | null {
-  if (run.error === null) {
-    return null
-  }
-  if (!isAutomationRunFailureCode(run.errorCode)) {
-    // Runs from before the code stored the Chat's sentence, whose "send again" fits no run.
-    const stored = automationRunModelFailure(run)
-    return stored ? modelUnavailableText(stored.model, t) : run.error
+  if (run.error === null || !isAutomationRunFailureCode(run.errorCode)) {
+    return run.error
   }
   return COPY[run.errorCode](run.errorParams, t) ?? run.error
 }

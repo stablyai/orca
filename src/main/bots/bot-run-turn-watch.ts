@@ -130,7 +130,8 @@ async function readRunTurn(host: BotTurnHost, send: BotRunSend): Promise<BotTurn
         ...(outcome === 'failure'
           ? {
               error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
-              failure: structuredAgentSessionTurnFailure(items, sent.itemId)
+              // Only the run's own turn says why the run failed; a shared turn's failure may be another send's.
+              ...(shared ? {} : { failure: structuredAgentSessionTurnFailure(items, sent.itemId) })
             }
           : {})
       }

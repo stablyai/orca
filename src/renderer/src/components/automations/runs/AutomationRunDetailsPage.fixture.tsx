@@ -399,7 +399,7 @@ export const modelUnavailableShort720 = modelFixture(modelRuns.short, 720)
 export const modelUnavailableLongest360 = modelFixture(modelRuns.longest, 360)
 export const modelUnavailableLongest720 = modelFixture(modelRuns.longest, 720)
 export const modelUnavailableUnknown360 = modelFixture(modelRuns.unknown, 360)
-/** A run stored before the code: its Chat sentence reads as the same message. */
+/** A run stored without the code: its stored sentence shows, with its label, as before. */
 export const modelUnavailableOlderRecord360 = modelFixture(modelRuns.olderRecord, 360)
 /** A code this build does not know: the stored sentence shows, with its label, as before. */
 export const unknownCodeStoredError360 = modelFixture(modelRuns.unknownCode, 360)

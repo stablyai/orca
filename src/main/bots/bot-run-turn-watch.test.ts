@@ -136,7 +136,11 @@ function chatJournal(agent: 'codex' | 'claude' | 'pi', turn: AgentJournalItemIde
           now++
         )
       ),
-    writeTurn: (state: AgentJournalTurnLifecycleState, outcome?: AgentJournalTurnOutcome) =>
+    writeTurn: (
+      state: AgentJournalTurnLifecycleState,
+      outcome?: AgentJournalTurnOutcome,
+      user = 'person'
+    ) =>
       transaction(() =>
         applyJournalDomainItem(
           db,
@@ -149,7 +153,7 @@ function chatJournal(agent: 'codex' | 'claude' | 'pi', turn: AgentJournalItemIde
               turnId: 'turn-1',
               state,
               ...(outcome ? { outcome } : {}),
-              userItemId: agentJournalSubmissionKey('person')
+              userItemId: agentJournalSubmissionKey(user)
             },
             options: { turnScope: { kind: 'thread' }, fence: 1 }
           },
@@ -280,33 +284,13 @@ it('a Codex run steered into a turn waits for it, and fails when that turn fails
   })
 })
 
-it('a run whose turn failed on its model is recorded with the model code', async () => {
-  const echoes = createCodexDispatchEchoes()
-  const sent = (clientMessageId: string, via: AgentJournalTurnJoin) => {
-    echoes.arm(clientMessageId)
-    echoes.expect(
-      clientMessageId,
-      'thread',
-      via,
-      [{ type: 'text', text: clientMessageId }],
-      'turn-1'
-    )
-    return echoes.sentVia(clientMessageId)
-  }
-  const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
-  const ended = await steeredRunEndsWithFailedTurn(
-    journal,
-    {
-      person: codexAcceptedSend('chat', codexEcho(0), sent('person', 'start')),
-      run: () => codexAcceptedSend('chat', codexEcho(0), sent('run', 'steer'))
-    },
-    {
-      identity: codexEcho(5),
-      fact: agentSessionFailureFact('modelUnavailable', {
-        detail: providerDiagnostic('gpt-sample-1', 'log')
-      })
-    }
-  )
+const MODEL_FAILURE = agentSessionFailureFact('modelUnavailable', {
+  detail: providerDiagnostic('gpt-sample-1', 'log')
+})
+const MODEL_FAILURE_LINE = "The agent couldn't use gpt-sample-1. Pick another model and send again."
+
+/** The run's stored record, as delivery completes it for a new-conversation bot run. */
+function deliverFailedRun(ended: Awaited<ReturnType<typeof steeredRunEndsWithFailedTurn>>) {
   const deps: BotRunDeliveryDependencies = {
     notify: () => {},
     noteToChat: async () => {},
@@ -317,27 +301,82 @@ it('a run whose turn failed on its model is recorded with the model code', async
     replyInThread: () => null,
     turnForOf: async () => 'none'
   }
-  const result = {
+  return deliverBotRunResult(deps, {
     automation: { id: 'auto-1', name: 'Sample digest', dtstart: 1 },
-    run: { id: 'run-1', trigger: 'scheduled' as const },
+    run: { id: 'run-1', trigger: 'scheduled' },
     bot: makeTestBot({ agent: 'codex' }),
+    target: { runsIn: 'new', resultsTo: 'none' },
     sessionId: 'chat',
     ended
+  })
+}
+
+function codexSends() {
+  const echoes = createCodexDispatchEchoes()
+  return (clientMessageId: string, via: AgentJournalTurnJoin) => {
+    echoes.arm(clientMessageId)
+    echoes.expect(
+      clientMessageId,
+      'thread',
+      via,
+      [{ type: 'text', text: clientMessageId }],
+      'turn-1'
+    )
+    return echoes.sentVia(clientMessageId)
   }
-  expect(
-    await deliverBotRunResult(deps, { ...result, target: { runsIn: 'new', resultsTo: 'none' } })
-  ).toMatchObject({
+}
+
+it('a run whose own turn failed on its model is stored with the model code', async () => {
+  const sent = codexSends()
+  const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
+  const fingerprint = journal.admit('run')
+  journal.dispatch({
+    clientMessageId: 'run',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  journal.writeTurn('running', undefined, 'run')
+  journal.accept('run', codexAcceptedSend('chat', codexEcho(0), sent('run', 'start')))
+  journal.writeStatus(codexEcho(5), MODEL_FAILURE)
+  journal.writeTurn('completed', 'failure', 'run')
+  const host = {
+    subscribeTurnCompletions: () => () => {},
+    subscribe: async () => () => {},
+    history: async () => ({ ok: false }),
+    currentWork: async () => null,
+    journalReads: async () => ({ operationWindow: async () => journal.window() })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
+  const ended = await watchBotTurnEnds(host as never).next({
+    sessionId: 'chat',
+    clientMessageId: 'run',
+    fingerprint
+  })
+  expect(await deliverFailedRun(ended)).toEqual({
     status: 'dispatch_failed',
-    error: "The agent couldn't use gpt-sample-1. Pick another model and send again.",
+    error: MODEL_FAILURE_LINE,
     errorCode: 'agentModelUnavailable',
     errorParams: { model: 'gpt-sample-1' }
   })
-  // In an existing chat Edit cannot change the model: the stored error stands alone.
-  const inChat = await deliverBotRunResult(deps, {
-    ...result,
-    target: { runsIn: 'chat', resultsTo: 'none' }
+})
+
+it('a run steered into a shared turn that failed on its model keeps only its stored error', async () => {
+  const sent = codexSends()
+  const journal = chatJournal('codex', codexTurnLifecycleIdentity('chat', 'turn-1'))
+  const ended = await steeredRunEndsWithFailedTurn(
+    journal,
+    {
+      person: codexAcceptedSend('chat', codexEcho(0), sent('person', 'start')),
+      run: () => codexAcceptedSend('chat', codexEcho(0), sent('run', 'steer'))
+    },
+    { identity: codexEcho(5), fact: MODEL_FAILURE }
+  )
+  // The failure may be the person's message's, not the run's.
+  expect(await deliverFailedRun(ended)).toEqual({
+    status: 'dispatch_failed',
+    error: MODEL_FAILURE_LINE
   })
-  expect(inChat).not.toHaveProperty('errorCode')
 })
 
 it('a Claude run steered into a turn waits for it, and fails when that turn fails', async () => {

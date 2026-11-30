@@ -166,7 +166,7 @@ export function AutomationDetail({
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
   const latestRunError =
     latestRun?.status === 'dispatch_failed'
-      ? automationRunErrorText(latestRun, getAgentLabel(automation.agentId), automation.bot?.runsIn)
+      ? automationRunErrorText(latestRun, getAgentLabel(automation.agentId))
       : null
 
   const scheduleLabel = formatUiAutomationSchedule(automation.rrule, t, intlLocale)

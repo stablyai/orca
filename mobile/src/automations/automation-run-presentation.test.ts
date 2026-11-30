@@ -22,25 +22,22 @@ describe('a run whose agent could not use its model, on mobile', () => {
     expect(automationRunErrorText(run({ ...coded, errorParams: { model: 'model-x' } }), t)).toBe(
       NAMED
     )
-    for (const errorParams of [undefined, { model: '\u202emodel-x' }, { model: 'a b' }]) {
+    for (const errorParams of [
+      undefined,
+      { model: '\u202emodel-x' },
+      { model: 'a b' },
+      { model: ' model-x' }
+    ]) {
       expect(automationRunErrorText(run({ ...coded, errorParams }), t)).toBe(UNKNOWN)
     }
   })
 
-  it('rewords the sentence an older run stored by a known agent', () => {
-    expect(automationRunErrorText(run({ error: STORED }), t)).toBe(NAMED)
-    const unnamed = "Claude couldn't use this model. Pick another model and send again."
-    expect(automationRunErrorText(run({ error: unnamed }), t)).toBe(UNKNOWN)
-    const notAnId = "Codex couldn't use [redacted-path]. Pick another model and send again."
-    expect(automationRunErrorText(run({ error: notAnId }), t)).toBe(UNKNOWN)
-  })
-
-  it('keeps every other stored error as it is', () => {
+  // Only main's code unlocks the new message: a record without it shows what it stored, as before.
+  it('keeps the stored error of a run without the code', () => {
     for (const error of [
+      STORED,
+      "Claude couldn't use this model. Pick another model and send again.",
       'The sample worker could not start.',
-      "Mallory couldn't use model-x. Pick another model and send again.",
-      "Codex couldn't use \u202eevil. Pick another model and send again.",
-      `${STORED}\n${STORED}`,
       "Codex couldn't use model-x. Update Codex to 2.1.0 or later to keep it after a restart, or pick another model and send again."
     ]) {
       expect(automationRunErrorText(run({ error }), t)).toBe(error)
