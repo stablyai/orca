@@ -1,12 +1,15 @@
 // A bot picture's corner badge, drawn the same in both card styles: worktree cards size theirs per style.
 import type React from 'react'
-import { Gauge, Moon } from 'lucide-react'
-import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
+import { Moon } from 'lucide-react'
+import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
+import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { useAppStore } from '@/store'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 // StatusIndicator draws these as 12px icons; every other status is an 8px dot or spinner.
 const ICON_STATUSES = new Set<WorktreeStatus | null>(['monitoring', 'permission', 'unconfirmed'])
@@ -16,8 +19,8 @@ const QUIET_STATUSES = new Set<WorktreeStatus | null>(['active', 'done', 'inacti
 export type BotAvatarBadgeState = {
   status: WorktreeStatus | null
   sleeping: boolean
-  /** Stopped on a usage limit while quiet: the usage-limit gauge, with this as its tooltip. */
-  stopTip?: string | null
+  /** Stopped on a usage limit while quiet: a solid amber gauge badge, with this as its tooltip. */
+  stopTip?: UsageLimitStopBadgeTip | null
 }
 
 /** Whether the home sleeps while its status is quiet, so its badge is the moon. */
@@ -45,10 +48,16 @@ export function botAvatarBadgeCutout({
   if (!hasAvatarStatusBadge({ status, sleeping, stopTip })) {
     return undefined
   }
-  const radius =
-    stopTip || ICON_STATUSES.has(status) || (sleeping && QUIET_STATUSES.has(status)) ? 8 : 6
+  // The usage-limit badge is a 16px disc; status icons are 12px and dots 8px.
+  const radius = stopTip
+    ? 10
+    : ICON_STATUSES.has(status) || (sleeping && QUIET_STATUSES.has(status))
+      ? 8
+      : 6
   return {
-    maskImage: `radial-gradient(circle at calc(100% - 3px) calc(100% - 3px), transparent ${radius}px, #000 ${radius + 0.5}px)`
+    maskImage: `radial-gradient(circle at calc(100% - 3px) calc(100% - 3px), transparent ${radius}px, #000 ${radius + 0.5}px)`,
+    // A stopped bot's picture fades so the amber badge carries the row.
+    ...(stopTip ? { opacity: 0.4 } : {})
   }
 }
 
@@ -60,17 +69,26 @@ export function BotAvatarStatusBadge({
 }: BotAvatarBadgeState): React.JSX.Element | null {
   const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
   if (stopTip) {
+    const label = `${stopTip.title}. ${stopTip.detail}`
     return (
       <span data-worktree-card-status-slot="" className={anchor}>
-        <StateIndicatorTooltip label={stopTip}>
-          <span
-            role="img"
-            aria-label={stopTip}
-            className="flex size-3 shrink-0 items-center justify-center"
-          >
-            <Gauge className="size-3 text-status-warning" aria-hidden />
-          </span>
-        </StateIndicatorTooltip>
+        <Tooltip delayDuration={STATE_INDICATOR_TOOLTIP_DELAY_MS}>
+          <TooltipTrigger asChild>
+            {/* Focusable so keyboard users reach the tip; the row's Enter still opens the bot. */}
+            <span
+              role="img"
+              tabIndex={0}
+              aria-label={label}
+              className="flex size-4 shrink-0 items-center justify-center rounded-full bg-status-warning text-black outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <GaugeMaxIcon className="size-[11px]" strokeWidth={2.5} />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6} collisionPadding={8} className="max-w-[210px]">
+            <div className="font-semibold">{stopTip.title}</div>
+            <div className="text-background/70">{stopTip.detail}</div>
+          </TooltipContent>
+        </Tooltip>
       </span>
     )
   }

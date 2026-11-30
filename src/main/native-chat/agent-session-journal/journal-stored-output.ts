@@ -5,8 +5,16 @@ import type {
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** Off until builds that cannot read stored outputs are out of the downgrade window; reads always work. */
-export const JOURNAL_STORED_OUTPUT_WRITES = false
+// Reads always work; the writer worker sets this once at start from the launch's rollout flag.
+let storedOutputWrites = true
+
+export function journalStoredOutputWrites(): boolean {
+  return storedOutputWrites
+}
+
+export function setJournalStoredOutputWrites(enabled: boolean): void {
+  storedOutputWrites = enabled
+}
 
 // Format 1: one zstd frame over the text as a JSON string literal, so lone surrogates survive.
 const FORMAT_ZSTD_JSON = 1
@@ -21,7 +29,8 @@ const ZSTD_PARAMS = {
   [constants.ZSTD_c_checksumFlag]: 1
 }
 
-type StoredMarker = { truncated: boolean }
+// `jsonBytes`: the restored text's JSON string literal length, so readers size a row without its blob.
+type StoredMarker = { truncated: boolean; jsonBytes?: number }
 type StoredPayload = AgentJournalBoundedPayload & { stored: StoredMarker }
 
 function bodyPayload(body: AgentJournalItemBody): AgentJournalBoundedPayload | undefined {
@@ -47,7 +56,12 @@ function storedMarker(payload: AgentJournalBoundedPayload | undefined): StoredMa
     stored !== null &&
     'truncated' in stored &&
     typeof stored.truncated === 'boolean'
-    ? { truncated: stored.truncated }
+    ? {
+        truncated: stored.truncated,
+        ...('jsonBytes' in stored && typeof stored.jsonBytes === 'number'
+          ? { jsonBytes: stored.jsonBytes }
+          : {})
+      }
     : null
 }
 
@@ -55,11 +69,51 @@ export function hasJournalStoredOutput(item: AgentJournalRenderItem): boolean {
   return storedMarker(bodyPayload(item.body)) !== null
 }
 
-/** The recorded length of the text an item stores outside its row, 0 when it stores none. */
-export function journalStoredTextBytes(item: AgentJournalRenderItem): number {
+/** The JSON length the text an item stores outside its row takes once restored, 0 when it stores none. */
+export function journalStoredTextJsonBytes(item: AgentJournalRenderItem): number {
   const payload = bodyPayload(item.body)
-  return payload && storedMarker(payload) ? payload.byteLength : 0
+  const marker = storedMarker(payload)
+  // JSON escapes spend at most six bytes per UTF-8 byte.
+  return payload && marker ? (marker.jsonBytes ?? payload.byteLength * 6 + 2) : 0
 }
+
+/**
+ * The UTF-8 JSON length a stored row's item takes once restored, exactly, from its row text and
+ * marker alone; null when the marker records no length.
+ */
+export function journalStoredRowRestoredBytes(
+  rowJson: string,
+  item: AgentJournalRenderItem
+): number | null {
+  const payload = bodyPayload(item.body)
+  const marker = storedMarker(payload)
+  if (!payload || marker?.jsonBytes === undefined) {
+    return null
+  }
+  const restored = {
+    head: '',
+    byteLength: payload.byteLength,
+    digest: payload.digest,
+    truncated: marker.truncated
+  }
+  // The stored payload's JSON gives way to the restored one, whose empty head becomes the text.
+  return (
+    Buffer.byteLength(rowJson, 'utf8') -
+    Buffer.byteLength(JSON.stringify(payload), 'utf8') +
+    Buffer.byteLength(JSON.stringify(restored), 'utf8') -
+    2 +
+    marker.jsonBytes
+  )
+}
+
+/** SQL for a row's restored text JSON length from its marker, NULL when the row stores none. */
+export const JOURNAL_STORED_JSON_BYTES_SQL = `COALESCE(
+  json_extract(payload_json,'$.body.output.stored.jsonBytes'),
+  json_extract(payload_json,'$.body.patch.stored.jsonBytes'),
+  CASE WHEN json_type(payload_json,'$.body.output.stored') IS NOT NULL
+    THEN json_extract(payload_json,'$.body.output.byteLength')*6+2
+    WHEN json_type(payload_json,'$.body.patch.stored') IS NOT NULL
+    THEN json_extract(payload_json,'$.body.patch.byteLength')*6+2 END)`
 
 /** The row form and its blob, or null when this item's text stays inline. */
 export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
@@ -93,7 +147,8 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
     PREVIEW_TAIL_CHARS > 0
       ? `${text.slice(0, PREVIEW_HEAD_CHARS)}\n…\n${text.slice(-PREVIEW_TAIL_CHARS)}`
       : text.slice(0, PREVIEW_HEAD_CHARS)
-  const frame = zstdCompressSync(Buffer.from(JSON.stringify(text)), { params: ZSTD_PARAMS })
+  const json = Buffer.from(JSON.stringify(text))
+  const frame = zstdCompressSync(json, { params: ZSTD_PARAMS })
   // Small or incompressible text costs more as a blob plus preview than inline.
   if (frame.length + 1 + Buffer.byteLength(preview, 'utf8') > textBytes * 0.8) {
     return null
@@ -106,7 +161,7 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
     byteLength: payload.byteLength,
     digest: payload.digest,
     truncated: true,
-    stored: { truncated: payload.truncated }
+    stored: { truncated: payload.truncated, jsonBytes: json.length }
   }
   return { item: withPayload(item, stored), blob }
 }
@@ -119,6 +174,98 @@ export function journalItemOutputPreview<T extends AgentJournalRenderItem>(item:
   }
   const { head, byteLength, digest } = payload
   return withPayload(item, { head, byteLength, digest, truncated: true })
+}
+
+/**
+ * The item with its stored text restored on the first read of its output (or patch). A read that
+ * never touches it never decodes; sending, saving or comparing the item reads it, so they get it whole.
+ */
+const lazyRestores = new WeakMap<object, () => void>()
+
+/** Outputs left as getters since the last settle; zero means a reply has nothing to restore. */
+let pendingLazyOutputs = 0
+let lazyGeneration = 0
+
+/**
+ * Restores every lazy output inside `value`, so nothing crossing a worker boundary is a getter and
+ * reply sizing sees what is sent. Call it inside the read's snapshot, before it commits. Free unless
+ * the read left an output unrestored; lazies it decoded and dropped are never restored.
+ */
+export function settleJournalLazyOutputs(value: unknown): void {
+  if (pendingLazyOutputs === 0) {
+    return
+  }
+  settleReachableLazyOutputs(value, new WeakSet())
+  // What the read decoded and dropped stays lazy and stops counting.
+  pendingLazyOutputs = 0
+  lazyGeneration++
+}
+
+function settleReachableLazyOutputs(value: unknown, seen: WeakSet<object>): void {
+  if (
+    pendingLazyOutputs === 0 ||
+    typeof value !== 'object' ||
+    value === null ||
+    seen.has(value) ||
+    ArrayBuffer.isView(value)
+  ) {
+    return
+  }
+  seen.add(value)
+  // Only tool-call and diff bodies are lazy, and nothing inside one (inputs, outputs) can be.
+  if ('kind' in value && (value.kind === 'tool-call' || value.kind === 'diff')) {
+    lazyRestores.get(value)?.()
+    return
+  }
+  const children =
+    value instanceof Map || value instanceof Set
+      ? value.values()
+      : Array.isArray(value)
+        ? value
+        : Object.values(value)
+  for (const child of children) {
+    settleReachableLazyOutputs(child, seen)
+  }
+}
+
+export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
+  item: T,
+  blob: () => Uint8Array | null
+): T {
+  const key = item.body.kind === 'tool-call' ? 'output' : item.body.kind === 'diff' ? 'patch' : null
+  if (!key || !storedMarker(bodyPayload(item.body))) {
+    return item
+  }
+  const body: T['body'] = { ...item.body }
+  pendingLazyOutputs++
+  const generation = lazyGeneration
+  let pending = true
+  const settle = (value: unknown) => {
+    if (pending && generation === lazyGeneration) {
+      pendingLazyOutputs--
+    }
+    pending = false
+    lazyRestores.delete(body)
+    Object.defineProperty(body, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    })
+  }
+  const restore = () => {
+    const restored = bodyPayload(hydrateJournalItemOutput(item, blob()).body)
+    settle(restored)
+    return restored
+  }
+  Object.defineProperty(body, key, {
+    enumerable: true,
+    configurable: true,
+    get: restore,
+    set: settle
+  })
+  lazyRestores.set(body, restore)
+  return { ...item, body }
 }
 
 /** Unreadable blobs keep the marker, so a rewrite keeps the blob rather than an empty head. */

@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { getLocalPtyProvider } from '../../pty/provider/registry'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
-import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/worktree-teardown'
+import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   getRepoExecutionHostId,

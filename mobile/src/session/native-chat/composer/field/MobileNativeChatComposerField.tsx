@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import {
-  mobileNativeChatComposerSkillStyles as styles,
+  mobileNativeChatComposerSkillStylesSheet,
   type MobileNativeChatComposerFieldProps
 } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { composerInputStyles } from '../../../../components/composer-input/composer-input-styles'
+import {
+  composerInputStylesSheet,
+  MESSAGE_MAX_HEIGHT
+} from '../../../../components/composer-input/composer-input-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 import { useNativeChatTextSettings } from '../../preferences/native-chat-text-settings'
 
@@ -18,11 +21,15 @@ export function MobileNativeChatComposerField({
   ref,
   onKeyboardSubmit: _onKeyboardSubmit,
   onWebPaste: _onWebPaste,
+  maxHeight,
   ...props
 }: MobileNativeChatComposerFieldProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
+  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
+  // As on the web, a cap only lowers the field's own.
+  const cap =
+    maxHeight === undefined ? null : { maxHeight: Math.min(maxHeight, MESSAGE_MAX_HEIGHT) }
   const { fontWeight } = useNativeChatTextSettings()
-  const messageText = [composerInputStyles.messageText, { fontWeight }]
   const [fieldHeight, setFieldHeight] = useState(0)
   // Keep one tree so a skill or dictation coming and going cannot remount the field and drop focus.
   return (
@@ -31,7 +38,12 @@ export function MobileNativeChatComposerField({
       onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
     >
       {skillToken && !dictationPreview ? (
-        <TextInput ref={ref} style={messageText} placeholder={placeholder} {...props}>
+        <TextInput
+          ref={ref}
+          style={[composerInputStyles.messageText, { fontWeight }, cap]}
+          placeholder={placeholder}
+          {...props}
+        >
           <Text style={styles.token}>{skillToken}</Text>
           {value.slice(skillToken.length)}
         </TextInput>
@@ -40,7 +52,12 @@ export function MobileNativeChatComposerField({
         <TextInput
           ref={ref}
           value={value}
-          style={dictationPreview ? [messageText, frameStyles.hiddenText] : messageText}
+          style={[
+            composerInputStyles.messageText,
+            { fontWeight },
+            cap,
+            dictationPreview && frameStyles.hiddenText
+          ]}
           placeholder={dictationPreview ? undefined : placeholder}
           {...props}
         />

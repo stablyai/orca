@@ -32,15 +32,14 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { RightSidebarPanelContent } from './right-sidebar-panel-content'
 import { useMeasuredWidth } from './layout/right-sidebar-measured-width'
 import { RightSidebarGutterResizeProvider } from './layout/right-sidebar-gutter-resize'
+import { useRightSidebarSeamBand } from './layout/right-sidebar-seam-band'
 import {
   isPairedWebClientWindow,
   shouldRenderDesktopWindowChrome
 } from '@/app-shell/chrome/desktop-window-chrome'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import {
-  ActivityBarPositionMenu,
-  useActivityBarContextPlugin
-} from './activity-bar/activity-bar-position-menu'
+import { ActivityBarPositionMenuHost } from './activity-bar/lazy-activity-bar-position-menu'
+import { useActivityBarContextPlugin } from './activity-bar/use-activity-bar-context-plugin'
 import { RightSidebarTopActivityBar } from './activity-bar/right-sidebar-top-activity-bar'
 import { cancelActivityBarFocusHandoff } from './activity-bar/activity-bar-focus-handoff'
 import { activityBarDragAnnouncements } from './activity-bar/activity-bar-drag-announcements'
@@ -58,6 +57,7 @@ import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/wor
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
   const contextPlugin = useActivityBarContextPlugin()
+  const [sideContextMenuOpen, setSideContextMenuOpen] = useState(false)
   useUiLanguageRevision()
   useBotPanelMemory()
   const hasDesktopWindowChrome = shouldRenderDesktopWindowChrome({
@@ -185,6 +185,13 @@ function RightSidebarInner(): React.JSX.Element {
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
+  // The grab continues 4 px past the handle into the panel; the workspace's scrollbars sit right at the seam.
+  const seamBand = useRightSidebarSeamBand({
+    enabled: rightSidebarOpen,
+    containerRef,
+    handleRef: resizeHandleRef,
+    startResize: onResizeStart
+  })
   const gutterHoverOwnerRef = useRef<HTMLElement | null>(null)
   const onResizeStartRef = useRef(onResizeStart)
   useLayoutEffect(() => {
@@ -311,6 +318,7 @@ function RightSidebarInner(): React.JSX.Element {
       >
         <div
           className="flex flex-col flex-1 min-w-0 bg-sidebar overflow-hidden"
+          {...seamBand}
           style={{
             borderLeft: rightSidebarOpen ? '1px solid var(--sidebar-border)' : 'none'
           }}
@@ -347,7 +355,7 @@ function RightSidebarInner(): React.JSX.Element {
           <div
             ref={resizeHandleRef}
             className={cn(
-              'absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-ring/20 data-[gutter-hover]:bg-ring/20 active:bg-ring/30 transition-colors z-10',
+              'absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-ring/20 data-[gutter-hover]:bg-ring/20 data-[seam-hover]:bg-ring/20 active:bg-ring/30 transition-colors z-10',
               isResizing && 'bg-ring/30'
             )}
             onMouseDown={onResizeStart}
@@ -355,7 +363,7 @@ function RightSidebarInner(): React.JSX.Element {
         </div>
 
         {activityBarPosition === 'side' && (
-          <ContextMenu>
+          <ContextMenu onOpenChange={setSideContextMenuOpen}>
             <ContextMenuTrigger
               asChild
               onContextMenu={contextPlugin.onContextMenu}
@@ -384,7 +392,8 @@ function RightSidebarInner(): React.JSX.Element {
                 </TooltipProvider>
               </div>
             </ContextMenuTrigger>
-            <ActivityBarPositionMenu
+            <ActivityBarPositionMenuHost
+              open={sideContextMenuOpen}
               currentPosition={activityBarPosition}
               onChangePosition={setActivityBarPosition}
               pluginKey={contextPlugin.pluginKey}

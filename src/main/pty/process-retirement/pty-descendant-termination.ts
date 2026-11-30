@@ -6,6 +6,10 @@ import {
 } from './windows-pty-root-identity'
 import type { ProcessTableRow } from './pty-process-table-parser'
 import {
+  getProcessTableIndex,
+  type ProcessTableIndexOf
+} from '../../../shared/process-observation/tables/process-table-index'
+import {
   DESCENDANT_SNAPSHOT_TIMEOUT_MS,
   readFreshProcessTable,
   type ProcessTableCapture,
@@ -96,28 +100,41 @@ export function readProcessTableBeforeDeadline(
   })
 }
 
+type DescendantTableIndex = {
+  index: ProcessTableIndexOf<ProcessTableRow>
+  duplicatePids: ReadonlySet<number>
+}
+
+// Closes sharing one captured table index it once, not once per closing root.
+const descendantIndexes = new WeakMap<readonly ProcessTableRow[], DescendantTableIndex>()
+
+function descendantTableIndex(table: readonly ProcessTableRow[]): DescendantTableIndex {
+  let entry = descendantIndexes.get(table)
+  if (!entry) {
+    const seen = new Set<number>()
+    const duplicatePids = new Set<number>()
+    for (const row of table) {
+      if (seen.has(row.pid)) {
+        duplicatePids.add(row.pid)
+      }
+      seen.add(row.pid)
+    }
+    entry = { index: getProcessTableIndex(table), duplicatePids }
+    descendantIndexes.set(table, entry)
+  }
+  return entry
+}
+
 export function collectDescendantRows(
   rootPid: number,
-  table: ProcessTableRow[],
+  table: readonly ProcessTableRow[],
   capturedAtMs = Date.now()
 ): DescendantSnapshot {
-  const childrenByPpid = new Map<number, ProcessTableRow[]>()
-  let rootRow: ProcessTableRow | null = null
-  let duplicateRoot = false
-  for (const row of table) {
-    if (row.pid === rootPid) {
-      // Duplicate root rows from a non-atomic read leave its identity ambiguous.
-      duplicateRoot = rootRow !== null
-      rootRow ??= row
-      continue
-    }
-    const siblings = childrenByPpid.get(row.ppid)
-    if (siblings) {
-      siblings.push(row)
-    } else {
-      childrenByPpid.set(row.ppid, [row])
-    }
-  }
+  const { index, duplicatePids } = descendantTableIndex(table)
+  const childrenByPpid = index.childrenByPpid
+  const rootRow = index.byPid.get(rootPid) ?? null
+  // Duplicate root rows from a non-atomic read leave its identity ambiguous.
+  const duplicateRoot = duplicatePids.has(rootPid)
   // After root exit, descendants reparent; remaining rows with its old PID as parent may reflect PID reuse.
   if (!rootRow || duplicateRoot) {
     return { rootPgid: null, descendants: [], capturedAtMs }
@@ -274,6 +291,25 @@ export function hasUnambiguousStartTime(startedAt: string, capturedAtMs: number)
   return startedAtMs < Math.floor(capturedAtMs / 1_000) * 1_000
 }
 
+/** Recorded rows still live with the same start time and group; a duplicated live PID is ambiguous and never matches. */
+export function liveIdentityMatches(
+  recorded: readonly ProcessTableRow[],
+  live: readonly ProcessTableRow[]
+): ProcessTableRow[] {
+  const expectedPids = new Set(recorded.map((row) => row.pid))
+  const liveTargets = new Map<number, ProcessTableRow | null>()
+  // Index only the small set of signal targets, not the whole process table.
+  for (const row of live) {
+    if (expectedPids.has(row.pid)) {
+      liveTargets.set(row.pid, liveTargets.has(row.pid) ? null : row)
+    }
+  }
+  return recorded.filter((row) => {
+    const current = liveTargets.get(row.pid)
+    return current?.startedAt === row.startedAt && current.pgid === row.pgid
+  })
+}
+
 /** Reach detached descendants with SIGTERM, then escalate only survivors whose identity excludes same-second PID reuse. */
 export function terminateDescendantSnapshot(
   snapshot: DescendantSnapshot,
@@ -295,24 +331,12 @@ export function terminateDescendantSnapshot(
       if (!capture) {
         return
       }
-      const expectedPids = new Set(snapshot.descendants.map((row) => row.pid))
-      const liveTargets = new Map<number, ProcessTableRow | null>()
-      // Index only the small set of signal targets, not the whole process table.
-      for (const live of capture.rows) {
-        if (expectedPids.has(live.pid)) {
-          // Duplicate PID rows make identity ambiguous, so never escalate them.
-          liveTargets.set(live.pid, liveTargets.has(live.pid) ? null : live)
-        }
-      }
-      for (const row of snapshot.descendants) {
-        const live = liveTargets.get(row.pid)
+      for (const row of liveIdentityMatches(snapshot.descendants, capture.rows)) {
         if (
           hasUnambiguousStartIdentity(
             row,
             snapshot.capturedAtMsByPid?.[String(row.pid)] ?? snapshot.capturedAtMs
-          ) &&
-          live?.startedAt === row.startedAt &&
-          live.pgid === row.pgid
+          )
         ) {
           sendSignal(row.pid, 'SIGKILL')
         }

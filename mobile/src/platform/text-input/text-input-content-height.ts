@@ -5,6 +5,7 @@ import type { TextInputInstance, TextStyle } from 'react-native'
 export function useTextInputContentHeight(
   _input: RefObject<TextInputInstance | null>,
   _value: string,
+  _fixedWidth?: number,
   _fontWeight?: TextStyle['fontWeight']
 ): number | undefined {
   return undefined

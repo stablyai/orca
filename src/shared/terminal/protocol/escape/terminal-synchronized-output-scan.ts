@@ -8,8 +8,12 @@ export type SynchronizedOutputScan = {
   started: boolean
   /** An end marker landed inside THIS chunk. */
   ended: boolean
+  /** An end marker landed without a known open frame. */
+  unmatchedEnd: boolean
   /** Latch state after the chunk: true means a frame is still open. */
   active: boolean
+  /** Offset in data after the opening marker if the current frame began here. */
+  openFrameContentOffset: number | null
   markerTail: string
 }
 
@@ -24,26 +28,34 @@ export function scanSynchronizedOutput(
   let active = wasActive
   let started = false
   let ended = false
+  let unmatchedEnd = false
+  let openFrameContentOffset: number | null = null
   let startIndex = scanData.indexOf(SYNCHRONIZED_OUTPUT_START_SEQUENCE)
   let endIndex = scanData.indexOf(SYNCHRONIZED_OUTPUT_END_SEQUENCE)
 
   // Each marker search advances independently, so a missing counterpart is scanned only once.
   while (startIndex !== -1 || endIndex !== -1) {
     if (endIndex !== -1 && (startIndex === -1 || endIndex < startIndex)) {
-      active = false
       if (endIndex + SYNCHRONIZED_OUTPUT_END_SEQUENCE.length > currentChunkStartIndex) {
         ended = true
+        unmatchedEnd ||= !active
       }
+      active = false
+      openFrameContentOffset = null
       endIndex = scanData.indexOf(
         SYNCHRONIZED_OUTPUT_END_SEQUENCE,
         endIndex + SYNCHRONIZED_OUTPUT_END_SEQUENCE.length
       )
       continue
     }
-    active = true
-    if (startIndex + SYNCHRONIZED_OUTPUT_START_SEQUENCE.length > currentChunkStartIndex) {
+    const contentIndex = startIndex + SYNCHRONIZED_OUTPUT_START_SEQUENCE.length
+    if (contentIndex > currentChunkStartIndex) {
       started = true
+      if (!active) {
+        openFrameContentOffset = contentIndex - currentChunkStartIndex
+      }
     }
+    active = true
     startIndex = scanData.indexOf(
       SYNCHRONIZED_OUTPUT_START_SEQUENCE,
       startIndex + SYNCHRONIZED_OUTPUT_START_SEQUENCE.length
@@ -53,7 +65,9 @@ export function scanSynchronizedOutput(
   return {
     started,
     ended,
+    unmatchedEnd,
     active,
+    openFrameContentOffset,
     // Why length-1: a full marker can never hide in the tail, so no marker is counted twice.
     markerTail: scanData.slice(-SYNCHRONIZED_OUTPUT_MARKER_TAIL_CHARS)
   }
