@@ -3285,7 +3285,8 @@
       "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
-      "tryAgain": "Try again."
+      "tryAgain": "Try again.",
+      "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
       "keepOpen": "Keep open",
