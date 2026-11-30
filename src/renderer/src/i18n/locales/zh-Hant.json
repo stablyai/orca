@@ -6465,6 +6465,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "顯示剩餘用量",
             "showUsed": "顯示已用用量"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "不顯示",
+            "notShown": "依 Google 的指引不顯示",
+            "why": "為遵循 Google 的指引，Orca 不會讀取 Antigravity 的即時配額。用完時仍會顯示通知。"
           }
         }
       },
