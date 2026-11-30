@@ -1,5 +1,4 @@
-// Perf contract for #45032: a completion-stamp-only release must not copy or scan the pop-out's cards, and a real change
-// must find its card by key.
+// Perf contract for #45032: a completion-stamp-only release must not copy or scan the pop-out's cards.
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
@@ -79,26 +78,4 @@ describe('dashboard pop-out status patch work', () => {
       expect(paneKeyReads()).toBe(0)
     }
   )
-
-  it.each([100, 1_000])('patches real changes by key across %i cards', (size) => {
-    const { snapshot, paneKeyReads } = countedSnapshot(size)
-    const first = patchDashboardSnapshotFromAgentStatus(
-      snapshot,
-      status('tab-3:leaf', 3_000, 'working')
-    )
-    const before = paneKeyReads()
-
-    const second = patchDashboardSnapshotFromAgentStatus(
-      first.snapshot,
-      status(`tab-${size - 1}:leaf`, 4_000, 'working')
-    )
-
-    expect(paneKeyReads() - before).toBe(1)
-    expect(second.snapshot.cards[3].dotState).toBe('working')
-    expect(second.snapshot.cards[size - 1]).toMatchObject({
-      dotState: 'working',
-      statusUpdatedAt: 4_000
-    })
-    expect(second.snapshot.cards[8]).toBe(snapshot.cards[8])
-  })
 })

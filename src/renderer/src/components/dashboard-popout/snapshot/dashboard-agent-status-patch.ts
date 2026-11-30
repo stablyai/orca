@@ -11,37 +11,22 @@ import {
 import { dashboardBucketForDotState } from '../../dashboard/snapshot/dashboard-card-bucket'
 import { dashboardCardDotState } from '../../dashboard/rows/dashboard-row-bucket'
 import { isAgentTurnUnacknowledged } from '@/attention/agent-attention-acknowledgement'
+import {
+  dashboardCardIndex,
+  replaceDashboardCards
+} from '../../dashboard/snapshot/dashboard-card-changes'
 
 export type DashboardAgentStatusPatchResult = {
   matched: boolean
   snapshot: DashboardSnapshot
 }
 
-// Why: a patch replaces one slot, so the next cards array reuses the same pane index.
-const paneIndexByCards = new WeakMap<readonly DashboardCard[], Map<string, number>>()
-
-function paneIndex(cards: readonly DashboardCard[]): Map<string, number> {
-  let index = paneIndexByCards.get(cards)
-  if (!index) {
-    index = new Map()
-    for (let i = 0; i < cards.length; i++) {
-      if (!index.has(cards[i].paneKey)) {
-        index.set(cards[i].paneKey, i)
-      }
-    }
-    paneIndexByCards.set(cards, index)
-  }
-  return index
-}
-
 function patchedSubagents(
   card: DashboardCard,
   event: AgentStatusIpcPayload
 ): DashboardCardSubagent[] | undefined {
-  if (event.subagents === undefined) {
-    return card.subagents
-  }
-  return event.subagents.map((subagent) => ({
+  // Producers omit the field when the roster is empty, so absent means none, as the store reads it.
+  return event.subagents?.map((subagent) => ({
     id: `${card.paneKey}\u0000subagent:${subagent.id}`,
     name: subagent.description || subagent.agentType || 'unknown',
     dotState: dashboardCardDotState(subagent.state)
@@ -56,9 +41,8 @@ export function patchDashboardSnapshotFromAgentStatus(
   if (event.providerSessionOnly || event.programStatusOnly || event.turnCompletionOnly) {
     return { matched: true, snapshot }
   }
-  const panes = paneIndex(snapshot.cards)
-  const index = panes.get(event.paneKey)
-  if (index === undefined) {
+  const index = dashboardCardIndex(snapshot.cards, event.paneKey)
+  if (index === -1) {
     return { matched: false, snapshot }
   }
   const card = snapshot.cards[index]
@@ -112,9 +96,7 @@ export function patchDashboardSnapshotFromAgentStatus(
         : undefined,
     subagents: patchedSubagents(card, event)
   }
-  const cards = snapshot.cards.slice()
-  cards[index] = nextCard
-  paneIndexByCards.set(cards, panes)
+  const cards = replaceDashboardCards(snapshot.cards, new Map([[index, nextCard]]))
   return {
     matched: true,
     snapshot: { ...snapshot, generatedAt: Math.max(snapshot.generatedAt, event.receivedAt), cards }

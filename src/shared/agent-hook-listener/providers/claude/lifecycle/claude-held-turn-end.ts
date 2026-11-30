@@ -153,3 +153,38 @@ export function claudeLeadTurnStart(
       : {})
   }
 }
+
+/** What a lead event sets on its turn: the origin a turn start names, then any held end at a turn boundary. */
+export function claudeLeadTurnFields(
+  state: HookListenerState,
+  paneKey: string,
+  event: Parameters<typeof claudeLeadTurnStart>[2] & {
+    isTurnBoundary: boolean
+    resolvedStatus: ClaudePaneStatusResolution
+    outcome: ClaudeLeadTurnState['outcome']
+  },
+  previousLead: ClaudeLeadTurnState | undefined
+): ReturnType<typeof claudeLeadTurnStart> & ReturnType<typeof claudeHeldTurnEnd> {
+  const endingTurn = previousLead?.waitingAgentId ? previousLead.stateBeforeWait : previousLead
+  const heldEnd =
+    event.eventAgentId === undefined && event.isTurnBoundary
+      ? claudeHeldTurnEnd(state, paneKey, {
+          resolvedStatus: event.resolvedStatus,
+          outcome: event.outcome,
+          endingTurn
+        })
+      : {}
+  return { ...claudeLeadTurnStart(state, paneKey, event, previousLead), ...heldEnd }
+}
+
+/** Whether a lead event belongs to a task wakeup turn: a prompt says so; other events continue the turn they're in. */
+export function claudeTaskWakeupTurn(
+  eventName: unknown,
+  isTaskWakeup: boolean,
+  previousLead: Pick<ClaudeLeadTurnState, 'taskWakeupTurn'> | undefined,
+  atTurnBoundary: boolean
+): boolean {
+  return eventName === 'UserPromptSubmit'
+    ? isTaskWakeup
+    : !atTurnBoundary && previousLead?.taskWakeupTurn === true
+}

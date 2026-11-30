@@ -13,6 +13,7 @@ import {
   openJournalDomainDatabase
 } from './database/journal-domain-database'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
+import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
 import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
 import {
@@ -30,6 +31,7 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -62,6 +64,7 @@ let readOnly = true
 let fault: unknown
 let closing = false
 let scheduled = false
+const idleShrink = new SqliteIdleShrinkTimer()
 const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
@@ -82,17 +85,22 @@ async function open(): Promise<void> {
     }
     readOnly = opened.readOnly
     if (!readOnly) {
+      // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
+      db.pragma('cache_size = -16384')
       db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
     forks = new JournalForkStages(db, stateDirectory)
     commands = new JournalSqlCommand(db, stateDirectory, forks)
     if (!readOnly) {
-      checkpoint = new JournalCheckpointOwner(db, workerData.filename)
+      checkpoint = new JournalCheckpointOwner(db, workerData.filename, {
+        relief: journalWalWriterRelief(db, workerData.filename)
+      })
       parking = new JournalSqlWalParking(checkpoint)
     }
     batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
     reply({ type: 'ready', readOnly })
+    scheduleIdleShrink()
   } catch (error) {
     fault = error
     reply({
@@ -124,9 +132,12 @@ port.on('message', (request: JournalSqlRequest) => {
     return
   }
   if (request.command.type === 'close') {
+    idleShrink.clear()
     closing = true
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
+  } else {
+    scheduleIdleShrink()
   }
   clock.receive(request.id)
   if (queue.push(request)) {
@@ -280,6 +291,12 @@ async function runWrites(
   }
 }
 
+function scheduleIdleShrink(): void {
+  if (!closing && db) {
+    idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
+  }
+}
+
 function scheduleNextDrain(): void {
   scheduled = false
   // Requests admitted while this drain awaited its commands start the next drain.
@@ -288,5 +305,7 @@ function scheduleNextDrain(): void {
     setImmediate(() => {
       void drain()
     })
+  } else {
+    scheduleIdleShrink()
   }
 }

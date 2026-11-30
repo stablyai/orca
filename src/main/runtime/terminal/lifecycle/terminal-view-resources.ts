@@ -1,3 +1,5 @@
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
 import type {
   TerminalIdentityRawInputs,
   TerminalIdentityReadContext
@@ -20,6 +22,7 @@ import type { createAgentStatusOscProcessor } from '../../../../shared/agent-sta
 import { RuntimeTerminalViewSubscribers } from '../view/runtime-terminal-view-subscribers'
 import { MainDaemonAttachments } from './main-daemon-attachments'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
@@ -29,6 +32,11 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected readonly handleByPtyId = this.terminalIdentity.reverse
   protected readonly handleByPtyIncarnation = this.terminalIdentity.incarnations
   protected readonly syntheticTerminalHandles = this.terminalIdentity.synthetic
+  /** What a terminal's own spawn reported of its host's terminals; asks no host. */
+  getSpawnHostTerminalUsage(handle: string): HostTerminalUsage | undefined {
+    const ptyId = this.handles.get(handle)?.ptyId
+    return ptyId ? this.ptysById.get(ptyId)?.spawnHostTerminalUsage : undefined
+  }
   protected get leaves() {
     return this.terminalIdentity.leaves
   }
@@ -52,6 +60,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   ): TerminalIdentityReadContext
 
   abstract getNestedWorkerMaxDepth(): number
+  abstract readAgentStatusOfPanes(paneKeys: readonly string[]): AgentStatusIpcPayload[]
 
   protected crewRuntimeReaders(): CrewRuntimeReaders {
     return {
@@ -65,6 +74,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
       getTerminalPaneKey: this.getTerminalPaneKey.bind(this),
       getOrchestrationFleetAgentStatusSnapshot:
         this.getOrchestrationFleetAgentStatusSnapshot.bind(this),
+      readAgentStatusOfPanes: (paneKeys) => this.readAgentStatusOfPanes(paneKeys),
       createTerminalIdentityRawInputs: this.createTerminalIdentityRawInputs.bind(this),
       createTerminalIdentityReadContext: this.createTerminalIdentityReadContext.bind(this),
       orchestrationSenderNames: this.orchestrationSenderNames
@@ -112,10 +122,13 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected providerModeSnapshotScansByPtyId = new Map<
     string,
-    Set<TerminalKittyKeyboardModeTracker>
+    { tracker: TerminalKittyKeyboardModeTracker; pendingCaptures: number }
   >()
 
-  protected providerBufferAcquisitionsByPtyId = new Map<string, ProviderBufferAcquisition>()
+  protected providerBufferAcquisitionsByPtyId = new Map<
+    string,
+    { ansi?: ProviderBufferAcquisition; visible?: ProviderBufferAcquisition }
+  >()
 
   protected providerVisibleStateByPtyId = new Map<string, RuntimeVisibleTerminalState>()
 
@@ -218,6 +231,21 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     hasMainTerminalState: (ptyId) =>
       this.headlessTerminals.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId),
     attachProvider: (ptyId) => this.ptyController?.attach?.(ptyId) ?? null
+  })
+
+  protected readonly ptyForegroundAgent = new RuntimePtyForegroundAgent({
+    getController: () => this.ptyController,
+    getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
+    touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
+    pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
+    finishDelayedSnapshot: (ptyId, changed) => {
+      if (this.mobileSessionTabListeners.size > 0) {
+        this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)
+      }
+      if (!changed) {
+        this.touchMobileSessionSnapshotsForPty(ptyId)
+      }
+    }
   })
 
   // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace (terminal-query-authority.md).

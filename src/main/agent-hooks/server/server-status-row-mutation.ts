@@ -29,22 +29,32 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     return resumed
   }
 
-  /** Store an accepted row and tell every reader. `published` rides only this delivery, never the stored row. */
+  /** Store an accepted row and tell every reader; the restart id and stamp-only mark ride only this delivery. */
   protected storeAndPublishStatus(
     rowBefore: EnrichedAgentHookEventPayload | undefined,
     enriched: EnrichedAgentHookEventPayload,
-    published: Pick<EnrichedAgentHookEventPayload, 'authorityRestartId' | 'turnCompletionOnly'>
+    fromAgentHook: boolean,
+    authorityRestartId: string | undefined,
+    turnCompletionOnly: true | undefined
   ): boolean {
     if (!this.writeLegacyStatusRow(enriched)) {
       return false
     }
-    this.commitStatusRowMutation(rowBefore, enriched, true, published.turnCompletionOnly)
+    this.commitAppliedStatusRow(rowBefore, enriched, fromAgentHook, turnCompletionOnly)
     // Structured rows serialize nothing; skip the persistence walk for streaming chat updates.
     if (!enriched.structuredHost) {
       this.scheduleStatusPersist()
     }
     this.notifyStatusChangeListeners()
-    this.emitEnrichedStatus({ ...enriched, ...published })
+    this.emitEnrichedStatus(
+      authorityRestartId || turnCompletionOnly
+        ? {
+            ...enriched,
+            ...(authorityRestartId ? { authorityRestartId } : {}),
+            ...(turnCompletionOnly ? { turnCompletionOnly } : {})
+          }
+        : enriched
+    )
     return true
   }
 

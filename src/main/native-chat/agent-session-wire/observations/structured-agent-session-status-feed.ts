@@ -1,7 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -74,6 +73,12 @@ export class StructuredAgentSessionStatusFeed {
     this.revokeLive(sessionId)
     this.forget(sessionId)
     this.published.delete(sessionId)
+  }
+
+  /** Deleted chats' sessions, none live: their rows leave here and every reader, also later ones. */
+  remove: StructuredAgentSessionStatusSubscriptions['remove'] = (sessions) => {
+    sessions.forEach(({ sessionId }) => this.forget(sessionId))
+    this.subscriptions.remove(sessions)
   }
 
   /** Drop sink roster membership; a live chat keeps its row with refreshed child projections. */
@@ -315,8 +320,7 @@ export class StructuredAgentSessionStatusFeed {
     }
   }
 
-  readChildWorkRecords = (sessionId: string): AgentChildWorkRecord[] | undefined =>
-    this.ownership.readChildWorkRecords(sessionId)
+  readChildWorkRecords = (sessionId: string) => this.ownership.readChildWorkRecords(sessionId)
 
   private sink(
     summary: AgentSessionStatusSummary,

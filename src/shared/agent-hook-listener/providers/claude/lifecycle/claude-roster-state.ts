@@ -15,7 +15,10 @@ import {
 import type { ClaudeSubagentRoster } from './claude-subagent-roster'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
-import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
+import {
+  carriedClaudeLeadTurnFields,
+  type ClaudeLeadTurnState
+} from '../../../main-agent-turn-state'
 import { readString } from '../../../tool-input-preview'
 import { CLAUDE_NEW_SESSION_START_SOURCES } from './claude-session-start-sources'
 import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
@@ -102,17 +105,29 @@ export function getOrCreateClaudeSubagentRoster(
 export function updateClaudeRunningNonAgentTask(
   state: HookListenerState,
   paneKey: string,
-  hasRunningNonAgentTask: boolean
+  inventory: { hasRunningNonAgentTask: boolean; runningNonAgentTaskCommands: readonly string[] }
 ): void {
-  if (hasRunningNonAgentTask) {
-    state.claudeRunningNonAgentTaskPaneKeys.add(paneKey)
+  if (inventory.hasRunningNonAgentTask) {
+    state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, inventory.runningNonAgentTaskCommands)
   } else {
-    state.claudeRunningNonAgentTaskPaneKeys.delete(paneKey)
+    state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
   }
 }
 
 export function readClaudeLeadModel(hookPayload: Record<string, unknown>): string | undefined {
   return normalizeOptionalField(hookPayload.model, AGENT_MODEL_MAX_LENGTH)
+}
+
+/** A model observed outside the hooks (/model fires none); later lead events rebuild the row from it. */
+export function retainClaudeLeadModel(
+  state: HookListenerState,
+  paneKey: string,
+  model: string
+): void {
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (lead && lead.model !== model) {
+    state.claudeLeadStateByPaneKey.set(paneKey, { ...lead, model })
+  }
 }
 
 /** Keep same-state lead clocks continuous; explicit restored stash times take precedence. */
@@ -123,26 +138,18 @@ export function setClaudeMainAgentTurnState(
   now = Date.now()
 ): ClaudeLeadTurnState {
   const previous = state.claudeLeadStateByPaneKey.get(paneKey)
-  const { state: nextState, outcome, stateStartedAt, model, ...rest } = next
+  const { state: nextState, outcome, failure, stateStartedAt, model, ...rest } = next
   // Lead events that omit the model keep the last reported one.
   const retainedModel = model || previous?.model
-  // A turn keeps its origin through every state change; only an event that starts a turn names a new one.
-  // Restoring the turn a wait displaced keeps a person's claim made during the wait.
-  const turnOrigin =
-    previous?.turnOrigin === 'person' && next === previous.stateBeforeWait
-      ? 'person'
-      : 'turnOrigin' in next
-        ? next.turnOrigin
-        : previous?.turnOrigin
-  // An untold end lasts until the lead works again; child waits and restatements keep it.
-  const untoldEnd =
-    'untoldEnd' in next ? next.untoldEnd : nextState === 'working' ? undefined : previous?.untoldEnd
   const record: ClaudeLeadTurnState = {
     ...rest,
-    ...continueMainAgentStatus(previous, { state: nextState, outcome, stateStartedAt }, now),
+    ...continueMainAgentStatus(
+      previous,
+      { state: nextState, outcome, failure, stateStartedAt },
+      now
+    ),
     ...(retainedModel ? { model: retainedModel } : {}),
-    ...(turnOrigin ? { turnOrigin } : {}),
-    ...(untoldEnd ? { untoldEnd } : {})
+    ...carriedClaudeLeadTurnFields(previous, next, nextState)
   }
   state.claudeLeadStateByPaneKey.set(paneKey, record)
   return record
@@ -160,6 +167,9 @@ export function claudeMainAgentStatusForPayload(
     state: own.state,
     ...(own.state === 'done' && own.outcome ? { outcome: own.outcome } : {}),
     ...(own.turnOrigin === 'task-wakeup' ? { taskWakeup: true as const } : {}),
+    ...(own.state === 'done' && own.outcome === 'failure' && own.failure
+      ? { failure: own.failure }
+      : {}),
     stateStartedAt: own.stateStartedAt
   }
 }
@@ -238,6 +248,7 @@ export function seedClaudeLeadTurnFromPersistedStatus(
     setClaudeMainAgentTurnState(state, paneKey, {
       state: 'done',
       ...(mainAgent.outcome ? { outcome: mainAgent.outcome } : {}),
+      ...(mainAgent.failure ? { failure: mainAgent.failure } : {}),
       stateStartedAt: mainAgent.stateStartedAt,
       ...(mainAgent.taskWakeup ? { turnOrigin: 'task-wakeup' as const } : {}),
       ...(status.payload.turnCompletedAt !== undefined

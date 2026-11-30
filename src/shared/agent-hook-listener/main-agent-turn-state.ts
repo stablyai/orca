@@ -1,5 +1,6 @@
 import type { AgentStatusState } from '../agent-status/contracts/agent-status-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
+import type { AgentTurnFailure } from '../agent-status/lifecycle/main-agent-status'
 
 /** The Claude main agent's own turn record, published on every row as `mainAgent`. */
 export type ClaudeLeadTurnState = {
@@ -10,6 +11,8 @@ export type ClaudeLeadTurnState = {
   turnOrigin?: 'person' | 'task-wakeup'
   /** Done-turn verdict from provider, inferred cancellation or persisted seed; the fold reads cancellation as interrupted. */
   outcome?: AgentTurnOutcome
+  /** On a `failure` outcome: Claude's StopFailure `error` (`rate_limit`) and its message. */
+  failure?: AgentTurnFailure
   /** When `state` first appeared; the main agent's own clock, distinct from the gated row's. */
   stateStartedAt: number
   /** Only the waiting child's next activity may clear its card; sibling churn cannot. */
@@ -27,7 +30,13 @@ export type ClaudeLeadTurnState = {
   /** Restore the lead state displaced by a child wait; inventing working cannot later fold back to done. */
   stateBeforeWait?: Pick<
     ClaudeLeadTurnState,
-    'state' | 'outcome' | 'stateStartedAt' | 'turnCompletedAt' | 'taskWakeupTurn' | 'turnOrigin'
+    | 'state'
+    | 'outcome'
+    | 'failure'
+    | 'stateStartedAt'
+    | 'turnCompletedAt'
+    | 'taskWakeupTurn'
+    | 'turnOrigin'
   >
 }
 
@@ -49,4 +58,23 @@ export type CodexLeadTurnState = {
   /** Execution-host-only identity of the root session and turn whose rollout end can be replayed as Stop. */
   sessionId?: string
   turnId?: string
+}
+
+/** A turn keeps its origin and untold end through state changes until an event that starts a turn sets them anew. */
+export function carriedClaudeLeadTurnFields(
+  previous: ClaudeLeadTurnState | undefined,
+  next: Partial<Pick<ClaudeLeadTurnState, 'turnOrigin' | 'untoldEnd'>>,
+  nextState: ClaudeLeadTurnState['state']
+): Pick<ClaudeLeadTurnState, 'turnOrigin' | 'untoldEnd'> {
+  // Restoring the turn a wait displaced keeps a person's claim made during the wait.
+  const turnOrigin =
+    previous?.turnOrigin === 'person' && next === previous.stateBeforeWait
+      ? 'person'
+      : 'turnOrigin' in next
+        ? next.turnOrigin
+        : previous?.turnOrigin
+  // An untold end lasts until the lead works again; child waits and restatements keep it.
+  const untoldEnd =
+    'untoldEnd' in next ? next.untoldEnd : nextState === 'working' ? undefined : previous?.untoldEnd
+  return { ...(turnOrigin ? { turnOrigin } : {}), ...(untoldEnd ? { untoldEnd } : {}) }
 }

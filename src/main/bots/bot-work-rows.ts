@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS bot_work (
 DROP INDEX IF EXISTS bot_work_live_address;
 CREATE UNIQUE INDEX IF NOT EXISTS bot_work_current_address
   ON bot_work (bot_id, source, external_id) WHERE closed_at IS NULL AND current = 1;
+CREATE INDEX IF NOT EXISTS idx_bot_work_live_bot
+  ON bot_work (bot_id) WHERE closed_at IS NULL;
 -- From builds that tracked each row's pull request and woke the bot on it.
 DROP INDEX IF EXISTS bot_work_live_pr;
 DROP TABLE IF EXISTS bot_pr_wakes;
@@ -52,8 +54,15 @@ export function integer(row: SqliteRow, column: string): number | null {
   return typeof value === 'number' ? value : typeof value === 'bigint' ? Number(value) : null
 }
 
+// Builds before 'chat' skip its rows here, as any build skips a source it doesn't know.
+const BOT_WORK_SOURCES = [...CONNECTOR_SOURCES, 'chat'] as const
+
+export function isKnownBotWorkSource(value: unknown): boolean {
+  return BOT_WORK_SOURCES.some((entry) => entry === value)
+}
+
 export function rowOf(row: SqliteRow): BotWorkRow | null {
-  const source = CONNECTOR_SOURCES.find((entry) => entry === row.source)
+  const source = BOT_WORK_SOURCES.find((entry) => entry === row.source)
   const reason = BOT_WORK_CLOSE_REASONS.find((entry) => entry === row.close_reason) ?? null
   if (!source) {
     return null

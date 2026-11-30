@@ -32,13 +32,21 @@ import {
   retitleStructuredConversationTabs,
   titleStructuredConversationTabs
 } from '../../session-tabs/chat/structured-conversation-tab-title'
-import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
-import { agentSessionRecordShownName } from '../../agent-session/records/agent-session-record-shown-name'
-import { hostMobileTerminalTheme } from './host-mobile-terminal-theme'
+import { structuredConversationTabNamer } from '../../session-tabs/chat/structured-conversation-tab-namer'
+import {
+  hostMobileTerminalTheme,
+  notifyHostMobileTerminalThemeSnapshots
+} from './host-mobile-terminal-theme'
 
 export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends OrcaRuntimeWithSavedConversationTitlePublication {
   private readonly hostMobileTerminalTheme = hostMobileTerminalTheme(this.store, () =>
-    this.notifyMobileSessionTabSnapshots()
+    notifyHostMobileTerminalThemeSnapshots(
+      this.mobileSessionTabListeners.size > 0,
+      this.mobileSessionTabsByWorktree.values(),
+      () => this.createMobileSessionTabsDelivery(),
+      (s) => this.toMobileSessionTabsResult(s),
+      () => ++this.mobileSessionTabsChangeSequence
+    )
   )
 
   protected pruneMobileSessionTabGroupLayout(
@@ -69,19 +77,9 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   }
 
   protected buildHeadlessMobileSessionTabGroups(
-    worktreeId: string,
-    tabs: readonly RuntimeMobileSessionSnapshotTab[],
-    activeTab: RuntimeMobileSessionSnapshotTab | null,
-    existingGroups?: readonly RuntimeMobileSessionTabGroup[],
-    newTabAssignment?: { tabId: string; groupId: string }
-  ): RuntimeMobileSessionTabGroup[] {
-    return buildHeadlessMobileSessionTabGroups(
-      worktreeId,
-      tabs,
-      activeTab,
-      existingGroups,
-      newTabAssignment
-    )
+    ...args: Parameters<typeof buildHeadlessMobileSessionTabGroups>
+  ): ReturnType<typeof buildHeadlessMobileSessionTabGroups> {
+    return buildHeadlessMobileSessionTabGroups(...args)
   }
 
   /** Transforms an internal mobile session tab snapshot into a sanitized client payload, resolving launch-agent ownership and normalizing titles. */
@@ -89,8 +87,8 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult {
     snapshot = titleStructuredConversationTabs(
-      inlineRuntimeBrowserTabFavicons(this, snapshot),
-      (sessionId) => this.structuredConversationTabName(snapshot.worktree, sessionId),
+      inlineRuntimeBrowserTabFavicons(this, this.settleOwedMobileSessionSnapshotVersion(snapshot)),
+      structuredConversationTabNamer(snapshot.worktree, this.savedWorkspaceTabs(snapshot.worktree)),
       structuredConversationForked
     )
     return projectTabsWithBotHomePins(this.store, snapshot, this.getMobileSessionProjectionHost())
@@ -103,13 +101,17 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     }
     // An older fork's shown name reads its source's, so the source's open forks retitle with it.
     const store = getStructuredAgentSessionHost()?.deps?.store
-    const names = new Map([[sessionId, this.structuredConversationTabName(workspaceId, sessionId)]])
+    const nameFor = structuredConversationTabNamer(
+      workspaceId,
+      this.savedWorkspaceTabs(workspaceId)
+    )
+    const names = new Map([[sessionId, nameFor(sessionId)]])
     for (const tab of snapshot.tabs) {
       if (
         tab.type === 'agent-session' &&
         store?.getConversation(tab.sessionId)?.forkedFrom?.sessionId === sessionId
       ) {
-        names.set(tab.sessionId, this.structuredConversationTabName(workspaceId, tab.sessionId))
+        names.set(tab.sessionId, nameFor(tab.sessionId))
       }
     }
     const next = retitleStructuredConversationTabs(snapshot, names, structuredConversationForked)
@@ -118,18 +120,8 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     }
   }
 
-  /** The desktop tab's rename, else the chat's saved name; null leaves the agent's default label. */
-  private structuredConversationTabName(workspaceId: string, sessionId: string): string | null {
-    const record = getStructuredAgentSessionHost()?.deps?.store?.getConversation(sessionId)
-    const customLabel = this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[
-      workspaceId
-    ]?.find((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)?.customLabel
-    const store = getStructuredAgentSessionHost()?.deps?.store
-    const conversationName =
-      store && record?.location.workspaceId === workspaceId
-        ? agentSessionRecordShownName(store, record)
-        : null
-    return structuredChatDisplayName(customLabel, conversationName, '') || null
+  private savedWorkspaceTabs(workspaceId: string) {
+    return () => this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[workspaceId]
   }
 
   protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {

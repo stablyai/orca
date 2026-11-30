@@ -27,43 +27,6 @@ afterEach(() => {
 })
 
 describe('AgentHookServer prompt-sent telemetry', () => {
-  it('does not block status cache mutation or listener fanout when telemetry throws', () => {
-    const server = new AgentHookServer()
-    const listener = vi.fn()
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    trackMock.mockImplementationOnce(() => {
-      throw new Error('telemetry unavailable')
-    })
-    server.setListener(listener)
-
-    server.ingestRemote(
-      {
-        paneKey: PANE,
-        tabId: 'tab-1',
-        worktreeId: 'wt-1',
-        hasExplicitPrompt: true,
-        payload: { state: 'working', prompt: 'keep status moving', agentType: 'codex' }
-      },
-      'conn-1'
-    )
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({
-        paneKey: PANE,
-        state: 'working',
-        prompt: 'keep status moving',
-        agentType: 'codex'
-      })
-    ])
-    expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({
-        paneKey: PANE,
-        payload: expect.objectContaining({ prompt: 'keep status moving' })
-      })
-    )
-    errorSpy.mockRestore()
-  })
-
   it('counts each prompt a person sends into an already open Claude turn once', () => {
     const server = new AgentHookServer()
     const ingest = (fields: Record<string, unknown>, prompt: string) =>

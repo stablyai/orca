@@ -1,4 +1,4 @@
-// Share one read-only host status stream per target. Retain latest summaries across disconnect and merge fresh snapshots; tab maps own visibility, so this feed never retracts summaries.
+// Share one read-only host status stream per target. Retain latest summaries across disconnect and merge fresh snapshots; tab maps own visibility, so this feed retracts only deleted chats' summaries.
 
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type {
@@ -105,6 +105,11 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
         event.session.sessionId,
         event.session.hostExecutionOwned ? null : (event.session.sleptAt ?? null)
       )
+    } else if (event.type === 'removed' && Array.isArray(event.sessionIds)) {
+      for (const sessionId of event.sessionIds) {
+        confirmedSessions.delete(sessionId)
+        knownSleep.delete(sessionId)
+      }
     } else {
       return
     }
