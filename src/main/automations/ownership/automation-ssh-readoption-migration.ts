@@ -83,6 +83,12 @@ export function migrateAutomationsForSshReadoption(input: AutomationSshReadoptio
   const newHostId = toSshExecutionHostId(input.newTargetId)
   const generation = sanitizeSshTargetGeneration(input.newTargetGeneration)
   let changed = false
+  // Runs first: a run shares its automation's context objects, which the loop below edits in place.
+  const runs = input.automationRuns.map((run) => migratedRun(run, oldHostId, newHostId))
+  if (runs.some((run, index) => run !== input.automationRuns[index])) {
+    input.replaceAutomationRuns(runs)
+    changed = true
+  }
   for (const automation of input.automations) {
     if (migrateContextHostIds(automation, oldHostId, newHostId)) {
       changed = true
@@ -100,11 +106,6 @@ export function migrateAutomationsForSshReadoption(input: AutomationSshReadoptio
     }
     automation.executionTargetId = input.newTargetId
     rewriteCapturedGeneration(automation, generation)
-    changed = true
-  }
-  const runs = input.automationRuns.map((run) => migratedRun(run, oldHostId, newHostId))
-  if (runs.some((run, index) => run !== input.automationRuns[index])) {
-    input.replaceAutomationRuns(runs)
     changed = true
   }
   return changed

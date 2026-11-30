@@ -3,6 +3,7 @@ import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus
 } from '../../../shared/automations/history/automation-run'
+import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -224,7 +225,7 @@ export function updateAutomationRun(
     (!isFinalAutomationRunStatus(result.status) ||
       (previous.error === AUTOMATION_RUN_CANCELLED_ERROR && result.status !== previous.status))
   ) {
-    return previous
+    return markAutomationRunResultIgnored(previous)
   }
   const { errorCode: _code, errorParams: _params, ...current } = previous
   const workspaceId = result.workspaceId ?? current.workspaceId
