@@ -59,8 +59,10 @@ type Watch = {
   activityAt: number
   /** Root tool calls running and prompts waiting on a person: the model is not what is awaited. */
   paused: Set<string>
-  /** Items whose revisions never matter here (messages, reasoning, the turn row): no read needed. */
-  plain: Set<string>
+  /** Items whose revisions never matter here (messages, reasoning, the turn row): no read needed.
+   *  True for model output; false for a turn or status row (a context-usage update), which
+   *  restarts the stopwatch but doesn't end a stall after a tool call. */
+  plain: Map<string, boolean>
   /** Items being read; true when a change landed meanwhile and the read must run again. */
   reading: Map<string, boolean>
   lastRetry?: string
@@ -112,7 +114,7 @@ export class ChatWorkerModelWait {
       turnKey: `${sessionId}:${startedAt}`,
       activityAt: startedAt,
       paused: new Set(),
-      plain: new Set(),
+      plain: new Map(),
       reading: new Map(),
       retried: false,
       changed: false,
@@ -179,10 +181,13 @@ export class ChatWorkerModelWait {
       return
     }
     for (const itemId of itemIds) {
-      if (watch.plain.has(itemId)) {
+      const output = watch.plain.get(itemId)
+      if (output !== undefined) {
         watch.activityAt = this.now()
         watch.lastRetry = undefined
-        watch.tool = undefined
+        if (output) {
+          watch.tool = undefined
+        }
       } else if (watch.reading.has(itemId)) {
         // A tool streaming its output commits often: one read in flight, then one for the latest.
         watch.reading.set(itemId, true)
@@ -237,10 +242,12 @@ export class ChatWorkerModelWait {
     }
     watch.activityAt = at
     watch.lastRetry = undefined
-    watch.tool =
-      body.kind === 'tool-call' && isRootAgentJournalItem(item) && body.state !== 'running'
-        ? { itemId, at }
-        : undefined
+    const output = body.kind !== 'turn' && body.kind !== 'status'
+    if (body.kind === 'tool-call' && isRootAgentJournalItem(item) && body.state !== 'running') {
+      watch.tool = { itemId, at }
+    } else if (output) {
+      watch.tool = undefined
+    }
     // A queued follow-up runs as a new provider turn under the same working status.
     if (body.kind === 'turn' && body.state === 'running' && body.turnId !== watch.turnId) {
       if (watch.turnId !== undefined) {
@@ -259,7 +266,7 @@ export class ChatWorkerModelWait {
     } else {
       watch.paused.delete(itemId)
       if (body.kind !== 'tool-call' && body.kind !== 'approval' && body.kind !== 'question') {
-        watch.plain.add(itemId)
+        watch.plain.set(itemId, output)
       }
     }
   }

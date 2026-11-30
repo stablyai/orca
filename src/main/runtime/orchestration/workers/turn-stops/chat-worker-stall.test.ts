@@ -79,6 +79,8 @@ const toolCall = (state: 'running' | 'completed'): AgentJournalItemBody => ({
   state
 })
 
+const turnRow: AgentJournalItemBody = { kind: 'turn', turnId: 'turn-1', state: 'running' }
+
 it('tells the coordinator once, as a typed stall, when nothing follows a finished tool call', async () => {
   const worker = chatWorker()
   const dispatchId = openDispatch(worker.db, worker.run.id)
@@ -87,6 +89,9 @@ it('tells the coordinator once, as a typed stall, when nothing follows a finishe
   await worker.write('tool-1', toolCall('running'))
   await vi.advanceTimersByTimeAsync(3 * MINUTE)
   await worker.write('tool-1', toolCall('completed'))
+  // The turn row records the provider's context use just after the tool: not model output.
+  await worker.write('turn-1', turnRow)
+  await worker.write('turn-1', turnRow)
   await vi.advanceTimersByTimeAsync(40 * MINUTE)
 
   const [stall, ...rest] = worker.mail()
