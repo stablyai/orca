@@ -16,9 +16,9 @@ import {
   ACP_REOPEN_FAILED,
   acpListedSessionFolder,
   acpReopenTakeover,
-  acpSessionOtherFolder,
-  acpSessionNotRestoredRow
+  acpSessionOtherFolder
 } from './acp-session-reopen-failure'
+import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { ACP_HANDLE_TRANSPORT, acpAgentName } from '../acp-structured-agent-definitions'
@@ -34,6 +34,11 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
+import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
+import {
+  acpDeferredPermissionHooks,
+  deferAcpPermissionMode
+} from '../../options/acp-deferred-permission-mode'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
@@ -55,13 +60,15 @@ type AcpHandshakeInput = {
   }
   onSettled: AcpStructuredTurnsDeps['settle']
   onSessionLost: AcpStructuredTurnsDeps['sessionLost']
+  poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
+  onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
 }
 
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
-  const { spec } = launch
+  const { spec, cwd, env, resume } = launch
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
@@ -81,25 +88,20 @@ export async function initializeAcpStructuredSession(
   }
   const sessionMeta = sessionMetaRefused ? undefined : launch.sessionMeta
   options.adoptInitialize(initialized)
-  const meta = await spec.resolveSessionMeta?.({
-    initialized,
-    cwd: launch.cwd,
-    env: launch.env,
-    signal: input.signal
-  })
+  const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
   assertStarting()
   // Choose authentication using the execution host's launch environment.
   const authMethodId = spec.authMethod?.({
     advertised: (initialized.authMethods ?? []).map((method) => method.id),
-    env: launch.env,
+    env,
     antigravityChatAuth: launch.antigravityChatAuth
   })
   const setup = {
     authMethodId,
+    ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
     authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
     resumePreference: spec.resumePreference
   }
-  const resume = launch.resume
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
@@ -112,8 +114,14 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
-  if (resume) {
-    const reopenMeta = launch.sessionMetaOnReopen ? sessionMeta : undefined
+  if (resume && input.poisoned?.has(resume.sessionId)) {
+    deps.logger?.warn(ACP_REOPEN_FAILED, {
+      scope: 'acp-restore-failed',
+      error: 'poisoned',
+      sessionId
+    })
+    takeover = { replaces: { key: resume.key, reason: 'restore-failed', replacedAt: now() } }
+  } else if (resume) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -127,7 +135,7 @@ export async function initializeAcpStructuredSession(
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
-                ...acpSessionStartMeta(spec, meta, reopenMeta),
+                ...acpSessionStartMeta(spec, meta),
                 ...setup
               },
               acceptSession
@@ -235,34 +243,15 @@ export async function initializeAcpStructuredSession(
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const mode = spec.permissionModeConfig
-  // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
-  if (mode && acquire.permissionMode !== 'own' && !connection.kept) {
-    // Fail startup rather than silently use a different permission mode.
-    const wanted = acquire.permissionMode ?? 'ask'
-    const requested = child.permissionModes?.[wanted]
-    if (requested === undefined) {
-      throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
-    }
-    const configId = options.modeConfigId()
-    const current = (configOptions: typeof options.configOptions) =>
-      configOptions.find((option) => option.id === configId)?.currentValue
-    // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
-    const enforced =
-      started.kind !== 'new' &&
-      mode.reopenReportsEnforcedMode === true &&
-      current(options.configOptions) === requested
-    if (!enforced) {
-      await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
-        assertStarting()
-        if (current(configOptions) !== requested) {
-          throw new Error('Permission mode could not be confirmed')
-        }
-        options.adoptConfigOptions(configOptions)
-      })
-      assertStarting()
-    }
-  }
+  const deferredPermission = await applyAcpHandshakePermissionMode({
+    child,
+    connection,
+    options,
+    agentName,
+    reopen: started.kind !== 'new',
+    wanted: acquire.permissionMode,
+    assertStarting
+  })
   // A load restores the conversation's own model, so only a new session runs the launch choice.
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
@@ -277,28 +266,22 @@ export async function initializeAcpStructuredSession(
     ...takeover
   }
   const reading = liveLane
-  const unbind = acquire.events?.bindReadingControl?.({
+  child.unbindReadingControl = acquire.events?.bindReadingControl?.({
     pauseReading: () => connection.pauseReading(),
     resumeReading: () => {
       connection.resumeReading()
       reading.retry()
     }
   })
-  if (unbind) {
-    child.unbindReadingControl = unbind
-  }
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  // Include warning rows missed by earlier failed starts.
-  const lost = [
-    ...(launch.resume?.lossKeys ?? []),
-    ...(takeover?.replaces ? [takeover.replaces.key] : [])
-  ]
-  for (const key of lost) {
-    liveLane.apply(acpSessionNotRestoredRow(key, started.sessionId, agentName))
+  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
+  if (warnings.length > 0) {
+    reading.apply(warnings)
   }
   assertStarting()
+  child.resumed = started.kind !== 'new'
   child.childStops = childStops
   child.lane = liveLane
   child.turns = new AcpStructuredTurns({
@@ -311,8 +294,16 @@ export async function initializeAcpStructuredSession(
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
+    cancelGraceMs: deps.stopGraceMs,
+    onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
+  if (deferredPermission !== undefined) {
+    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
+  }
+  if (takeover && resume) {
+    input.poisoned?.clear(resume.sessionId)
+  }
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

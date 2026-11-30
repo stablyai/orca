@@ -155,7 +155,9 @@ export function MobileBotItemPage({
     loaded: view.item !== null,
     host: view.item ? { item: view.item, events: view.events } : null,
     onOpenWithCard: jump.top,
-    send: quick
+    send: quick,
+    commentScope: `bot-item-comment:${uid}`,
+    hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
   const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })

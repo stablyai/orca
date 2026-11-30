@@ -42,20 +42,15 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
-    if (typeof state.settings?.floatingWorkspaceInSettings !== 'boolean') {
-      this.runtime.loadNeedsSave = true
-      // Not a default: a defaults-spreading writer would hide Floating Workspace from existing profiles.
-      state = {
-        ...state,
-        settings: { ...state.settings, floatingWorkspaceInSettings: existingProfile }
-      }
-    }
-    if (typeof state.settings?.nativeChatMarkNewMessages !== 'boolean') {
-      this.runtime.loadNeedsSave = true
-      // Why not a default: writers that spread defaults into saved settings would turn existing profiles off.
-      state = {
-        ...state,
-        settings: { ...state.settings, nativeChatMarkNewMessages: existingProfile }
+    // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
+    for (const key of [
+      'floatingWorkspaceInSettings',
+      'nativeChatMarkNewMessages',
+      'nativeChatComposerDetails'
+    ] as const) {
+      if (typeof state.settings?.[key] !== 'boolean') {
+        this.runtime.loadNeedsSave = true
+        state = { ...state, settings: { ...state.settings, [key]: existingProfile } }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
@@ -152,7 +147,7 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, experimentalNewWorktreeCardStyle: false } }
   }
 
-  /** App rail defaults on for new profiles; profiles saved before without a choice keep it off. */
+  /** App rail starts off for new profiles; profiles saved before without a choice also stay off. */
   keepAppRailOffForExistingProfiles(state: PersistedState, savedProfile: unknown): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
       return state
@@ -163,6 +158,22 @@ export class LoadedCohortMigrationOperations {
     }
     this.runtime.loadNeedsSave = true
     return { ...state, settings: { ...state.settings, experimentalAppRail: false } }
+  }
+
+  /** The sidebar Mobile item starts hidden for new profiles; profiles saved before without a choice keep it shown. */
+  keepMobileButtonForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return state
+    }
+    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    if (typeof saved?.showMobileButton === 'boolean') {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    return { ...state, settings: { ...state.settings, showMobileButton: true } }
   }
 
   /** Orca chats follow a deleted workspace on new profiles; saved ones keep the older combined switch's choice. */
