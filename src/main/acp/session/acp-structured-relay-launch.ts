@@ -26,7 +26,7 @@ export async function relayAcpStructuredLaunch(
   const sessionId = input.acquire.identity.sessionId
   const { spec } = launch
   // Keep the last abort check and spawn synchronous when no temp directory is needed.
-  const { connect, tempEnv, discardTemp } = await acpLaunchConnect(
+  const { connect, tempEnv, discardTemp, beforeHostSpawn } = await acpLaunchConnect(
     input.deps,
     launch,
     closedBeforeSpawn,
@@ -46,7 +46,8 @@ export async function relayAcpStructuredLaunch(
       launchRelayedAcpAgent(
         input,
         { ...kept, preparedAccount: accountReady.preparedAccount },
-        processLaunch
+        processLaunch,
+        beforeHostSpawn
       )
     )
     // The last wait before the synchronous spawn; a relayed agent already runs on its login.

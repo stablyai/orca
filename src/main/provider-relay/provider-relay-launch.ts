@@ -13,4 +13,6 @@ export type ProviderRelayLaunch = {
   only?: 'spawn' | 'reattach'
   /** Session state the daemon keeps for the next attach; only a daemon that can keep it relays. */
   keep?: ProviderRelayKeepSpec
+  /** Right before the daemon spawns a fresh agent (none kept to reattach); a throw refuses it. */
+  beforeSpawn?: () => Promise<void>
 }

@@ -1,53 +1,46 @@
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { nativeChatScratchFolderName } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 
-const relayedRun = (sessionId: string) => ({
-  sessionId,
-  lastRunPlacement: {
-    fence: 3,
-    kind: 'relayed',
-    relayId: `r-${sessionId}`,
-    daemon: { instance: 'daemon-start', pid: 4242, startedAtMs: 1 },
-    agent: { hostId: 'local', pid: 4243, processStartTimeMs: 1, spawnToken: 't' }
-  }
-})
-vi.mock('../../../provider-relay/app-provider-relays', () => ({
-  providerRelayRunLiveness: async ({ sessionId }: { sessionId: string }) =>
-    sessionId === 'kept-chat' ? 'kept' : 'gone'
-}))
-vi.mock('../../../provider-relay/provider-relay-route', () => ({ providerRelayRoute: () => ({}) }))
 vi.mock('../../../runtime/agent-session/records/agent-session-record-store-slot', () => ({
   peekOpenedAgentSessionRecordStore: () => ({
-    listRecords: () => [relayedRun('kept-chat'), relayedRun('gone-chat')]
+    listRecords: () => [{ sessionId: 'kept-chat' }, { sessionId: 'new-chat' }]
   })
 }))
 
 const { acpPrivateTempConnect } = await import('../acp-private-temp')
 
-const tag = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 10)
+const folder = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 16)
 
 describe('ACP private temp folders', () => {
-  it('keeps the folder a kept agent still runs in and clears every other earlier run', async () => {
+  it("keeps a chat's folder while the chat exists and empties it only for a fresh spawn", async () => {
     const data = await mkdtemp(join(tmpdir(), 'acp-temp-'))
-    const root = join(data, 'acp-temp', 'antigravity')
-    await mkdir(root, { recursive: true })
-    for (const name of [`${tag('kept-chat')}-0a0b0c`, `${tag('gone-chat')}-010203`, 'run-AbCdEf']) {
-      await mkdir(join(root, name))
+    const dataRoot = join(data, 'acp-temp', 'antigravity')
+    await mkdir(join(dataRoot, folder('kept-chat')), { recursive: true })
+    // The kept agent's socket and files stay through the next run's sweep.
+    await writeFile(join(dataRoot, folder('kept-chat'), 'agent.sock'), '')
+    for (const name of [folder('deleted-chat'), 'run-AbCdEf', 'ab12cd34ef-0a0b0c']) {
+      await mkdir(join(dataRoot, name))
     }
+    const connect = vi.fn(() => ({ onExit: vi.fn() }))
     const temp = await acpPrivateTempConnect(
-      { spec: { agent: 'antigravity' }, dataDirectory: data, connect: vi.fn() },
+      { spec: { agent: 'antigravity' }, dataDirectory: data, connect },
       () => {},
       'new-chat'
     )
-    const made = basename(temp.env.TMPDIR)
-    expect(made.startsWith(`${tag('new-chat')}-`)).toBe(true)
-    // The data root, or a short /tmp root where a socket path would overflow; both are cleared.
-    const left = new Set([...(await readdir(root)), ...(await readdir(dirname(temp.env.TMPDIR)))])
-    expect([...left].sort()).toEqual([`${tag('kept-chat')}-0a0b0c`, made].sort())
-    await rm(temp.env.TMPDIR, { recursive: true, force: true })
+    const root = dirname(temp.env.TMPDIR)
+    expect(basename(temp.env.TMPDIR)).toBe(folder('new-chat'))
+    const left = new Set([...(await readdir(dataRoot)), ...(await readdir(root))])
+    expect([...left].sort()).toEqual([folder('kept-chat')])
+    expect(await readdir(join(dataRoot, folder('kept-chat')))).toEqual(['agent.sock'])
+    // A fresh spawn of the chat starts in its emptied folder.
+    await mkdir(temp.env.TMPDIR, { recursive: true })
+    await writeFile(join(temp.env.TMPDIR, 'stale.sock'), '')
+    await temp.beforeHostSpawn()
+    expect(await readdir(temp.env.TMPDIR)).toEqual(['.orca-chat'])
     await rm(data, { recursive: true, force: true })
+    await rm(temp.env.TMPDIR, { recursive: true, force: true })
   })
 })

@@ -1,7 +1,10 @@
-// A chat's agent may outlive Orca under the terminal host, so its temp folder is named for the chat
-// and kept while that run may still go; every other earlier run's folder is cleared.
+// Each agent process gets a temp folder of its own (agy binds fixed-name sockets under TMPDIR). A
+// chat's agent runs in its chat's folder, which it keeps through an Orca restart under the terminal
+// host; the folder is emptied only right before a fresh agent of that chat spawns, which happens
+// only once the last one is gone. Anything else runs in a folder of its own run.
 
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
@@ -11,34 +14,27 @@ import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-st
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
-import { liveRelayedChats } from './acp-instructions-earlier-runs'
-import { acpKeptLaunchTemp } from '../process/acp-kept-launch-permission'
-import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
+import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
 
 const wipes = new Map<string, Promise<void>>()
-/** A chat's run folders start with this much of its scratch folder name, then `-`. */
-const CHAT_TAG_CHARS = 10
-const UNTAGGED = 'run'
+const CHAT_FOLDER = /^[0-9a-f]{16}$/
+const RUN_PREFIX = 'run-'
 // Why: agent children bind sockets under TMPDIR; reported MCP proxy names run 43-46 bytes.
-const SOCKET_UNDER_RUN_FOLDER = `/${'x'.repeat(CHAT_TAG_CHARS)}-xxxxxx/${'x'.repeat(56)}`
-/** Per root: run folders this app run made and hasn't removed, by name. */
+const SOCKET_UNDER_RUN_FOLDER = `/${'x'.repeat(16)}/${'x'.repeat(56)}`
+/** Per root: chat folders launched this app run, kept even before their chat's record shows. */
+const launchedThisRun = new Map<string, Set<string>>()
+/** Per root: run folders this app run made and hasn't removed. */
 const madeThisRun = new Map<string, Set<string>>()
-/** Per root and chat tag: earlier runs' folders a clear kept for a chat its host may still run. */
-const keptEarlier = new Map<string, Map<string, Set<string>>>()
-/** Per root: the clear in flight, or done (true) once every chat's run was known. */
-const clears = new Map<string, Promise<boolean> | true>()
+/** Per root: the sweep in flight, or done (true) once the chat records were read. */
+const sweeps = new Map<string, Promise<boolean> | true>()
 
-const chatTag = (sessionId: string): string =>
-  nativeChatScratchFolderName(sessionId).slice(0, CHAT_TAG_CHARS)
-const tagOf = (name: string): string | null =>
-  name.charAt(CHAT_TAG_CHARS) === '-' ? name.slice(0, CHAT_TAG_CHARS) : null
+const chatFolderName = (sessionId: string): string =>
+  nativeChatScratchFolderName(sessionId).slice(0, 16)
 
-function removeRunFolder(
-  root: string,
-  name: string,
-  logger?: StructuredAgentSessionLogger
-): Promise<void> {
-  return removeFolder(join(root, name), logger).finally(() => madeThisRun.get(root)?.delete(name))
+const named = (map: Map<string, Set<string>>, root: string): Set<string> => {
+  const names = map.get(root) ?? new Set<string>()
+  map.set(root, names)
+  return names
 }
 
 function removeFolder(path: string, logger?: StructuredAgentSessionLogger): Promise<void> {
@@ -85,10 +81,10 @@ function acpTempRoot(dataRoot: string, logger?: StructuredAgentSessionLogger): s
   return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, 8))
 }
 
-/** Earlier runs' folders go, except a chat's whose relayed run may still go (its kept agent uses
- *  it) and this run's. Until the chat records open, the relay route is installed and the root reads,
- *  every chat's folder stays and a later launch clears again. */
-async function clearEarlierRuns(root: string, logger?: StructuredAgentSessionLogger) {
+/** Earlier runs' leftovers go: run folders, and chat folders whose chat no longer exists. A chat's
+ *  folder stays while its chat does, whatever its agent is doing. Until the chat records open, chat
+ *  folders stay and a later launch sweeps again. */
+async function sweepEarlierRuns(root: string, logger?: StructuredAgentSessionLogger) {
   const listed = await readdir(root).then(
     (names) => names,
     (error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? [] : null)
@@ -96,108 +92,64 @@ async function clearEarlierRuns(root: string, logger?: StructuredAgentSessionLog
   if (!listed) {
     return false
   }
-  const tags = new Set(listed.flatMap((name) => tagOf(name) ?? []))
-  // The route is installed before any chat launches; without one (Windows, serve) nothing is kept.
-  const live =
-    tags.size === 0 || providerRelayRoute() === null
-      ? new Set<string>()
-      : await liveRelayedChats(tags, chatTag)
-  const known = live !== null
-  const made = madeThisRun.get(root)
-  const kept = new Map<string, Set<string>>()
-  const gone: string[] = []
-  for (const name of listed) {
-    const tag = tagOf(name)
-    if (made?.has(name)) {
-      continue
-    }
-    if (tag === null || (known && !live.has(tag))) {
-      gone.push(name)
-    } else {
-      kept.set(tag, (kept.get(tag) ?? new Set()).add(name))
-    }
-  }
-  keptEarlier.set(root, kept)
+  const store = listed.some((name) => CHAT_FOLDER.test(name))
+    ? peekOpenedAgentSessionRecordStore()
+    : null
+  const chats = store && new Set(store.listRecords().map((r) => chatFolderName(r.sessionId)))
+  const gone = listed.filter(
+    (name) =>
+      !madeThisRun.get(root)?.has(name) &&
+      !launchedThisRun.get(root)?.has(name) &&
+      (!CHAT_FOLDER.test(name) || (chats !== null && !chats.has(name)))
+  )
   await Promise.allSettled(gone.map((name) => removeFolder(join(root, name), logger)))
-  return known
+  return chats !== null || !listed.some((name) => CHAT_FOLDER.test(name))
 }
 
-function clearRoot(root: string, logger?: StructuredAgentSessionLogger): Promise<boolean> | true {
-  let clear = clears.get(root)
-  if (!clear) {
-    const attempt = clearEarlierRuns(root, logger).then((done) => {
-      if (done) {
-        clears.set(root, true)
-      } else {
-        clears.delete(root)
-      }
-      return done
-    })
-    clears.set(root, attempt)
-    clear = attempt
+function sweepRoot(root: string, logger?: StructuredAgentSessionLogger): Promise<boolean> {
+  const done = sweeps.get(root)
+  if (done) {
+    return done === true ? Promise.resolve(true) : done
   }
-  return clear
+  const attempt = sweepEarlierRuns(root, logger).then((swept) => {
+    if (swept) {
+      sweeps.set(root, true)
+    } else {
+      sweeps.delete(root)
+    }
+    return swept
+  })
+  sweeps.set(root, attempt)
+  return attempt
 }
 
-/** A new run folder, named for its chat when it has one; listed as this run's before it exists. */
-async function makeRunFolder(root: string, sessionId: string | undefined) {
-  await mkdir(root, { recursive: true })
-  const made = madeThisRun.get(root) ?? new Set<string>()
-  madeThisRun.set(root, made)
-  for (;;) {
-    const tag = sessionId === undefined ? UNTAGGED : chatTag(sessionId)
-    const name = `${tag}-${randomBytes(3).toString('hex')}`
-    if (made.has(name)) {
-      continue
-    }
-    made.add(name)
-    try {
-      await mkdir(join(root, name), { mode: 0o700 })
-      return name
-    } catch (error) {
-      made.delete(name)
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
-        throw error
-      }
-    }
-  }
-}
-
-/** The kept agent's own folder as its note names it, when it is one of this chat's. */
-function keptFolderOf(sessionId: string, note: string | undefined): string | null {
-  const name = acpKeptLaunchTemp(note)
-  return name !== null && new RegExp(`^${chatTag(sessionId)}-[0-9a-f]{6}$`).test(name) ? name : null
-}
-
-/** The chat's earlier folders a clear kept, but `except` (the one its kept agent still runs in). */
-function removeKeptEarlier(
-  root: string,
-  sessionId: string,
-  except: string | null,
-  logger?: StructuredAgentSessionLogger
-): void {
-  const tag = chatTag(sessionId)
-  const names = keptEarlier.get(root)?.get(tag)
-  for (const name of names ?? []) {
-    if (name !== except) {
-      names?.delete(name)
-      void removeFolder(join(root, name), logger)
-    }
+/** A folder of one process's own, gone with it. */
+function oneRunFolder(root: string, logger?: StructuredAgentSessionLogger) {
+  const path = mkdtempSync(join(root, RUN_PREFIX))
+  const name = path.slice(root.length + 1)
+  named(madeThisRun, root).add(name)
+  return {
+    path,
+    remove: () => void removeFolder(path, logger).finally(() => madeThisRun.get(root)?.delete(name))
   }
 }
 
 export type AcpPrivateTemp<Connection> = {
-  /** The run folder as TMPDIR, TEMP and TMP, for a spawn that doesn't go through `connect`. */
+  /** The folder as TMPDIR, TEMP and TMP, for a spawn that doesn't go through `connect`. */
   env: Record<string, string>
   connect: ConnectAcpAgent<Connection>
-  /** For a launch that never connects: its folder goes. */
+  /** Right before the terminal host spawns a fresh agent for the chat: its folder is emptied. */
+  beforeHostSpawn: () => Promise<void>
+  /** For a launch that never connects: a folder of its own goes. */
   discard: () => void
 }
 
+const tempEnv = (path: string) => ({ TMPDIR: path, TEMP: path, TMP: path })
+
 /**
- * Isolates each agent process in a new folder, removed when the process is proven to have exited.
- * A chat's agent the terminal host keeps runs on in its folder, which its launch note names; one
- * reattached here keeps that folder until it exits, and this launch's goes at once.
+ * The launch's temp folder. A chat's (with `sessionId`) is its chat's: a reattached agent goes on in
+ * it, and only a fresh spawn empties it. If emptying fails, or the host may have spawned an agent
+ * for this launch already (an unanswered spawn), the direct spawn runs in a folder of its own.
  */
 export async function acpPrivateTempConnect<
   Connection extends Pick<AcpStructuredConnection, 'onExit'> = AcpStructuredConnection
@@ -212,65 +164,92 @@ export async function acpPrivateTempConnect<
 ): Promise<AcpPrivateTemp<Connection>> {
   const dataRoot = join(deps.dataDirectory, 'acp-temp', deps.spec.agent)
   const root = acpTempRoot(dataRoot, deps.logger)
+  const chat = sessionId === undefined ? null : chatFolderName(sessionId)
+  if (chat !== null) {
+    named(launchedThisRun, root).add(chat)
+  }
   // Why: runs from before the /tmp root left their folders (about 1 GB each) in the data root.
-  await Promise.all([...new Set([dataRoot, root])].map(async (at) => clearRoot(at, deps.logger)))
-  const name = await makeRunFolder(root, sessionId).catch((error: unknown) => {
-    throw launchPreparationFailure(error)
-  })
-  const path = join(root, name)
+  await Promise.all([...new Set([dataRoot, root])].map((at) => sweepRoot(at, deps.logger)))
+  const own = await mkdir(root, { recursive: true })
+    .then(() => (chat === null ? oneRunFolder(root, deps.logger) : null))
+    .catch((error: unknown) => {
+      throw launchPreparationFailure(error)
+    })
+  const chatPath = chat === null ? null : join(root, chat)
+  let hostSpawned = false
   let connected = false
-  const remove = () => void removeRunFolder(root, name, deps.logger)
-  const env = { TMPDIR: path, TEMP: path, TMP: path }
   return {
-    env,
+    env: tempEnv(own?.path ?? chatPath ?? root),
+    beforeHostSpawn: async () => {
+      if (chatPath !== null && sessionId !== undefined) {
+        hostSpawned = true
+        if (!emptyChatFolder(chatPath, sessionId)) {
+          throw launchPreparationFailure(new Error('another chat holds this chat temp folder'))
+        }
+      }
+    },
     discard: () => {
       if (!connected) {
         connected = true
-        remove()
+        own?.remove()
       }
     },
     connect: (launch, options) => {
       connected = true
-      const relayed = options.relayed
-      // The reattached kept agent's chat, and its own folder from the note its spawn left (null: a
-      // build that didn't say).
-      const keptChat = relayed?.reattached === true ? sessionId : undefined
-      const kept = keptChat ? keptFolderOf(keptChat, relayed?.child.attachResult?.launchNote) : null
+      let folder: { path: string; remove?: () => void } | null = own
       try {
         closedBeforeSpawn()
+        // A relayed agent runs in what the host spawned it with; only a direct spawn prepares one.
+        folder = options.relayed
+          ? own
+          : (own ?? directChatFolder(root, chatPath, hostSpawned, sessionId))
+        const env = folder ? tempEnv(folder.path) : {}
         const connection = deps.connect({ ...launch, env: { ...launch.env, ...env } }, options)
-        if (keptChat !== undefined) {
-          remove()
-          if (kept !== null) {
-            removeKeptEarlier(root, keptChat, kept, deps.logger)
-          }
-        } else if (sessionId !== undefined) {
-          // A fresh agent spawns only once the chat's last one is gone, so its folders go too.
-          removeKeptEarlier(root, sessionId, null, deps.logger)
-        }
-        connection.onExit((exit) => {
-          // An exit the host couldn't prove leaves the folder to a later run's clear.
-          if (exit.outcomeLost) {
-            return
-          }
-          if (keptChat === undefined) {
-            remove()
-            return
-          }
-          removeKeptEarlier(root, keptChat, null, deps.logger)
-          if (kept !== null) {
-            void removeRunFolder(root, kept, deps.logger)
-          }
-        })
+        connection.onExit(() => folder?.remove?.())
         return connection
       } catch (error) {
-        // An agent the host already spawned for this launch may outlive a failed close: its
-        // folder is left to a later run's clear.
-        if (!relayed) {
-          remove()
-        }
+        folder?.remove?.()
         throw error
       }
     }
   }
+}
+
+/** Names the chat a folder is for, so a hash shared with another chat is never emptied. */
+const OWNER_FILE = '.orca-chat'
+
+/** Empties the chat's folder for its fresh agent; false when another chat's name is on it. */
+function emptyChatFolder(path: string, sessionId: string): boolean {
+  let owner: string | null = null
+  try {
+    owner = readFileSync(join(path, OWNER_FILE), 'utf8')
+  } catch {
+    // None yet: a new folder, or one from before it was named.
+  }
+  if (owner !== null && owner !== sessionId) {
+    return false
+  }
+  rmSync(path, { recursive: true, force: true })
+  mkdirSync(path, { mode: 0o700 })
+  writeFileSync(join(path, OWNER_FILE), sessionId, { mode: 0o600 })
+  return true
+}
+
+/** The chat's folder emptied for a direct spawn, else a folder of the spawn's own. */
+function directChatFolder(
+  root: string,
+  chatPath: string | null,
+  hostSpawned: boolean,
+  sessionId: string | undefined
+): { path: string; remove?: () => void } {
+  if (chatPath !== null && sessionId !== undefined && !hostSpawned) {
+    try {
+      if (emptyChatFolder(chatPath, sessionId)) {
+        return { path: chatPath }
+      }
+    } catch {
+      // A file still held open (Windows) keeps the folder; this spawn gets one of its own.
+    }
+  }
+  return oneRunFolder(root)
 }

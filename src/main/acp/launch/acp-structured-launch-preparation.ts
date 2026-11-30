@@ -170,6 +170,8 @@ export async function acpLaunchConnect<
   tempEnv: Record<string, string>
   /** For a launch that never connects: its private temp folder goes. */
   discardTemp: () => void
+  /** Right before the terminal host spawns a fresh agent: the chat's temp folder is emptied. */
+  beforeHostSpawn?: () => Promise<void>
 }> {
   const temp = deps.spec.privateTempDirectory
     ? await acpPrivateTempConnect(deps, closedBeforeSpawn, sessionId).catch((error: unknown) => {
@@ -186,6 +188,7 @@ export async function acpLaunchConnect<
   return {
     connect: acpReleaseWithChild(connect, launch.release),
     tempEnv: temp?.env ?? {},
-    discardTemp: temp?.discard ?? (() => {})
+    discardTemp: temp?.discard ?? (() => {}),
+    ...(temp ? { beforeHostSpawn: temp.beforeHostSpawn } : {})
   }
 }

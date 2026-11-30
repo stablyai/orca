@@ -1,4 +1,5 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
+import { unansweredSpawn } from './provider-relay-unanswered-spawn'
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
 import { policyFor, type ProviderRelayOpenWork } from './provider-relay-detach-policy-for'
 export {
@@ -264,6 +265,7 @@ async function launchRelayed(
   if (!client || !spec || !(await daemonReadsFolder(client, spec.cwd))) {
     return null
   }
+  await relay.beforeSpawn?.()
   const channel = providerRelayChannel(client)
   let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
   try {
@@ -271,8 +273,7 @@ async function launchRelayed(
     const policy = policyFor(markers)
     spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
   } catch {
-    // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
-    return null
+    spawned = await unansweredSpawn(channel, relay.chatKey)
   }
   if (!('relayId' in spawned)) {
     return null

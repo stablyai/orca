@@ -1,4 +1,3 @@
-import { basename } from 'node:path'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
@@ -239,7 +238,9 @@ export async function launchRelayedAcpAgent(
     | 'antigravityChatAuth'
     | 'preparedAccount'
   >,
-  processLaunch: ProviderProcessLaunch
+  processLaunch: ProviderProcessLaunch,
+  /** Right before the host spawns a fresh agent; see `ProviderRelayLaunch.beforeSpawn`. */
+  beforeSpawn?: () => Promise<void>
 ): Promise<AcpRelayedProcess | null> {
   const { spec } = input.deps
   const versionSkipped = takeAcpKeptVersionSkip(input.acquire.identity.sessionId)
@@ -265,14 +266,14 @@ export async function launchRelayedAcpAgent(
       ...acpRelayKeep(spec.dialect),
       // An agent whose saved accounts share one login says which it launched on, so a later app
       // waits for it to exit before trusting that login again.
-      note: acpLaunchNote(launch.fullAccess, launch.toolsKey, {
-        ...(launch.spec.launchAccount ? { account: acpLaunchAccountKey(launch) ?? null } : {}),
-        ...(spec.privateTempDirectory && processLaunch.env?.TMPDIR
-          ? { temp: basename(processLaunch.env.TMPDIR) }
-          : {})
-      })
+      note: acpLaunchNote(
+        launch.fullAccess,
+        launch.toolsKey,
+        launch.spec.launchAccount ? { account: acpLaunchAccountKey(launch) ?? null } : {}
+      )
     },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
+    ...(beforeSpawn ? { beforeSpawn } : {}),
     ...(appBound ? { only: 'reattach' as const } : {})
   }
   const relayed = await launchRelayedProviderProcess(processLaunch, relay).catch(refuse)
