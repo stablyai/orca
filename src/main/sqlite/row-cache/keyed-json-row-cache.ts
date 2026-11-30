@@ -307,8 +307,9 @@ export class KeyedJsonRowCache {
         }
         return { kind: 'rows', receipt }
       } finally {
-      if (db.isTransaction) {
-        db.exec('ROLLBACK')
+        if (db.isTransaction) {
+          db.exec('ROLLBACK')
+        }
       }
     } catch (error) {
       if (classifyRowCacheFailure(error) !== 'corrupt') {
