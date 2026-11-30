@@ -521,6 +521,20 @@ describe('a worker waiting on its own background task', () => {
       expect(workerMail()).toEqual([])
     })
 
+    it('does not wake a worker explicitly asked to stop via fallback timer or restart recovery', () => {
+      endWait('antigravity')
+      expect(workerMail()).toEqual([])
+
+      db.markWorkerStopUnknown(chatDispatch, 'stop unproven')
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
+    })
+
     it('does not wake a user-stopped background task after a restart before the finish report fires', () => {
       stopRequestedSince = (sessionId, since) => sessionId === SESSION && since === TURN_END
       endWait('antigravity')

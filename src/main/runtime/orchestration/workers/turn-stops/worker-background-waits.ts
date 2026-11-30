@@ -106,7 +106,8 @@ export class WorkerBackgroundWaits {
           const dispatch = db.getDispatchContextById(dispatchId)
           if (
             dispatch?.status === 'dispatched' &&
-            db.getWorkerDispatch(dispatch.id)?.state !== 'starting'
+            db.getWorkerDispatch(dispatch.id)?.state !== 'starting' &&
+            !db.isWorkerStopRequested(dispatch.id)
           ) {
             wakeChatWorkerAfterBackgroundExit(
               db,
@@ -386,12 +387,13 @@ export class WorkerBackgroundWaits {
     }
   }
 
-  /** Workers whose held turn is news: a Dispatch still starting has not run one. */
+  /** Workers whose held turn is news: a Dispatch still starting or asked to stop is not woken. */
   private finishedWorkersOf(paneKey: string, row: AgentStatusIpcPayload): PaneWorker[] {
     return this.workersOf(paneKey, row).filter(
       (worker) =>
         worker.target.kind !== 'local' ||
-        worker.db.getWorkerDispatch(worker.target.dispatch.id)?.state !== 'starting'
+        (worker.db.getWorkerDispatch(worker.target.dispatch.id)?.state !== 'starting' &&
+          !worker.db.isWorkerStopRequested(worker.target.dispatch.id))
     )
   }
 
