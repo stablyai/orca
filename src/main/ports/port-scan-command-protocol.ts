@@ -100,3 +100,31 @@ export class PortScanCommandTimeoutError extends Error {
 export function portScanCommandTimeoutMessage(command: string, timeoutMs: number): string {
   return `${command} timed out after ${timeoutMs}ms`
 }
+
+export function sameWorktreeProbes(
+  previous: readonly WorkspacePortProbe[] | null,
+  next: readonly WorkspacePortProbe[]
+): boolean {
+  if (!previous) {
+    return false
+  }
+  if (previous === next) {
+    return true
+  }
+  if (previous.length !== next.length) {
+    return false
+  }
+  for (let i = 0; i < previous.length; i++) {
+    const a = previous[i]
+    const b = next[i]
+    if (
+      a.id !== b.id ||
+      a.repoId !== b.repoId ||
+      a.displayName !== b.displayName ||
+      a.path !== b.path
+    ) {
+      return false
+    }
+  }
+  return true
+}

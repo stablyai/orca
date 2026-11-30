@@ -21,6 +21,8 @@ export class LazyWorkerThreadHost<TResponse> {
       isIdle: () => boolean
       /** Called only for the first spawn failure. */
       onUnavailable: (error: unknown) => void
+      /** Called whenever an active worker is torn down (idle retirement, fault, exit, or dispose). */
+      onDestroy?: () => void
       /** Native calls can delay termination; wait for exit before spawning another worker (#24572). */
       awaitRetirement?: boolean
       /** Usage ownership fences require exact exit proof after termination fails. */
@@ -87,6 +89,7 @@ export class LazyWorkerThreadHost<TResponse> {
     this.cleanupListeners?.()
     this.cleanupListeners = null
     worker.removeAllListeners()
+    this.options.onDestroy?.()
     if (!this.options.awaitRetirement) {
       void worker.terminate().catch(() => {})
       return

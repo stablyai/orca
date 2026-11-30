@@ -1,7 +1,11 @@
 import { access } from 'node:fs/promises'
 import type { WorkspacePortProbe } from '../../shared/workspace/ports/workspace-ports'
 import type { HostedWorkerThread } from '../utility-worker-host/utility-worker-host-protocol'
-import { onWslDistroGateNote } from '../wsl/discovery/wsl-background-distro-gate'
+import {
+  ensureWslDistroStopTracking,
+  listSettlingStoppedWslDistros,
+  onWslDistroGateNote
+} from '../wsl/discovery/wsl-background-distro-gate'
 import type {
   WorkerRequestTransport,
   WorkerThreadFactory
@@ -16,11 +20,15 @@ import { spawnPortScanWorker } from './port-scan-worker-spawn'
 import {
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
+  sameWorktreeProbes,
   type AttributedWorkspacePortRecord,
   type DarwinPortScanOperation,
   type PortScanWorkerRequest,
-  type PortScanWorkerResponse
+  type PortScanWorkerResponse,
+  type WorkspacePortScanWorkerResponse
 } from './port-scan-command-protocol'
+
+export { sameWorktreeProbes }
 
 // libuv spawns, /proc walks, realpaths and attribution stay off Electron main via the utility-hosted worker (#11161).
 
@@ -51,32 +59,18 @@ export function isPortScanWorkerUnavailableError(error: unknown): boolean {
   return error instanceof PortScanWorkerUnavailableError
 }
 
-export function sameWorktreeProbes(
-  previous: readonly WorkspacePortProbe[] | null,
-  next: readonly WorkspacePortProbe[]
-): boolean {
-  if (!previous) {
-    return false
+function requireOkScanResponse(
+  response: PortScanWorkerResponse
+): Extract<WorkspacePortScanWorkerResponse, { ok: true }> {
+  if (response.type !== 'scan') {
+    throw new Error('Unexpected command response for workspace port scan.')
   }
-  if (previous === next) {
-    return true
+  if (!response.ok) {
+    throw response.timedOut
+      ? new PortScanCommandTimeoutError(response.error)
+      : new Error(response.error)
   }
-  if (previous.length !== next.length) {
-    return false
-  }
-  for (let i = 0; i < previous.length; i++) {
-    const a = previous[i]
-    const b = next[i]
-    if (
-      a.id !== b.id ||
-      a.repoId !== b.repoId ||
-      a.displayName !== b.displayName ||
-      a.path !== b.path
-    ) {
-      return false
-    }
-  }
-  return true
+  return response
 }
 
 /** Fail closed if the worker cannot start; never move process creation back onto main. */
@@ -87,29 +81,29 @@ export class PortScanCommandClient {
   private syncedProbes: readonly WorkspacePortProbe[] | null = null
   private syncedProbesVersion = 0
   private lastAttributedPorts: AttributedWorkspacePortRecord[] | null = null
+  private lastAttributedProbesVersion = 0
 
   constructor(options: { workerFactory: PortScanWorkerFactory; log?: (message: string) => void }) {
     const log = options.log ?? ((message: string) => console.warn(message))
+    if (process.platform === 'win32') {
+      ensureWslDistroStopTracking()
+    }
     const wrappedFactory: PortScanWorkerFactory = () => {
-      const worker = options.workerFactory()
-      this.syncedProbes = null
-      this.lastAttributedPorts = null
+      let worker: WorkerRequestTransport
+      try {
+        worker = options.workerFactory()
+      } catch (err) {
+        this.clearWorkerState()
+        throw err
+      }
       this.activeWorker = worker
-      worker.on('exit', () => {
-        if (this.activeWorker === worker) {
-          this.activeWorker = null
-          this.syncedProbes = null
-          this.lastAttributedPorts = null
-        }
-      })
-      this.ensureWslNoteForwarding()
+      this.attachWslNoteForwarding(worker)
       return worker
     }
     this.requests = new WorkerThreadRequestQueue({
       factory: wrappedFactory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
       maxConsecutiveDeaths: MAX_CONSECUTIVE_DEATHS,
-      // Serial dispatch prevents later request deadlines expiring during an earlier uv_spawn stall (#11161).
       queueCap: {
         maxQueuedCalls: MAX_QUEUED_CALLS,
         describeFull: (request) =>
@@ -118,26 +112,42 @@ export class PortScanCommandClient {
             : `Port scan command queue is full; dropped ${request.command}.`
       },
       createUnavailableError: (message) => new PortScanWorkerUnavailableError(message),
-      // Worker stalls must not trigger command-timeout backoff.
       describeTimeout: (timeoutMs) => `Port scan probe worker stalled after ${timeoutMs}ms`,
       describeExit: (code) => `Port scan probe worker exited with code ${code}`,
       describeCrashLoop: (lastError) => `Port scan probe worker crashed repeatedly (${lastError})`,
       onUnavailable: (err) =>
-        log(`[workspace-ports] probe worker unavailable. ${errorMessage(err)}`)
+        log(`[workspace-ports] probe worker unavailable. ${errorMessage(err)}`),
+      onWorkerDestroy: () => this.clearWorkerState()
     })
   }
 
-  private ensureWslNoteForwarding(): void {
-    if (process.platform !== 'win32' || this.unsubscribeWslNotes) {
+  private clearWorkerState(): void {
+    this.unsubscribeWslNotes?.()
+    this.unsubscribeWslNotes = null
+    this.activeWorker = null
+    this.syncedProbes = null
+    this.lastAttributedPorts = null
+    this.lastAttributedProbesVersion = 0
+  }
+
+  private attachWslNoteForwarding(worker: WorkerRequestTransport): void {
+    if (process.platform !== 'win32') {
       return
     }
-    this.unsubscribeWslNotes = onWslDistroGateNote((note) => {
+    this.unsubscribeWslNotes?.()
+    const sendNote = (kind: 'stopped' | 'woken', distro: string): void => {
       try {
-        this.activeWorker?.postMessage({ type: 'wslDistroNote', ...note })
+        if (this.activeWorker === worker) {
+          worker.postMessage({ type: 'wslDistroNote', kind, distro })
+        }
       } catch {
-        // Worker exited between check and send; the next spawn starts clean.
+        // Worker exited between check and send; the next spawn replays active stops.
       }
-    })
+    }
+    for (const distro of listSettlingStoppedWslDistros()) {
+      sendNote('stopped', distro)
+    }
+    this.unsubscribeWslNotes = onWslDistroGateNote((note) => sendNote(note.kind, note.distro))
   }
 
   async run(
@@ -172,19 +182,23 @@ export class PortScanCommandClient {
     worktrees: readonly WorkspacePortProbe[],
     options: { requireMetadata?: boolean } = {}
   ): Promise<WorkspacePortWorkerScanResult> {
-    const dispatchScan = async (forceProbesSync: boolean): Promise<PortScanWorkerResponse> => {
+    const dispatchScan = async (
+      forceProbesSync: boolean
+    ): Promise<{ version: number; response: PortScanWorkerResponse }> => {
       const probesChanged = forceProbesSync || !sameWorktreeProbes(this.syncedProbes, worktrees)
       let version = this.syncedProbesVersion
       let worktreesPayload: WorkspacePortProbe[] | undefined
       if (probesChanged) {
         version = ++this.syncedProbesVersion
-        this.syncedProbes = worktrees
-        this.lastAttributedPorts = null
         worktreesPayload = [...worktrees]
+        this.syncedProbes = worktreesPayload
+        this.lastAttributedPorts = null
+        this.lastAttributedProbesVersion = 0
       }
-      const forceFull =
-        Boolean(options.requireMetadata) || probesChanged || this.lastAttributedPorts === null
-      return this.requests.dispatch(
+      const hasCachedForVersion =
+        this.lastAttributedPorts !== null && this.lastAttributedProbesVersion === version
+      const forceFull = Boolean(options.requireMetadata) || probesChanged || !hasCachedForVersion
+      const response = await this.requests.dispatch(
         (id) => ({
           type: 'scan',
           id,
@@ -195,27 +209,26 @@ export class PortScanCommandClient {
         }),
         CALL_DEADLINE_MS
       )
+      return { version, response }
     }
 
-    let response = await dispatchScan(false)
-    if (response.type === 'scan' && !response.ok && response.needsProbes) {
-      response = await dispatchScan(true)
+    let attempt = await dispatchScan(false)
+    if (attempt.response.type === 'scan' && !attempt.response.ok && attempt.response.needsProbes) {
+      attempt = await dispatchScan(true)
     }
-    if (response.type !== 'scan') {
-      throw new Error('Unexpected command response for workspace port scan.')
-    }
-    if (!response.ok) {
-      throw response.timedOut
-        ? new PortScanCommandTimeoutError(response.error)
-        : new Error(response.error)
-    }
+    const { version } = attempt
+    const response = requireOkScanResponse(attempt.response)
     if (response.unchanged) {
-      if (this.lastAttributedPorts === null) {
-        const full = await dispatchScan(true)
-        if (full.type !== 'scan' || !full.ok || full.unchanged) {
+      if (this.lastAttributedPorts === null || this.lastAttributedProbesVersion !== version) {
+        const fullAttempt = await dispatchScan(true)
+        const full = requireOkScanResponse(fullAttempt.response)
+        if (full.unchanged) {
           throw new Error('Port scan worker returned unchanged without cached ports.')
         }
-        this.lastAttributedPorts = full.ports
+        if (fullAttempt.version === this.syncedProbesVersion) {
+          this.lastAttributedPorts = full.ports
+          this.lastAttributedProbesVersion = fullAttempt.version
+        }
         return {
           platform: full.platform,
           scannedAt: full.scannedAt,
@@ -230,7 +243,10 @@ export class PortScanCommandClient {
         ports: this.lastAttributedPorts
       }
     }
-    this.lastAttributedPorts = response.ports
+    if (version === this.syncedProbesVersion) {
+      this.lastAttributedPorts = response.ports
+      this.lastAttributedProbesVersion = version
+    }
     return {
       platform: response.platform,
       scannedAt: response.scannedAt,

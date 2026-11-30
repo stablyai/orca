@@ -19,6 +19,8 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   describeCrashLoop: (lastError: string) => string
   /** Called only on the first spawn failure. */
   onUnavailable: (error: unknown) => void
+  /** Called whenever an active worker is torn down (idle retirement, fault, exit, or dispose). */
+  onWorkerDestroy?: () => void
   /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
   awaitRetirement?: boolean
 }
@@ -61,6 +63,7 @@ export class WorkerThreadRequestQueue<
       onExit: (code) => this.onWorkerExit(code),
       isIdle: () => !this.active && this.queue.length === 0,
       onUnavailable: options.onUnavailable,
+      onDestroy: options.onWorkerDestroy,
       awaitRetirement: options.awaitRetirement
     })
   }

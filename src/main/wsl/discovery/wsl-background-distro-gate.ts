@@ -61,6 +61,27 @@ function ensureStopSubscription(): void {
   })
 }
 
+/** Ensure stop observations are tracked even before a worker subscribes to live notes. */
+export function ensureWslDistroStopTracking(): void {
+  ensureStopSubscription()
+}
+
+/** Distros still inside their stop-settle window, for a newly spawned worker to replay. */
+export function listSettlingStoppedWslDistros(now = performance.now()): string[] {
+  ensureStopSubscription()
+  const settling: string[] = []
+  for (const [distro, stoppedAt] of mayHaveStoppedAt) {
+    const woken = wokenAt.get(distro)
+    if (woken !== undefined && woken >= stoppedAt) {
+      continue
+    }
+    if (now < stoppedAt + WSL_STOP_SETTLE_MS) {
+      settling.push(distro)
+    }
+  }
+  return settling
+}
+
 /** Stop and wake notes, for a utility process (the session scanner) whose own gate never hears them. */
 export function onWslDistroGateNote(listener: (note: WslDistroGateNote) => void): () => void {
   ensureStopSubscription()
