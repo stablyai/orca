@@ -12,9 +12,11 @@ export const BOT_ITEMS_OPS = [
   'itemsLinking',
   'reportFact',
   'linkedDispatchRefs',
+  'workingDispatchItemUids',
   'list',
   'needsYou',
   'viewRows',
+  'showRows',
   'closes',
   'add',
   'set',
@@ -23,13 +25,16 @@ export const BOT_ITEMS_OPS = [
   'link',
   'linkStartedWorker',
   'usageLimitWait',
+  'waitEnded',
   'usageLimitWaitUids',
   'orcaComment',
   'ownerComment',
+  'ownerCommentByRequest',
   'ownerStatus',
   'ownerSnooze',
   'latestEventId',
   'owedMail',
+  'owedCommentAttachmentUploads',
   'markMailSent'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 

@@ -11,6 +11,7 @@ import {
   type StartupCommandStaging
 } from '../../../shared/shell/launch/startup-command-staging'
 import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import {
@@ -123,12 +124,16 @@ export function activateLocalPtySession(args: {
     ownerBackend === 'windows-conpty' ? createGitBashConsoleCapacityDetector(4096) : null
   const startupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
+    suppressColorQueryReplies: agentSuppressesOscColorQueryReplies(spawn.launchAgent),
     ownerBackend,
     readForegroundGroup: ptyForegroundGroupReader(proc),
     write: (data) => proc.write(data),
     onEmission: emitIngressData
   })
   startupIngressByPty.set(id, startupIngress)
+  if (spawn.startupNotice && spawn.command) {
+    startupIngress.accept(spawn.startupNotice)
+  }
 
   const readiness = createLocalPtyShellReadinessSession({
     id,

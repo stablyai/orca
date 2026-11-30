@@ -1,9 +1,16 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join, win32 as winPath } from 'node:path'
-import { hashDaemonHostFile } from './daemon-host-file-hash-cache'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { hashDaemonHostFileAsync } from './daemon-host-file-hash-cache'
+import { DAEMON_HOST_FS_CONCURRENCY, listDaemonHostTree } from './daemon-host-tree-walk'
 import {
-  buildDaemonHostManifest,
+  inventoryRootsAsync,
+  isRecord,
+  isSafeRelativePath,
+  type CodeFileSource
+} from './daemon-host-inventory-roots'
+import {
   daemonHostExeName,
   daemonHostProcessPackageDir,
   daemonHostWindowsRegistryDir,
@@ -38,96 +45,40 @@ function fingerprintInventory(inventory: Omit<DaemonHostBuildInventory, 'fingerp
   return createHash('sha256').update(JSON.stringify(inventory)).digest('hex')
 }
 
-function collectCodeFiles(sourcePath: string, destRel: string): DaemonHostBuildFile[] {
-  if (statSync(sourcePath).isFile()) {
-    return [{ path: destRel, sha256: hashDaemonHostFile(sourcePath) }]
+export function inventoryFromFiles(
+  sources: DaemonHostSources,
+  files: DaemonHostBuildFile[]
+): DaemonHostBuildInventory {
+  files.sort((left, right) => left.path.localeCompare(right.path, 'en'))
+  const inventory = {
+    runtimeVersion: runtimeVersion(),
+    executableName: daemonHostExeName(sources.execPath),
+    entryRelPath: sources.entryRelPath,
+    files
   }
-  return readdirSync(sourcePath)
-    .sort()
-    .flatMap((name) => collectCodeFiles(join(sourcePath, name), `${destRel}/${name}`))
+  return { fingerprint: fingerprintInventory(inventory), ...inventory }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isSafeRelativePath(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    !value.includes('\\') &&
-    !value.includes(':') &&
-    value.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
-  )
-}
-
-function processHostExportsExist(packageDir: string): boolean {
-  const manifest: unknown = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
-  if (
-    !isRecord(manifest) ||
-    manifest.name !== '@orca/process-host' ||
-    !isRecord(manifest.exports)
-  ) {
-    return false
-  }
-  const exports = Object.values(manifest.exports)
-  return (
-    exports.length > 0 &&
-    exports.every((entry) => {
-      if (!isRecord(entry) || typeof entry.default !== 'string') {
-        return false
-      }
-      const relative = entry.default.startsWith('./') ? entry.default.slice(2) : entry.default
-      return (
-        isSafeRelativePath(relative) &&
-        relative.startsWith('dist/') &&
-        existsSync(destPath(packageDir, relative))
-      )
-    })
-  )
-}
-
-/** Fingerprint code and layout without hashing the large Electron executable. */
-export function collectDaemonHostBuildInventory(
-  sources: DaemonHostSources
-): DaemonHostBuildInventory | null {
+/** Fingerprint code and layout without hashing the large Electron executable, off the event loop. */
+export async function collectDaemonHostBuildInventoryAsync(
+  sources: DaemonHostSources,
+  knownRoots?: CodeFileSource[] | null
+): Promise<DaemonHostBuildInventory | null> {
   try {
-    if (buildDaemonHostManifest(sources).some((op) => !op.optional && !existsSync(op.sourcePath))) {
+    const roots = knownRoots === undefined ? await inventoryRootsAsync(sources) : knownRoots
+    if (!roots) {
       return null
     }
-    const processHostDir = daemonHostProcessPackageDir(sources)
-    if (!processHostExportsExist(processHostDir)) {
-      return null
-    }
-    const files = collectCodeFiles(sources.entrySourcePath, sources.entryRelPath)
-    const chunksDir = join(winPath.dirname(sources.entrySourcePath), 'chunks')
-    if (existsSync(chunksDir)) {
-      files.push(...collectCodeFiles(chunksDir, toPosixRelative(sources.appDir, chunksDir)))
-    }
-    const outManifest = join(sources.resourcesPath, 'app.asar.unpacked', 'out', 'package.json')
-    if (existsSync(outManifest)) {
-      files.push(...collectCodeFiles(outManifest, toPosixRelative(sources.appDir, outManifest)))
-    }
-    const packageRel = toPosixRelative(sources.appDir, processHostDir)
-    files.push(
-      ...collectCodeFiles(join(processHostDir, 'package.json'), `${packageRel}/package.json`)
-    )
-    files.push(...collectCodeFiles(join(processHostDir, 'dist'), `${packageRel}/dist`))
-    const registryDir = daemonHostWindowsRegistryDir(sources)
-    const registryRel = toPosixRelative(sources.appDir, registryDir)
-    for (const relative of WINDOWS_REGISTRY_REQUIRED) {
-      files.push({
-        path: `${registryRel}/${relative}`,
-        sha256: hashDaemonHostFile(destPath(registryDir, relative))
+    const { files: listed } = await listDaemonHostTree(roots, DAEMON_HOST_FS_CONCURRENCY)
+    const files = await mapWithConcurrencyUntilFailure(
+      listed,
+      DAEMON_HOST_FS_CONCURRENCY,
+      async (file) => ({
+        path: file.destRel,
+        sha256: await hashDaemonHostFileAsync(file.sourcePath)
       })
-    }
-    files.sort((left, right) => left.path.localeCompare(right.path, 'en'))
-    const inventory = {
-      runtimeVersion: runtimeVersion(),
-      executableName: daemonHostExeName(sources.execPath),
-      entryRelPath: sources.entryRelPath,
-      files
-    }
-    return { fingerprint: fingerprintInventory(inventory), ...inventory }
+    )
+    return inventoryFromFiles(sources, files)
   } catch {
     return null
   }
@@ -142,9 +93,11 @@ function isBuildFile(value: unknown): value is DaemonHostBuildFile {
   )
 }
 
-export function readDaemonHostBuildMarker(root: string): DaemonHostBuildMarker | null {
+export async function readDaemonHostBuildMarker(
+  root: string
+): Promise<DaemonHostBuildMarker | null> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(root, DAEMON_HOST_MARKER_NAME), 'utf8'))
+    const parsed: unknown = JSON.parse(await readFile(join(root, DAEMON_HOST_MARKER_NAME), 'utf8'))
     if (
       !isRecord(parsed) ||
       typeof parsed.version !== 'string' ||
@@ -179,14 +132,22 @@ export function readDaemonHostBuildMarker(root: string): DaemonHostBuildMarker |
   }
 }
 
-export function daemonHostBuildInventoryMatches(
+export async function daemonHostBuildInventoryMatchesAsync(
   root: string,
   inventory: DaemonHostBuildInventory
-): boolean {
+): Promise<boolean> {
   try {
-    return inventory.files.every(
-      (file) => hashDaemonHostFile(destPath(root, file.path)) === file.sha256
+    // A mismatch stops admitting files.
+    await mapWithConcurrencyUntilFailure(
+      inventory.files,
+      DAEMON_HOST_FS_CONCURRENCY,
+      async (file) => {
+        if ((await hashDaemonHostFileAsync(destPath(root, file.path))) !== file.sha256) {
+          throw new Error('daemon-host relocation: copied code does not match its marker')
+        }
+      }
     )
+    return true
   } catch {
     return false
   }
@@ -196,37 +157,29 @@ export function daemonHostBuildRuntimeMatches(
   inventory: DaemonHostBuildInventory,
   sources: DaemonHostSources
 ): boolean {
+  // Compute expected paths once, not once per inventory file.
+  const registryRel = toPosixRelative(sources.appDir, daemonHostWindowsRegistryDir(sources))
+  const processHostManifest = `${toPosixRelative(sources.appDir, daemonHostProcessPackageDir(sources))}/package.json`
+  const hasFile = (path: string): boolean => inventory.files.some((file) => file.path === path)
   return (
     inventory.runtimeVersion === runtimeVersion() &&
     inventory.executableName === daemonHostExeName(sources.execPath) &&
     inventory.entryRelPath === sources.entryRelPath &&
-    WINDOWS_REGISTRY_REQUIRED.every((relative) =>
-      inventory.files.some(
-        (file) =>
-          file.path ===
-          `${toPosixRelative(sources.appDir, daemonHostWindowsRegistryDir(sources))}/${relative}`
-      )
-    ) &&
-    inventory.files.some(
-      (file) =>
-        file.path ===
-        `${toPosixRelative(sources.appDir, daemonHostProcessPackageDir(sources))}/package.json`
-    )
+    WINDOWS_REGISTRY_REQUIRED.every((relative) => hasFile(`${registryRel}/${relative}`)) &&
+    hasFile(processHostManifest)
   )
 }
 
-export function writeDaemonHostBuildMarker(
+/** Callers must have verified the copied code against inventory (executeManifest's expectedHashes). */
+export async function writeDaemonHostBuildMarker(
   root: string,
   version: string,
   inventory: DaemonHostBuildInventory
-): void {
-  if (!daemonHostBuildInventoryMatches(root, inventory)) {
-    throw new Error('daemon-host relocation: code changed while copying')
-  }
+): Promise<void> {
   const marker: DaemonHostBuildMarker = {
     ...inventory,
     version,
     completedAt: new Date().toISOString()
   }
-  writeFileSync(join(root, DAEMON_HOST_MARKER_NAME), JSON.stringify(marker))
+  await writeFile(join(root, DAEMON_HOST_MARKER_NAME), JSON.stringify(marker))
 }

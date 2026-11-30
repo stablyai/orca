@@ -19,11 +19,13 @@ import {
   type AgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcEnvelopeMeta, RpcFailure, RpcSuccess } from '../core'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { RUNTIME_PASSTHROUGH_CODES } from '../runtime-passthrough-codes'
 import { CONNECTOR_ACT_ERROR_CODES } from '../../../../shared/connector-action-contract'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../../shared/orchestration/orchestration-session-caller-codes'
 import { ORCHESTRATION_FEDERATION_ERROR_CODES } from '../../../../shared/orchestration/orchestration-federation-error-codes'
+import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { COMPUTER_ERROR_CODES } from '../../../../shared/computer/computer-use-runtime-types'
 import { TerminalSplitOutcomeError } from '../../../../shared/workspace-layout/terminal-topology/terminal-split-outcome'
@@ -135,6 +137,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'worker_cannot_take_over_run',
   'request_mismatch',
   'mutation_ledger_full',
+  // A replay-only retry that could not replay was refused; the CLI reports the original timeout.
+  RETRY_NOT_REPLAYABLE_CODE,
   'legacy_read_only',
   'orchestration_migration_required',
   'operation_unknown',
@@ -213,7 +217,16 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     COMPUTER_PASSTHROUGH_CODES.has((error as { code: string }).code)
   ) {
     const code = (error as { code: string }).code
-    return errorResponse(id, meta, code, message, computerUseErrorRecoveryData(code, message))
+    const recovery = computerUseErrorRecoveryData(code, message)
+    // An orchestration refusal keeps its own data, effectsApplied above all, beside the generic steps.
+    const own =
+      error instanceof OrchestrationError &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      !Array.isArray(error.data)
+        ? error.data
+        : undefined
+    return errorResponse(id, meta, code, message, own ? { ...recovery, ...own } : recovery)
   }
   if (
     error instanceof Error &&

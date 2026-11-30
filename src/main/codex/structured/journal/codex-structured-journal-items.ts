@@ -33,12 +33,12 @@ import { appendCodexLifecycleItem, publishCodexLifecycle } from './codex-structu
 import { readCodexJournalString } from './codex-structured-journal-translation-values'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readCodexDispatchEcho } from '../turns/codex-structured-dispatch-echo'
-import { codexCompletedItem, interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import {
-  endedJournalReasoning,
-  withJournalReasoningLifecycle,
-  type JournalReasoningLifecycle
-} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
+  codexCompletedItem,
+  interruptedCodexItemBody,
+  withItemLifecycle
+} from '../items/codex-unfinished-item-body'
+import { endedJournalReasoning } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { codexFileChangeApprovalDetail } from '../prompts/codex-file-change-approval-detail'
 
@@ -47,7 +47,8 @@ export class CodexJournalItems {
   readonly ordinals = new CodexTurnOrdinals()
   readonly activeItems = new Map<string, CodexActiveJournalItem>()
   readonly streams
-  private readonly identities = new Map<string, AgentJournalItemIdentity>()
+  /** Each item's row, by `codexStructuredItemKey`. */
+  readonly identities = new Map<string, AgentJournalItemIdentity>()
   private readonly details = new Map<string, string>()
 
   constructor(
@@ -97,7 +98,10 @@ export class CodexJournalItems {
       return { handled: false }
     }
     const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
-    const identity = this.identityFor(event.threadId, turnId, item)
+    // A running tool keeps the row it streams to (a seeded one's own, even once out of the cache).
+    const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
+    const identity =
+      tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
     if (source === 'live' && item.type === 'userMessage') {
       const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes)
@@ -212,13 +216,18 @@ export class CodexJournalItems {
       : (this.deps.sink.publish(options), CODEX_JOURNAL_ADMITTED)
   }
 
+  /** A kept agent's running command: later output streams onto its row with its saved fields. */
+  seedRunning(thread: string, turn: string, item: CodexThreadItem, id?: AgentJournalItemIdentity) {
+    return this.track(thread, turn, item, id ?? this.identityFor(thread, turn, item))
+  }
+
   private track(
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
     identity: AgentJournalItemIdentity,
     startedAt?: number
-  ): void {
+  ): AgentJournalItemIdentity {
     const retainedItem = codexCommandOutlivesTurn(item)
       ? (boundStreamItem(item) as CodexThreadItem)
       : item
@@ -231,6 +240,7 @@ export class CodexJournalItems {
       ...(startedAt === undefined ? {} : { startedAt }),
       ...(this.helperName ? { helperName: this.helperName } : {})
     })
+    return identity
   }
 
   private identityFor(
@@ -255,10 +265,7 @@ export class CodexJournalItems {
     })
     this.identities.set(key, identity)
     while (this.identities.size > MAX_CODEX_IDENTITY_ENTRIES) {
-      const oldest = this.identities.keys().next().value
-      if (typeof oldest === 'string') {
-        this.identities.delete(oldest)
-      }
+      this.identities.delete(this.identities.keys().next().value ?? '')
     }
     while (this.details.size > MAX_CODEX_DETAIL_ENTRIES) {
       const oldest = this.details.keys().next().value
@@ -306,11 +313,4 @@ export class CodexJournalItems {
     }
     return CODEX_JOURNAL_ADMITTED
   }
-}
-
-function withItemLifecycle(
-  item: ReturnType<typeof codexJournalItem>,
-  state: JournalReasoningLifecycle
-): ReturnType<typeof codexJournalItem> {
-  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
 }
