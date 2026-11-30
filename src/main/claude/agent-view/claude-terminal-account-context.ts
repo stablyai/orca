@@ -49,8 +49,10 @@ export function claudeTerminalAccountContext(
           (entry): entry is [string, string] => entry[1] !== undefined
         )
       )
+  // The login-shell folder carries startup-file exports; a daemon's diverging value is its own start's.
   if (
-    input.inheritedAccountEnv === undefined &&
+    (input.inheritedAccountEnv === undefined ||
+      input.inheritedAccountEnv?.CLAUDE_CONFIG_DIR === process.env.CLAUDE_CONFIG_DIR) &&
     !input.wsl &&
     input.env.ORCA_CLAUDE_CONFIG_DIR &&
     !input.envToDelete?.includes('CLAUDE_CONFIG_DIR')

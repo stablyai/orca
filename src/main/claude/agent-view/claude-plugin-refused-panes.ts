@@ -1,3 +1,5 @@
+import { claudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
+
 const MAX_PANES = 512
 
 // Panes whose latest launch left Orca's plugin out because managed settings refuse it.
@@ -20,6 +22,21 @@ export function markClaudePluginRefusedPane(paneKey: string | undefined, refused
   }
 }
 
-export function claudePluginRefusedForPane(paneKey: string): boolean {
-  return refusedPanes.has(paneKey)
+/** The pane's launch left the plugin out, or the session's own config folder refuses it; the
+ *  folder check also survives an Orca restart that kept the terminal alive. */
+export function claudePluginRefusedForPane(
+  paneKey: string,
+  transcriptPath: string | undefined,
+  support = claudeCliFlagSupport
+): boolean {
+  if (refusedPanes.has(paneKey)) {
+    return true
+  }
+  // Claude writes transcripts to <config folder>/projects/<project>/<session>.jsonl.
+  const at = transcriptPath ? transcriptPath.search(/[\\/]projects[\\/][^\\/]+[\\/][^\\/]+$/) : -1
+  if (!transcriptPath || at <= 0) {
+    return false
+  }
+  const folder = transcriptPath.slice(0, at)
+  return support.sideloadRefused?.({ env: {}, cwd: folder, accountConfigDir: folder }) === true
 }

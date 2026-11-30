@@ -6,6 +6,8 @@ import type {
 } from './claude-cli-flag-support'
 
 const MAX_CONFIGS = 32
+// Completed facts are tiny; keep many so folder churn never re-runs settled checks.
+const MAX_CHECKED = 256
 
 export function createClaudeSideloadProbe(deps: {
   accountKey: (launch: ClaudeCliLaunch) => string
@@ -72,7 +74,7 @@ export function createClaudeSideloadProbe(deps: {
           checked.delete(account)
           checked.set(account, { fact, expiresAt: deps.now() + deps.ttlMs })
           for (const stale of checked.keys()) {
-            if (checked.size <= MAX_CONFIGS) {
+            if (checked.size <= MAX_CHECKED) {
               break
             }
             checked.delete(stale)

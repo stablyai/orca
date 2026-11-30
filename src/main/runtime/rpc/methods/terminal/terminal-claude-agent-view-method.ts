@@ -110,7 +110,10 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
             return result.accepted
           }
         })
-        if (view.status === 'unsupported' && claudePluginRefusedForPane(paneKey)) {
+        const transcriptPath = rows.find(
+          (row) => row.agentType === 'claude' && row.providerSession?.id === params.sessionId
+        )?.providerSession?.transcriptPath
+        if (view.status === 'unsupported' && claudePluginRefusedForPane(paneKey, transcriptPath)) {
           return { view: { status: 'unsupported', reason: CLAUDE_AGENT_VIEW_PLUGIN_REFUSED } }
         }
         return { view }

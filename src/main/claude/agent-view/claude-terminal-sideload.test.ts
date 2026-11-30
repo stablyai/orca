@@ -435,6 +435,23 @@ it('uses the authenticated daemon account rather than the app or installation ma
   }
 })
 
+it('uses the login-shell folder when the daemon inherited the same value as the app', () => {
+  const { support } = fixture()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: input().env },
+    new Error(refusal)
+  )
+  const launch = { ...input(), inheritedAccountEnv: {} }
+  delete (launch.env as Record<string, string>).CLAUDE_CONFIG_DIR
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
+  try {
+    prepareClaudeTerminalSideload(launch, support)
+    expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 it('does not use another process account when an older daemon has no snapshot', () => {
   const { support } = fixture()
   support.observeExit(

@@ -2,7 +2,7 @@ import { resolve, posix } from 'node:path'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import type { ClaudeCliLaunch } from './claude-cli-flag-support'
 
-const MAX_ACCOUNTS = 32
+const MAX_ACCOUNTS = 256
 
 export type ClaudeAccountLaunch = Pick<
   ClaudeCliLaunch,

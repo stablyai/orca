@@ -50,7 +50,12 @@ export async function prewarmClaudeTerminalSideload(
   }
 ): Promise<void> {
   const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
-  if (!root || !resolveSetupAgentSequenceLaunchCommand(input.env, input.command)) {
+  // A setup-gated launcher must not run before its setup succeeds; the per-folder prewarm covers it.
+  if (
+    !root ||
+    input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] ||
+    !resolveSetupAgentSequenceLaunchCommand(input.env, input.command)
+  ) {
     return
   }
   const launch = claudeTerminalAccountContext(input)
@@ -71,9 +76,6 @@ export async function prewarmClaudeTerminalSideload(
     return runClaudeBackgroundAttempts({
       agentId: 'claude',
       run: async (strictMcp) => {
-        if (deps.support.sideloadRefused?.(launch)) {
-          return { code: 1, stdout: '', stderr: '', timedOut: false }
-        }
         const args = ['--plugin-dir', root, '--print', ...claudeBackgroundArgs(strictMcp)]
         return input.wsl
           ? deps.runWslProcess({
@@ -136,15 +138,6 @@ export function prepareClaudeTerminalLaunch(input: TerminalLaunch): string | und
   prepareClaudeTerminalSideload(input)
   const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   if (!root || !input.command) {
-    return input.command
-  }
-  const child = input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-  if (child) {
-    input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = withClaudeAgentViewPlugin(
-      child,
-      root,
-      input.shell
-    )
     return input.command
   }
   return withClaudeAgentViewPlugin(input.command, root, input.shell)
