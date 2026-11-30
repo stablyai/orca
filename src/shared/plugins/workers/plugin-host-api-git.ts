@@ -120,6 +120,7 @@ const statusResult = lazyZodSchema(() =>
       })
     ),
     head: z.string().max(128).nullable(),
+    /** The checked-out branch, short-named like `git.refs` and `git.workspaceRepos` report it. */
     branch: z.string().max(1024).nullable(),
     upstream: z
       .object({
