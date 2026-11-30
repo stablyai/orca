@@ -242,7 +242,8 @@ export class ProviderRelay {
   }
 
   close(grace?: 'brief'): Promise<unknown> {
-    this.closeRequested = true
+    // A close of an agent that already exited (a chat reopened or deleted afterwards) stops nothing.
+    this.closeRequested ||= this.live
     this.input.flush()
     return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
   }
