@@ -49,12 +49,16 @@ export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRe
 export function applyRestoredTerminalTailSeed(
   record: RestorableTerminalTailRecord,
   seed: RestoredTerminalTailSeed,
-  options: { cloneRings?: boolean } = {}
+  options: { cloneRings?: boolean; claimOwner?: boolean } = {}
 ): void {
-  record.tailBuffer = options.cloneRings ? seed.lines.clone() : seed.lines
-  record.tailTranscriptBuffer = options.cloneRings
-    ? seed.transcriptLines.clone()
-    : seed.transcriptLines
+  const lines = options.cloneRings ? seed.lines.clone() : seed.lines
+  const transcriptLines = options.cloneRings ? seed.transcriptLines.clone() : seed.transcriptLines
+  if (options.claimOwner) {
+    lines.assertOwnedBy(record)
+    transcriptLines.assertOwnedBy(record)
+  }
+  record.tailBuffer = lines
+  record.tailTranscriptBuffer = transcriptLines
   record.tailTranscriptChars = seed.transcriptChars
   record.tailPartialLine = seed.partialLine
   record.tailPendingAnsi = seed.pendingAnsi
@@ -72,14 +76,15 @@ export function applyRestoredTerminalTailSeedToTargets(
 ): boolean {
   let seedAttachedToPty = false
   if (pty && restoredTerminalTailSeedAllowed(pty)) {
-    applyRestoredTerminalTailSeed(pty, seed)
+    applyRestoredTerminalTailSeed(pty, seed, { claimOwner: true })
     seedAttachedToPty = true
   }
   let assignedToLeafWithoutPty = false
   for (const leaf of leaves) {
     if (restoredTerminalTailSeedAllowed(leaf)) {
       applyRestoredTerminalTailSeed(leaf, seed, {
-        cloneRings: !seedAttachedToPty && assignedToLeafWithoutPty
+        cloneRings: !seedAttachedToPty && assignedToLeafWithoutPty,
+        claimOwner: !seedAttachedToPty
       })
       assignedToLeafWithoutPty = true
     }

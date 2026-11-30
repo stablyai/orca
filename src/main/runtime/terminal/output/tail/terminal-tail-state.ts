@@ -1,4 +1,8 @@
-import { createTerminalLineRing, TerminalLineRing } from './terminal-line-ring'
+import {
+  createTerminalLineRing,
+  TerminalLineRing,
+  type TerminalLineRingOwner
+} from './terminal-line-ring'
 import {
   MAX_PREVIEW_CHARS,
   MAX_PREVIEW_LINES,
@@ -59,12 +63,21 @@ export function readTerminalTailPreview(record: {
   return record.tailPreview
 }
 
+/**
+ * Append completed lines into `previousLines`, mutating the ring in place unless it is the shared
+ * readonly empty ring. Callers sharing a ring across records must detach diverged records first;
+ * passing `owner` enforces single-writer ownership and throws on aliased mutation.
+ */
 export function appendCompletedTerminalTranscript(
   previousLines: TerminalLineRing,
   previousCharacters: number,
   newlyCompletedLines: readonly string[],
-  newCompleteLineCount: number
+  newCompleteLineCount: number,
+  owner?: TerminalLineRingOwner
 ): { lines: TerminalLineRing; characters: number; truncated: boolean } {
+  if (owner !== undefined) {
+    previousLines.assertOwnedBy(owner)
+  }
   if (newCompleteLineCount === 0) {
     return { lines: previousLines, characters: previousCharacters, truncated: false }
   }
@@ -72,7 +85,7 @@ export function appendCompletedTerminalTranscript(
   const omittedNewLineCount = Math.max(0, newCompleteLineCount - newlyCompletedLines.length)
   let lines = previousLines
   if (lines.isReadonlyEmpty && (newlyCompletedLines.length > 0 || omittedNewLineCount > 0)) {
-    lines = createTerminalLineRing({ trackSentinels: false })
+    lines = createTerminalLineRing({ trackSentinels: false, owner })
   }
 
   let evicted = false
@@ -211,5 +224,42 @@ export function detachSharedTailRings(
     !target.tailTranscriptBuffer.isReadonlyEmpty
   ) {
     target.tailTranscriptBuffer = other.tailTranscriptBuffer.clone()
+  }
+}
+
+/** Build a populated ring from an existing line array (preserves untrimmed flag for redraw tests). */
+export function createLineRingFromLines(
+  lines: readonly string[],
+  options: { trackSentinels?: boolean; rightTrimmed?: boolean; owner?: TerminalLineRingOwner } = {}
+): TerminalLineRing {
+  const ring = createTerminalLineRing(options)
+  if (lines.length === 0) {
+    return ring
+  }
+  const rightTrimmed =
+    options.rightTrimmed ??
+    lines.every(
+      (line) =>
+        line.charCodeAt(line.length - 1) !== 0x20 && line.charCodeAt(line.length - 1) !== 0x09
+    )
+  ring.append(
+    lines,
+    Math.max(MAX_TAIL_LINES, lines.length),
+    Number.MAX_SAFE_INTEGER,
+    null,
+    rightTrimmed
+  )
+  return ring
+}
+
+/** Ensure `record` exclusively owns its mutable tail rings before in-place mutation. */
+export function ensureOwnedTailRings(
+  record: Pick<TailMirrorRecord, 'tailBuffer' | 'tailTranscriptBuffer'>
+): void {
+  if (!record.tailBuffer.isOwnedBy(record)) {
+    record.tailBuffer = record.tailBuffer.clone()
+  }
+  if (!record.tailTranscriptBuffer.isOwnedBy(record)) {
+    record.tailTranscriptBuffer = record.tailTranscriptBuffer.clone()
   }
 }

@@ -1,6 +1,10 @@
 import { containsTerminalVerticalLineControl } from '../terminal-ansi-normalization'
 import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import { createTerminalLineRing, type TerminalLineRing } from './terminal-line-ring'
+import {
+  createTerminalLineRing,
+  type TerminalLineRing,
+  type TerminalLineRingOwner
+} from './terminal-line-ring'
 import {
   applyTerminalLineControls,
   processTerminalTailCompleteSegments,
@@ -14,20 +18,21 @@ import {
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
 
-// Small well-packed chunks share one ~500 B string across rows; only own when a large chunk or heavy CR overwrite could pin excess memory.
-const OWN_CHUNK_THRESHOLD_CHARS = 4096
-const OWN_BACKING_RATIO = 4
-
 /**
- * Append a normalized chunk into `previousLines` (mutating the ring in place unless it is the
- * shared empty singleton, in which case a new ring is returned).
+ * Append a normalized chunk into `previousLines`, mutating the ring in place unless it is the
+ * shared readonly empty ring (in which case a fresh mutable ring is returned).
+ *
+ * Aliasing contract: callers sharing a ring across records (e.g. PTY + mirrored leaf) must detach
+ * any diverged record via `detachSharedTailRings` before mutating. Passing `owner` enforces this
+ * at runtime so a future caller mutating a shared ring under another record fails loudly.
  */
 export function appendNormalizedToTailBuffer(
   previousLines: TerminalLineRing,
   previousPartialLine: string,
   normalizedChunk: string,
   previousRedrawCursor: RetainedTailRedrawCursor | null = null,
-  normalizedHasVerticalControl?: boolean
+  normalizedHasVerticalControl?: boolean,
+  owner?: TerminalLineRingOwner
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -36,6 +41,9 @@ export function appendNormalizedToTailBuffer(
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
+  if (owner !== undefined) {
+    previousLines.assertOwnedBy(owner)
+  }
   if (normalizedChunk.length === 0) {
     return {
       lines: previousLines,
@@ -64,24 +72,19 @@ export function appendNormalizedToTailBuffer(
       boundedPreviousPartialLine,
       normalizedChunk,
       previousPartialWasCapped,
-      previousRedrawCursor
+      previousRedrawCursor,
+      owner
     )
   }
 
   // Why: status UIs redraw one line via CR/backspace/erase; retain the latest redraw segment instead of appending every spinner frame.
   const segments = splitRetainedTerminalTailSegments(combinedChunk)
   const pieces = processTerminalTailCompleteSegments(segments.completeSegments)
-  let totalPieceChars = 0
-  for (let index = 0; index < pieces.length; index += 1) {
-    totalPieceChars += pieces[index]!.length
-  }
-  const shouldOwnLines =
-    combinedChunk.length > OWN_CHUNK_THRESHOLD_CHARS ||
-    (totalPieceChars > 0 && combinedChunk.length > totalPieceChars * OWN_BACKING_RATIO)
   const newlyCompletedLines: string[] = []
   for (let index = 0; index < pieces.length; index += 1) {
-    const trimmed = trimTerminalLineRight(pieces[index]!)
-    newlyCompletedLines.push(shouldOwnLines ? ownRetainedString(trimmed) : trimmed)
+    // Why own: every retained row is sliced from this chunk but outlives it by up to
+    // MAX_TAIL_LINES chunks, so an un-owned row would pin its parent chunk.
+    newlyCompletedLines.push(ownRetainedString(trimTerminalLineRight(pieces[index]!)))
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
   const nextPartialLine = trimTerminalLineRight(partialResult.text)
@@ -89,12 +92,7 @@ export function appendNormalizedToTailBuffer(
     nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS
       ? nextPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
       : nextPartialLine
-  const retainedPartialLine =
-    combinedChunk.length > OWN_CHUNK_THRESHOLD_CHARS ||
-    (boundedNextPartial.length >= 13 &&
-      combinedChunk.length > boundedNextPartial.length * OWN_BACKING_RATIO)
-      ? ownRetainedString(boundedNextPartial)
-      : boundedNextPartial
+  const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - pieces.length
 
@@ -112,7 +110,7 @@ export function appendNormalizedToTailBuffer(
   if (carriesPreviousLines) {
     if (newlyCompletedLines.length > 0) {
       if (nextLines.isReadonlyEmpty) {
-        nextLines = createTerminalLineRing({ trackSentinels: true })
+        nextLines = createTerminalLineRing({ trackSentinels: true, owner })
       }
       builtTruncated = nextLines.append(
         newlyCompletedLines,
@@ -130,7 +128,7 @@ export function appendNormalizedToTailBuffer(
     }
   } else {
     if (nextLines.isReadonlyEmpty) {
-      nextLines = createTerminalLineRing({ trackSentinels: true })
+      nextLines = createTerminalLineRing({ trackSentinels: true, owner })
     }
     builtTruncated = nextLines.replaceAll(
       newlyCompletedLines,
@@ -172,7 +170,8 @@ function appendNormalizedToMultilineTailBuffer(
   boundedPreviousPartialLine: string,
   normalizedChunk: string,
   previousPartialWasCapped: boolean,
-  previousRedrawCursor: RetainedTailRedrawCursor | null
+  previousRedrawCursor: RetainedTailRedrawCursor | null,
+  owner?: TerminalLineRingOwner
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -198,7 +197,7 @@ function appendNormalizedToMultilineTailBuffer(
     let nextLines = previousLines
     if (unwindowed.lines.length > 0 || nextLines.length > 0) {
       if (nextLines.isReadonlyEmpty) {
-        nextLines = createTerminalLineRing({ trackSentinels: true })
+        nextLines = createTerminalLineRing({ trackSentinels: true, owner })
       }
       // Why nothing carries: an unwindowed redraw may rewrite any retained row. Both caps were
       // already applied inside the unwindowed builder.
@@ -219,7 +218,7 @@ function appendNormalizedToMultilineTailBuffer(
     previousRedrawCursor
   )
   const nextLines = previousLines.isReadonlyEmpty
-    ? createTerminalLineRing({ trackSentinels: true })
+    ? createTerminalLineRing({ trackSentinels: true, owner })
     : previousLines
   const builtTruncated = nextLines.replaceSuffix(
     prefixLength,

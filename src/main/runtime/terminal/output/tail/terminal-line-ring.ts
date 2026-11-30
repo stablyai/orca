@@ -7,6 +7,11 @@ const MAX_RING_CAPACITY = 1 << Math.ceil(Math.log2(Math.max(16, MAX_TAIL_LINES))
 const INITIAL_RING_CAPACITY = 16
 const EMPTY_STRING_ARRAY: string[] = []
 
+export type TerminalLineRingOwner = {
+  readonly tailBuffer?: TerminalLineRing
+  readonly tailTranscriptBuffer?: TerminalLineRing
+}
+
 /**
  * Bounded circular buffer of retained terminal lines.
  * Appending k lines is O(k + evicted) with no 2,000-element copy per chunk.
@@ -21,11 +26,36 @@ export class TerminalLineRing {
   private _baseSeq = 0
   private readonly sentinels: TerminalRingSentinelIndex | null
   private cachedArray: string[] | null = null
+  private owner: TerminalLineRingOwner | null = null
   readonly isReadonlyEmpty: boolean
 
-  constructor(options: { trackSentinels?: boolean; readonlyEmpty?: boolean } = {}) {
+  constructor(
+    options: {
+      trackSentinels?: boolean
+      readonlyEmpty?: boolean
+      owner?: TerminalLineRingOwner
+    } = {}
+  ) {
     this.sentinels = options.trackSentinels === true ? new TerminalRingSentinelIndex() : null
     this.isReadonlyEmpty = options.readonlyEmpty === true
+    this.owner = options.owner ?? null
+  }
+
+  /** Enforce single-writer ownership so mutating a ring shared across records fails loudly. */
+  assertOwnedBy(owner: TerminalLineRingOwner): void {
+    if (this.isReadonlyEmpty || this.owner === owner) {
+      return
+    }
+    if (this.owner !== null) {
+      throw new Error(
+        'Aliased TerminalLineRing mutation: detach shared ring before mutating under another record'
+      )
+    }
+    this.owner = owner
+  }
+
+  isOwnedBy(owner: TerminalLineRingOwner): boolean {
+    return this.isReadonlyEmpty || this.owner === null || this.owner === owner
   }
 
   get length(): number {
@@ -43,20 +73,17 @@ export class TerminalLineRing {
   }
 
   slice(start: number = 0, end: number = this._length): string[] {
-    const len = this._length
-    const from = start < 0 ? Math.max(len + start, 0) : Math.min(start, len)
-    const to = end < 0 ? Math.max(len + end, 0) : Math.min(end, len)
+    const from = start < 0 ? Math.max(this._length + start, 0) : Math.min(start, this._length)
+    const to = end < 0 ? Math.max(this._length + end, 0) : Math.min(end, this._length)
     const result: string[] = []
     for (let i = from; i < to; i += 1) {
-      result.push(this.slots[(this.head + i) & this.mask]!)
+      result.push(this.at(i))
     }
     return result
   }
 
   sliceTail(count: number): string[] {
-    return count <= 0 || this._length === 0
-      ? []
-      : this.slice(Math.max(0, this._length - count), this._length)
+    return count <= 0 || this._length === 0 ? [] : this.slice(Math.max(0, this._length - count))
   }
 
   toArray(): string[] {
@@ -194,41 +221,14 @@ export class TerminalLineRing {
   ): boolean {
     this.assertMutable()
     this.resetSlots(this._length, true)
-    const truncated = this.append(lines, maxLines, maxChars, charCapPartialChars, rightTrimmed)
-    this.cachedArray = null
-    return truncated
+    return this.append(lines, maxLines, maxChars, charCapPartialChars, rightTrimmed)
   }
 
   hasSentinelMatch(): boolean {
     return this.sentinels?.hasMatch(this._length, this._baseSeq, (i) => this.at(i)) ?? false
   }
-
   getSentinelMatchIndices(): number[] {
     return this.sentinels?.matchIndices(this._length, this._baseSeq, (i) => this.at(i)) ?? []
-  }
-
-  static fromLines(
-    lines: readonly string[],
-    options: { trackSentinels?: boolean; rightTrimmed?: boolean } = {}
-  ): TerminalLineRing {
-    const ring = new TerminalLineRing({ trackSentinels: options.trackSentinels })
-    if (lines.length === 0) {
-      return ring
-    }
-    const rightTrimmed =
-      options.rightTrimmed ??
-      lines.every(
-        (line) =>
-          line.charCodeAt(line.length - 1) !== 0x20 && line.charCodeAt(line.length - 1) !== 0x09
-      )
-    ring.append(
-      lines,
-      Math.max(MAX_TAIL_LINES, lines.length),
-      Number.MAX_SAFE_INTEGER,
-      null,
-      rightTrimmed
-    )
-    return ring
   }
 
   private assertMutable(): void {
@@ -256,9 +256,9 @@ export class TerminalLineRing {
     if (charCapPartialChars !== null) {
       const charBudget = maxChars - charCapPartialChars
       while (dropCount < combinedLength && totalChars > charBudget) {
-        const line =
+        totalChars -= (
           dropCount < existingLen ? this.at(dropCount) : appended[dropCount - existingLen]!
-        totalChars -= line.length
+        ).length
         dropCount += 1
       }
     }
@@ -300,6 +300,7 @@ export class TerminalLineRing {
     this._length = 0
     this._totalChars = 0
     this._rightTrimmed = rightTrimmed
+    this.cachedArray = null
     this.sentinels?.reset()
   }
 
@@ -307,12 +308,11 @@ export class TerminalLineRing {
     if (required <= this.slots.length) {
       return
     }
-    let nextCapacity = Math.max(INITIAL_RING_CAPACITY, this.slots.length)
-    while (nextCapacity < required) {
-      nextCapacity *= 2
+    let next = Math.max(INITIAL_RING_CAPACITY, this.slots.length)
+    while (next < required) {
+      next *= 2
     }
-    const capped =
-      required <= MAX_RING_CAPACITY ? Math.min(nextCapacity, MAX_RING_CAPACITY) : nextCapacity
+    const capped = required <= MAX_RING_CAPACITY ? Math.min(next, MAX_RING_CAPACITY) : next
     const nextSlots = Array.from<string | undefined>({ length: capped })
     for (let i = 0; i < this._length; i += 1) {
       nextSlots[i] = this.at(i)
@@ -331,5 +331,7 @@ export const EMPTY_TRANSCRIPT_LINE_RING = new TerminalLineRing({
   trackSentinels: false,
   readonlyEmpty: true
 })
-export const createTerminalLineRing = (options?: { trackSentinels?: boolean }): TerminalLineRing =>
-  new TerminalLineRing(options)
+export const createTerminalLineRing = (options?: {
+  trackSentinels?: boolean
+  owner?: TerminalLineRingOwner
+}): TerminalLineRing => new TerminalLineRing(options)

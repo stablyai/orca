@@ -14,6 +14,7 @@ import type { CommandPaintMarks } from '../input/terminal-command-paint'
 import {
   appendCompletedTerminalTranscript,
   detachSharedTailRings,
+  ensureOwnedTailRings,
   prepareLeafTailMirrorMatches,
   readTerminalTailPreview
 } from './tail/terminal-tail-state'
@@ -155,14 +156,16 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         pty.tailPartialLine,
         normalized.text,
         pty.tailRedrawCursor,
-        normalized.hasVerticalControl
+        normalized.hasVerticalControl,
+        pty
       )
       ptyTailAfter = nextTail
       const nextTranscript = appendCompletedTerminalTranscript(
         pty.tailTranscriptBuffer,
         pty.tailTranscriptChars,
         nextTail.newlyCompletedLines,
-        nextTail.newCompleteLines
+        nextTail.newCompleteLines,
+        pty
       )
       pty.tailBuffer = nextTail.lines
       pty.tailTranscriptBuffer = nextTranscript.lines
@@ -207,35 +210,39 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         for (let other = leafIndex + 1; other < leaves.length; other += 1) {
           detachSharedTailRings(leaf, leaves[other]!)
         }
+        ensureOwnedTailRings(leaf)
         // Why: the same carried escape prefix normalizes the same chunk identically.
         const normalized =
           ptyNormalized && ptyPendingAnsiBefore === leaf.tailPendingAnsi
             ? ptyNormalized
             : normalizeTerminalChunk(data, leaf.tailPendingAnsi)
         leaf.tailPendingAnsi = normalized.pendingAnsi
-        const readLeafPreview = () => readTerminalTailPreview(leaf)
+        // Materialize prior preview before mutating leaf's rings in place so an erase-to-blank chunk
+        // keeps base's exact wait-state fallback regardless of whether anyone read preview earlier.
+        const priorPreview = readTerminalTailPreview(leaf)
         const previousWaitState =
           leaf.tailWaitState?.fromTail === true
             ? leaf.tailWaitState
-            : computeTerminalTailWaitState(leaf.tailBuffer, leaf.tailPartialLine, readLeafPreview)
-        const priorPreview = leaf.tailPreview
+            : computeTerminalTailWaitState(leaf.tailBuffer, leaf.tailPartialLine, priorPreview)
         const nextTail = appendNormalizedToTailBuffer(
           leaf.tailBuffer,
           leaf.tailPartialLine,
           normalized.text,
           leaf.tailRedrawCursor,
-          normalized.hasVerticalControl
+          normalized.hasVerticalControl,
+          leaf
         )
         const nextTranscript = appendCompletedTerminalTranscript(
           leaf.tailTranscriptBuffer,
           leaf.tailTranscriptChars,
           nextTail.newlyCompletedLines,
-          nextTail.newCompleteLines
+          nextTail.newCompleteLines,
+          leaf
         )
         const nextWaitState = computeTerminalTailWaitState(
           nextTail.lines,
           nextTail.partialLine,
-          priorPreview ?? ''
+          priorPreview
         )
         if (tailGainedNewerBlockedReason(previousWaitState, nextWaitState, normalized.text)) {
           leaf.waitBlockedAt = at

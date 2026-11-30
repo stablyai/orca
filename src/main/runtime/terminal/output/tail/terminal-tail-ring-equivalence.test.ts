@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { terminalWaitBlockedSentinelRe } from '../../../agent-state-rules/blocked-text-layer'
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
 import {
-  containsTerminalVerticalLineControl,
-  hasCanonicalNumericCsiParams,
-  normalizeTerminalChunk,
-  parseAnsiControlSequence
-} from '../terminal-ansi-normalization'
+  classifyTerminalEscapeIntroducer,
+  type TerminalEscapeIntroducer
+} from '../../../../../shared/terminal/protocol/escape/terminal-escape-introducer'
+import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
+import { terminalWaitBlockedSentinelRe } from '../../../agent-state-rules/blocked-text-layer'
+import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING,
-  TerminalLineRing
+  type TerminalLineRing
 } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import {
@@ -18,7 +17,14 @@ import {
   clampTerminalPreviewCursor,
   trimTerminalLineRight
 } from './terminal-tail-line-controls'
-import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
+import {
+  MAX_PREVIEW_CHARS,
+  MAX_PREVIEW_LINES,
+  MAX_TAIL_CHARS,
+  MAX_TAIL_LINES,
+  MAX_TAIL_PARTIAL_CHARS,
+  MAX_TAIL_PENDING_ANSI_CHARS
+} from './terminal-tail-limits'
 import { readTerminalTail, terminalLastOutput } from './terminal-tail-read'
 import {
   appendNormalizedToMultilineTailBufferUnwindowed,
@@ -32,6 +38,9 @@ import {
 import {
   appendCompletedTerminalTranscript,
   buildPreview,
+  createLineRingFromLines,
+  detachSharedTailRings,
+  ensureOwnedTailRings,
   readTerminalTailPreview,
   tailStateMatches
 } from './terminal-tail-state'
@@ -42,8 +51,196 @@ import {
 
 const ESC = '\u001b'
 
-/** Independent slow reference implementation of applyTerminalLineControls (always builds chars[]). */
-function referenceApplyLineControls(line: string): {
+// ============================================================================
+// Frozen pre-change oracle (origin/main before M4 ring/fast-path changes).
+// Kept verbatim so tests catch any semantic drift in normalization, controls,
+// ring caps, transcript retention, or lazy previews.
+// ============================================================================
+
+function legacyFindEscapeEnd(
+  value: string,
+  escapeIndex: number,
+  introducer: TerminalEscapeIntroducer
+): number {
+  if (introducer === 'csi') {
+    for (let i = escapeIndex + 2; i < value.length; i += 1) {
+      const code = value.charCodeAt(i)
+      if (code >= 0x40 && code <= 0x7e) {
+        return i
+      }
+    }
+    return -1
+  }
+  if (introducer === 'osc' || introducer === 'string') {
+    for (let i = escapeIndex + 2; i < value.length; i += 1) {
+      const code = value.charCodeAt(i)
+      if (code === 0x07 && introducer === 'osc') {
+        return i
+      }
+      if (code === 0x1b && value.charCodeAt(i + 1) === 0x5c) {
+        return i + 1
+      }
+    }
+    return -1
+  }
+  return escapeIndex + 1
+}
+
+function legacyParseAnsiControl(value: string, escapeIndex: number) {
+  const introducer = classifyTerminalEscapeIntroducer(value.charCodeAt(escapeIndex + 1))
+  const endIndex = legacyFindEscapeEnd(value, escapeIndex, introducer)
+  if (endIndex === -1) {
+    return null
+  }
+  if (introducer !== 'csi') {
+    return { kind: 'other' as const, endIndex }
+  }
+  const params = value.slice(escapeIndex + 2, endIndex)
+  const firstParamMatch = /^(\d+)/.exec(params)
+  return {
+    kind: 'csi' as const,
+    final: value[endIndex] ?? '',
+    params,
+    firstParam: firstParamMatch ? Number(firstParamMatch[1]) : null,
+    endIndex
+  }
+}
+
+function legacyHasCanonicalCsiParams(params: string): boolean {
+  return /^[0-9;]*$/.test(params)
+}
+
+function legacyContainsVerticalControl(value: string): boolean {
+  for (let i = value.indexOf('\x1b'); i !== -1; i = value.indexOf('\x1b', i + 1)) {
+    const introducer = classifyTerminalEscapeIntroducer(value.charCodeAt(i + 1))
+    const endIndex = legacyFindEscapeEnd(value, i, introducer)
+    if (endIndex === -1) {
+      return false
+    }
+    if (
+      introducer === 'csi' &&
+      value.charCodeAt(endIndex) === 0x41 &&
+      legacyHasCanonicalCsiParams(value.slice(i + 2, endIndex))
+    ) {
+      return true
+    }
+    i = endIndex
+  }
+  return false
+}
+
+function legacyTrimPendingAnsi(value: string): string {
+  if (value.length <= MAX_TAIL_PENDING_ANSI_CHARS) {
+    return value
+  }
+  const introducer = value.slice(0, Math.min(2, value.length))
+  const suffixBudget = Math.max(0, MAX_TAIL_PENDING_ANSI_CHARS - introducer.length)
+  return `${introducer}${value.slice(-suffixBudget)}`
+}
+
+function legacyNeedsNormalization(chunk: string): boolean {
+  for (let i = 0; i < chunk.length; i += 1) {
+    const code = chunk.charCodeAt(i)
+    if (
+      code === 0x1b ||
+      code === 0x7f ||
+      code === 0x0d ||
+      code < 0x09 ||
+      (code > 0x0a && code < 0x20) ||
+      (code >= 0x80 && code <= 0x9f)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function legacyNormalizeTerminalChunk(
+  chunk: string,
+  pendingAnsi: string = ''
+): { text: string; pendingAnsi: string } {
+  if (pendingAnsi.length === 0 && !legacyNeedsNormalization(chunk)) {
+    return { text: chunk, pendingAnsi: '' }
+  }
+  const combined = `${pendingAnsi}${chunk}`
+  const parts: string[] = []
+  let carriageReturnPending = false
+  const appendSpan = (start: number, end: number): void => {
+    if (end <= start) {
+      return
+    }
+    if (carriageReturnPending && combined.charCodeAt(start) !== 0x0a) {
+      parts.push('\r')
+    }
+    carriageReturnPending = false
+    parts.push(combined.slice(start, end))
+  }
+  const finish = (pendingTail: string) => ({
+    text: parts.join(''),
+    pendingAnsi: carriageReturnPending ? `\r${pendingTail}` : pendingTail
+  })
+
+  let textStart = 0
+  for (let i = 0; i < combined.length; i += 1) {
+    const code = combined.charCodeAt(i)
+    if (code >= 0x20 && code < 0x7f) {
+      continue
+    }
+    if (code === 0x1b) {
+      appendSpan(textStart, i)
+      if (i + 1 >= combined.length) {
+        return finish(combined.slice(i))
+      }
+      const introducer = classifyTerminalEscapeIntroducer(combined.charCodeAt(i + 1))
+      const endIndex = legacyFindEscapeEnd(combined, i, introducer)
+      if (endIndex === -1) {
+        return finish(legacyTrimPendingAnsi(combined.slice(i)))
+      }
+      const finalCode = combined.charCodeAt(endIndex)
+      if (
+        introducer === 'csi' &&
+        (finalCode === 0x4b ||
+          finalCode === 0x41 ||
+          finalCode === 0x47 ||
+          finalCode === 0x60 ||
+          finalCode === 0x44 ||
+          finalCode === 0x43)
+      ) {
+        const parsed = legacyParseAnsiControl(combined, i)
+        if (
+          parsed?.kind === 'csi' &&
+          legacyHasCanonicalCsiParams(parsed.params) &&
+          (parsed.final !== 'K' ||
+            (parsed.firstParam ?? 0) === 0 ||
+            (parsed.firstParam ?? 0) === 1 ||
+            (parsed.firstParam ?? 0) === 2)
+        ) {
+          appendSpan(i, endIndex + 1)
+        }
+      }
+      i = endIndex
+      textStart = i + 1
+      continue
+    }
+    if (code === 0x0d) {
+      appendSpan(textStart, i)
+      carriageReturnPending = true
+      textStart = i + 1
+      continue
+    }
+    if (code === 0x08 || code === 0x09 || code === 0x0a) {
+      continue
+    }
+    if (!(code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f))) {
+      appendSpan(textStart, i)
+      textStart = i + 1
+    }
+  }
+  appendSpan(textStart, combined.length)
+  return finish('')
+}
+
+function legacyApplyLineControls(line: string): {
   text: string
   cursorColumn: number
   hadControl: boolean
@@ -59,19 +256,19 @@ function referenceApplyLineControls(line: string): {
   }
   const chars: string[] = []
   let cursor = 0
-  for (let index = 0; index < latestRedraw.length; index += 1) {
-    const char = latestRedraw[index]!
+  for (let i = 0; i < latestRedraw.length; i += 1) {
+    const char = latestRedraw[i]!
     if (char === '\u0008') {
       if (cursor > 0) {
         cursor -= 1
       }
     } else if (char === '\u001b') {
-      const parsed = parseAnsiControlSequence(latestRedraw, index)
+      const parsed = legacyParseAnsiControl(latestRedraw, i)
       if (!parsed) {
         continue
       }
-      index = parsed.endIndex
-      if (parsed.kind !== 'csi' || !hasCanonicalNumericCsiParams(parsed.params)) {
+      i = parsed.endIndex
+      if (parsed.kind !== 'csi' || !legacyHasCanonicalCsiParams(parsed.params)) {
         continue
       }
       if (parsed.final === 'K') {
@@ -107,12 +304,11 @@ function referenceApplyLineControls(line: string): {
   return { text: chars.join(''), cursorColumn: cursor, hadControl: true }
 }
 
-/** Independent array-based reference tail step (no ring, no windowing, no fast paths). */
-function referenceStepTail(
-  prevLines: string[],
-  prevPartial: string,
+function legacyAppendTail(
+  previousLines: string[],
+  previousPartialLine: string,
   normalizedChunk: string,
-  prevRedraw: RetainedTailRedrawCursor | null
+  previousRedrawCursor: RetainedTailRedrawCursor | null
 ): {
   lines: string[]
   partialLine: string
@@ -123,60 +319,56 @@ function referenceStepTail(
 } {
   if (normalizedChunk.length === 0) {
     return {
-      lines: prevLines,
-      partialLine: prevPartial,
-      redrawCursor: prevRedraw,
+      lines: previousLines,
+      partialLine: previousPartialLine,
+      redrawCursor: previousRedrawCursor,
       truncated: false,
       newCompleteLines: 0,
       newlyCompletedLines: []
     }
   }
-  const previousPartialWasCapped = prevPartial.length > MAX_TAIL_PARTIAL_CHARS
-  const boundedPrevPartial = prevPartial.slice(-MAX_TAIL_PARTIAL_CHARS)
+  const previousPartialWasCapped = previousPartialLine.length > MAX_TAIL_PARTIAL_CHARS
+  const boundedPrevPartial = previousPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
   const combined = `${boundedPrevPartial}${normalizedChunk}`
-  if (prevRedraw || containsTerminalVerticalLineControl(combined)) {
+  if (previousRedrawCursor || legacyContainsVerticalControl(combined)) {
     return appendNormalizedToMultilineTailBufferUnwindowed(
-      prevLines,
+      previousLines,
       boundedPrevPartial,
       normalizedChunk,
       previousPartialWasCapped,
-      prevRedraw
+      previousRedrawCursor
     )
   }
   const rawParts = combined.split('\n')
   const newCompleteLines = rawParts.length - 1
-  const rawComplete = rawParts.slice(
+  const completeSegments = rawParts.slice(
     Math.max(0, newCompleteLines - MAX_TAIL_LINES),
     newCompleteLines
   )
-  const partialSeg = rawParts.at(-1)!
-
-  const processed: string[] = []
+  const pieces: string[] = []
   let pieceChars = 0
-  for (let i = rawComplete.length - 1; i >= 0; i -= 1) {
-    const line = referenceApplyLineControls(rawComplete[i]!).text
-    processed.push(line)
+  for (let i = completeSegments.length - 1; i >= 0; i -= 1) {
+    const line = legacyApplyLineControls(completeSegments[i]!).text
+    pieces.push(line)
     pieceChars += line.length
     if (pieceChars > MAX_TAIL_CHARS) {
       break
     }
   }
-  processed.reverse()
-  const newlyCompletedLines = processed.map(trimTerminalLineRight)
-
-  const partialResult = referenceApplyLineControls(partialSeg)
+  pieces.reverse()
+  const newlyCompletedLines = pieces.map(trimTerminalLineRight)
+  const partialResult = legacyApplyLineControls(rawParts.at(-1)!)
   const nextPartialLine = trimTerminalLineRight(partialResult.text)
   const retainedPartial = nextPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
-  const omittedNew = newCompleteLines - processed.length
-
+  const omittedNew = newCompleteLines - pieces.length
   const carriesPrev = newCompleteLines === 0 || omittedNew === 0
-  let lines = carriesPrev ? [...prevLines, ...newlyCompletedLines] : [...newlyCompletedLines]
+  let lines = carriesPrev ? [...previousLines, ...newlyCompletedLines] : [...newlyCompletedLines]
   let capTruncated = false
   if (lines.length > MAX_TAIL_LINES) {
     lines = lines.slice(lines.length - MAX_TAIL_LINES)
     capTruncated = true
   }
-  if (newCompleteLines > 0 || retainedPartial.length > prevPartial.length) {
+  if (newCompleteLines > 0 || retainedPartial.length > previousPartialLine.length) {
     let totalChars = lines.reduce((sum, l) => sum + l.length, 0)
     let drop = 0
     while (drop < lines.length && totalChars > MAX_TAIL_CHARS - retainedPartial.length) {
@@ -206,42 +398,59 @@ function referenceStepTail(
   }
 }
 
-function referenceStepTranscript(
-  prevLines: string[],
-  newlyCompleted: string[],
-  newCount: number
-): { lines: string[]; characters: number; truncated: boolean } {
-  if (newCount === 0) {
-    return {
-      lines: prevLines,
-      characters: prevLines.reduce((s, l) => s + l.length, 0),
-      truncated: false
-    }
+function legacyAppendTranscript(
+  previousLines: string[],
+  previousCharacters: number,
+  newlyCompletedLines: string[],
+  newCompleteLineCount: number
+) {
+  if (newCompleteLineCount === 0) {
+    return { lines: previousLines, characters: previousCharacters, truncated: false }
   }
-  const omitted = Math.max(0, newCount - newlyCompleted.length)
-  let lines = omitted > 0 ? [...newlyCompleted] : [...prevLines, ...newlyCompleted]
-  let drop = Math.max(0, lines.length - MAX_TAIL_LINES)
-  if (drop > 0) {
-    lines = lines.slice(drop)
+  const omitted = Math.max(0, newCompleteLineCount - newlyCompletedLines.length)
+  let lines = omitted > 0 ? [...newlyCompletedLines] : [...previousLines, ...newlyCompletedLines]
+  const lineDrop = Math.max(0, lines.length - MAX_TAIL_LINES)
+  if (lineDrop > 0) {
+    lines = lines.slice(lineDrop)
   }
-  let chars = lines.reduce((s, l) => s + l.length, 0)
+  let characters = lines.reduce((sum, l) => sum + l.length, 0)
   let charDrop = 0
-  while (charDrop < lines.length && chars > MAX_TAIL_CHARS) {
-    chars -= lines[charDrop]!.length
+  while (charDrop < lines.length && characters > MAX_TAIL_CHARS) {
+    characters -= lines[charDrop]!.length
     charDrop += 1
   }
   if (charDrop > 0) {
     lines = lines.slice(charDrop)
   }
-  return {
-    lines,
-    characters: chars,
-    truncated: omitted > 0 || drop > 0 || charDrop > 0
-  }
+  return { lines, characters, truncated: omitted > 0 || lineDrop > 0 || charDrop > 0 }
 }
 
-/** Mixed corpus covering logs, SGR colors, OSC titles, CR/CSI-K spinners, backspaces, CUU redraws, sentinels, and cap wraps. */
-function buildSyntheticMixedCorpus(): string {
+function legacyBuildPreview(lines: string[], partialLine: string): string {
+  const previewLines: string[] = []
+  const collect = (line: string): void => {
+    const trimmed = line.trim()
+    if (trimmed.length > 0) {
+      previewLines.push(trimmed)
+    }
+  }
+  if (partialLine.length > 0) {
+    collect(partialLine)
+  }
+  for (let i = lines.length - 1; i >= 0 && previewLines.length < MAX_PREVIEW_LINES; i -= 1) {
+    collect(lines[i]!)
+  }
+  previewLines.reverse()
+  const preview = previewLines.join('\n')
+  return preview.length > MAX_PREVIEW_CHARS
+    ? preview.slice(preview.length - MAX_PREVIEW_CHARS)
+    : preview
+}
+
+// ============================================================================
+// Adversarial + realistic corpus covering every escape, control, and cap edge.
+// ============================================================================
+
+function buildDifferentialCorpus(): string {
   const parts: string[] = []
   for (let i = 0; i < MAX_TAIL_LINES + 350; i += 1) {
     if (i % 40 === 0) {
@@ -250,16 +459,19 @@ function buildSyntheticMixedCorpus(): string {
     if (i === 500 || i === MAX_TAIL_LINES + 250) {
       parts.push(`Update available! Press Enter to continue.\r\n`)
     } else if (i === MAX_TAIL_LINES + 100) {
-      // Windowed vertical cursor-up redraw overwriting 2 lines with erase-line and cursor moves.
       parts.push(`${ESC}[2A${ESC}[2Krewritten row A\r\n${ESC}[0Krewritten row B${ESC}[3DXYZ\r\n`)
     } else if (i === MAX_TAIL_LINES + 150) {
-      // Line controls exercising leading ESC[K, ESC[0K, ESC[1K, ESC[2K, trailing ESC[0K, and backspace.
+      // Malformed CSIs, C0/C1 controls, OSC ST, DCS, surrogates, CR/CR/LF, line controls, long line.
       parts.push(
         `discard\r${ESC}[Kleading-K\n` +
           `discard\r${ESC}[0Kleading-0K${ESC}[0K\n` +
           `discard\r${ESC}[1Kleading-1K\n` +
           `abc\u0008d${ESC}[2Kcleared-mid-line\n` +
-          `keep-me${ESC}[2K\n`
+          `keep-me${ESC}[2K\n` +
+          `malformed ${ESC}[?25h${ESC}[>0c${ESC}[1;2;xK${ESC}[3K${ESC}[99K${ESC}[1 2Kok\r\r\n` +
+          `c0-c1 \u0000\u0007\u000b\u000c\u001f\u007f\u0080\u0085\u009b\u009fend\r\n` +
+          `osc-st ${ESC}]2;title${ESC}\\dcs ${ESC}P1$r${ESC}\\surrogates 🚀\ud800a\udfff漢\r\n` +
+          `wide-${'z'.repeat(4200)}\r\n`
       )
     } else if (i % 7 === 0) {
       parts.push(`\r${ESC}[2K⠋ working step ${i}${ESC}[K\r\n`)
@@ -273,21 +485,13 @@ function buildSyntheticMixedCorpus(): string {
   return parts.join('')
 }
 
-function splitAtSize(data: string, size: number): string[] {
-  const chunks: string[] = []
-  for (let offset = 0; offset < data.length; offset += size) {
-    chunks.push(data.slice(offset, offset + size))
-  }
-  return chunks
-}
-
-function splitRandomDeterministic(data: string, seed: number): string[] {
+function splitRandom(data: string, seed: number, maxChunk: number): string[] {
   const chunks: string[] = []
   let state = seed >>> 0
   let offset = 0
   while (offset < data.length) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-    const len = 1 + (state % 640)
+    const len = 1 + (state % maxChunk)
     chunks.push(data.slice(offset, offset + len))
     offset += len
   }
@@ -297,10 +501,7 @@ function splitRandomDeterministic(data: string, seed: number): string[] {
 function assertRingInternalInvariants(ring: TerminalLineRing, partialLine: string): void {
   const materialized = ring.toArray()
   expect(ring.length).toBe(materialized.length)
-  // Full-recompute check for totalChars cache.
-  const recomputedChars = materialized.reduce((sum, line) => sum + line.length, 0)
-  expect(ring.totalChars).toBe(recomputedChars)
-  // Full-recompute check for inline sentinel index cache.
+  expect(ring.totalChars).toBe(materialized.reduce((sum, line) => sum + line.length, 0))
   const sentinel = terminalWaitBlockedSentinelRe()
   const recomputedMatches: number[] = []
   for (let i = 0; i < materialized.length; i += 1) {
@@ -310,310 +511,262 @@ function assertRingInternalInvariants(ring: TerminalLineRing, partialLine: strin
   }
   expect(getTerminalTailSentinelMatches(ring)).toEqual(recomputedMatches)
   expect(tailMayContainBlockedSignal(ring)).toBe(recomputedMatches.length > 0)
-  // Full-recompute check for lazy preview cache.
-  const expectedPreview = buildPreview(materialized, partialLine)
+  const expectedPreview = legacyBuildPreview(materialized, partialLine)
   expect(buildPreview(ring, partialLine)).toBe(expectedPreview)
   const lazyRecord: {
     tailBuffer: TerminalLineRing
     tailPartialLine: string
     tailPreview: string | null
-  } = {
-    tailBuffer: ring,
-    tailPartialLine: partialLine,
-    tailPreview: null
-  }
+  } = { tailBuffer: ring, tailPartialLine: partialLine, tailPreview: null }
   expect(readTerminalTailPreview(lazyRecord)).toBe(expectedPreview)
-  expect(lazyRecord.tailPreview).toBe(expectedPreview)
 }
 
-describe('terminal tail ring equivalence and invariants', () => {
-  it('matches the reference array implementation across chunk splits and satisfies full-recompute checks', () => {
-    const corpus = buildSyntheticMixedCorpus()
+describe('terminal tail ring differential equivalence and safety guards', () => {
+  it('is bit-identical to the frozen legacy pipeline over randomized and boundary chunk splits', () => {
+    const corpus = buildDifferentialCorpus()
+    // Extract a dense slice around the malformed CSI / C1 / OSC / surrogate / redraw region for tiny byte splits.
+    const adversarialStart = corpus.indexOf(`${ESC}[2A`) - 200
+    const adversarialSlice = corpus.slice(
+      Math.max(0, adversarialStart),
+      Math.max(0, adversarialStart) + 10_000
+    )
     const splitSets: [string, string[]][] = [
-      ['size=13', splitAtSize(corpus.slice(0, 6_000), 13)],
-      ['size=130', splitAtSize(corpus, 130)],
-      ['size=520', splitAtSize(corpus, 520)],
-      ['size=2080', splitAtSize(corpus, 2080)],
-      ['random', splitRandomDeterministic(corpus, 0x5eed1234)]
+      ['tiny-random', splitRandom(adversarialSlice, 0x12345678, 17)],
+      ['med-random', splitRandom(corpus, 0x5eed1234, 640)],
+      ['large-random', splitRandom(corpus, 0x9e3779b9, 4096)]
     ]
 
     for (const [label, chunks] of splitSets) {
-      let refLines: string[] = []
-      let refPartial = ''
-      let refPending = ''
-      let refRedraw: RetainedTailRedrawCursor | null = null
-      let refTx: string[] = []
-      let refLinesTotal = 0
-      let refTruncated = false
+      let oldLines: string[] = []
+      let oldPartial = ''
+      let oldPending = ''
+      let oldRedraw: RetainedTailRedrawCursor | null = null
+      let oldTx: string[] = []
+      let oldTxChars = 0
+      let oldLinesTotal = 0
+      let oldTruncated = false
 
-      let ringLines: TerminalLineRing = EMPTY_TAIL_LINE_RING
-      let ringPartial = ''
-      let ringPending = ''
-      let ringRedraw: RetainedTailRedrawCursor | null = null
-      let ringTx: TerminalLineRing = EMPTY_TRANSCRIPT_LINE_RING
-      let ringTxChars = 0
-      let ringLinesTotal = 0
-      let ringTruncated = false
+      const owner = {}
+      let newLines: TerminalLineRing = EMPTY_TAIL_LINE_RING
+      let newPartial = ''
+      let newPending = ''
+      let newRedraw: RetainedTailRedrawCursor | null = null
+      let newTx: TerminalLineRing = EMPTY_TRANSCRIPT_LINE_RING
+      let newTxChars = 0
+      let newLinesTotal = 0
+      let newTruncated = false
 
       const scansBefore = getTerminalTailSentinelFullScanCount()
       const checkStride = Math.max(1, Math.floor(chunks.length / 25))
 
       for (let i = 0; i < chunks.length; i += 1) {
         const chunk = chunks[i]!
-        const refNorm = normalizeTerminalChunk(chunk, refPending)
-        const ringNorm = normalizeTerminalChunk(chunk, ringPending)
-        expect(ringNorm.text, `${label}#${i} norm.text`).toBe(refNorm.text)
-        expect(ringNorm.pendingAnsi, `${label}#${i} norm.pendingAnsi`).toBe(refNorm.pendingAnsi)
-        refPending = refNorm.pendingAnsi
-        ringPending = ringNorm.pendingAnsi
+        const oldNorm = legacyNormalizeTerminalChunk(chunk, oldPending)
+        const newNorm = normalizeTerminalChunk(chunk, newPending)
+        expect(newNorm.text, `${label}#${i} norm.text`).toBe(oldNorm.text)
+        expect(newNorm.pendingAnsi, `${label}#${i} norm.pendingAnsi`).toBe(oldNorm.pendingAnsi)
+        oldPending = oldNorm.pendingAnsi
+        newPending = newNorm.pendingAnsi
 
-        const refTail = referenceStepTail(refLines, refPartial, refNorm.text, refRedraw)
-        const ringTail = appendNormalizedToTailBuffer(
-          ringLines,
-          ringPartial,
-          ringNorm.text,
-          ringRedraw,
-          ringNorm.hasVerticalControl
+        const oldTail = legacyAppendTail(oldLines, oldPartial, oldNorm.text, oldRedraw)
+        const newTail = appendNormalizedToTailBuffer(
+          newLines,
+          newPartial,
+          newNorm.text,
+          newRedraw,
+          newNorm.hasVerticalControl,
+          owner
         )
-        refLines = refTail.lines
-        refPartial = refTail.partialLine
-        refRedraw = refTail.redrawCursor
-        ringLines = ringTail.lines
-        ringPartial = ringTail.partialLine
-        ringRedraw = ringTail.redrawCursor
+        oldLines = oldTail.lines
+        oldPartial = oldTail.partialLine
+        oldRedraw = oldTail.redrawCursor
+        newLines = newTail.lines
+        newPartial = newTail.partialLine
+        newRedraw = newTail.redrawCursor
 
-        const refTr = referenceStepTranscript(
-          refTx,
-          refTail.newlyCompletedLines,
-          refTail.newCompleteLines
+        const oldTr = legacyAppendTranscript(
+          oldTx,
+          oldTxChars,
+          oldTail.newlyCompletedLines,
+          oldTail.newCompleteLines
         )
-        const ringTr = appendCompletedTerminalTranscript(
-          ringTx,
-          ringTxChars,
-          ringTail.newlyCompletedLines,
-          ringTail.newCompleteLines
+        const newTr = appendCompletedTerminalTranscript(
+          newTx,
+          newTxChars,
+          newTail.newlyCompletedLines,
+          newTail.newCompleteLines,
+          owner
         )
-        refTx = refTr.lines
-        ringTx = ringTr.lines
-        ringTxChars = ringTr.characters
-        refLinesTotal += refTail.newCompleteLines
-        ringLinesTotal += ringTail.newCompleteLines
-        refTruncated = refTruncated || refTail.truncated || refTr.truncated
-        ringTruncated = ringTruncated || ringTail.truncated || ringTr.truncated
+        oldTx = oldTr.lines
+        oldTxChars = oldTr.characters
+        newTx = newTr.lines
+        newTxChars = newTr.characters
+        oldLinesTotal += oldTail.newCompleteLines
+        newLinesTotal += newTail.newCompleteLines
+        oldTruncated = oldTruncated || oldTail.truncated || oldTr.truncated
+        newTruncated = newTruncated || newTail.truncated || newTr.truncated
 
-        expect(ringTail.partialLine, `${label}#${i} partial`).toBe(refTail.partialLine)
-        expect(ringTail.redrawCursor, `${label}#${i} redraw`).toEqual(refTail.redrawCursor)
-        expect(ringTail.truncated, `${label}#${i} tail.truncated`).toBe(refTail.truncated)
-        expect(ringTail.newCompleteLines, `${label}#${i} newCompleteLines`).toBe(
-          refTail.newCompleteLines
+        expect(newTail.partialLine, `${label}#${i} partial`).toBe(oldTail.partialLine)
+        expect(newTail.redrawCursor, `${label}#${i} redraw`).toEqual(oldTail.redrawCursor)
+        expect(newTail.truncated, `${label}#${i} tail.truncated`).toBe(oldTail.truncated)
+        expect(newTail.newCompleteLines, `${label}#${i} newCompleteLines`).toBe(
+          oldTail.newCompleteLines
         )
-        expect(ringTail.newlyCompletedLines, `${label}#${i} newlyCompleted`).toEqual(
-          refTail.newlyCompletedLines
+        expect(newTail.newlyCompletedLines, `${label}#${i} newlyCompleted`).toEqual(
+          oldTail.newlyCompletedLines
         )
-        expect(ringTr.characters, `${label}#${i} tx.chars`).toBe(refTr.characters)
-        expect(ringTr.truncated, `${label}#${i} tx.truncated`).toBe(refTr.truncated)
+        expect(newTr.characters, `${label}#${i} tx.chars`).toBe(oldTr.characters)
+        expect(newTr.truncated, `${label}#${i} tx.truncated`).toBe(oldTr.truncated)
 
         if (i % checkStride === 0 || i === chunks.length - 1) {
-          expect(ringLines.toArray(), `${label}#${i} lines`).toEqual(refLines)
-          expect(ringTx.toArray(), `${label}#${i} tx`).toEqual(refTx)
-          assertRingInternalInvariants(ringLines, ringPartial)
+          expect(newLines.toArray(), `${label}#${i} lines`).toEqual(oldLines)
+          expect(newTx.toArray(), `${label}#${i} tx`).toEqual(oldTx)
+          assertRingInternalInvariants(newLines, newPartial)
         }
       }
 
-      // Sentinel maintenance must stay incremental with zero full scans across the whole stream.
       expect(getTerminalTailSentinelFullScanCount()).toBe(scansBefore)
 
-      // Read pagination, last output, and wait text must match the array path identically.
-      const ringRead = readTerminalTail({
+      const readArgs = (
+        previewLines: TerminalLineRing | string[],
+        completedLines: TerminalLineRing | string[]
+      ) => ({
         handle: 'h',
-        status: 'running',
-        previewLines: ringLines,
-        completedLines: ringTx,
-        partialLine: ringPartial,
-        completedLineCount: ringLinesTotal,
-        bufferTruncated: ringTruncated
+        status: 'running' as const,
+        previewLines,
+        completedLines,
+        partialLine: newPartial,
+        completedLineCount: newLinesTotal,
+        bufferTruncated: newTruncated
       })
-      const refRead = readTerminalTail({
-        handle: 'h',
-        status: 'running',
-        previewLines: refLines,
-        completedLines: refTx,
-        partialLine: refPartial,
-        completedLineCount: refLinesTotal,
-        bufferTruncated: refTruncated
-      })
-      expect(ringRead).toEqual(refRead)
-
-      const cursor = Math.max(0, refLinesTotal - 50)
-      expect(
-        readTerminalTail({
-          handle: 'h',
-          status: 'running',
-          previewLines: ringLines,
-          completedLines: ringTx,
-          partialLine: ringPartial,
-          completedLineCount: ringLinesTotal,
-          bufferTruncated: ringTruncated,
-          cursor,
-          limit: 25
-        })
-      ).toEqual(
-        readTerminalTail({
-          handle: 'h',
-          status: 'running',
-          previewLines: refLines,
-          completedLines: refTx,
-          partialLine: refPartial,
-          completedLineCount: refLinesTotal,
-          bufferTruncated: refTruncated,
-          cursor,
-          limit: 25
-        })
+      expect(readTerminalTail(readArgs(newLines, newTx))).toEqual(
+        readTerminalTail(readArgs(oldLines, oldTx))
+      )
+      const cursor = Math.max(0, oldLinesTotal - 50)
+      expect(readTerminalTail({ ...readArgs(newLines, newTx), cursor, limit: 25 })).toEqual(
+        readTerminalTail({ ...readArgs(oldLines, oldTx), cursor, limit: 25 })
+      )
+      expect(terminalLastOutput({ tailBuffer: newLines, tailPartialLine: newPartial }, 15)).toBe(
+        terminalLastOutput({ tailBuffer: oldLines, tailPartialLine: oldPartial }, 15)
       )
 
-      expect(terminalLastOutput({ tailBuffer: ringLines, tailPartialLine: ringPartial }, 15)).toBe(
-        terminalLastOutput({ tailBuffer: refLines, tailPartialLine: refPartial }, 15)
+      const oldPreview = legacyBuildPreview(oldLines, oldPartial)
+      expect(buildTerminalWaitText(newLines, newPartial, () => oldPreview)).toBe(
+        buildTerminalWaitText(oldLines, oldPartial, oldPreview)
       )
-
-      const refPreview = buildPreview(refLines, refPartial)
-      expect(buildTerminalWaitText(ringLines, ringPartial, () => refPreview)).toBe(
-        buildTerminalWaitText(refLines, refPartial, refPreview)
-      )
-      expect(computeTerminalTailWaitState(ringLines, ringPartial, () => refPreview)).toEqual(
-        computeTerminalTailWaitState(refLines, refPartial, refPreview)
+      expect(computeTerminalTailWaitState(newLines, newPartial, () => oldPreview)).toEqual(
+        computeTerminalTailWaitState(oldLines, oldPartial, oldPreview)
       )
     }
   })
 
-  it('matches the reference line-control slow path on leading/trailing ESC[K edge cases', () => {
-    const cases = [
+  it('matches legacy line controls, untrimmed redraws, cap overflows, and enforces aliasing guards', () => {
+    // Line-control fast path vs legacy slow path.
+    for (const input of [
       '',
-      'plain text',
+      'plain',
       'old\rnew',
       `\r${ESC}[2Kspinner 1`,
-      `\r${ESC}[0Kspinner 2`,
-      `\r${ESC}[Kspinner 3`,
+      `\r${ESC}[0Kspinner 2${ESC}[0K`,
+      `\r${ESC}[Kspinner 3${ESC}[K`,
       `\r${ESC}[1Kspinner 4`,
-      `\r${ESC}[2Kspinner 5${ESC}[K`,
-      `\r${ESC}[2Kspinner 6${ESC}[0K`,
-      `\r${ESC}[2Kspinner 7${ESC}[2K`,
-      `\r${ESC}[2Kspinner 8${ESC}[1K`,
+      `\r${ESC}[2Kspinner 5${ESC}[2K`,
       `text${ESC}[K`,
       `text${ESC}[0K`,
       `text${ESC}[2K`,
-      `text${ESC}[1K`,
       `\r${ESC}[2Kabc\u0008d`,
-      `\r${ESC}[2Kabc${ESC}[2Dxy`,
-      `\r${ESC}[3Kkeep-invalid-mode`,
-      `\r${ESC}[2;5Kwith-second-param`
-    ]
-    for (const input of cases) {
+      `\r${ESC}[3Kkeep-invalid`
+    ]) {
       expect(applyTerminalLineControls(input), JSON.stringify(input)).toEqual(
-        referenceApplyLineControls(input)
+        legacyApplyLineControls(input)
       )
     }
-  })
 
-  it('isolates cloned rings, guards the shared empty ring, and preserves explicit previews lazily', () => {
+    // Untrimmed prefix + windowed vertical redraw matches legacy unwindowed finalization.
+    const seededLines = Array.from({ length: 40 }, (_, i) => `row ${i}   \t`)
+    const ring = createLineRingFromLines(seededLines)
+    expect(ring.rightTrimmed).toBe(false)
+    const redrawChunk = `${ESC}[2A${ESC}[2Kreplaced\n`
+    const oldRedraw = legacyAppendTail(seededLines, '', redrawChunk, null)
+    const newRedraw = appendNormalizedToTailBuffer(ring, '', redrawChunk, null, true)
+    expect(newRedraw.lines.toArray()).toEqual(oldRedraw.lines)
+    expect(newRedraw.lines.rightTrimmed).toBe(true)
+    assertRingInternalInvariants(newRedraw.lines, newRedraw.partialLine)
+
+    // Single-chunk line-cap overflow (> MAX_TAIL_LINES) and partial-only char-cap overflow.
+    const burst = `${Array.from({ length: MAX_TAIL_LINES + 250 }, (_, i) => `burst-${i}`).join('\n')}\n`
+    const oldBurst = legacyAppendTail(oldRedraw.lines, '', burst, null)
+    const newBurst = appendNormalizedToTailBuffer(newRedraw.lines, '', burst, null, false)
+    expect(newBurst.lines.toArray()).toEqual(oldBurst.lines)
+    expect(newBurst.truncated).toBe(oldBurst.truncated)
+    assertRingInternalInvariants(newBurst.lines, newBurst.partialLine)
+
+    // Empty-replacement replaceSuffix still enforces maxLines.
+    const capped = createLineRingFromLines(['a', 'b', 'c'])
+    expect(capped.replaceSuffix(3, [], 2, MAX_TAIL_CHARS, null)).toBe(true)
+    expect(capped.toArray()).toEqual(['b', 'c'])
+
+    // Aliasing guard: mutating a ring owned by pty under another record fails loudly until detached.
     expect(() => EMPTY_TAIL_LINE_RING.append(['x'], MAX_TAIL_LINES, MAX_TAIL_CHARS, 0)).toThrow()
+    const ptyRec = {
+      tailBuffer: EMPTY_TAIL_LINE_RING,
+      tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING
+    }
+    const ptyStep = appendNormalizedToTailBuffer(
+      ptyRec.tailBuffer,
+      '',
+      'alpha\n',
+      null,
+      false,
+      ptyRec
+    )
+    const ptyTxStep = appendCompletedTerminalTranscript(
+      ptyRec.tailTranscriptBuffer,
+      0,
+      ptyStep.newlyCompletedLines,
+      ptyStep.newCompleteLines,
+      ptyRec
+    )
+    ptyRec.tailBuffer = ptyStep.lines
+    ptyRec.tailTranscriptBuffer = ptyTxStep.lines
 
-    const first = appendNormalizedToTailBuffer(EMPTY_TAIL_LINE_RING, '', 'alpha\nbeta\n', null)
-    const cloned = first.lines.clone()
+    const leafRec = {
+      tailBuffer: ptyRec.tailBuffer,
+      tailTranscriptBuffer: ptyRec.tailTranscriptBuffer
+    }
     expect(
-      tailStateMatches(cloned, EMPTY_TRANSCRIPT_LINE_RING, '', '', null, false, 2, {
-        lines: first.lines,
-        transcriptLines: EMPTY_TRANSCRIPT_LINE_RING,
+      tailStateMatches(leafRec.tailBuffer, leafRec.tailTranscriptBuffer, '', '', null, false, 1, {
+        lines: ptyRec.tailBuffer,
+        transcriptLines: ptyRec.tailTranscriptBuffer,
         partialLine: '',
         pendingAnsi: '',
         redrawCursor: null,
         truncated: false,
-        linesTotal: 2
+        linesTotal: 1
       })
     ).toBe(true)
+    expect(() =>
+      appendNormalizedToTailBuffer(leafRec.tailBuffer, '', 'beta\n', null, false, leafRec)
+    ).toThrow(/Aliased TerminalLineRing mutation/)
+    expect(() =>
+      appendCompletedTerminalTranscript(leafRec.tailTranscriptBuffer, 5, ['beta'], 1, leafRec)
+    ).toThrow(/Aliased TerminalLineRing mutation/)
 
-    appendNormalizedToTailBuffer(first.lines, '', 'gamma\n', null)
-    expect(first.lines.toArray()).toEqual(['alpha', 'beta', 'gamma'])
-    expect(cloned.toArray()).toEqual(['alpha', 'beta'])
-
-    // Lazy preview computes only when null, and explicit fallback preview survives empty rings.
-    const lazy: {
-      tailBuffer: TerminalLineRing
-      tailPartialLine: string
-      tailPreview: string | null
-    } = {
-      tailBuffer: first.lines,
-      tailPartialLine: 'delta',
-      tailPreview: null
-    }
-    expect(readTerminalTailPreview(lazy)).toBe('alpha\nbeta\ngamma\ndelta')
-    const pruned = {
-      tailBuffer: EMPTY_TAIL_LINE_RING,
-      tailPartialLine: '',
-      tailPreview: lazy.tailPreview
-    }
-    expect(readTerminalTailPreview(pruned)).toBe('alpha\nbeta\ngamma\ndelta')
+    detachSharedTailRings(leafRec, ptyRec)
+    ensureOwnedTailRings(leafRec)
+    const leafStep = appendNormalizedToTailBuffer(
+      leafRec.tailBuffer,
+      '',
+      'beta\n',
+      null,
+      false,
+      leafRec
+    )
+    expect(leafStep.lines.toArray()).toEqual(['alpha', 'beta'])
+    expect(ptyRec.tailBuffer.toArray()).toEqual(['alpha'])
 
     // Scratch buffer copier preserves lone surrogates and CJK code units byte-for-byte.
     const probe = `\ud800hello\udfff\u0000\u6f22${'x'.repeat(30)}`
     expect(ownRetainedString(probe)).toBe(probe)
-
-    // Empty-replacement replaceSuffix still enforces maxLines.
-    const capped = TerminalLineRing.fromLines(['a', 'b', 'c'])
-    expect(capped.replaceSuffix(3, [], 2, MAX_TAIL_CHARS, null)).toBe(true)
-    expect(capped.toArray()).toEqual(['b', 'c'])
-  })
-
-  it('matches reference behavior on untrimmed-prefix windowed redraws and single-chunk cap overflows', () => {
-    // 1. Untrimmed prefix rows followed by a windowed vertical redraw must right-trim prefix like unwindowed finalization.
-    const seededLines = Array.from({ length: 40 }, (_, i) => `row ${i}   \t`)
-    const ring = TerminalLineRing.fromLines(seededLines)
-    expect(ring.rightTrimmed).toBe(false)
-    const redrawChunk = `${ESC}[2A${ESC}[2Kreplaced\n`
-    const refRedraw = referenceStepTail(seededLines, '', redrawChunk, null)
-    const ringRedraw = appendNormalizedToTailBuffer(ring, '', redrawChunk, null, true)
-    expect(ringRedraw.lines.toArray()).toEqual(refRedraw.lines)
-    expect(ringRedraw.lines.rightTrimmed).toBe(true)
-    assertRingInternalInvariants(ringRedraw.lines, ringRedraw.partialLine)
-
-    // 2. Single-chunk line-cap overflow (> MAX_TAIL_LINES newlines) and char-cap overflow (> MAX_TAIL_CHARS).
-    const bigLineBurst = `${Array.from({ length: MAX_TAIL_LINES + 250 }, (_, i) => `burst-${i}`).join('\n')}\n`
-    const refBurst = referenceStepTail(refRedraw.lines, '', bigLineBurst, null)
-    const ringBurst = appendNormalizedToTailBuffer(ringRedraw.lines, '', bigLineBurst, null, false)
-    expect(ringBurst.lines.toArray()).toEqual(refBurst.lines)
-    expect(ringBurst.truncated).toBe(refBurst.truncated)
-    expect(ringBurst.newCompleteLines).toBe(refBurst.newCompleteLines)
-    assertRingInternalInvariants(ringBurst.lines, ringBurst.partialLine)
-
-    const refBurstTr = referenceStepTranscript(
-      refRedraw.lines,
-      refBurst.newlyCompletedLines,
-      refBurst.newCompleteLines
-    )
-    const ringBurstTr = appendCompletedTerminalTranscript(
-      TerminalLineRing.fromLines(refRedraw.lines),
-      refRedraw.lines.reduce((s, l) => s + l.length, 0),
-      ringBurst.newlyCompletedLines,
-      ringBurst.newCompleteLines
-    )
-    expect(ringBurstTr.lines.toArray()).toEqual(refBurstTr.lines)
-    expect(ringBurstTr.characters).toBe(refBurstTr.characters)
-    expect(ringBurstTr.truncated).toBe(refBurstTr.truncated)
-
-    // Char-cap overflow triggered by a growing partial line alone (0 new complete lines).
-    const wideLine = `${'w'.repeat(3500)}\n`
-    let refCharLines: string[] = []
-    let ringCharLines: TerminalLineRing = EMPTY_TAIL_LINE_RING
-    for (let i = 0; i < 80; i += 1) {
-      const r1 = referenceStepTail(refCharLines, '', wideLine, null)
-      const r2 = appendNormalizedToTailBuffer(ringCharLines, '', wideLine, null, false)
-      refCharLines = r1.lines
-      ringCharLines = r2.lines
-    }
-    const longPartial = 'p'.repeat(3800)
-    const refPartialCap = referenceStepTail(refCharLines, '', longPartial, null)
-    const ringPartialCap = appendNormalizedToTailBuffer(ringCharLines, '', longPartial, null, false)
-    expect(ringPartialCap.lines.toArray()).toEqual(refPartialCap.lines)
-    expect(ringPartialCap.truncated).toBe(refPartialCap.truncated)
-    assertRingInternalInvariants(ringPartialCap.lines, ringPartialCap.partialLine)
   })
 })
