@@ -1,9 +1,12 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { crewOnBusyHost } from './crew-status-panes.test-fixture'
 
 it.each([2_000, 20_000])(
   'a hook observation on one pane re-projects that pane, not all %i host rows',
   async (fleet) => {
+    // A fixed clock: host expiry and the minute full read must not land inside the loop.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.UTC(2026, 10, 1))
     const crew = crewOnBusyHost(fleet)
     try {
       crew.projected.length = 0
@@ -23,6 +26,7 @@ it.each([2_000, 20_000])(
       )
     } finally {
       crew.stop()
+      vi.useRealTimers()
     }
   }
 )

@@ -26,22 +26,66 @@ it('held statuses patched pane by pane equal a full projection, skipped panes in
   }
 })
 
-it('a rebuild from patched statuses does not postpone the minute full read', () => {
-  const evidence = (paneKey: string) =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: patching reads only the pane and binding.
-    ({
-      activity: { paneKey },
-      binding: { kind: 'unresolved' }
-    }) as unknown as CrewReadDependencies['statuses'][number]
-  let fullReads = 0
+const evidence = (paneKey: string) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: patching reads only the pane and binding.
+  ({
+    activity: { paneKey },
+    binding: { kind: 'unresolved' }
+  }) as unknown as CrewReadDependencies['statuses'][number]
+
+/** A host whose hook rows are `rows`; `fullReads` counts reads of every pane. */
+function hostRows(rows: string[]) {
+  const host = { rows, fullReads: 0 }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these reads use only statuses and statusesOfPanes.
   const deps = {
     get statuses() {
-      fullReads++
-      return [evidence('a'), evidence('b')]
+      host.fullReads++
+      return host.rows.map(evidence)
     },
-    statusesOfPanes: (panes: ReadonlySet<string>) => [...panes].map(evidence)
+    statusesOfPanes: (panes: ReadonlySet<string>) =>
+      host.rows.filter((pane) => panes.has(pane)).map(evidence)
   } as unknown as CrewReadDependencies
+  return { host, deps }
+}
+
+const panesOf = (statuses: CrewReadDependencies['statuses']) =>
+  statuses.map((status) => status.activity.paneKey)
+
+it('each kind of change reaches the next read, patched or full', () => {
+  const { host, deps } = hostRows(['a', 'b'])
+  const shown = new CrewRelevance()
+  shown.sessions.add('shown-chat')
+  const panes = new CrewStatusPanes()
+  const note = (paneKeys: string[]) =>
+    panes.note(scopedCrewChange(['status'], { paneKeys: new Set(paneKeys) }))
+  let held = { statuses: panes.current({ statuses: [] }, deps, shown, 0).statuses }
+  const read = (now: number) => {
+    const result = panes.current(held, deps, shown, now)
+    held = { statuses: result.statuses }
+    return result
+  }
+  // A pane added after the first read is appended; a removed one is dropped.
+  host.rows = ['a', 'b', 'c']
+  note(['c'])
+  expect([read(1).full, panesOf(held.statuses)]).toEqual([false, ['a', 'b', 'c']])
+  host.rows = ['a', 'c']
+  note(['b'])
+  expect([read(2).full, panesOf(held.statuses)]).toEqual([false, ['a', 'c']])
+  // A chat no crew shows reads only noted panes; a shown chat reads every pane.
+  panes.note(scopedCrewChange(['status'], { sessionIds: new Set(['other-chat']) }))
+  expect(read(3).full).toBe(false)
+  panes.note(scopedCrewChange(['status'], { sessionIds: new Set(['shown-chat']) }))
+  expect(read(4).full).toBe(true)
+  // A change naming no pane, or more than 256 panes, reads every pane.
+  panes.note(new Set(['status']))
+  expect(read(5).full).toBe(true)
+  note(Array.from({ length: 257 }, (_, index) => `p${index}`))
+  expect(read(6).full).toBe(true)
+  expect(host.fullReads).toBe(4)
+})
+
+it('a rebuild from patched statuses does not postpone the minute full read', () => {
+  const { host, deps } = hostRows(['a', 'b'])
   const shown = new CrewRelevance()
   const panes = new CrewStatusPanes()
   const changed = () => panes.note(scopedCrewChange(['status'], { paneKeys: new Set(['a']) }))
@@ -53,5 +97,5 @@ it('a rebuild from patched statuses does not postpone the minute full read', () 
   panes.clear(false, 30_000)
   changed()
   expect(panes.current(held, deps, shown, 61_000).full).toBe(true)
-  expect(fullReads).toBe(2)
+  expect(host.fullReads).toBe(2)
 })
