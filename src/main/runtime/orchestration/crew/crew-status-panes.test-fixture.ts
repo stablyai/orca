@@ -1,0 +1,101 @@
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { CrewReadModel } from './crew-read-model'
+import { fixture } from './crew-read-model.test-fixture'
+import { readCrewRuntimeInputs, type CrewRuntimeReaders } from './crew-runtime-watch'
+import { subscribeCrew } from './crew-stream'
+import { crewStatusRowChange } from './crew-changes'
+import type { CrewReadDependencies } from './crew-read-dependencies'
+
+function hookRow(paneKey: string, index: number, state: string): AgentStatusIpcPayload {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: evidence minting reads only these fields of a hook row.
+  return {
+    paneKey,
+    state,
+    prompt: `Task ${index}`,
+    agentType: 'codex',
+    connectionId: null,
+    tabId: paneKey.split(':')[0],
+    worktreeId: `wt-${index}`,
+    receivedAt: 1_000 + index,
+    stateStartedAt: 1_000 + index
+  } as AgentStatusIpcPayload
+}
+
+/** A crew of 8 workers on a host with `fleet` other hook rows, read through the real runtime
+ *  projection; `projected` records how many rows each status read projected. */
+export function crewOnBusyHost(fleet: number) {
+  const f = fixture()
+  const rows = new Map<string, AgentStatusIpcPayload>()
+  const pane = (kind: 'fleet' | 'w', index: number) =>
+    `tab_${kind}${index}:${kind === 'w' ? 'bbbbbbbb' : 'cccccccc'}-bbbb-4bbb-8bbb-${String(index).padStart(12, '0')}`
+  for (let index = 0; index < fleet; index++) {
+    rows.set(pane('fleet', index), hookRow(pane('fleet', index), index, 'done'))
+  }
+  const workers: string[] = []
+  for (let index = 0; index < 8; index++) {
+    f.handles.set(`term_w${index}`, pane('w', index))
+    workers.push(pane('w', index))
+    rows.set(pane('w', index), hookRow(pane('w', index), index, 'working'))
+    f.assign(`term_w${index}`)
+  }
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({
+      getWorkspaceSession: () => getDefaultWorkspaceSession(),
+      getWorkspaceSessionHostIds: () => ['local'],
+      onWorkspaceSessionWritten: () => () => {}
+    }),
+    undefined,
+    {
+      getAgentStatusSnapshot: () => [...rows.values()],
+      getAgentStatusSnapshotForPane: (key) => (rows.has(key) ? [rows.get(key)!] : [])
+    }
+  )
+  runtime.setOrchestrationDb(f.db)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the crew reads the runtime through these readers.
+  const internals = runtime as unknown as { crewRuntimeReaders(): CrewRuntimeReaders }
+  const real = internals.crewRuntimeReaders()
+  const paneOf = (handle: string) => f.handles.get(handle) ?? null
+  const projected: number[] = []
+  const readers: CrewRuntimeReaders = {
+    ...real,
+    getTerminalPaneKey: paneOf,
+    getLiveTerminalPaneKey: paneOf,
+    getPaneKeyForTerminalHandle: paneOf,
+    getTerminalHandleForPaneKey: (key) =>
+      [...f.handles].find(([, value]) => value === key)?.[0] ?? null,
+    getTerminalWorktreeIdForHandle: (handle) => (f.handles.has(handle) ? 'wt' : null),
+    getOrchestrationFleetAgentStatusSnapshot: (context, given) => {
+      const statuses = real.getOrchestrationFleetAgentStatusSnapshot(context, given)
+      projected.push(statuses.length)
+      return statuses
+    }
+  }
+  const inputs = (previous?: CrewReadDependencies) =>
+    readCrewRuntimeInputs(readers, f.db, true, 'test-host', previous)
+  const model = new CrewReadModel(inputs, (wake) => f.db.crewChanges.subscribe(wake))
+  const stop = subscribeCrew(
+    () => model.read('term_coord'),
+    (wake) => model.subscribe(wake, 'term_coord'),
+    () => {},
+    'summary'
+  )
+  const observe = async (key: string, index: number, state: string) => {
+    rows.set(key, hookRow(key, index, state))
+    f.db.crewChanges.notify(crewStatusRowChange({ before: null, after: { paneKey: key } }))
+    await Promise.resolve()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads the host's held statuses to compare with a full projection.
+  const held = () =>
+    (model as unknown as { host: { deps: CrewReadDependencies } }).host.deps.statuses
+  /** One tool call per worker, and one on a pane no row shows (its wake is skipped). */
+  const round = async (index: number) => {
+    await observe(pane('fleet', index), index, index % 2 ? 'done' : 'working')
+    for (const [worker, key] of workers.entries()) {
+      await observe(key, worker, index % 2 ? 'working' : 'waiting')
+    }
+  }
+  return { projected, workers, round, held, fullProjection: () => inputs().statuses, stop }
+}
