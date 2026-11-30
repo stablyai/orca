@@ -7,11 +7,6 @@ vi.mock('../../../../bots/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === CHAT ? { id: BOT, agent: 'claude' } : null
 }))
-// Which agents start a later turn of their own is decided (and tested) elsewhere; this rig's chat is
-// one that does.
-vi.mock('../../../../bots/bot-background-completion-wakeup', () => ({
-  botBackgroundCompletionStartsTurn: () => true
-}))
 
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -70,14 +65,14 @@ const wakeReplyPlaceHandler = CONNECTOR_METHODS.find(
 
 /** A bot chat linked to `externalId` on a real host and journal, watched as the connector does. */
 async function linkedBotChat(externalId: string, channel: string) {
-  rig = await createQueuedMessageTestRig()
+  rig = await createQueuedMessageTestRig({ agent: 'claude' })
   const current = rig
   setStructuredAgentSessionHost(current.host)
   const link: ExternalConversationLink = {
     source: 'slack',
     externalId,
     sessionId: CHAT,
-    agent: 'codex',
+    agent: 'claude',
     paneKey: PANE,
     bot: { kind: 'bot', botId: BOT },
     createdAt: 0
@@ -120,9 +115,13 @@ async function linkedBotChat(externalId: string, channel: string) {
   /** The turn `turnId` runs, opened by `opener` (a send's message id), or by itself when null. */
   const startTurn = async (turnId: string, opener: string | null) => {
     if (opener) {
-      await current.settleAccepted(opener, turnId)
+      await current.host.settleLateDispatch({
+        sessionId: CHAT,
+        clientMessageId: opener,
+        providerIdentity: { provider: 'claude', sessionId: HOST_TEST_THREAD, uuid: `u-${turnId}` }
+      })
     }
-    const identity = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId, ordinal: 0 }
+    const identity = { provider: 'claude' as const, sessionId: HOST_TEST_THREAD, uuid: turnId }
     current.providerEvents().appendLifecycleBatch!(
       `${turnId}-running`,
       [
@@ -160,7 +159,7 @@ async function linkedBotChat(externalId: string, channel: string) {
   }
   /** The turn `turnId`, opened by `opener`, ends; the host's feed reports it. */
   const endTurn = async (turnId: string, opener: string | null) => {
-    const identity = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId, ordinal: 0 }
+    const identity = { provider: 'claude' as const, sessionId: HOST_TEST_THREAD, uuid: turnId }
     current.providerEvents().appendLifecycleBatch!(
       `${turnId}-completed`,
       [
@@ -276,7 +275,7 @@ describe.each(SHAPES)('a $shape request', ({ externalId, channel }) => {
     const askId = await idOf(ask)
     await chat.startTurn('ask-turn', askId)
     expect(chat.place()).toBeTruthy()
-    expect(await chat.placeAsked()).toEqual({ place: chat.place() })
+    expect(await chat.placeAsked()).toEqual({ place: chat.place(), laterTurn: true })
 
     // That turn ends; the background work's finish wakes the chat on its own, its newest message
     // still the request.
@@ -322,19 +321,16 @@ describe('a Slack request steered into a turn the agent began on its own', () =>
     const ask = await idOf(await chat.deliver('ask'))
     // A background wake starts the turn; the agent takes the request into it.
     await chat.startTurn('wake-turn', null)
-    const turn = {
-      provider: 'codex' as const,
-      threadId: HOST_TEST_THREAD,
-      turnId: 'wake-turn',
-      ordinal: 0
-    }
+    const turn = { provider: 'claude' as const, sessionId: HOST_TEST_THREAD, uuid: 'wake-turn' }
     await chat.rig.host.settleLateDispatch({
       sessionId: CHAT,
       clientMessageId: ask,
-      providerIdentity: { ...turn, ordinal: 1 },
+      providerIdentity: { ...turn, uuid: 'u-ask' },
       answeredInTurn: { turn, via: 'steer' }
     })
-    await chat.rig.host.flushStreamedEvents(CHAT)
-    expect(await chat.placeAsked()).toEqual({ place: chat.place() })
+    // Named once the steer's settlement is written.
+    await eventually(async () =>
+      expect(await chat.placeAsked()).toEqual({ place: chat.place(), laterTurn: true })
+    )
   })
 })
