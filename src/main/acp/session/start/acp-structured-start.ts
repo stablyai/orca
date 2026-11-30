@@ -24,6 +24,7 @@ import { AcpConnectionClosedError } from '../../transport/acp-errors'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
+import { acpLaunchAccountKey } from '../../launch/acp-structured-launch-preparation'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 
@@ -51,13 +52,12 @@ export async function startAcpStructuredSession(
       track: (connection, launch) => {
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
-        // A launch on another home or store, which no saved account names, records none.
-        const foreign = prepared !== undefined && 'foreign' in prepared
-        const login = prepared && !('foreign' in prepared) ? prepared : undefined
-        accountKey =
-          account?.usedBy?.(launch) === false || foreign
-            ? undefined
-            : (login?.key ?? account?.current() ?? undefined)
+        // A kept agent's login is its own spawn's; this launch's preparation says nothing of it.
+        const login =
+          prepared && !('foreign' in prepared) && launch.keptAccount === undefined
+            ? prepared
+            : undefined
+        accountKey = acpLaunchAccountKey(launch)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()

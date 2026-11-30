@@ -21,11 +21,15 @@ const madeThisRun = new Map<string, Set<string>>()
 const removing = new Map<string, Set<Promise<void>>>()
 
 /**
- * Chats (by folder name, among `present`) whose last run went to a terminal host and isn't proven
- * gone: their agent may still read any of their folders. Only the run's own daemon start decides,
- * asked without touching the chat's recovery state; with no relay route here, none can say.
+ * Chats (by `nameOf` their session, among `present`) whose last run went to a terminal host and
+ * isn't proven gone: their agent may still read any of their folders. Only the run's own daemon
+ * start decides, asked without touching the chat's recovery state; with no relay route here, none
+ * can say. Null: the chat records aren't open yet, so no chat's run is known.
  */
-async function liveRelayedChats(present: ReadonlySet<string>): Promise<Set<string> | null> {
+export async function liveRelayedChats(
+  present: ReadonlySet<string>,
+  nameOf: (sessionId: string) => string = nativeChatScratchFolderName
+): Promise<Set<string> | null> {
   const store = peekOpenedAgentSessionRecordStore()
   if (!store) {
     return null
@@ -34,7 +38,7 @@ async function liveRelayedChats(present: ReadonlySet<string>): Promise<Set<strin
     if (agentSessionRunPlacement(record)?.kind !== 'relayed') {
       return []
     }
-    const folder = nativeChatScratchFolderName(record.sessionId)
+    const folder = nameOf(record.sessionId)
     return present.has(folder) ? [{ folder, record }] : []
   })
   const live = new Set<string>()

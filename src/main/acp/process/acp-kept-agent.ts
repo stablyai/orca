@@ -23,6 +23,7 @@ import { keptAcpSessionStart, type AcpSessionStarted } from '../protocol/acp-ses
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
+import { acpLaunchAccountKey } from '../launch/acp-structured-launch-preparation'
 
 const SESSION_STARTS = ['session/new', 'session/load', 'session/resume']
 const SET_CONFIG = 'session/set_config_option'
@@ -227,7 +228,15 @@ export async function launchRelayedAcpAgent(
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
     AcpStructuredLaunch,
-    'resume' | 'release' | 'appBoundGrants' | 'fullAccess' | 'toolFree' | 'toolsKey'
+    | 'resume'
+    | 'release'
+    | 'appBoundGrants'
+    | 'fullAccess'
+    | 'toolFree'
+    | 'toolsKey'
+    | 'spec'
+    | 'antigravityChatAuth'
+    | 'preparedAccount'
   >,
   processLaunch: ProviderProcessLaunch
 ): Promise<AcpRelayedProcess | null> {
@@ -253,7 +262,13 @@ export async function launchRelayedAcpAgent(
     markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
     keep: {
       ...acpRelayKeep(spec.dialect),
-      note: acpLaunchNote(launch.fullAccess, launch.toolsKey)
+      // An agent whose saved accounts share one login says which it launched on, so a later app
+      // waits for it to exit before trusting that login again.
+      note: acpLaunchNote(
+        launch.fullAccess,
+        launch.toolsKey,
+        launch.spec.launchAccount ? (acpLaunchAccountKey(launch) ?? '') : undefined
+      )
     },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     ...(appBound ? { only: 'reattach' as const } : {})

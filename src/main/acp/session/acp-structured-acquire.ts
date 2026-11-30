@@ -13,21 +13,16 @@ import { acpClientInfo } from '../launch/acp-client-info'
 import * as childState from './children/acp-structured-child'
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
-import { keptAcpStartTime, launchRelayedAcpAgent } from '../process/acp-kept-agent'
+import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../process/acp-kept-launch-permission'
+import { relayAcpStructuredLaunch } from './acp-structured-relay-launch'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-delivery'
 import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
-import {
-  acpLaunchConnect,
-  currentAcpLaunchAccount,
-  prepareAcpStructuredLaunch
-} from '../launch/acp-structured-launch-preparation'
-import { acpProcessEnvironment } from '../launch/acp-structured-launch-resolution'
+import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
-import { acpSharedToolLaunch } from './acp-shared-tool-launch'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { acpRunRequests, acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
@@ -98,12 +93,11 @@ export async function acquireAcpStructuredSession(input: {
       early.push(deliver)
     }
   }
-  // Keep the last abort check and spawn synchronous when no temp directory is needed.
-  const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
-  const { command, args, cwd } = launch
-  const processLaunch = { command, args, cwd, ...acpProcessEnvironment(launch) }
-  const shared = acpSharedToolLaunch(launch, { sessionId })
-  const relayed = await shared.relay((kept) => launchRelayedAcpAgent(input, kept, processLaunch))
+  const { connect, processLaunch, shared, relayed, spawning } = await relayAcpStructuredLaunch(
+    input,
+    launch,
+    closedBeforeSpawn
+  )
   const sharedTools = shared.take(relayed?.reattached === true)
   const launchPermission = await keptAcpLaunchPermission(spec, relayed, launch, run)
   // Cancellation owns no connection yet: the relayed agent goes as a tracked one would.
@@ -111,8 +105,6 @@ export async function acquireAcpStructuredSession(input: {
     await relayed.managed.close().catch(() => undefined)
   }
   const fullAccess = launchPermission.permission === 'full-access'
-  // The last wait before the synchronous spawn.
-  const spawning = await shared.beforeSpawn(currentAcpLaunchAccount(launch, closedBeforeSpawn))
   const connection = shared.connecting(connect)(processLaunch, {
     ...(relayed ? { relayed } : {}),
     clientInfo: acpClientInfo(spec),

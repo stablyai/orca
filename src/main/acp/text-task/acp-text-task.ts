@@ -176,7 +176,7 @@ export class AcpTextTasks {
       }
       const server = await waitForPromiseWithSignal(
         spec.privateTempDirectory
-          ? acpPrivateTempConnect(this.deps, checkCurrent).then(spawn)
+          ? acpPrivateTempConnect(this.deps, checkCurrent).then((temp) => spawn(temp.connect))
           : Promise.resolve().then(() => {
               checkCurrent()
               return spawn(this.deps.connect)

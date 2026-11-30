@@ -9,11 +9,21 @@ const FULL_ACCESS_NOTE = 'full-access'
 const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
+const ACCOUNT = ' account='
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
- *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = ''): string =>
-  `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
+ *  for an agent whose launches record a saved account the one it launched on ('' for none), and
+ *  the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
+export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', account?: string): string =>
+  `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${account === undefined ? '' : `${ACCOUNT}${account}`}${TOOLS_KEY}${toolsKey}`
+
+/** The saved account a kept agent launched on ('' for none). A note that doesn't say names no
+ *  saved account, so the agent counts as on another one: its exit puts the selected login back and
+ *  its chat moves at the next send. */
+export function acpKeptLaunchAccount(note: string | undefined): string {
+  const at = note?.indexOf(ACCOUNT) ?? -1
+  return note !== undefined && at !== -1 ? note.slice(at + ACCOUNT.length).split(' ')[0] : 'unsaid'
+}
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -43,7 +53,7 @@ async function keptLaunchFullAccess(
   if (flags.length === 0) {
     return null
   }
-  const access = note?.split(TOOLS_KEY)[0]
+  const access = note?.split(' ')[0]
   if (access === FULL_ACCESS_NOTE || access === ASK_NOTE) {
     return access === FULL_ACCESS_NOTE
   }
