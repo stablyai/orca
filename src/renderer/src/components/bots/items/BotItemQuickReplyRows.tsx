@@ -21,10 +21,11 @@ const ROW =
 
 /** An open question and its rows: a tinted block on the body's edges. */
 export const BOT_ITEM_OPEN_QUESTION_BLOCK =
-  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
+  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04] group-data-[latest-ask]/item-comment:border-agent-question/25 group-data-[latest-ask]/item-comment:bg-agent-question/[0.06] dark:group-data-[latest-ask]/item-comment:bg-agent-question/[0.06]'
 
 /** The open question's words, on the rows' key column. */
-export const BOT_ITEM_OPEN_QUESTION_TEXT = 'px-2 pt-0.5 font-semibold [&_p]:font-semibold'
+export const BOT_ITEM_OPEN_QUESTION_TEXT =
+  'px-2 pt-0.5 font-semibold [&_p]:font-semibold group-data-[latest-ask]/item-comment:[&>.native-chat-markdown]:text-sm'
 
 function Key({ label }: { label: string }): React.JSX.Element {
   return (

@@ -27,6 +27,7 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
+import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
@@ -40,10 +41,7 @@ import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import {
-  botItemPendingAnswersOnly,
-  botItemPendingWordsBesideAnswers
-} from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingCommentCards } from './bot-item-pending-comment-cards'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const ACTOR = 'font-medium text-foreground/80'
@@ -296,6 +294,20 @@ export function BotItemActivityList({
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
   const liveAskId = botItemLiveAskKey(entries)
+  const pendingCards = botItemPendingCommentCards(entries, pending?.shown, quickReplies?.sent)
+  const latestComment = entries.findLast(
+    (entry) => entry.kind === 'comment' && entry.event.actor.kind !== 'orca' && !entry.onAsk
+  )
+  const hostAskId = botItemHostWaitingAsk(item)
+  const latestAskKey =
+    quickReplies &&
+    !pendingCards.some((card) => !card.failed) &&
+    latestComment?.kind === 'comment' &&
+    latestComment.waiting &&
+    latestComment.answers &&
+    (hostAskId === null || latestComment.key === hostAskId)
+      ? latestComment.key
+      : null
   const list = useRef<HTMLDivElement | null>(null)
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
@@ -330,6 +342,7 @@ export function BotItemActivityList({
                     ? { ...entry, waiting: false }
                     : entry
                 }
+                emphasizeQuestion={entry.key === latestAskKey}
                 onJump={jump}
                 liveAskId={liveAskId}
                 quickReplies={quickReplies}
@@ -372,32 +385,8 @@ export function BotItemActivityList({
           <BotItemWaitCard text={item.wait.text} at={item.wait.at} />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((sending) => {
-          const { event, failed, intent } = sending
-          // Answers on their way show on their question's lines already; words or files beyond them
-          // show here.
-          const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
-            : undefined
-          const onLines =
-            intent &&
-            shown &&
-            ask?.kind === 'comment' &&
-            !ask.onAsk &&
-            ask.answers &&
-            intent.answers.every(
-              (words, index) =>
-                !words ||
-                (shown[index] === words &&
-                  (!ask.answers?.[index] ||
-                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-            )
-          if (onLines && botItemPendingAnswersOnly(sending)) {
-            return null
-          }
-          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
-          return (
+        {pending &&
+          pendingCards.map(({ event, failed, beside }) => (
             <BotItemCommentCard
               key={event.id}
               bot={bot}
@@ -412,8 +401,7 @@ export function BotItemActivityList({
                   : undefined
               }
             />
-          )
-        })}
+          ))}
       </div>
       {entries.some((entry) => entry.kind !== 'worker' && entry.kind !== 'event') ||
       pending?.shown.length ? null : (

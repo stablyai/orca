@@ -79,6 +79,7 @@ export function BotItemCommentCard({
   bot,
   item,
   entry,
+  emphasizeQuestion = false,
   onJump,
   liveAskId,
   failed,
@@ -87,6 +88,7 @@ export function BotItemCommentCard({
   bot: Bot
   item: BotItem
   entry: CommentEntry
+  emphasizeQuestion?: boolean
   /** Scrolls to and focuses another comment, by its event id. */
   onJump?: (eventId: string) => void
   /** The ask the item waits on now, which a replaced ask leads to. */
@@ -162,6 +164,7 @@ export function BotItemCommentCard({
         ref={article}
         {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
         tabIndex={-1}
+        data-latest-ask={waiting && emphasizeQuestion && !done ? '' : undefined}
         role="article"
         aria-label={t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
           name,
@@ -169,7 +172,7 @@ export function BotItemCommentCard({
         })}
         className={cn(
           // In dark, the muted surface: a tint alone lost the card's edge on the page.
-          'rounded-[12px] bg-foreground/[0.035] p-5 outline-none focus:ring-2 focus:ring-ring/50 dark:bg-muted',
+          'group/item-comment rounded-[12px] bg-foreground/[0.035] p-5 outline-none focus:ring-2 focus:ring-ring/50 dark:bg-muted',
           // A hairline (an inset ring, so its size and padding hold); an answered card goes without.
           !done && 'inset-ring inset-ring-border',
           // Shown from "Replying to": a full ring and tint, easing out as it ends.
