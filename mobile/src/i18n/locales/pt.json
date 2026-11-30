@@ -567,10 +567,6 @@
     "queuedMessages": {
       "deleteAll": "Excluir tudo",
       "editMessage": "Editar mensagem",
-      "showLess": "Mostrar menos",
-      "moreCount_one": "Mais {{count}}",
-      "moreCount_other": "Mais {{count}}",
-      "moreCount_many": "Mais {{count}}",
       "deleteMessage": "Excluir mensagem",
       "queuedCount_one": "{{count}} mensagem na fila",
       "queuedCount_other": "{{count}} mensagens na fila",
@@ -579,7 +575,9 @@
       "pausedState": "Pausado",
       "queuedState": "Na fila",
       "resume": "Retomar",
-      "resumeSending": "Retomar o envio das mensagens na fila"
+      "resumeSending": "Retomar o envio das mensagens na fila",
+      "foldedNextFrom": "{{summary}}, próxima de {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, próxima: {{message}}"
     },
     "offlineQueue": {
       "failed": "Não foi possível enviar — toque em Enviar para tentar de novo",
@@ -3707,11 +3705,9 @@
       "images_other": "{{count}} imagens",
       "moreActions": "Mais ações",
       "you": "Você",
-      "send": "Enviar",
       "sendAgainHint": "Enviar esta mensagem novamente",
-      "sendHint": "Enviar esta mensagem",
-      "steer": "Orientar",
-      "steerHint": "Enviar sem interromper o modelo"
+      "steerHint": "Enviar sem interromper o modelo",
+      "sendNow": "Enviar agora"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Comandos não podem ser salvos em uma mensagem na fila.",

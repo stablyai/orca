@@ -30034,7 +30034,8 @@
       "folderNotOwned": "Não foi possível verificar a pasta deste bot.",
       "generic": "Algo deu errado. Tente novamente.",
       "nameTaken": "Outro bot já tem esse nome.",
-      "avatarInvalid": "Esta imagem não pôde ser usada. Escolha uma imagem PNG ou JPG."
+      "avatarInvalid": "Esta imagem não pôde ser usada. Escolha uma imagem PNG ou JPG.",
+      "avatarTooBusy": "Esta imagem tem detalhes demais para ser enviada. Tente uma mais simples."
     },
     "slack": {
       "setup": {
