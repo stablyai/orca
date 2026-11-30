@@ -6,7 +6,6 @@ import { localBranchHasNoUnmergedChanges } from '../../refs/resolution/local-bra
 import { isBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import { isBranchCheckedOutInWorktreeError } from '../../../../shared/git/branches/git-branch-delete-refusal'
-import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
 
 import {
   type GitWorktreeExecOptions,
@@ -120,7 +119,13 @@ async function deleteAlreadyMergedBranchAfterSafeDeleteFailure(
   if (!hasNoUnmergedChanges) {
     return false
   }
-  await forceDeleteLocalBranch(repoPath, branchName, branchHead, undefined, options)
+  await forceDeleteLocalBranch(
+    repoPath,
+    branchName,
+    branchHead,
+    (args, cwd) => gitExecFileAsync(args, gitExecOptions(cwd, options)),
+    options
+  )
   return true
 }
 
@@ -128,12 +133,12 @@ export async function forceDeleteLocalBranch(
   repoPath: string,
   branchName: string,
   expectedHead: string,
-  runGit?: (args: string[], cwd: string) => Promise<{ stdout: string; stderr: string }>,
+  runGit: (args: string[], cwd: string) => Promise<{ stdout: string; stderr: string }> = (
+    args,
+    cwd
+  ) => gitExecFileAsync(args, gitExecOptions(cwd, options)),
   options: GitWorktreeExecOptions = {}
 ): Promise<void> {
-  const execGit =
-    runGit ??
-    ((args: string[], cwd: string) => gitExecFileAsync(args, gitExecOptions(cwd, options)))
   if (!branchName || branchName.includes('\0')) {
     throw new Error('Invalid branch name')
   }
@@ -149,7 +154,7 @@ export async function forceDeleteLocalBranch(
   try {
     // Wait out packed-refs rewrites instead of killing the pack.
     await withRepoRefMaintenancePaused('branch-delete', () =>
-      execGit(['update-ref', '-d', `refs/heads/${branchName}`, expectedHead], repoPath)
+      runGit(['update-ref', '-d', `refs/heads/${branchName}`, expectedHead], repoPath)
     )
   } catch {
     throw new Error(
@@ -157,12 +162,12 @@ export async function forceDeleteLocalBranch(
     )
   }
   try {
-    if (await isLocalBranchCheckedOut(repoPath, branchName, execGit, options)) {
+    if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
       throw new Error(`Local branch "${branchName}" is checked out in another worktree.`)
     }
   } catch (error) {
     try {
-      await execGit(['update-ref', `refs/heads/${branchName}`, expectedHead, ''], repoPath)
+      await runGit(['update-ref', `refs/heads/${branchName}`, expectedHead, ''], repoPath)
     } catch (restoreError) {
       console.warn(
         `[git] Failed to restore local branch "${branchName}" after concurrent checkout`,
@@ -172,21 +177,18 @@ export async function forceDeleteLocalBranch(
     throw error
   }
   try {
-    await execGit(['config', '--remove-section', `branch.${branchName}`], repoPath)
+    await runGit(['config', '--remove-section', `branch.${branchName}`], repoPath)
   } catch {}
 }
 
 async function isLocalBranchCheckedOut(
   repoPath: string,
   branchName: string,
-  runGit:
-    | ((args: string[], cwd: string) => Promise<{ stdout: string; stderr: string }>)
-    | undefined,
+  runGit: (args: string[], cwd: string) => Promise<{ stdout: string; stderr: string }>,
   options: GitWorktreeExecOptions
 ): Promise<boolean> {
-  const worktrees = runGit
-    ? parseWorktreeList((await runGit(['worktree', 'list', '--porcelain'], repoPath)).stdout)
-    : await listWorktreeGraphSharedStrict(repoPath, options)
+  const { stdout } = await runGit(['worktree', 'list', '--porcelain'], repoPath)
+  const worktrees = parseWorktreeList(stdout)
   return (
     worktrees.some((worktree) => normalizeLocalBranchRef(worktree.branch) === branchName) ||
     isBranchReservedByWorktreeOperation(repoPath, branchName, worktrees, options)

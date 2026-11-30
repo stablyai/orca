@@ -23,6 +23,7 @@ import { notifyWorktreesChanged, cleanupUnusedWorktreePushTargetRemote } from '.
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { forceDeleteLocalBranch } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import { getWorktreeRemovalInFlightKey } from './worktree-removal-coordinator'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'
@@ -189,13 +190,16 @@ export function registerWorktreeForgetHandlers(
         throw new SshHostNotServedError(repo.connectionId)
       }
       const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-      await forceDeleteLocalBranch(
-        repo.path,
-        cleanupTarget.branchName,
-        cleanupTarget.head,
-        undefined,
-        localWorktreeGitOptions
-      )
+      const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
+      await (hasLocalWorktreeGitOptions
+        ? forceDeleteLocalBranch(
+            repo.path,
+            cleanupTarget.branchName,
+            cleanupTarget.head,
+            (argv, cwd) => gitExecFileAsync(argv, { cwd, ...localWorktreeGitOptions }),
+            localWorktreeGitOptions
+          )
+        : forceDeleteLocalBranch(repo.path, cleanupTarget.branchName, cleanupTarget.head))
       await cleanupUnusedWorktreePushTargetRemote(
         repo.path,
         args.worktreeId,
