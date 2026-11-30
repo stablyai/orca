@@ -175,11 +175,11 @@ export function applyJournalSqlSendAdmission(
     const carriedIds = carried.map((row) => row.card.messageId)
     const queuedBytes = Number(
       db
-        .prepare(`SELECT COALESCE(SUM(length(CAST(
-            CASE WHEN instr(payload_json,'"itemOwner":{')>0
-              THEN json_remove(json_extract(payload_json,'$.body'),'$.itemOwner','$.from.orchestration.itemOwner')
-              ELSE json_extract(payload_json,'$.body')
-            END AS BLOB))),0) AS bytes
+        .prepare(`SELECT COALESCE(SUM(MAX(0,
+            length(CAST(json_extract(payload_json,'$.body') AS BLOB))
+            - COALESCE(length(CAST(json_extract(payload_json,'$.body.itemOwner') AS BLOB))+13,0)
+            - COALESCE(length(CAST(json_extract(payload_json,'$.body.from.orchestration.itemOwner') AS BLOB))+13,0)
+          )),0) AS bytes
       FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
         AND message_id NOT IN (SELECT value FROM json_each(?))`)
         .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
