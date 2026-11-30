@@ -178,13 +178,13 @@ describe('a linked automation ending', () => {
         const { event } = entry
         if (event.kind === 'linked') {
           return linkedWaitFacts(event.data).map(
-            (facts) => `set wait ${automationWaitLabel(facts, englishTranslate)}`
+            (facts) => `set wait ${automationWaitLabel(facts, englishTranslate, 'activity')}`
           )
         }
         const ended = event.kind === 'wait_ended' ? itemWaitEnded(event.data) : null
         return ended
           ? [
-              `${itemWaitEndedText(ended, automationWaitLabel(ended, englishTranslate), englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · ${ended.chatId}` : ''}`
+              `${itemWaitEndedText(ended, automationWaitLabel(ended, englishTranslate, 'activity'), englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · ${ended.chatId}` : ''}`
             ]
           : []
       }
@@ -197,8 +197,8 @@ describe('a linked automation ending', () => {
     await tick()
     expect(store.listAutomations()).toEqual([])
     expect(lines()).toEqual([
-      'set wait Watching PR #48061',
-      'Wait Watching PR #48061 woke when CI finished · item-chat'
+      'set wait on PR #48061',
+      'Wait on PR #48061 woke when CI finished · item-chat'
     ])
   })
 
@@ -207,7 +207,7 @@ describe('a linked automation ending', () => {
     const automation = watch(by)
     ran(automation.id, 'scheduled', by)
     await tick()
-    expect(lines().at(-1)).toBe('Wait Watching PR #48061 woke at its deadline · item-chat')
+    expect(lines().at(-1)).toBe('Wait on PR #48061 woke at its deadline · item-chat')
   })
 
   it('records a wait that expired unrun', async () => {
@@ -215,13 +215,13 @@ describe('a linked automation ending', () => {
     vi.setSystemTime(Date.now() + 31 * 24 * HOUR)
     await tick()
     expect(store.listAutomations()).toEqual([])
-    expect(lines().at(-1)).toBe('Wait Watching PR #48061 expired without waking')
+    expect(lines().at(-1)).toBe('Wait on PR #48061 expired without waking')
   })
 
   it('records `automations remove` of a wait still waiting as cancelled, with no chat', async () => {
     const automation = watch(Date.now() + 2 * HOUR)
     await deleteAutomationRecordingCancelledWait(runtime(), automation.id, undefined)
-    expect(lines().at(-1)).toBe('Wait Watching PR #48061 was cancelled')
+    expect(lines().at(-1)).toBe('Wait on PR #48061 was cancelled')
   })
 
   it('reads an older host’s item: bare automation ids and no end lines', () => {

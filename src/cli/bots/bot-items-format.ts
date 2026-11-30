@@ -1,4 +1,5 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
+import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
@@ -204,7 +205,7 @@ function eventLine(event: BotItemEvent): string {
       case 'wait_ended': {
         const ended = itemWaitEnded(data)
         return ended
-          ? `${itemWaitEndedText(ended, ended.name, englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · chat ${ended.chatId}` : ''}`
+          ? `${itemWaitEndedText(ended, automationWaitLabel(ended, englishTranslate, 'activity'), englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · chat ${ended.chatId}` : ''}`
           : 'a wait ended'
       }
     }

@@ -37,7 +37,7 @@ export function ItemWaitSetLine({
   automations: readonly ItemWaitFacts[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = automations.map((facts) => automationWaitLabel(facts, t)).join(', ')
+  const label = automations.map((facts) => automationWaitLabel(facts, t, 'activity')).join(', ')
   return (
     <>
       {by} <Named text={itemWaitSetText(NAME_SLOT, t)} label={label} />
@@ -57,7 +57,7 @@ export function ItemWaitEndedLine({
   const { chatId } = ended
   return (
     <>
-      <Named text={text} label={automationWaitLabel(ended, t)} />
+      <Named text={text} label={automationWaitLabel(ended, t, 'activity')} />
       {chatId ? (
         <>
           {' · '}
