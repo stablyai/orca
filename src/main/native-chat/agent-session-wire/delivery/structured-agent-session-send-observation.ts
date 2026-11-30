@@ -1,8 +1,10 @@
 // What a chat's own records say about one send, read for the readers that follow it to its turn's end.
 import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionQueuedMessage } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { pendingStructuredAgentSessionPrompt } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { JournalOperationWindowAnchors } from '../../agent-session-journal/journal-domain-operation-window'
+import type { JournalPublication } from '../host/structured-agent-session-conversations'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 
 export type StructuredSendObservationHost = Pick<
@@ -18,6 +20,27 @@ export type StructuredSendObservation = {
   journal: AgentJournalSnapshot
   /** What the live agent is asking the person in that turn now, if anything. */
   asking: (turnItemId: string) => Promise<'question' | 'permission' | null>
+}
+
+/** Output-only commits cannot change the receipt's placement, turn end or outstanding prompt. */
+export function structuredSendEvidenceChanged(hint: JournalPublication, epoch: string): boolean {
+  const { commit } = hint
+  const publication = commit?.publication
+  return (
+    hint.kind !== 'commit' ||
+    hint.cursor?.epoch !== epoch ||
+    !commit ||
+    !publication ||
+    commit.inputChanged ||
+    Boolean(publication.removedItemIds?.length) ||
+    publication.items.some(({ body }) =>
+      body.kind === 'message'
+        ? body.role === 'user'
+        : body.kind === 'approval' ||
+          body.kind === 'question' ||
+          readAgentJournalTurn(body) !== null
+    )
+  )
 }
 
 /** Reads the queue before the journal, so a card handed over between the two reads shows its handoff. */

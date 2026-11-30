@@ -16,19 +16,22 @@ import { requireInstalledStructuredHost } from '../rpc/methods/structured-sessio
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   observeStructuredSend,
+  structuredSendEvidenceChanged,
   type StructuredSendObservationHost
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { createKeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
 import { agentSendCallerKey } from './agent-conversation-send'
 
 export type AgentSendWaitHost = StructuredSendObservationHost &
-  Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions' | 'observeJournalPublications'> & {
+  Pick<
+    StructuredAgentSessionHost,
+    'subscribeTurnCompletions' | 'observeConversationPublications'
+  > & {
     deps: {
       store: Pick<StructuredAgentSessionHost['deps']['store'], 'getRecord' | 'readCommandReceipt'>
     }
   }
 
-/** Streaming changes the journal many times a second; the wait re-reads once it settles. */
 const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
 /** `orca agent wait`: whether the turn that took one `agent send` ended, judged from this host's
@@ -96,10 +99,19 @@ export async function watchAgentSend(
     }
   })
   const journalChanged = createKeyedTrailingEdgeCoalescer(bump, JOURNAL_WAKE)
-  // A bare notice of each publication: nothing is projected for this listener.
-  const stopJournal = host.observeJournalPublications(chat.sessionId, () =>
-    journalChanged.schedule(chat.sessionId)
-  )
+  let seeded = false
+  const stopJournal = host.observeConversationPublications(chat.sessionId, {
+    next: (hint) => {
+      if (hint.kind === 'end') {
+        ended = true
+        bump()
+      } else if (seeded && structuredSendEvidenceChanged(hint, chat.epoch)) {
+        journalChanged.schedule(chat.sessionId)
+      }
+      seeded = true
+    },
+    error: bump
+  })
   try {
     const fenced = await admissionFence(host, chat, callerKey)
     if (fenced) {
@@ -169,6 +181,7 @@ async function admissionFence(
   }
   return receipt.method === 'agentSession.send' &&
     receipt.callerKey === callerKey &&
+    receipt.fingerprint === chat.commandFingerprint &&
     receipt.status === 'accepted'
     ? null
     : { status: 'unproven', reason: 'admission_mismatch' }

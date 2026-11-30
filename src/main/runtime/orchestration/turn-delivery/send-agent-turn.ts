@@ -93,8 +93,10 @@ export type TerminalTurnSend<TReceipt> = {
 /** sent may have no proven submission or remain pending; queued reports the host's current draft, including replay settlement. */
 export type StructuredSessionTurnOutcome =
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
-  | { kind: 'queued'; clientMessageId: string; queued: AgentSessionQueuedSendReceipt }
-  | { kind: 'sent'; clientMessageId: string; submission: AgentJournalSubmission | undefined }
+  | ({ clientMessageId: string; commandFingerprint: string } & (
+      | { kind: 'queued'; queued: AgentSessionQueuedSendReceipt }
+      | { kind: 'sent'; submission: AgentJournalSubmission | undefined }
+    ))
 
 export function sendAgentTurn(
   send: StructuredSessionTurnSend
@@ -156,14 +158,17 @@ async function sendStructuredSessionTurn(
   if (!result.ok) {
     return { kind: 'refused', refusal: result.refusal }
   }
-  const { clientMessageId } = result.value
+  const admission = {
+    clientMessageId: result.value.clientMessageId,
+    commandFingerprint: message.envelope.payloadFingerprint
+  }
   if ('queued' in result.value) {
-    return { kind: 'queued', clientMessageId, queued: result.value.queued }
+    return { kind: 'queued', ...admission, queued: result.value.queued }
   }
   // Admission is not delivery; one caller budget covers startup and settlement, leaving overdue submissions pending.
   const answered = agentSessionSendSubmission(result.value)
   if (answered?.dispatchState !== 'pending' || send.admissionOnly) {
-    return { kind: 'sent', clientMessageId, submission: answered }
+    return { kind: 'sent', ...admission, submission: answered }
   }
   // Wait on the answered id: replayed queued drafts may have dispatched under a new id.
   const settled = await send.host
@@ -173,7 +178,7 @@ async function sendStructuredSessionTurn(
     .catch(() => undefined)
   return {
     kind: 'sent',
-    clientMessageId,
+    ...admission,
     submission: agentSessionSendSubmission(settled?.value) ?? answered
   }
 }

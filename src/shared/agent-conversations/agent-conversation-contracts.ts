@@ -103,6 +103,8 @@ export type AgentSendChatTarget = {
   /** The chat's own operation ID, which is also the message's (or its card's) ID. */
   operationId: string
   fingerprint: string
+  /** The command receipt's hash, which also covers delivery controls. */
+  commandFingerprint?: string
   /** The conversation context the message entered; a replaced context fences the wait. */
   epoch: string
   fence: number

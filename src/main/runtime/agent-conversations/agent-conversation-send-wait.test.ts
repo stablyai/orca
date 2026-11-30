@@ -27,6 +27,7 @@ import {
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { withTestAgentSessionDatabase } from '../agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { RpcDispatcher } from '../rpc/dispatcher'
@@ -392,6 +393,42 @@ it('after a restart the journal still proves the end, and a replaced context fen
   ).toEqual({ status: 'fenced', reason: 'context_replaced' })
 })
 
+it('wait uses the admitted command fingerprint', async () => {
+  const { send, agentWait, restart, rig: current } = await start()
+  const sent = receiptOf(await send(REQUEST_A, 'answer this'))
+  await eventually(async () =>
+    expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  await current.settleAccepted(sent.chat.operationId, 'fingerprint-turn')
+  await writeTurn(current, sent.chat.operationId, 'fingerprint-turn', 'completed', 'success')
+
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+
+  // Replace the admission hash with the valid hash of the same text sent using --now.
+  const { envelope } = structuredAgentSessionMessageSendMutation({
+    sessionId: CHAT,
+    clientOperationId: sent.chat.operationId,
+    expectedRuntimeFence: sent.chat.fence,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'answer this' }] }
+  })
+  await withTestAgentSessionDatabase(current.root, (db) =>
+    expect(
+      db
+        .prepare(
+          'UPDATE agent_session_command_receipts SET fingerprint=? WHERE operation_id=? AND fingerprint<>?'
+        )
+        .run(envelope.payloadFingerprint, sent.chat.operationId, envelope.payloadFingerprint)
+        .changes
+    ).toBe(1)
+  )
+  await restart()
+
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'unproven',
+    reason: 'admission_mismatch'
+  })
+})
+
 it('a lost reply after admission replays once after a restart, never sending twice', async () => {
   const { send, restart, db, rig: current } = await start()
   const realSend = current.host.send
@@ -512,8 +549,8 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
       stop()
     }
   })
-  const observe = current.host.observeJournalPublications
-  vi.spyOn(current.host, 'observeJournalPublications').mockImplementation((id, observer) => {
+  const observe = current.host.observeConversationPublications
+  vi.spyOn(current.host, 'observeConversationPublications').mockImplementation((id, observer) => {
     live += 1
     const stop = observe(id, observer)
     return () => {

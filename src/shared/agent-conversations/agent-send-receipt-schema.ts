@@ -11,6 +11,7 @@ function checkpointShape() {
       sessionId: z.string().min(1),
       operationId: z.string().min(1),
       fingerprint: z.string().min(1),
+      commandFingerprint: z.string().min(1).optional(),
       epoch: z.string().min(1),
       fence: z.number()
     })
