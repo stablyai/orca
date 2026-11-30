@@ -6,10 +6,7 @@ import {
 } from '../options/structured-agent-session-catalog-reads'
 import { revealStructuredAgentSession } from './structured-agent-session-reveal'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
-import {
-  ORDERED_WORK_READ_MS,
-  readOrderedHostStructuredAgentSessionWork
-} from '../observations/structured-agent-session-read-work'
+import { readOrderedHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
@@ -95,22 +92,13 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         if (!sessions.get(sessionId)) {
           return null
         }
-        try {
-          const { activeTurn } = await readOrderedHostStructuredAgentSessionWork(
-            { store: deps.store, sessions },
-            sessionId,
-            { kind: 'turn' },
-            signal
-          )
-          return { turnId: activeTurn?.turnId ?? null }
-        } catch (error) {
-          if (error instanceof Error && error.name === 'TimeoutError') {
-            throw new Error(
-              `Orca could not read the current turn within ${ORDERED_WORK_READ_MS / 1_000} second.`
-            )
-          }
-          throw error
-        }
+        const { activeTurn } = await readOrderedHostStructuredAgentSessionWork(
+          { store: deps.store, sessions },
+          sessionId,
+          { kind: 'turn' },
+          signal
+        )
+        return { turnId: activeTurn?.turnId ?? null }
       })
     },
     namingPrompt: async (sessionId: string, hostStartedAt?: number) =>

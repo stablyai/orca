@@ -1,5 +1,6 @@
 import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-session-access'
 import { WORKER_INTERRUPT_MINIMUM_MS } from '../../../../../native-chat/agent-session-wire/termination/structured-worker-turn-interrupt'
+import { ORDERED_WORK_READ_MS } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-read-work'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { shouldIgnoreInterruptIntent } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
@@ -237,7 +238,9 @@ async function prepareChatInterrupt(
     .workerInterruptTurn(sessionId, preparationSignal)
     .catch((error: unknown) => {
       throw refuseWorkerInterrupt(
-        error instanceof Error ? error.message : 'Orca could not verify the chat worker’s current turn.'
+        error instanceof Error && error.name === 'TimeoutError'
+          ? `Orca could not read the current turn within ${ORDERED_WORK_READ_MS / 1_000} second.`
+          : 'Orca could not verify the chat worker’s current turn.'
       )
     })
   requireCurrent()
