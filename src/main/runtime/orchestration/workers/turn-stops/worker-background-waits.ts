@@ -5,27 +5,21 @@ import {
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { rowsShowWait } from './worker-background-wait-rows'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import {
-  readWorkerPresence,
-  settleWorkerRestUnreported
-} from '../../db/worker-presence/worker-presence-store'
+import { settleWorkerRestUnreported } from '../../db/worker-presence/worker-presence-store'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { heldTurnFinished, wakeChatWorkerAfterBackgroundExit } from './chat-worker-background-wake'
 import {
-  SELF_WAKE_FALLBACK_MS,
-  chatBackgroundExitWake,
-  heldTurnFinished,
-  wakeChatWorkerAfterBackgroundExit
-} from './chat-worker-background-wake'
+  ChatWorkerBackgroundFallbacks,
+  recordedBackgroundWait
+} from './chat-worker-background-fallback'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { observeWorker } from './worker-presence-report'
 import { terminalRequestError } from './terminal-request-error'
 import {
   failedLeadTurnFence,
-  type WorkerTurnStop,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
@@ -52,61 +46,28 @@ export class WorkerBackgroundWaits {
   private readonly failedSince = new Map<string, number>()
   /** What each waiting pane's background tasks run, for the wake that names them. */
   private readonly waitCommands = new Map<string, string[]>()
-  /** Panes waiting on a self-waking agent's own wake before Orca falls back to waking it. */
-  private readonly pendingFallbackWakes = new Map<
-    string,
-    { since: number; cancel: () => void; dispatchIds: readonly string[]; allowUnseeded?: true }
-  >()
+  private readonly fallbacks: ChatWorkerBackgroundFallbacks
 
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {
-    deps.onBackgroundStopRequested?.((sessionId) => this.noteChatBackgroundStop(sessionId))
-  }
-
-  /** A Stop arrived while a fallback wake was pending: cancel it and settle the stored wait durably. */
-  private noteChatBackgroundStop(sessionId: string): void {
-    const paneKey = chatPaneKey(sessionId)
-    const pending = this.pendingFallbackWakes.get(paneKey)
-    if (!pending) {
-      return
-    }
-    this.cancelFallbackWake(paneKey)
-    this.deps.setTimer(() => this.reportChatFinish(paneKey, pending.since), AGENT_DONE_QUIET_MS)
+    this.fallbacks = new ChatWorkerBackgroundFallbacks({
+      ...deps,
+      workersOf: (paneKey, row) => this.workersOf(paneKey, row),
+      wakeOrReportChatFinish: (paneKey, row, wait, userStopped) =>
+        this.wakeOrReportChatFinish(paneKey, row, wait, userStopped),
+      reportChatFinish: (paneKey, since) => this.reportChatFinish(paneKey, since)
+    })
+    deps.bindPendingFallback?.((paneKey) => this.hasPendingFallback(paneKey))
   }
 
   /** True while `paneKey` is still idle on the exact turn end whose fallback wake is pending. */
   hasPendingFallback(paneKey: string): boolean {
-    const pending = this.pendingFallbackWakes.get(paneKey)
-    if (!pending) {
-      return false
-    }
-    const row = this.deps.readHookRow(paneKey)
-    if (!row && pending.allowUnseeded) {
-      return true
-    }
-    if (!row?.structuredHost || !heldTurnFinished(row, pending.since)) {
-      this.cancelFallbackWake(paneKey)
-      return false
-    }
-    return true
+    return this.fallbacks.hasPending(paneKey)
   }
 
   observe(change: AgentPaneChange): void {
     // A held turn's row is always working: a resting pane reads nothing unless it was waiting.
     const phase = change.kind === 'moved' ? change.to : change.phase
-    const pendingFallback = this.pendingFallbackWakes.get(change.paneKey)
-    if (pendingFallback) {
-      if (phase !== 'done') {
-        this.cancelFallbackWake(change.paneKey)
-      } else {
-        const row = this.deps.readHookRow(change.paneKey)
-        if (
-          !(pendingFallback.allowUnseeded && !row) &&
-          (!row?.structuredHost || !heldTurnFinished(row, pendingFallback.since))
-        ) {
-          this.cancelFallbackWake(change.paneKey)
-        }
-      }
-    }
+    this.fallbacks.observePhase(change.paneKey, phase)
     if (phase !== 'working' && !this.waitingSince.has(change.paneKey)) {
       return
     }
@@ -117,14 +78,14 @@ export class WorkerBackgroundWaits {
       this.waitingSince.delete(change.paneKey)
       this.failedSince.delete(change.paneKey)
       this.waitCommands.delete(change.paneKey)
-      this.cancelFallbackWake(change.paneKey)
+      this.fallbacks.cancel(change.paneKey)
       console.warn('[orchestration] observing a worker background wait failed', error)
     }
   }
 
   /** Restores a recorded wait's tracking across a restart, or clears it once its pane moved on. */
   arm(db: OrchestrationDb, dispatchId: string): void {
-    const recorded = recordedWait(db, dispatchId)
+    const recorded = recordedBackgroundWait(db, dispatchId)
     if (!recorded) {
       return
     }
@@ -136,13 +97,10 @@ export class WorkerBackgroundWaits {
         recorded.paneKey &&
         (!row || (row.structuredHost && heldTurnFinished(row, recorded.since)))
       ) {
-        // Re-arm the bounded fallback timer instead of waking immediately so kept-agent replay
-        // can land first and cancel it if the agent already woke itself while Orca was closed.
-        this.armPendingFallbackTimer(
+        this.fallbacks.rearmAfterRestart(
           recorded.paneKey,
           { since: recorded.since, commands: recorded.commands },
-          [dispatchId],
-          true
+          dispatchId
         )
         return
       }
@@ -249,30 +207,7 @@ export class WorkerBackgroundWaits {
     // A chat whose tasks ended without waking it is idle now: its held finish is reported after the
     // quiet period a finish gets, unless the wake turn starts by then.
     if (row?.structuredHost && row.state === 'done') {
-      if (!heldTurnFinished(row, since)) {
-        return
-      }
-      const mode = chatBackgroundExitWake(row.agentType)
-      if (mode === 'guaranteed') {
-        this.deps.setTimer(() => this.reportChatFinish(paneKey, since), AGENT_DONE_QUIET_MS)
-        return
-      }
-      const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
-      const userStopped =
-        sessionId !== null && this.deps.backgroundStopRequestedSince?.(sessionId, since) === true
-      if (mode === 'fallback' && !userStopped) {
-        this.scheduleSelfWakeFallback(paneKey, row, { since, commands })
-        return
-      }
-      if (userStopped) {
-        // Settle the stored wait durably so a restart before reportChatFinish cannot wake a user-stopped task.
-        for (const worker of this.workersOf(paneKey, row)) {
-          if (worker.target.kind === 'local') {
-            settleWorkerRestUnreported(worker.db, worker.target.dispatch.id)
-          }
-        }
-      }
-      this.wakeOrReportChatFinish(paneKey, row, { since, commands }, userStopped)
+      this.fallbacks.handleChatWaitEnded(paneKey, row, { since, commands })
       return
     }
     // Its lead took a turn again (a finished task woke it, or mail did): the wait is over. A rest,
@@ -281,148 +216,6 @@ export class WorkerBackgroundWaits {
       for (const worker of this.workersOf(paneKey, row)) {
         observeWorker(worker.db, worker.target, { presence: 'working' }, this.deps)
       }
-    }
-  }
-
-  private cancelFallbackWake(paneKey: string, settleStored = true): void {
-    const pending = this.pendingFallbackWakes.get(paneKey)
-    if (!pending) {
-      return
-    }
-    this.pendingFallbackWakes.delete(paneKey)
-    pending.cancel()
-    if (settleStored && pending.dispatchIds.length > 0) {
-      try {
-        const db = this.deps.getDb()
-        if (db) {
-          for (const dispatchId of pending.dispatchIds) {
-            const wait = recordedWait(db, dispatchId)
-            if (wait?.fallbackPending && wait.since === pending.since) {
-              settleWorkerRestUnreported(db, dispatchId)
-            }
-          }
-        }
-      } catch (error) {
-        console.warn('[orchestration] settling a cancelled background fallback failed', error)
-      }
-    }
-  }
-
-  /** Give a self-waking agent a short window to start its own turn; if none starts, Orca wakes it. */
-  private scheduleSelfWakeFallback(
-    paneKey: string,
-    row: AgentStatusIpcPayload,
-    wait: { since: number; commands?: string[] }
-  ): void {
-    this.cancelFallbackWake(paneKey, false)
-    // Persist that the task actually ended so restart recovery only wakes pending fallbacks, never running tasks.
-    const dispatchIds: string[] = []
-    for (const worker of this.workersOf(paneKey, row)) {
-      if (worker.target.kind === 'local') {
-        dispatchIds.push(worker.target.dispatch.id)
-      }
-      observeWorker(
-        worker.db,
-        worker.target,
-        {
-          presence: 'at-rest',
-          fence: `background-fallback:${wait.since}`,
-          legacyStopKey: `${paneKey}:background-fallback:${wait.since}`,
-          rest: {
-            from: worker.from,
-            reason: 'background-wait',
-            backgroundWait: {
-              since: wait.since,
-              commands: wait.commands ?? [],
-              paneKey,
-              chat: true,
-              fallbackPending: true
-            },
-            lastOutput: row.lastAssistantMessage,
-            turnStartedAt: row.turnStartedAt
-          }
-        },
-        this.deps
-      )
-    }
-    this.armPendingFallbackTimer(paneKey, wait, dispatchIds, false)
-  }
-
-  private armPendingFallbackTimer(
-    paneKey: string,
-    wait: { since: number; commands?: string[] },
-    dispatchIds: readonly string[],
-    allowUnseeded: boolean
-  ): void {
-    const existing = this.pendingFallbackWakes.get(paneKey)
-    const mergedDispatchIds =
-      existing && existing.since === wait.since
-        ? [...new Set([...existing.dispatchIds, ...dispatchIds])]
-        : dispatchIds
-    this.cancelFallbackWake(paneKey, false)
-    const timer = this.deps.setTimer(() => {
-      this.pendingFallbackWakes.delete(paneKey)
-      this.fallbackWakeChat(paneKey, wait, allowUnseeded ? mergedDispatchIds : undefined)
-    }, SELF_WAKE_FALLBACK_MS)
-    this.pendingFallbackWakes.set(paneKey, {
-      since: wait.since,
-      cancel: timer.cancel,
-      dispatchIds: mergedDispatchIds,
-      ...(allowUnseeded ? { allowUnseeded: true as const } : {})
-    })
-  }
-
-  private fallbackWakeChat(
-    paneKey: string,
-    wait: { since: number; commands?: string[] },
-    unseededDispatchIds?: readonly string[]
-  ): void {
-    try {
-      const row = this.deps.readHookRow(paneKey)
-      if (row) {
-        if (!row.structuredHost || !heldTurnFinished(row, wait.since)) {
-          return
-        }
-        const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
-        const userStopped =
-          sessionId !== null &&
-          this.deps.backgroundStopRequestedSince?.(sessionId, wait.since) === true
-        if (userStopped) {
-          for (const worker of this.workersOf(paneKey, row)) {
-            if (worker.target.kind === 'local') {
-              settleWorkerRestUnreported(worker.db, worker.target.dispatch.id)
-            }
-          }
-        }
-        this.wakeOrReportChatFinish(paneKey, row, wait, userStopped)
-        return
-      }
-      if (!unseededDispatchIds?.length) {
-        return
-      }
-      // After a restart, a background chat whose daemon idle-stopped has no seeded row even after
-      // the fallback window; wake its still-pending dispatch once and settle the stored wait.
-      const db = this.deps.getDb()
-      if (!db) {
-        return
-      }
-      for (const dispatchId of unseededDispatchIds) {
-        const recorded = recordedWait(db, dispatchId)
-        if (!recorded?.fallbackPending || recorded.since !== wait.since) {
-          continue
-        }
-        const dispatch = db.getDispatchContextById(dispatchId)
-        if (
-          dispatch?.status === 'dispatched' &&
-          db.getWorkerDispatch(dispatch.id)?.state !== 'starting' &&
-          !db.isWorkerStopRequested(dispatch.id)
-        ) {
-          wakeChatWorkerAfterBackgroundExit(db, dispatch, wait, this.deps)
-        }
-        settleWorkerRestUnreported(db, dispatchId)
-      }
-    } catch (error) {
-      console.warn('[orchestration] fallback wake for a self-waking chat worker failed', error)
     }
   }
 
@@ -522,42 +315,5 @@ export class WorkerBackgroundWaits {
       return []
     }
     return [{ db: resolved.db, target: resolved.target, from: resolved.handle }]
-  }
-}
-
-/** A Dispatch's undecided background wait: its turn end and pane; null for any other rest. */
-function recordedWait(
-  db: OrchestrationDb,
-  dispatchId: string
-): {
-  since: number
-  paneKey?: string
-  chat?: true
-  fallbackPending?: true
-  commands?: string[]
-} | null {
-  const row = readWorkerPresence(db, dispatchId)
-  if (!row?.report || row.presence !== 'resting') {
-    return null
-  }
-  try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only observeWorker writes this column, from a stored rest; every field is checked below.
-    const rest = JSON.parse(row.report) as Partial<WorkerTurnStop> | null
-    const wait = rest?.reason === 'background-wait' ? rest.backgroundWait : undefined
-    const commands = Array.isArray(wait?.commands)
-      ? wait.commands.filter((command): command is string => typeof command === 'string')
-      : undefined
-    return typeof wait?.since === 'number'
-      ? {
-          since: wait.since,
-          ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
-          ...(wait.chat === true ? { chat: true as const } : {}),
-          ...(wait.fallbackPending === true ? { fallbackPending: true as const } : {}),
-          ...(commands?.length ? { commands } : {})
-        }
-      : null
-  } catch {
-    // An unreadable rest is decided by the presence report itself.
-    return null
   }
 }

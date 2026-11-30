@@ -118,6 +118,8 @@ export type WorkerTurnStopReportDeps = {
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
   /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */
   onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
+  /** Binds the runtime's pending-fallback check into `chatWaitsOnBackground`. */
+  bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {

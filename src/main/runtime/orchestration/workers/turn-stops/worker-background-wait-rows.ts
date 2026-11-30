@@ -38,15 +38,21 @@ export function rowsShowWait(
 
 /** The report deps that read background waits from this host's status rows. */
 export function backgroundWaitReportDeps(
-  rows: StatusRows = agentHookServer,
-  hasPendingFallback?: (paneKey: string) => boolean
+  rows: StatusRows = agentHookServer
 ): Pick<
   WorkerTurnStopReportDeps,
-  'chatWaitsOnBackground' | 'backgroundStopRequestedSince' | 'onBackgroundStopRequested'
+  | 'chatWaitsOnBackground'
+  | 'backgroundStopRequestedSince'
+  | 'onBackgroundStopRequested'
+  | 'bindPendingFallback'
 > {
+  let hasPendingFallback: ((paneKey: string) => boolean) | undefined
   return {
     chatWaitsOnBackground: (sessionId) => chatWaitsOnBackground(rows, sessionId, hasPendingFallback),
     backgroundStopRequestedSince,
-    onBackgroundStopRequested
+    onBackgroundStopRequested,
+    bindPendingFallback: (fn) => {
+      hasPendingFallback = fn
+    }
   }
 }

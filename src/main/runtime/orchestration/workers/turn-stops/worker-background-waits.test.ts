@@ -10,10 +10,7 @@ import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { WorkerBackgroundWaits } from './worker-background-waits'
 import { chatWaitsOnBackground } from './worker-background-wait-rows'
-import {
-  SELF_WAKE_FALLBACK_MS,
-  chatBackgroundExitWake
-} from './chat-worker-background-wake'
+import { SELF_WAKE_FALLBACK_MS, chatBackgroundExitWake } from './chat-worker-background-wake'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
@@ -616,6 +613,9 @@ describe('a worker waiting on its own background task', () => {
       endWait('antigravity')
       expect(workerMail()).toEqual([])
 
+      db.db
+        .prepare("INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, 'stopping')")
+        .run(chatDispatch)
       db.markWorkerStopUnknown(chatDispatch, 'stop unproven')
       advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
