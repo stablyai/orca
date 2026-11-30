@@ -223,6 +223,16 @@ export function BotPicturePicker({
       target?.focus({ preventScroll: true })
     }
   }, [generateOpen])
+  // A run ending swaps the slot's Cancel and the field's stop button for the picture or the send button,
+  // which drops focus from them; it goes to the field instead of the page.
+  const focusInside = useRef(false)
+  const made = face.made
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (generateOpen && focusInside.current && (active === null || active === document.body)) {
+      latestFace.current.focusField()
+    }
+  }, [generateOpen, running, made])
   const { line } = intake
   const dropping = line.kind === 'drop'
   const outfitsId = useId()
@@ -248,6 +258,15 @@ export function BotPicturePicker({
       <div
         ref={rootRef}
         data-dropping={(dropping && outlinePicker) || undefined}
+        onFocus={() => {
+          focusInside.current = true
+        }}
+        onBlur={(event) => {
+          // A removed button blurs to nothing; only focus moving elsewhere counts as leaving.
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+            focusInside.current = false
+          }
+        }}
         className="relative before:pointer-events-none before:absolute before:-inset-x-2.5 before:-top-2.5 before:-bottom-1.5 before:hidden before:rounded-[14px] before:border-[1.5px] before:border-dashed before:border-foreground/35 data-dropping:before:block"
       >
         <BotPictureCarousel

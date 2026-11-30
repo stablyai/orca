@@ -139,8 +139,9 @@ export function FieldNoteLine({
   return (
     <p className={cn(LINE, 'text-destructive', emphasized && 'bg-destructive/10')}>
       <CircleAlert className="size-3.5 shrink-0" />
-      {/* The alert is the message alone: Check again turning into progress isn't read out again. */}
-      <span id={id} role="alert" className="truncate">
+      {/* The message alone is announced, so Check again turning into progress isn't read out again. A
+          sign-in note is routine status; a failed run is an alert. */}
+      <span id={id} role={note.failure === 'signed-out' ? 'status' : 'alert'} className="truncate">
         {failureMessage(note.failure, note.agent ? getAgentLabel(note.agent) : '')}
       </span>
       {recheck ? (

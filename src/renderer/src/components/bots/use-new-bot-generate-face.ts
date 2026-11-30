@@ -1,6 +1,6 @@
 // Generate for a bot not yet made (New bot, Import): kept by the dialog, above the picker's popover, so a
 // run goes on with it closed and its picture waits for Use; a run still going at Create follows the bot.
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useGenerateFace, type GenerateFace } from './AvatarGenerateFace'
 import { noteBotPictureChoice } from './bot-picture-ops'
 import { useBotAvatarIntakeState, type BotAvatarIntake } from './use-bot-avatar-intake'
@@ -44,7 +44,16 @@ export function useNewBotDialogPicture(
     onTake: draftPictureTake(picture.choiceKey),
     disabled: creating
   })
-  return { intake, face: useNewBotGenerateFace(picture, intake) }
+  const face = useNewBotGenerateFace(picture, intake)
+  // A picture taken in is the newest choice even with the picker closed: a generated one still waiting
+  // for Use is dropped, so reopening doesn't offer it over the newer picture.
+  const [seenTaken, setSeenTaken] = useState(intake.taken)
+  if (intake.taken !== seenTaken) {
+    setSeenTaken(intake.taken)
+    face.supersede()
+    face.clearError()
+  }
+  return { intake, face }
 }
 
 /** Create takes the picture now: a run still going, unless a newer choice was made, follows the bot the

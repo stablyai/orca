@@ -248,12 +248,10 @@ export function GenerateField({
 }): React.JSX.Element {
   const t = useTranslate()
   const { run } = face
-  // A run that found its agent gone checks again; if that finds it signed out, the sign-in note (with
-  // Check again) takes the error's place.
+  // An agent found signed out since (a check, or a run that found its agent gone) shows the sign-in note
+  // with Check again in place of any older error, whose Retry couldn't run.
   const signedOut =
-    (run.kind === 'idle' || (run.kind === 'error' && run.failure === 'unavailable')) &&
-    face.agent !== null &&
-    !face.agentReady
+    (run.kind === 'idle' || run.kind === 'error') && face.agent !== null && !face.agentReady
   const note: FieldNote | null = signedOut
     ? { failure: 'signed-out', agent: face.agent }
     : run.kind === 'error'
