@@ -259,7 +259,9 @@ export function updateAutomationRun(
       ? normalizeAutomationPrecheckResult(result.precheckResult)
       : normalizeAutomationPrecheckResult(current.precheckResult),
     usage: Object.hasOwn(result, 'usage') ? (result.usage ?? null) : (current.usage ?? null),
-    error: result.error ?? null,
+    // Its other fields (terminal references, usage) still update; its outcome is the cancel.
+    error:
+      previous.error === AUTOMATION_RUN_CANCELLED_ERROR ? previous.error : (result.error ?? null),
     ...resultErrorCodeFields(result, previous),
     startedAt: current.startedAt ?? now,
     dispatchedAt:

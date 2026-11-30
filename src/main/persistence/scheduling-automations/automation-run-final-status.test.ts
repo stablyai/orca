@@ -6,7 +6,7 @@ import {
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { updateAutomationRun, type AutomationRunOperations } from './automation-run-operations'
 
-function chatRunMidTurn(): AutomationRun {
+function terminalRunMidTurn(): AutomationRun {
   return {
     id: 'run-1',
     automationId: 'auto-1',
@@ -15,10 +15,10 @@ function chatRunMidTurn(): AutomationRun {
     status: 'dispatched',
     trigger: 'manual',
     workspaceId: 'ws-1',
-    sessionKind: 'chat',
-    chatSessionId: 'chat-1',
-    terminalSessionId: null,
-    terminalPaneKey: null,
+    sessionKind: 'terminal',
+    chatSessionId: null,
+    terminalSessionId: 'tab-1',
+    terminalPaneKey: 'tab-1:1',
     terminalPtyId: null,
     outputSnapshot: null,
     precheckResult: null,
@@ -33,7 +33,7 @@ function chatRunMidTurn(): AutomationRun {
 it('keeps a cancelled run cancelled when its launch, watcher or agent answers late', () => {
   const operations: AutomationRunOperations = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
-    state: { automations: [], automationRuns: [chatRunMidTurn()] } as unknown as PersistedState,
+    state: { automations: [], automationRuns: [terminalRunMidTurn()] } as unknown as PersistedState,
     flush: () => {},
     recordManualRun: () => {},
     getWorkspaceDisplayName: () => null
@@ -46,7 +46,16 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   })
   updateAutomationRun(operations, { runId: 'run-1', status: 'dispatched' })
   updateAutomationRun(operations, { runId: 'run-1', status: 'completed' })
+  // Terminal retention forgets a closed run terminal with the run's own status.
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: null,
+    terminalPaneKey: null
+  })
 
-  expect(operations.state.automationRuns[0].status).toBe('dispatch_failed')
-  expect(operations.state.automationRuns[0].error).toBe(AUTOMATION_RUN_CANCELLED_ERROR)
+  const [run] = operations.state.automationRuns
+  expect(run.status).toBe('dispatch_failed')
+  expect(run.error).toBe(AUTOMATION_RUN_CANCELLED_ERROR)
+  expect(run.terminalPaneKey).toBeNull()
 })
