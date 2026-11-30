@@ -1,4 +1,5 @@
 import { prepareClaudeTerminalLaunch } from '../../../claude/agent-view/claude-terminal-sideload'
+import { markClaudePluginRefusedPane } from '../../../claude/agent-view/claude-plugin-refused-panes'
 import type { DaemonClaudeAccountEnvironment } from '../../../daemon/protocol/daemon-hello-protocol'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
@@ -112,6 +113,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell,
     connectionId
   })
+  if (connectionId) {
+    // SSH launches never carry the plugin; a pane reused from a local launch must not keep its mark.
+    markClaudePluginRefusedPane(env.ORCA_PANE_KEY, false)
+  }
   const viewedCommand = connectionId
     ? mcp.command
     : prepareClaudeTerminalLaunch({

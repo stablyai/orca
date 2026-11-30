@@ -8,6 +8,8 @@ import type {
 const MAX_CONFIGS = 32
 // Completed facts are tiny; keep many so folder churn never re-runs settled checks.
 const MAX_CHECKED = 256
+// A slow machine's timeout is retried soon rather than trusted for a full refusal window.
+const TIMED_OUT_RETRY_MS = 30_000
 
 export function createClaudeSideloadProbe(deps: {
   accountKey: (launch: ClaudeCliLaunch) => string
@@ -43,6 +45,7 @@ export function createClaudeSideloadProbe(deps: {
       const release = await slots.acquire(0)
       let fact: ClaudeCliFlagFact = 'unknown'
       let checkedAccount = false
+      let trustMs = deps.ttlMs
       try {
         if (deps.refused(launch)) {
           fact = 'unsupported'
@@ -50,6 +53,7 @@ export function createClaudeSideloadProbe(deps: {
         }
         const result = await run()
         checkedAccount = !result.skipped
+        trustMs = result.timedOut ? Math.min(TIMED_OUT_RETRY_MS, deps.ttlMs) : deps.ttlMs
         if (!result.timedOut) {
           await deps.remember(launch, new Error(`${result.stderr}\n${result.stdout}`))
           if (deps.refused(launch)) {
@@ -72,7 +76,7 @@ export function createClaudeSideloadProbe(deps: {
         running.delete(account)
         if (checkedAccount) {
           checked.delete(account)
-          checked.set(account, { fact, expiresAt: deps.now() + deps.ttlMs })
+          checked.set(account, { fact, expiresAt: deps.now() + trustMs })
           for (const stale of checked.keys()) {
             if (checked.size <= MAX_CHECKED) {
               break

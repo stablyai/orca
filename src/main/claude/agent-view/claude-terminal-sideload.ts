@@ -22,7 +22,8 @@ import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec
 import { claudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
 import { markClaudePluginRefusedPane } from './claude-plugin-refused-panes'
 
-const TIMEOUT_MS = 5_000
+// A cold CLI loads settings and managed policy before answering; launches never wait on this.
+const TIMEOUT_MS = 15_000
 
 async function resolveProbeCommand(
   command: string,
@@ -51,15 +52,16 @@ export async function prewarmClaudeTerminalSideload(
 ): Promise<void> {
   const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   // A setup-gated launcher must not run before its setup succeeds; the per-folder prewarm covers it.
-  if (
-    !root ||
-    input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] ||
-    !resolveSetupAgentSequenceLaunchCommand(input.env, input.command)
-  ) {
+  if (!root || input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]) {
     return
   }
   const launch = claudeTerminalAccountContext(input)
-  if (!launch) {
+  // A plain shell probes only to learn whether a remembered refusal has lifted.
+  if (
+    !launch ||
+    (!resolveSetupAgentSequenceLaunchCommand(input.env, input.command) &&
+      !deps.support.sideloadRefused?.(launch))
+  ) {
     return
   }
   await deps.support.probeSideload?.(launch, async () => {
