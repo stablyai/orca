@@ -8,10 +8,10 @@ import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pt
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { fingerprintString } from '../../../shared/text/string-fingerprint'
 import { invalidateWorktreeMetaStructureIndex } from '../loading-store/worktree-metadata/worktree-meta-structure-index'
 import {
   collectLocalRepoCandidatesAndAliases,
+  fingerprintMetadataRow,
   type MetadataAliasEntry
 } from './local-worktree-metadata-alias-index'
 
@@ -54,17 +54,6 @@ export type NativeLocalWorktreeMetadataScanExpectation = Readonly<{
   routing: CapturedLocalRoutingIdentity
   metadata: readonly LocalWorktreeMetadataPruneExpectation[]
 }>
-
-function fingerprintMetadataRow(meta: WorktreeMeta | undefined): string | null | undefined {
-  if (!meta) {
-    return undefined
-  }
-  try {
-    return fingerprintString(JSON.stringify(meta))
-  } catch {
-    return null
-  }
-}
 
 function captureRow(
   record: Readonly<Record<string, WorktreeMeta>> | undefined,

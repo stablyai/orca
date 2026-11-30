@@ -1,7 +1,4 @@
-import {
-  createRepoRowExecutionHostLookup,
-  type RepoRowExecutionHostLookup
-} from '../../shared/execution-host/worktree-execution-host-resolution'
+import type { RepoRowExecutionHostLookup } from '../../shared/execution-host/worktree-execution-host-resolution'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -102,18 +99,34 @@ export function resolveWorktreeMetaOwner(
   if (isLocalOnlyWorktreeMetaId(worktreeId)) {
     return hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID })
   }
-  const repos = repoLookup ?? createRepoRowExecutionHostLookup(store.getRepos())
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const owners = repos.rowsFor(repoId)
-  // The first writer stamp cannot disambiguate same-id repos on multiple hosts.
-  if (repos.registrationHostsFor(repoId).size > 1) {
-    return undefined
+  let firstOwner: Repo | undefined
+  if (repoLookup) {
+    if (repoLookup.registrationHostsFor(repoId).size > 1) {
+      return undefined
+    }
+    firstOwner = repoLookup.rowsFor(repoId)[0]
+  } else {
+    let firstHostId: ExecutionHostId | undefined
+    for (const candidate of store.getRepos()) {
+      if (candidate.id !== repoId) {
+        continue
+      }
+      const hostId = getRepoExecutionHostId(candidate)
+      if (firstHostId === undefined) {
+        firstHostId = hostId
+        firstOwner = candidate
+      } else if (hostId !== firstHostId) {
+        // The first writer stamp cannot disambiguate same-id repos on multiple hosts.
+        return undefined
+      }
+    }
   }
   const stamped = store.getWorktreeMeta(worktreeId)?.hostId
   if (stamped) {
     return hostWorktreeTarget({ id: worktreeId, hostId: stamped })
   }
-  return owners[0] ? hostWorktreeTargetForRepo(worktreeId, owners[0]) : undefined
+  return firstOwner ? hostWorktreeTargetForRepo(worktreeId, firstOwner) : undefined
 }
 
 export function worktreeRowTarget(

@@ -50,6 +50,9 @@ export async function buildDetectedGitWorktreesAsync(
   const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
   const metaById: Record<string, WorktreeMeta> = {}
   const readOwnedMeta = (worktreeId: string): WorktreeMeta | undefined => {
+    if (allMetaOverride !== undefined) {
+      return allMetaOverride[worktreeId]
+    }
     const direct = readWorktreeMetaForRepo(store, worktreeId, repo)
     if (direct !== undefined) {
       return direct
@@ -57,6 +60,10 @@ export async function buildDetectedGitWorktreesAsync(
     const legacyMeta = allMeta === undefined ? store.getWorktreeMeta?.(worktreeId) : undefined
     const snapshot = allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {})
     return getRepoOwnedWorktreeMeta(repo, worktreeId, snapshot, repoOwnerCount)
+  }
+  // Break post-scan hygiene and worker-IPC serialization across ticks on large repos so neither forms a long block.
+  if (gitWorktrees.length > 100) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
   }
   for (let i = 0; i < gitWorktrees.length; i += 1) {
     const worktreeId = composeWorktreeId(repo.id, gitWorktrees[i].path)

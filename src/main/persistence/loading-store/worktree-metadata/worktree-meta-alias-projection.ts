@@ -3,10 +3,6 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
 
 export type WorktreeMetaAliasProjectionSource = Pick<
   PersistedState,
@@ -18,7 +14,11 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Share reader/writer derivation; retained hostId/instanceId make default-field omission irrelevant. */
-function identityKeyDerivedFromLocatorRow(alias: string, locatorRow: unknown): string | undefined {
+function identityKeyDerivedFromLocatorRow(
+  aliasHostId: string,
+  aliasWorktreeId: string,
+  locatorRow: unknown
+): string | undefined {
   if (!isPlainRecord(locatorRow)) {
     return undefined
   }
@@ -27,11 +27,11 @@ function identityKeyDerivedFromLocatorRow(alias: string, locatorRow: unknown): s
     return undefined
   }
   // Alias and locator host must agree or the derived key would replace another owner.
-  if (getExecutionHostIdFromWorktreeHostIdentity(alias) !== hostId) {
+  if (aliasHostId !== hostId) {
     return undefined
   }
   return canonicalWorktreeIdentity({
-    worktreeId: getWorktreeIdFromHostIdentity(alias),
+    worktreeId: aliasWorktreeId,
     executionHostId: hostId,
     instanceId
   })
@@ -48,12 +48,19 @@ function derivableIdentityRows(
     return derivable
   }
   const contested = new Set<string>()
-  for (const [alias, identityKeys] of Object.entries(aliases)) {
+  for (const alias in aliases) {
+    if (!Object.hasOwn(aliases, alias)) {
+      continue
+    }
+    const identityKeys = aliases[alias]
     if (!Array.isArray(identityKeys) || identityKeys.length !== 1) {
       continue
     }
-    const locatorRow = worktreeMeta[getWorktreeIdFromHostIdentity(alias)]
-    const derivedKey = identityKeyDerivedFromLocatorRow(alias, locatorRow)
+    const sep = alias.indexOf('|')
+    const aliasHostId = sep === -1 ? '' : alias.slice(0, sep)
+    const aliasWorktreeId = sep === -1 ? alias : alias.slice(sep + 1)
+    const locatorRow = worktreeMeta[aliasWorktreeId]
+    const derivedKey = identityKeyDerivedFromLocatorRow(aliasHostId, aliasWorktreeId, locatorRow)
     if (derivedKey === undefined || derivedKey !== identityKeys[0]) {
       continue
     }

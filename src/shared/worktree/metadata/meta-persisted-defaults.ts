@@ -20,11 +20,15 @@ export const WORKTREE_META_PERSISTED_DEFAULTS = {
 type DefaultedField = keyof typeof WORKTREE_META_PERSISTED_DEFAULTS
 
 const DEFAULTED_FIELDS = Object.keys(WORKTREE_META_PERSISTED_DEFAULTS) as DefaultedField[]
+const DEFAULTED_FIELD_VALUES = new Map<string, unknown>(
+  Object.entries(WORKTREE_META_PERSISTED_DEFAULTS)
+)
 
 /** Drop default-valued fields, preserving input identity when unchanged. */
 export function omitDefaultWorktreeMetaFields(meta: WorktreeMeta): WorktreeMeta {
   let hasDefault = false
-  for (const field of DEFAULTED_FIELDS) {
+  for (let i = 0; i < DEFAULTED_FIELDS.length; i += 1) {
+    const field = DEFAULTED_FIELDS[i]
     if (meta[field] === WORKTREE_META_PERSISTED_DEFAULTS[field]) {
       hasDefault = true
       break
@@ -33,16 +37,12 @@ export function omitDefaultWorktreeMetaFields(meta: WorktreeMeta): WorktreeMeta 
   if (!hasDefault) {
     return meta
   }
-  const defaults: Record<string, unknown> = WORKTREE_META_PERSISTED_DEFAULTS
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WorktreeMeta is a plain persisted record whose own keys are copied without changing property types.
   const source = meta as Record<string, unknown>
   const compacted: Record<string, unknown> = {}
   for (const key in source) {
-    if (!Object.hasOwn(source, key)) {
-      continue
-    }
     const value = source[key]
-    if (Object.hasOwn(defaults, key) && value === defaults[key]) {
+    if (DEFAULTED_FIELD_VALUES.has(key) && value === DEFAULTED_FIELD_VALUES.get(key)) {
       continue
     }
     compacted[key] = value
