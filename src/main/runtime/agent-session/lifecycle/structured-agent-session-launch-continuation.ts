@@ -13,6 +13,7 @@ import {
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
 export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
@@ -129,7 +130,8 @@ async function continueColdChats(
   // person still gets the offer.
   const cuts = heldByLastRun.flatMap((sessionId) => {
     const replaced = deps.store.replacedRuntime(sessionId)
-    return replaced?.runtime && (replaced.runtimeEnd === 'crash' || !offered.has(sessionId))
+    return replaced?.runtime &&
+      (isUnplannedAgentSessionOrcaStop(replaced.runtimeEnd) || !offered.has(sessionId))
       ? [{ sessionId, crashedRuntime: replaced.runtime }]
       : []
   })
@@ -203,12 +205,12 @@ export function structuredAgentSessionLaunchContinuationDeps(
         resumeWorkOnRestart,
         keptRunning: async () => {
           await listProviderRelaysAtLaunch()
-          // Held chats whose run may still be going; each relayed run asks only its daemon start.
+          // Held chats whose run may still be going, read from the launch's listing of each start.
           const held = host.deps.store.listHeldSessionIds()
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
               const record = host.deps.store.getRecord(sessionId)
-              return record ? providerRelayRunLiveness(record) : 'gone'
+              return record ? providerRelayRunLiveness(record, { atLaunch: true }) : 'gone'
             })
           )
           return new Set(held.filter((_, index) => verdicts[index] !== 'gone'))

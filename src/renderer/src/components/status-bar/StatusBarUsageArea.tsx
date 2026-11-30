@@ -59,6 +59,7 @@ export function StatusBarUsageArea({
     remoteOwner,
     rosterProviders,
     setStatusBarUsageMode,
+    showAntigravityUsageNotice,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageMenuFocusHandoff,
@@ -177,6 +178,7 @@ export function StatusBarUsageArea({
                     remoteOwner.wslDistro !== undefined
                   }
                   providers={rosterProviders}
+                  showAntigravityNotice={showAntigravityUsageNotice}
                   display={usagePercentageDisplay}
                   statusBarUsageMode={statusBarUsageMode}
                   onStatusBarUsageModeChange={setStatusBarUsageMode}
