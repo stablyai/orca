@@ -40,14 +40,12 @@ export async function readNewestBotActingTurn(
       }
       items = row ? items.filter((item) => item.sequence < row.sequence) : []
     }
-    const turn = readBotActingTurnWithin(
-      items,
-      lookups,
-      snapshot.submissions,
-      complete || !widen ? null : newestTurns
-    )
-    if (turn) {
-      return withContinuation(turn, items, snapshot.submissions, lookups)
+    const held = complete || !widen ? null : newestTurns
+    const turn = readBotActingTurnWithin(items, lookups, snapshot.submissions, held)
+    // A continue of Orca's own resumes a turn that may lie past this read: the next one is wider.
+    const read = turn && withContinuation(turn, items, snapshot.submissions, lookups, held)
+    if (read) {
+      return read
     }
   }
 }

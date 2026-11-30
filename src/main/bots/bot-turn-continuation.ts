@@ -97,13 +97,26 @@ function usageLimitContinued(
   )
 }
 
-/** `turn` as read from `items`, with what Orca's records add about it (see the top of the file). */
+/** Of a read holding its newest `newestTurns` turns whole, how many of those began before `opener`. */
+function heldTurnsBefore(
+  items: readonly AgentJournalRenderItem[],
+  opener: AgentJournalRenderItem,
+  newestTurns: number
+): number {
+  const records = items.filter(isRootTurnRecord)
+  const floor = records.at(-newestTurns)?.sequence ?? 0
+  return records.filter((item) => item.sequence >= floor && item.sequence < opener.sequence).length
+}
+
+/** `turn` as read from `items`, with what Orca's records add about it (see the top of the file).
+ *  Null when a continue reaches past the `newestTurns` a bounded read holds, so the reader widens. */
 export function withContinuation(
   turn: BotActingTurn,
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
-  lookups: BotActingTurnLookups
-): BotActingTurn {
+  lookups: BotActingTurnLookups,
+  newestTurns: number | null
+): BotActingTurn | null {
   const opener = items.find((item) => item.itemId === (turn.openedItemId ?? turn.rootItemId))
   const sent = opener ? submissionOf(opener, submissions) : undefined
   const itemMailIds = itemMailIdsBefore(turn, items, submissions)
@@ -115,18 +128,29 @@ export function withContinuation(
     ...(itemMailIds.length > 0 ? { itemMailIds } : {}),
     ...(byOrca ? { openedByOrca: true as const } : {})
   }
-  const orcas =
-    opener &&
-    byOrca &&
-    (restartContinued(opener, items) || usageLimitContinued(opener, sent.clientMessageId, items))
-  if (!opener || !orcas) {
+  if (!opener || !byOrca) {
+    return facts
+  }
+  const earlier = items.filter((item) => item.sequence < opener.sequence)
+  const continued =
+    restartContinued(opener, items) || usageLimitContinued(opener, sent.clientMessageId, items)
+  const earlierTurns = newestTurns === null ? null : heldTurnsBefore(items, opener, newestTurns)
+  // Nothing held before it: the turn it resumes, or a usage limit's cut turn, is past the read.
+  const cutUnread = !earlier.some(isRootTurnRecord)
+  if (earlierTurns === 0 && (continued || cutUnread)) {
+    return null
+  }
+  if (!continued) {
     return facts
   }
   // The turn it resumes is read from the rows before it, as if the chat ended there.
-  const earlier = items.filter((item) => item.sequence < opener.sequence)
-  const prior = readBotActingTurnWithin(earlier, lookups, submissions, null)
-  return {
-    ...facts,
-    resumes: prior?.rootItemId ? withContinuation(prior, earlier, submissions, lookups) : null
+  const prior = readBotActingTurnWithin(earlier, lookups, submissions, earlierTurns)
+  if (!prior) {
+    return null
   }
+  if (!prior.rootItemId) {
+    return { ...facts, resumes: null }
+  }
+  const resumes = withContinuation(prior, earlier, submissions, lookups, earlierTurns)
+  return resumes && { ...facts, resumes }
 }

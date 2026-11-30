@@ -95,9 +95,17 @@ async function originIn(
 ) {
   const turn = await readNewestBotActingTurn(
     {
-      operationWindow: async () =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a whole-chat window with only the fields the reader reads.
-        ({ snapshot: { items: rows, submissions }, complete: true }) as never
+      // As the journal reads it: the newest turns from the prompt of one turn ahead of them.
+      operationWindow: async ({ latestTurns = Infinity }) => {
+        const turns = rows.filter((item) => item.body.kind === 'turn')
+        const ahead = turns.at(-latestTurns - 1)
+        const prompt = rows.find(
+          (item) => ahead && 'userItemId' in ahead.body && item.itemId === ahead.body.userItemId
+        )
+        const from = ahead ? rows.indexOf(prompt ?? ahead) : 0
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a window with only the fields the reader reads.
+        return { snapshot: { items: rows.slice(from), submissions }, complete: from === 0 } as never
+      }
     },
     {
       isBotRequest: (id) => db.getBotRequest(id) !== undefined,
@@ -313,6 +321,27 @@ it("keeps the cut turn's request when Orca's own continue resumes it, known by O
   expect(
     (await originIn(HOME, restarted, [sent('u1', OWNER), sent('r1', ORCA)])).origin
   ).toMatchObject(board)
+  // Restarted more times than the newest turns a first read holds: still the owner's request.
+  const chain = [row('u1', typed('Build a board')), turnRow('t1', 'u1', 'interrupted')]
+  const sends = [sent('u1', OWNER)]
+  for (let i = 1; i <= 12; i++) {
+    chain.push(
+      row(`r${i}`, text('Orca restarted. Resume the unfinished task.')),
+      row(
+        agentJournalItemKey({
+          provider: 'orca',
+          clientMessageId: `restart-continuation:home:${i}`
+        }),
+        {
+          kind: 'status',
+          text: 'Continued after restart'
+        }
+      ),
+      turnRow(`t${i + 1}`, `r${i}`, i === 12 ? 'running' : 'interrupted')
+    )
+    sends.push(sent(`r${i}`, ORCA))
+  }
+  expect((await originIn(HOME, chain, sends)).origin).toMatchObject(board)
   // A usage limit: Orca's continue names the cut turn in its send's id.
   const cut = [
     row('u1', typed('Build a board')),
