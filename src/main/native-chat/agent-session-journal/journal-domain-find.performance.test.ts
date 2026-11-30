@@ -63,11 +63,58 @@ it('updates a written search from the journal changes at N and 10N, including an
         totalMatches: 2,
         match: { entryId: 'orca:new-reply', occurrence: 0 }
       })
-      expect(findPage).toHaveBeenCalledTimes(1)
-      const updated = await findPage.mock.results[0]!.value
-      expect(updated.documents).toHaveLength(2)
+      // One event-change read collects distinct IDs; one body read searches each distinct changed ID once.
+      expect(findPage).toHaveBeenCalledTimes(2)
+      const bodyRead = await findPage.mock.results[1]!.value
+      expect(bodyRead.documents).toHaveLength(2)
+
+      // 100 revisions of the same message search its final body once instead of once per event page.
+      findPage.mockClear()
+      db.exec('BEGIN')
+      for (let rev = 0; rev < 100; rev++) {
+        write('new-reply', rev === 99 ? 'Final needle' : `Draft ${rev}`)
+      }
+      db.exec('COMMIT')
+      expect(await findInStructuredAgentSession(reads, sessionId, input)).toMatchObject({
+        totalMatches: 1,
+        match: { entryId: 'orca:new-reply', occurrence: 0 }
+      })
+      const bodyCalls = findPage.mock.calls.filter(([arg]) => Array.isArray(arg.changedIds))
+      expect(bodyCalls).toHaveLength(1)
+      expect(bodyCalls[0]![0].changedIds).toEqual(['orca:new-reply'])
     } finally {
       db.close()
     }
   }
+})
+
+it('aborts after the final page without building or caching the index', async () => {
+  const abort = new AbortController()
+  const findPage = vi.fn(async () => {
+    abort.abort()
+    return {
+      kind: 'find-page' as const,
+      nextOrdinal: null,
+      floor: 0,
+      documents: [{ entryId: 'm1', count: 1, sequence: 1, sequenceIndex: 0 }]
+    }
+  })
+  const reads = {
+    cursor: async () => ({ epoch: 'abort-epoch', sequence: 1 }),
+    findPage
+  }
+  await expect(
+    findInStructuredAgentSession(reads, 'abort-chat', { query: 'needle' }, abort.signal)
+  ).rejects.toThrow()
+  // A follow-up un-aborted search must still perform a cold scan because the aborted scan was not cached.
+  findPage.mockImplementationOnce(async () => ({
+    kind: 'find-page' as const,
+    nextOrdinal: null,
+    floor: 0,
+    documents: [{ entryId: 'm1', count: 1, sequence: 1, sequenceIndex: 0 }]
+  }))
+  expect(
+    await findInStructuredAgentSession(reads, 'abort-chat', { query: 'needle' })
+  ).toMatchObject({ totalMatches: 1 })
+  expect(findPage).toHaveBeenCalledTimes(2)
 })

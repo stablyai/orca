@@ -15,6 +15,7 @@ import {
   commentMarkdownSanitizeSchema
 } from '../../comment-markdown-sanitize-schema'
 import { remarkUnknownHtmlAsText } from '../../comment-markdown-unknown-html-as-text'
+import { buildLocaleLowercaseIndex } from '../../locale-lowercase-index'
 
 const markdownParser = unified().use(remarkParse).use(remarkGfm, { singleTilde: false })
 const htmlParser = markdownParser()
@@ -28,6 +29,7 @@ export function nativeChatFindSourceText(message: NativeChatMessage): string | n
   if (
     (message.role !== 'user' && message.role !== 'assistant') ||
     message.orcaNotice === 'card-answer' ||
+    message.automationRun ||
     nativeChatBotMessageCardOf(message) ||
     isNoiseMessage(message)
   ) {
@@ -60,12 +62,12 @@ export function nativeChatFindSegments(source: string): string[] {
   return segments
 }
 
-/** Case-insensitive, non-overlapping, as the bar highlights. */
+/** Case-insensitive, non-overlapping, using the same per-character folding as DOM highlighting. */
 export function countNativeChatFindMatches(text: string, foldedQuery: string): number {
   if (!foldedQuery) {
     return 0
   }
-  const folded = text.toLocaleLowerCase()
+  const folded = buildLocaleLowercaseIndex(text).text
   let count = 0
   for (
     let at = folded.indexOf(foldedQuery);
@@ -78,14 +80,14 @@ export function countNativeChatFindMatches(text: string, foldedQuery: string): n
 }
 
 export function foldNativeChatFindQuery(query: string): string {
-  return query.toLocaleLowerCase()
+  return buildLocaleLowercaseIndex(query).text
 }
 
 /** Every drawn text run is a literal slice of the source unless an entity or escape rewrote it, so
  *  a source without the query and without either needs no parse. */
 export function nativeChatFindSourceMayMatch(source: string, foldedQuery: string): boolean {
   return (
-    source.toLocaleLowerCase().includes(foldedQuery) ||
+    buildLocaleLowercaseIndex(source).text.includes(foldedQuery) ||
     source.includes('&') ||
     source.includes('\\')
   )

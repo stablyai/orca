@@ -78,7 +78,8 @@ export function useNativeChatHostFind({
   /** Transcript root used to read the message on screen where a new query starts. */
   rootRef: RefObject<HTMLDivElement | null>
 }): NativeChatHostFind {
-  const trimmed = query.trim()
+  const hasQuery = query.trim().length > 0
+  const searchQuery = hasQuery ? query : ''
   const [unsupported, setUnsupported] = useState(false)
   const [failedQuery, setFailedQuery] = useState<string | null>(null)
   const [request, setRequest] = useState<Request | null>(null)
@@ -100,15 +101,15 @@ export function useNativeChatHostFind({
   const active = Boolean(run) && !unsupported && isVisible
 
   useEffect(() => {
-    if (!active || !trimmed) {
+    if (!active || !searchQuery) {
       return
     }
     const timer = setTimeout(() => {
       const kept = keptMatchRef.current
-      const restoreOnly = trimmed === restoredQuery && kept?.query === trimmed
+      const restoreOnly = searchQuery === restoredQuery && kept?.query === searchQuery
       navigationRef.current += 1
       setRequest({
-        query: trimmed,
+        query: searchQuery,
         start: restoreOnly ? kept.match : nativeChatFindStartOnScreen(rootRef.current),
         restoreOnly,
         offset: 0,
@@ -116,10 +117,10 @@ export function useNativeChatHostFind({
       })
     }, QUERY_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [active, keptMatchRef, restoredQuery, rootRef, trimmed])
+  }, [active, keptMatchRef, restoredQuery, rootRef, searchQuery])
 
   useEffect(() => {
-    if (!active || !run || !request || request.query !== trimmed) {
+    if (!active || !run || !request || request.query !== searchQuery) {
       return
     }
     const controller = new AbortController()
@@ -141,7 +142,10 @@ export function useNativeChatHostFind({
           return
         }
         if ('error' in outcome) {
-          setFailedQuery(submitted)
+          // Transient superseded scans during active streaming keep host mode and refresh on the next revision.
+          if (outcome.error !== 'superseded') {
+            setFailedQuery(submitted)
+          }
           return
         }
         setFailedQuery(null)
@@ -162,7 +166,7 @@ export function useNativeChatHostFind({
       }
     )
     return () => controller.abort()
-  }, [active, run, request, trimmed])
+  }, [active, run, request, searchQuery])
 
   // Streamed rows change the counts: search again from the shown match, without moving to it.
   const revision = search?.revision
@@ -171,7 +175,7 @@ export function useNativeChatHostFind({
     if (
       seenRevisionRef.current === revision ||
       !active ||
-      request?.query !== trimmed ||
+      request?.query !== searchQuery ||
       request !== settled
     ) {
       return
@@ -180,9 +184,9 @@ export function useNativeChatHostFind({
       seenRevisionRef.current = revision
       const match = shownRef.current?.match
       setRequest((previous) =>
-        previous?.query === trimmed
+        previous?.query === searchQuery
           ? {
-              query: trimmed,
+              query: searchQuery,
               start: match ?? previous.start,
               offset: 0,
               navigationId: shownRef.current?.navigationId ?? previous.navigationId,
@@ -192,7 +196,7 @@ export function useNativeChatHostFind({
       )
     }, CONTENT_REFRESH_MS)
     return () => clearTimeout(timer)
-  }, [active, trimmed, revision, request, settled])
+  }, [active, searchQuery, revision, request, settled])
 
   const step = useCallback((delta: 1 | -1) => {
     const current = shownRef.current
@@ -249,7 +253,7 @@ export function useNativeChatHostFind({
     })
   }, [])
 
-  const showing = shown && shown.query === trimmed ? shown : null
+  const showing = shown && shown.query === searchQuery ? shown : null
   const entryId = showing?.match?.entryId
   const occurrence = showing?.match?.occurrence
   const sequence = showing?.match?.sequence
@@ -269,12 +273,12 @@ export function useNativeChatHostFind({
         : null,
     [entryId, occurrence, sequence, navigationId, restoreOnly]
   )
-  if (!active || failedQuery === trimmed) {
+  if (!active || (searchQuery && failedQuery === searchQuery)) {
     return { mode: 'dom' }
   }
   return {
     mode: 'host',
-    pending: trimmed.length > 0 && !showing,
+    pending: searchQuery.length > 0 && !showing,
     totalMatches: showing?.result.totalMatches ?? 0,
     activeIndex: showing?.activeIndex ?? -1,
     target,

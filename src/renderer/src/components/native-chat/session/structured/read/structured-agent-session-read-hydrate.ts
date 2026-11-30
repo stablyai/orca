@@ -110,13 +110,83 @@ export function createStructuredAgentSessionReadHydrate({
       restored = getState().items.filter(countsTowardInitialHistory).length
     }
   }
+  const restoreLiveTail = async (shouldStop: () => boolean): Promise<void> => {
+    if (shouldStop() || !target) {
+      return
+    }
+    const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
+      target,
+      'agentSession.history',
+      { sessionId, direction: 'tail', limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
+    )
+    if (shouldStop()) {
+      return
+    }
+    setProviderSession(result.providerSession)
+    if (!result.ok) {
+      apply({
+        type: 'event',
+        event: {
+          type: 'reset',
+          sessionId,
+          reset: result.reset,
+          page: result.page,
+          fence: result.fence ?? 0
+        }
+      })
+      return
+    }
+    let page = result.page
+    const pageCursor = page.liveCursor ?? page.window.nextCursor
+    const liveCursor = getState().cursor
+    if (
+      liveCursor &&
+      liveCursor.epoch === page.epoch &&
+      pageCursor.sequence < liveCursor.sequence
+    ) {
+      const catchUp = await callStructuredAgentSession<AgentSessionHistoryResult>(
+        target,
+        'agentSession.history',
+        {
+          sessionId,
+          direction: 'after',
+          cursor: pageCursor,
+          limit: AGENT_SESSION_HISTORY_MAX_LIMIT
+        }
+      )
+      if (shouldStop()) {
+        return
+      }
+      if (catchUp.ok && catchUp.page.epoch === page.epoch) {
+        const removed = new Set(catchUp.page.removedItemIds)
+        const byId = new Map(
+          page.items.filter((item) => !removed.has(item.itemId)).map((item) => [item.itemId, item])
+        )
+        for (const item of catchUp.page.items) {
+          byId.set(item.itemId, item)
+        }
+        page = {
+          ...page,
+          items: [...byId.values()],
+          submissions: [...page.submissions, ...catchUp.page.submissions],
+          liveCursor: catchUp.page.liveCursor ?? catchUp.page.window.nextCursor,
+          ...(catchUp.page.latestTurn !== undefined ? { latestTurn: catchUp.page.latestTurn } : {}),
+          ...(catchUp.page.actionablePromptIds !== undefined
+            ? { actionablePromptIds: catchUp.page.actionablePromptIds }
+            : {}),
+          ...(catchUp.page.working !== undefined ? { working: catchUp.page.working } : {})
+        }
+      }
+    }
+    apply({ type: 'return-to-live', page })
+  }
   return Object.assign(hydrate, {
     returnToLive(shouldStop: () => boolean): void {
-      if (returning) {
+      if (returning || shouldStop()) {
         return
       }
       returning = true
-      void hydrate(shouldStop).finally(() => {
+      void restoreLiveTail(shouldStop).finally(() => {
         returning = false
       })
     }

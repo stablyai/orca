@@ -28,7 +28,7 @@ export async function readStructuredAgentSessionOlderPage(args: {
   find?: NativeChatFindHistoryRequest
 }): Promise<NativeChatOlderPageResult> {
   const { target, sessionId, getState, apply, shouldStop, find } = args
-  if (find) {
+  if (find && (!find.returnToLive || getState().hasNewer)) {
     return readStructuredFindHistory({ target, sessionId, getState, apply, shouldStop, find })
   }
   try {
@@ -88,12 +88,15 @@ async function readStructuredFindHistory({
     return 'applied'
   }
   const epoch = initialState.epoch
-  if (!epoch || find.sequence === undefined) {
+  if (!epoch || (!find.returnToLive && find.sequence === undefined)) {
     return 'exhausted'
   }
   const liveSequence = initialState.cursor?.sequence
   const nearLiveTail =
-    liveSequence !== undefined && find.sequence + FIND_WINDOW_TRAILING_SEQUENCES >= liveSequence
+    find.returnToLive === true ||
+    (liveSequence !== undefined &&
+      find.sequence !== undefined &&
+      find.sequence + FIND_WINDOW_TRAILING_SEQUENCES >= liveSequence)
   const readWindow = async (
     params:
       | { direction: 'tail' }
@@ -111,7 +114,7 @@ async function readStructuredFindHistory({
         ? { direction: 'tail' }
         : {
             direction: 'before',
-            cursor: { epoch, sequence: find.sequence + FIND_WINDOW_TRAILING_SEQUENCES }
+            cursor: { epoch, sequence: find.sequence! + FIND_WINDOW_TRAILING_SEQUENCES }
           }
     )
     if (superseded()) {
@@ -120,11 +123,15 @@ async function readStructuredFindHistory({
     if (!response.ok) {
       return 'failed'
     }
+    if (find.returnToLive) {
+      apply({ type: 'return-to-live', page: response.page })
+      return 'applied'
+    }
     if (!response.page.items.some((item) => item.itemId === find.entryId)) {
       // A dense batch or byte budget cut above the target; retry anchored right after its sequence.
       response = await readWindow({
         direction: 'before',
-        cursor: { epoch, sequence: find.sequence + 1 }
+        cursor: { epoch, sequence: find.sequence! + 1 }
       })
       if (superseded()) {
         return 'superseded'
@@ -139,7 +146,7 @@ async function readStructuredFindHistory({
     apply(
       response.page.hasNewer
         ? { type: 'history-window', page: response.page }
-        : { type: 'history-page', page: response.page }
+        : { type: 'return-to-live', page: response.page }
     )
     return 'applied'
   } catch {

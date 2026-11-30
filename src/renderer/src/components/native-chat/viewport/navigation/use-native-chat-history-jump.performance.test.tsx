@@ -157,12 +157,18 @@ it('materializes a bounded window at N and 10N and keeps live-frame work indepen
       inWindowCopies: afterInWindowRevision.items.length
     })
 
-    // Returning to live tail restores hasNewer=false with bounded retention.
+    // Returning to live tail restores hasNewer=false with bounded retention and never rewinds a newer live cursor.
     owner.apply({
-      type: 'history-page',
-      page: structuredPage(depth + 103, depth + 302, false)
+      type: 'return-to-live',
+      page: {
+        ...structuredPage(depth + 101, depth + 300, false),
+        liveCursor: { epoch: 'epoch', sequence: depth + 300 },
+        working: true
+      }
     })
     expect(owner.getState().hasNewer).toBe(false)
+    expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: depth + 302 })
+    expect(owner.getState().working).toBeUndefined()
     expect(owner.getState().retainedOwnItemLimit).toBe(MAX_RETAINED_OWN_ITEMS)
     expect(owner.getState().retainedItemCap).toBe(MAX_RETAINED_ITEMS)
   }
@@ -170,6 +176,33 @@ it('materializes a bounded window at N and 10N and keeps live-frame work indepen
   expect(counts[0]!.reads).toBe(counts[1]!.reads)
   expect(counts[0]!.retained).toBe(counts[1]!.retained)
   expect(counts[0]!.inWindowCopies).toBe(counts[1]!.inWindowCopies)
+})
+
+it('deep-link returnToLive restores the live tail in one RPC when parked in a historical window', async () => {
+  const owner = structuredOwner(2400)
+  owner.apply({ type: 'history-window', page: structuredPage(1, 40, true) })
+  expect(owner.getState().hasNewer).toBe(true)
+  callStructured.mockResolvedValueOnce({
+    ok: true,
+    page: structuredPage(2501, 2700, false)
+  })
+  expect(
+    await readStructuredAgentSessionOlderPage({
+      ...owner,
+      target: { kind: 'local' },
+      sessionId: 'session',
+      shouldStop: () => false,
+      find: { entryId: 'item-2699', returnToLive: true, signal: new AbortController().signal }
+    })
+  ).toBe('applied')
+  expect(callStructured).toHaveBeenCalledTimes(1)
+  expect(callStructured).toHaveBeenCalledWith(
+    { kind: 'local' },
+    'agentSession.history',
+    expect.objectContaining({ direction: 'tail', limit: 200 })
+  )
+  expect(owner.getState().hasNewer).toBe(false)
+  expect(owner.getState().items.some((item) => item.itemId === 'item-2699')).toBe(true)
 })
 
 it('structured Find discards a page that finishes after cancellation', async () => {

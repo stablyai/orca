@@ -104,7 +104,7 @@ export function useNativeChatFindMatches({
   )
 
   const showTarget = useNativeChatFindJump({
-    target: extraTarget ? null : target,
+    target: extraTarget && extraMatchCount > 0 ? null : target,
     isVisible,
     activate,
     revealEntry,

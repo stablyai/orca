@@ -5,6 +5,7 @@ import {
   replacePage,
   applyStructuredOlderPage,
   applyStructuredHistoryWindow,
+  applyStructuredReturnToLive,
   mergeLiveItems,
   liveItemsWithinWindow,
   hasOlderAfterMerge
@@ -124,6 +125,7 @@ export type StructuredAgentSessionAction =
     }
   | { type: 'history-page'; page: AgentSessionHistoryPage }
   | { type: 'history-window'; page: AgentSessionHistoryPage }
+  | { type: 'return-to-live'; page: AgentSessionHistoryPage }
   | {
       type: 'older-page'
       requestedCursor: AgentJournalCursor
@@ -179,6 +181,9 @@ export function reduceStructuredAgentSession(
   }
   if (action.type === 'history-window') {
     return applyStructuredHistoryWindow(state, action.page, receivedAt)
+  }
+  if (action.type === 'return-to-live') {
+    return applyStructuredReturnToLive(state, action.page, receivedAt)
   }
   if (action.type === 'older-page') {
     return applyStructuredOlderPage(state, action, receivedAt)

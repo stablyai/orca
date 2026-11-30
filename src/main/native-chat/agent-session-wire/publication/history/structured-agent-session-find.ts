@@ -65,6 +65,7 @@ export function findInStructuredAgentSession(
         scan = await readSnapshot(reads, key, query, signal)
       }
       if (scan) {
+        signal?.throwIfAborted()
         retainScan(scan)
         return scan.index.select(input)
       }
@@ -87,6 +88,7 @@ async function readSnapshot(
   for (;;) {
     signal?.throwIfAborted()
     const page = await reads.findPage({ ...query, afterOrdinal })
+    signal?.throwIfAborted()
     if (page.changed) {
       return undefined
     }
@@ -98,6 +100,7 @@ async function readSnapshot(
       documents.push(row)
     }
     if (page.nextOrdinal === null) {
+      signal?.throwIfAborted()
       return {
         key,
         revision: query.revision,
@@ -116,11 +119,11 @@ async function updateSnapshot(
   signal: AbortSignal | undefined
 ): Promise<FindSnapshot | undefined> {
   const changed = new Set<string>()
-  const updated = new Map<string, JournalFindPage['documents'][number]>()
   let after = snapshot.revision.sequence
   if (after >= query.revision.sequence) {
     return undefined
   }
+  // Collect all distinct changed IDs across event pages first so each final body is parsed at most once.
   while (after < query.revision.sequence) {
     signal?.throwIfAborted()
     const page = await reads.findPage({
@@ -128,16 +131,38 @@ async function updateSnapshot(
       afterOrdinal: -1,
       changes: { after, floor: snapshot.floor }
     })
+    signal?.throwIfAborted()
     if (page.changed || page.rescan || !page.changedIds) {
       return undefined
     }
     for (const id of page.changedIds) {
       changed.add(id)
     }
-    for (const row of page.documents) {
-      updated.set(row.entryId, row)
-    }
     after = page.nextChange ?? query.revision.sequence
+  }
+  const updated = new Map<string, JournalFindPage['documents'][number]>()
+  if (changed.size > 0) {
+    const distinctIds = [...changed]
+    let afterOrdinal = -1
+    for (;;) {
+      signal?.throwIfAborted()
+      const page = await reads.findPage({
+        ...query,
+        afterOrdinal,
+        changedIds: distinctIds
+      })
+      signal?.throwIfAborted()
+      if (page.changed || page.rescan) {
+        return undefined
+      }
+      for (const row of page.documents) {
+        updated.set(row.entryId, row)
+      }
+      if (page.nextOrdinal === null) {
+        break
+      }
+      afterOrdinal = page.nextOrdinal
+    }
   }
   signal?.throwIfAborted()
   try {

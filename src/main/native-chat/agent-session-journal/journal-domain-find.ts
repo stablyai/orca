@@ -14,7 +14,7 @@ import { readJournalEventChanges } from './journal-event-changes'
 import type { JournalSqlScope } from './journal-sql-scope'
 
 const PAGE_SIZE = 128
-const CHANGE_EVENTS_PER_PAGE = 8
+const CHANGE_EVENTS_PER_PAGE = 64
 const SEARCHABLE = `item.hidden=0 AND item.kind='message' AND item.root=1 AND item.subagent_row=0
   AND item.message_role IN ('user', 'assistant')`
 type Document = NativeChatFindDocument & { sequence: number; sequenceIndex: number }
@@ -25,6 +25,8 @@ export type JournalFindPageRequest = {
   afterOrdinal: number
   revision: AgentJournalCursor
   changes?: { after: number; floor: number }
+  /** Paginate body search over a deduplicated set of changed item IDs without rescanning history. */
+  changedIds?: readonly string[]
 }
 
 export type JournalFindPage = {
@@ -57,10 +59,11 @@ export function readJournalFindPageInScope(
     .prepare(`SELECT last_sequence, context_boundary, retained_sequence
       FROM journal_chat_state WHERE session_id=? AND epoch=?`)
     .get(...prefix)!
-  if (
-    journalContextEpoch(epoch, Number(head.context_boundary)) !== request.revision.epoch ||
-    Number(head.last_sequence) !== request.revision.sequence
-  ) {
+  const epochChanged =
+    journalContextEpoch(epoch, Number(head.context_boundary)) !== request.revision.epoch
+  const sequenceChanged = Number(head.last_sequence) !== request.revision.sequence
+  // Full scans tolerate monotonic tail appends and catch up incrementally after; delta reads pin the exact sequence.
+  if (epochChanged || ((request.changes || request.changedIds) && sequenceChanged)) {
     return { kind: 'find-page', documents: [], nextOrdinal: null, floor: 0, changed: true }
   }
   const clear = db
@@ -77,6 +80,22 @@ export function readJournalFindPageInScope(
       floor,
       Number(head.retained_sequence)
     )
+  }
+  if (request.changedIds) {
+    const headers = db
+      .prepare(`SELECT item_id, ordinal FROM json_each(?) ids CROSS JOIN journal_items item
+        WHERE session_id=? AND epoch=? AND item_id=ids.value AND ${SEARCHABLE}
+        AND ordinal>? AND sequence>=? ORDER BY ordinal LIMIT ?`)
+      .all(
+        JSON.stringify(request.changedIds),
+        ...prefix,
+        request.afterOrdinal,
+        floor,
+        PAGE_SIZE + 1
+      )
+    const chosen = headers.slice(0, PAGE_SIZE)
+    const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
+    return findPage(scope, request.query, chosen, next, floor)
   }
   const headers = db
     .prepare(`SELECT item_id, ordinal FROM journal_items item INDEXED BY journal_items_kind
@@ -156,17 +175,11 @@ function readJournalFindChanges(
   if (events.length < CHANGE_EVENTS_PER_PAGE && through !== request.revision.sequence) {
     return rescan
   }
-  const headers = db
-    .prepare(`SELECT item_id, ordinal FROM json_each(?) ids CROSS JOIN journal_items item
-        WHERE session_id=? AND epoch=? AND item_id=ids.value AND ${SEARCHABLE}
-        AND sequence>=? ORDER BY ordinal`)
-    .all(JSON.stringify([...ids]), ...prefix, floor)
-  const page = findPage(scope, request.query, headers, null, floor)
-  if (page.nextOrdinal !== null) {
-    return rescan
-  }
   return {
-    ...page,
+    kind: 'find-page',
+    documents: [],
+    nextOrdinal: null,
+    floor,
     changedIds: [...ids],
     ...(through < request.revision.sequence ? { nextChange: through } : {})
   }

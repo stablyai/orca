@@ -58,10 +58,12 @@ export function NativeChatFindBar({
     }
     return null
   }, [activeExtra, host.mode, hostZeroSettled, query, restoredQuery])
+  const hasQuery = query.trim().length > 0
+  const searchQuery = hasQuery ? query : ''
   const page = useNativeChatFindMatches({
     rootRef,
     barRef,
-    query,
+    query: searchQuery,
     isVisible,
     revealMatch,
     restoredQuery,
@@ -136,7 +138,7 @@ export function NativeChatFindBar({
         : host.activeIndex
       : page.activeIndex
   const step = host.mode === 'host' ? stepMerged : page.step
-  const pending = host.mode === 'host' && host.pending && extraCount === 0
+  const pending = host.mode === 'host' && host.pending
 
   const opened = useRef(false)
   useEffect(() => {
@@ -152,9 +154,9 @@ export function NativeChatFindBar({
   }, [inputRef, takeOpenFocus])
 
   const status =
-    pending || !query
+    pending || !hasQuery
       ? ''
-      : query && matchCount === 0
+      : matchCount === 0
         ? t('components.native-chat.find.noResults', 'No results')
         : `${activeIndex + 1}/${matchCount}`
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')
