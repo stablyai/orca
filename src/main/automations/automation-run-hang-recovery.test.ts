@@ -58,7 +58,7 @@ const BOT_HOME: FolderWorkspace = {
   id: 'f1',
   projectGroupId: 'g1',
   name: 'Reviewer',
-  folderPath: '/bot-home',
+  folderPath: '/agent-home',
   linkedTask: null,
   comment: '',
   isArchived: false,
@@ -90,7 +90,7 @@ async function storeWithAutomation(bot?: AutomationBotTarget) {
 
 const bot = makeTestBot({ folderWorkspaceId: 'f1' })
 
-/** A bot automation whose new conversation opens only when the test lets it; it honours withdrawal
+/** An automation run as an agent identity whose new conversation opens only when the test lets it; it honours withdrawal
  *  as the session host does. */
 async function botAutomationService(
   opts: {
