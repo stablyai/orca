@@ -15,12 +15,13 @@ vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
   return {
     ...fs,
-    readFile: ((path: Parameters<typeof fs.readFile>[0], ...rest: never[]) => {
-      if (String(path).includes('.orca-users')) {
+    // Liveness reads text only.
+    readFile: async (path: string, encoding: BufferEncoding) => {
+      if (path.includes('.orca-users')) {
         reads.records += 1
       }
-      return fs.readFile(path, ...rest)
-    }) as typeof fs.readFile
+      return fs.readFile(path, encoding)
+    }
   }
 })
 
