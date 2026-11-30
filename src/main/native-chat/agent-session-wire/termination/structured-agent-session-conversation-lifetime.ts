@@ -69,11 +69,8 @@ export function createStructuredAgentSessionConversationLifetime(
     return closeStructuredAgentSessionConversationUnderSerialize(
       {
         sessions,
-        closeStatus: (id) => {
-          const tabs = deps().store.getVisibleSessionTabIndex()
-          // Legacy stores cannot enumerate tabs; retain the row until restart.
-          host.closeStatus(id, { listed: !tabs.present || tabs.sessionIds.includes(id) })
-        }
+        // Legacy stores cannot enumerate tabs, so nothing reads as retired there; retain the row until restart.
+        closeStatus: (id) => host.closeStatus(id, { listed: !deps().store.isSessionTabRetired(id) })
       },
       sessionId,
       atRest
