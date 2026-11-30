@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { HandlerContext } from '../dispatch/dispatch'
 import type { ListedSuggestion } from '../../shared/rpc-contract/bots-look-around-params'
-import { matchSuggestion } from './bot-suggestions'
+import { BOT_SUGGESTIONS_HANDLERS, matchSuggestion } from './bot-suggestions'
 
 const listed = ['aaaa1111-x', 'aaaa2222-y', 'bbbb0000-z'].map((id): ListedSuggestion => ({
   id,
@@ -20,5 +21,24 @@ describe('matchSuggestion', () => {
     expect(matchSuggestion(listed, 'aaaa')).toBe('ambiguous-prefix')
     expect(matchSuggestion(listed, 'bbb')).toBe('not-found')
     expect(matchSuggestion(listed, 'cccc')).toBe('not-found')
+  })
+})
+
+describe('bot suggestions dismiss', () => {
+  it('refuses an empty --bot instead of widening to every bot', async () => {
+    const client = {
+      call: async () => {
+        throw new Error('no call expected')
+      }
+    }
+    const flags = new Map([
+      ['id', 'bbbb0000-z'],
+      ['bot', '']
+    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only flags, client and json.
+    const context = { flags, client, json: true } as unknown as HandlerContext
+    await expect(BOT_SUGGESTIONS_HANDLERS['bot suggestions dismiss'](context)).rejects.toThrow(
+      'Missing value for --bot'
+    )
   })
 })
