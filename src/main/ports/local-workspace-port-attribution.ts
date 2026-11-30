@@ -18,9 +18,82 @@ import type {
 } from './local-workspace-port-scan-state'
 
 const REALPATH_TIMEOUT_MS = 1_000
+const REALPATH_CACHE_TTL_MS = 60_000
+const MAX_REALPATH_CACHE_ENTRIES = 4_096
 const realpathSlots = new PrioritySemaphore(2)
 let aliasStart = 0
 const pendingRealpaths = new Map<string, Promise<string | null | undefined>>()
+const resolvedRealpathCache = new Map<string, { resolved: string; expiresAt: number }>()
+let cachedPathIndex: {
+  probes: readonly NormalizedWorkspacePortProbe[]
+  index: WorkspacePortPathIndex
+} | null = null
+
+export function clearWorkspacePortAttributionCachesForTests(): void {
+  resolvedRealpathCache.clear()
+  cachedPathIndex = null
+}
+
+function readCachedRealpath(root: string, now: number): string | undefined {
+  const entry = resolvedRealpathCache.get(root)
+  if (!entry) {
+    return undefined
+  }
+  if (entry.expiresAt <= now) {
+    resolvedRealpathCache.delete(root)
+    return undefined
+  }
+  return entry.resolved
+}
+
+function writeCachedRealpath(root: string, resolved: string, now: number): void {
+  if (resolvedRealpathCache.has(root)) {
+    resolvedRealpathCache.delete(root)
+  } else if (resolvedRealpathCache.size >= MAX_REALPATH_CACHE_ENTRIES) {
+    const oldestKey = resolvedRealpathCache.keys().next().value
+    if (oldestKey !== undefined) {
+      resolvedRealpathCache.delete(oldestKey)
+    }
+  }
+  resolvedRealpathCache.set(root, { resolved, expiresAt: now + REALPATH_CACHE_TTL_MS })
+}
+
+function sameProbeList(
+  previous: readonly NormalizedWorkspacePortProbe[],
+  next: readonly NormalizedWorkspacePortProbe[]
+): boolean {
+  if (previous === next) {
+    return true
+  }
+  if (previous.length !== next.length) {
+    return false
+  }
+  for (let i = 0; i < previous.length; i++) {
+    const a = previous[i]
+    const b = next[i]
+    if (
+      a.normalizedPath !== b.normalizedPath ||
+      a.worktree.id !== b.worktree.id ||
+      a.worktree.repoId !== b.worktree.repoId ||
+      a.worktree.displayName !== b.worktree.displayName ||
+      a.worktree.path !== b.worktree.path
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+function getOrCreateWorkspacePortPathIndex(
+  worktrees: readonly NormalizedWorkspacePortProbe[]
+): WorkspacePortPathIndex {
+  if (cachedPathIndex && sameProbeList(cachedPathIndex.probes, worktrees)) {
+    return cachedPathIndex.index
+  }
+  const index = new WorkspacePortPathIndex(worktrees)
+  cachedPathIndex = { probes: worktrees, index }
+  return index
+}
 
 function observeRealpath(root: string, deadline: number): Promise<string | null | undefined> {
   const pending = pendingRealpaths.get(root)
@@ -105,27 +178,43 @@ export async function resolveWorkspacePortProbes(
   requireFresh = false
 ): Promise<{ probes: NormalizedWorkspacePortProbe[]; complete: boolean }> {
   const probes = normalizeWorkspacePortProbes(worktrees)
-  const paths = [...new Set(worktrees.map((worktree) => worktree.path))]
-  paths.push(...paths.splice(0, aliasStart++ % (paths.length || 1)))
-  const older = paths.map((workspacePath) => pendingRealpaths.get(workspacePath))
-  if (requireFresh) {
-    // An older observation may release native work, but its alias cannot authorize this request.
-    await Promise.all(older.filter((operation) => operation !== undefined))
-  }
-  const deadline = Date.now() + REALPATH_TIMEOUT_MS
+  const uniquePaths = [...new Set(worktrees.map((worktree) => worktree.path))]
+  const now = Date.now()
   const resolvedPaths = new Map<string, string | null | undefined>()
-  await withTimeout(
-    mapWithConcurrency(paths, 2, async (workspacePath, index) => {
-      const old = older[index]
-      const blocked = requireFresh && old && pendingRealpaths.get(workspacePath) === old
-      if (blocked || Date.now() >= deadline) {
-        return
-      }
-      resolvedPaths.set(workspacePath, await observeRealpath(workspacePath, deadline))
-    }),
-    Math.max(0, deadline - Date.now()),
-    []
-  )
+  const pathsToResolve: string[] = []
+  for (const workspacePath of uniquePaths) {
+    const cached = requireFresh ? undefined : readCachedRealpath(workspacePath, now)
+    if (cached !== undefined) {
+      resolvedPaths.set(workspacePath, cached)
+    } else {
+      pathsToResolve.push(workspacePath)
+    }
+  }
+  if (pathsToResolve.length > 0) {
+    pathsToResolve.push(...pathsToResolve.splice(0, aliasStart++ % pathsToResolve.length))
+    const older = pathsToResolve.map((workspacePath) => pendingRealpaths.get(workspacePath))
+    if (requireFresh) {
+      // An older observation may release native work, but its alias cannot authorize this request.
+      await Promise.all(older.filter((operation) => operation !== undefined))
+    }
+    const deadline = Date.now() + REALPATH_TIMEOUT_MS
+    await withTimeout(
+      mapWithConcurrency(pathsToResolve, 2, async (workspacePath, index) => {
+        const old = older[index]
+        const blocked = requireFresh && old && pendingRealpaths.get(workspacePath) === old
+        if (blocked || Date.now() >= deadline) {
+          return
+        }
+        const resolved = await observeRealpath(workspacePath, deadline)
+        resolvedPaths.set(workspacePath, resolved)
+        if (typeof resolved === 'string') {
+          writeCachedRealpath(workspacePath, resolved, Date.now())
+        }
+      }),
+      Math.max(0, deadline - Date.now()),
+      []
+    )
+  }
   const aliases = probes.flatMap((probe) => {
     const normalizedPath = resolvedPaths.get(probe.worktree.path)
     return normalizedPath && normalizedPath !== probe.normalizedPath
@@ -134,7 +223,7 @@ export async function resolveWorkspacePortProbes(
   })
   return {
     probes: [...probes, ...aliases],
-    complete: paths.every((workspacePath) => resolvedPaths.get(workspacePath) !== undefined)
+    complete: uniquePaths.every((workspacePath) => resolvedPaths.get(workspacePath) !== undefined)
   }
 }
 
@@ -170,7 +259,7 @@ export function attributePortsToWorkspaces(
       port.cwd || port.commandLine
         ? attributePortToNormalizedWorkspaces(
             port,
-            (index ??= new WorkspacePortPathIndex(worktrees))
+            (index ??= getOrCreateWorkspacePortPathIndex(worktrees))
           )
         : undefined
   }))

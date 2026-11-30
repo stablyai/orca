@@ -7,6 +7,7 @@ import {
   attributePortsToWorkspaces,
   compareWorkspacePorts,
   enrichPort,
+  normalizeWorkspacePortProbes,
   resolveWorkspacePortProbes,
   reconcileAdvertisedUrls
 } from './local-workspace-port-attribution'
@@ -39,10 +40,10 @@ export async function scanWorkspacePorts(
   try {
     const { ports: rawPorts, metadataAvailable } = await scanPlatformListeningPorts(options)
     recordWorkspacePortScanSuccess()
-    const { probes: normalizedWorktrees, complete } = await resolveWorkspacePortProbes(
-      worktrees,
-      options.requireMetadata
-    )
+    const hasAttributablePort = rawPorts.some((port) => Boolean(port.cwd || port.commandLine))
+    const { probes: normalizedWorktrees, complete } = hasAttributablePort
+      ? await resolveWorkspacePortProbes(worktrees, options.requireMetadata)
+      : { probes: normalizeWorkspacePortProbes(worktrees), complete: true }
     const attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
     // Missing metadata cannot prove listener loss; eviction would discard URLs only PTY output can restore (#11161).
     if (metadataAvailable && complete) {
