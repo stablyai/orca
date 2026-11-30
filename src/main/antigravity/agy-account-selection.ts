@@ -8,6 +8,9 @@ type Vault = {
   accounts: readonly { id: string; email: string | null }[]
 }
 /** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
+/** How long an exit the host couldn't prove still counts its agy as running. */
+const UNPROVEN_EXIT_HOLD_MS = 5 * 60_000
+
 type Process = { onExit(listener: (exit?: { outcomeLost?: true }) => void): void }
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
  *  why they differ. */
@@ -107,6 +110,13 @@ export class AgyAccountSelection {
       // Still counted as running: no restore of the selected login is trusted over it.
       if (exit?.outcomeLost && chat !== undefined && this.processes.has(process)) {
         this.unproven.set(chat, process)
+        // Why: a chat never sent to again would otherwise block the selected login's restore forever.
+        setTimeout(() => {
+          if (this.unproven.get(chat) === process) {
+            this.unproven.delete(chat)
+            this.ended(process)
+          }
+        }, UNPROVEN_EXIT_HOLD_MS).unref?.()
         return
       }
       this.ended(process)

@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
+import { acpKeptAuthDiffers, acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import type { ProviderRelayKeepSpec } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import {
   launchRelayedProviderProcess,
@@ -206,6 +207,10 @@ export function restorableAcpSession(
   )
 }
 
+/** A short digest of a launch's sign-in settings; it says nothing of the key itself. */
+const acpLaunchAuthDigest = (auth: unknown): string =>
+  createHash('sha256').update(JSON.stringify(auth)).digest('hex').slice(0, 12)
+
 /** A relayed ACP agent with the prompt turns its ack floor reads. */
 export type AcpRelayedProcess = RelayedProviderProcess & {
   turns: AcpRelayTurns
@@ -251,6 +256,8 @@ export async function launchRelayedAcpAgent(
   // so neither starts a kept agent; the chat's kept one is still reattached, never a second beside
   // it, and owes a fresh agent at its next send.
   const appBound = launch.appBoundGrants === true || launch.toolFree !== undefined
+  // A saved key or project changed while Orca was closed reaches only a fresh agent.
+  const auth = launch.antigravityChatAuth && acpLaunchAuthDigest(launch.antigravityChatAuth)
   const refuse = async (refused: unknown): Promise<never> => {
     // Nothing of this launch ran, so its files go.
     await launch.release?.().catch(() => undefined)
@@ -266,11 +273,10 @@ export async function launchRelayedAcpAgent(
       ...acpRelayKeep(spec.dialect),
       // An agent whose saved accounts share one login says which it launched on, so a later app
       // waits for it to exit before trusting that login again.
-      note: acpLaunchNote(
-        launch.fullAccess,
-        launch.toolsKey,
-        launch.spec.launchAccount ? { account: acpLaunchAccountKey(launch) ?? null } : {}
-      )
+      note: acpLaunchNote(launch.fullAccess, launch.toolsKey, {
+        ...(launch.spec.launchAccount ? { account: acpLaunchAccountKey(launch) ?? null } : {}),
+        ...(auth === undefined ? {} : { auth })
+      })
     },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     ...(beforeSpawn ? { beforeSpawn } : {}),
@@ -312,9 +318,10 @@ export async function launchRelayedAcpAgent(
     void relayed.managed.close().catch(() => undefined)
   }
   // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
+  const note = relayed?.child.attachResult?.launchNote
   const stale =
     appBound ||
     (relayed?.reattached === true &&
-      acpKeptToolsDiffer(relayed.child.attachResult?.launchNote, launch.toolsKey))
+      (acpKeptToolsDiffer(note, launch.toolsKey) || acpKeptAuthDiffers(note, auth)))
   return relayed && { ...relayed, turns, ...(stale ? { freshOwed: true as const } : {}) }
 }

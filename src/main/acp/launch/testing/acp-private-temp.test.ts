@@ -4,10 +4,9 @@ import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { nativeChatScratchFolderName } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 
-vi.mock('../../../runtime/agent-session/records/agent-session-record-store-slot', () => ({
-  peekOpenedAgentSessionRecordStore: () => ({
-    listHeldSessionIds: () => ['kept-chat', 'new-chat']
-  })
+// The terminal host still runs the kept chat's agent.
+vi.mock('../../../provider-relay/provider-relay-running-chats', () => ({
+  providerRelayRunningChats: async () => new Set(['kept-chat'])
 }))
 
 const { acpPrivateTempConnect } = await import('../acp-private-temp')
@@ -15,7 +14,7 @@ const { acpPrivateTempConnect } = await import('../acp-private-temp')
 const folder = (sessionId: string) => nativeChatScratchFolderName(sessionId).slice(0, 16)
 
 describe('ACP private temp folders', () => {
-  it("keeps a chat's folder while the chat exists and empties it only for a fresh spawn", async () => {
+  it("keeps a chat's folder while its agent runs and empties it only for a fresh spawn", async () => {
     const data = await mkdtemp(join(tmpdir(), 'acp-temp-'))
     const dataRoot = join(data, 'acp-temp', 'antigravity')
     await mkdir(join(dataRoot, folder('kept-chat')), { recursive: true })

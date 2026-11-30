@@ -10,21 +10,29 @@ const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
 const ACCOUNT = ' account='
+const AUTH = ' auth='
 /** A launch on a login no saved account names (another home, a key). */
 const NO_SAVED_ACCOUNT = '-'
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access;
  *  for an agent whose launches record a saved account, the one it launched on (null: a login no
- *  saved account names); and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`),
+ *  saved account names); a digest of the sign-in settings it launched with; and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`),
  *  last. */
 export function acpLaunchNote(
   fullAccess: boolean,
   toolsKey = '',
-  extra: { account?: string | null } = {}
+  extra: { account?: string | null; auth?: string } = {}
 ): string {
   const account =
     extra.account === undefined ? '' : `${ACCOUNT}${extra.account ?? NO_SAVED_ACCOUNT}`
-  return `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${account}${TOOLS_KEY}${toolsKey}`
+  const auth = extra.auth === undefined ? '' : `${AUTH}${extra.auth}`
+  return `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${account}${auth}${TOOLS_KEY}${toolsKey}`
+}
+
+/** The kept agent signed in another way than this launch would (its saved key or project
+ *  changed while Orca was closed), so only a fresh agent uses the current one. */
+export function acpKeptAuthDiffers(note: string | undefined, auth: string | undefined): boolean {
+  return (noteField(note, AUTH) ?? undefined) !== auth
 }
 
 function noteField(note: string | undefined, field: string): string | null {

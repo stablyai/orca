@@ -13,7 +13,7 @@ import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-st
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
-import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
+import { providerRelayRunningChats } from '../../provider-relay/provider-relay-running-chats'
 
 const wipes = new Map<string, Promise<void>>()
 const CHAT_FOLDER = /^[0-9a-f]{16}$/
@@ -80,8 +80,8 @@ function acpTempRoot(dataRoot: string, logger?: StructuredAgentSessionLogger): s
   return join(owner, createHash('sha256').update(dataRoot).digest('hex').slice(0, 8))
 }
 
-/** Earlier runs' leftovers go: run folders, and chat folders whose chat no longer exists. A chat's
- *  folder stays while its chat does, whatever its agent is doing. Until the chat records open, chat
+/** Earlier runs' leftovers go: run folders, and chat folders whose agent no terminal host runs now
+ *  (a chat's agent kept through a restart goes on in its folder). Until every daemon answers, chat
  *  folders stay and a later launch sweeps again. */
 async function sweepEarlierRuns(root: string, logger?: StructuredAgentSessionLogger) {
   const listed = await readdir(root).then(
@@ -91,20 +91,17 @@ async function sweepEarlierRuns(root: string, logger?: StructuredAgentSessionLog
   if (!listed) {
     return false
   }
-  const store = listed.some((name) => CHAT_FOLDER.test(name))
-    ? peekOpenedAgentSessionRecordStore()
-    : null
-  // Held: also a chat whose row this build can't read, which still exists (its agent may run).
-  const ids = store?.listHeldSessionIds()
-  const chats = ids ? new Set(ids.map(chatFolderName)) : null
+  const hasChats = listed.some((name) => CHAT_FOLDER.test(name))
+  const running = hasChats ? await providerRelayRunningChats() : new Set<string>()
+  const kept = running && new Set([...running].map(chatFolderName))
   const gone = listed.filter(
     (name) =>
       !madeThisRun.get(root)?.has(name) &&
       !launchedThisRun.get(root)?.has(name) &&
-      (!CHAT_FOLDER.test(name) || (chats !== null && !chats.has(name)))
+      (!CHAT_FOLDER.test(name) || (kept !== null && !kept.has(name)))
   )
   await Promise.allSettled(gone.map((name) => removeFolder(join(root, name), logger)))
-  return chats !== null || !listed.some((name) => CHAT_FOLDER.test(name))
+  return kept !== null
 }
 
 function sweepRoot(root: string, logger?: StructuredAgentSessionLogger): Promise<boolean> {
