@@ -272,7 +272,7 @@ export async function acquireClaudeSession({
     session.reportedOptions = observedOptions
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess
-    if (permissionNoticeDedupe) session.permissionNoticeDedupe = permissionNoticeDedupe
+    session.permissionNoticeDedupe = permissionNoticeDedupe
     adoptClaudeStructuredSpawnOptions(session, {
       ...launch.savedOptions,
       sdkOptions: launch.options

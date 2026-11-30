@@ -150,13 +150,14 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
     now: () => HOST_TEST_NOW
   })
 
+  const existingFence = store.getRecord(HOST_TEST_SESSION)?.lease.runtimeFence ?? null
   const attachResult = await host.attach(
     CALLER,
-    hostTestAttachParams(null, {
+    hostTestAttachParams(existingFence, {
       envelope: {
         sessionId: HOST_TEST_SESSION,
         clientOperationId: hostTestOperationId(),
-        expectedRuntimeFence: null,
+        expectedRuntimeFence: existingFence,
         payloadFingerprint: ''
       },
       provider: 'claude',

@@ -226,6 +226,7 @@ it.each([
     if (outcome !== 'close') {
       session.dispatchWaiters.push({
         sentUuid: 'sent-1',
+        replayContentKey: 'turn-1',
         dispatchSequence: 1,
         clientMessageId: 'msg-1',
         requestedAt: 1,

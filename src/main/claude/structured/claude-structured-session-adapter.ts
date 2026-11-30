@@ -129,10 +129,11 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   }
 
   promptSuggestionInterestChanged(sessionId: string, wanted: boolean): void {
-    if (wanted) this.suggestionReaders.add(sessionId)
-    else this.suggestionReaders.delete(sessionId)
+    this.suggestionReaders[wanted ? 'add' : 'delete'](sessionId)
     const session = this.sessions.get(sessionId)
-    if (session) syncClaudePromptSuggestionPause(session, wanted)
+    if (session) {
+      syncClaudePromptSuggestionPause(session, wanted)
+    }
   }
 
   /** Await exit publication after cleanup/cursor writes; unproven exits stay indexed for retry. */
@@ -271,7 +272,9 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     try {
       const closed = await close()
       const receipt = this.settledExitErrors.get(sessionId)
-      if (closed && isKillDeliveredExitReceipt(receipt)) throw receipt
+      if (closed && isKillDeliveredExitReceipt(receipt)) {
+        throw receipt
+      }
       return closed
     } finally {
       this.publishChildWork(sessionId, session)
@@ -289,14 +292,10 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       ...this.deps
     })
 
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
-    sessionId,
-    _,
-    options
-  ) =>
-    this.releaseAcquisition({ sessionId, closeOptions: options }).finally(() => {
-      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(sessionId))) {
-        this.settledExitErrors.delete(sessionId)
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, _, opts) =>
+    this.releaseAcquisition({ sessionId: id, closeOptions: opts }).finally(() => {
+      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(id))) {
+        this.settledExitErrors.delete(id)
       }
     })
 
