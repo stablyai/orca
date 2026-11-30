@@ -78,12 +78,10 @@ const RETIRED = retriedFailures(
     [
       'task_relay',
       {
-        placed: null,
         local: [
           { id: 'failed-attempt', seq: 1 },
           { id: 'retry', seq: 2 }
-        ],
-        remote: []
+        ]
       }
     ]
   ])

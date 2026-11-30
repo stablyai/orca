@@ -5,34 +5,22 @@ import { botChatTreeCursor, finishedOrder, type BotChatTreePlaced } from './bot-
 
 /** A Task's attempts with the order Orca records for them, and no clock. */
 export type BotTaskAttempts = {
-  /** The server attempt the Task's placement holds. A server start or retry needs the placement,
-   *  and a local start retires it, so this attempt came after every local one. */
-  placed: string | null
   /** Local Dispatches: `seq` is write order; `retryOf` the attempt it retried. */
   local: readonly { id: string; seq: number; retryOf?: string; workerSessionId?: string }[]
-  /** Server attempts in the order this Orca first recorded them. */
-  remote: readonly { id: string; seq: number }[]
 }
 
 type Attempt = { id: string; workerSessionId?: string }
 
-/** The attempts of `task` certainly made after `id`; with no record of an order, none. */
+/** The local attempts made after `id`: by write order after a local one, and from a local retry of a
+ *  paired server's attempt on. A server's own attempts carry no order here, so they retire nothing
+ *  and nothing retires a local failure on their account; both keep showing. */
 function attemptsAfter(task: BotTaskAttempts, id: string): Attempt[] {
   const local = task.local.find((attempt) => attempt.id === id)
   if (local) {
-    const later: Attempt[] = task.local.filter((attempt) => attempt.seq > local.seq)
-    return task.placed ? [...later, { id: task.placed }] : later
+    return task.local.filter((attempt) => attempt.seq > local.seq)
   }
-  const remote = task.remote.find((attempt) => attempt.id === id)
-  if (!remote) {
-    return []
-  }
-  // A local retry of it, and every local attempt written after that retry.
   const retry = task.local.find((attempt) => attempt.retryOf === id)
-  const later: Attempt[] = retry ? task.local.filter((attempt) => attempt.seq >= retry.seq) : []
-  // The placement's attempt, when this Orca recorded it later.
-  const placed = task.remote.find((attempt) => attempt.id === task.placed)
-  return placed && placed.seq > remote.seq ? [...later, placed] : later
+  return retry ? task.local.filter((attempt) => attempt.seq >= retry.seq) : []
 }
 
 /** The failed attempts whose Task ran a newer attempt since, so their error no longer stands. Only an

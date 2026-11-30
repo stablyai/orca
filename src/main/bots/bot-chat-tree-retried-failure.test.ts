@@ -267,20 +267,23 @@ function serverRun(orchestration: OrchestrationDb): string {
   }).id
 }
 
-it('drops a local failure once a paired server runs the retry', async () => {
+it('keeps a local failure beside a retry a paired server runs: no recorded order joins them', async () => {
   const orchestration = openDb()
   const runId = serverRun(orchestration)
   const task = orchestration.createTask({ runId, spec: 'move it to the server' }).id
   const failed = attempt(orchestration, task)
   orchestration.failDispatch(failed, 'boom')
-  settledAt(orchestration, failed, '2026-01-01 00:00:00')
   placeOnServer(orchestration, runId, task, 'ctx_remote000001')
 
-  const { workers, failedTotal } = await rows(orchestration)
-  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([
-    ['ctx_remote000001', 'running']
-  ])
-  expect(failedTotal).toBe(0)
+  const { workers, failedTotal, retired } = await rows(orchestration)
+  expect(workers.map((worker) => [worker.dispatchId, worker.state]).sort()).toEqual(
+    [
+      ['ctx_remote000001', 'running'],
+      [failed, 'failed']
+    ].sort()
+  )
+  expect(failedTotal).toBe(1)
+  expect(retired).toEqual([])
 })
 
 /** The server's attempt failed; a late status update dates it in the future. */
@@ -331,7 +334,7 @@ it("keeps a server's failure when a fresh local start has no record of following
   expect(retired).toEqual([])
 })
 
-it("drops a server's failure once the server runs a retry the placement holds", async () => {
+it("keeps a server's failure beside the server's own retry: the home records no order", async () => {
   const orchestration = openDb()
   const runId = serverRun(orchestration)
   const task = orchestration.createTask({ runId, spec: 'retry there' }).id
@@ -345,11 +348,9 @@ it("drops a server's failure once the server runs a retry the placement holds", 
     agent: 'claude'
   })
 
-  const { workers, failedTotal } = await rows(orchestration)
-  expect(workers.map((worker) => [worker.dispatchId, worker.state])).toEqual([
-    ['ctx_remote000007', 'running']
-  ])
-  expect(failedTotal).toBe(0)
+  const { failedTotal, retired } = await rows(orchestration)
+  expect(failedTotal).toBe(1)
+  expect(retired).toEqual([])
 })
 
 it('keeps both failures when the placement that ordered them is gone', async () => {
