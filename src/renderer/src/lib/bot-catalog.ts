@@ -61,15 +61,7 @@ import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
 import { requestNativeChatComposerFocus } from '../components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/drafts/native-chat-draft-scope'
 
-export {
-  isHome,
-  readBots,
-  readHostBots,
-  refreshBotHost,
-  refreshBots,
-  subscribe as subscribeToBots,
-  subscribeToBotChanges
-}
+export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
 const NO_BOTS: readonly Bot[] = []
 

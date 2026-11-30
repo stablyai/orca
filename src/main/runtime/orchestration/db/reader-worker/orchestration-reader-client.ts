@@ -148,5 +148,5 @@ export async function closeOrchestrationReader(): Promise<void> {
   shared = null
   attributionReader = null
   // A thread that failed to retire may still hold the file; the swap then finds it busy.
-  await Promise.all(clients.map((client) => client?.close().catch(() => {})))
+  await Promise.all(clients.flatMap((client) => (client ? [client.close().catch(() => {})] : [])))
 }

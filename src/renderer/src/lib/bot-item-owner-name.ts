@@ -7,7 +7,7 @@ import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-ca
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ownBotHost } from './bot-hosts'
-import { readHostBots, subscribeToBots } from './bot-catalog'
+import { readHostBots, subscribeToBotChanges } from './bot-catalog'
 
 const hostBotNamesByList = new WeakMap<readonly Bot[], Map<string, string>>()
 
@@ -75,7 +75,7 @@ function subscribeToHostBotName(
   }
   botEntry.listeners.add(listener)
   if (!unsubscribeCatalog) {
-    unsubscribeCatalog = subscribeToBots(handleBotCatalogChange)
+    unsubscribeCatalog = subscribeToBotChanges(handleBotCatalogChange)
   }
   return () => {
     const currentHost = watchedHosts.get(hostId)

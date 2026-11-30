@@ -5,9 +5,21 @@ import { BOUNDED_FRAME_CONTENT_BUDGET_BYTES } from '../history/agent-session-his
 import { jsonBytes } from '../history/json-string-shortening'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
 
+function hasOptionalItemOwner(card: AgentSessionQueuedMessage): boolean {
+  const from = card.body.from
+  return (
+    card.itemOwner !== undefined ||
+    card.body.itemOwner !== undefined ||
+    (from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined)
+  )
+}
+
 function stripOptionalItemOwner(
   cards: readonly AgentSessionQueuedMessage[]
 ): { cards: AgentSessionQueuedMessage[]; savedBytes: number } | null {
+  if (!cards.some(hasOptionalItemOwner)) {
+    return null
+  }
   let savedBytes = 0
   const stripped = cards.map((card) => {
     const from = card.body.from
