@@ -194,13 +194,10 @@ export class StructuredAgentSessionClientDelivery {
 
   childWorkOpen = (sessionId: string): boolean => this.statusFeed.childWorkOpen(sessionId)
 
-  captureChildWorkStops = (
-    sessionId: string,
-    handleIds: readonly string[]
-  ): CapturedChildWorkStops => this.statusFeed.captureChildWorkStops(sessionId, handleIds)
+  captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
+    this.statusFeed.captureChildWorkStops(id, handleIds)
 
-  childWorkIncomplete = (sessionId: string): boolean =>
-    this.statusFeed.childWorkIncomplete(sessionId)
+  childWorkIncomplete = (id: string): boolean => this.statusFeed.childWorkIncomplete(id)
 
   publishStatusAndSettlement = (sessionId: string): void => {
     this.publications?.publish(sessionId, 'operational')
