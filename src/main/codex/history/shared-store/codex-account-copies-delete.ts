@@ -73,8 +73,7 @@ function compareOne(
         : 'missing_original'
     }
   }
-  read.bytes += 2 * Number(stats.size)
-  const result = originalHoldsCopy(copy.trashed, stats, copy.original, original)
+  const result = originalHoldsCopy(copy.trashed, stats, copy.original, original, read)
   const copyAfter = lstatOrNull(copy.trashed)
   const originalAfter = lstatOrNull(copy.original)
   if (

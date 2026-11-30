@@ -672,4 +672,22 @@ describe('originalHoldsCopy', () => {
 
     expect(originalHoldsCopy(copy, copyStats, original, originalStats)).toBe('changed')
   })
+
+  it('counts only the bytes it read, so a pair that differs early spends little budget', () => {
+    const size = 4 * 1024 * 1024
+    const copy = put(join(root, 'copy.jsonl'), Buffer.alloc(size, 1))
+    const original = put(join(root, 'original.jsonl'), Buffer.alloc(size, 2))
+    const read = { bytes: 0 }
+
+    expect(
+      originalHoldsCopy(
+        copy,
+        lstatSync(copy, { bigint: true }),
+        original,
+        lstatSync(original, { bigint: true }),
+        read
+      )
+    ).toBe('differs')
+    expect(read.bytes).toBe(2 * 1024 * 1024)
+  })
 })

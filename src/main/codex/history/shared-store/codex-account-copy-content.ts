@@ -48,7 +48,9 @@ export function originalHoldsCopy(
   copy: string,
   copyStats: BigIntStats,
   original: string,
-  originalStats: BigIntStats
+  originalStats: BigIntStats,
+  /** Counts the bytes actually read: a compare that stops early spends only those. */
+  read: { bytes: number } = { bytes: 0 }
 ): CompareResult {
   const size = copyStats.size
   if (
@@ -73,6 +75,7 @@ export function originalHoldsCopy(
         const want = Math.min(CHUNK_BYTES, total - position)
         const a = readFully(ours, mine.subarray(0, want), position)
         const b = readFully(theirs, other.subarray(0, want), position)
+        read.bytes += a + b
         if (a !== want || b !== want) {
           return 'changed'
         }
