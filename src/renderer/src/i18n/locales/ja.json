@@ -5732,6 +5732,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "残りの使用量を表示",
             "showUsed": "使用済みの使用量を表示"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "表示しません",
+            "notShown": "Google のガイダンスに従い表示しません",
+            "why": "Google のガイダンスに従い、Orca は Antigravity のリアルタイムの割り当てを読み取りません。使い切ったときは引き続き通知が表示されます。"
           }
         }
       },

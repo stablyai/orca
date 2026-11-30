@@ -6555,6 +6555,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Kalan kullanımı göster",
             "showUsed": "Kullanılan miktarı göster"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Gösterilmiyor",
+            "notShown": "Google’ın yönergeleri gereği gösterilmiyor",
+            "why": "Google’ın yönergelerine uymak için Orca, Antigravity’nin canlı kotasını okumaz. Kotanız bittiğinde yine de bir bildirim görürsünüz."
           }
         }
       },

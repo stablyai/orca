@@ -5302,6 +5302,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Não exibido",
+            "notShown": "Não exibido, conforme as orientações do Google",
+            "why": "Para seguir as orientações do Google, o Orca não lê a cota em tempo real do Antigravity. Você ainda verá um aviso quando ela acabar."
           }
         }
       },
