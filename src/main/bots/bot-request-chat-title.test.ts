@@ -105,7 +105,9 @@ describe('paired senders saved before one field named them', () => {
       'term_9f3c',
       'dispatch:ctx_8ab6b261b459',
       'run:run_1',
-      'unknown'
+      'unknown',
+      'unknown on Build Box',
+      'Review team on Build Box'
     ]) {
       expect(marked(address)).toBe(false)
     }

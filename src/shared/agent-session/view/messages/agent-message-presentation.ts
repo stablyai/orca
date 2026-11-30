@@ -6,6 +6,7 @@ import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-sta
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
 import {
+  pairedLabelParts,
   selfNamedSenderName,
   senderAddressName
 } from '../../../orchestration/mailbox/sender-address-name'
@@ -88,11 +89,13 @@ export function agentMessageSavedName(
 }
 
 /** A sender that named itself with `--from` (a script, a CLI tool), not one of Orca's agents: it
- *  has no agent mark, so it draws a command mark instead of an unknown one. */
+ *  has no agent mark, so it draws a command mark instead of an unknown one. A label with a space
+ *  before its computer (a bot group's) is no address. */
 export function agentMessageSenderIsSelfNamed(
   sender: Pick<AgentMessageSender, 'party'> | undefined
 ): boolean {
-  return sender ? selfNamedSenderName(sender.party.address) !== null : false
+  const own = sender ? pairedLabelParts(sender.party.address).own : ''
+  return !/\s/.test(own) && selfNamedSenderName(own) !== null
 }
 
 /** The card's saved name for a sender, else what its mail address calls it. */
