@@ -69,13 +69,19 @@ function chatWorker() {
     feed.onItems?.([itemId])
     await vi.advanceTimersByTimeAsync(0)
   }
-  const watch = () =>
+  const hangHead = () => {
+    journal.head = () => new Promise(() => {})
+  }
+  const watch = (processStartedAt?: number) =>
     new ChatWorkerModelWait(
       { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-      journal
+      journal,
+      undefined,
+      undefined,
+      processStartedAt
     )
   const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
-  return { db, run, write, watch, mail }
+  return { db, run, write, watch, mail, hangHead }
 }
 
 function openDispatch(db: OrchestrationDb, runId: string): string {
@@ -262,5 +268,41 @@ it('gives a worker a fresh ten minutes after the machine slept, instead of telli
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
   watch.dispose()
+  worker.db.close()
+})
+
+it('still wakes the coordinator when the journal head read never answers', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  worker.hangHead()
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-1', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(11 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  watch.dispose()
+  worker.db.close()
+})
+
+it('labels no stall after a quick restart in a turn begun before this process', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-a', toolCall('running'))
+  await worker.write('tool-b', toolCall('running'))
+  before.dispose()
+  await vi.advanceTimersByTimeAsync(3_000)
+
+  // Orca is back three seconds later: a new process, so the turn's start was never seen here.
+  const after = worker.watch(Date.now())
+  after.observe(SESSION, 'working')
+  await worker.write('tool-b', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  const stalls = worker.mail().filter((m) => m.subject === 'Worker looks stuck after a tool call')
+  expect(stalls).toEqual([])
+  after.dispose()
   worker.db.close()
 })

@@ -6,15 +6,11 @@
  *  a wait already told at the same head (a watch begun after an Orca restart) is not told again. */
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { modelWaitToldAtHead } from '../../db/messages/model-wait-told'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { readJournalHead, reportChatModelWait } from './chat-model-wait-report'
 import { journalRowAfter, journalRowRef, type JournalRowRef } from './journal-row-ref'
-import {
-  reportWorkerModelWait,
-  WORKER_MODEL_WAIT_MS,
-  type WorkerModelWaitNotice
-} from './worker-model-wait-report'
+import { WORKER_MODEL_WAIT_MS, type WorkerModelWaitNotice } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 type Watch = {
@@ -39,6 +35,12 @@ type Watch = {
   /** A turn already running when the watch began (an app restart): a tool still running in it
    *  is unknown here, so its quiet is not told as a stall. Undefined until the start read says. */
   blindTurn?: string | null
+  /** A commit was seen since the watch began; until one is, its quiet may be one told before it. */
+  changed: boolean
+  /** The journal head a fence check found already told, for an unchanged watch: no second query. */
+  fenced?: string
+  /** When the notice first waited on an item read still out: it waits a bounded time. */
+  settleSince?: number
   /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
   generation: number
   cancelTimer: () => void
@@ -49,8 +51,13 @@ type Timer = (run: () => void, delayMs: number) => () => void
 
 const HOST_SLEPT_MS = 60_000
 const TURN_START_SLACK_MS = 5_000
-// An item read still out may be output that resumed: the notice waits for it.
+// An item read still out may be output that resumed: the notice waits for it, a bounded time.
 const READ_SETTLE_MS = 5_000
+const READ_SETTLE_MAX_MS = 30_000
+// A wake never waits on a journal read that doesn't answer.
+const HEAD_DEADLINE_MS = 5_000
+// A turn begun before this process may have tools running that no watch here saw start.
+const PROCESS_STARTED_AT = Date.now() - process.uptime() * 1000
 
 const unrefTimer: Timer = (run, delayMs) => {
   const timer = setTimeout(run, delayMs)
@@ -65,7 +72,8 @@ export class ChatWorkerModelWait {
     private readonly deps: WorkerTurnStopReportDeps,
     private readonly journal: ChatModelWaitJournal = hostJournal,
     private readonly setTimer: Timer = unrefTimer,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly processStartedAt = PROCESS_STARTED_AT
   ) {}
 
   /** A chat's working edge starts its watch, if a worker Dispatch is open on it; an idle edge ends
@@ -90,6 +98,7 @@ export class ChatWorkerModelWait {
       plain: new Map(),
       reading: new Map(),
       retried: false,
+      changed: false,
       generation: 0,
       cancelTimer: () => {},
       unsubscribe: () => {}
@@ -102,11 +111,11 @@ export class ChatWorkerModelWait {
     void this.journal
       .latestTurn(sessionId)
       .then((turn) => {
-        // Its row is written as the turn starts working; one written well before is a restart's.
+        // Its row is written as the turn starts working: one from before, or written well before, is
+        // a restart's.
+        const seenFrom = Math.max(this.processStartedAt, startedAt - TURN_START_SLACK_MS)
         watch.blindTurn =
-          turn?.turn.state === 'running' && turn.observedAt < startedAt - TURN_START_SLACK_MS
-            ? turn.itemId
-            : null
+          turn?.turn.state === 'running' && turn.observedAt < seenFrom ? turn.itemId : null
       })
       .catch((error: unknown) => {
         console.warn('[orchestration] reading a chat model-wait start failed', sessionId, error)
@@ -130,6 +139,8 @@ export class ChatWorkerModelWait {
   }
 
   private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
+    // A subscription opens with a reset of what it already holds: only a commit is news.
+    watch.changed ||= itemIds !== null
     if (!itemIds) {
       watch.generation += 1
       watch.paused.clear()
@@ -235,7 +246,13 @@ export class ChatWorkerModelWait {
       watch.paused.add(itemId)
     } else {
       watch.paused.delete(itemId)
-      if (body.kind !== 'tool-call' && body.kind !== 'approval' && body.kind !== 'question') {
+      // A turn row is read every time: its end is past the turn's tool.
+      if (
+        body.kind !== 'tool-call' &&
+        body.kind !== 'approval' &&
+        body.kind !== 'question' &&
+        body.kind !== 'turn'
+      ) {
         watch.plain.set(itemId, output)
       }
     }
@@ -266,11 +283,10 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - waited)
       return
     }
-    if (watch.reading.size > 0) {
-      this.arm(sessionId, watch, READ_SETTLE_MS)
+    if (this.settling(sessionId, watch)) {
       return
     }
-    const { activityAt, lastRetry } = watch
+    const { activityAt, lastRetry, changed } = watch
     // In a turn begun before the watch, a parallel call may still run unseen: no stall label.
     const tool =
       watch.tool && watch.blindTurn !== undefined && watch.tool.turn !== watch.blindTurn
@@ -284,53 +300,47 @@ export class ChatWorkerModelWait {
       ...(tool ? { afterTool: true, toolReturnedAt: tool.at } : {}),
       ...(lastRetry ? { lastSeen: lastRetry } : {})
     }
-    void this.journal
-      .head(sessionId)
-      .catch((error: unknown) => {
-        console.warn('[orchestration] reading a chat journal head failed', sessionId, error)
-        return null
-      })
-      .then((head) => {
-        if (this.watches.get(sessionId) !== watch || watch.activityAt !== activityAt) {
-          // A change meanwhile restarted the stopwatch, and the timer armed below tells of it.
-          return
-        }
-        if (watch.reading.size > 0) {
-          watch.cancelTimer()
-          this.arm(sessionId, watch, READ_SETTLE_MS)
-          return
-        }
-        this.report(sessionId, {
-          ...notice,
-          ...(head ? { journalHead: `${head.epoch}:${head.sequence}` } : {})
-        })
-      })
+    void readJournalHead(this.journal, sessionId, this.setTimer, HEAD_DEADLINE_MS).then((head) => {
+      if (this.watches.get(sessionId) !== watch || watch.activityAt !== activityAt) {
+        // A change meanwhile restarted the stopwatch, and the timer armed below tells of it.
+        return
+      }
+      if (this.settling(sessionId, watch, true)) {
+        return
+      }
+      watch.settleSince = undefined
+      const journalHead = head ? `${head.epoch}:${head.sequence}` : undefined
+      // Only a watch that has seen no commit can be over a quiet told before it began.
+      const fence = !changed && journalHead !== undefined
+      if (fence && watch.fenced === journalHead) {
+        return
+      }
+      if (this.report(sessionId, { ...notice, ...(journalHead ? { journalHead } : {}) }, fence)) {
+        watch.fenced = fence ? journalHead : undefined
+      }
+    })
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
 
-  /** True once every open worker Dispatch on the chat has the notice in mail, or needs none. */
-  private report(sessionId: string, notice: Omit<WorkerModelWaitNotice, 'from'>): boolean {
-    try {
-      const db = this.deps.getDb()
-      if (!db) {
-        return false
-      }
-      let sent = true
-      for (const { dispatch, from } of chatWorkerDispatches(sessionId, db)) {
-        if (
-          notice.journalHead &&
-          modelWaitToldAtHead(db, dispatch.run_id, dispatch.id, notice.journalHead)
-        ) {
-          continue
-        }
-        sent =
-          reportWorkerModelWait(db, { kind: 'local', dispatch }, { ...notice, from }, this.deps) &&
-          sent
-      }
-      return sent
-    } catch (error) {
-      console.warn('[orchestration] chat model-wait report failed', sessionId, error)
+  /** An item read still out may be output that resumed: wait for it, but never past the bound. */
+  private settling(sessionId: string, watch: Watch, rearm = false): boolean {
+    const now = this.now()
+    watch.settleSince ??= now
+    if (watch.reading.size === 0 || now - watch.settleSince >= READ_SETTLE_MAX_MS) {
       return false
     }
+    if (rearm) {
+      watch.cancelTimer()
+    }
+    this.arm(sessionId, watch, READ_SETTLE_MS)
+    return true
+  }
+
+  private report(
+    sessionId: string,
+    notice: Omit<WorkerModelWaitNotice, 'from'>,
+    fence = false
+  ): boolean {
+    return reportChatModelWait(this.deps, sessionId, notice, fence)
   }
 }

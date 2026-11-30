@@ -89,3 +89,45 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
   watch.dispose()
   db.close()
 })
+
+// Review: the restart fence's lookup ran on every quiet round of every stalled chat worker, over
+// the Run's message history. It now runs once per unchanged watch and journal head.
+it('looks up the restart fence once per quiet watch, however many rounds it stays quiet', async () => {
+  for (const rounds of [10, 100]) {
+    const db = new OrchestrationDb(':memory:')
+    const run = db.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    createRootDispatch(
+      db,
+      db.createTask({ spec: 'work', runId: run.id }).id,
+      formatOrcaSessionAddress(SESSION)
+    )
+    let lookups = 0
+    const prepare = db.db.prepare.bind(db.db)
+    db.db.prepare = (sql: string) => {
+      lookups += sql.includes('$.journalHead') ? 1 : 0
+      return prepare(sql)
+    }
+    const journal: ChatModelWaitJournal = {
+      observe: () => () => {},
+      item: async () => null,
+      head: async () => ({ epoch: 'epoch-1', sequence: 7 }),
+      latestTurn: async () => null
+    }
+    const watch = new ChatWorkerModelWait(
+      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+      journal
+    )
+    watch.observe(SESSION, 'working')
+    for (let round = 0; round < rounds; round++) {
+      await vi.advanceTimersByTimeAsync(10 * MINUTE)
+    }
+    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+    expect(lookups).toBe(1)
+    watch.dispose()
+    db.close()
+  }
+})
