@@ -2,6 +2,7 @@ import {
   resolveStructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   readBundledZcodeAppVersion,
   zcodeBundledLaunch,
@@ -14,7 +15,7 @@ import {
 import { zcodeStructuredLaunchArgs } from './zcode-structured-launch-args'
 
 // The zcode launch a headless operation (catalog probe, conversation fork) runs: the same
-// bundled-first composition a chat session uses, without a chat child of its own.
+// precedence a chat session uses, without a chat child of its own.
 
 export type ZcodeHeadlessLaunch = {
   command: string
@@ -30,8 +31,11 @@ export async function zcodeHeadlessLaunch(
   }
 ): Promise<ZcodeHeadlessLaunch> {
   const pathEnv = environment.PATH ?? environment.Path ?? null
-  // Bundle first: a WSL host without the CLI must still reach the desktop bundle.
-  const bundled = await zcodeBundledLaunch(pathEnv)
+  // An explicit command override outranks the bundle, matching the chat launch's precedence;
+  // the bundle stays the no-config default so a WSL host without the CLI still reaches it.
+  const bundled = hasExplicitTuiLaunchCommand(overrides?.commandSettings ?? {}, 'zcode')
+    ? null
+    : await zcodeBundledLaunch(pathEnv)
   const resolved = bundled
     ? null
     : resolveStructuredAgentCommand('zcode', overrides?.commandSettings ?? {}, {

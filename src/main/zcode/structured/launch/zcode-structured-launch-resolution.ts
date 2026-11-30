@@ -1,6 +1,7 @@
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   resolveStructuredAgentCommand,
   type StructuredAgentCommand
@@ -97,10 +98,13 @@ export function zcodeStructuredLaunchPart(
       ...ZCODE_APP_SERVER_ARGS
     ]
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
-    // The desktop bundle's runtime is the primary chat backend (it accepts the host's account
-    // push); resolve the CLI only where no bundle is installed — a WSL host can lack the CLI
-    // while the bundle still works, and CLI resolution throws cliMissing there.
-    const bundled = await zcodeBundledLaunch(environment.PATH ?? environment.Path)
+    // An explicitly configured command outranks automatic discovery: the user pinned the
+    // runtime they want, so the bundle must not silently shadow it. The bundle remains the
+    // discovery default without a config — a WSL host can lack the CLI while the bundle still
+    // works, and CLI resolution throws cliMissing there.
+    const bundled = hasExplicitTuiLaunchCommand(basis.commandSettings(), 'zcode')
+      ? null
+      : await zcodeBundledLaunch(environment.PATH ?? environment.Path)
     const resolved = bundled
       ? null
       : deps.resolveCommand
