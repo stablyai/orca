@@ -1,26 +1,34 @@
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { normalizedOmpProfile } from '../../../../shared/agent-launch/startup/omp-profile'
 import { getOrcaProfileListState } from '../../../orca-profiles/profile-index-store'
 
-/** OMP_PROFILE accepts any string, but it also names a directory (`~/.omp/profiles/<name>`); keep it filesystem-plain. */
+/** OMP_PROFILE also names a directory (`~/.omp/profiles/<name>`); keep it filesystem-plain. */
 function slugifyForCliProfileName(value: string): string {
-  return (
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'default'
-  )
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 /**
- * A zero-config default: when the active Orca profile's own agent CLI has a
- * matching named-profile concept (OMP's `OMP_PROFILE`/`--profile`), feed it
- * the Orca profile's name, so each Orca profile keeps that CLI's own auth,
- * sessions and settings separate too — without the user manually repeating
- * the setting in every Orca profile's Settings → Agents env overrides. The
- * caller overlays the user's own `agentDefaultEnv` override on top, which
- * always wins if they set OMP_PROFILE explicitly.
+ * A zero-config default for the case where an Orca profile and an OMP profile already share a name:
+ * the active Orca profile's slug becomes OMP_PROFILE, so that Orca profile's agents use the OMP
+ * profile of the same name (its own auth, sessions and settings) without repeating the setting in
+ * Settings → Agents. The caller overlays the user's own `agentDefaultEnv` on top, which always wins.
+ *
+ * It only ever names a profile OMP already has. OMP_PROFILE selects an isolated store, so naming one
+ * that does not exist silently starts an empty, signed-out profile: an Orca profile called "Personal"
+ * must not turn the user's default OMP into a fresh `personal`. When no OMP profile matches (or the
+ * slug is OMP's own `default`), nothing is injected and OMP resolves its profile as it always did,
+ * e.g. through a launcher command configured for that Orca profile.
  */
-export function structuredAgentProfileDefaultEnv(agent: string): Record<string, string> {
+export function structuredAgentProfileDefaultEnv(
+  agent: string,
+  options: { homeDir?: string; env?: NodeJS.ProcessEnv } = {}
+): Record<string, string> {
   if (agent !== 'omp') {
     return {}
   }
@@ -29,5 +37,12 @@ export function structuredAgentProfileDefaultEnv(agent: string): Record<string, 
   if (!activeProfile) {
     return {}
   }
-  return { OMP_PROFILE: slugifyForCliProfileName(activeProfile.name) }
+  const ompProfile = normalizedOmpProfile(slugifyForCliProfileName(activeProfile.name))
+  if (!ompProfile) {
+    return {}
+  }
+  // Same config root OMP and the session scanner use (see omp-session-root.ts).
+  const env = options.env ?? process.env
+  const configRoot = join(options.homeDir ?? homedir(), env.PI_CONFIG_DIR || '.omp')
+  return existsSync(join(configRoot, 'profiles', ompProfile)) ? { OMP_PROFILE: ompProfile } : {}
 }
