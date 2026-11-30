@@ -84,7 +84,7 @@ export function GitGraphOpenButton({
           type="button"
           variant="ghost"
           size="xs"
-          className="@max-[280px]/worktree-card:w-6 aria-disabled:cursor-default aria-disabled:hover:bg-transparent aria-disabled:hover:text-inherit dark:aria-disabled:hover:bg-transparent"
+          className="@max-[280px]/worktree-card:w-6 aria-disabled:cursor-default"
           aria-disabled={disabled || undefined}
           aria-label={label}
           data-testid="source-control-git-graph-button"
