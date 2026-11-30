@@ -182,7 +182,7 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const skillsNow = skillsUpdate(entry)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, [files.soul, soul])
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
       const memoryNow =
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null

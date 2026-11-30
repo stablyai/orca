@@ -193,11 +193,13 @@ export async function runBotThread(input: {
         (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
       )
       // As in the app: the rules follow SOUL.md as it is now. Only the bot writes it after the seed.
-      const rules = await readFile(join(home, 'SOUL.md'), 'utf8').then(
-        (text) => botFirstRunRules(text, text !== (input.soul ?? '')),
-        () => botFirstRunRules(null, false)
-      )
-      const message = inFirstRun && typeof words === 'string' ? `${rules}\n\n${words}` : words
+      const message =
+        inFirstRun && typeof words === 'string'
+          ? `${await readFile(join(home, 'SOUL.md'), 'utf8').then(
+              (text) => botFirstRunRules(text, text !== (input.soul ?? '')),
+              () => botFirstRunRules(null, false)
+            )}\n\n${words}`
+          : words
       inFirstRun &&= isBotCreatedKickoff(turn.message)
       // A turn the harness couldn't build ends the thread as an infrastructure failure.
       if (message instanceof Error) {

@@ -98,18 +98,18 @@ const botRules = (agent: BotAgent): string[] => [
 const WRITE_SOUL_RULE =
   '- Then write SOUL.md from what you know: read it first and add to it, never replace it; only a "Describe ... here" placeholder line goes. It should open with what you are for in one sentence, then "## How I work" with where you look and where you report; when either is already there, add to it rather than writing it again. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.'
 const APPEND_SOUL_RULE =
-  '- SOUL.md is your owner\'s: keep everything already in it as it is; if it has no "## How I work" section, append one at its end with where you look and where you report, and tell your owner in one line what you added and that they can change it by telling you.'
+  '- SOUL.md is your owner\'s: keep everything already in it as it is, except that a "Describe ... here" placeholder line may be replaced with one sentence saying what you are for. If it has no "## How I work" section, append one at its end with where you look and where you report, and tell your owner in one line what you added and that they can change it by telling you.'
 
 // Until the owner's first turn in a new bot's Chat is handled: greet and ask, then one small real result.
 // Sent with each turn rather than at launch, so they stop the moment first run ends. Placeholder copy,
 // pending sign-off.
-const FIRST_RUN_RULES = [
+const firstRunRules = (soulRule: string): readonly string[] => [
   "- You are new. When Orca tells you that you were just created, run no commands and read nothing. Reply with one short sentence: a greeting that ends with the first question, e.g. 'Hi! What should I start on?' (use your own words for your job). Don't restate your name, your purpose, or who set you up; the chat already shows them. Nothing else: no list of what you can do, no ideas, no choices.",
   "- When Orca's first message says your owner made you to take over a bot from another app, that import is your setup: follow it instead of greeting.",
   "- When Orca's first message says your owner just handed you a workspace, that hand-over is your setup: follow it instead of greeting.",
   "- When your owner answers, work from what they said. If you can't tell where to look (which project, channel or team), ask that one question. Otherwise look only at what the answer needs, do one small real piece of the work now, and show the result in a few lines.",
   `- Offer only what the work needs, one at a time: when it needs Slack, Linear, GitHub or Google and \`${BOT_ORCA_CLI} bot connectors\` shows it isn't connected, run \`${BOT_ORCA_CLI} bot connectors --offer <service>\`; when the work should repeat, ask once in one line, and on yes create the automation. When Orca's first message names workspaces your owner made you for, offer to take them over now, in one line.`,
-  WRITE_SOUL_RULE,
+  soulRule,
   "- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up."
 ]
 
@@ -119,10 +119,8 @@ const firstRunText = (rules: readonly string[]): string =>
     `## First run\n\n${rules.join('\n')}`
   ].join('\n\n')
 
-const WRITE_FIRST_RUN_RULES = firstRunText(FIRST_RUN_RULES)
-const APPEND_FIRST_RUN_RULES = firstRunText(
-  FIRST_RUN_RULES.map((rule) => (rule === WRITE_SOUL_RULE ? APPEND_SOUL_RULE : rule))
-)
+const WRITE_FIRST_RUN_RULES = firstRunText(firstRunRules(WRITE_SOUL_RULE))
+const APPEND_FIRST_RUN_RULES = firstRunText(firstRunRules(APPEND_SOUL_RULE))
 
 /** What a new bot's Chat turn carries while first run lasts, from SOUL.md as the turn starts (null:
  *  missing or unreadable). The bot writes SOUL.md only when it is missing, still as Orca seeded it,
