@@ -118,6 +118,8 @@ export function addHostSectionRows(args: {
   forceCollapseHosts?: boolean
   /** Group by Host: rows planned flat; the Hosts filter alone never draws host sections. */
   groupByHost: boolean
+  /** Each host's workspace count from the plan, which builds no rows for a collapsed host. */
+  hostWorkspaceCounts?: ReadonlyMap<ExecutionHostId, number>
 }): HostSectionRow[] {
   if (!args.groupByHost) {
     const visibleHostIds =
@@ -160,24 +162,24 @@ export function addHostSectionRows(args: {
     rowsByHostId.set(rowHostId, hostRows)
   }
 
+  const counts = args.hostWorkspaceCounts
+  const hasSection = (hostId: ExecutionHostId) =>
+    rowsByHostId.has(hostId) || (counts?.get(hostId) ?? 0) > 0
   const hostOrder: ExecutionHostId[] = []
   for (const host of args.hostOptions) {
-    if (rowsByHostId.has(host.id)) {
+    if (hasSection(host.id)) {
       hostOrder.push(host.id)
     }
   }
-  for (const hostId of rowsByHostId.keys()) {
-    if (!hostOptionsById.has(hostId)) {
+  for (const hostId of new Set([...rowsByHostId.keys(), ...(counts?.keys() ?? [])])) {
+    if (!hostOptionsById.has(hostId) && hasSection(hostId)) {
       hostOrder.push(hostId)
     }
   }
 
   const result: HostSectionRow[] = [...globalRows]
   for (const hostId of hostOrder) {
-    const hostRows = rowsByHostId.get(hostId)
-    if (!hostRows || hostRows.length === 0) {
-      continue
-    }
+    const hostRows = rowsByHostId.get(hostId) ?? []
     const host = hostOptionsById.get(hostId) ?? getFallbackHost(hostId, args.localHostLabel)
     const collapsed =
       args.forceCollapseHosts || (args.collapsedHostKeys?.has(`host:${host.id}`) ?? false)
@@ -195,7 +197,7 @@ export function addHostSectionRows(args: {
       ...(host.vmState ? { vmState: host.vmState } : {}),
       connectionStatus: host.connectionStatus,
       collapsed,
-      count: countWorkspaceRows(hostRows)
+      count: counts?.get(hostId) ?? countWorkspaceRows(hostRows)
     })
     if (!collapsed) {
       result.push(

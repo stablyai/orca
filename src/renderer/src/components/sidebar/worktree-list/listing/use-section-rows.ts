@@ -272,7 +272,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       localHostLabel: getLocalExecutionHostLabel(),
       collapsedHostKeys: effectiveCollapsedGroups,
       forceCollapseHosts: hostDragActive,
-      groupByHost
+      groupByHost,
+      hostWorkspaceCounts: groupByHost ? rowPlan.hostWorkspaceCounts(rowCollapsedGroups) : undefined
     })
     return hostScopedGroups
       ? scopeHostSectionCollapse({
@@ -289,7 +290,9 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     hostDragActive,
     hostScopedGroups,
     orderedHostOptions,
-    rows
+    rows,
+    rowPlan,
+    rowCollapsedGroups
   ])
   const headerHostOptions: readonly ExecutionHostRegistryEntry[] = hostOptions
   return {

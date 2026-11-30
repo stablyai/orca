@@ -30,6 +30,7 @@ import {
 } from './sections/project-group-sections'
 import { getSidebarLineageChildren } from './lineage/pinned-section-worktrees'
 import { emitPinnedGroup } from './sections/pinned-group-rows'
+import { planHostSections } from './hosts/host-section-occurrences'
 import { appendWorktreeRows, buildPendingCreationRow } from './sections/row-builders'
 import { getRenderableFolderWorkspaces } from './folders/folder-workspace-lanes'
 import {
@@ -82,7 +83,7 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
-  /** Group by Host: host headers replace the flat plan's Pinned/All headers, so none are built. */
+  /** Group by Host: no Pinned/All headers, no rows for collapsed hosts (hostWorkspaceCounts counts them). */
   omitLaneHeaders?: boolean
 }
 
@@ -115,8 +116,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     hostLabelById,
     defaultHostId,
     pinnedDisplayPolicy,
-    filterRepoIds,
-    omitLaneHeaders = false
+    filterRepoIds
   } = inputs
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
@@ -189,6 +189,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       orderedGroups.push([section.key, section.group])
     }
   }
+  const hostSections = planHostSections(
+    occurrencePlan,
+    repoOf,
+    folders.pairByIdentity,
+    defaultHostId
+  )
   const render = (collapsedGroups: Set<string>): Row[] => {
     const result: Row[] = []
     if (groupBy !== 'repo') {
@@ -222,6 +228,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         hostLabelById
       )
     }
+    const withImportedLines = (rows: Row[]): Row[] =>
+      appendImportedWorktreeLines(rows, { importedWorktreesByRepo, defaultHostId, hostLabelById })
+    if (inputs.omitLaneHeaders) {
+      hostSections.appendRows(result, collapsedGroups, mixedWorktreeHostContextLabels)
+      return withImportedLines(result)
+    }
     emitPinnedGroup(
       pinnedSectionWorktrees,
       repoOf,
@@ -229,21 +241,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       collapsedGroups,
       result,
       occurrencePlan,
-      mixedWorktreeHostContextLabels,
-      !omitLaneHeaders
+      mixedWorktreeHostContextLabels
     )
-    const withImportedLines = (rows: Row[]): Row[] =>
-      appendImportedWorktreeLines(rows, { importedWorktreesByRepo, defaultHostId, hostLabelById })
-    if (groupBy === 'none' && omitLaneHeaders) {
-      appendWorktreeRows(result, repoOf, occurrencePlan, {
-        collapsedGroups,
-        groupDepth: 0,
-        sectionKey: ALL_GROUP_KEY,
-        hostContextLabelByWorktreeIdentity: mixedWorktreeHostContextLabels,
-        folderPairByIdentity: folders.pairByIdentity
-      })
-      return withImportedLines(result)
-    }
     if (groupBy === 'none') {
       const naturalWorktrees =
         orderedGroups.length === 1
@@ -316,5 +315,5 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
 
     return result
   }
-  return { occurrencePlan, render }
+  return { occurrencePlan, render, hostWorkspaceCounts: hostSections.countWorkspaces }
 }

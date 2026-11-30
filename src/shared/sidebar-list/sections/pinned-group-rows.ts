@@ -13,20 +13,9 @@ export function emitPinnedGroup(
   collapsedGroups: Set<string>,
   result: Row[],
   occurrencePlan: WorktreeOccurrencePlan<Worktree>,
-  hostContextLabelByWorktreeIdentity?: ReadonlyMap<string, string>,
-  // Group by Host: the host header stands in for the Pinned header and its metadata.
-  withHeader = true
+  hostContextLabelByWorktreeIdentity?: ReadonlyMap<string, string>
 ): void {
   if (pinnedSectionWorktrees.length === 0) {
-    return
-  }
-  if (!withHeader) {
-    appendWorktreeRows(result, repoOf, occurrencePlan, {
-      collapsedGroups,
-      groupDepth: 0,
-      sectionKey: PINNED_GROUP_KEY,
-      hostContextLabelByWorktreeIdentity
-    })
     return
   }
   const hostWorktreeCounts = new Map<ExecutionHostId, number>()
