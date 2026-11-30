@@ -339,7 +339,7 @@ function RightSidebarInner(): React.JSX.Element {
       >
         <div
           data-right-sidebar-panel-column=""
-          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
+          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden right-sidebar-fullscreen-reveal-inset"
           {...seamBand}
         >
           {activityBarPosition === 'top' ? (
@@ -385,7 +385,7 @@ function RightSidebarInner(): React.JSX.Element {
               onContextMenu={contextPlugin.onContextMenu}
               onPointerDown={contextPlugin.onPointerDown}
             >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
+              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset right-sidebar-fullscreen-reveal-inset">
                 <TooltipProvider>
                   <SortableContext
                     items={visibleItems.map((item) => item.id)}
