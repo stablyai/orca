@@ -36,6 +36,7 @@ import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { closeViewedTeammatePane } from './teammate-view-close'
+import { createViewedTeammateTerminal } from './teammate-view-mutations'
 
 const HOME = 'folder:home-1'
 const VIEW_A = personWorkspaceKey({
@@ -155,7 +156,28 @@ function setupHostHarness() {
   const subscribers = new Map<string, (response: unknown) => void>()
   const callMock = vi.fn(async (req: RpcCall) => {
     calls.push(req)
-    return { ok: true, result: { tabId: 'mate-created-1', updated: true, closed: true } }
+    if (req.method === 'session.tabs.createTerminal') {
+      // Real RuntimeMobileSessionCreateTerminalResult shape returned by the host.
+      return {
+        ok: true,
+        result: {
+          tab: {
+            type: 'terminal',
+            id: 'mate-created-1::leaf-1',
+            parentTabId: 'mate-created-1',
+            leafId: 'leaf-1',
+            title: 'Terminal',
+            ptyId: `${VIEW_A}@@serve-2`,
+            isActive: true,
+            status: 'ready',
+            terminal: 'term_handle-mate-2'
+          },
+          publicationEpoch: 'renderer:epoch-1',
+          snapshotVersion: 5
+        }
+      }
+    }
+    return { ok: true, result: { updated: true, closed: true, moved: true } }
   })
   const subscribeMock = vi.fn(async (req: RpcCall, listener: (response: unknown) => void) => {
     const person = req.params?.person
@@ -169,16 +191,14 @@ function setupHostHarness() {
     subscribers.set(accountId, listener)
     return { unsubscribe: vi.fn() }
   })
-  vi.stubGlobal('window', {
-    ...window,
-    api: {
-      runtime: {
-        call: callMock,
-        subscribe: subscribeMock
-      },
-      pty: {
-        kill: vi.fn()
-      }
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtime: {
+      call: callMock,
+      subscribe: subscribeMock
+    },
+    pty: {
+      kill: vi.fn()
     }
   })
   setLocalRuntimeCapabilitiesForTests([SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY])
@@ -322,6 +342,22 @@ describe('teammate workspace real paths: actions, mutations, Back and owner pari
       })
     )
     creation.unmount()
+
+    // 2b. Split-on-create reads response.result.tab.parentTabId from the real host shape and sends session.tabs.move { kind: 'split' }
+    calls.length = 0
+    await createViewedTeammateTerminal(VIEW_A, {
+      split: { sourceGroupId: mateGroupId, splitDirection: 'right' }
+    })
+    expect(calls).toContainEqual({
+      method: 'session.tabs.move',
+      params: expect.objectContaining({
+        person: { accountId: 'acct-a' },
+        kind: 'split',
+        tabId: 'mate-created-1',
+        targetGroupId: 'host-g-1',
+        splitDirection: 'right'
+      })
+    })
 
     // 3. Cmd+1..9 -> switches active tab inside K, never touches Home
     expect(activateTabNumberShortcut(1)).toBe(true)

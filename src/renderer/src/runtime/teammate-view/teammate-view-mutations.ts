@@ -19,6 +19,23 @@ import {
   resolveTeammateRpcTarget
 } from './teammate-view-rpc-target'
 
+function readCreatedHostTabId(result: unknown): string | null {
+  if (typeof result !== 'object' || result === null || !('tab' in result)) {
+    return null
+  }
+  const tab = result.tab
+  if (typeof tab !== 'object' || tab === null) {
+    return null
+  }
+  if ('parentTabId' in tab && typeof tab.parentTabId === 'string' && tab.parentTabId.length > 0) {
+    return tab.parentTabId
+  }
+  if ('id' in tab && typeof tab.id === 'string' && tab.id.length > 0) {
+    return tab.id
+  }
+  return null
+}
+
 export async function createViewedTeammateTerminal(
   view: PersonWorkspaceKey,
   opts?: { targetGroupId?: string; shell?: string; split?: TabSplitTarget }
@@ -45,13 +62,7 @@ export async function createViewedTeammateTerminal(
     toast.error(response.error.message)
     return false
   }
-  const createdTabId =
-    typeof response.result === 'object' &&
-    response.result !== null &&
-    'tabId' in response.result &&
-    typeof response.result.tabId === 'string'
-      ? response.result.tabId
-      : null
+  const createdTabId = readCreatedHostTabId(response.result)
   if (opts?.split && createdTabId && hostGroupId) {
     const splitResponse = await window.api.runtime.call({
       method: 'session.tabs.move',
