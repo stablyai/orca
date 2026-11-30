@@ -13,10 +13,11 @@ import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  RestoredMailRedrive,
+  type RestoredChatAgent
+} from '../mailbox/notifications/restored-mail-redrive'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
-
-/** When restored mail is offered to its chat: once the chat host is up, then while its lease reconciles. */
-const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
@@ -84,6 +85,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       : null
   }
 
+  /** Offers restored mail a few mailboxes at a time; see `restoredChatAgent` for which chats get it. */
+  private readonly restoredMailRedrive = new RestoredMailRedrive({
+    agent: (handle) => this.restoredChatAgent(handle),
+    deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle),
+    stopped: () => this.orchestrationDbClosedForQuit || !this._orchestrationDb
+  })
+
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
    *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
@@ -97,39 +105,24 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         ...db.getUndeliveredUnreadMailboxHandles(),
         ...db.getStructuredMailSendMailboxes()
       ])
-      for (const handle of handles) {
-        if (
-          handle.startsWith('dispatch:') ||
-          handle.startsWith('run:') ||
-          handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
-          isStructuredWorkerHandle(handle)
-        ) {
-          this.redriveWhenAgentProvenRunning(handle, 0)
-        }
-      }
+      this.restoredMailRedrive.start(
+        [...handles].filter(
+          (handle) =>
+            handle.startsWith('dispatch:') ||
+            handle.startsWith('run:') ||
+            handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+            isStructuredWorkerHandle(handle)
+        )
+      )
     } catch (error) {
       console.warn('[orchestration] restored chat mail was not redriven', error)
     }
   }
 
-  /** A delivery can start an agent and this pass must start none, so it delivers only once the chat's
-   *  agent is proven running (attached here, or its lease reconciled as live); a chat that never proves
-   *  so gets its mail on its next start, as before. Unreconciled leases are asked again a few times. */
-  private redriveWhenAgentProvenRunning(handle: string, attempt: number): void {
-    setTimeout(() => {
-      if (this.orchestrationDbClosedForQuit || !this._orchestrationDb) {
-        return
-      }
-      const verdict = this.restoredChatAgent(handle)
-      if (verdict === 'running') {
-        this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
-      } else if (verdict === 'unknown' && attempt + 1 < RESTORED_MAIL_RECHECK_MS.length) {
-        this.redriveWhenAgentProvenRunning(handle, attempt + 1)
-      }
-    }, RESTORED_MAIL_RECHECK_MS[attempt]).unref?.()
-  }
-
-  private restoredChatAgent(handle: string): 'running' | 'unknown' | 'none' {
+  /** A delivery can start an agent and recovery must start none: a chat gets restored mail only once its
+   *  agent is proven running (attached here, or its lease reconciled as live), and admission refuses it
+   *  again if the agent is gone by then. A chat that never proves so gets its mail on its next start. */
+  private restoredChatAgent(handle: string): RestoredChatAgent {
     const host = getStructuredAgentSessionHost()
     const sessionId = this.resolveStructuredMailboxTarget(handle)?.sessionId
     if (!host || sessionId === undefined) {
