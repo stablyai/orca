@@ -143,7 +143,11 @@ export function useAiVaultSessionDeleteAction({
             ? { expectedEnvironmentPairingRevision: pairingRevision }
             : {})
         })
-        if (result.outcome === 'rejected' && result.reason === 'host-update-required') {
+        if (
+          result.outcome === 'rejected' &&
+          (result.reason === 'host-update-required' ||
+            (environmentId !== null && result.reason === 'unsupported-agent'))
+        ) {
           toast.error(aiVaultSessionHostUpdateRequiredReason(hostLabel))
           return
         }

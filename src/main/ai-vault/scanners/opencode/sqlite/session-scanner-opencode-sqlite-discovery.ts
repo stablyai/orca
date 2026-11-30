@@ -18,6 +18,8 @@ function sessionIdFromLegacyFilePath(filePath: string): string {
 export async function discoverOpenCodeSessions(args: {
   storageDir: string
   dbPaths: readonly string[]
+  /** OpenCode 2 owns these sessions, so their leftover legacy files are hidden too. */
+  opencode2Discovery: Promise<SessionFileDiscovery>
   limitPerAgent: number
   issues: AiVaultScanIssue[]
   scopePaths?: readonly string[]
@@ -33,7 +35,7 @@ export async function discoverOpenCodeSessions(args: {
       scopePaths,
       signal: args.signal
     })
-  const [fileDiscovery, sqliteCandidates, sqliteScopeCandidates] = await Promise.all([
+  const [fileDiscovery, sqliteCandidates, sqliteScopeCandidates, opencode2] = await Promise.all([
     discoverFiles({
       rootDir: join(args.storageDir, 'session'),
       limit: args.limitPerAgent,
@@ -45,13 +47,19 @@ export async function discoverOpenCodeSessions(args: {
       signal: args.signal
     }),
     listSqlite(),
-    walksScope ? listSqlite(args.scopePaths) : undefined
+    walksScope ? listSqlite(args.scopePaths) : undefined,
+    args.opencode2Discovery
   ])
 
   const sqliteFiles = sqliteCandidates.map((c) => c.file)
   const sqliteScopeFiles = sqliteScopeCandidates?.map((c) => c.file)
   const sqliteSessionIds = new Set<string>()
-  for (const file of [...sqliteFiles, ...(sqliteScopeFiles ?? [])]) {
+  for (const file of [
+    ...sqliteFiles,
+    ...(sqliteScopeFiles ?? []),
+    ...opencode2.files,
+    ...(opencode2.scopeFiles ?? [])
+  ]) {
     const parsed = splitOpenCodeSqliteCandidate(file.path)
     if (parsed) {
       sqliteSessionIds.add(parsed.sessionId)

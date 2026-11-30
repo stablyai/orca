@@ -65,10 +65,11 @@ export class RuntimeTerminalWait {
   private evaluate(
     pty: RuntimePtyWorktreeRecord,
     waitText: string,
-    acceptsMidTurnInput: boolean | undefined
+    acceptsMidTurnInput: boolean | undefined,
+    launchReadiness: boolean | undefined
   ): { verdict: TuiIdleVerdict; ready: boolean } {
     const evidence = ptyTuiIdleEvidence(this.deps, pty, () => waitText, acceptsMidTurnInput)
-    const verdict = evaluateTuiIdle(evidence)
+    const verdict = evaluateTuiIdle({ ...evidence, launchReadiness })
     return {
       verdict,
       ready:
@@ -102,7 +103,9 @@ export class RuntimeTerminalWait {
     const waitText = buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
     // Only strong verdicts settle synchronously; weak evidence needs the poll's rendered-screen check.
     const ranked =
-      condition === 'tui-idle' ? this.evaluate(pty, waitText, options?.acceptsMidTurnInput) : null
+      condition === 'tui-idle'
+        ? this.evaluate(pty, waitText, options?.acceptsMidTurnInput, options?.launchReadiness)
+        : null
     const verdict = ranked?.verdict ?? null
     if (verdict?.kind === 'blocked') {
       return buildPtyTerminalWaitBlockedResult(handle, condition, pty, verdict.reason)
