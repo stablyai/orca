@@ -63,6 +63,15 @@ export function forgetStructuredReadOwner(
     owners.delete(key)
   }
 }
+/** Forgets the conversation's owners no view, send or admission holds, such as one a never-shown chat created. */
+export function releaseUnusedStructuredReadOwners(sessionId: string): void {
+  for (const [key, owner] of owners) {
+    if (key.endsWith(`:${sessionId}`)) {
+      // A retain and release runs the owner's own unused check; a held owner stays.
+      owner.retain()()
+    }
+  }
+}
 export function resetStructuredAgentSessionReadOwnersForTests(): void {
   for (const owner of owners.values()) {
     owner.dispose()
