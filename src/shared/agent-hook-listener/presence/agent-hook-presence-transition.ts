@@ -204,36 +204,6 @@ function transitionHookPresence(
     return incoming.agentPresence === kept ? incoming : { ...incoming, agentPresence: kept }
   }
   const fromOwner = Boolean(owner?.process && sender && isSameAgentProcess(owner.process, sender))
-  // Why: Windows hooks proved no process before, and Windows reads no pane root that could prove one,
-  // so an owner recorded then takes its own session's first proved process instead of keeping none.
-  // Per-invocation sessions (hermes, antigravity) rebind a process-less owner, so they prove nothing.
-  const sessionId = incoming.providerSession?.id ?? incoming.agentPresence?.session
-  if (
-    owner &&
-    !owner.process &&
-    !owner.suspended &&
-    sender?.platform === 'win32' &&
-    !hasSeparateHookSessionAdmission(owner.agent) &&
-    // A subagent or teammate shares its parent's session but is never the owner's process.
-    !incoming.toolAgentId &&
-    !incoming.teammateName &&
-    !incoming.hookEventName?.startsWith('Subagent') &&
-    owner.agent === incoming.agentPresence?.agent &&
-    owner.session !== undefined &&
-    owner.session === sessionId
-  ) {
-    const adopted = { ...owner, process: sender }
-    return exit
-      ? {
-          ...incoming,
-          payload: previous?.payload ?? incoming.payload,
-          agentPresence: { ...adopted, ended: true }
-        }
-      : {
-          ...incoming,
-          agentPresence: { ...adopted, ...incoming.agentPresence, session: owner.session }
-        }
-  }
   // Suspension blocks a replacement, never the owner's own process resuming.
   if (owner && (exit || fromOwner || !owner.suspended)) {
     if (exit) {

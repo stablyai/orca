@@ -1,4 +1,4 @@
-//! The agent process this hook runs for, as the `agentProcess` identity POSIX hooks send:
+//! The agent process this hook runs for, posted as `windowsAgentProcess` in the shape POSIX hooks send as `agentProcess`:
 //! `{"pid":N,"platform":"win32","startTime":"<creation time, Unix ms>"}`. The host compares
 //! startTime with the creation time it reads for the same PID, so a reused PID never passes.
 
@@ -21,6 +21,8 @@ pub struct ProcessInfo {
     pub name: String,
     /// Creation time in FILETIME ticks.
     pub created: u64,
+    /// Read through the same handle as `created`, so both describe one process; only for runtimes.
+    pub command_line: Option<String>,
 }
 
 /// What an agent's own process looks like.
@@ -30,7 +32,7 @@ pub struct AgentImages {
     /// Generic runtimes (node, bun) that count only when their command line names an entrypoint:
     /// a short-lived shim on the same runtime would exit with the hook and read as the agent's exit.
     pub runtimes: &'static [&'static str],
-    /// Lowercase, backslash-separated fragments of the agent's script path.
+    /// Lowercase, backslash-separated package directories whose `cli.js` the runtime must execute.
     pub entrypoints: &'static [&'static str],
 }
 
@@ -42,7 +44,6 @@ pub fn find_agent(
     pid: u32,
     agent: &AgentImages,
     inspect: impl Fn(u32) -> Option<ProcessInfo>,
-    command_line: impl Fn(u32) -> Option<String>,
 ) -> Option<(u32, u64)> {
     let mut child = inspect(pid)?;
     for _ in 0..=MAX_WRAPPERS {
@@ -62,13 +63,70 @@ pub fn find_agent(
         }
         let proven = is(agent.native)
             || (is(agent.runtimes)
-                && command_line(parent_pid).is_some_and(|line| {
-                    let line = line.to_ascii_lowercase().replace('/', "\\");
-                    agent.entrypoints.iter().any(|entry| line.contains(entry))
-                }));
+                && parent
+                    .command_line
+                    .as_deref()
+                    .and_then(executed_script)
+                    .is_some_and(|script| runs_entrypoint(&script, agent.entrypoints)));
         return proven.then_some((parent_pid, parent.created));
     }
     None
+}
+
+/// The script a runtime executes: its first argument after the program that isn't bun's `run`
+/// or a self-contained `--flag=value`. None for a bare option, which may take the next argument.
+pub fn executed_script(line: &str) -> Option<String> {
+    split_command_line(line)
+        .into_iter()
+        .skip(1)
+        .find(|argument| argument != "run" && !(argument.starts_with('-') && argument.contains('=')))
+        .filter(|argument| !argument.starts_with('-'))
+}
+
+/// Whether `script` is `<package>\cli.js` for one of `packages`, or bun's `<package>@<version>\cli.js`.
+fn runs_entrypoint(script: &str, packages: &[&str]) -> bool {
+    let script = script.to_ascii_lowercase().replace('/', "\\");
+    let Some(directory) = script.strip_suffix("\\cli.js") else {
+        return false;
+    };
+    packages.iter().any(|package| {
+        directory.ends_with(package)
+            || directory.rfind(package).is_some_and(|at| {
+                let version = &directory[at + package.len()..];
+                version.starts_with('@') && !version.contains('\\')
+            })
+    })
+}
+
+/// Windows command-line splitting for the cases a runtime's own line uses: whitespace outside
+/// double quotes separates arguments and quotes are dropped.
+fn split_command_line(line: &str) -> Vec<String> {
+    let mut arguments = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut started = false;
+    for character in line.chars() {
+        match character {
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            ' ' | '\t' if !quoted => {
+                if started {
+                    arguments.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            _ => {
+                current.push(character);
+                started = true;
+            }
+        }
+    }
+    if started {
+        arguments.push(current);
+    }
+    arguments
 }
 
 /// FILETIME ticks (100 ns since 1601) as whole Unix milliseconds, the host reader's unit.
@@ -89,12 +147,9 @@ pub fn identity_json(pid: u32, filetime: u64) -> Option<String> {
 #[cfg(windows)]
 pub fn capture(agent: &AgentImages) -> Option<String> {
     let query = ffi::Query::resolve()?;
-    let (pid, created) = find_agent(
-        std::process::id(),
-        agent,
-        |pid| query.inspect(pid),
-        |pid| query.command_line(pid),
-    )?;
+    let (pid, created) = find_agent(std::process::id(), agent, |pid| {
+        query.inspect(pid, agent.runtimes)
+    })?;
     identity_json(pid, created)
 }
 
@@ -192,12 +247,16 @@ mod ffi {
             }
         }
 
-        pub fn inspect(&self, pid: u32) -> Option<ProcessInfo> {
-            self.with_process(pid, |process| unsafe { self.read(process) })
-        }
-
-        pub fn command_line(&self, pid: u32) -> Option<String> {
-            self.with_process(pid, |process| unsafe { self.read_command_line(process) })
+        /// One handle for everything read about `pid`: it pins the process object, so the PID
+        /// can't pass to another process between the reads.
+        pub fn inspect(&self, pid: u32, runtimes: &[&str]) -> Option<ProcessInfo> {
+            self.with_process(pid, |process| unsafe {
+                let mut info = self.read(process)?;
+                if runtimes.iter().any(|name| info.name.eq_ignore_ascii_case(name)) {
+                    info.command_line = self.read_command_line(process);
+                }
+                Some(info)
+            })
         }
 
         fn with_process<T>(&self, pid: u32, read: impl FnOnce(Handle) -> Option<T>) -> Option<T> {
@@ -244,6 +303,7 @@ mod ffi {
                 ppid: u32::try_from(basic.inherited_from_unique_process_id).ok()?,
                 name: path.rsplit(['\\', '/']).next().unwrap_or_default().to_string(),
                 created: (u64::from(creation.high) << 32) | u64::from(creation.low),
+                command_line: None,
             })
         }
 
@@ -301,18 +361,14 @@ mod tests {
     }
 
     fn walk(rows: &Table) -> Option<(u32, u64)> {
-        find_agent(
-            600,
-            &CLAUDE,
-            |pid| {
-                rows.get(&pid).map(|(ppid, name, created, _)| ProcessInfo {
-                    ppid: *ppid,
-                    name: name.clone(),
-                    created: *created,
-                })
-            },
-            |pid| rows.get(&pid).map(|row| row.3.clone()),
-        )
+        find_agent(600, &CLAUDE, |pid| {
+            rows.get(&pid).map(|(ppid, name, created, line)| ProcessInfo {
+                ppid: *ppid,
+                name: name.clone(),
+                created: *created,
+                command_line: Some(line.clone()),
+            })
+        })
     }
 
     #[test]
@@ -331,11 +387,15 @@ mod tests {
         rows.insert(500, (400, "nu.exe".into(), 5000, String::new()));
         assert_eq!(walk(&rows), None);
         rows.insert(500, (400, "cmd.exe".into(), 5000, String::new()));
-        // Node counts only while it runs Claude's own script, not a hook-launching shim.
-        let npm = r#""C:\Program Files\nodejs\node.exe" C:/Users/u/AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/cli.js"#;
+        // Node counts only while it executes Claude's own cli.js, not a shim that merely names it.
+        let npm = r#""C:\Program Files\nodejs\node.exe" C:/Users/u/AppData/Roaming/npm/node_modules/@anthropic-ai/claude-code/cli.js --resume"#;
         rows.insert(400, (300, "node.exe".into(), 4000, npm.into()));
         assert_eq!(walk(&rows), Some((400, 4000)));
-        rows.insert(400, (300, "node.exe".into(), 4000, "node C:\\tools\\hook-shim.js".into()));
+        let shim = r#"node.exe C:\tools\hook-shim.js "C:\npm\node_modules\@anthropic-ai\claude-code\cli.js""#;
+        rows.insert(400, (300, "node.exe".into(), 4000, shim.into()));
+        assert_eq!(walk(&rows), None);
+        let preloaded = r#"node.exe -r C:\npm\node_modules\@anthropic-ai\claude-code\cli.js C:\tools\shim.js"#;
+        rows.insert(400, (300, "node.exe".into(), 4000, preloaded.into()));
         assert_eq!(walk(&rows), None);
         rows.insert(400, (300, "bash.exe".into(), 4000, String::new()));
         // A parent created after its child holds a PID its real parent left behind.

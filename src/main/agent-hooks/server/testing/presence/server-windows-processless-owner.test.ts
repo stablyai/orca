@@ -33,54 +33,33 @@ describe('a Windows pane owner recorded before its hooks proved a process', () =
   const post = (payload: Record<string, unknown>, agentProcess?: string) =>
     postHookEvent(server, buildBody(payload, agentProcess ? { agentProcess } : {}))
 
-  it("takes its own session's proved process, whose exit then ends it", async () => {
+  // Session equality can't tell the owner from a same-session subagent or a nested `claude -c`, whose
+  // exit would then retire a live owner; such a pane keeps the shell and job checks instead.
+  it('never takes a proved process into an owner recorded without one', async () => {
     // An older build's hook: same pane and session, no process.
     await post({ hook_event_name: 'UserPromptSubmit', session_id: 'session-a', prompt: 'task' })
     expect(server.getStatusSnapshotForPane(PANE)).toHaveLength(1)
-    expect(ownsProcess()).toBe(false)
     const process = { pid: 4242, platform: 'win32', startTime: '1704067200123' }
-    const agentProcess = JSON.stringify(process)
-    // A nested agent's session never takes the owner's slot.
-    await post(
-      { hook_event_name: 'PostToolUse', session_id: 'session-b', tool_name: 'Bash' },
-      JSON.stringify({ ...process, pid: 5151 })
-    )
-    expect(ownsProcess()).toBe(false)
-    // Nor does a subagent of the owner's own session.
-    await post(
-      {
-        hook_event_name: 'PostToolUse',
-        session_id: 'session-a',
-        agent_id: 'subagent-1',
-        tool_name: 'Bash'
-      },
-      JSON.stringify({ ...process, pid: 6262 })
-    )
-    expect(ownsProcess()).toBe(false)
-    await post(
-      { hook_event_name: 'PostToolUse', session_id: 'session-a', tool_name: 'Bash' },
-      agentProcess
-    )
-    expect(ownsProcess()).toBe(true)
-    await post(
-      { hook_event_name: 'SessionEnd', session_id: 'session-a', reason: 'prompt_input_exit' },
-      agentProcess
-    )
-    expect(ownsProcess()).toBe(false)
-    expect(await server.agentAcceptsInput(PANE)).toBe(false)
-  })
-
-  it('ends it when its first proved hook is its own exit', async () => {
-    await post({ hook_event_name: 'UserPromptSubmit', session_id: 'session-a', prompt: 'task' })
-    const agentProcess = JSON.stringify({
-      pid: 4242,
-      platform: 'win32',
-      startTime: '1704067200123'
-    })
-    await post(
-      { hook_event_name: 'SessionEnd', session_id: 'session-a', reason: 'prompt_input_exit' },
-      agentProcess
-    )
-    expect(await server.agentAcceptsInput(PANE)).toBe(false)
+    for (const [payload, pid] of [
+      [{ hook_event_name: 'PostToolUse', session_id: 'session-b', tool_name: 'Bash' }, 5151],
+      [
+        {
+          hook_event_name: 'PostToolUse',
+          session_id: 'session-a',
+          agent_id: 'subagent-1',
+          tool_name: 'Bash'
+        },
+        6262
+      ],
+      [{ hook_event_name: 'PostToolUse', session_id: 'session-a', tool_name: 'Bash' }, 4242],
+      [
+        { hook_event_name: 'SessionEnd', session_id: 'session-a', reason: 'prompt_input_exit' },
+        4242
+      ]
+    ] as const) {
+      await post(payload, JSON.stringify({ ...process, pid }))
+      expect(ownsProcess()).toBe(false)
+    }
+    expect(await server.agentAcceptsInput(PANE)).toBe(true)
   })
 })
