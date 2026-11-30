@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { getKeybindingDefinition } from '../../../../../shared/keybindings/definitions'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import type {
+  KeybindingDefinition,
+  KeybindingOverrides
+} from '../../../../../shared/keybindings/types'
 import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 
-const dashboard = getKeybindingDefinition('dashboard.toggle')
-if (!dashboard) {
-  throw new Error('dashboard.toggle must stay registered')
+function requireDashboardDefinition(): KeybindingDefinition {
+  const definition = getKeybindingDefinition('dashboard.toggle')
+  if (!definition) {
+    throw new Error('dashboard.toggle must stay registered')
+  }
+  return definition
 }
+
+const dashboard = requireDashboardDefinition()
 
 function dashboardRow(agentDashboardEnabled: boolean, keybindings: KeybindingOverrides) {
   const { shortcutRows } = buildShortcutRowVisibility({
