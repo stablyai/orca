@@ -45,7 +45,7 @@ vi.mock('../../../platform/external-links/external-link', () => ({
 const CAPS = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
 
 function syntheticDesktop(state: { trackerAccountHost: string }) {
-  const sent: Array<{ method: string; executionHost: unknown }> = []
+  const sent: { method: string; executionHost: unknown }[] = []
   const client: RpcClient = {
     sendRequest: vi.fn(async (method: string, _params?: unknown, options?: unknown) => {
       const envelope =
