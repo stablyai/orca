@@ -15,7 +15,8 @@ const DAEMON_START_KEY_INFO = 'orca mcp-server-set-key v1'
 
 let secret: Promise<Buffer | null> | null = null
 let runOnly: Buffer | null = null
-let daemonStartKeys = new Map<string, Buffer>()
+/** Only the current daemon start's key: a replaced start's agents read as changed anyway. */
+let daemonStartKey: { nonce: string; key: Promise<Buffer | null> } | null = null
 
 /**
  * This install's key for `mcpServerSetKey`: 32 random bytes kept in userData sealed by the OS
@@ -37,30 +38,39 @@ async function daemonStartSecret(): Promise<Buffer> {
     .catch(() => null)
   const nonce = client?.getDaemonIdentity()?.launchNonce
   if (client && nonce) {
-    const known = daemonStartKeys.get(nonce)
-    if (known) {
-      return known
+    // One read per daemon start, shared by concurrent launches.
+    if (daemonStartKey?.nonce !== nonce) {
+      daemonStartKey = { nonce, key: deriveDaemonStartKey(client.tokenPath, nonce) }
     }
-    try {
-      const token = (await readFile(client.tokenPath, 'utf8')).trim()
-      if (token) {
-        const key = Buffer.from(hkdfSync('sha256', token, nonce, DAEMON_START_KEY_INFO, 32))
-        daemonStartKeys.set(nonce, key)
-        return key
-      }
-    } catch {
-      // Unreadable token: this run's own key below.
+    const pending = daemonStartKey
+    const key = await pending.key
+    if (key) {
+      return key
+    }
+    // An unreadable token is asked again by the next launch.
+    if (daemonStartKey === pending) {
+      daemonStartKey = null
     }
   }
   runOnly ??= randomBytes(32)
   return runOnly
 }
 
+/** Null when the token can't be read: that launch gets this run's own key. */
+async function deriveDaemonStartKey(tokenPath: string, nonce: string): Promise<Buffer | null> {
+  try {
+    const token = (await readFile(tokenPath, 'utf8')).trim()
+    return token ? Buffer.from(hkdfSync('sha256', token, nonce, DAEMON_START_KEY_INFO, 32)) : null
+  } catch {
+    return null
+  }
+}
+
 /** Test-only: forget every key, as a restarted process would. */
 export function _resetMcpServerSetKeySecretForTests(): void {
   secret = null
   runOnly = null
-  daemonStartKeys = new Map()
+  daemonStartKey = null
 }
 
 const hasCode = (error: unknown, code: string): boolean =>
