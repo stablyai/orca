@@ -106,12 +106,15 @@ export function useNewWorkspaceRepositories(args: {
     // Hidden projects drop out as on desktop, except the one this form was opened for or just added.
     const candidates = getNewWorkspaceDialogEligibleRepos(allRepos)
     const eligible = candidates.filter(
-      (repo) => repo.id === admittedId || pickerRepos([repo], initialRepoId).length > 0
+      (repo) =>
+        repo.id === admittedId ||
+        repo.id === preferredDesktopRepoId ||
+        pickerRepos([repo], initialRepoId).length > 0
     )
     return initialRepoHost
       ? eligible.filter((repo) => getRepoExecutionHostId(repo) === initialRepoHost)
       : eligible
-  }, [admittedId, allRepos, initialRepoHost, initialRepoId])
+  }, [admittedId, allRepos, initialRepoHost, initialRepoId, preferredDesktopRepoId])
   // Derive the pick so it follows updated listings and disappears when its host stops listing it.
   const selectedRepo = useMemo(
     () => refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),

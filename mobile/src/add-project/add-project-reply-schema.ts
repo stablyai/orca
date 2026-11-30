@@ -26,6 +26,7 @@ export const createProjectReplySchema = z.union([
 
 export const hostDirectoryListingSchema = z.looseObject({
   resolvedPath: z.string(),
+  pathFlavor: z.enum(['posix', 'win32']).optional(),
   entries: salvagingArray(
     z.looseObject({
       name: z.string(),

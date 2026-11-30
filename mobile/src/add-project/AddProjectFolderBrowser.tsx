@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronLeft, CornerLeftUp, Folder } from 'lucide-react-native'
-import { joinCreateProjectPath } from '../../../src/shared/create-project-location'
+import {
+  isDrivePath,
+  joinHostBrowsePath,
+  parentHostBrowsePath
+} from '../../../src/shared/file-access/host-browse-paths'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -68,6 +72,10 @@ export function AddProjectFolderBrowser({ client, startPath, pickLabel, onPick, 
   }, [browse, startPath])
 
   const directories = listing?.entries.filter((entry) => entry.isDirectory) ?? []
+  const flavor =
+    listing?.pathFlavor ?? (listing && isDrivePath(listing.resolvedPath) ? 'win32' : 'posix')
+  const parent = listing ? parentHostBrowsePath(listing.resolvedPath, flavor) : null
+  const canGoUp = listing !== null && parent !== listing.resolvedPath
 
   return (
     <View>
@@ -87,10 +95,10 @@ export function AddProjectFolderBrowser({ client, startPath, pickLabel, onPick, 
       </View>
 
       <ScrollView style={styles.list} nestedScrollEnabled keyboardShouldPersistTaps="handled">
-        {listing ? (
+        {canGoUp && parent ? (
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            onPress={() => void browse(joinCreateProjectPath(listing.resolvedPath, '..'))}
+            onPress={() => void browse(parent)}
             accessibilityRole="button"
             accessibilityLabel={t('addProject.folderBrowser.parentFolder', 'Parent folder')}
           >
@@ -103,7 +111,7 @@ export function AddProjectFolderBrowser({ client, startPath, pickLabel, onPick, 
             key={entry.name}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             onPress={() =>
-              listing && void browse(joinCreateProjectPath(listing.resolvedPath, entry.name))
+              listing && void browse(joinHostBrowsePath(listing.resolvedPath, entry.name, flavor))
             }
             accessibilityRole="button"
           >
