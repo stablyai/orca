@@ -25,6 +25,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
+import { useAnnounceModalShown } from '../sheets/modal-shown-signal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import {
   placePullDownMenu,
@@ -104,6 +105,7 @@ export function PullDownMenu({
   if (visible && !presented) {
     setPresented(true)
   }
+  useAnnounceModalShown(presented)
   const pendingRef = useRef<(() => void) | null>(null)
   // The rows the user pressed fade out as they were, without retaining action closures.
   const [closedOn, setClosedOn] = useState<ClosedPullDownMenuSnapshot | null>(null)

@@ -68,7 +68,6 @@ export function useMobileScreenDictation(
   // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
   const navigation = useNavigation()
   const [inFront, setInFront] = useState(() => navigation.isFocused())
-  const autoSend = useMobileSessionDictationAutoSend(connState === 'connected', route.conversation)
   useFocusEffect(
     useCallback(() => {
       setInFront(true)
@@ -84,6 +83,7 @@ export function useMobileScreenDictation(
     host.subscribe,
     shown ? host.getDictation : host.getIdleDictation
   )
+  const [autoSend, stopDictation] = useMobileSessionDictationAutoSend(connState, route, host.stop)
   const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
@@ -300,11 +300,12 @@ export function useMobileScreenDictation(
     worktreeId
   ])
 
-  const stopDictation = host.stop
   const cancelDictation = useCallback(() => {
     dictationRouteContextRef.current = null
+    // Nothing of a cancelled run sends, so it keeps no pending send or listeners.
+    autoSend.withdraw()
     void dictation.cancel()
-  }, [dictationRouteContextRef, dictation])
+  }, [autoSend, dictationRouteContextRef, dictation])
 
   const handleDictationToggle = useCallback(() => {
     if (dictation.isProcessing) {
@@ -323,11 +324,12 @@ export function useMobileScreenDictation(
   }, [dictation, startDictation])
 
   const handleDictationPressOut = useCallback(() => {
-    // Speech is held from the press, so a release while starting finishes once the host answers.
+    // Speech is held from the press, so a release while starting finishes once the host answers. The
+    // system ends a hold too (a prompt, the shade), so unlike a Stop tap this never shows the user is back.
     if (dictation.isStarting || dictation.isRecording) {
-      stopDictation()
+      host.stop()
     }
-  }, [dictation, stopDictation])
+  }, [dictation, host])
 
   return {
     dictation,

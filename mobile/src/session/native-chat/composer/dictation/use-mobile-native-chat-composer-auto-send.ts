@@ -1,10 +1,13 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import type { TextInputKeyPressEvent } from 'react-native'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
+import { readMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
 
 const NO_COUNTDOWN = () => null
 const NO_SUBSCRIPTION = () => () => {}
 const NOTHING_TO_WITHDRAW = () => {}
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
 
 export function useMobileDictationAutoSendWithdraw(): () => void {
   return useContext(MobileDictationLiveContext)?.autoSend.withdraw ?? NOTHING_TO_WITHDRAW
@@ -20,12 +23,26 @@ export function useMobileNativeChatComposerAutoSend(draftScopeKey: string | null
   return {
     countdown: countdown?.scope === draftScopeKey ? countdown : null,
     withdraw,
+    // A hardware key can move the caret with no text change, touch or focus, so any key but a modifier takes over.
+    keyPress: (event: TextInputKeyPressEvent): void => {
+      if (!MODIFIER_KEYS.has(event.nativeEvent.key)) {
+        withdraw()
+      }
+    },
     takeOver:
       <Args extends unknown[]>(handler: (...args: Args) => void) =>
       (...args: Args): void => {
         withdraw()
         handler(...args)
+      },
+    // Focus moving elsewhere on the page takes over; the whole page losing focus (the shade, a system
+    // prompt) is the app leaving, which a later Stop tap may answer.
+    blur: (handler: () => void) => (): void => {
+      if (typeof document === 'undefined' || document.hasFocus()) {
+        withdraw()
       }
+      handler()
+    }
   }
 }
 
@@ -45,7 +62,12 @@ export function useMobileNativeChatSendWhenDictationEnds(
     if (!autoSend || !draftScopeKey || sendHeld) {
       return
     }
-    return autoSend.register(draftScopeKey, () => sendRef.current())
+    // Writes outside the field's own handlers, like a transcript Reply's mention, take over too.
+    return autoSend.register(
+      draftScopeKey,
+      () => sendRef.current(),
+      () => readMobileNativeChatDraftText(draftScopeKey)
+    )
   }, [autoSend, draftScopeKey, sendHeld])
   return (intent, keepFocus) => {
     autoSend?.withdraw()

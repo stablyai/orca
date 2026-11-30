@@ -44,6 +44,7 @@ import {
 } from './use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useAnnounceModalShown } from '../sheets/modal-shown-signal'
 
 // The grabber row above the content: its padding plus the 5 pt bar.
 const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
@@ -116,6 +117,7 @@ export function MountedBottomDrawer({
   const insideModalHost = useBottomDrawerModalHost() !== null
   const footerSpace = footer ? footerHeight : 0
   const stageHeight = Math.max(0, screenHeight - footerSpace)
+  useAnnounceModalShown(visible)
   const fillHeight = fillAvailable
     ? resolveBottomDrawerFillHeight({
         screenHeight: stageHeight,

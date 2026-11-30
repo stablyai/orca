@@ -41,6 +41,7 @@ import {
 } from '../../../../components/sheets/ActionSheetModal'
 import { paddedIconButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { useAnnounceModalShown } from '../../../../components/sheets/modal-shown-signal'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
@@ -293,6 +294,7 @@ function SelectTextScreen({
     onClose()
     return true
   })
+  useAnnounceModalShown(true)
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View

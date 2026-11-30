@@ -12,6 +12,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { ScreenCoveredContext } from '../../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useAnnounceModalShown } from '../../components/sheets/modal-shown-signal'
 import {
   SIDEBAR_DOCKED_WIDTH,
   undockedSidebarWidth,
@@ -93,6 +94,8 @@ export function MobileSessionSidebarStage({
 
   const aside = open && !docked
   const covered = useContext(ScreenCoveredContext)
+  // From a drag's first frame the card slides away with the composer's Cancel, as a native Modal hides it.
+  useAnnounceModalShown(shown && !docked)
   const inertRef = useRef<HostInstance>(null)
   useEffect(() => {
     const node: unknown = inertRef.current
