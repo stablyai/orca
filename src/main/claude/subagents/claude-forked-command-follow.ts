@@ -68,6 +68,8 @@ export type ClaudeFollowedFork = {
   reading: boolean
   path: string | null
   locateMisses: number
+  /** Rereads in a row that found nothing new while it runs; each one waits longer. */
+  idleReads: number
   cursor: ClaudeForkedTranscriptCursor | null
   /** Calls its transcript made whose results have not been read yet. */
   calls: Map<string, ClaudeToolUse>
@@ -92,6 +94,7 @@ export function createClaudeFollowedFork(
     reading: false,
     path: null,
     locateMisses: 0,
+    idleReads: 0,
     cursor: null,
     calls: new Map(),
     candidate: new ClaudeForkedReportCandidate(),
@@ -138,7 +141,7 @@ export async function readClaudeFollowedFork(
       }
     }
     return followed.cursor && !followed.revoked
-      ? await followed.cursor.read(READ_BUDGET_BYTES, READ_MAX_LINES)
+      ? await followed.cursor.read(READ_BUDGET_BYTES, READ_MAX_LINES, followed.drain !== null)
       : NOTHING_NEW
   } catch {
     return null

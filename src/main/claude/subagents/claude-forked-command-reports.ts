@@ -32,6 +32,8 @@ export const CLAUDE_FORKED_REREAD_MS = 250
 export const CLAUDE_FORKED_QUIET_MS = 750
 /** ...or this long after the success, whichever comes first. */
 export const CLAUDE_FORKED_FINAL_WINDOW_MS = 3_000
+/** The longest wait between rereads of a running fork whose transcript stays unchanged. */
+const IDLE_REREAD_MAX_MS = 2_000
 /** A fork still running after this long is no longer followed. */
 const RUNNING_MAX_MS = 60 * 60 * 1000
 /** A report held back by journal pressure is dropped this long after its final window. */
@@ -282,10 +284,13 @@ export class ClaudeForkedCommandReports {
       if (read.grew) {
         drain.lastGrowth = at
       }
-      const quiet = !read.more && at - drain.lastGrowth >= CLAUDE_FORKED_QUIET_MS
-      if (quiet || at >= drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS) {
+      // Past the window, bytes already on disk are still read (within the held-report expiry).
+      const settled =
+        at - drain.lastGrowth >= CLAUDE_FORKED_QUIET_MS ||
+        at >= drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS
+      if (!read.more && settled) {
         followed.finished = true
-        this.stage(followed, claudeFollowedForkReport(followed, !read.more))
+        this.stage(followed, claudeFollowedForkReport(followed, true))
         followed.cursor?.close()
         followed.cursor = null
         if (!followed.pending) {
@@ -294,7 +299,9 @@ export class ClaudeForkedCommandReports {
         }
       }
     }
-    this.schedule(followed, read.more && !followed.pending ? 0 : CLAUDE_FORKED_REREAD_MS)
+    followed.idleReads = read.grew || drain ? 0 : followed.idleReads + 1
+    const idle = Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.idleReads, IDLE_REREAD_MAX_MS)
+    this.schedule(followed, read.more && !followed.pending ? 0 : idle)
   }
 
   private stage(followed: ClaudeFollowedFork, rows: readonly ClaudeForkedRow[]): void {

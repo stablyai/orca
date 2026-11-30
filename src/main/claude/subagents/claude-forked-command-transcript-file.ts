@@ -162,8 +162,13 @@ export class ClaudeForkedTranscriptCursor {
   }
 
   /** Up to `maxLines` complete lines appended since the last read, reading at most `budget` new
-   *  bytes. Null once the path names another file, the file shrank, or it outgrew its bound. */
-  async read(budget: number, maxLines: number): Promise<ClaudeForkedTranscriptRead | null> {
+   *  bytes. Null once the path names another file, the file shrank, or it outgrew its bound.
+   *  `verify` checks the path and earlier bytes even when nothing new is used. */
+  async read(
+    budget: number,
+    maxLines: number,
+    verify = false
+  ): Promise<ClaudeForkedTranscriptRead | null> {
     if (this.reading || this.closed) {
       throw new Error('forked command transcript read already in flight or closed')
     }
@@ -175,6 +180,10 @@ export class ClaudeForkedTranscriptCursor {
       }
       this.seenSize = before.size
       const start = this.offset + this.buffered.byteLength
+      // Nothing new and nothing held: no line is used, so an idle reread costs one stat.
+      if (!verify && start === before.size && !this.holdsLines(1)) {
+        return { lines: [], more: false, grew: false }
+      }
       // Held lines are used first; new bytes are read only when they run short.
       const wanted = this.holdsLines(maxLines) ? 0 : budget
       const end = Math.min(before.size, start + wanted)
