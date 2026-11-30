@@ -6,10 +6,7 @@ import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../journal/agent-session
 import { readWholeAgentSessionFailureFact } from '../failures/agent-session-failure'
 import type { AgentJournalStatusItem } from '../journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../journal/agent-session-journal-turn-scope'
-import {
-  agentSessionOrcaStopRecord,
-  readAgentSessionOrcaStop
-} from '../lifecycle/stopping/agent-session-orca-stop'
+import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
 import { automationResultNoteOf } from '../../bots/bot-automation-result-note'
 import { botMemoryUpdatedNoteOf } from '../../bots/bot-memory-updated-note'
 import { botContextNoteOf } from '../../bots/bot-context-note'
@@ -89,7 +86,7 @@ export function structuredAgentSessionStatusBlock(
     ...(orcaStop
       ? {
           orcaStop: {
-            ...agentSessionOrcaStopRecord(orcaStop.cause),
+            ...orcaStop,
             ...(turnScope?.kind === 'turn' ? { turnItemId: turnScope.turnItemId } : {})
           }
         }

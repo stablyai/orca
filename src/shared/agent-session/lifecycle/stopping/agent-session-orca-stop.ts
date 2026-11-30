@@ -18,36 +18,9 @@ export function isUnplannedAgentSessionOrcaStop(
   return cause === 'crash' || cause === 'reboot'
 }
 
-/** What a row stores: a reboot is written as a crash marked `machineRestarted`, so builds that
- *  don't know reboots still read a crash and keep offering Continue. */
-export type AgentSessionOrcaStopRecord = {
-  cause: Exclude<AgentSessionOrcaStopCause, 'reboot'>
-  machineRestarted?: true
-}
-
-export function agentSessionOrcaStopRecord(
-  cause: AgentSessionOrcaStopCause
-): AgentSessionOrcaStopRecord {
-  return cause === 'reboot' ? { cause: 'crash', machineRestarted: true } : { cause }
-}
-
-export function agentSessionOrcaStopCauseOf(
-  record: AgentSessionOrcaStopRecord
-): AgentSessionOrcaStopCause {
-  return record.machineRestarted === true ? 'reboot' : record.cause
-}
-
 /** The stop a row states, when this build knows its cause. */
 export function readAgentSessionOrcaStop(value: unknown): AgentSessionOrcaStop | undefined {
-  const record = typeof value === 'object' && value !== null ? value : null
-  const cause = record && 'cause' in record ? record.cause : undefined
-  if (
-    cause === 'crash' &&
-    record &&
-    'machineRestarted' in record &&
-    record.machineRestarted === true
-  ) {
-    return { cause: 'reboot' }
-  }
+  const cause =
+    typeof value === 'object' && value !== null && 'cause' in value ? value.cause : undefined
   return isAgentSessionOrcaStopCause(cause) ? { cause } : undefined
 }

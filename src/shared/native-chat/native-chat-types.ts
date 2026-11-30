@@ -14,7 +14,7 @@ import type {
   AgentSessionBackgroundTaskRunState
 } from '../agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentSessionTokenUsage } from '../agent-session/conversation-context/agent-session-context-usage'
-import type { AgentSessionOrcaStopRecord } from '../agent-session/lifecycle/stopping/agent-session-orca-stop'
+import type { AgentSessionOrcaStop } from '../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type {
   AgentJournalMessageSendMode,
@@ -75,7 +75,7 @@ export type NativeChatTextBlock = {
   /** On a status line that reports a failure: what failed, typed. */
   failure?: AgentSessionFailureFact
   /** On the line about a reply Orca's own stop cut off: why, and the turn it cut. */
-  orcaStop?: AgentSessionOrcaStopRecord & { turnItemId?: string }
+  orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
   forkedFrom?: AgentSessionForkedFromMark
   /** On a usage-limit line: the turn the limit ended, which its Continue picks up. */

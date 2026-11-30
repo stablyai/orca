@@ -30,7 +30,6 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
-import { agentSessionOrcaStopCauseOf } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
 import {
@@ -290,7 +289,7 @@ export function NativeChatNoticeRow({
       : undefined
   const text = named
     ? nativeChatOrcaStopRowText(
-        agentSessionOrcaStopCauseOf(orcaStop),
+        orcaStop.cause,
         machine,
         { continueAvailable, remoteHost },
         sayNativeChatOrcaStopTranslated

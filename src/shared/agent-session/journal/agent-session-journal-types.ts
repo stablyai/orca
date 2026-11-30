@@ -304,7 +304,7 @@ type AgentJournalStatusItemFields = {
   threadGoal?: AgentJournalThreadGoalState
   /** On the row about a reply Orca's own stop cut off: why Orca stopped. Its cause is open (a newer
    *  host may name one this build does not know), so read it with `readAgentSessionOrcaStop`. */
-  orcaStop?: { cause: string; machineRestarted?: true }
+  orcaStop?: { cause: string }
   /** On the derived "Forked from" row: the chat this one was forked from. */
   forkedFrom?: AgentSessionForkedFromMark
 }
