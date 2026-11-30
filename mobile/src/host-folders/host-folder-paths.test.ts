@@ -29,6 +29,8 @@ describe('host folder paths', () => {
   it('walks up to the Windows drive list and stops at a root', () => {
     expect(hostParentPath(dir('C:\\Users\\k', 'win32'))).toBe('C:\\Users')
     expect(hostParentPath(dir('C:\\', 'win32'))).toBe('/')
+    expect(hostParentPath(dir('\\\\server\\share\\projects', 'win32'))).toBe('\\\\server\\share')
+    expect(hostParentPath(dir('\\\\server', 'win32'))).toBe('/')
     expect(hostParentPath(dir('/', 'win32'))).toBeNull()
     expect(hostParentPath(dir('/home/k', 'posix'))).toBe('/home')
     expect(hostParentPath(dir('/', 'posix'))).toBeNull()
@@ -39,6 +41,9 @@ describe('host folder paths', () => {
     expect(isHostDriveList(drives)).toBe(true)
     expect(hostChildPath(drives, 'D:\\')).toBe('D:\\')
     expect(hostChildPath(dir('C:\\Users\\k', 'win32'), 'repos')).toBe('C:\\Users\\k\\repos')
+    expect(hostChildPath(dir('\\\\server\\share', 'win32'), 'projects')).toBe(
+      '\\\\server\\share\\projects'
+    )
     expect(hostChildPath(dir('/home/k', 'posix'), 'repos')).toBe('/home/k/repos')
     expect(isHostDriveList(dir('/', 'posix'))).toBe(false)
     // A POSIX name may hold a backslash; a Windows path splits on it.

@@ -73,7 +73,10 @@ export function AddProjectFolderBrowser({ client, startPath, pickLabel, onPick, 
 
   const directories = listing?.entries.filter((entry) => entry.isDirectory) ?? []
   const flavor =
-    listing?.pathFlavor ?? (listing && isDrivePath(listing.resolvedPath) ? 'win32' : 'posix')
+    listing?.pathFlavor ??
+    (listing && (isDrivePath(listing.resolvedPath) || /^[\\/]{2}[^\\/]/.test(listing.resolvedPath))
+      ? 'win32'
+      : 'posix')
   const parent = listing ? parentHostBrowsePath(listing.resolvedPath, flavor) : null
   const canGoUp = listing !== null && parent !== listing.resolvedPath
 

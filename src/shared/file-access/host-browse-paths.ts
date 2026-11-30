@@ -4,6 +4,7 @@ export type BrowsePathParts =
 
 // Bare `M:` is a root here because forwarding it would be drive-relative.
 const DRIVE_ANCHOR_RE = /^[A-Za-z]:([\\/]|$)/
+const UNC_ANCHOR_RE = /^[\\/]{2}[^\\/]/
 
 export function isDrivePath(p: string): boolean {
   return DRIVE_ANCHOR_RE.test(p)
@@ -74,6 +75,9 @@ export function joinHostBrowsePath(
   if (pathFlavor === 'win32' && isDrivePath(resolvedPath)) {
     return joinDrivePath(resolvedPath, name)
   }
+  if (pathFlavor === 'win32' && UNC_ANCHOR_RE.test(resolvedPath)) {
+    return `${resolvedPath.replace(/[\\/]+$/, '')}\\${name}`
+  }
   return resolvedPath === '/' ? `/${name}` : `${resolvedPath}/${name}`
 }
 
@@ -83,6 +87,10 @@ export function parentHostBrowsePath(
 ): string {
   if (pathFlavor === 'win32' && isDrivePath(p)) {
     return parentOfDrivePath(p)
+  }
+  if (pathFlavor === 'win32' && UNC_ANCHOR_RE.test(p)) {
+    const segments = p.split(/[\\/]/).filter(Boolean)
+    return segments.length <= 1 ? '/' : `\\\\${segments.slice(0, -1).join('\\')}`
   }
   if (p === '/' || p === '') {
     return '/'
