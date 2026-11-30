@@ -11,6 +11,11 @@ import {
   orchestrationMigrationData
 } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  isWorkerInterruptSend,
+  supportsWorkerInterrupt,
+  WORKER_INTERRUPT_UNSUPPORTED
+} from '../../../../shared/orchestration/workers/worker-interrupt-send'
 import type {
   OrchestrationEnvironmentCallOptions,
   OrchestrationEnvironmentTransport,
@@ -114,8 +119,11 @@ export class RuntimeOrchestrationFederation {
           readyOnly: internal?.readyOnly
         }
       )
-    const response =
-      isOrchestrationMutation(method, params) && !internal?.contractVerified
+    const response = isWorkerInterruptSend(method, params)
+      ? await send(
+          await this.verifyWorkerServerContract(transport, selector, timeoutMs, internal, true)
+        )
+      : isOrchestrationMutation(method, params) && !internal?.contractVerified
         ? await this.sendOnContractVerifiedRuntime(transport, selector, send, timeoutMs, internal)
         : await send()
     if (response.ok === false) {
@@ -148,7 +156,8 @@ export class RuntimeOrchestrationFederation {
     transport: OrchestrationEnvironmentTransport,
     selector: string,
     timeoutMs: number | undefined,
-    internal: OrchestrationEnvironmentCallOptions | undefined
+    internal: OrchestrationEnvironmentCallOptions | undefined,
+    requireWorkerInterrupt = false
   ): Promise<string> {
     const statusResponse = await transport.call(
       selector,
@@ -172,6 +181,9 @@ export class RuntimeOrchestrationFederation {
         'The connected worker server does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')
       )
+    }
+    if (requireWorkerInterrupt && !supportsWorkerInterrupt(status)) {
+      throw new UnsentRequestError('unsupported_capability', WORKER_INTERRUPT_UNSUPPORTED)
     }
     this.contractVerifiedRuntimeIds.set(selector, statusResponse._meta.runtimeId)
     return statusResponse._meta.runtimeId

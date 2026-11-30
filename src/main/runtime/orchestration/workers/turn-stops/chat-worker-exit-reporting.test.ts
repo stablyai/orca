@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -440,6 +440,8 @@ it('leaves an in-flight worker-stop to settle its own stop when a person closes 
 })
 
 it('interrupts a working chat through Dispatch mail and accepts its report from the resumed chat', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  onTestFinished(() => clock.mockRestore())
   const worker = await startWorker()
   const { ctx, runtime, dispatch, task, database, current } = worker
   const identity = resolveStructuredWorkerIdentity(HANDLE, database)
@@ -451,6 +453,8 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   )
   const to = `dispatch:${dispatch.id}`
   const thread = activeProviderContext(worker.record()).head?.handle.nativeId
+  const interruptedTurn = (await current.host.currentWork(SESSION))?.activeTurnId()
+  expect(interruptedTurn).toEqual(expect.any(String))
   const result = await harness.call(
     'orchestration.send',
     { from: 'term_coordinator', to, interrupt: true, subject: 'Continue the dispatched task' },
@@ -461,6 +465,7 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   expect(database.getDispatchContextById(dispatch.id)?.process_incarnation).toBe(
     identity.processIncarnation
   )
+  expect((await current.host.currentWork(SESSION))?.activeTurnId()).not.toBe(interruptedTurn)
   // The ordinary delivery lane starts another turn in the same conversation.
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
   expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
@@ -492,4 +497,39 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   )
   expect(report).toMatchObject({ lifecycle: { action: 'completed' } })
   expect(database.getTask(task.id)?.status).toBe('completed')
+})
+
+it('resumes mail when an idle conversation close runs before interrupt confirmation', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  onTestFinished(() => clock.mockRestore())
+  const { current, dispatch, ctx } = await startWorker()
+  const entered = deferred<void>()
+  const release = deferred<void>()
+  current.cancelTurn.mockImplementationOnce(async () => {
+    entered.resolve()
+    await release.promise
+    return { cancelled: true }
+  })
+
+  const sent = harness.call(
+    'orchestration.send',
+    {
+      from: 'term_coordinator',
+      to: `dispatch:${dispatch.id}`,
+      interrupt: true,
+      subject: 'Continue after closing'
+    },
+    ctx
+  )
+  await Promise.race([
+    entered.promise,
+    sent.then(() => {
+      throw new Error('the send settled before cancelling the working turn')
+    })
+  ])
+  const closed = current.host.close(SESSION, 'evict')
+  release.resolve()
+  await closed
+  await expect(sent).resolves.toMatchObject({ interrupt: { state: 'interrupted' } })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
 })

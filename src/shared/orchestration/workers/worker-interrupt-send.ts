@@ -1,4 +1,28 @@
 import { isDispatchMutationMessageType } from '../../rpc-contract/orchestration/orchestration-params'
+import { ORCHESTRATION_WORKER_INTERRUPT_RUNTIME_CAPABILITY } from '../orchestration-runtime-capabilities'
+
+export const WORKER_INTERRUPT_UNSUPPORTED =
+  'The Orca running the worker cannot interrupt it yet. Update Orca or use orchestration send without --interrupt to queue the message.'
+
+export function isWorkerInterruptSend(method: string, params: unknown): boolean {
+  return (
+    method === 'orchestration.send' &&
+    typeof params === 'object' &&
+    params !== null &&
+    'interrupt' in params &&
+    params.interrupt === true
+  )
+}
+
+export function supportsWorkerInterrupt(status: unknown): boolean {
+  return (
+    typeof status === 'object' &&
+    status !== null &&
+    'capabilities' in status &&
+    Array.isArray(status.capabilities) &&
+    status.capabilities.includes(ORCHESTRATION_WORKER_INTERRUPT_RUNTIME_CAPABILITY)
+  )
+}
 
 export type WorkerInterruptReceipt = {
   state: 'interrupted' | 'idle'

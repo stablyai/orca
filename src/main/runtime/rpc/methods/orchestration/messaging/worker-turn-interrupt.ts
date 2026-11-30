@@ -11,7 +11,6 @@ import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/st
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { selectLatestAgentStatusRow } from '../../../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { inspectWorkerTerminal } from '../worker/observation/worker-observation'
 import { ensureSessionWorkerRecords } from '../worker/observation/session-worker-observation'
 
 const INTERRUPT_TIMEOUT_MS = 10_000
@@ -43,7 +42,7 @@ function activeDispatch(db: OrchestrationDb, dispatchId: string) {
   ) {
     throw refuseWorkerInterrupt('Interrupt requires an active worker Dispatch.')
   }
-  return dispatch
+  return { dispatch, assignee: dispatch.assignee_handle }
 }
 
 export async function interruptWorkerTurn(
@@ -79,11 +78,11 @@ async function interruptCurrentWorkerTurn(
   if (db.getFederatedDispatch(dispatchId)) {
     throw refuseWorkerInterrupt('This legacy paired-server Dispatch cannot be interrupted from here.')
   }
-  const dispatch = activeDispatch(db, dispatchId)
+  const { dispatch, assignee } = activeDispatch(db, dispatchId)
   const mailbox = `dispatch:${dispatchId}`
   const requireCurrent = () => {
     revalidateSender?.()
-    const current = activeDispatch(db, dispatchId)
+    const { dispatch: current } = activeDispatch(db, dispatchId)
     if (
       current.assignee_handle !== dispatch.assignee_handle ||
       current.assignee_pane_key !== dispatch.assignee_pane_key ||
@@ -93,7 +92,7 @@ async function interruptCurrentWorkerTurn(
     }
   }
 
-  await ensureSessionWorkerRecords(runtime, [{ agentTerminalHandle: dispatch.assignee_handle }])
+  await ensureSessionWorkerRecords(runtime, [{ agentTerminalHandle: assignee }])
   requireCurrent()
   const custody = structuredMailboxCustody(mailbox, db)
   if (custody === 'unverifiable') {
@@ -126,14 +125,18 @@ async function interruptChatTurn(
   if (!host) {
     throw refuseWorkerInterrupt('The worker chat host is unavailable.')
   }
+  const fence = host.deps.store.getConversation(sessionId)?.currentFence
   const work = await host.currentWorkAtRest(sessionId)
   requireCurrent()
   if (!work?.working()) {
     return IDLE
   }
 
-  const fence = host.deps.store.getConversation(sessionId)?.currentFence
-  if (fence === undefined || fence === null) {
+  if (
+    fence === undefined ||
+    fence === null ||
+    host.deps.store.getConversation(sessionId)?.currentFence !== fence
+  ) {
     throw refuseWorkerInterrupt('The worker chat has no current provider connection.')
   }
   const turnId = work.activeTurnId() ?? undefined
@@ -158,7 +161,7 @@ async function interruptChatTurn(
   }
   // Stop enqueues wind-down before it returns. Join that lane before mail can start another turn.
   const completion = await withTimeoutResult(
-    host.serialize(sessionId, () => host.currentWorkAtRest(sessionId)),
+    host.serialize(sessionId, () => host.currentWork(sessionId)),
     INTERRUPT_TIMEOUT_MS
   )
   if (
@@ -179,18 +182,35 @@ async function interruptTerminalTurn(
   requireCurrent: () => void,
   signal: AbortSignal | undefined
 ): Promise<WorkerInterruptReceipt> {
-  const worker = await inspectWorkerTerminal(runtime, db, dispatchId)
   requireCurrent()
-  const dispatch = activeDispatch(db, dispatchId)
-  if (runtime.sleptAgentHandleForPane(dispatch.assignee_pane_key) === dispatch.assignee_handle) {
+  const { dispatch, assignee } = activeDispatch(db, dispatchId)
+  if (runtime.sleptAgentHandleForPane(dispatch.assignee_pane_key) === assignee) {
     return IDLE
   }
-  if (!worker.exact || worker.status !== 'live' || !worker.terminalHandle) {
+  const processCurrent = (target: string) => {
+    const paneKey = runtime.getLiveTerminalPaneKey(target)
+    return (
+      paneKey !== null &&
+      db.isDispatchProcessCurrent({
+        dispatchId,
+        paneKey,
+        processIncarnation: runtime.getTerminalProcessIncarnation(target)
+      })
+    )
+  }
+  // The bound pane can remint its handle without inventorying terminals or worktrees.
+  const handle = processCurrent(assignee)
+    ? assignee
+    : dispatch.assignee_pane_key && runtime.getTerminalHandleForPaneKey(dispatch.assignee_pane_key)
+  if (!handle || !processCurrent(handle)) {
     throw refuseWorkerInterrupt('Orca could not verify the running terminal worker.')
   }
-  const handle = worker.terminalHandle
+  const verdict = runtime.getTerminalLivenessVerdict(handle)
+  if (verdict && verdict.status !== 'live') {
+    throw refuseWorkerInterrupt('Orca could not verify the running terminal worker.')
+  }
   const paneKey = runtime.getTerminalPaneKey(handle)
-  const handles = new Set([handle])
+  const handles = new Set([handle, assignee])
   const status = () =>
     paneKey
       ? selectLatestAgentStatusRow({
@@ -209,12 +229,6 @@ async function interruptTerminalTurn(
   }
   const timeout = AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)
   const interruptSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
-  const processCurrent = () =>
-    db.isDispatchProcessCurrent({
-      dispatchId,
-      paneKey: runtime.getTerminalPaneKey(handle),
-      processIncarnation: runtime.getTerminalProcessIncarnation(handle)
-    })
   const result = await runtime.sendTerminal(
     handle,
     { interrupt: true },
@@ -224,7 +238,7 @@ async function interruptTerminalTurn(
       requireWriteSettlement: true,
       beforeWrite: () => {
         requireCurrent()
-        if (!processCurrent()) {
+        if (!processCurrent(handle)) {
           throw refuseWorkerInterrupt('The terminal process changed before the interrupt.')
         }
         const current = status()
@@ -249,7 +263,7 @@ async function interruptTerminalTurn(
       signal: timeout
     })
     .catch(() => null)
-  if (!settled?.satisfied || !processCurrent()) {
+  if (!settled?.satisfied || !processCurrent(handle)) {
     throw refuseWorkerInterrupt('Orca could not confirm the terminal worker’s turn ended.')
   }
   return INTERRUPTED

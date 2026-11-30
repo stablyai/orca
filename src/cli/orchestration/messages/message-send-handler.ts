@@ -1,6 +1,6 @@
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import {
+  supportsWorkerInterrupt,
+  WORKER_INTERRUPT_UNSUPPORTED,
   workerInterruptSendRefusal,
   type WorkerInterruptReceipt
 } from '../../../shared/orchestration/workers/worker-interrupt-send'
@@ -114,13 +114,6 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       if (refusal) {
         throw new RuntimeClientError('invalid_argument', refusal)
       }
-      const status = await client.call<RuntimeStatus>('status.get')
-      if (!status.result.capabilities?.includes(ORCHESTRATION_WORKER_INTERRUPT_RUNTIME_CAPABILITY)) {
-        throw new RuntimeClientError(
-          'unsupported_capability',
-          'This Orca cannot interrupt workers yet. Update Orca or use orchestration send without --interrupt to queue the message.'
-        )
-      }
     }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
@@ -171,12 +164,30 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       devMode: isDevCliInvocation()
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
+    const options = interrupt
+      ? {
+          orchestrationCapability: dispatchCapability,
+          requestSelection: {
+            paramsForStatus: (status: unknown) => {
+              if (!supportsWorkerInterrupt(status)) {
+                throw new RuntimeClientError('unsupported_capability', WORKER_INTERRUPT_UNSUPPORTED, {
+                  requestSent: false,
+                  effectsApplied: false
+                })
+              }
+              return sendParams
+            }
+          }
+        }
+      : dispatchCapability
+        ? { orchestrationCapability: dispatchCapability }
+        : undefined
     const result = await callOrchestrationMutation<OrchestrationSendResult>(
       client,
       flags,
       'orchestration.send',
       sendParams,
-      dispatchCapability ? { orchestrationCapability: dispatchCapability } : undefined,
+      options,
       // Workers report once before ending their turn; retry outages and timeouts so worker_done is not lost.
       // The 120 s budget bounds retry starts: a backoff must fit inside it, and a retry starts only if
       // it is still open after the backoff. Each attempt can then wait out the send's own inactivity
