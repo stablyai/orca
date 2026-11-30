@@ -155,7 +155,7 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
   journalEpoch?(): string | null
   /** The bound journal's physical epoch, and whether optional work this size fits it now short of
    *  its pause marks; null while none is bound. */
-  optionalRoom?(bytes: number, operations: number): { epoch: string; fits: boolean } | null
+  optionalRoom?: StructuredAgentSessionSinkQueue['optionalRoom']
   /** Notices of turns settled by any writer while this sink is bound. */
   observeSettledTurns?(listener: (turnItemIds: readonly string[]) => void): () => void
   /** Saved facts read before translating, replaced whole per epoch. */

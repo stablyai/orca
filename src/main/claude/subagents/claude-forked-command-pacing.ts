@@ -79,3 +79,23 @@ export function claudeFollowedForkSettles(
     at >= drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS
   return !read.more && settled
 }
+
+/** A task notification for a followed fork: a repeat of its success, its matching success (start
+ *  the drain), or anything else (end the follow). */
+export function claudeForkedNotification(
+  followed: ClaudeFollowedFork,
+  message: Record<string, unknown>,
+  current: boolean
+): 'repeat' | 'drain' | 'end' {
+  const runId = claudeText(message.run_id)
+  const uuid = claudeText(message.uuid)
+  if (followed.drain !== null && uuid !== null && uuid === followed.drain.uuid) {
+    return 'repeat'
+  }
+  return message.status !== 'completed' ||
+    !current ||
+    followed.drain !== null ||
+    (runId !== null && followed.runId !== null && runId !== followed.runId)
+    ? 'end'
+    : 'drain'
+}

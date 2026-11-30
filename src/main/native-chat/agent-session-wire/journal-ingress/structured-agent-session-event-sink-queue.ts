@@ -4,6 +4,7 @@ import type * as events from './structured-agent-session-event-sink'
 import type { StructuredAgentSessionHistoryJournal } from './structured-agent-session-journal-views'
 import { StructuredAgentSessionSinkSnapshots } from './structured-agent-session-sink-snapshots'
 import { StructuredAgentSessionBoundListeners } from './structured-agent-session-bound-listeners'
+import * as room from './structured-agent-session-room-waiters'
 import {
   createChildWorkPublication,
   createLiveTextPublication,
@@ -90,14 +91,17 @@ export class StructuredAgentSessionSinkQueue {
   onJournalBound = (listener: () => void): (() => void) =>
     this.boundListeners.add(listener, this.closed)
 
+  private readonly roomWaiters = new room.StructuredAgentSessionRoomWaiters()
+
   /** The epoch a resolved step is written in, and whether optional work this size fits now,
-   *  without startup queueing or reaching a pause mark. */
-  optionalRoom = (bytes: number, operations: number): { epoch: string; fits: boolean } | null =>
+   *  without startup queueing or reaching a pause mark; `wait` hears each settled write. */
+  optionalRoom = (bytes: number, operations: number): room.OptionalRoom | null =>
     // Without bound reading control it never has room, so none is offered.
     this.target === null || this.closed || this.failure !== null || !this.hasBoundReadingControl
       ? null
       : {
           epoch: this.target.journal.physicalCursor().epoch,
+          wait: this.roomWaiters.add,
           fits:
             !this.readingPaused &&
             this.queuedBytes + bytes < this.deps.watermarks.pauseQueuedBytes &&
@@ -157,6 +161,7 @@ export class StructuredAgentSessionSinkQueue {
     this.snapshots.close()
     this.closed = true
     this.boundListeners.clear()
+    this.roomWaiters.clear()
     this.dropBuffered()
     this.updateBackpressure()
   }
@@ -262,6 +267,7 @@ export class StructuredAgentSessionSinkQueue {
     this.settledSequence = Math.max(this.settledSequence, operation.sequence)
     this.updateBackpressure()
     this.settleWaiters()
+    this.roomWaiters.notify()
   }
 
   private release(operation: Admitted): void {

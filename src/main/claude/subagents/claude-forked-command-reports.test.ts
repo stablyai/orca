@@ -108,7 +108,10 @@ afterEach(() => {
 let route: { projectsDir: string; cwd: string; providerSessionId: string } | null
 
 function chat() {
-  const sink = { ...journal.sink, optionalRoom: () => ({ epoch: 'e', fits: true }) }
+  const sink = {
+    ...journal.sink,
+    optionalRoom: () => ({ epoch: 'e', fits: true, wait: () => () => {} })
+  }
   const translator = createClaudeJournalTranslator({
     sink,
     forkedCommands: { sink, route: () => route, writable: () => true }
@@ -300,7 +303,11 @@ describe('a forked command followed through its own transcript', () => {
     // Room for at most eight rows per admission, as near a pause mark.
     const sink = {
       ...journal.sink,
-      optionalRoom: (_bytes: number, operations: number) => ({ epoch: 'e', fits: operations <= 9 })
+      optionalRoom: (_bytes: number, operations: number) => ({
+        epoch: 'e',
+        fits: operations <= 9,
+        wait: () => () => {}
+      })
     }
     const translator = createClaudeJournalTranslator({
       sink,

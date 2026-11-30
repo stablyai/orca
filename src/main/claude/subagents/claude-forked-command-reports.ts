@@ -14,7 +14,6 @@ import {
 import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { isClaudeForkedCommandTask } from './claude-subagent-task-frames'
 import {
-  awaitClaudeForkedRoom,
   claudeFollowedForkReport,
   closeClaudeFollowedFork,
   watchClaudeFollowedFork,
@@ -30,6 +29,7 @@ import {
   CLAUDE_FORKED_FINAL_WINDOW_MS,
   claudeFollowedForkDelay,
   claudeFollowedForkSettles,
+  claudeForkedNotification,
   defaultClaudeForkedTimer,
   isSameClaudeForkedStart,
   sameClaudeForkedRoute
@@ -70,6 +70,8 @@ export class ClaudeForkedCommandReports {
   private holds = 0
   /** The one optional batch an acquisition may hold back. */
   private held: ClaudeFollowedFork | null = null
+  /** Set while the held batch waits for the journal's admitted writes to settle. */
+  private roomWait: (() => void) | null = null
 
   constructor(private readonly deps: ClaudeForkedCommandReportsDeps) {}
 
@@ -120,6 +122,7 @@ export class ClaudeForkedCommandReports {
     }
     closeClaudeFollowedFork(followed)
     if (this.held === followed) {
+      // A room wait left behind ends at its next settled write, or on dispose.
       this.held = null
       this.wakeParked()
     }
@@ -151,29 +154,21 @@ export class ClaudeForkedCommandReports {
   }
 
   dispose(): void {
+    this.roomWait?.()
     this.parent.dispose()
     this.revoke()
   }
 
   private notified(known: ClaudeFollowedFork, message: Record<string, unknown>): void {
-    const selection = this.deps.taskInvocations.selection(message, known.taskId)
-    const runId = claudeText(message.run_id)
-    const uuid = claudeText(message.uuid)
-    if (known.drain !== null && uuid !== null && uuid === known.drain.uuid) {
-      return
-    }
-    if (
-      message.status !== 'completed' ||
-      !selection?.current ||
-      known.drain !== null ||
-      (runId !== null && known.runId !== null && runId !== known.runId)
-    ) {
+    const current = this.deps.taskInvocations.selection(message, known.taskId)?.current === true
+    const verdict = claudeForkedNotification(known, message, current)
+    if (verdict === 'end') {
       this.revoke(known)
-      return
+    } else if (verdict === 'drain') {
+      const at = this.now()
+      known.drain = { at, lastGrowth: at, uuid: claudeText(message.uuid) }
+      this.schedule(known, 0)
     }
-    const at = this.now()
-    known.drain = { at, lastGrowth: at, uuid }
-    this.schedule(known, 0)
   }
 
   private admit(id: string, message: Record<string, unknown>): void {
@@ -255,10 +250,9 @@ export class ClaudeForkedCommandReports {
       this.schedule(followed, null)
       return
     }
-    if (followed.pending !== null && !this.write(followed)) {
-      // Journal pressure: retry once admitted writes land or delivery drains, until its deadline.
-      this.schedule(followed, deadline - this.now() + 1)
-      awaitClaudeForkedRoom(this.deps.sink, followed, () => this.retryHeld())
+    const before = followed.pending?.length
+    if (before !== undefined && !this.write(followed)) {
+      this.blocked(followed, deadline, (followed.pending?.length ?? 0) < before)
       return
     }
     if (followed.finished) {
@@ -289,6 +283,21 @@ export class ClaudeForkedCommandReports {
     }
     const untilExpiry = followed.startedAt + RUNNING_MAX_MS - this.now()
     this.schedule(followed, claudeFollowedForkDelay(followed, read, untilExpiry))
+  }
+
+  /** Journal pressure: it goes on after progress; otherwise it waits for a write to settle, or for
+   *  provider delivery to drain, until its deadline. */
+  private blocked(followed: ClaudeFollowedFork, deadline: number, progressed: boolean): void {
+    this.schedule(followed, progressed ? 0 : deadline - this.now() + 1)
+    if (!progressed && !followed.revoked && this.deps.writable()) {
+      this.roomWait ??= this.deps.sink.optionalRoom?.(0, 0)?.wait(this.roomFreed) ?? null
+    }
+  }
+
+  private readonly roomFreed = (): void => {
+    this.roomWait?.()
+    this.roomWait = null
+    this.retryHeld()
   }
 
   private wakeParked(): void {
