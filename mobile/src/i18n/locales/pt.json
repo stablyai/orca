@@ -8493,7 +8493,6 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "Nos seus agentes",
     "needsSignIn": "Login necessário",
-    "wontStart": "Não inicia",
     "signIn": "Entrar",
     "projectsOnly": "Somente {{projects}}",
     "moreFor": "Mais para {{name}}",
@@ -8543,8 +8542,7 @@
     "workspacesCount": "{{count}} espaços de trabalho",
     "workspacesAllButCount": "Todos, exceto {{count}}",
     "headerMissing": "Preencha {{header}} para adicionar este servidor.",
-    "servers": "Servidores",
-    "unreadable": "O login ou a chave salvos não podem ser abertos. Entre novamente."
+    "servers": "Servidores"
   },
   "hostFolders": {
     "chooseFolderTitle": "Escolher uma pasta",
