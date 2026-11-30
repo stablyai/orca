@@ -3,8 +3,18 @@ export type TerminalTextLine = { row: number; text: string }
 export type AgentShellCommandLine = { row: number; command: string }
 
 export type AgentShellCommandResponse = {
+  // The user turn the response follows; null when the scanned text has none.
+  boundary: TerminalTextLine | null
   // Top to bottom; never empty.
   commands: AgentShellCommandLine[]
+}
+
+export type TerminalBufferType = 'normal' | 'alternate'
+
+// Where a remembered reply's user turn is now: its line, 'gone' once trimmed or rewritten, or null if it had none.
+export type AgentShellReplyAnchor = {
+  bufferType: TerminalBufferType
+  boundary: TerminalTextLine | 'gone' | null
 }
 
 // An optional assistant bullet, then `! cmd`, optionally wrapped in one pair of backticks.
@@ -46,7 +56,29 @@ export function findLatestAgentShellCommandResponse(
       commands.push({ row: lines[index].row, command })
     }
   }
-  return { commands }
+  return { boundary: boundaryIndex === -1 ? null : lines[boundaryIndex], commands }
+}
+
+// Whether the response found now is the one a walk remembered; callers scan the whole buffer.
+export function isSameAgentShellReply(
+  remembered: AgentShellReplyAnchor,
+  bufferType: TerminalBufferType,
+  boundary: TerminalTextLine | null
+): boolean {
+  if (remembered.bufferType !== bufferType) {
+    return false
+  }
+  if (boundary) {
+    const previous = remembered.boundary
+    return (
+      previous !== null &&
+      previous !== 'gone' &&
+      previous.row === boundary.row &&
+      previous.text === boundary.text
+    )
+  }
+  // No user turn is left in the buffer, and a newer one would still be there, so the remembered reply continues.
+  return remembered.boundary === null || remembered.boundary === 'gone'
 }
 
 // Skips what was already inserted: running a command echoes `! cmd` below the response.

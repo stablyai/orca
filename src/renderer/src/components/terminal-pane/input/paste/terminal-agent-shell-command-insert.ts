@@ -9,21 +9,23 @@ import { TERMINAL_SEARCH_DECORATIONS } from '../../search/terminal-search-option
 import { handleTerminalProgrammaticTextPaste } from './terminal-programmatic-text-paste'
 import {
   findLatestAgentShellCommandResponse,
+  isSameAgentShellReply,
   nextAgentShellCommand,
-  type AgentShellCommandResponse
+  type AgentShellCommandResponse,
+  type AgentShellReplyAnchor,
+  type TerminalTextLine
 } from '../../../../../../shared/terminal/input/agent-shell-command-selection'
 
 type Terminal = ManagedPane['terminal']
 
-// Identifies a response by its first command line, which stays with it whether or not its user turn is in view.
 type InsertState = {
-  // Why: a marker follows its line when scrollback trims; alternate buffers have none, so the row is kept.
-  anchorMarker: IMarker | undefined
-  anchorRow: number
+  bufferType: IBuffer['type']
+  boundary: TerminalTextLine | null
+  // Why: a marker follows its line through scrolling and trimming; alternate buffers have none, so the row is kept.
+  boundaryMarker: IMarker | undefined
   insertedCommands: Set<string>
 }
 
-const SCAN_SCROLLBACK_ROWS = 800
 const SOURCE_FLASH_MS = 1200
 const insertStateByTerminal = new WeakMap<Terminal, InsertState>()
 const insertingTerminals = new WeakSet<Terminal>()
@@ -46,7 +48,8 @@ export async function insertAgentShellCommand({
   }
   const { terminal } = pane
   const buffer = terminal.buffer.active
-  const lines = readBufferLogicalLines(buffer, scanStartRow(buffer), terminal.cols)
+  // Why: the whole buffer, so a reply's user turn is found however long the reply is; it runs only on a press.
+  const lines = readBufferLogicalLines(buffer, firstLogicalLineRow(buffer), terminal.cols)
   const response = findLatestAgentShellCommandResponse(lines)
   const state = response ? resolveInsertState(terminal, buffer, response) : null
   const next = response && state ? nextAgentShellCommand(response, state.insertedCommands) : null
@@ -85,45 +88,50 @@ export async function insertAgentShellCommand({
   }
 }
 
-// Starts at a logical line's first row so a wrapped tail like `… ! foo` never reads as a `! cmd` line.
-function scanStartRow(buffer: IBuffer): number {
-  if (buffer.type === 'alternate') {
-    return 0
-  }
-  let row = Math.max(0, buffer.baseY - SCAN_SCROLLBACK_ROWS)
-  while (row > 0 && buffer.getLine(row)?.isWrapped) {
-    row--
+// Skips a wrapped tail left at the top by trimming, so `… ! foo` never reads as a `! cmd` line.
+function firstLogicalLineRow(buffer: IBuffer): number {
+  let row = 0
+  while (row < buffer.length && buffer.getLine(row)?.isWrapped) {
+    row++
   }
   return row
 }
 
-// Keeps the inserted history while the same response is in view; a new response starts over.
+// Keeps the inserted history while the same reply is newest; a new reply starts over.
 function resolveInsertState(
   terminal: Terminal,
   buffer: IBuffer,
   response: AgentShellCommandResponse
 ): InsertState {
   const previous = insertStateByTerminal.get(terminal)
-  if (previous && isSameResponse(previous, response)) {
+  if (
+    previous &&
+    isSameAgentShellReply(rememberedReply(previous), buffer.type, response.boundary)
+  ) {
     return previous
   }
-  previous?.anchorMarker?.dispose()
-  const anchorRow = response.commands[0].row
+  previous?.boundaryMarker?.dispose()
   const next: InsertState = {
-    anchorMarker: markRow(terminal, buffer, anchorRow),
-    anchorRow,
+    bufferType: buffer.type,
+    boundary: response.boundary,
+    boundaryMarker: response.boundary
+      ? markRow(terminal, buffer, response.boundary.row)
+      : undefined,
     insertedCommands: new Set()
   }
   insertStateByTerminal.set(terminal, next)
   return next
 }
 
-function isSameResponse(state: InsertState, response: AgentShellCommandResponse): boolean {
-  if (state.anchorMarker?.isDisposed) {
-    return false
+function rememberedReply(state: InsertState): AgentShellReplyAnchor {
+  const { bufferType, boundary, boundaryMarker } = state
+  if (!boundary || !boundaryMarker) {
+    return { bufferType, boundary }
   }
-  const anchorRow = state.anchorMarker?.line ?? state.anchorRow
-  return response.commands.some((line) => line.row === anchorRow)
+  return {
+    bufferType,
+    boundary: boundaryMarker.isDisposed ? 'gone' : { row: boundaryMarker.line, text: boundary.text }
+  }
 }
 
 function markRow(terminal: Terminal, buffer: IBuffer, row: number): IMarker | undefined {
