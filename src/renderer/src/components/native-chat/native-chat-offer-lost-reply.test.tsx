@@ -176,35 +176,3 @@ it('keeps a further answer when its reply is lost, so the same sign-in tells the
   // The Google card reads this as the account it added, so signing in to it again sends nothing.
   expect(host.answers).toEqual([{ cardId: 'card', sent: { chosen: ['side@x.com'] } }])
 })
-
-it('does not drop a subsequent again=true answer while an earlier send is still in flight', async () => {
-  let resolveFirst!: (sent: boolean) => void
-  const firstReply = new Promise<boolean>((resolve) => {
-    resolveFirst = resolve
-  })
-  const { result } = renderHook(() => useNativeChatOffer('bot', 'card'), { wrapper })
-
-  result.current.answer(
-    async () => {
-      host.told.push('Use first@x.com')
-      return firstReply
-    },
-    ['first@x.com'],
-    false
-  )
-  await vi.waitFor(() => expect(host.told).toEqual(['Use first@x.com']))
-
-  result.current.answer(
-    async () => {
-      host.told.push('Use second@x.com')
-      return true
-    },
-    ['second@x.com'],
-    true
-  )
-  await vi.waitFor(() => expect(host.told).toEqual(['Use first@x.com', 'Use second@x.com']))
-  expect(host.answers).toEqual([{ cardId: 'card', sent: { chosen: ['second@x.com'] } }])
-
-  resolveFirst(true)
-  await vi.waitFor(() => expect(result.current.pending).toBe(false))
-})
