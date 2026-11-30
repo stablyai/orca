@@ -41,6 +41,27 @@ it('keeps the original path when the fitted file cannot be inlined', async () =>
   ])
 })
 
+it('includes fitting in the existing prompt deadline and falls back to the original', async () => {
+  const deadline = new AbortController()
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  const started = Promise.withResolvers<void>()
+  const fitting = acpPromptBlocks(original, true, undefined, (_body, signal) => {
+    started.resolve()
+    return new Promise((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+    )
+  })
+  try {
+    await started.promise
+    deadline.abort()
+    await expect(fitting).resolves.toEqual([
+      { type: 'text', text: formatNativeChatFileReference(source) }
+    ])
+  } finally {
+    timer.mockRestore()
+  }
+})
+
 it.each([21, 210])('skips fitting when %i blocks exceed ACP’s inline count', async (count) => {
   const body: AgentJournalMessageItem = {
     ...original,

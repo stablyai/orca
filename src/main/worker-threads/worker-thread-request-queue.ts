@@ -11,6 +11,8 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
   maxConsecutiveDeaths: number
   countSpawnFailures?: boolean
+  /** Allow one demand-driven retry after an owner's crash loop cools off. */
+  ownerCrashRetryMs?: number
   /** Omit for an unbounded queue. */
   queueCap?: { maxQueuedCalls: number; describeFull: (request: TRequest) => string }
   /** Progress messages restart the active call deadline without settling it. */
@@ -28,7 +30,7 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
 
 export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
 
-type OwnerFailures = { consecutiveDeaths: number; refused: Error | null }
+type OwnerFailures = { consecutiveDeaths: number; refused: Error | null; retryAt?: number }
 
 type PendingCall<TRequest, TResponse> = {
   request: TRequest
@@ -82,7 +84,7 @@ export class WorkerThreadRequestQueue<
         reject(signal.reason ?? new Error('Worker request aborted'))
         return
       }
-      const refused = owner && this.ownerFailures.get(owner)?.refused
+      const refused = owner && this.ownerRefusal(owner)
       if (refused) {
         reject(refused)
         return
@@ -143,7 +145,7 @@ export class WorkerThreadRequestQueue<
   }
 
   canAccept(owner: WorkerThreadRequestOwner): boolean {
-    return !this.disposed && !this.host.isRetiring && !this.ownerFailures.get(owner)?.refused
+    return !this.disposed && !this.host.isRetiring && !this.ownerRefusal(owner)
   }
 
   private pump(): void {
@@ -254,7 +256,10 @@ export class WorkerThreadRequestQueue<
     this.queue = this.queue.filter((call) => call.owner !== owner)
     const drainError = new Error(this.options.describeCrashLoop(error.message))
     if (owner) {
-      this.failuresFor(owner).refused = drainError
+      const failures = this.failuresFor(owner)
+      failures.refused = drainError
+      const cooldown = this.options.ownerCrashRetryMs
+      failures.retryAt = cooldown === undefined ? undefined : performance.now() + cooldown
     } else {
       this.consecutiveDeaths = 0
     }
@@ -271,6 +276,18 @@ export class WorkerThreadRequestQueue<
       this.ownerFailures.set(owner, failures)
     }
     return failures
+  }
+
+  private ownerRefusal(owner: WorkerThreadRequestOwner): Error | null {
+    const failures = this.ownerFailures.get(owner)
+    if (!failures?.refused) {
+      return null
+    }
+    if (failures.retryAt !== undefined && performance.now() >= failures.retryAt) {
+      failures.refused = null
+      failures.retryAt = undefined
+    }
+    return failures.refused
   }
 
   private failQueuedAsUnavailable(): void {

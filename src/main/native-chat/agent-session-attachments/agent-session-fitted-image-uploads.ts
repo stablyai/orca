@@ -1,9 +1,6 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AgentSessionPreparedImageSource } from '../../../shared/agent-session/agent-session-attachment-upload'
-import {
-  fittedAttachmentOriginalId,
-  parseAgentSessionAttachmentStorePath
-} from './agent-session-attachment-references'
+import { parseFittedAttachmentStorePath } from './agent-session-attachment-references'
 
 export type PreparedImage = { path: string; sha256: string }
 
@@ -39,8 +36,8 @@ export class AgentSessionFittedImageUploads {
   }
 
   hold(path: string): (() => void) | undefined {
-    const id = parseAgentSessionAttachmentStorePath(this.root, path)?.uploadId
-    if (!id || !fittedAttachmentOriginalId(id) || this.sweeping.has(id)) {
+    const id = parseFittedAttachmentStorePath(this.root, path)?.uploadId
+    if (!id || this.sweeping.has(id)) {
       return undefined
     }
     this.readers.set(id, (this.readers.get(id) ?? 0) + 1)

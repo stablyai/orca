@@ -1,11 +1,9 @@
-import { createHash } from 'node:crypto'
-import { access, lstat } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
@@ -15,7 +13,11 @@ import { readRasterImageDimensions } from '../../../shared/file-preview/raster-i
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { toLinuxPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
-import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
+import {
+  detectImageFileSignature,
+  preserveAnimatedImage
+} from '../../../shared/file-content/image-file-signature'
+import { agentInlineImageMimeType } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type {
@@ -24,15 +26,15 @@ import type {
 } from '../agent-session-attachments/agent-session-fitted-image-uploads'
 import {
   fittedAttachmentUploadId,
-  isAgentSessionAttachmentUploadId,
   parseAgentSessionAttachmentStorePath
 } from '../agent-session-attachments/agent-session-attachment-references'
 import { publishAgentImage } from './agent-image-publication'
 import {
+  agentImageDigest,
   agentImageFileVersion,
   agentImageSourceNeedsFitting,
   readAgentImageSource,
-  statOwnedAgentImage,
+  statAgentImage,
   type AgentImageReadBudget
 } from './agent-image-source'
 import { agentImageDecoderAvailable, decodeAgentImage } from './agent-image-decoder'
@@ -52,22 +54,9 @@ export type PrepareAgentMessageImages = (
 const bufferedImages = new PrioritySemaphore(2)
 const fittingDrafts = new Set<string>()
 const publishing = new Map<string, Promise<void>>()
-const HASH_SLICE_BYTES = 4 * 1024 * 1024
 
 export function readableAgentImagePath(path: string): string {
   return windowsFsPath(process.platform === 'win32' ? (toWindowsWslDrivePath(path) ?? path) : path)
-}
-
-async function imageDigest(source: Buffer, signal?: AbortSignal): Promise<string> {
-  const hash = createHash('sha256')
-  for (let offset = 0; offset < source.length; offset += HASH_SLICE_BYTES) {
-    signal?.throwIfAborted()
-    hash.update(source.subarray(offset, offset + HASH_SLICE_BYTES))
-    if (offset + HASH_SLICE_BYTES < source.length) {
-      await yieldToEventLoop()
-    }
-  }
-  return hash.digest('hex')
 }
 
 async function holdReadyFittedImage(
@@ -82,7 +71,7 @@ async function holdReadyFittedImage(
   }
   let handedOver = false
   try {
-    const file = await lstat(path).catch(() => null)
+    const file = await statAgentImage(path, signal)
     signal?.throwIfAborted()
     if (!file?.isFile()) {
       return false
@@ -108,6 +97,9 @@ export async function fitAgentImagePath(
   maxBytes?: number
 ): Promise<string> {
   signal?.throwIfAborted()
+  if (agentInlineImageMimeType(path) === 'image/gif') {
+    return path
+  }
   try {
     const store = getAgentSessionAttachmentStore()
     if (!store) {
@@ -120,24 +112,20 @@ export async function fitAgentImagePath(
     }
     const outputPath = (fitted: string) =>
       readablePath !== path && path.startsWith('/mnt/') ? toLinuxPath(fitted) : fitted
-    const stored = parseAgentSessionAttachmentStorePath(store.rootDir, readablePath)
-    const owned = stored && isAgentSessionAttachmentUploadId(stored.uploadId)
+    const owned = parseAgentSessionAttachmentStorePath(store.rootDir, readablePath)
     const verifiedKey = prepared ? `${readablePath}\0${prepared.path}` : readablePath
     const verified = owned && store.fittedImages.findVerified(verifiedKey)
     if (verified) {
-      const version = await statOwnedAgentImage(readablePath, signal, maxBytes)
+      const version = await statAgentImage(readablePath, signal, maxBytes)
       if (
-        version === verified.version &&
+        version &&
+        agentImageFileVersion(version) === verified.version &&
         (await holdReadyFittedImage(store.fittedImages, verified.path, hold, signal))
       ) {
         return outputPath(verified.path)
       }
     }
-    if (
-      budget?.remaining === 0 ||
-      !agentImageDecoderAvailable() ||
-      (!prepared && !(await agentImageSourceNeedsFitting(readablePath, signal, budget, maxBytes)))
-    ) {
+    if (budget?.remaining === 0 || !agentImageDecoderAvailable()) {
       return path
     }
     const release = bufferedImages.tryAcquire()
@@ -145,7 +133,11 @@ export async function fitAgentImagePath(
       return path
     }
     try {
-      if (!agentImageDecoderAvailable()) {
+      if (
+        (!prepared &&
+          !(await agentImageSourceNeedsFitting(readablePath, signal, budget, maxBytes))) ||
+        !agentImageDecoderAvailable()
+      ) {
         return path
       }
       const source = await readAgentImageSource(readablePath, signal, budget, maxBytes)
@@ -154,10 +146,10 @@ export async function fitAgentImagePath(
       }
       const { buffer, stats } = source
       const signature = detectImageFileSignature(buffer)
-      if (!signature || signature.extension === 'gif') {
+      if (!signature || preserveAnimatedImage(buffer, signature.extension, 4096)) {
         return path
       }
-      const digest = await imageDigest(buffer, signal)
+      const digest = await agentImageDigest(buffer, signal)
       if (
         prepared &&
         digest === prepared.sha256 &&

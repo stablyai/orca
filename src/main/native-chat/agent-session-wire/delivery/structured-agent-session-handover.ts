@@ -103,13 +103,20 @@ export async function beginSubmissionHandover(
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
-  try {
+  const deferHandover =
+    ctx.adapter.imagePreparation?.(ctx.sessionId) !== undefined && agentMessageHasLocalImages(body)
+  const recordHandover = async (scope: typeof turnScope) => {
     carried = await ctx.journal.prepareHandover({
       clientMessageId,
       fence: ctx.fence,
-      turnScope,
+      turnScope: scope,
       body
     })
+  }
+  try {
+    if (!deferHandover) {
+      await recordHandover(turnScope)
+    }
     await rideAlong.claim(ctx.fence, turnScope)
   } catch (error) {
     attempt?.end()
@@ -119,19 +126,18 @@ export async function beginSubmissionHandover(
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
-    carried = await ctx.journal.prepareHandover({
-      clientMessageId,
-      fence,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-      body
-    })
+    if (!deferHandover) {
+      await recordHandover(AGENT_JOURNAL_THREAD_SCOPE)
+    }
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
   let requestedAt: number
   try {
-    requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
+    requestedAt = deferHandover
+      ? (ctx.now?.() ?? Date.now())
+      : await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -140,6 +146,25 @@ export async function beginSubmissionHandover(
   }
   return {
     run: async (commit) => {
+      const recordAfterFitting = deferHandover
+        ? () =>
+            commit(async () => {
+              attempt?.signal.throwIfAborted()
+              if (!ownsChild()) {
+                throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+              }
+              try {
+                await recordHandover(await readContextStructuredAgentSessionTurnScope(ctx))
+              } catch {
+                throw new StructuredAgentSessionInputNotAdmitted({
+                  state: 'rejected',
+                  ...agentSessionFailureWords(agentSessionFailureFact('hostFault'), {
+                    surface: 'rejection'
+                  })
+                })
+              }
+            })
+        : undefined
       try {
         let outcome: AgentSessionDispatchOutcome | null
         try {
@@ -165,7 +190,8 @@ export async function beginSubmissionHandover(
                       ownsChild,
                       prepareFresh,
                       fitImages,
-                      attempt?.signal
+                      attempt?.signal,
+                      recordAfterFitting
                     )
                   : null
               break

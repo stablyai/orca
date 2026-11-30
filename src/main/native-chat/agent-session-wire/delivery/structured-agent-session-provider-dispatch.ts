@@ -23,17 +23,25 @@ export async function dispatchSafely(
   isCurrent: () => boolean,
   prepare: (fence: number) => Promise<AgentJournalMessageItem>,
   fitImages: PrepareAgentMessageImages,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  recordAfterFitting?: () => Promise<void>
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
   try {
     const imagePreparation = ctx.adapter.imagePreparation?.(ctx.sessionId)
     const fitInHost = imagePreparation === 'host'
+    const outgoing = fitInHost ? await fitImages(body, signal) : body
+    if (fitInHost) {
+      await recordAfterFitting?.()
+    }
     return await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
-      body: fitInHost ? await fitImages(body, signal) : body,
+      body: outgoing,
       ...(imagePreparation === 'adapter' ? { prepareImages: fitImages } : {}),
+      ...(imagePreparation === 'adapter' && recordAfterFitting
+        ? { beforeDispatch: recordAfterFitting }
+        : {}),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput

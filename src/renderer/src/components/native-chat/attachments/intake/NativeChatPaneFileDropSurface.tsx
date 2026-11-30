@@ -15,6 +15,8 @@ import {
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { agentInlineImageMimeType } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   makeNativeChatPaneFileDropHandlers,
   type NativeChatPaneDropClaim,
@@ -92,7 +94,17 @@ export function NativeChatPaneFileDropSurface({
     consumer: (destination) => destination?.preparationConsumer ?? 'agent',
     // A paired server's chat uploads the bytes; any other owner refuses with a notice.
     acceptsBrowserFiles: true,
-    keepFilesByPath: (destination) => destination?.preparationConsumer === 'local-chat',
+    keepFileByPath: (destination, file, path) => {
+      if (
+        !destination?.preparesImages ||
+        file.size === 0 ||
+        file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES
+      ) {
+        return false
+      }
+      const mimeType = agentInlineImageMimeType(path)
+      return mimeType !== null && mimeType !== 'image/gif'
+    },
     sequence,
     canAccept: (event) => {
       const claim = claimForTarget(event.target)

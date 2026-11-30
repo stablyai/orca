@@ -67,7 +67,7 @@ export function preserveAnimatedImage(
       // acTL
       return true
     }
-    if (type === 0x49444154 || type === 0x49454e44 || type === 0) {
+    if (type === 0x49444154 || type === 0x49454e44) {
       // IDAT or IEND
       return false
     }

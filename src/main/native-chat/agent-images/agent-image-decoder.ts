@@ -37,6 +37,7 @@ export async function decodeAgentImage(
       transferList: ({ bytes }) => [bytes.buffer],
       maxConsecutiveDeaths: 3,
       countSpawnFailures: true,
+      ownerCrashRetryMs: 30_000,
       createUnavailableError: (message) => new AgentImageFitError(message),
       describeTimeout: () => 'Image preparation timed out',
       describeExit: (code) => `Image preparation exited with code ${code}`,

@@ -51,6 +51,21 @@ export function parseAgentSessionAttachmentStorePath(
   root: string,
   filePath: string
 ): { uploadId: string; name: string } | null {
+  return parseAttachmentPath(root, filePath, isAgentSessionAttachmentUploadId)
+}
+
+export function parseFittedAttachmentStorePath(
+  root: string,
+  filePath: string
+): { uploadId: string; name: string } | null {
+  return parseAttachmentPath(root, filePath, (id) => fittedAttachmentOriginalId(id) !== undefined)
+}
+
+function parseAttachmentPath(
+  root: string,
+  filePath: string,
+  acceptsId: (id: string) => boolean
+): { uploadId: string; name: string } | null {
   if (!isAbsolute(filePath)) {
     return null
   }
@@ -63,7 +78,7 @@ export function parseAgentSessionAttachmentStorePath(
     segments.length !== 2 ||
     !uploadId ||
     !name ||
-    (!isAgentSessionAttachmentUploadId(uploadId) && !fittedAttachmentOriginalId(uploadId)) ||
+    !acceptsId(uploadId) ||
     name === AGENT_SESSION_ATTACHMENT_PART_FILE
   ) {
     return null

@@ -6,6 +6,7 @@ const codec = vi.hoisted(() => {
   source.set([137, 80, 78, 71, 13, 10, 26, 10])
   source.writeUInt32BE(13, 8)
   source.write('IHDR', 12)
+  source.write('IDAT', 37)
   const work = { resizes: 0, unchanged: 0 }
   const image = {
     width: 2000,

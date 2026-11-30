@@ -226,7 +226,10 @@ export function useNativeChatStructuredComposerTransport(args: {
       setCommandsMenuOpen: controller.setCommandsMenuOpen,
       commandsChecking: controller.commandsChecking,
       acceptsImages,
-      preparesImages: acceptsImages && props.agent !== 'codex',
+      preparesImages:
+        acceptsImages &&
+        (props.agent === 'claude' || props.agent === 'pi' || controller.acceptsImages === true) &&
+        props.agent !== 'codex',
       contextUsage: controller.contextUsage,
       promptSuggestion: showsPromptSuggestions ? controller.promptSuggestion : null,
       worktreeId,

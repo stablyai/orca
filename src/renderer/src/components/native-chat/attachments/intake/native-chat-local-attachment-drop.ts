@@ -10,6 +10,8 @@ import {
 } from './native-chat-attachment-notices'
 import type { NativeChatAttachmentOwner } from '../uploads/native-chat-attachment-owner'
 import { stageNativeChatDraftFile } from '../../drafts/native-chat-draft-attachment-staging'
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { submissions } from '../../drafts/native-chat-composer-draft-memory'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import type {
@@ -20,6 +22,22 @@ import type {
   NativeChatPendingAttachmentChips,
   NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
+
+export function nativeChatDroppedImageCurrent(
+  scopeKey: string,
+  chipId: string,
+  path: string
+): boolean {
+  const scope = nativeChatPendingAttachmentScope(scopeKey, chipId)
+  const ownsImage = (image: { id: string; path: string }) =>
+    image.id === chipId && image.path === path
+  for (const submission of submissions.get(scope) ?? []) {
+    if (submission.draft?.images?.some(ownsImage)) {
+      return false
+    }
+  }
+  return readNativeChatComposerDraft(scope).images?.some(ownsImage) ?? false
+}
 
 export async function attachNativeChatLocalAttachmentPaths(args: {
   reserved: NativeChatReservedAttachment[]
@@ -127,7 +145,11 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
               attached = retained || attached
             }
             if (fitOne && localSessionId && isAttachmentCurrent) {
-              offerDroppedImageFit(fitOne, localSessionId, isAttachmentCurrent)
+              offerDroppedImageFit(
+                fitOne,
+                localSessionId,
+                (id, path) => !isAbandoned() && ownerStillCurrent() && isAttachmentCurrent(id, path)
+              )
             }
             return attached
           },

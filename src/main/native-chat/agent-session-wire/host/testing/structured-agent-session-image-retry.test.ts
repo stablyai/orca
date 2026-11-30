@@ -36,7 +36,11 @@ import {
   storageVerdict
 } from '../../../agent-session-journal/durable-rows/journal-storage-strict'
 
-const fitting = vi.hoisted(() => ({ enabled: false, pasteFolder: '' }))
+const fitting = vi.hoisted(() => ({
+  enabled: false,
+  pasteFolder: '',
+  beforeDecode: async (): Promise<void> => {}
+}))
 vi.mock('../../../paste-files/native-chat-paste-files', () => ({
   nativeChatPasteFolder: () => fitting.pasteFolder,
   isInsideNativeChatPasteFolder: () => false
@@ -49,6 +53,7 @@ vi.mock('../../../../worker-threads/worker-thread-request-queue', () => ({
     async retired() {}
     async dispatch(build: (id: number) => AgentImageFitRequest) {
       const request = build(1)
+      await fitting.beforeDecode()
       const { fitAgentImageBytes } = await import('../../../agent-images/agent-image-fit')
       const bytes = fitting.enabled ? await fitAgentImageBytes(request.bytes) : null
       return { id: request.id, ok: true, bytes }
@@ -80,6 +85,7 @@ it('sends an old returned image card through fitting without editing its stored 
   const rig = await createQueuedMessageTestRig({ restartable: true, agent: 'claude' })
   fitting.pasteFolder = rig.root
   const database = await openTestAgentSessionDatabase(rig.root)
+  const finishPreparation = Promise.withResolvers<void>()
   installAgentSessionAttachments({
     stateDirectory: rig.root,
     store: rig.store,
@@ -129,6 +135,11 @@ it('sends an old returned image card through fitting without editing its stored 
       expect(await rig.drafts()).toContainEqual({ messageId: id, state: 'returned' })
     )
     fitting.enabled = true
+    const startedPreparation = Promise.withResolvers<void>()
+    fitting.beforeDecode = () => {
+      startedPreparation.resolve()
+      return finishPreparation.promise
+    }
     const providerRead = Promise.withResolvers<string>()
     rig.dispatch.mockImplementation(async ({ body }) => {
       try {
@@ -149,6 +160,9 @@ it('sends an old returned image card through fitting without editing its stored 
       }
     })
     expect(await rig.sendNow(id)).toMatchObject({ ok: true })
+    await startedPreparation.promise
+    expect((await rig.handoff(id))?.handedOverAt).toBeUndefined()
+    finishPreparation.resolve()
     const fittedPath = await providerRead.promise
     await eventually(async () => {
       const handoff = await rig.handoff(id)
@@ -164,6 +178,8 @@ it('sends an old returned image card through fitting without editing its stored 
     expect(fittedPath).toMatch(/agent-session-attachments/)
     expect((await readFile(source)).equals(original)).toBe(true)
   } finally {
+    finishPreparation.resolve()
+    fitting.beforeDecode = async () => {}
     stopAgentSessionAttachments()
     await rig.dispose()
   }

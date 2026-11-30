@@ -10,6 +10,22 @@ import { PNG } from 'pngjs'
 import * as boundedRead from '../../../shared/file-content/node-bounded-file-reader'
 
 const worker = vi.hoisted(() => ({ decode: vi.fn<() => Uint8Array | null>() }))
+const lookup = vi.hoisted(() => ({
+  fitted: vi.fn<(path: string) => Promise<unknown>>()
+}))
+vi.mock(import('node:fs/promises'), async (importOriginal) => {
+  const fs = await importOriginal()
+  const lstat = new Proxy(fs.lstat, {
+    async apply(target, receiver, args) {
+      const path = String(args[0])
+      if (path.includes('/fitted-') || path.includes('\\fitted-')) {
+        await lookup.fitted(path)
+      }
+      return Reflect.apply(target, receiver, args)
+    }
+  })
+  return { ...fs, lstat }
+})
 vi.mock('../../worker-threads/worker-thread-request-queue', () => ({
   WorkerThreadRequestQueue: class {
     canAccept() {
@@ -26,6 +42,7 @@ const roots: string[] = []
 afterEach(async () => {
   setAgentSessionAttachmentStore(null)
   worker.decode.mockReset()
+  lookup.fitted.mockReset()
   vi.restoreAllMocks()
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
@@ -119,6 +136,45 @@ it.each([10, 100])('reads no original bytes across %i warm store-owned retries',
   expect(worker.decode).toHaveBeenCalledTimes(2)
 })
 
+it.each([100, 1000])(
+  'bounds fitted-file lookups for %i warm retries across chats',
+  async (count) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-warm-image-lookup-'))
+    roots.push(root)
+    const store = new AgentSessionAttachmentStore(join(root, 'agent-session-attachments'), {
+      hasSession: () => true
+    })
+    setAgentSessionAttachmentStore(store)
+    const source = await store.storeFile(
+      'shot.png',
+      PNG.sync.write(new PNG({ width: 8001, height: 1 }))
+    )
+    worker.decode.mockReturnValue(new Uint8Array([1, 2, 3]))
+    const copy = await fitAgentImagePath(source)
+    expect(copy).not.toBe(source)
+    const slow = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    lookup.fitted.mockImplementation(() => {
+      if (lookup.fitted.mock.calls.length === 4) {
+        started.resolve()
+      }
+      return slow.promise
+    })
+    const held = Array.from({ length: 4 }, () => fitAgentImagePath(source))
+    try {
+      await started.promise
+      const others = await Promise.all(
+        Array.from({ length: count }, () => fitAgentImagePath(source))
+      )
+      expect(others.every((path) => path === source)).toBe(true)
+      expect(lookup.fitted).toHaveBeenCalledTimes(4)
+    } finally {
+      slow.resolve()
+      await expect(Promise.all(held)).resolves.toEqual([copy, copy, copy, copy])
+    }
+  }
+)
+
 it.each([10, 100])('never reads an oversized ACP source in %i handovers', async (count) => {
   const root = await mkdtemp(join(tmpdir(), 'orca-acp-image-source-limit-'))
   roots.push(root)
@@ -138,6 +194,38 @@ it.each([10, 100])('never reads an oversized ACP source in %i handovers', async 
   }
   expect(read).not.toHaveBeenCalled()
 })
+
+it.each([10, 100])(
+  'preserves animated sources with header-only work across %i handovers',
+  async (count) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-animated-image-source-'))
+    roots.push(root)
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(join(root, 'agent-session-attachments'), {
+        hasSession: () => true
+      })
+    )
+    const gif = join(root, 'motion.gif')
+    const webp = join(root, 'motion.webp')
+    await writeFile(gif, 'GIF89a')
+    await truncate(gif, 4 * 1024 * 1024)
+    const header = Buffer.from(
+      '524946460000000057454250565038580a00000002000000000000000000',
+      'hex'
+    )
+    await writeFile(webp, header)
+    await truncate(webp, 4 * 1024 * 1024)
+    const read = vi.spyOn(boundedRead, 'readNodeFileWithinLimit')
+    for (let index = 0; index < count; index++) {
+      await expect(fitAgentImagePath(gif)).resolves.toBe(gif)
+      await expect(fitAgentImagePath(webp)).resolves.toBe(webp)
+    }
+    expect(read.mock.calls.map(([path, maxBytes]) => [path, maxBytes])).toEqual(
+      Array.from({ length: count }, () => [webp, 65536])
+    )
+    expect(worker.decode).not.toHaveBeenCalled()
+  }
+)
 
 it.each([10, 100])(
   'reclaims %i distinct copies without publishing draft invalidations',

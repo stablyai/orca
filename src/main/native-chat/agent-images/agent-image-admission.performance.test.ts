@@ -7,6 +7,7 @@ import { fitAgentImagePath, fitAgentMessageImages } from './agent-image-fit-clie
 const reader = vi.hoisted(() => ({
   consumed:
     vi.fn<(path: string, limit: number, onBytesRead?: (bytes: number) => void) => Promise<void>>(),
+  probe: vi.fn(),
   stat: vi.fn(),
   spawn: vi.fn<WorkerThreadFactory>()
 }))
@@ -23,9 +24,13 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
   readNodeFileWithinLimit: async (
     path: string,
     limit: number,
-    options: { onBytesRead?: (bytes: number) => void }
+    options: { window?: { length: number }; onBytesRead?: (bytes: number) => void }
   ) => {
-    await reader.consumed(path, limit, options.onBytesRead)
+    if (options.window) {
+      reader.probe(path)
+    } else {
+      await reader.consumed(path, limit, options.onBytesRead)
+    }
     const buffer = Buffer.alloc(24)
     buffer.set([137, 80, 78, 71, 13, 10, 26, 10])
     buffer.writeUInt32BE(13, 8)
@@ -129,7 +134,7 @@ it.each([100, 1000])(
       await Promise.all(blocked)
     }
     await expect(fitAgentImagePath('/small.png')).resolves.toBe('/small.png')
-    expect(reader.consumed.mock.lastCall?.slice(0, 2)).toEqual(['/small.png', 65536])
+    expect(reader.probe.mock.lastCall).toEqual(['/small.png'])
   }
 )
 
@@ -187,11 +192,16 @@ it.each([10, 100])(
       charge?.(63)
       throw new Error('read failed after a partial result')
     })
-    const budget = { remaining: 64 + 24 }
-    await expect(fitAgentImagePath('/partial.png', undefined, undefined, budget)).resolves.toBe(
+    reader.probe.mockClear()
+    const budget = { remaining: 64 + 24 + 24 }
+    reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 24 })
+    const prepared = { path: '/missing.png', sha256: '' }
+    await expect(fitAgentImagePath('/partial.png', undefined, prepared, budget)).resolves.toBe(
       '/partial.png'
     )
-    // Report a 24-byte header so it fits in the 25 bytes left.
+    await expect(fitAgentImagePath('/small.png', undefined, undefined, budget)).resolves.toBe(
+      '/small.png'
+    )
     reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 24 })
     await expect(fitAgentImagePath('/small.png', undefined, undefined, budget)).resolves.toBe(
       '/small.png'
@@ -200,9 +210,9 @@ it.each([10, 100])(
       await fitAgentImagePath(`/candidate-${index}.png`, undefined, undefined, budget)
     }
     expect(reader.consumed.mock.calls.map((call) => call.slice(0, 2))).toEqual([
-      ['/partial.png', 87],
-      ['/small.png', 65536]
+      ['/partial.png', 111]
     ])
+    expect(reader.probe.mock.calls).toEqual([['/small.png'], ['/small.png']])
     expect(budget.remaining).toBe(1)
   }
 )
@@ -232,5 +242,13 @@ it('stops spawning and reading after repeated synchronous worker failures', asyn
     }
     expect(reader.spawn).toHaveBeenCalledTimes(3)
     expect(reader.consumed).toHaveBeenCalledTimes(3)
+  }
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 30_000)
+  try {
+    reader.spawn.mockImplementation(worker.factory)
+    await expect(fitAgentImagePath('/after-cooldown.png')).resolves.not.toBe('/after-cooldown.png')
+    expect(reader.spawn).toHaveBeenCalledTimes(4)
+  } finally {
+    clock.mockRestore()
   }
 })

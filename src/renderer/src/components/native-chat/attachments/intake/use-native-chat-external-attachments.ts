@@ -1,6 +1,4 @@
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
-import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -22,23 +20,22 @@ import {
 import {
   resolveNativeChatAttachmentOwner,
   resolveNativeChatAttachmentOwnerForWorktree,
-  resolveNativeChatRuntimeSessionAttachmentOwner
-} from '../uploads/native-chat-attachment-owner'
-import type {
-  NativeChatAttachmentOwner,
-  NativeChatStructuredAttachmentSession
+  resolveNativeChatRuntimeSessionAttachmentOwner,
+  type NativeChatAttachmentOwner,
+  type NativeChatStructuredAttachmentSession
 } from '../uploads/native-chat-attachment-owner'
 import {
   attachNativeChatSessionAttachmentPaths,
   attachNativeChatStagedAgentPaths,
-  reserveNativeChatAttachmentChips
-} from './native-chat-session-attachment-drop'
-import type {
-  NativeChatPendingAttachmentChips,
-  NativeChatReservedAttachment
+  reserveNativeChatAttachmentChips,
+  type NativeChatPendingAttachmentChips,
+  type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attachment-drop'
+import {
+  attachNativeChatLocalAttachmentPaths,
+  nativeChatDroppedImageCurrent
+} from './native-chat-local-attachment-drop'
 import { useNativeChatPaneMountedRef } from '../../pane/ownership/native-chat-pane-lifetime'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import type { CapturedNativeChatDrop } from './native-chat-pane-file-drop'
@@ -181,7 +178,7 @@ export function useNativeChatExternalAttachments({
         filesByPath?: ReadonlyMap<string, File>
       ): Promise<void> => {
         if (owner.kind === 'runtime-session') {
-          await attachNativeChatSessionAttachmentPaths({
+          return attachNativeChatSessionAttachmentPaths({
             pending: reserved,
             owner,
             chips,
@@ -190,10 +187,9 @@ export function useNativeChatExternalAttachments({
             ownerStillCurrent,
             setNotice
           })
-          return
         }
         if (owner.kind === 'remote' && owner.staging) {
-          await attachNativeChatStagedAgentPaths({
+          return attachNativeChatStagedAgentPaths({
             pending: reserved,
             staging: owner.staging,
             chips,
@@ -202,9 +198,8 @@ export function useNativeChatExternalAttachments({
             ownerStillCurrent,
             setNotice
           })
-          return
         }
-        await attachNativeChatLocalAttachmentPaths({
+        return attachNativeChatLocalAttachmentPaths({
           reserved,
           owner,
           chips,
@@ -213,11 +208,8 @@ export function useNativeChatExternalAttachments({
           filesByPath,
           isAttachmentCurrent: draftScopeKey
             ? (chipId, path) =>
-                !abandoned() &&
-                ownerStillCurrent() &&
-                readNativeChatComposerDraft(
-                  nativeChatPendingAttachmentScope(draftScopeKey, chipId)
-                ).images.some((image) => image.id === chipId && image.path === path)
+                workspaceRef.current.structuredSession?.preparesImages === true &&
+                nativeChatDroppedImageCurrent(draftScopeKey, chipId, path)
             : undefined,
           isAbandoned: abandoned,
           ownerStillCurrent,
@@ -234,6 +226,8 @@ export function useNativeChatExternalAttachments({
         // Staged files live on the agent's host, so a remote terminal may take them.
         serverOwned: owner.kind === 'remote',
         claimedPaths,
+        preparesImages:
+          owner.kind === 'local' && !owner.stagingScope && owner.preparesImages === true,
         preparationConsumer:
           owner.kind === 'local' && owner.structuredSessionId
             ? ('local-chat' as const)
@@ -249,26 +243,31 @@ export function useNativeChatExternalAttachments({
       options?: NativeChatAttachmentFocusOptions
     ) => {
       const intake = captureIntake(destinationIsCurrent, options)
-      const attach: CapturedNativeChatDrop = async (paths, filesByPath) => {
-        if (paths.length === 0 || intake.abandoned() || (!intake.admitted && !mountedRef.current)) {
-          return
-        }
-        const notice = intake.refusal(paths.length)
-        if (notice) {
-          setNotice(notice)
-          return
-        }
-        await intake.run(
-          reserveNativeChatAttachmentChips(intake.chips, paths, intake.serverOwned),
-          filesByPath
-        )
-      }
       // Deferred operations own their files until they apply or cancel.
-      const deliver: CapturedNativeChatDrop = (paths, filesByPath) =>
-        attach(paths, filesByPath).finally(() => {
+      const deliver: CapturedNativeChatDrop = async (paths, filesByPath) => {
+        try {
+          if (
+            paths.length === 0 ||
+            intake.abandoned() ||
+            (!intake.admitted && !mountedRef.current)
+          ) {
+            return
+          }
+          const notice = intake.refusal(paths.length)
+          if (notice) {
+            setNotice(notice)
+            return
+          }
+          await intake.run(
+            reserveNativeChatAttachmentChips(intake.chips, paths, intake.serverOwned),
+            filesByPath
+          )
+        } finally {
           releaseBrowserAttachmentFiles(paths.filter((path) => !intake.claimedPaths.has(path)))
-        })
+        }
+      }
       deliver.preparationConsumer = intake.preparationConsumer
+      deliver.preparesImages = intake.preparesImages
       return deliver
     },
     [captureIntake, mountedRef, setNotice]
@@ -287,8 +286,7 @@ export function useNativeChatExternalAttachments({
         }
         const notice = intake.abandoned() ? '' : intake.refusal(reserved.length)
         if (notice === null) {
-          await intake.run(reserved)
-          return
+          return intake.run(reserved)
         }
         reserved.forEach(({ chipId }) => intake.chips.drop(chipId))
         if (notice) {
