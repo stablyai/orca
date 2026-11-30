@@ -5856,7 +5856,7 @@
       "renderProcessGone": "Рабочее пространство перестало отвечать.",
       "statusUnreadable": "Не удалось прочитать статус этого сервера. Вернитесь назад и откройте его снова.",
       "tryAgain": "Повторить попытку",
-      "isolationUnavailableAndroid": "Для Orca нужен Android System WebView или Chrome версии 101 или новее. Обновите его в Play Маркете или выберите более новый в «Параметры разработчика > Реализация WebView».",
+      "isolationUnavailableAndroid": "Для Orca нужен Android System WebView или Chrome версии 99 или новее. Обновите его в Play Маркете или выберите более новый в «Параметры разработчика > Реализация WebView».",
       "webViewInUse": "На этом устройстве установлен {{name}} {{version}}.",
       "downloadingLatestApp": "Скачивание последней версии",
       "downloadProgressFromHost": "с {{host}} · {{progress}}"

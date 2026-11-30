@@ -1,4 +1,5 @@
 import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
@@ -8,6 +9,9 @@ import {
 import { sessionSortTime } from './session-scanner-accumulator'
 
 function sessionAliasKey(session: AiVaultSession): string | null {
+  if (isOrcaJournalSessionPath(session.filePath)) {
+    return null
+  }
   if (session.agent === 'antigravity') {
     const root = session.filePath
       .split(/[\\/]+/)

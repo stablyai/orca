@@ -5536,7 +5536,7 @@
       "downloadingLatestApp": "正在下載最新版應用程式",
       "hostProfileUnreadable": "裝置無法讀取此主機的資料。請重試。",
       "isolationUnavailable": "此裝置的 WebView 版本過舊，無法安全開啟工作區。",
-      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 101 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
+      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 99 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
       "webViewInUse": "此裝置使用的是 {{name}} {{version}}。",
       "openingWorkspace": "正在開啟工作區",
       "renderProcessGone": "工作區已停止回應。",
