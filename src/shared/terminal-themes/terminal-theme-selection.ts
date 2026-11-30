@@ -19,10 +19,13 @@ import {
 } from './terminal-custom-themes'
 import type { TerminalOscColorQueryReplyColors } from '../terminal/protocol/queries/terminal-osc-color-reply'
 import { TERMINAL_THEME_CATALOG } from './terminal-theme-catalog'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from './terminal-theme-defaults'
 import type { TerminalThemeMap } from './types'
 
-export const DEFAULT_TERMINAL_THEME_DARK = 'Ghostty Default Style Dark'
-export const DEFAULT_TERMINAL_THEME_LIGHT = 'Builtin Tango Light'
+export { DEFAULT_TERMINAL_THEME_DARK, DEFAULT_TERMINAL_THEME_LIGHT }
 
 export type TerminalThemeSelectionSettings = Pick<
   GlobalSettings,
@@ -75,7 +78,9 @@ export function lookupTerminalTheme(
       : undefined
   return custom
     ? terminalCustomThemeToXtermTheme(custom)
-    : (TERMINAL_THEME_CATALOG[selection] ?? null)
+    : Object.hasOwn(TERMINAL_THEME_CATALOG, selection)
+      ? TERMINAL_THEME_CATALOG[selection]
+      : null
 }
 
 // Why re-validate: settings are persisted and synced, so a snapshot is untrusted input here.

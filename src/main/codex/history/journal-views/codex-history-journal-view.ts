@@ -81,7 +81,11 @@ export async function readCodexHistoryJournalView(
         ]
       }),
       journal.reads.visitItems(
-        { kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'] },
+        {
+          kinds: ['message', 'tool-call', 'diff', 'approval', 'question', 'status', 'turn'],
+          // Only ids, kinds and turn facts are read here, never output text.
+          outputs: 'preview'
+        },
         (itemId, _sequence, body, attribution, item) => {
           const identity = parseAgentJournalItemKey(itemId)
           if (identity?.provider === 'orca' && body.kind === 'message') {

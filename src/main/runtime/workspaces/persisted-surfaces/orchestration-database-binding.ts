@@ -37,6 +37,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
     db.workerStatusListener = (dispatchId, change) => {
+      this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       this.botDispatchChanged(dispatchId, change)
       this.agentOrchestrationSnapshot.invalidate()
       this.noteAgentOrchestrationChanged()
