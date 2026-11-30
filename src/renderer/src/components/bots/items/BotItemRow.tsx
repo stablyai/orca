@@ -12,12 +12,8 @@ import { useMenuPointerExitClose } from '@/components/ui/menu-pointer-exit-close
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
-import {
-  botItemActivityAt,
-  isBotItemLive,
-  type BotItem
-} from '../../../../../shared/bots/bot-items'
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
@@ -52,25 +48,12 @@ type BotItemRowProps = {
   listItem?: boolean
 }
 
-// Whether an item has a live worker, worked out once per item object: the comparison and the render
-// share it, so a fresh read walks each item's links once, as rendering it did.
-const liveByItem = new WeakMap<BotItem, boolean>()
-function itemLive(item: BotItem): boolean {
-  let live = liveByItem.get(item)
-  if (live === undefined) {
-    live = isBotItemLive(item)
-    liveByItem.set(item, live)
-  }
-  return live
-}
-
 type ItemFieldEqual = (a: BotItem, b: BotItem) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts (which the row never shows) skip; of its links the row shows only whether one is
- *  live; its question by its event; joined parts (names, chat) compare by value. Typed per field, so a new field
- *  needs a rule. */
+ *  so its long texts and links (which the row never shows) skip; its question by its event; joined
+ *  parts (names, chat) compare by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
   number: (a, b) => a.number === b.number,
@@ -90,7 +73,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b) => itemLive(a) === itemLive(b),
+  links: skipped,
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -175,7 +158,7 @@ function BotItemRowView({
     >
       <span className="group/check flex h-5 w-4 shrink-0 items-center justify-center">
         <span className={cn('flex', checkbox ? 'hidden' : 'group-hover/check:hidden')}>
-          <BotItemStatusIcon status={item.status} live={itemLive(item)} stale={stale || snoozed} />
+          <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
         </span>
         <Checkbox
           tabIndex={tabbable ? undefined : -1}

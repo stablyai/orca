@@ -40,6 +40,7 @@
     "chat": {
       "permissionsAgentsLink": "설정 → 에이전트",
       "permissionsTitle": "새 채팅의 권한",
+      "permissionsAgentList": "새 채팅의 권한(에이전트별)",
       "permissionsDescription": "새 채팅에만 적용됩니다. 터미널에서 여는 에이전트는 설정 → 에이전트 → 에이전트 권한을 사용합니다.",
       "description": "채팅의 모양과 동작 방식을 선택하세요.",
       "names": {
@@ -1173,7 +1174,9 @@
         "notLoaded": "불러오는 에이전트 없음"
       },
       "askNewHomeChat": "새 홈 채팅 전에 확인",
-      "askNewHomeChatDescription": "새 홈 채팅이 봇이 이어 가는 대화를 대체하기 전에 확인합니다."
+      "askNewHomeChatDescription": "새 홈 채팅이 봇이 이어 가는 대화를 대체하기 전에 확인합니다.",
+      "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
+      "memoryNoFact": "먼저 내용을 입력하세요."
     },
     "windowMaterial": {
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",
@@ -2051,9 +2054,6 @@
             "creation": {
               "f3785eddc2": "새 브라우저 탭"
             }
-          },
-          "availability": {
-            "web": "플로팅 워크스페이스는 사용자의 컴퓨터에서 실행되므로 Orca 데스크톱 앱에서만 사용할 수 있습니다."
           }
         }
       },
@@ -2813,8 +2813,7 @@
         "artifactsTitle": "아티팩트",
         "artifactsDescription": "팀과 HTML 및 Markdown 파일을 공유하고 공개 링크를 관리하세요.",
         "shareSkillsTitle": "스킬 공유",
-        "shareSkillsDescription": "비공개 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다.",
-        "floatingWorkspaceWebDescription": "전역 터미널 및 markdown 탭."
+        "shareSkillsDescription": "비공개 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다."
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "붙여넣기 내용이 너무 큽니다."
@@ -3394,14 +3393,12 @@
       "PullRequestPage": {
         "2560588245": "리뷰어를 요청하지 못했습니다.",
         "6ad2c1ab9c": "변경된 파일이 없습니다.",
-        "4d18310d55": "변경된 파일",
         "94d95cf1f7": "체크",
         "9e8d45700e": "대화",
         "00b7b82329": "헤드 브랜치",
         "c44b70352b": "기준 브랜치",
         "8ecda455a0": "GitHub에서 열기",
         "1a2570e18e": "새 워크스페이스 시작",
-        "57c13a5aa4": "더 많은 PR 워크스페이스 작업",
         "25690a3855": "PR에서 워크스페이스 시작",
         "a459866967": "PR에 연결된 워크스페이스 재개",
         "347034903a": "GitHub 링크 복사",
@@ -3444,7 +3441,6 @@
         "c057f2fcb0": "저장소 경로가 없으면 체크를 새로고침할 수 없습니다.",
         "6591b1fa82": "취소",
         "7df8d5fc60": "GitHub 병합 대화상자 열기",
-        "1939d0f663": "PR",
         "973ef2fac9": "자동 병합을 비활성화하지 못했습니다.",
         "d31f4b508c": "자동 병합을 활성화하지 못했습니다.",
         "0f5821b035": "자동 병합이 비활성화되었습니다.",
@@ -3491,35 +3487,26 @@
         "2c1d93da43": "리뷰어가 삭제되었습니다.",
         "1ae11c905c": "이 PR에 사용할 수 있는 저장소 컨텍스트가 없습니다.",
         "102d3d177f": "리뷰어가 요청됨",
-        "03282ff3b9": "리뷰어가 요청함",
+        "03282ff3b9": "리뷰어가 요청됨",
         "8f369a6b6b": "최대 15명의 리뷰어를 요청할 수 있습니다.",
         "dace0d1a9f": "리뷰어 입력",
         "77d9388fb0": "알 수 없음",
         "c9e7094a7b": "워크스페이스 재개",
-        "3b6886b2ee": "복사됨",
         "35a0573f41": "주석",
-        "a4541fd3db": "실패한 체크 수정",
         "c808db1dd1": "체크 수정",
         "c4c02ea23e": "수정 워크스페이스를 자동으로 만들 수 없습니다.",
         "f119e5f5ef": "답장",
         "894cfd884b": "게시 중…",
-        "9d5425918e": "PR 다시 열기",
         "96d013ed28": "PR 닫기",
-        "eca289e593": "병합하려면 등록된 로컬 저장소가 필요합니다.",
         "31a7b202f2": "@{{value0}}에 답장",
         "408e634fbb": "이 리뷰 스레드에 답변하기",
         "34b9f7c264": ":L{{value0}}",
         "5821aab360": "답글을 게시하지 못했습니다.",
-        "1378d79e83": "나란히",
-        "e5f4a24f78": "인라인",
-        "dd94111c18": "모두 축소",
-        "eb722a5a8c": "모두 확장",
         "19628e058d": "리뷰 댓글을 추가하지 못했습니다.",
         "56ec6eafb7": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
         "7f964a365a": "리뷰어 삭제",
         "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
         "checkActionRequiredHint": "머지 차단을 해제하려면 GitHub에서 수동 작업(예: 실행 승인)이 필요합니다.",
-        "dd5d9a4f17": "{{value0}}에 업데이트됨",
         "71a3c0f9d2": "워크스페이스 시작",
         "filesUnavailable": "변경된 파일을 불러오지 못했습니다.",
         "filesRetry": "다시 시도",
@@ -3529,11 +3516,9 @@
         "closePullRequestFailed": "PR을 닫지 못했습니다.",
         "reopenPullRequestFailed": "PR을 다시 열지 못했습니다.",
         "diffLoadTimedOut": "이 diff를 불러오는 데 시간이 초과되었습니다.",
-        "filesViewed_one": "파일 {{count}}개 중 {{viewed}}개 확인함",
         "6b1d5ee3e4": "이 체크에는 인라인 세부 정보가 없습니다.",
         "e04c027d98": "체크 세부 정보를 로드하지 못했습니다.",
         "5df7c41d2a": "다시 시도",
-        "filesViewed_other": "파일 {{viewed}} / {{count}}개 확인",
         "updatedRelativeTime": "{{time}} 업데이트됨",
         "resolvedThreadBy": "{{author}} 님의 해결된 스레드",
         "resolvedCommentBy": "{{author}} 님의 해결된 댓글",
@@ -3543,7 +3528,9 @@
           "commenter": "댓글 작성자",
           "participant": "참여자",
           "teamMember": "팀원"
-        }
+        },
+        "eb722a5a8c": "모두 확장",
+        "dd94111c18": "모두 축소"
       },
       "QuickOpen": {
         "1dbd3f59ff": "이동",
@@ -3945,6 +3932,7 @@
         "9abc59f814": "업데이트 가능",
         "aad383aecc": "릴리스 노트",
         "b1d867f4fb": "업데이트 중에 터미널 세션이 중단되지 않습니다.",
+        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다.",
         "09a55c39b5": "설치 중...",
         "ea2a41adbe": "최신 버전을 사용 중입니다.",
         "ba5ffc949c": "업데이트 확인 중...",
@@ -5262,7 +5250,6 @@
             "946d9f94d0": "취소",
             "67c4ecda49": "이 터미널을 강제 종료합니다. 창에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다.",
             "92924a14e3": "워크스페이스 정리",
-            "27a74f91f0": "지금은 실행 중인 항목이 없습니다.",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "이름",
             "e7cf14ec78": "터미널 세션을 사용할 수 없습니다. 목록이 오래되었을 수 있습니다.",
@@ -5290,14 +5277,9 @@
             "0f9e50eb07": "기타",
             "d406915b78": "렌더러",
             "81cd37af99": "메인",
-            "fa6d36758d": "세션 {{value0}} 강제 종료",
             "e9a5d3c2b1f0": "{{value0}}을(를) 종료할까요?",
-            "endOrphanTerminals_one": "연결 끊긴 터미널 {{count}}개 종료",
             "8a0472ab54": "{{value0}}에 연결할 수 없어 리소스를 알 수 없습니다.",
-            "1ea066b73f": "리소스를 보려면 {{value0}}을(를) 업데이트하세요.",
-            "endOrphanTerminals_other": "연결 끊긴 터미널 {{count}}개 종료",
-            "orphanCount_one": "연결 끊긴 터미널 {{count}}개",
-            "orphanCount_other": "연결 끊긴 터미널 {{count}}개"
+            "1ea066b73f": "리소스를 보려면 {{value0}}을(를) 업데이트하세요."
           },
           "SshStatusSegment": {
             "3ad70e0365": "원격 호스트 관리…",
@@ -5400,13 +5382,10 @@
             "remoteAccounts": "계정"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "업데이트에 실패했습니다. 확장하려면 클릭하세요.",
             "2201df6987": "업데이트 실패 - 세부 정보를 보려면 클릭하세요.",
             "8533c12c3c": "업데이트 실패",
-            "962404f68e": "업데이트 설치 준비가 완료되었습니다. 확장하려면 클릭하세요.",
             "248ee5d8ef": "Orca v{{value0}} 다운로드 중… {{value1}}%",
             "57a29c3b0e": "업데이트 준비됨",
-            "fd1d3b3a1d": "업데이트 다운로드 중, {{value0}}퍼센트. 확장하려면 클릭하세요.",
             "9d13213a56": "Orca v{{value0}} 설치 준비 완료"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -5416,7 +5395,6 @@
             "c361440dc0": "베타",
             "8ff597593d": "저장 공간",
             "0582df6d2e": "스캔",
-            "f5e1a84d79": "새로고침",
             "2af2174d6d": "취소",
             "5691353a21": "중지 중",
             "0583c806ac": "워크스페이스 디스크 사용량은 스캔되지 않습니다.",
@@ -5670,9 +5648,7 @@
                   "sessionsGroupedByWorkspace": "터미널 세션은 워크스페이스별로 그룹화됩니다.",
                   "noTerminalSessions": "아직 터미널 세션이 없습니다.",
                   "ariaLabel": "리소스 관리자, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "리소스 관리자, {{sessions}}, {{spaceScan}}",
-                  "appMemory": "Orca 앱 메모리: {{memory}}",
-                  "appMemoryAndSessions": "Orca 앱 메모리 {{memory}}(터미널이나 에이전트 CLI가 아닌 Orca 자체 프로세스), {{sessions}}"
+                  "ariaLabelWithSpaceScan": "리소스 관리자, {{sessions}}, {{spaceScan}}"
                 }
               }
             }
@@ -5680,11 +5656,7 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "스킬 업데이트 중",
             "runningOne": "{{value0}} 업데이트 중…",
-            "runningAria": "스킬 업데이트 중입니다. 세부 정보를 열려면 클릭하세요.",
             "successLabel": "스킬 업데이트됨",
-            "successAria": "스킬이 업데이트되었습니다. 세부 정보를 열려면 클릭하세요.",
-            "attentionAria": "일부 스킬 업데이트를 건너뛰었습니다. 클릭하여 세부 정보를 여세요.",
-            "attentionLabel": "스킬 확인 필요",
             "attentionTooltip": "일부 스킬 업데이트를 건너뛰었습니다 — 클릭하여 세부 정보 보기",
             "runningSkills_one": "스킬 {{count}}개 업데이트 중…",
             "runningSkills_other": "스킬 {{count}}개 업데이트 중…"
@@ -5700,8 +5672,8 @@
             "contact_note": "호스트가 아직 실행 중일 수 있습니다. Orca 연결만 사용할 수 없습니다.",
             "last_connected": "마지막 연결 {{value0}}",
             "reconnect_attempt": "{{value0}} 시도",
-            "access_revoked": "액세스 취소됨",
-            "access_revoked_summary": "이 서버가 이 컴퓨터에 대한 액세스를 취소했습니다.",
+            "access_revoked": "액세스 권한 해제됨",
+            "access_revoked_summary": "이 서버가 이 컴퓨터의 액세스 권한을 해제했습니다.",
             "access_revoked_explanation": "다시 연결하려면 서버에서 받은 새 페어링 링크로 다시 페어링하세요.",
             "managed_access_revoked_explanation": "Orca가 SSH로 다시 페어링하지 못했습니다. 연결하여 다시 시도하세요.",
             "connect_access_revoked_explanation": "연결하여 다시 시도하세요.",
@@ -5715,29 +5687,15 @@
             "server_replaced_explanation": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되었습니다. 설정 › 원격 Orca 서버에서 이 서버의 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요."
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "중단된 에이전트를 열어 재개할 수 있습니다.",
-            "failedTooltip": "다시 시작한 후 Orca가 재개하지 못한 에이전트. 자세히 보려면 클릭하세요.",
-            "checkTooltip": "다시 시작한 후 Orca가 재개하지 못했거나 재개했는지 확인하지 못한 에이전트. 자세히 보려면 클릭하세요.",
-            "resumingTooltip": "중단된 에이전트를 복원하고 계속하도록 요청하는 중…",
             "resumingProgressLabel": "에이전트 재개 중 {{value0}}/{{value1}}",
-            "resumingProgressAria": "에이전트 재개 중, {{value1}}개 중 {{value0}}개 완료. 자세히 보려면 클릭하세요.",
-            "resumedTooltip": "다시 시작한 후 Orca가 재개한 에이전트입니다. 클릭하여 확인하세요.",
             "chatsFailedLabel_one": "에이전트 {{count}}개 재개 실패",
             "chatsFailedLabel_other": "에이전트 {{count}}개 재개 실패",
-            "chatsFailedAria_one": "에이전트 {{count}}개를 재개하지 못했습니다. 클릭하면 자세한 내용을 볼 수 있습니다.",
-            "chatsFailedAria_other": "에이전트 {{count}}개를 재개하지 못했습니다. 자세한 내용을 보려면 클릭하세요.",
             "resumedLabelCount_one": "에이전트 {{count}}개 재개됨",
             "resumedLabelCount_other": "에이전트 {{count}}개 재개됨",
-            "resumedAriaCount_one": "에이전트 {{count}}개를 재개했습니다. 클릭하면 확인할 수 있습니다.",
-            "resumedAriaCount_other": "에이전트 {{count}}개가 재개되었습니다. 확인하려면 클릭하세요.",
-            "checkLabelCount_one": "확인할 에이전트 {{count}}개",
-            "checkLabelCount_other": "확인이 필요한 에이전트 {{count}}개",
-            "checkAriaCount_one": "재개 후 확인할 에이전트 {{count}}개. 클릭하면 자세한 내용을 볼 수 있습니다.",
-            "checkAriaCount_other": "재개 후 확인이 필요한 에이전트가 {{count}}개 있습니다. 자세한 내용을 보려면 클릭하세요.",
             "labelCount_one": "재개할 에이전트 {{count}}개",
             "labelCount_other": "재개할 에이전트 {{count}}개",
-            "ariaLabelCount_one": "재개할 수 있는 에이전트 {{count}}개",
-            "ariaLabelCount_other": "재개 가능한 에이전트 {{count}}개"
+            "checkLabelCount_one": "확인할 에이전트 {{count}}개",
+            "checkLabelCount_other": "확인이 필요한 에이전트 {{count}}개"
           },
           "provider": {
             "extra": {
@@ -5832,6 +5790,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "남은 사용량 표시",
             "showUsed": "사용한 사용량 표시"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "표시 안 함",
+            "notShown": "Google 안내에 따라 표시하지 않음",
+            "why": "Google 안내에 따라 Orca는 Antigravity의 실시간 할당량을 읽지 않습니다. 할당량을 모두 사용하면 계속 알림이 표시됩니다."
           }
         }
       },
@@ -6476,7 +6439,7 @@
           "bundleVerificationFailed": "Orca가 요청한 번들을 확인하기 전에 설치가 실패했습니다.",
           "destinationAlreadyFinished": "대상에서는 이미 설치를 완료했습니다.",
           "enterShareLink": "Orca 스킬 공유 링크를 입력하세요.",
-          "shareUnavailable": "이 공유를 사용할 수 없습니다. 링크가 유효하지 않거나 만료되었거나 취소되었을 수 있습니다.",
+          "shareUnavailable": "이 공유를 사용할 수 없습니다. 링크가 유효하지 않거나 만료되었거나 무효화되었을 수 있습니다.",
           "requestedVersionVerificationFailed": "Orca가 요청한 버전을 확인하기 전에 설치가 실패했습니다.",
           "versionVerificationFailed": "Orca가 요청한 버전을 확인할 수 없습니다.",
           "inspectManagedFailed": "Orca가 이 시스템의 관리 설치를 검사할 수 없습니다.",
@@ -6926,7 +6889,9 @@
           "inputLabel": "필터 또는 경로",
           "fileHint": "파일은 프로젝트로 열 수 없습니다",
           "invalidPathRepeatedSeparators": "잘못된 경로: 구분자가 반복됨",
-          "invalidPathControlCharacters": "잘못된 경로: 제어 문자는 사용할 수 없음"
+          "invalidPathControlCharacters": "잘못된 경로: 제어 문자는 사용할 수 없음",
+          "parentFolder": "상위 폴더",
+          "homeFolder": "홈 폴더"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "워크스페이스 절전",
@@ -7865,7 +7830,7 @@
           "username": "사용자 이름",
           "usernamePlaceholder": "deploy",
           "port": "포트",
-          "identityFile": "신원 파일",
+          "identityFile": "개인 키 파일",
           "identityFilePlaceholder": "~/.ssh/id_ed25519 (선택 사항)",
           "nameInOrca": "Orca에 표시할 이름",
           "serverNamePlaceholder": "개발 서버",
@@ -8582,7 +8547,8 @@
           "b4e9d3f2a1c5": "{{value1}}에서 {{value0}}개의 쿠키를 {{value2}}(으)로 가져왔습니다.",
           "c5a273a809": "{{value0}}에서",
           "80bffd32bf": "쿠키 가져오기",
-          "bd7d68f138": "파일에서…"
+          "bd7d68f138": "파일에서…",
+          "removeProfile": "프로필 삭제"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "쿠키 가져오기가 적합하지 않은 경우 컴퓨터 사용은 로컬 앱을 제어할 수 있으며 해당되는 경우 기존 로그인 브라우저 세션을 사용할 수 있습니다. Orca Computer Use 스킬을 설치하세요. macOS에도 개인정보 보호 권한이 필요합니다.",
@@ -9493,7 +9459,7 @@
           "removeProjectKeepCheckouts": "Orca에서 이 프로젝트를 제거합니다. 자체 설정이 있는 체크아웃은 유지됩니다.",
           "ee5a290616": "폴더로 열렸습니다. 이 워크스페이스에서는 Git 기능을 사용할 수 없습니다.",
           "323debba71": "유형:",
-          "499a437335": "신원",
+          "499a437335": "표시 정보",
           "availableHostsDescription": "이 프로젝트가 설정된 호스트입니다.",
           "availableHostsHelp": "프로젝트 경로와 워크트리 설정은 호스트별로 다릅니다. 워크스페이스를 만들 때 준비된 설정 중 하나를 대상으로 지정할 수 있습니다.",
           "viewingHost": "보고 있는 호스트",
@@ -9596,8 +9562,8 @@
           "112f3b934f": "소스 제어 AI"
         },
         "RuntimeAccessGrantList": {
-          "sshAccessCaveat": "링크를 취소하면 그 링크가 연 터미널에서 만든 링크도 취소됩니다. SSH나 링크를 통해 이 컴퓨터의 터미널을 쓸 수 있는 사람은 여전히 다시 페어링할 수 있습니다.",
-          "6f6d5188ed": "{{value0}} 취소",
+          "sshAccessCaveat": "링크를 무효화하면 그 링크가 연 터미널에서 만든 링크도 무효화됩니다. SSH 또는 링크를 통해 이 컴퓨터의 터미널을 쓸 수 있는 사람은 여전히 다시 페어링할 수 있습니다.",
+          "6f6d5188ed": "{{value0}} 무효화",
           "434e4a6af6": "현재 링크",
           "df142657a5": "아직 사용되지 않음",
           "olderPairingMethod": "이전 페어링 방식을 사용 중입니다. 이 링크를 사용하는 기기의 Orca를 업데이트하세요.",
@@ -9606,7 +9572,7 @@
           "activeLinks": "활성 링크",
           "noActiveLinks": "활성 링크가 없습니다.",
           "createdAt": "생성 {{value0}}",
-          "revoke": "취소",
+          "revoke": "무효화",
           "legacyEncryption": "마지막으로 이전 암호화 방식으로 사용되었습니다. 이 링크를 사용하는 곳에서 Orca를 업데이트하세요."
         },
         "RuntimeEnvironmentsPane": {
@@ -9654,7 +9620,7 @@
           "managedAccessRevoked": "{{value0}}이(가) 더 이상 이 컴퓨터를 허용하지 않으며, Orca가 SSH로 다시 페어링하지 못했습니다. 연결하여 다시 시도하세요.",
           "connectAccessRevoked": "{{value0}}이(가) 더 이상 이 컴퓨터를 허용하지 않습니다. 연결하여 다시 시도하세요.",
           "repair": "다시 페어링…",
-          "serverAccessRevoked": "액세스 취소됨",
+          "serverAccessRevoked": "액세스 권한 해제됨",
           "pairedTwice": "{{value0}}와(과) 같은 서버가 두 번 페어링되었습니다. 프로젝트를 편집하려면 하나를 제거하세요.",
           "removeDefaultServerDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 '새 프로젝트를 여는 위치'에서 다른 서버를 선택하세요. 기존 세션은 그대로 유지됩니다.",
           "connectedNewProjectsHint": "{{value0}}에 연결되었습니다. 새 프로젝트를 기본적으로 이곳에 만들려면 '새 프로젝트를 여는 위치'에서 선택하세요.",
@@ -9673,14 +9639,14 @@
           "4531ea3158": "사용자 지정 주소",
           "360c548cf3": "연결 주소 새로고침",
           "de77eb1b65": "연결 주소",
-          "ff80904fc4": "브라우저 또는 데스크톱 클라이언트에 대해 취소 가능한 액세스 권한을 만듭니다.",
+          "ff80904fc4": "브라우저 또는 데스크톱 클라이언트용으로 나중에 무효화할 수 있는 액세스 권한을 만듭니다.",
           "f8500e134a": "이 Orca 서버 공유",
           "d6c081adf4": "URL을 복사하지 못했습니다.",
           "df0aa45a86": "페어링 URL을 복사했습니다.",
           "13704d635e": "웹 클라이언트 URL을 복사했습니다.",
-          "e8d83f2b0f": "공유 액세스를 취소하지 못했습니다.",
-          "9f8e037c4a": "공유 액세스가 취소되었습니다.",
-          "d797f516b1": "공유 액세스가 이미 취소되었습니다.",
+          "e8d83f2b0f": "공유 액세스 권한을 무효화하지 못했습니다.",
+          "9f8e037c4a": "공유 액세스 권한을 무효화했습니다.",
+          "d797f516b1": "공유 액세스 권한이 이미 무효화되었습니다.",
           "2ed55c841a": "페어링 URL을 생성하지 못했습니다.",
           "11d5248e62": "생성된 페어링 URL입니다.",
           "6dd594a507": "생성된 웹 클라이언트 URL.",
@@ -10571,7 +10537,7 @@
             "4355f18ac6": "메모리",
             "9c4d5f0894": "관리자",
             "c690a15849": "리소스",
-            "81ef5abc2f": "상태 표시줄에 CPU, 메모리, 터미널 세션 및 워크스페이스 디스크 사용량을 표시합니다.",
+            "81ef5abc2f": "상태 표시줄에서 리소스 관리자를 열어 CPU, 메모리, 터미널 세션 및 워크스페이스 디스크 사용량을 확인할 수 있습니다.",
             "fe192b060e": "호스트",
             "f4997e0f8a": "연결",
             "a278406ed5": "원격",
@@ -10686,11 +10652,7 @@
             "c29089716e": "Kimi 사용량",
             "96e32c1118": "MiniMax 사용량",
             "e8d2710689": "Muse 사용량",
-            "aff6e6afdf": "IDE 글꼴",
-            "statusBarMemory": {
-              "title": "상태 표시줄에 메모리 표시",
-              "description": "리소스 관리자 아이콘 옆에 Orca의 앱 메모리를 표시합니다. 창에 포커스가 있는 동안 30초마다 업데이트됩니다."
-            }
+            "aff6e6afdf": "IDE 글꼴"
           }
         },
         "auto": {
@@ -10805,7 +10767,7 @@
               "network": "네트워크"
             },
             "userAgent": {
-              "identity": "신원",
+              "identity": "ID",
               "userAgent": "사용자 에이전트",
               "native": "네이티브",
               "cleaned": "정리됨",
@@ -11415,7 +11377,7 @@
               "3190ef67a4": "모바일 페어링에 사용할 네트워크 주소를 선택하세요.",
               "7d01f93ec0": "연결됨",
               "5e8fda4d7f": "페어링됨",
-              "905c65a308": "취소",
+              "905c65a308": "해제",
               "82783d9b71": "기기",
               "13419718b3": "페어링된 모바일 기기를 관리합니다.",
               "2128a21096": "스캔",
@@ -13079,8 +13041,8 @@
           "failed": "언어를 전환하지 못했습니다"
         },
         "PluginContributionActionSyntax": {
-          "openExtension": "{{value0}} 파일을 여세요",
-          "openFilename": "{{value0}} 파일을 여세요"
+          "openExtension": "{{value0}} 파일을 열면 적용됩니다",
+          "openFilename": "{{value0}}을(를) 열면 적용됩니다"
         },
         "PluginContributionActionEvents": {
           "worktreeCreated": "워크스페이스가 생성될 때",
@@ -13298,7 +13260,7 @@
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "터미널 URL 클릭",
-          "descriptionV2": "터미널 창과 채팅 기록에 인쇄된 감지된 URL에 대한 클릭을 제어합니다.",
+          "descriptionV2": "터미널 창과 채팅 기록에 출력된 URL을 클릭할 때의 동작을 제어합니다.",
           "plainClickLabel": "일반 클릭",
           "plainClickDescription": "왼쪽 클릭 시 동작 메뉴를 표시할지, URL을 열지, 터미널에 맡길지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다.",
           "plainClickAriaLabel": "일반 클릭 URL 동작",
@@ -13333,8 +13295,6 @@
           "rcDescription": "안정 버전이 나오기 전에 배포하는 출시 후보 버전입니다.",
           "hourlyLabel": "매시간",
           "hourlyDescription": "main에서 매시간 새 버전을 만듭니다.",
-          "dailyLabel": "매일",
-          "dailyDescription": "main에서 하루에 한 번 새 버전을 만듭니다.",
           "adhocLabel": "브랜치 버전",
           "adhocDescription": "병합 전 변경 사항을 시험할 수 있도록 브랜치에서 별도로 만든 버전입니다.",
           "devChannelPlatforms": "macOS 및 Windows",
@@ -13404,8 +13364,8 @@
           "reviewDescription": "변경할 수 없는 번들을 업로드하기 전에 포함된 파일, 스크립트 및 실행 파일을 검토하세요.",
           "copyTitle": "공개 목록에 표시되지 않는 링크 복사",
           "copyDescription": "링크가 있는 사람은 누구나 로그인하지 않고 전체 또는 선택한 스킬을 살펴보고 설치할 수 있습니다.",
-          "manageTitle": "링크 관리 또는 취소",
-          "manageDescription": "취소하면 향후 액세스가 차단됩니다. 다른 컴퓨터에 이미 설치된 스킬은 그대로 유지됩니다.",
+          "manageTitle": "링크 관리 또는 무효화",
+          "manageDescription": "링크를 무효화하면 이후 액세스가 차단됩니다. 다른 컴퓨터에 이미 설치된 스킬은 그대로 유지됩니다.",
           "linkTitle": "미등록 스킬 링크",
           "linkDescription": "공유 번들은 Orca에서 검색하거나 나열할 수 없습니다. 링크는 자격 증명이므로 신뢰하는 사람에게만 보내세요.",
           "signInTitle": "스킬을 공유하려면 로그인하세요.",
@@ -13420,8 +13380,8 @@
           "linksReconnect": "공유 링크를 관리하려면 다시 로그인하세요.",
           "linksUnavailable": "지금은 공유 링크를 사용할 수 없습니다.",
           "linkCopied": "공유 링크가 복사되었습니다.",
-          "linkRevoked": "링크가 취소되었습니다.",
-          "revokeFailed": "Orca는 이 링크를 취소할 수 없습니다.",
+          "linkRevoked": "링크를 무효화했습니다.",
+          "revokeFailed": "Orca가 이 링크를 무효화하지 못했습니다.",
           "activeLinks": "활성 공유 링크",
           "activeLinksDescription": "링크가 있는 사람만 열 수 있습니다. 향후 검사 및 설치를 차단하려면 링크 공유를 해제하세요.",
           "noActiveLinks": "활성 링크가 없습니다. Skills에서 스킬 번들을 게시하여 하나 만드세요.",
@@ -13435,7 +13395,7 @@
           "keywordBundle": "묶음",
           "keywordLink": "링크",
           "keywordUnlisted": "비공개",
-          "keywordRevoke": "취소",
+          "keywordRevoke": "무효화",
           "ca754fefa1": "스킬 공유",
           "57e360b791": "스킬에서 관리",
           "c07ba8ab0b": "스킬 열기"
@@ -13999,7 +13959,7 @@
           "installHostPlaceholder": "Orca가 없는 SSH 호스트 선택",
           "oneActiveLink": "활성 링크 1개",
           "activeLinks": "활성 링크 {{value0}}개",
-          "shareDialogDescriptionRuns": "링크가 있는 사람은 취소할 때까지 이 컴퓨터에서 사용자 권한으로 명령을 실행할 수 있습니다.",
+          "shareDialogDescriptionRuns": "링크가 있는 사람은 링크를 무효화할 때까지 이 컴퓨터에서 사용자 권한으로 명령을 실행할 수 있습니다.",
           "shownAs": "다른 사람에게 {{name}}(으)로 표시됨",
           "editName": "편집",
           "close": "닫기",
@@ -14537,7 +14497,8 @@
             "selectedCount_one": "{{count}}개 선택됨",
             "selectedCount_other": "{{count}}개 선택됨",
             "stageCount": "스테이징 ({{count}})",
-            "unstageCount": "언스테이징 ({{count}})"
+            "unstageCount": "언스테이징 ({{count}})",
+            "clearSelection": "선택 해제"
           },
           "ChecksPanel": {
             "2ef90c9819": "실패한 체크에 대한 AI 에이전트를 시작했습니다.",
@@ -14569,10 +14530,6 @@
             "653c105ecc": "더 많은 PR 작업",
             "f316a8ca2b": "선택한 해결되지 않은 댓글이 없습니다.",
             "d00ebdc402": "AI로 {{value0}} 댓글 해결",
-            "5eb2163b6b": "에이전트를 시작하기 전에 프롬프트를 확인하세요. 프롬프트가 전달된 후 Orca가 선택한 호스트 스레드를 해결하고, 해결할 수 없는 댓글에는 답글을 남깁니다.",
-            "f273f2271c": "에이전트를 시작했습니다. {{value0}}개 해결됨, {{value1}}개 답글, {{value2}}개 건너뜀, {{value3}}개 실패.{{value4}}",
-            "aa95b81a3a": "에이전트를 시작했습니다. {{value0}}개 해결됨, {{value1}}개 답글, {{value2}}개 건너뜀, {{value3}}개 실패.",
-            "495b2f8c4b": "에이전트를 시작했지만 선택한 댓글을 해결하거나 답글할 수 없습니다.",
             "review": {
               "auto_retry": "Orca가 {{time}}에 다시 시도합니다.",
               "open_review": "검토 열기",
@@ -14582,12 +14539,16 @@
               "pending": "동기화 중…",
               "branch": "브랜치 동기화"
             },
-            "7e4b2a19c0": "답글을 게시할 GitHub PR을 확인하지 못했습니다.",
             "430f1a62d4": "선택한 스레드를 호스트에서 해결하지 못했습니다.",
             "updateReactionFailed": "반응을 업데이트하지 못했습니다.",
             "gitlabMoreActions": "더 많은 MR 작업",
             "gitlabLinkAnother": "다른 MR 연결",
-            "reviewUpdatedAt": "{{review}} {{time}} 업데이트됨"
+            "reviewUpdatedAt": "{{review}} {{time}} 업데이트됨",
+            "5c1e8f0a7d": "에이전트를 시작하기 전에 프롬프트를 확인하세요. 프롬프트가 전달된 후 Orca가 선택한 호스트 스레드를 해결합니다.",
+            "3b7d0e95c2": "에이전트를 시작했습니다. 해결된 스레드: {{value0}}개, 실패: {{value1}}개.{{value2}}",
+            "9e41c7a6d8": "에이전트를 시작했습니다. 해결된 스레드: {{value0}}개.",
+            "6f2a8d13b4": "에이전트를 시작했습니다.",
+            "d84c2f0e61": "에이전트를 시작했지만 선택한 스레드를 해결할 수 없습니다."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "{{value0}} 푸시 및 생성"
@@ -16705,8 +16666,7 @@
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "플로팅 워크스페이스 표시",
             "4cb418b991": "플로팅 워크스페이스 표시, 새 활동",
-            "5785dd9148": "플로팅 워크스페이스 최소화",
-            "bfe7809a70": "{{value0}} 플로팅 워크스페이스({{value1}})"
+            "5785dd9148": "플로팅 워크스페이스 최소화"
           },
           "FloatingTerminalWindowControls": {
             "2f6054342c": "최소화",
@@ -19148,9 +19108,13 @@
           "failed": "해당 자동화 작업이 완료되지 않았습니다."
         },
         "externalScope": {
-          "uncheckedHost": "{{hostLabel}}의 외부 자동화 관리자를 확인할 수 없습니다.",
-          "uncheckedHostCount_other": "호스트 {{count}}개의 외부 자동화 관리자를 확인할 수 없습니다.",
-          "uncheckedHostCount_one": "호스트 {{count}}개의 외부 자동화 관리자를 확인할 수 없습니다."
+          "uncheckedHost": "{{host}}을(를) 확인할 수 없습니다",
+          "uncheckedHostCount_one": "호스트 {{count}}개를 확인할 수 없습니다",
+          "uncheckedHostCount_other": "호스트 {{count}}개를 확인할 수 없습니다",
+          "retryUncheckedHosts": "다시 시도",
+          "uncheckedHostActions": "호스트 작업",
+          "removeNamedUncheckedHost": "{{host}} 제거…",
+          "removeUncheckedHost": "호스트 제거…"
         },
         "enablement": {
           "paused": "일시 중지됨"
@@ -20304,7 +20268,15 @@
         "ownershipUnknownShort": "아직 재개할 준비가 되지 않았습니다.",
         "notAttachedShort": "다시 연결되지 않았습니다.",
         "dispatchRejectedShort": "에이전트가 계속하기를 거부했습니다.",
-        "unsupportedShort": "Orca가 이 에이전트를 재개할 수 없습니다."
+        "unsupportedShort": "Orca가 이 에이전트를 재개할 수 없습니다.",
+        "mayStillRunShort": "에이전트가 아직 실행 중일 수 있습니다.",
+        "notSignedInShort": "로그인되어 있지 않습니다.",
+        "notInstalledShort": "에이전트가 설치되어 있지 않습니다.",
+        "conversationGoneShort": "저장된 대화가 없어졌습니다.",
+        "otherAccountShort": "대화가 다른 계정에 있습니다.",
+        "folderGoneShort": "폴더가 없어졌습니다.",
+        "startFailedShort": "에이전트가 시작되지 않았습니다.",
+        "commandNotRunnableShort": "설정의 명령으로 에이전트가 시작되지 않았습니다."
       }
     },
     "i18n": {
@@ -21254,6 +21226,8 @@
         "orcaStopUpdate": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다.",
         "orcaStopQuit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
         "orcaStopCrash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
+        "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
         "orcaStopRemote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
         "orcaStopCanContinue": "이 대화에서 계속할 수 있습니다.",
         "orcaStopUnnamedServer": "원격 서버",
@@ -22045,7 +22019,8 @@
       "offerCard": {
         "notNow": "나중에",
         "dismiss": "닫기",
-        "notSent": "봇에 보내지 못했습니다. 다시 시도하세요."
+        "notSent": "봇에 보내지 못했습니다. 다시 시도하세요.",
+        "maybeSent": "봇이 받았는지 확인하지 못했지만 이미 받았을 수 있습니다."
       },
       "tidyUp": {
         "tidiedMemory": "메모리 정리됨",
@@ -22303,7 +22278,7 @@
         "staysDefault": "{{email}} 계정이 기본으로 유지됩니다"
       },
       "workerDock": {
-        "commandOutputPending": "명령 출력이 아직 없습니다.",
+        "commandOutputPending": "아직 출력이 없습니다.",
         "notNow": "나중에",
         "retry": "다시 시도",
         "dismiss": "닫기",
@@ -22366,7 +22341,15 @@
         "workersKeepRunning": "워커는 계속 실행됩니다",
         "clearFailedWorkers": "실패한 워커 지우기",
         "mixedCount": "{{workers}} · {{commands}}",
-        "mixedCountSpoken": "{{workers}}, {{commands}}"
+        "mixedCountSpoken": "{{workers}}, {{commands}}",
+        "elsewhereChip_other": "다른 곳 {{count}}개",
+        "elsewhereSpoken_other": "다른 채팅에서 워커 {{count}}개 실행 중",
+        "elsewhereMoreSpoken_other": "다른 채팅에서 {{count}}개 더 실행 중",
+        "elsewhereRow_other": "{{chat}}, {{count}}개 실행 중, 채팅 열기",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}}개 실행 중",
+        "moreChats_other": "채팅 {{count}}개 더",
+        "otherChats": "다른 채팅",
+        "untitledChat": "제목 없는 채팅"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",
@@ -22963,7 +22946,10 @@
           "bottom": "맨 아래",
           "scrollback": "스크롤백",
           "snap": "스냅",
-          "position": "위치"
+          "position": "위치",
+          "bold": "굵게",
+          "bright": "밝은",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "이 컴퓨터의 Claude Code는 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 실시간으로 따라갑니다. 끄면 이전 Claude Code 테마로 복원됩니다. Claude Code에서 테마를 직접 고르면 동기화가 중단됩니다.",
@@ -23492,12 +23478,8 @@
           "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
           "recommended": "권장",
           "unsupported": "{{host}}에서 이 설정을 사용하려면 해당 호스트의 Orca를 업데이트하세요.",
-          "confirmTitle": "삭제된 워크스페이스의 에이전트 기록을 삭제할까요?",
-          "confirmDescription": "더 이상 없는 워크스페이스의 Orca, Claude Code, Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
           "cancel": "취소",
           "turnOn": "켜기",
-          "title": "워크스페이스를 삭제할 때 에이전트 기록 삭제",
-          "description": "삭제된 워크스페이스의 Orca, Claude Code, Codex 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
           "codexHistoryBadge": "Codex 기록: {{size}}",
           "codexHistoryBadgeAtLeast": "Codex 기록: {{size}} 이상",
           "codexHistoryTooltip": "{{host}}에서 Codex가 자체 채팅 기록에 사용하는 공간입니다. 아직 있는 워크스페이스의 채팅도 포함됩니다.",
@@ -23506,7 +23488,19 @@
           "transcripts": "대화 기록",
           "diskSpace": "디스크 공간",
           "cleanup": "정리",
-          "chatHistory": "채팅 기록 삭제"
+          "chatHistory": "채팅 기록 삭제",
+          "orcaConfirmTitle": "삭제된 워크스페이스의 Orca 채팅을 삭제할까요?",
+          "orcaConfirmDescription": "더 이상 없는 워크스페이스의 Orca 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
+          "cliConfirmTitle": "삭제된 워크스페이스의 Claude Code 및 Codex 기록을 삭제할까요?",
+          "cliConfirmDescription": "더 이상 없는 워크스페이스의 Claude Code 및 Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
+          "cliTitle": "워크스페이스를 삭제할 때 Claude Code 및 Codex 기록 삭제",
+          "cliDescription": "삭제된 워크스페이스의 Claude Code 및 Codex 대화 기록을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "orcaTitle": "워크스페이스를 삭제할 때 Orca 채팅 삭제",
+          "orcaDescription": "삭제된 워크스페이스의 Orca 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "legacyTitle": "워크스페이스를 삭제할 때 에이전트 기록 삭제",
+          "legacyDescription": "삭제된 워크스페이스의 Orca, Claude Code, Codex 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "legacyConfirmTitle": "삭제된 워크스페이스의 에이전트 기록을 삭제할까요?",
+          "legacyConfirmDescription": "더 이상 없는 워크스페이스의 Orca, Claude Code, Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다."
         }
       },
       "notifications": {
@@ -23533,6 +23527,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}}의 Git 사용자 이름"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "굵은 텍스트를 밝은 색으로 표시",
+        "boldBrightDescription": "굵은 텍스트를 기본 ANSI 색상 8가지의 밝은 변형으로 그립니다. 끄면 일반 색상을 유지합니다."
       }
     },
     "agentChildRow": {
@@ -25473,8 +25471,6 @@
       "refresh": "계정 새로고침",
       "upgrade": "계정이 나타나지 않으면 Orca 호스트를 업데이트하거나 다시 시작하세요.",
       "system": "시스템 기본값",
-      "active": "활성",
-      "select": "선택",
       "remove": "삭제",
       "removeTitle": "관리 계정을 삭제할까요?",
       "removeDescription": "먼저 이 프로필을 사용하는 에이전트를 중지하세요. 삭제하면 저장된 자격 증명과 대화 데이터가 지워집니다. 시스템 로그인은 변경되지 않습니다.",
@@ -25547,8 +25543,16 @@
       "currentLogin": "현재 agy 로그인",
       "currentNotSaved": "현재 agy 로그인 · 저장되지 않음",
       "noEmailNotSaved": "agy가 이메일을 알려주지 않음 · 저장되지 않음",
+      "adcAuth": "AGY_ADC_AUTH가 설정되어 agy와 채팅이 gcloud를 사용합니다 · Google 계정을 사용하려면 해제하세요",
+      "adcAuthTerminal": "AGY_ADC_AUTH가 설정되어 터미널의 agy가 gcloud를 사용합니다 · Google 계정을 사용하려면 해제하세요",
+      "adcTitle": "gcloud 자격 증명",
+      "environment": "환경 변수",
+      "googleLogin": "Google 로그인",
+      "expired": "만료됨",
+      "expiredUnused": "{{date}}에 만료됨 · 저장 안 됨",
+      "expiredOn": "{{date}}에 만료됨",
+      "signInAgain": "다시 로그인",
       "saveShort": "저장",
-      "active": "활성",
       "chatTitle": "Antigravity 채팅",
       "terminalTitle": "터미널의 agy",
       "terminalDescription": "agy가 저장한 자체 계정을 사용합니다. 전환하면 새 agy 세션에 적용됩니다.",
@@ -26380,9 +26384,7 @@
       "serverGuidance": "시작한 터미널 또는 서비스에서 서버를 중지한 후 다시 시도하세요. 연결된 기기는 연결이 끊어집니다.",
       "mixedGuidance": "다른 Orca 창을 모두 닫고, 시작한 터미널 또는 서비스에서 서버를 중지하세요. 연결된 기기는 연결이 끊어집니다. 그런 다음 다시 시도하세요.",
       "instanceGuidance": "다른 Orca 인스턴스를 종료한 후 다시 시도하세요. 다운로드한 업데이트는 준비된 상태로 유지됩니다.",
-      "waitingAriaLabel": "다른 Orca 인스턴스를 기다리는 업데이트입니다. 클릭하여 펼치세요.",
       "preparingLabel": "업데이트 준비 중",
-      "preparingAriaLabel": "업데이트 준비 중입니다. 클릭하여 펼치세요.",
       "browserSummary": "백그라운드 Orca 서버의 브라우저가 아직 이 앱을 사용하고 있습니다.",
       "browserGuidance": "아래 프로세스를 종료한 후 다시 시도하세요. 서버는 브라우저 없이 계속 실행됩니다. 다른 컴퓨터가 이 Mac을 SSH 호스트로 사용하는 경우 해당 컴퓨터의 Orca를 업데이트하면 업데이트 시 브라우저가 자동으로 일시 중지됩니다."
     },
@@ -26507,11 +26509,11 @@
     },
     "resources": "리소스",
     "ptys": "PTY",
+    "memory": "메모리",
+    "trackedMemoryOfCapacity": "물리 RAM {{capacity}} 중 {{tracked}}가 집계됨",
     "countUnavailable": "터미널 수를 사용할 수 없음",
     "openToObserve": "리소스를 열어 터미널 세션을 관찰하세요.",
     "refresh": "새로고침",
-    "restartLocal": "로컬 데몬 다시 시작",
-    "killAllLocal": "모든 로컬 세션 종료",
     "killFailed": "터미널을 종료할 수 없습니다. 마지막으로 관찰된 세션이 유지됩니다.",
     "owner": {
       "orca": "Orca",
@@ -27492,6 +27494,8 @@
       "subject": "{{subject}} 관련",
       "contains": "“{{text}}” 포함",
       "from": "{{people}}에게서",
+      "except": "{{people}} 제외",
+      "project": "{{projects}} 프로젝트에서",
       "you": "나",
       "onOwnerMessage": "내 메시지에서",
       "slackThread": "{{channel}}의 스레드에서",
@@ -27503,6 +27507,8 @@
         "slackChannel_other": "Slack 채널 {{count}}개",
         "githubRepo_other": "저장소 {{count}}개",
         "linearTeam_other": "Linear 팀 {{count}}개",
+        "linearProject_one": "Linear 프로젝트",
+        "linearProject_other": "Linear 프로젝트 {{count}}개",
         "githubSubject": "이슈 또는 PR",
         "linearSubject": "Linear 이슈",
         "people_other": "{{count}}명",
@@ -29302,6 +29308,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "답장 대상: {{question}}. 질문으로 이동",
         "linked": "· {{links}} 연결함",
+        "setWait": "대기 {{name}}을(를) 설정함",
+        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
+        "waitWoke": "대기 {{name}}이(가) 깨어남",
+        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
+        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
+        "waitCancelled": "대기 {{name}}이(가) 취소됨",
+        "openChat": "채팅 열기",
+        "onPr": "PR #{{number}}",
         "made": "· 이 항목을 추가함",
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "moved": "· 이 항목을 이동함 →",
@@ -29419,7 +29433,7 @@
         "serverPr": "서버 작업의 PR은 아직 표시되지 않습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "watchingPr": "PR #{{number}} 지켜보는 중"
       },
       "menu": {
         "waiting": "대기 중…"
@@ -29475,17 +29489,15 @@
       "ask": {
         "notSentYet": "아직 보내지 않음",
         "recommended": "권장",
-        "typeAnswer": "답변을 입력하세요",
         "replaced": "에이전트가 새 질문을 했습니다. 읽은 다음 답장하세요.",
         "replacedByNewer": "새 질문으로 대체됨",
         "skipped": "건너뜀",
         "send": "보내기",
         "sending": "보내는 중…",
-        "sendSome": "{{count}}/{{total}} 보내기",
-        "sendSomeLabel": "답변 {{total}}개 중 {{count}}개 보내기",
         "changeAnswer": "{{question}}: {{answer}}. 답변 변경",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
-        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요."
+        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
+        "suggested": "추천"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {
@@ -29630,7 +29642,9 @@
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
       "continuesShort": "{{time}}에 계속",
-      "rowLine": "사용 한도 · {{time}}",
+      "reachedTitle": "사용 한도에 도달함",
+      "resumesDetail": "재개: {{time}}",
+      "resetsDetail": "초기화: {{time}}",
       "continuesTip": "{{time}}에 자동으로 계속",
       "hitLimit": "한도 도달 · {{time}}에 초기화",
       "hitShort": "한도 도달",
@@ -29657,6 +29671,7 @@
       "avatarHomeUnreadable": "저장된 사진을 읽지 못했습니다. 다시 선택하세요.",
       "folderNotOwned": "이 bot의 폴더를 확인하지 못했습니다.",
       "avatarInvalid": "그 사진을 사용할 수 없습니다. PNG 또는 JPG 이미지를 선택하세요.",
+      "avatarTooBusy": "그 사진은 너무 복잡해서 보낼 수 없습니다. 더 단순한 사진을 사용해 보세요.",
       "unsavedDrafts": "봇 폴더에 저장하지 않은 편집 내용이 있습니다. 파일을 저장하거나 닫은 다음 다시 삭제하세요.",
       "purposeTooLongForHost": "{{host}}의 Orca는 용도를 200자까지만 받을 수 있습니다. 줄이거나 {{host}}의 Orca를 업데이트하세요.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."
@@ -31394,17 +31409,11 @@
     "copyCommand": "복사",
     "manualHint": "터미널에서 실행:",
     "noOutput": "명령이 아무것도 출력하지 않았습니다.",
-    "heading_one": "CLI 업데이트 {{count}}개 사용 가능",
-    "heading_other": "CLI 업데이트 {{count}}개 사용 가능",
     "updateAll": "모두 업데이트",
     "thisComputer": "이 컴퓨터",
     "statusUpdating": "CLI 업데이트 중",
-    "statusUpdatingTooltip": "에이전트 CLI 업데이트가 실행 중입니다",
-    "statusFailed": "CLI 업데이트 실패",
-    "statusFailedTooltip": "열어서 문제를 확인하세요",
     "statusCount_one": "CLI 업데이트 {{count}}개",
     "statusCount_other": "CLI 업데이트 {{count}}개",
-    "statusTooltip": "에이전트 CLI의 새 버전이 나왔습니다",
     "failedButton": "업데이트 실패",
     "failedChip": "업데이트 실패",
     "failedChipLabel": "업데이트 실패: 오류 보기",
@@ -31427,7 +31436,10 @@
     "toastFailedCount_one": "업데이트 {{count}}개 실패",
     "toastFailedCount_other": "업데이트 {{count}}개 실패",
     "toastClose": "닫기",
-    "queued": "대기 중"
+    "queued": "대기 중",
+    "unreadAfterUpdate": "업데이트 후 Orca가 {{location}}의 버전을 읽지 못했습니다.",
+    "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
+    "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다."
   },
   "backgroundWorkerPaused": {
     "title": "반복해서 중단된 일부 백그라운드 작업을 일시 중지했습니다",

@@ -29,7 +29,7 @@ type JournalSqlDatabaseOptions = {
 
 export class JournalSqlDatabase {
   readonly readers: JournalSqlReaderPool
-  private readonly conversions: JournalSqlConversions
+  readonly conversions: JournalSqlConversions
   private readonly activity = new JournalSqlActivity()
   private readonly maintenance: JournalSqlBackgroundMaintenance
   private readonly sessions = new Map<string, Promise<unknown>>()
@@ -74,7 +74,7 @@ export class JournalSqlDatabase {
     options: JournalSqlDatabaseOptions & { writerPath?: string }
   ): Promise<JournalSqlDatabase> {
     const filename = journalDomainDatabasePath(stateDirectory)
-    const writer = new JournalSqlOwner(filename, stateDirectory, options.writerPath)
+    const writer = await JournalSqlOwner.start(filename, stateDirectory, options.writerPath)
     try {
       return new JournalSqlDatabase(writer, stateDirectory, await writer.opened(), options)
     } catch (error) {
