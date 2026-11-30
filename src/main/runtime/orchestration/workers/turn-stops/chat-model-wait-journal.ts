@@ -4,9 +4,12 @@ import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type ChatModelWaitJournal = {
-  /** Calls `onItems` with the ids each commit changed, or null when the journal was replaced
-   *  (nothing seen before still holds); returns the unsubscribe. */
-  observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
+  /** Calls `onItems` with the ids each commit changed and where the journal stands after it, or
+   *  null when the journal was replaced (nothing seen before still holds); returns the unsubscribe. */
+  observe: (
+    sessionId: string,
+    onItems: (itemIds: readonly string[] | null, cursor?: AgentJournalCursor) => void
+  ) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
   /** Where the journal stands: any write moves it. */
   head: (sessionId: string) => Promise<AgentJournalCursor | null>
@@ -25,9 +28,12 @@ export const hostJournal: ChatModelWaitJournal = {
           onItems(null)
           return
         }
-        const ids = publication.commit?.items.flatMap((item) => (item.deleted ? [] : [item.itemId]))
-        if (ids?.length) {
-          onItems(ids)
+        const { commit } = publication
+        if (commit) {
+          onItems(
+            commit.items.flatMap((item) => (item.deleted ? [] : [item.itemId])),
+            commit.cursor
+          )
         }
       },
       error: (error) =>
