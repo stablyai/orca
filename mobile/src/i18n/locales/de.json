@@ -560,9 +560,6 @@
     "queuedMessages": {
       "deleteAll": "Alle löschen",
       "editMessage": "Nachricht bearbeiten",
-      "showLess": "Weniger anzeigen",
-      "moreCount_one": "{{count}} weitere",
-      "moreCount_other": "{{count}} weitere",
       "deleteMessage": "Nachricht löschen",
       "queuedCount_one": "{{count}} Nachricht in der Warteschlange",
       "queuedCount_other": "{{count}} Nachrichten in der Warteschlange",
@@ -570,7 +567,9 @@
       "pausedState": "Pausiert",
       "queuedState": "In der Warteschlange",
       "resume": "Fortsetzen",
-      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen"
+      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen",
+      "foldedNextFrom": "{{summary}}, als Nächstes von {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, als Nächstes: {{message}}"
     },
     "offlineQueue": {
       "failed": "Nicht gesendet – zum erneuten Versuch auf Senden tippen",
@@ -2805,7 +2804,11 @@
       "hostUnsupported": "Genehmigt. Orca auf dem Host des Arbeitsbereichs aktualisieren, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "changedAgain": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs hat sich seit der Prüfung erneut geändert.",
       "runFailed": "Die Einrichtung konnte nicht gestartet werden."
-    }
+    },
+    "groupProjects_one": "Gruppe · {{count}} Projekt",
+    "groupProjects_other": "Gruppe · {{count}} Projekte",
+    "groupSetupSkipped": "Setup wurde nicht ausgeführt, weil das Setup dieser Gruppe auf diesem Computer noch nicht freigegeben ist.",
+    "groupCreateUnconfirmed": "Der Computer hat nicht gemeldet, welchen Arbeitsbereich er erstellt hat. Prüfe deine Arbeitsbereiche, bevor du einen weiteren erstellst."
   },
   "notifications": {
     "desktopChannel": {
@@ -3587,11 +3590,9 @@
       "images_other": "{{count}} Bilder",
       "moreActions": "Weitere Aktionen",
       "you": "Du",
-      "send": "Senden",
       "sendAgainHint": "Diese Nachricht erneut senden",
-      "sendHint": "Diese Nachricht senden",
-      "steer": "Steuern",
-      "steerHint": "Ohne Unterbrechung des Modells übermitteln"
+      "steerHint": "Ohne Unterbrechung des Modells übermitteln",
+      "sendNow": "Jetzt senden"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Befehle können nicht in einer Nachricht in der Warteschlange gespeichert werden.",
@@ -5277,7 +5278,10 @@
       "repositoryNotInOrca": "Repository nicht in Orca",
       "status": "Status",
       "type": "Typ",
-      "workspaceCreationRequirement": "Arbeitsbereiche können nur aus GitHub-Issues und Pull Requests erstellt werden."
+      "workspaceCreationRequirement": "Arbeitsbereiche können nur aus GitHub-Issues und Pull Requests erstellt werden.",
+      "notInOrca": "Nicht in Orca",
+      "cloneTo": "Nach {{host}} klonen",
+      "chooseItsFolder": "Ordner auswählen…"
     },
     "projectFieldEditors": {
       "clearField": "Feld leeren",
@@ -5474,6 +5478,9 @@
     "github": {
       "needsNewerOrca": "Zum Bearbeiten von GitHub-Elementen ist eine neuere Version nötig.",
       "repositoryServer": "dem Server, auf dem dieses Repository läuft"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "Es konnte nicht bestätigt werden, welcher Computer dieses Konto speichert. Verbinde dich neu und versuche es dann erneut."
     }
   },
   "terminal": {
@@ -5550,7 +5557,6 @@
       "automaticName": "Automatischer Name",
       "existing": "Bestehender Branch",
       "existingHint": "Neue Commits werden diesem Branch hinzugefügt.",
-      "hostUpdateRequired": "Orca auf dem Host des Arbeitsbereichs aktualisieren, um einen Branch wiederzuverwenden oder explizit einen separaten Branch zu erstellen.",
       "newHint": "Einen neuen lokalen Branch erstellen",
       "newName": "Name des neuen Branches",
       "title": "Branch für diesen Worktree"
@@ -8202,7 +8208,10 @@
       "offline": "Offline",
       "offEnd": "Bots sind auf {{host}} ausgeschaltet.",
       "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
-      "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen."
+      "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen.",
+      "showMore": "{{count}} weitere anzeigen",
+      "showMoreBots_one": "{{count}} weiteren Bot anzeigen",
+      "showMoreBots_other": "{{count}} weitere Bots anzeigen"
     },
     "search": {
       "pausedMatches_one": "{{count}} pausierter Treffer",

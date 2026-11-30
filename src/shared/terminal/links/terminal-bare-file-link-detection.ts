@@ -1,3 +1,4 @@
+import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
 import {
   detectTerminalFileLinkRanges,
   terminalFileLinkRangesOverlap,
@@ -7,20 +8,6 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
-
-const EXTENSIONLESS_FILENAMES = new Set([
-  'Makefile',
-  'Dockerfile',
-  'Rakefile',
-  'Gemfile',
-  'Procfile',
-  'LICENSE',
-  'README',
-  'CHANGELOG',
-  'AUTHORS',
-  'NOTICE',
-  'CONTRIBUTING'
-])
 
 const BARE_FILENAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
@@ -38,7 +25,7 @@ function looksLikeFilename(token: string): boolean {
   if (token.includes('.')) {
     return !/^\.+$/.test(token)
   }
-  return EXTENSIONLESS_FILENAMES.has(token)
+  return isKnownExtensionlessFilename(token)
 }
 
 // Reject obvious prose before filesystem probes while retaining common extensionless project filenames.

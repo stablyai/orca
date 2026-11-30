@@ -560,9 +560,6 @@
     "queuedMessages": {
       "deleteAll": "すべて削除",
       "editMessage": "メッセージを編集",
-      "showLess": "表示を減らす",
-      "moreCount_one": "他 {{count}} 件",
-      "moreCount_other": "他 {{count}} 件",
       "deleteMessage": "メッセージを削除",
       "queuedCount_one": "送信待ちのメッセージ {{count}} 件",
       "queuedCount_other": "送信待ちのメッセージ {{count}} 件",
@@ -570,7 +567,9 @@
       "pausedState": "一時停止中",
       "queuedState": "キュー待ち",
       "resume": "再開",
-      "resumeSending": "キュー内のメッセージの送信を再開"
+      "resumeSending": "キュー内のメッセージの送信を再開",
+      "foldedNextFrom": "{{summary}}、次は {{sender}} から: {{message}}",
+      "foldedNext": "{{summary}}、次: {{message}}"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -2795,7 +2794,11 @@
       "hostUnsupported": "承認しました。既存のワークスペースでセットアップを実行するには、ワークスペースのホストの Orca を更新してください。",
       "changedAgain": "セットアップは実行されませんでした。確認した後に、このワークスペースの orca.yaml が再度変更されています。",
       "runFailed": "セットアップを開始できませんでした。"
-    }
+    },
+    "groupProjects_one": "グループ · {{count}} 件のプロジェクト",
+    "groupProjects_other": "グループ · {{count}} 件のプロジェクト",
+    "groupSetupSkipped": "このグループのセットアップがそのコンピューターでまだ承認されていないため、セットアップは実行されませんでした。",
+    "groupCreateUnconfirmed": "コンピューターが作成したワークスペースを返しませんでした。別のものを作成する前にワークスペースを確認してください。"
   },
   "notifications": {
     "desktopChannel": {
@@ -3575,11 +3578,9 @@
       "images_other": "画像 {{count}} 枚",
       "moreActions": "その他の操作",
       "you": "あなた",
-      "send": "送信",
       "sendAgainHint": "このメッセージを再送信",
-      "sendHint": "このメッセージを送信",
-      "steer": "今すぐ送信",
-      "steerHint": "モデルを中断せずに送信します"
+      "steerHint": "モデルを中断せずに送信します",
+      "sendNow": "今すぐ送信"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "キュー内のメッセージにコマンドは保存できません。",
@@ -5262,7 +5263,10 @@
       "repositoryNotInOrca": "このリポジトリは Orca に登録されていません",
       "status": "状態",
       "type": "種類",
-      "workspaceCreationRequirement": "ワークスペースは GitHub の Issue と PR からのみ作成できます。"
+      "workspaceCreationRequirement": "ワークスペースは GitHub の Issue と PR からのみ作成できます。",
+      "notInOrca": "Orca にありません",
+      "cloneTo": "{{host}} にクローン",
+      "chooseItsFolder": "フォルダーを選択…"
     },
     "projectFieldEditors": {
       "clearField": "フィールドをクリア",
@@ -5459,6 +5463,9 @@
     "github": {
       "needsNewerOrca": "GitHub の項目を編集するには新しいバージョンが必要です。",
       "repositoryServer": "このリポジトリを実行しているサーバー"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "このアカウントを保存するコンピュータを確認できませんでした。再接続してからもう一度お試しください。"
     }
   },
   "terminal": {
@@ -5535,7 +5542,6 @@
       "automaticName": "自動で命名",
       "existing": "既存のブランチ",
       "existingHint": "新しいコミットはこのブランチに追加されます。",
-      "hostUpdateRequired": "ブランチを再利用するか、別のブランチを明示的に作成するには、ワークスペースのホストで Orca を更新してください。",
       "newHint": "新しいローカルブランチを作成",
       "newName": "新しいブランチ名",
       "title": "このワークツリーのブランチ"
@@ -8170,7 +8176,9 @@
       "offline": "オフライン",
       "offEnd": "{{host}} のボットはオフです。",
       "readFailed": "{{host}} のボットを読み込めませんでした。",
-      "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。"
+      "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。",
+      "showMore": "さらに {{count}} 件を表示",
+      "showMoreBots_other": "さらに {{count}} 件のボットを表示"
     },
     "search": {
       "pausedMatches_other": "一時停止中のボットに {{count}} 件一致",

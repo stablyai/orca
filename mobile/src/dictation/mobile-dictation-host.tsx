@@ -75,8 +75,9 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   const clipboard = useClipboardWriter()
   const speech = useMobileDictationSpeech()
   const { say: speak } = speech
-  // This document's computer; a server's refusal keeps its own sentence, since this host can't name the server.
-  const hostUpdate = useHostUpdateToast()
+  // The dictation's computer, not the route's: a route can move to another computer while it runs.
+  // A server's refusal keeps its own sentence, since this host can't name the server.
+  const hostUpdate = useHostUpdateToast(owner?.hostId)
   const hostUpdateRef = useRef(hostUpdate)
   useEffect(() => {
     hostUpdateRef.current = hostUpdate

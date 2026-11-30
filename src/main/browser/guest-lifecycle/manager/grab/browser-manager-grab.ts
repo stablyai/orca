@@ -271,13 +271,19 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     return result
   }
 
-  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason): void {
-    this.nativeKeysByTabId.get(browserTabId)?.stop()
-    this.nativeKeysByTabId.delete(browserTabId)
-    if (reason === 'evicted' || reason === 'navigation') {
-      this.grabLabelAvoidAreaByTabId.delete(browserTabId)
+  /**
+   * With `opId`, only that op is cancelled: a newer op or a re-armed picker's keys on the page are
+   * left alone, and the op's own wait stops its keys only if a re-arm has not replaced them.
+   */
+  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason, opId?: string): void {
+    if (opId === undefined) {
+      this.nativeKeysByTabId.get(browserTabId)?.stop()
+      this.nativeKeysByTabId.delete(browserTabId)
+      if (reason === 'evicted' || reason === 'navigation') {
+        this.grabLabelAvoidAreaByTabId.delete(browserTabId)
+      }
     }
-    this.grabSessionController.cancelGrabOp(browserTabId, reason)
+    this.grabSessionController.cancelGrabOp(browserTabId, reason, opId)
   }
 
   async captureSelectionScreenshot(

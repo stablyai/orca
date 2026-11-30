@@ -560,9 +560,6 @@
     "queuedMessages": {
       "deleteAll": "全部删除",
       "editMessage": "编辑消息",
-      "showLess": "收起",
-      "moreCount_one": "另外 {{count}} 条",
-      "moreCount_other": "另外 {{count}} 条",
       "deleteMessage": "删除消息",
       "queuedCount_one": "{{count}} 条排队消息",
       "queuedCount_other": "{{count}} 条排队消息",
@@ -570,7 +567,9 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息"
+      "resumeSending": "继续发送排队的消息",
+      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
+      "foldedNext": "{{summary}}，下一条：{{message}}"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -2802,7 +2801,11 @@
       "hostUnsupported": "已批准，请更新工作区主机上的 Orca，以便为现有工作区运行设置脚本",
       "changedAgain": "设置脚本未运行：在你审查之后，此工作区的 orca.yaml 再次发生了更改",
       "runFailed": "无法启动设置脚本"
-    }
+    },
+    "groupProjects_one": "分组 · {{count}} 个项目",
+    "groupProjects_other": "分组 · {{count}} 个项目",
+    "groupSetupSkipped": "该分组的设置尚未在那台电脑上批准，因此未运行设置。",
+    "groupCreateUnconfirmed": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。"
   },
   "notifications": {
     "desktopChannel": {
@@ -3584,11 +3587,9 @@
       "images_other": "{{count}} 张图片",
       "moreActions": "更多操作",
       "you": "你",
-      "send": "发送",
       "sendAgainHint": "再次发送此消息",
-      "sendHint": "发送此消息",
-      "steer": "立即发送",
-      "steerHint": "提交且不中断模型"
+      "steerHint": "提交且不中断模型",
+      "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "排队消息中不能保存命令",
@@ -5274,7 +5275,10 @@
       "repositoryNotInOrca": "仓库不在 Orca 中",
       "status": "状态",
       "type": "类型",
-      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区"
+      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区",
+      "notInOrca": "不在 Orca 中",
+      "cloneTo": "克隆到 {{host}}",
+      "chooseItsFolder": "选择其文件夹…"
     },
     "projectFieldEditors": {
       "clearField": "清空字段",
@@ -5471,6 +5475,9 @@
     "github": {
       "needsNewerOrca": "编辑 GitHub 项目需要更新的版本。",
       "repositoryServer": "运行此仓库的服务器"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "无法确认由哪台电脑保存此账户。请重新连接后再试。"
     }
   },
   "terminal": {
@@ -5547,7 +5554,6 @@
       "automaticName": "自动命名",
       "existing": "现有分支",
       "existingHint": "新提交将添加到此分支",
-      "hostUpdateRequired": "请更新工作区主机上的 Orca，以复用分支或明确选择创建独立分支",
       "newHint": "创建新的本地分支",
       "newName": "新分支名称",
       "title": "此工作树使用的分支"
@@ -6833,7 +6839,10 @@
       "offline": "离线",
       "offEnd": "{{host}} 上的 Bots 已关闭",
       "readFailed": "无法加载 {{host}} 上的 bots",
-      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots"
+      "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots",
+      "showMore": "再显示 {{count}} 个",
+      "showMoreBots_one": "再显示 {{count}} 个 bot",
+      "showMoreBots_other": "再显示 {{count}} 个 bots"
     },
     "items": {
       "chat": {

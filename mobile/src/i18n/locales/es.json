@@ -561,10 +561,6 @@
     "queuedMessages": {
       "deleteAll": "Eliminar todo",
       "editMessage": "Editar mensaje",
-      "showLess": "Mostrar menos",
-      "moreCount_one": "{{count}} más",
-      "moreCount_other": "{{count}} más",
-      "moreCount_many": "{{count}} más",
       "deleteMessage": "Eliminar mensaje",
       "queuedCount_one": "{{count}} mensaje en cola",
       "queuedCount_other": "{{count}} mensajes en cola",
@@ -573,7 +569,9 @@
       "pausedState": "En pausa",
       "queuedState": "En cola",
       "resume": "Reanudar",
-      "resumeSending": "Reanudar el envío de los mensajes en cola"
+      "resumeSending": "Reanudar el envío de los mensajes en cola",
+      "foldedNextFrom": "{{summary}}, siguiente de {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, siguiente: {{message}}"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",
@@ -2876,7 +2874,12 @@
       "hostUnsupported": "Aprobado. Actualiza Orca en el host del espacio de trabajo para ejecutar la configuración en un espacio de trabajo existente.",
       "changedAgain": "La configuración no se ejecutó: el orca.yaml de este espacio de trabajo volvió a cambiar después de que lo revisaras.",
       "runFailed": "No se pudo iniciar la configuración."
-    }
+    },
+    "groupProjects_one": "Grupo · {{count}} proyecto",
+    "groupProjects_other": "Grupo · {{count}} proyectos",
+    "groupSetupSkipped": "La configuración no se ejecutó porque la de este grupo aún no está aprobada en ese equipo.",
+    "groupProjects_many": "Grupo · {{count}} proyectos",
+    "groupCreateUnconfirmed": "El equipo no indicó qué espacio de trabajo creó. Revisa tus espacios de trabajo antes de crear otro."
   },
   "notifications": {
     "desktopChannel": {
@@ -3702,11 +3705,9 @@
       "images_other": "{{count}} imágenes",
       "moreActions": "Más acciones",
       "you": "Tú",
-      "send": "Enviar",
       "sendAgainHint": "Volver a enviar este mensaje",
-      "sendHint": "Enviar este mensaje",
-      "steer": "Enviar ahora",
-      "steerHint": "Enviar sin interrumpir al modelo"
+      "steerHint": "Enviar sin interrumpir al modelo",
+      "sendNow": "Enviar ahora"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "No se pueden guardar comandos en un mensaje en cola.",
@@ -5428,7 +5429,10 @@
       "repositoryNotInOrca": "Repositorio no está en Orca",
       "status": "Estado",
       "type": "Tipo",
-      "workspaceCreationRequirement": "Solo se pueden crear espacios de trabajo a partir de issues y pull requests de GitHub."
+      "workspaceCreationRequirement": "Solo se pueden crear espacios de trabajo a partir de issues y pull requests de GitHub.",
+      "notInOrca": "No está en Orca",
+      "cloneTo": "Clonar en {{host}}",
+      "chooseItsFolder": "Elegir su carpeta…"
     },
     "projectFieldEditors": {
       "clearField": "Vaciar campo",
@@ -5627,6 +5631,9 @@
     "github": {
       "needsNewerOrca": "Para editar elementos de GitHub se necesita una versión más reciente.",
       "repositoryServer": "el servidor que ejecuta este repositorio"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "No se pudo confirmar qué ordenador guarda esta cuenta. Vuelve a conectarte e inténtalo de nuevo."
     }
   },
   "terminal": {
@@ -5703,7 +5710,6 @@
       "automaticName": "Nombre automático",
       "existing": "Rama existente",
       "existingHint": "Los nuevos commits se añaden a esta rama.",
-      "hostUpdateRequired": "Actualiza Orca en el host del espacio de trabajo para reutilizar una rama o crear explícitamente una rama independiente.",
       "newHint": "Crear una nueva rama local",
       "newName": "Nombre de la nueva rama",
       "title": "Rama para este árbol de trabajo"
@@ -8382,7 +8388,11 @@
       "offline": "Sin conexión",
       "offEnd": "Los bots están desactivados en {{host}}.",
       "readFailed": "No se pudieron cargar los bots de {{host}}.",
-      "updateToSee": "Actualiza Orca en {{host}} para ver sus bots."
+      "updateToSee": "Actualiza Orca en {{host}} para ver sus bots.",
+      "showMore": "Mostrar {{count}} más",
+      "showMoreBots_one": "Mostrar {{count}} bot más",
+      "showMoreBots_many": "Mostrar {{count}} bots más",
+      "showMoreBots_other": "Mostrar {{count}} bots más"
     },
     "search": {
       "pausedMatches_many": "{{count}} coincidencias en pausa",

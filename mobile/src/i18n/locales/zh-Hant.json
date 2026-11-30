@@ -560,9 +560,6 @@
     "queuedMessages": {
       "deleteAll": "全部刪除",
       "editMessage": "編輯訊息",
-      "showLess": "收合",
-      "moreCount_one": "還有 {{count}} 則",
-      "moreCount_other": "還有 {{count}} 則",
       "deleteMessage": "刪除訊息",
       "queuedCount_one": "{{count}} 則排隊中的訊息",
       "queuedCount_other": "{{count}} 則排隊中的訊息",
@@ -570,7 +567,9 @@
       "pausedState": "已暫停",
       "queuedState": "已排隊",
       "resume": "繼續",
-      "resumeSending": "繼續傳送排隊的訊息"
+      "resumeSending": "繼續傳送排隊的訊息",
+      "foldedNextFrom": "{{summary}}，下一則來自 {{sender}}：{{message}}",
+      "foldedNext": "{{summary}}，下一則：{{message}}"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",
@@ -2795,7 +2794,11 @@
       "hostUnsupported": "已核准。請更新工作區主機上的 Orca，才能為既有工作區執行設定指令碼。",
       "changedAgain": "設定指令碼未執行：你審查後，此工作區的 orca.yaml 又有變更。",
       "runFailed": "無法執行設定指令碼。"
-    }
+    },
+    "groupProjects_one": "群組 · {{count}} 個專案",
+    "groupProjects_other": "群組 · {{count}} 個專案",
+    "groupSetupSkipped": "此群組的設定尚未在該電腦上核准，因此未執行設定。",
+    "groupCreateUnconfirmed": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。"
   },
   "notifications": {
     "desktopChannel": {
@@ -3575,11 +3578,9 @@
       "images_other": "{{count}} 張圖片",
       "moreActions": "更多操作",
       "you": "你",
-      "send": "傳送",
       "sendAgainHint": "再次傳送此訊息",
-      "sendHint": "傳送此訊息",
-      "steer": "引導",
-      "steerHint": "提交且不中斷模型"
+      "steerHint": "提交且不中斷模型",
+      "sendNow": "立即傳送"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "無法將命令儲存在排隊中的訊息內。",
@@ -5262,7 +5263,10 @@
       "repositoryNotInOrca": "存放庫不在 Orca 中",
       "status": "狀態",
       "type": "類型",
-      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。"
+      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。",
+      "notInOrca": "不在 Orca 中",
+      "cloneTo": "複製到 {{host}}",
+      "chooseItsFolder": "選擇其資料夾…"
     },
     "projectFieldEditors": {
       "clearField": "清除欄位",
@@ -5459,6 +5463,9 @@
     "github": {
       "needsNewerOrca": "編輯 GitHub 項目需要更新的版本。",
       "repositoryServer": "執行此儲存庫的伺服器"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "無法確認由哪台電腦儲存此帳號。請重新連線後再試一次。"
     }
   },
   "terminal": {
@@ -5535,7 +5542,6 @@
       "automaticName": "自動命名",
       "existing": "現有分支",
       "existingHint": "新提交會加入此分支。",
-      "hostUpdateRequired": "請更新工作區主機上的 Orca，才能重複使用分支或明確選擇建立獨立分支。",
       "newHint": "建立新的本機分支",
       "newName": "新分支名稱",
       "title": "此工作樹的分支"
@@ -6461,7 +6467,9 @@
       "offline": "離線",
       "offEnd": "{{host}} 已關閉機器人功能。",
       "readFailed": "無法載入 {{host}} 上的機器人。",
-      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。"
+      "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
+      "showMore": "再顯示 {{count}} 個",
+      "showMoreBots_other": "再顯示 {{count}} 個機器人"
     },
     "items": {
       "chat": {
