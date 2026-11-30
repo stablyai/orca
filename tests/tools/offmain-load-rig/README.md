@@ -29,5 +29,7 @@ Default work root: `~/orca-lanes/offmain-step0-rig`. Every launched PID goes to 
 
 - `rig-main-preload.cjs`: timing spans at main's entry points (IPC dispatch and invoke handlers, socket `data` events, timers and immediates), the focused pty's input arrival, daemon write and echo forward, GC entries, event-loop delay, and per window a V8 CPU profile (250 us) and a sampling heap profile.
 - `rig-native-sample.mjs` (macOS): `sample` of the main thread, classed by reliable markers only (libuv/JS entry vs Chromium native), because Electron Framework is only partly symbolized.
+- `s10x5-trace`: a Chromium trace of the window (`contentTracing`); `main-thread-trace-tasks.py` lists the browser main thread's longest tasks, to tell a long native task from an idle gap.
+- `rig-machine-load.mjs`: background load beside a run (total CPU %, other processes' CPU %, free memory), joined to each window by the summary.
 - `offmain-load-classes.mjs`: which source paths are runtime (moves to orcad), shell (stays in main) or host.
 - Windows with the native sampler or V8 profile on are for attribution; their latencies include the probes' cost. `s10x5-noprobe` is the clean latency base.
