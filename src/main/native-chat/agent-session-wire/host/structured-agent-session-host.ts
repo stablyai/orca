@@ -304,7 +304,6 @@ export class StructuredAgentSessionHost {
   conversationOutline = (sessionId: string) => this.background.conversationOutline(sessionId)
   namingPrompt = this.reads.namingPrompt
   approvalPrompt = this.reads.approvalPrompt
-  newestRootItem = this.reads.newestRootItem
   automationRun = this.reads.automationRun
   queuedSendAnswer = this.reads.queuedSendAnswer
   sendAnswer = this.reads.sendAnswer

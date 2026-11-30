@@ -48,7 +48,7 @@ const hostJournal: ChatModelWaitJournal = {
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
   newest: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.newestRootItem(sessionId)) ?? null
+    (await getStructuredAgentSessionHost()?.reads.newestRootItem(sessionId)) ?? null
 }
 
 type Watch = {
