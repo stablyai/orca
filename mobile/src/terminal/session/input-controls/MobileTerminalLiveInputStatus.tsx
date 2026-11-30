@@ -1,8 +1,11 @@
 import { useContext, type RefObject } from 'react'
-import { Text, View, type HostInstance } from 'react-native'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { X } from 'lucide-react-native'
 import { radii, spacing, typography } from '../../../theme/mobile-theme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { COMPOSER_CONTROL_HIT_SLOP } from '../../../components/composer-input/composer-input-styles'
 import { TailClippedText } from '../../../components/list/TailClippedText'
 import {
   mobileDictationStatusTitle,
@@ -21,6 +24,7 @@ type MobileTerminalLiveInputStatusProps = {
   readonly cancelRef: RefObject<HostInstance | null>
   readonly dictationMode: string | undefined
   readonly isAttaching: boolean
+  readonly onCancelAttach: () => void
   // Words heard so far that will be typed into this terminal.
   readonly heard: string
 }
@@ -31,9 +35,11 @@ export function MobileTerminalLiveInputStatus({
   cancelRef,
   dictationMode,
   isAttaching,
+  onCancelAttach,
   heard
 }: MobileTerminalLiveInputStatusProps) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const live = useContext(MobileDictationLiveContext)
   const dictationTitle = mobileDictationStatusTitle(dictation, t)
@@ -49,10 +55,19 @@ export function MobileTerminalLiveInputStatus({
   }
   if (!dictationTitle) {
     return isAttaching ? (
-      <View style={styles.status} pointerEvents="none">
-        <Text style={styles.uploading} numberOfLines={1}>
+      <View style={styles.status} pointerEvents="box-none">
+        <Text style={styles.uploading} numberOfLines={1} pointerEvents="none">
           {t('session.terminalLiveInputStatus.uploading', 'Uploading…')}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('session.terminalLiveInputStatus.cancelUpload', 'Cancel upload')}
+          style={({ pressed }) => [styles.cancelUpload, pressed && styles.cancelPressed]}
+          hitSlop={COMPOSER_CONTROL_HIT_SLOP}
+          onPress={onCancelAttach}
+        >
+          <X pointerEvents="none" size={16} color={colors.textPrimary} strokeWidth={2.4} />
+        </Pressable>
       </View>
     ) : null
   }
@@ -123,6 +138,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     color: colors.textSecondary,
     fontSize: typography.bodySize
+  },
+  cancelUpload: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  cancelPressed: {
+    opacity: 0.6
   },
   detailLine: {
     flex: 1

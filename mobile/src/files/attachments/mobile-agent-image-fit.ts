@@ -2,6 +2,7 @@ import {
   AGENT_IMAGE_MAX_BYTES,
   AGENT_IMAGE_MAX_LONG_EDGE,
   CLIPBOARD_IMAGE_MAX_PIXELS,
+  CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR,
   clipboardImageSizeWithinEdge,
   encodeClipboardImageWithinLimit,
@@ -23,6 +24,7 @@ import {
   type LongImageTile
 } from '../../../../src/shared/clipboard/long-image-tiles'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
+import { inMemoryBase64Chunks } from '../../platform/media-picking/picked-file-base64-chunks'
 import type {
   PickedMobileFile,
   PickedMobileImage
@@ -255,27 +257,36 @@ export async function fitMobileAgentImage(image: PickedMobileImage): Promise<Pic
 
 /** A HEIC/HEIF/TIFF picked from Files becomes a JPEG when this WebView decodes it; otherwise it goes as picked. */
 export async function agentReadablePickedFile(file: PickedMobileFile): Promise<PickedMobileFile> {
-  if (!isAgentConvertibleImagePath(file.name)) {
+  // Only image-sized files are read whole; anything larger streams up untouched.
+  if (
+    !isAgentConvertibleImagePath(file.name) ||
+    file.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
+  ) {
     return file
   }
+  let original = ''
+  for await (const chunk of file.chunks()) {
+    original += chunk
+  }
+  const asPicked: PickedMobileFile = { ...file, chunks: () => inMemoryBase64Chunks(original) }
   // One JPEG would drop a scan's later pages, so such a TIFF goes as picked. Its directory can sit at
   // the end of the file, so only a TIFF is read whole.
-  const signature = decodeBase64Bytes(file.base64.slice(0, SIGNATURE_BASE64_CHARS))
-  const bytes =
-    detectImageFileExtension(signature) === 'tiff' ? decodeBase64Bytes(file.base64) : null
+  const signature = decodeBase64Bytes(original.slice(0, SIGNATURE_BASE64_CHARS))
+  const bytes = detectImageFileExtension(signature) === 'tiff' ? decodeBase64Bytes(original) : null
   const view = bytes && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (view && tiffFirstPage(view)?.severalPages !== false) {
-    return file
+    return asPicked
   }
   try {
-    const base64 = await fitMobileAgentImageBase64(file.base64, file.mime)
+    const base64 = await fitMobileAgentImageBase64(original, file.mime)
     return {
       name: `${file.name.replace(/\.[^.]+$/, '')}.jpg`,
       mime: 'image/jpeg',
       byteLength: base64DecodedByteLength(base64),
-      base64
+      chunks: () => inMemoryBase64Chunks(base64),
+      ...(file.dispose ? { dispose: file.dispose } : {})
     }
   } catch {
-    return file
+    return asPicked
   }
 }
