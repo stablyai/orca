@@ -280,6 +280,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     return hostScopedGroups
       ? scopeHostSectionCollapse({
           rows: sectioned,
+          plannedRows: rows,
           collapsedGroups: effectiveCollapsedGroups
         })
       : sectioned

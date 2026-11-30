@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { Row } from '../row-types'
 import type { HostSectionRow } from './host-section-rows'
 import { mayDrawHostSections, type HostSectionScope } from './host-section-visibility'
 import { PINNED_GROUP_KEY, getProjectGroupHeaderKey } from '../sections/group-keys'
@@ -35,14 +36,19 @@ export function deferHostSectionCollapse(
   return new Set([...collapsedGroups].filter((key) => !isDeferred(key)))
 }
 
-/** Project group ids whose header has a collapsed ancestor group, by real parentage: a group with
- * no rows sits outside host sections, so neighbouring rows do not tell its parent. */
+/** Project group ids with a collapsed ancestor group, by real parentage over the planned rows:
+ * a group with no rows sits outside host sections, and a collapsed host section drops its parent's
+ * header, so the sectioned rows cannot tell. A parent the plan did not list ends the chain. */
 function getGroupsUnderCollapsedGroup(
-  rows: readonly HostSectionRow[],
+  plannedRows: readonly Row[],
   collapsedGroups: ReadonlySet<string>
-): Set<string> {
+): ReadonlySet<string> {
+  const hidden = new Set<string>()
+  if (![...collapsedGroups].some(isProjectGroupSectionKey)) {
+    return hidden
+  }
   const parentIdByGroupId = new Map<string, string | null>()
-  for (const row of rows) {
+  for (const row of plannedRows) {
     if (
       row.type === 'header' &&
       !row.repo &&
@@ -52,17 +58,36 @@ function getGroupsUnderCollapsedGroup(
       parentIdByGroupId.set(row.projectGroup.id, row.projectGroup.parentGroupId)
     }
   }
-  const hidden = new Set<string>()
+  // Each group's answer is kept, so every chain is walked once.
+  const underCollapsedByGroupId = new Map<string, boolean>()
   for (const groupId of parentIdByGroupId.keys()) {
-    const seen = new Set([groupId])
-    let parentId = parentIdByGroupId.get(groupId)
-    while (parentId && !seen.has(parentId) && parentIdByGroupId.has(parentId)) {
-      if (collapsedGroups.has(getProjectGroupHeaderKey(parentId))) {
-        hidden.add(groupId)
+    const chain: string[] = []
+    const seen = new Set<string>()
+    let groupInChain = groupId
+    let underCollapsed = false
+    for (;;) {
+      const known = underCollapsedByGroupId.get(groupInChain)
+      if (known !== undefined) {
+        underCollapsed = known
         break
       }
-      seen.add(parentId)
-      parentId = parentIdByGroupId.get(parentId)
+      chain.push(groupInChain)
+      seen.add(groupInChain)
+      const parentId = parentIdByGroupId.get(groupInChain)
+      if (!parentId || seen.has(parentId) || !parentIdByGroupId.has(parentId)) {
+        break
+      }
+      if (collapsedGroups.has(getProjectGroupHeaderKey(parentId))) {
+        underCollapsed = true
+        break
+      }
+      groupInChain = parentId
+    }
+    for (const id of chain) {
+      underCollapsedByGroupId.set(id, underCollapsed)
+      if (underCollapsed) {
+        hidden.add(id)
+      }
     }
   }
   return hidden
@@ -70,9 +95,14 @@ function getGroupsUnderCollapsedGroup(
 
 export function scopeHostSectionCollapse(args: {
   rows: readonly HostSectionRow[]
+  /** The rows addHostSectionRows sectioned: every project group header the plan listed. */
+  plannedRows: readonly Row[]
   collapsedGroups: ReadonlySet<string>
 }): HostSectionRow[] {
-  const groupsUnderCollapsedGroup = getGroupsUnderCollapsedGroup(args.rows, args.collapsedGroups)
+  const groupsUnderCollapsedGroup = getGroupsUnderCollapsedGroup(
+    args.plannedRows,
+    args.collapsedGroups
+  )
   let sectionCollapsed = false
   // Inside a host section, a collapsed project group hides every row until a header at its own
   // depth or shallower; the path drawn before each run of rows keeps that nesting exact.
