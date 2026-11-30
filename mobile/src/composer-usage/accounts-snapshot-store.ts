@@ -27,7 +27,11 @@ function entryFor(client: RpcClient): Entry {
 
 function startStream(client: RpcClient, entry: Entry): () => void {
   let stopped = false
+  // This attempt, not the lifetime cache. A reopened composer must accept a fresh list
+  // when the host has no stream; a snapshot that arrives on this attempt still wins.
+  let received = false
   const accept = (snapshot: AccountsSnapshot): void => {
+    received = true
     entry.snapshot = snapshot
     for (const listener of entry.listeners) {
       listener()
@@ -41,7 +45,7 @@ function startStream(client: RpcClient, entry: Entry): () => void {
   // Hosts without the stream still answer the one-shot list; a streamed snapshot is never older.
   void client.sendRequest('accounts.list').then(
     (res) => {
-      if (stopped || entry.snapshot !== null || !res.ok) {
+      if (stopped || received || !res.ok) {
         return
       }
       try {
