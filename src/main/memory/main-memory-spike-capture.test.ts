@@ -149,11 +149,11 @@ it('does not re-capture an unchanged plateau after a short-window spike or miss 
 
 it('coalesces heartbeat async drains while disk I/O is stalled', async () => {
   const MINUTE = 60_000
-  let resolveDrain: (() => void) | null = null
+  const resolvers: Array<() => void> = []
   const stalledFlushAsync = vi.fn(
     () =>
       new Promise<void>((resolve) => {
-        resolveDrain = resolve
+        resolvers.push(resolve)
       })
   )
   setActiveSink({
@@ -171,7 +171,7 @@ it('coalesces heartbeat async drains while disk I/O is stalled', async () => {
   expect(stalledFlushAsync).toHaveBeenCalledTimes(1)
 
   // Once disk I/O recovers, the next heartbeat drains normally
-  resolveDrain?.()
+  resolvers.shift()?.()
   await new Promise((resolve) => setImmediate(resolve))
   observeMainMemorySample(400, 24 * 60 * MINUTE + 10 * MINUTE)
   expect(stalledFlushAsync).toHaveBeenCalledTimes(2)
