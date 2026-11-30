@@ -74,7 +74,6 @@ export function createMobileWebShellSession(
     requestedBuildId: null,
     requestedCompat: null,
     verdicted: false,
-    manifestFirst: false,
     pageFaultBuildId: null,
     verifiedDownloadBuildId: null,
     ...CLEAR_RETRY_FLAGS,
@@ -117,7 +116,7 @@ function onCacheRead(
     return step(session, { cached: generation })
   }
   const manifestFirst = session.manifestFirst || refreshRequested
-  // Only this read honors Try again / Reconnect's ask-first; a later flow opens cache as usual.
+  // Only this read honors Try again / Reconnect's ask-first; keep it armed while read-manifest is in flight so a gate restart still checks first.
   const patch = { cached: generation, manifestFirst: false }
   const verdict = gateVerdict(gates)
   if (verdict.kind === 'open') {
@@ -133,7 +132,9 @@ function onCacheRead(
         return opened
       }
     }
-    return step(session, { ...patch, state: CHECKING }, [{ kind: 'read-manifest' }])
+    return step(session, { cached: generation, manifestFirst, state: CHECKING }, [
+      { kind: 'read-manifest' }
+    ])
   }
   if (generation === null || !shellRunsGeneration(generation.compat)) {
     // Nothing to show yet: offline says so unless the dial is still retrying; dialling and pending wait for the host.
@@ -175,7 +176,7 @@ function onManifestRead(
     manifest
   })
   if (verdict.kind === 'blocked') {
-    return step(session, { state: { kind: 'wall', verdict } })
+    return step(session, { ...CLEAR_RETRY_FLAGS, state: { kind: 'wall', verdict } })
   }
   const view = {
     ...routeViewOf(manifest.routes, session.routePathname, session.wide),
@@ -189,7 +190,7 @@ function onManifestRead(
       refusal !== null && (session.appNamesRoute || refusal.reason === 'page-route-grant-missing')
         ? ({ kind: 'wall', verdict: refusal } as const)
         : ROUTE_UNAVAILABLE
-    return step(session, { ...view, state })
+    return step(session, { ...view, ...CLEAR_RETRY_FLAGS, state })
   }
   return resolveManifestOpen(session, manifest, view, openCached)
 }

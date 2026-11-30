@@ -137,10 +137,26 @@ describe('shell failure recovery invariants', () => {
     })
     expect(cacheRead.effects).toEqual([{ kind: 'read-manifest' }])
 
+    // A gate reconnect before the manifest replies keeps manifestFirst armed instead of reopening the failed build directly.
+    const gateDropped = reduceMobileWebShellSession(cacheRead.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'connecting' })
+    })
+    const gateRestored = reduceMobileWebShellSession(gateDropped.session, {
+      type: 'gates-changed',
+      gates: gates()
+    })
+    const cacheAfterReconnect = reduceMobileWebShellSession(gateRestored.session, {
+      type: 'cache-read',
+      flow: gateRestored.session.flow,
+      generation: cached('build-a')
+    })
+    expect(cacheAfterReconnect.effects).toEqual([{ kind: 'read-manifest' }])
+
     // Same buildId on host: reopens local verified generation with zero download or delete-cache.
-    const sameBuild = reduceMobileWebShellSession(cacheRead.session, {
+    const sameBuild = reduceMobileWebShellSession(cacheAfterReconnect.session, {
       type: 'manifest-read',
-      flow: cacheRead.session.flow,
+      flow: cacheAfterReconnect.session.flow,
       manifest: manifest('build-a')
     })
     expect(sameBuild.effects.map((effect) => effect.kind)).toEqual(['open-generation'])

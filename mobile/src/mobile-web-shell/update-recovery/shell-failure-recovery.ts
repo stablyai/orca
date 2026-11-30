@@ -15,6 +15,7 @@ import { CHECKING } from '../host-gates/mobile-web-shell-gates'
 const REMOUNT = { kind: 'remount' } as const
 
 export const CLEAR_RETRY_FLAGS = {
+  manifestFirst: false,
   redownloadBuildId: null,
   retryingSameBuildId: null,
   sameBuildReopened: false
