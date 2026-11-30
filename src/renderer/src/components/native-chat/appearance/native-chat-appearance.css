@@ -159,6 +159,11 @@
   timeline-scope: --native-chat-question-options, --native-chat-question-body;
 }
 
+[data-native-chat-dock-fit~='transcript'] .native-chat-question-card-column {
+  max-width: none;
+  padding-block: var(--spacing);
+}
+
 .native-chat-question-card-options,
 .native-chat-question-card-question,
 [data-native-chat-dock-fit~='card'] .native-chat-question-card-body,
