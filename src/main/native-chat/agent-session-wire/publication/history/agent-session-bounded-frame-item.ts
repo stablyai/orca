@@ -81,23 +81,26 @@ export function stripOptionalRowOwner(item: AgentJournalRenderItem): AgentJourna
   return item
 }
 
-export function boundProjectedRows<T>(
-  before: readonly T[],
-  after: readonly T[]
-): { items: readonly T[]; changed: boolean } {
+export function boundProjectedRows(
+  before: readonly AgentJournalRenderItem[],
+  after: readonly AgentJournalRenderItem[]
+): { items: readonly AgentJournalRenderItem[]; changed: boolean } {
   let keptOriginal = false
-  const bounded = after.map((nextItem, index) => {
+  const boundedItems = after.map((nextItem, index) => {
     const prevItem = before[index]
     if (nextItem === prevItem || prevItem === undefined) {
       return nextItem
     }
-    if (jsonBytes(nextItem) > BOUNDED_FRAME_ROW_BYTES) {
+    const prevBytes = bounded.get(prevItem)?.bytes
+    const nextBytes =
+      prevBytes !== undefined ? prevBytes + optionalRowOwnerBytes(nextItem) : jsonBytes(nextItem)
+    if (nextBytes > BOUNDED_FRAME_ROW_BYTES) {
       keptOriginal = true
       return prevItem
     }
     return nextItem
   })
-  return keptOriginal ? { items: bounded, changed: true } : { items: after, changed: false }
+  return keptOriginal ? { items: boundedItems, changed: true } : { items: after, changed: false }
 }
 
 export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
@@ -113,6 +116,7 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
         const measured = measureHistoryItem(stripped)
         if (measured.bytes <= BOUNDED_FRAME_ROW_BYTES) {
           bounded.set(item, measured)
+          bounded.set(measured.item, measured)
           return measured
         }
         candidate = stripped
@@ -124,6 +128,7 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
       oversizedFrameItem(candidate)
     result = fitted === item ? formed : measureHistoryItem(fitted)
     bounded.set(item, result)
+    bounded.set(result.item, result)
   }
   return result
 }
