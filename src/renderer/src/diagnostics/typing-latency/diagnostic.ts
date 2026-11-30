@@ -225,6 +225,9 @@ export function installTypingLatencyDiagnostic(): void {
     start: startProbe,
     stop: stopProbe,
     report: reportProbe,
-    settled: () => (active ?? lastState)?.longTasks.settled() ?? Promise.resolve()
+    settled: () => {
+      active?.longTasks.flush()
+      return (active ?? lastState)?.longTasks.settled() ?? Promise.resolve()
+    }
   }
 }
