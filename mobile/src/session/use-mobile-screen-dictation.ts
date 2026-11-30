@@ -65,7 +65,6 @@ export function useMobileScreenDictation(
   const routeName = route.name
   const [instance] = useState(() => ({}))
   const [inFront, setInFront] = useState(true)
-  const autoSend = useMobileSessionDictationAutoSend(connState === 'connected', route.conversation)
   useFocusEffect(
     useCallback(() => {
       setInFront(true)
@@ -81,6 +80,7 @@ export function useMobileScreenDictation(
     host.subscribe,
     shown ? host.getDictation : host.getIdleDictation
   )
+  const autoSend = useMobileSessionDictationAutoSend(connState === 'connected', route, dictation)
   const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
   // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
   const navigation = useNavigation()
