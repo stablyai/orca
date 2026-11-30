@@ -34,7 +34,10 @@ export function seedTool(rows: readonly AgentJournalRenderItem[]): AgentJournalR
 }
 
 /** Journal order (where a row was created): its sequence, then its place in that batch. */
-export function journalRowAfter(row: AgentJournalRenderItem, than: AgentJournalRenderItem): boolean {
+export function journalRowAfter(
+  row: AgentJournalRenderItem,
+  than: AgentJournalRenderItem
+): boolean {
   return row.sequence !== than.sequence
     ? row.sequence > than.sequence
     : (row.sequenceIndex ?? 0) > (than.sequenceIndex ?? 0)

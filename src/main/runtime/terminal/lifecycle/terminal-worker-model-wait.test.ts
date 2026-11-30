@@ -310,13 +310,8 @@ describe('a terminal Codex worker waiting on its model', () => {
     watcher: RuntimeTerminalWorkerModelWait,
     wait: TerminalModelWait
   ): Promise<boolean> {
-    let result: boolean | undefined
-    const observed = watcher.observeWorkerModelWait(PANE, wait).then((keep) => (result = keep))
-    // The rollout's stat and read are real I/O between the looks' timers.
-    for (let step = 0; step < 200 && result === undefined; step++) {
-      await new Promise((resolve) => setImmediate(resolve))
-      await vi.advanceTimersByTimeAsync(1_000)
-    }
+    const observed = watcher.observeWorkerModelWait(PANE, wait)
+    await vi.advanceTimersByTimeAsync(LOOKS_MS)
     return observed
   }
 

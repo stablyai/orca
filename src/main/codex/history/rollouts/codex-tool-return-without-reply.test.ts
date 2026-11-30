@@ -58,7 +58,10 @@ it('waits for every parallel call to return before calling it a stall', () => {
 
 it('keeps an earlier call open across a model message, and counts a call with no output row as returned', () => {
   // Call A (no hooks) runs on; the model comments, calls B, and B returns: A is still running.
-  const commentary = row('2026-11-28T12:00:03Z', 'response_item', { type: 'message', role: 'assistant' })
+  const commentary = row('2026-11-28T12:00:03Z', 'response_item', {
+    type: 'message',
+    role: 'assistant'
+  })
   expect(
     codexToolReturnWithoutReply(
       rollout(
@@ -74,7 +77,10 @@ it('keeps an earlier call open across a model message, and counts a call with no
     codexToolReturnWithoutReply(
       rollout(
         reasoning('2026-11-28T12:00:00Z'),
-        row('2026-11-28T12:00:02Z', 'response_item', { type: 'web_search_call', status: 'completed' })
+        row('2026-11-28T12:00:02Z', 'response_item', {
+          type: 'web_search_call',
+          status: 'completed'
+        })
       )
     )
   ).toBe(Date.parse('2026-11-28T12:00:02Z'))

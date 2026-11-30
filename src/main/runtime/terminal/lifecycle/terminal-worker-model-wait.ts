@@ -33,12 +33,6 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return false
     }
     const codex = wait.agent === 'codex'
-    // Codex reports only a stall after a tool, and a told stall retires its stretch. While its
-    // rollout is unchanged since a read found none, there is nothing to look at again.
-    const stamp = codex ? await rolloutStamp(wait.transcriptPath) : undefined
-    if (codex && stamp !== undefined && wait.toolReturn()?.stamp === stamp) {
-      return true
-    }
     const replyScreen = codex ? codexReplyScreen : claudeReplyScreen
     const grew = (before: readonly string[], later: readonly string[]) =>
       replyScreen(before) !== replyScreen(later)
@@ -61,7 +55,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         wait.outputSeen(screen)
         return true
       }
-      return this.observeCodexModelWait(handle, paneKey, wait, stamp)
+      return this.observeCodexModelWait(handle, paneKey, wait)
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
     // Claude shows as done waits on nothing.
@@ -95,10 +89,15 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
   private async observeCodexModelWait(
     handle: string,
     paneKey: string,
-    wait: TerminalModelWait,
-    stamp: string | undefined
+    wait: TerminalModelWait
   ): Promise<boolean> {
     if (!wait.stillWaiting() || !wait.transcriptPath) {
+      return true
+    }
+    // A told stall retires its stretch, so only a read that found none is kept. While the rollout
+    // is unchanged since then, there is nothing to read again.
+    const stamp = await rolloutStamp(wait.transcriptPath)
+    if (stamp !== undefined && wait.toolReturn()?.stamp === stamp) {
       return true
     }
     const at = await readClaudeToolReturnWithoutRequest({
