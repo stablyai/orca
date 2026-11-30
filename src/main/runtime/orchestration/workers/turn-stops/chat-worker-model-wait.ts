@@ -133,9 +133,7 @@ export class ChatWorkerModelWait {
         continue
       }
       // A paused row's revision is the tool or prompt moving: activity, whatever its read says.
-      if (watch.paused.has(itemId)) {
-        watch.activityAt = this.now()
-      }
+      watch.activityAt = watch.paused.has(itemId) ? this.now() : watch.activityAt
       const reading = watch.reading.get(itemId)
       if (reading) {
         // A tool streaming its output commits often: one read in flight, then one for the latest.
