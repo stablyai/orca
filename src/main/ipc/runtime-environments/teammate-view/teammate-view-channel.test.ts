@@ -7,6 +7,7 @@ import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { WebContents } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
@@ -68,9 +69,13 @@ import {
 import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
 import type { RpcContext } from '../../../runtime/rpc/core'
 
+type WindowContentsRef = Pick<WebContents, 'id'>
+
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 const listeners = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>())
-const windowByContents = vi.hoisted(() => new WeakMap<object, { webContents: object }>())
+const windowByContents = vi.hoisted(
+  () => new WeakMap<WindowContentsRef, { webContents: WindowContentsRef }>()
+)
 vi.mock('electron', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ipcMain: {
@@ -82,7 +87,7 @@ vi.mock('electron', async (importOriginal) => ({
     removeAllListeners: (channel: string) => listeners.delete(channel)
   },
   BrowserWindow: {
-    fromWebContents: (contents: object) => windowByContents.get(contents) ?? null
+    fromWebContents: (contents: WindowContentsRef) => windowByContents.get(contents) ?? null
   }
 }))
 
@@ -124,7 +129,7 @@ function window(
   })
   if (options.attachedView) {
     // An attached WebContentsView resolves to its parent BrowserWindow, whose webContents is different.
-    windowByContents.set(contents, { webContents: {} })
+    windowByContents.set(contents, { webContents: { id: -1 } })
   } else if (options.isWindow !== false) {
     windowByContents.set(contents, { webContents: contents })
   }

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { WebContents } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
@@ -30,9 +31,13 @@ import {
 } from '../../../bots/team-share/teammate-tabs.test-support'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
+type WindowContentsRef = Pick<WebContents, 'id'>
+
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 const listeners = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>())
-const windowByContents = vi.hoisted(() => new WeakMap<object, { webContents: object }>())
+const windowByContents = vi.hoisted(
+  () => new WeakMap<WindowContentsRef, { webContents: WindowContentsRef }>()
+)
 vi.mock('electron', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ipcMain: {
@@ -44,7 +49,7 @@ vi.mock('electron', async (importOriginal) => ({
     removeAllListeners: (channel: string) => listeners.delete(channel)
   },
   BrowserWindow: {
-    fromWebContents: (contents: object) => windowByContents.get(contents) ?? null
+    fromWebContents: (contents: WindowContentsRef) => windowByContents.get(contents) ?? null
   }
 }))
 
