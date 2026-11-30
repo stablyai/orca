@@ -59,8 +59,12 @@ function collapseRuntimePathSlashes(value: string): string {
 
 /** Comparison keys only, never real paths. NFC unifies macOS picker NFD with agent NFC (#10832); this knowingly permits canonical equivalence on byte-exact Linux/SSH hosts. */
 export function normalizeRuntimePathForComparison(rawValue: string): string {
+  return runtimePathComparisonKey(rawValue, true)
+}
+
+function runtimePathComparisonKey(rawValue: string, normalizeUnicode: boolean): string {
   // Normalize before any folding so the WSL alias branch below is covered too.
-  const value = rawValue.normalize('NFC')
+  const value = normalizeUnicode ? rawValue.normalize('NFC') : rawValue
   const isWindowsPath = isWindowsAbsolutePathLike(value)
   // Backslash is legal in POSIX names; fold only paths proving Windows drive/UNC semantics.
   const normalized = trimRuntimePathTrailingSlash(
@@ -147,9 +151,13 @@ export function isPathInsideOrEqual(rootPath: string, candidatePath: string): bo
   return candidate.startsWith(root) && candidate.charCodeAt(root.length) === SLASH_CHAR_CODE
 }
 
-export function relativePathInsideRoot(rootPath: string, candidatePath: string): string | null {
-  const comparisonRoot = normalizeRuntimePathForComparison(rootPath)
-  const comparisonCandidate = normalizeRuntimePathForComparison(candidatePath)
+export function relativePathInsideRoot(
+  rootPath: string,
+  candidatePath: string,
+  { normalizeUnicode = true } = {}
+): string | null {
+  const comparisonRoot = runtimePathComparisonKey(rootPath, normalizeUnicode)
+  const comparisonCandidate = runtimePathComparisonKey(candidatePath, normalizeUnicode)
   if (comparisonCandidate === comparisonRoot) {
     return ''
   }
@@ -162,7 +170,7 @@ export function relativePathInsideRoot(rootPath: string, candidatePath: string):
   }
   // Classify Windows syntax on NFC too (Kelvin folds to K), preserving raw bytes for returned suffixes; otherwise comparison and slicing count different segments.
   const normalizedCandidate = trimRuntimePathTrailingSlash(
-    isWindowsAbsolutePathLike(candidatePath.normalize('NFC'))
+    isWindowsAbsolutePathLike(normalizeUnicode ? candidatePath.normalize('NFC') : candidatePath)
       ? normalizeRuntimePathSeparators(candidatePath)
       : collapseRuntimePathSlashes(candidatePath)
   )

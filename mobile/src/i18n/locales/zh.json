@@ -262,6 +262,10 @@
     }
   },
   "browser": {
+    "previewMode": {
+      "localPreview": "本地高清预览",
+      "sharedDesktop": "共享桌面"
+    },
     "clientHost": {
       "openOnNamed": "已在 {{device}} 上打开",
       "openOn": "已在另一台电脑上打开",
@@ -1589,6 +1593,13 @@
       "dismissNotice": "关闭通知"
     },
     "htmlPreview": {
+      "loading": "正在加载 HTML 预览…",
+      "restrictWorkspaceFiles": "限制工作区文件访问",
+      "allowWorkspaceFiles": "允许访问所有工作区文件",
+      "workspaceFileAccess": "预览打开期间，此 HTML 可以读取工作区中的任何文件。",
+      "allowWorkspaceFilesConfirm": "允许访问",
+      "openLink": "打开外部链接？",
+      "openLinkConfirm": "打开链接",
       "preview": "预览",
       "previewRenderedHtml": "预览渲染后的 HTML",
       "source": "源码",

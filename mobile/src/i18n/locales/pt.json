@@ -269,6 +269,10 @@
     }
   },
   "browser": {
+    "previewMode": {
+      "localPreview": "Prévia local em HD",
+      "sharedDesktop": "Área de trabalho compartilhada"
+    },
     "clientHost": {
       "openOnNamed": "Abrir em {{device}}",
       "openOn": "Abrir em outro computador",
@@ -1643,6 +1647,13 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
+      "loading": "Carregando prévia HTML…",
+      "restrictWorkspaceFiles": "Restringir arquivos do espaço de trabalho",
+      "allowWorkspaceFiles": "Permitir todos os arquivos do espaço de trabalho",
+      "workspaceFileAccess": "Este HTML pode ler qualquer arquivo do espaço de trabalho enquanto a prévia estiver aberta.",
+      "allowWorkspaceFilesConfirm": "Permitir acesso",
+      "openLink": "Abrir link externo?",
+      "openLinkConfirm": "Abrir link",
       "preview": "Pré-visualização",
       "previewRenderedHtml": "Pré-visualizar HTML renderizado",
       "source": "Código-fonte",

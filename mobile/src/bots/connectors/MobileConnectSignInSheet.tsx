@@ -54,7 +54,7 @@ export function MobileConnectSignInSheet(
           />
           <View style={styles.page}>
             <MobileBrowserTabBody
-              key={tab.browserPageId ?? tab.id}
+              key={tab.id}
               {...pane}
               tab={tab}
               bare

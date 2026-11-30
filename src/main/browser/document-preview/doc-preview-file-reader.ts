@@ -1,7 +1,7 @@
 import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
-import { FONT_FILE_MIME_TYPES } from '../../../shared/file-preview/font-file-extensions'
+import { docPreviewContentType } from '../../../shared/document-preview/doc-preview-content-type'
 import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
 import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import {
@@ -55,37 +55,8 @@ export type DocPreviewReadOutcome =
   | { ok: true; media: DocPreviewMediaSource; contentType: string }
   | { ok: false; status: number; reason: DocPreviewFileFailureReason; message: string }
 
-const DOC_PREVIEW_CONTENT_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  '.md': 'text/plain; charset=utf-8',
-  '.csv': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.bmp': 'image/bmp',
-  '.ico': 'image/x-icon',
-  '.pdf': 'application/pdf',
-  ...FONT_FILE_MIME_TYPES,
-  ...MEDIA_FILE_MIME_TYPES
-}
-
 function isDocPreviewMediaPath(path: string): boolean {
   return MEDIA_FILE_MIME_TYPES[extname(path).toLowerCase()] !== undefined
-}
-
-export function docPreviewContentType(relativePath: string): string {
-  return (
-    DOC_PREVIEW_CONTENT_TYPES[extname(relativePath).toLowerCase()] ?? 'application/octet-stream'
-  )
 }
 
 type PreviewFileBytes = {

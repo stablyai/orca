@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Code, Eye } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -12,9 +13,16 @@ type Props = {
   onModeChange: (mode: MobilePreviewMode) => void
   previewLabel: string
   sourceLabel: string
+  action?: ReactNode
 }
 
-export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sourceLabel }: Props) {
+export function MobilePreviewSourceTabs({
+  mode,
+  onModeChange,
+  previewLabel,
+  sourceLabel,
+  action
+}: Props) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -52,6 +60,7 @@ export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sour
         <Code size={13} color={colors.textSecondary} strokeWidth={2.2} />
         <Text style={styles.toggleText}>{t('components.htmlPreview.source', 'Source')}</Text>
       </Pressable>
+      {action ? <View style={styles.action}>{action}</View> : null}
     </View>
   )
 }
@@ -65,6 +74,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle
   },
+  action: { marginLeft: 'auto', justifyContent: 'center' },
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',

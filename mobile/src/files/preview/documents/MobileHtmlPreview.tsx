@@ -1,3 +1,7 @@
+import { MobileNativeDocPreview } from './MobileNativeDocPreview'
+import { useWorkspaceDocPreview } from './use-workspace-doc-preview'
+import { isMobileHtmlPath } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-doc-preview-verb'
+import { MobileStateButton } from '../../../components/feedback/MobileStateView'
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -8,6 +12,9 @@ import { useHtmlPreviewLinkGrant } from './use-html-preview-link-grant'
 
 export type MobileHtmlPreviewProps = {
   html: string
+  worktreeId?: string
+  entryRelativePath?: string
+  onOpenSharedDesktop?: () => void
   // Rendered when the user flips to "Source" (the existing syntax view).
   renderSource: () => React.ReactNode
   /** Source for a line-targeted open, so the target line is what shows first. */
@@ -24,17 +31,21 @@ export const MOBILE_HTML_PREVIEW_SANDBOX = 'allow-top-navigation-by-user-activat
 // Without externalNavigation, omit navigation sandbox token too: older shell cancels/drops taps. Keep this fence and html-preview-inert-links rewrite; neither replaces other.
 export const MOBILE_HTML_PREVIEW_SEALED_SANDBOX = ''
 
-// Use srcdoc: inherits shipped CSP without matching frame-src; blob is blocked by frame-src none and WebKit frame-ancestors none.
-// Inherited img/font/connect/script policies still constrain artifact; https images can report view through fixed author URL, but scripts cannot add dynamic data.
-// Shell Referrer-Policy:no-referrer is required: WebKit ignores iframe referrerPolicy for srcdoc images, unlike Chromium.
+// The policy is also needed when srcdoc is rendered outside the native shell.
+const SRCDOC_POLICY = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">`
+
 export function MobileHtmlPreview({
   html,
+  worktreeId,
+  entryRelativePath,
+  onOpenSharedDesktop,
   renderSource,
   initialMode = 'preview',
   notice
 }: MobileHtmlPreviewProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const { bridge, executionHost } = useWorkspaceDocPreview()
   const [mode, setMode] = useState<MobilePreviewMode>(initialMode)
   // Read immutable session grants once after init, before page mounts.
   const linksOpen = useHtmlPreviewLinkGrant()
@@ -44,19 +55,38 @@ export function MobileHtmlPreview({
     return () => (rendered ??= linksOpen ? html : htmlPreviewWithInertLinks(html))
   }, [html, linksOpen])
 
+  const fallback = () => <PreviewFrame html={getPreviewHtml()} linksOpen={linksOpen} />
   return (
     <View style={styles.container}>
       <MobilePreviewSourceTabs
         mode={mode}
         onModeChange={setMode}
         previewLabel={t('components.htmlPreview.previewRenderedHtml', 'Preview rendered HTML')}
+        action={
+          onOpenSharedDesktop && bridge ? (
+            <MobileStateButton
+              inRow
+              label={t('browser.previewMode.sharedDesktop', 'Shared desktop')}
+              onPress={onOpenSharedDesktop}
+            />
+          ) : null
+        }
         sourceLabel={t('components.htmlPreview.viewHtmlSource', 'View HTML source')}
       />
       {/* Show author’s original source; inert-link rewrite is only this shell’s rendering policy. */}
       {mode === 'preview' ? (
         <>
           {notice}
-          <PreviewFrame html={getPreviewHtml()} linksOpen={linksOpen} />
+          {bridge && worktreeId && entryRelativePath && isMobileHtmlPath(entryRelativePath) ? (
+            <MobileNativeDocPreview
+              bridge={bridge}
+              sourceRevision={html}
+              source={{ worktreeId, entryRelativePath, executionHost }}
+              fallback={fallback}
+            />
+          ) : (
+            fallback()
+          )}
         </>
       ) : (
         renderSource()
@@ -74,7 +104,7 @@ function PreviewFrame({ html, linksOpen }: { html: string; linksOpen: boolean })
       <iframe
         title={t('components.htmlPreview.title', 'HTML preview')}
         sandbox={linksOpen ? MOBILE_HTML_PREVIEW_SANDBOX : MOBILE_HTML_PREVIEW_SEALED_SANDBOX}
-        srcDoc={html}
+        srcDoc={SRCDOC_POLICY + html}
         style={IFRAME_STYLE}
         // Prevent navigation referrer/opener access alongside sandbox’s window.open denial; WebKit subresource referrers still require shell header.
         referrerPolicy="no-referrer"

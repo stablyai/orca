@@ -55,6 +55,7 @@ type MobileBrowserPaneProps = {
   onToast: (message: string, durationMs?: number) => void
   bare?: boolean
   pageOverlay?: ReactNode
+  documentToolbar?: ReactNode
 }
 
 type PanGesture = {
@@ -76,7 +77,8 @@ export function MobileBrowserPane({
   bottomInset,
   onToast,
   bare,
-  pageOverlay
+  pageOverlay,
+  documentToolbar
 }: MobileBrowserPaneProps) {
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
     getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
@@ -369,6 +371,7 @@ export function MobileBrowserPane({
     <MobileBrowserPaneView
       bare={bare}
       pageOverlay={pageOverlay}
+      documentToolbar={documentToolbar}
       addressFocused={addressFocused}
       addressValue={addressValue}
       bottomInset={bottomInset}

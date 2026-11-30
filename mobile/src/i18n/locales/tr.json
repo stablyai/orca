@@ -262,6 +262,10 @@
     }
   },
   "browser": {
+    "previewMode": {
+      "localPreview": "Yerel HD önizleme",
+      "sharedDesktop": "Paylaşılan masaüstü"
+    },
     "clientHost": {
       "openOnNamed": "{{device}} üzerinde aç",
       "openOn": "Başka bir bilgisayarda aç",
@@ -1593,6 +1597,13 @@
       "dismissNotice": "Bildirimi kapat"
     },
     "htmlPreview": {
+      "loading": "HTML önizlemesi yükleniyor…",
+      "restrictWorkspaceFiles": "Çalışma alanı dosyalarına erişimi kısıtla",
+      "allowWorkspaceFiles": "Tüm çalışma alanı dosyalarına erişime izin ver",
+      "workspaceFileAccess": "Önizleme açıkken bu HTML çalışma alanındaki tüm dosyaları okuyabilir.",
+      "allowWorkspaceFilesConfirm": "Dosya erişimine izin ver",
+      "openLink": "Harici bağlantı açılsın mı?",
+      "openLinkConfirm": "Bağlantıyı aç",
       "preview": "Önizleme",
       "previewRenderedHtml": "İşlenmiş HTML'yi önizle",
       "source": "Kaynak",

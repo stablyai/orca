@@ -262,6 +262,10 @@
     }
   },
   "browser": {
+    "previewMode": {
+      "localPreview": "ローカル HD プレビュー",
+      "sharedDesktop": "共有デスクトップ"
+    },
     "clientHost": {
       "openOnNamed": "{{device}} で開く",
       "openOn": "別のコンピュータで開く",
@@ -1589,6 +1593,13 @@
       "dismissNotice": "通知を閉じる"
     },
     "htmlPreview": {
+      "loading": "HTML プレビューを読み込んでいます…",
+      "restrictWorkspaceFiles": "ワークスペースのファイルへのアクセスを制限",
+      "allowWorkspaceFiles": "ワークスペースのすべてのファイルへのアクセスを許可",
+      "workspaceFileAccess": "プレビューを開いている間、この HTML はワークスペース内のすべてのファイルを読み取れます。",
+      "allowWorkspaceFilesConfirm": "アクセスを許可",
+      "openLink": "外部リンクを開きますか？",
+      "openLinkConfirm": "リンクを開く",
       "preview": "プレビュー",
       "previewRenderedHtml": "レンダリングした HTML をプレビュー",
       "source": "ソース",

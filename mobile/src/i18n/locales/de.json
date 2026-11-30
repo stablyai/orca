@@ -262,6 +262,10 @@
     }
   },
   "browser": {
+    "previewMode": {
+      "localPreview": "Lokale HD-Vorschau",
+      "sharedDesktop": "Geteilter Desktop"
+    },
     "clientHost": {
       "openOnNamed": "Auf {{device}} öffnen",
       "openOn": "Auf einem anderen Computer öffnen",
@@ -1593,6 +1597,13 @@
       "dismissNotice": "Hinweis verwerfen"
     },
     "htmlPreview": {
+      "loading": "HTML-Vorschau wird geladen…",
+      "restrictWorkspaceFiles": "Arbeitsbereichszugriff einschränken",
+      "allowWorkspaceFiles": "Alle Arbeitsbereichsdateien erlauben",
+      "workspaceFileAccess": "Dieses HTML kann alle Dateien im Arbeitsbereich lesen, solange die Vorschau geöffnet ist.",
+      "allowWorkspaceFilesConfirm": "Dateizugriff erlauben",
+      "openLink": "Externen Link öffnen?",
+      "openLinkConfirm": "Link öffnen",
       "preview": "Vorschau",
       "previewRenderedHtml": "Gerendertes HTML in der Vorschau anzeigen",
       "source": "Quelltext",

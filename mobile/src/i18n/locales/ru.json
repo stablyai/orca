@@ -276,6 +276,10 @@
     }
   },
   "browser": {
+    "previewMode": {
+      "localPreview": "Локальный предпросмотр в HD",
+      "sharedDesktop": "Общий рабочий стол"
+    },
     "addressField": {
       "urlPlaceholder": "URL"
     },
@@ -1693,6 +1697,13 @@
       "dismissNotice": "Закрыть сообщение"
     },
     "htmlPreview": {
+      "loading": "Загрузка предпросмотра HTML…",
+      "restrictWorkspaceFiles": "Ограничить доступ к файлам рабочей области",
+      "allowWorkspaceFiles": "Разрешить доступ ко всем файлам рабочей области",
+      "workspaceFileAccess": "Пока открыт предпросмотр, этот HTML может читать любые файлы рабочей области.",
+      "allowWorkspaceFilesConfirm": "Разрешить доступ",
+      "openLink": "Открыть внешнюю ссылку?",
+      "openLinkConfirm": "Открыть ссылку",
       "preview": "Предпросмотр",
       "previewRenderedHtml": "Предпросмотр HTML-страницы",
       "source": "Исходный код",

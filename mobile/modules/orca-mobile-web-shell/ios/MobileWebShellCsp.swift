@@ -20,7 +20,7 @@ enum MobileWebShellCsp {
     "media-src blob:",
     "object-src 'none'",
     // Admits the chat visual frame; the shell document refuses framing and nothing else served is a page.
-    "frame-src 'self'",
+    "frame-src 'self' \(MobileWebShellDocPreviewPolicy.scheme):",
     "child-src 'none'",
     "worker-src 'none'",
     // Preserve srcdoc’s about: base/in-page links without admitting network bases.

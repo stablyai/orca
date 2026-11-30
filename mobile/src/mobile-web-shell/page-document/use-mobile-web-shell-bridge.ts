@@ -1,3 +1,6 @@
+import { useShellBridgeView } from './use-shell-bridge-view'
+import { BRIDGE_DOC_PREVIEW_VERB } from '../bridge/native-capabilities/bridge-doc-preview-verb'
+import { availableNativeGrants } from '../native-capabilities/shell-doc-preview'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalToolbar,
@@ -41,7 +44,6 @@ class BridgeViewGoneError extends Error {
 }
 
 // Stamp both refs with their session: React attaches replacement refs before retired cleanup, which must not post teardown frames into the new page.
-type MountedView = { sessionId: string; handle: OrcaMobileWebShellViewHandle }
 type MountedHost = { sessionId: string; host: BridgeHost }
 type EstablishedBack = { sessionId: string; back: BridgeSessionBack }
 
@@ -53,6 +55,7 @@ export type MobileWebShellBridgeView = {
   // Keep bridgeEnabled tied to ready, not client arrival: toggling it reloads native. Without a client, let the page retry ready until a host can answer.
   readonly bridgeEnabled: boolean
   readonly viewRef: (handle: OrcaMobileWebShellViewHandle | null) => void
+  readonly onDocPreviewRequest: ReturnType<typeof useShellBridgeView>['onDocPreviewRequest']
   readonly onBridgeMessage: (event: MobileWebShellBridgeMessageEvent) => void
   /**
    * Hands the mounted host a rewritten route for the screen it is already serving. Dropped when
@@ -132,7 +135,6 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   const ready = args.session.kind === 'ready' ? args.session : null
   const sessionId = ready?.sessionId ?? null
   const buildId = ready?.buildId ?? null
-  const viewRef = useRef<MountedView | null>(null)
   const hostRef = useRef<MountedHost | null>(null)
   // Preserve Back across same-document client rebuilds, stamped by session so the next document cannot inherit it.
   const establishedBackRef = useRef<EstablishedBack | null>(null)
@@ -141,6 +143,11 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   // Read identity lazily without rebuilding a live host just to refresh a string.
   const clientIdRef = useRef(clientId)
   const clientRef = useRef(client)
+  const {
+    mounted: mountedView,
+    viewRef,
+    onDocPreviewRequest
+  } = useShellBridgeView(sessionId, args.hostStatus ? client : null)
   const [framesWithoutHost] = useState(createPageFramesWithoutHost)
   // Update refs on every commit before host construction; native frames may arrive before passive effects.
   useLayoutEffect(() => {
@@ -170,8 +177,11 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       colorScheme: latest.colorScheme,
       uiLocale: latest.uiLocale,
       pageRoutes: latest.pageRoutes,
-      pageRouteGrants: latest.pageRouteGrants,
-      routeGrants: latest.routeGrants,
+      pageRouteGrants: latest.pageRouteGrants.map(({ pathname, grants }) => ({
+        pathname,
+        grants: availableNativeGrants(grants)
+      })),
+      routeGrants: availableNativeGrants(latest.routeGrants),
       ownsHostArea: latest.ownsHostArea === true,
       readHostStatus: () => argsRef.current.hostStatus ?? null,
       sessionEstablished: latest.sessionEstablished,
@@ -181,7 +191,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       host: snapshot.host,
       readClientIdentity: () => clientIdRef.current,
       post: (json) => {
-        const mounted = viewRef.current
+        const mounted = mountedView.current
         return mounted === null || mounted.sessionId !== sessionId
           ? Promise.reject(new BridgeViewGoneError())
           : mounted.handle.postBridgeMessage(json)
@@ -192,7 +202,18 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           recordShellLifecycleLine(latest.hostId, line)
         }
       }),
-      ...latestBridgeCallbacks(argsRef)
+      ...latestBridgeCallbacks(argsRef),
+      serveNativeVerb: async (verb, params) => {
+        if (verb !== BRIDGE_DOC_PREVIEW_VERB) {
+          return argsRef.current.serveNativeVerb(verb, params)
+        }
+        const mounted = mountedView.current
+        return mounted?.sessionId === sessionId
+          ? (mounted.preview?.serve(params, argsRef.current.hostStatus ? client : null) ?? {
+              preview: null
+            })
+          : { preview: null }
+      }
     })
     hostRef.current = { sessionId, host }
     // Reset host-owned drop totals on rebuild so a new lower count cannot look like frames being recovered.
@@ -204,7 +225,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       hostRef.current = null
       host.dispose()
     }
-  }, [buildId, client, framesWithoutHost, sessionId, snapshot])
+  }, [buildId, client, framesWithoutHost, mountedView, sessionId, snapshot])
 
   useEffect(() => {
     const mounted = hostRef.current
@@ -293,12 +314,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
 
   return {
     bridgeEnabled: ready !== null,
-    viewRef: useCallback(
-      (handle: OrcaMobileWebShellViewHandle | null) => {
-        viewRef.current = handle === null || sessionId === null ? null : { sessionId, handle }
-      },
-      [sessionId]
-    ),
+    viewRef,
+    onDocPreviewRequest,
     onBridgeMessage: useCallback(
       (event: MobileWebShellBridgeMessageEvent) => {
         const mounted = hostRef.current

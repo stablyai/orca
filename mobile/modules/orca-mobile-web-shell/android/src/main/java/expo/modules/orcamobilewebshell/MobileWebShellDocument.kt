@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.view.ViewGroup
@@ -38,6 +40,8 @@ internal interface MobileWebShellDocumentSink {
   fun documentLoadState(payload: Map<String, Any>)
   fun documentBridgeMessage(json: String)
   fun documentExternalNavigation(url: String)
+  fun documentDocPreviewExternalLink(url: String)
+  fun documentDocPreviewRequest(payload: Map<String, Any>)
 }
 
 /** One WebView and every fence on it, apart from React. The view hosts it and lays it out. */
@@ -54,6 +58,9 @@ internal class MobileWebShellDocument(private val context: Context) {
   @Volatile private var documentFailed = false
   @Volatile private var served: MobileWebShellServed? = null
   private var blocker: ScriptHandler? = null
+  private var docPreviewScript: ScriptHandler? = null
+  val docPreview = MobileWebShellDocPreview()
+  private val mainThread = Handler(Looper.getMainLooper())
   // Read by the interceptor thread when it reports a failed main-frame load.
   @Volatile var webView: WebView? = createWebView()
     private set
@@ -66,6 +73,7 @@ internal class MobileWebShellDocument(private val context: Context) {
     val next = MobileWebShellAppliedProps(generationDirectory, sessionId, bridgeEnabled)
     if (applied?.matches(next) == true) return
     applied = next
+    docPreview.reset()
     documentFailed = false
     loadState.reset()
     val view = webView
@@ -90,7 +98,7 @@ internal class MobileWebShellDocument(private val context: Context) {
       return
     }
     blocker?.remove()
-    blocker = installMobileWebShellNetworkApiBlocker(view, origin)
+    blocker = installMobileWebShellNetworkApiBlocker(view)
     if (blocker == null) {
       failPropUpdate(MobileWebShellFailureReason.ISOLATION_UNAVAILABLE)
       return
@@ -99,6 +107,9 @@ internal class MobileWebShellDocument(private val context: Context) {
       failPropUpdate(MobileWebShellFailureReason.ISOLATION_UNAVAILABLE)
       return
     }
+    docPreviewScript?.remove()
+    docPreviewScript = installDocPreviewScript(view)
+    if (docPreviewScript != null) docPreview.reset(origin)
     served = MobileWebShellServed(loaded, host)
     view.visibility = View.VISIBLE
     view.loadUrl("$origin/")
@@ -194,6 +205,9 @@ internal class MobileWebShellDocument(private val context: Context) {
     webView = null
     blocker?.remove()
     blocker = null
+    docPreviewScript?.remove()
+    docPreviewScript = null
+    docPreview.reset()
     served = null
     documentFailed = false
     view.stopLoading()
@@ -247,6 +261,7 @@ internal class MobileWebShellDocument(private val context: Context) {
 
   /** Post hiding past Chromium’s error-document commit; interception may also run off the main thread. */
   private fun reportDocumentFailure() {
+    docPreview.reset()
     replyProxy = null
     // Drop replies synchronously before Chromium’s error document commits and the posted hide runs.
     loadState.documentEnded()
@@ -322,6 +337,12 @@ internal class MobileWebShellDocument(private val context: Context) {
       view: WebView,
       request: WebResourceRequest
     ): WebResourceResponse {
+      val preview = docPreview.serve(request) { payload, active ->
+        mainThread.post {
+          if (active()) sink?.documentDocPreviewRequest(payload)
+        }
+      }
+      if (preview != null) return preview
       val response = serveRequest(request)
       if (response != null) return response
       if (request.isForMainFrame) reportDocumentFailure()
@@ -329,6 +350,19 @@ internal class MobileWebShellDocument(private val context: Context) {
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+      if (docPreview.allowsNavigation(request.url.toString(), request.method, request.isForMainFrame)) {
+        return false
+      }
+      if (request.url.host?.endsWith(DOC_PREVIEW_HOST_SUFFIX, ignoreCase = true) == true) return true
+      // Chromium does not identify the source frame, so every external offer is confirmed during a preview.
+      if (docPreview.hasGrant() && request.hasGesture() &&
+        request.url.scheme in listOf("https", "http", "mailto") &&
+        request.url.host?.equals(served?.originHost, ignoreCase = true) != true &&
+        request.url.toString().length <= MOBILE_WEB_SHELL_MAX_DROPPED_NAVIGATION_URL_CHARS
+      ) {
+        sink?.documentDocPreviewExternalLink(request.url.toString())
+        return true
+      }
       // hasGesture gates only opener offers: human requests may omit it and subframes can target top without it.
       val verdict = mobileWebShellNavigationVerdict(
         url = request.url?.toString(),
@@ -352,6 +386,7 @@ internal class MobileWebShellDocument(private val context: Context) {
     }
 
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+      docPreview.closeActiveGrant()
       // Discard the replaced document’s reply proxy; the next page must send ready.
       replyProxy = null
       loadState.documentEnded()

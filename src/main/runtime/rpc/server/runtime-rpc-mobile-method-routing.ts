@@ -97,6 +97,7 @@ export const EXECUTION_HOST_METHODS = [
   'files.readChunk',
   'files.readDir',
   'files.readDocPreview',
+  'files.readDocPreviewChunk',
   'files.readPreview',
   'files.readTerminalArtifact',
   'files.readTerminalArtifactChunk',

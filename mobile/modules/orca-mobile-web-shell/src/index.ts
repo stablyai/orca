@@ -5,13 +5,14 @@ import {
 } from 'expo-modules-core'
 import type { ComponentType, RefAttributes } from 'react'
 import { Platform, type NativeSyntheticEvent, type ViewProps } from 'react-native'
+import type { MobileDocPreviewEvent } from './doc-preview'
 import type { MobileWebShellLoadStatePayload } from './load-state'
 
 /** One raw JSON envelope, exactly as the page posted it. Parsing is the caller's. */
 export type MobileWebShellBridgeMessagePayload = { json: string }
 
 /** The URL of a main-frame navigation the shell cancelled, as the document spelled it. */
-export type MobileWebShellExternalNavigationPayload = { url: string }
+export type MobileWebShellExternalNavigationPayload = { url: string; confirm?: true }
 
 export type OrcaMobileWebShellViewProps = ViewProps & {
   // Activated generation contains index.html, manifest.json and assets/<sha256>.<ext>; TS store verifies bytes, view only reads paths the page cannot choose.
@@ -31,6 +32,7 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   // iOS only: a left-edge swipe fires onBackEdgeSwipe instead of reaching the page. Android has the hardware key.
   backEdgeSwipe?: boolean
   onBackEdgeSwipe?: () => void
+  onDocPreviewRequest?: (event: NativeSyntheticEvent<MobileDocPreviewEvent>) => void
 }
 
 /** What a ref on the view carries. Expo puts the view's functions on the component prototype. */
@@ -38,6 +40,16 @@ export type OrcaMobileWebShellViewHandle = {
   // Post raw JSON; reject over-cap messages or unavailable receivers (no page handshake, navigation, load failure, renderer gone) so host requests cannot silently hang.
   // Resolve does not prove delivery: iOS reports callAsyncJavaScript failures, Android’s void postMessage only proves enqueue. Require a page acknowledgment for delivery.
   postBridgeMessage: (json: string) => Promise<void>
+  openDocPreview: (grantId: string, encodedEntryPath: string) => Promise<string | null>
+  closeDocPreview: (grantId: string) => Promise<void>
+  replyDocPreview: (
+    requestId: string,
+    status: number,
+    contentType: string,
+    byteCount: number,
+    contentRange: string | null,
+    contentBase64: string
+  ) => Promise<void>
 }
 
 // Render activated generation at private origin; retry by remounting under a new key to reinstall fences. postBridgeMessage cannot report load success.
