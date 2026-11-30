@@ -1,6 +1,6 @@
 // Deep-validate dispatch submissions with open string vocabularies, as in agent-session-journal-schemas.ts.
 
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AgentJournalAnsweredTurnSchema } from '../view/agent-session-answered-turn-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
