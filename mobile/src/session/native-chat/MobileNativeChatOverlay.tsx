@@ -253,8 +253,8 @@ function MobileNativeChatOverlayContent({
         continuation,
         onClearSendError
       }),
-      ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {})
-      ...(cliUpdate ? { cliUpdate } : {}),
+      ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {}),
+      ...(cliUpdate ? { cliUpdate } : {})
     }),
     [
       hostName,
