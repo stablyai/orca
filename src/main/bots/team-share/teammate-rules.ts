@@ -81,6 +81,21 @@ export function teammateMethodClass(methodName: string): TeammateMethodClass {
 /** Every classified method, for the census test. */
 export const TEAMMATE_METHOD_CLASS_TABLE = classes
 
+const VIEW_OWNER_OWN_FACTS = new Set<string>(classes.viewOwnerWindow.ownFacts)
+const VIEW_OWNER_QUIET_STREAMS = new Set<string>(classes.viewOwnerWindow.quietStreams)
+
+/** How the owner's window view channel dispatches `methodName`: read-only host facts the window
+ *  reads whatever workspace it shows, quiet streams unused by a device, or the teammate's device. */
+export function teammateViewWindowMode(methodName: string): 'own-fact' | 'quiet-stream' | 'device' {
+  if (VIEW_OWNER_OWN_FACTS.has(methodName)) {
+    return 'own-fact'
+  }
+  if (VIEW_OWNER_QUIET_STREAMS.has(methodName)) {
+    return 'quiet-stream'
+  }
+  return 'device'
+}
+
 // ── 3. Host window ──────────────────────────────────────────────────────────────────────────────
 
 export type HostWindowCondition = keyof typeof classes.hostWindow.conditional

@@ -1,5 +1,6 @@
 import {
-  readRuntimeStatuses,
+  readRuntimeHostStatusEntry,
+  runtimeHostStatusEntry,
   subscribeAppStoreWithStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -28,7 +29,7 @@ function selectSource(target: RuntimeClientTarget): SourceSelection {
   if (target.kind === 'local') {
     return { identity: 'local', wake: 'local', initial: true }
   }
-  const entry = readRuntimeStatuses().get(target.environmentId)
+  const entry = readRuntimeHostStatusEntry(target.environmentId)
   const revision = getRuntimeEnvironmentRevision(target.environmentId)
   const contact = runtimeHostContactForEntry(entry)
   const status = lastRuntimeHostAnswer(contact)
@@ -111,11 +112,11 @@ export class CrewFollowSource {
       // A local source never changes; a remote one only with its own status entry.
       const target = this.target
       let entry =
-        target.kind === 'environment' ? readRuntimeStatuses().get(target.environmentId) : undefined
+        target.kind === 'environment' ? readRuntimeHostStatusEntry(target.environmentId) : undefined
       const store =
         target.kind === 'environment'
           ? subscribeAppStoreWithStatuses((_state, _previous, statuses) => {
-              const next = statuses.get(target.environmentId)
+              const next = runtimeHostStatusEntry(statuses, target.environmentId)
               if (next !== entry) {
                 entry = next
                 this.update()

@@ -6,6 +6,7 @@ import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
@@ -66,8 +67,13 @@ function SplitNode({
         suppressLeftBorder={suppressLeftBorder}
         suppressRightBorder={suppressRightBorder}
         suppressBottomBorder={suppressBottomBorder}
-        reserveClosedExplorerToggleSpace={touchesTopEdge && touchesRightEdge}
-        reserveCollapsedSidebarHeaderSpace={touchesTopEdge && touchesLeftEdge}
+        // A teammate's workspace keeps that space in its viewing row above the strips.
+        reserveClosedExplorerToggleSpace={
+          touchesTopEdge && touchesRightEdge && !isPersonWorkspaceKey(worktreeId)
+        }
+        reserveCollapsedSidebarHeaderSpace={
+          touchesTopEdge && touchesLeftEdge && !isPersonWorkspaceKey(worktreeId)
+        }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null

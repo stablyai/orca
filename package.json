@@ -64,6 +64,7 @@
     "check:id-only-store-write-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-id-only-store-write-ratchet.mjs",
     "check:repo-host-read-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-repo-host-read-ratchet.mjs",
     "check:whole-workspace-map-walk-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-whole-workspace-map-walk-ratchet.mjs",
+    "check:person-workspace-key-check-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-person-workspace-key-check-ratchet.mjs",
     "check:workspace-record-read-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-workspace-record-read-ratchet.mjs",
     "check:agent-status-map-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-agent-status-map-ratchet.mjs",
     "check:tab-map-seam-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-tab-map-seam-ratchet.mjs",

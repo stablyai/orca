@@ -10,7 +10,10 @@ import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/sess
 import type { BrowserClientHostPlacementPreference } from '../../../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { AppState } from '@/store/types'
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 export const MANAGED_BROWSER_UNAVAILABLE_MESSAGE =
@@ -107,9 +110,7 @@ function creationPolicyForRuntime(
   floatingWorkspace: boolean,
   statuses: RuntimeStatuses
 ): ClientCreationActionPolicy {
-  const runtimeStatus = runtimeEnvironmentId
-    ? (statuses.get(runtimeEnvironmentId)?.status ?? null)
-    : null
+  const runtimeStatus = runtimeEnvironmentId ? hostStatusOf(statuses, runtimeEnvironmentId) : null
 
   return resolveClientCreationActionPolicy({
     surface: isPairedWebClientWindow() ? 'paired-web' : 'electron',
@@ -125,6 +126,14 @@ type RuntimeBrowserHostingStatuses = ReadonlyMap<
   string,
   { status: Pick<RuntimeStatus, 'capabilities' | 'deviceScope'> | null }
 >
+
+/** A host's status as published, or a teammate view's (which no status map holds). */
+function hostStatusOf<Status>(
+  statuses: ReadonlyMap<string, { status: Status | null }>,
+  environmentId: string
+): Status | RuntimeStatus | null {
+  return runtimeHostStatusEntry(statuses, environmentId)?.status ?? null
+}
 
 export type RuntimeBrowserHostingState = {
   runtimeEnvironments?: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
@@ -145,7 +154,7 @@ export function runtimeHostsPagesOnThisDesktop(
   if (environment && getOrcadSshDeployment(environment)) {
     return false
   }
-  const status = statuses.get(runtimeEnvironmentId)?.status
+  const status = hostStatusOf(statuses, runtimeEnvironmentId)
   return expectsBrowserClientHosting({
     enabled: state.settings?.browserClientHostedRemoteEnabled !== false,
     preference,
@@ -170,7 +179,7 @@ export function assertRuntimeManagedBrowserCreationAvailable(
   runtimeEnvironmentId: string
 ): void {
   const statuses = readAppRuntimeStatuses()
-  const capabilities = statuses.get(runtimeEnvironmentId)?.status?.capabilities
+  const capabilities = hostStatusOf(statuses, runtimeEnvironmentId)?.capabilities
   if (
     !capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) &&
     !runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses)

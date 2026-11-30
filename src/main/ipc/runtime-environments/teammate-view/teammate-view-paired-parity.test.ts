@@ -1,8 +1,10 @@
 // Normal paired-server connect, getStatus, call and subscribe stay byte-identical with the
 // teammate-view host installed and an active view stream open alongside the paired connection.
+import '../../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { EventEmitter } from 'node:events'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
@@ -32,6 +34,11 @@ import {
   settleTeammateRig,
   TEAMMATE
 } from '../../../bots/team-share/teammate-tabs.test-support'
+import {
+  authorityProfile,
+  openAuthorityRuntime
+} from '../../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 type WindowContentsRef = Pick<WebContents, 'id'>
@@ -224,5 +231,80 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
     await server.stop().catch(() => {})
     rmSync(serverDataPath, { recursive: true, force: true })
     rmSync(clientDataPath, { recursive: true, force: true })
+  }
+})
+
+it('reads git.diff on a regular folder workspace over a paired server connection', async () => {
+  const serverDataPath = mkdtempSync(join(tmpdir(), 'paired-folder-git-server-'))
+  const clientDataPath = mkdtempSync(join(tmpdir(), 'paired-folder-git-client-'))
+  const folderPath = mkdtempSync(join(tmpdir(), 'paired-folder-git-repo-'))
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-C', folderPath, ...args], { stdio: 'ignore' })
+  writeFileSync(join(folderPath, 'readme.md'), 'before\n')
+  git('init', '-q')
+  git('add', '-A')
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'init')
+  writeFileSync(join(folderPath, 'readme.md'), 'after-paired-folder\n')
+
+  const opened = await openAuthorityRuntime(await authorityProfile([]))
+  const folder = opened.profile.createFolderWorkspace({
+    projectGroupId: opened.groupId,
+    folderPath,
+    name: 'Server Folder',
+    connectionId: null
+  })
+  const server = new OrcaRuntimeRpcServer({
+    runtime: opened.runtime,
+    userDataPath: serverDataPath,
+    enableWebSocket: true,
+    wsPort: 0,
+    methods: ALL_RPC_METHODS
+  })
+  let environmentId = ''
+  try {
+    await server.start()
+    const offer = server.createPairingOffer({
+      address: '127.0.0.1',
+      scope: 'runtime',
+      name: 'Server Folder Host'
+    })
+    if (!offer.available) {
+      throw new Error('WebSocket pairing unavailable')
+    }
+    const environment = await addEnvironmentFromPairingCode(clientDataPath, {
+      name: 'Server Folder Host',
+      pairingCode: offer.pairingUrl
+    })
+    environmentId = environment.id
+    registerRuntimeEnvironmentConnectivityHandlers({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: call does not read store.
+      store: {} as never,
+      getUserDataPath: () => clientDataPath,
+      invalidateTransport: () => {}
+    })
+    registerRuntimeEnvironmentPassiveHandlers(() => clientDataPath)
+
+    const at = hostWindow()
+    const diff = Response.parse(
+      await handlers.get('runtimeEnvironments:call')!(at.event, {
+        selector: environmentId,
+        method: 'git.diff',
+        params: {
+          worktree: `id:${folderWorkspaceKey(folder.id)}`,
+          filePath: 'readme.md',
+          staged: false
+        }
+      })
+    )
+    expect(diff, JSON.stringify(diff)).toMatchObject({ ok: true })
+    expect(JSON.stringify(diff.result)).toContain('after-paired-folder')
+  } finally {
+    if (environmentId) {
+      closeRemoteRuntimeRequestConnection(environmentId)
+    }
+    await server.stop().catch(() => {})
+    rmSync(serverDataPath, { recursive: true, force: true })
+    rmSync(clientDataPath, { recursive: true, force: true })
+    rmSync(folderPath, { recursive: true, force: true })
   }
 })

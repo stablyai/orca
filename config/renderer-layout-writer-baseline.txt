@@ -33,7 +33,6 @@
 10 src/renderer/src/runtime/sync-runtime-graph/mobile-session-group-projection.ts
 2 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts
 2 src/renderer/src/runtime/sync-runtime-graph/sync-key.ts
-2 src/renderer/src/runtime/teammate-view/teammate-view-mirror.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/agent-status/agent-status-primitives.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot.ts
 3 src/renderer/src/runtime/web-session-tabs-sync/placement/web-session-client-owned-tab-placement.ts

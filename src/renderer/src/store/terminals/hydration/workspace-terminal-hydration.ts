@@ -120,10 +120,12 @@ export function createWorkspaceTerminalHydrationActions(
             ? (session.activeTabIdByWorktree?.[activeWorktreeId] ?? null)
             : null
         const activeTabId =
-          restoredActiveTabId && validTabIds.has(restoredActiveTabId)
-            ? restoredActiveTabId
-            : normalizedFallbackTabId && validTabIds.has(normalizedFallbackTabId)
+          normalizedSessionActiveWorktreeId !== session.activeWorktreeId
+            ? normalizedFallbackTabId && validTabIds.has(normalizedFallbackTabId)
               ? normalizedFallbackTabId
+              : null
+            : restoredActiveTabId && validTabIds.has(restoredActiveTabId)
+              ? restoredActiveTabId
               : null
         const activeRepoId =
           session.activeRepoId &&

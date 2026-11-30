@@ -9,6 +9,7 @@
 //        'list-gone'   the host refused or ended their list (access removed, an older host)
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
+// The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
@@ -24,6 +25,11 @@ import {
   subscribeLocalRuntimeCapabilityObservation
 } from '../hosts/capabilities/local-runtime-capabilities'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime-compatibility-probe'
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
 
 export type TeammateViewEntry = 'people-row' | 'row-menu'
@@ -85,36 +91,49 @@ export function viewTeammateWorkspace(
         }
       : state.teammateViewReturnTarget
   state.setTeammateViewReturnTarget(returnTarget)
-  state.setActiveWorktree(view, LOCAL_EXECUTION_HOST_ID)
+  // The status probe a paired call makes first, made now so the view's facts are known when drawn.
+  void ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)).catch(() => null)
+  state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
   noteTeammateWorkspaceShown(view)
 }
 
 /** Restores the owner's previous workspace (or the viewed teammate's Home fallback). */
-export function endTeammateView(homeOrView: string, _exit: TeammateViewExit): void {
+export function endTeammateView(
+  homeOrView: string,
+  exit: TeammateViewExit,
+  onLeft?: () => void
+): void {
   const state = useAppStore.getState()
   const active = state.activeWorktreeId
   if (!active || !isPersonWorkspaceKey(active)) {
     return
   }
-  if (active !== homeOrView && homeOfPersonWorkspace(active) !== homeOrView) {
+  const activeHome = homeOfPersonWorkspace(active)
+  if (active !== homeOrView && activeHome !== homeOrView) {
     return
   }
   const target = state.teammateViewReturnTarget
-  const worktreeId = target?.worktreeId ?? homeOfPersonWorkspace(active)
-  const executionHostId = target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
+  const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
+  const executionHostId =
+    useHome && target?.worktreeId !== activeHome
+      ? LOCAL_EXECUTION_HOST_ID
+      : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
+  const matchedTarget = target && target.worktreeId === worktreeId ? target : null
   state.setTeammateViewReturnTarget(null)
   if (!worktreeId) {
     return
   }
   state.setActiveWorktree(worktreeId, executionHostId, {
     skipActivationSpawn: true,
-    ...(target
+    ...(matchedTarget
       ? {
           stateTransition: () => ({
             activate: true,
-            patch: { activeRepoId: target.activeRepoId }
+            patch: { activeRepoId: matchedTarget.activeRepoId }
           })
         }
       : {})
   })
+  onLeft?.()
 }

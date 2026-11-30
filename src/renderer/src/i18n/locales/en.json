@@ -428,7 +428,9 @@
       "hostRowOfflineNamed": "Offline — was hosted on {{device}}",
       "hostRowOffline": "Offline — the device hosting it quit",
       "hostRowNamed": "Hosted on {{device}}",
-      "hostRow": "Hosted on another device"
+      "hostRow": "Hosted on another device",
+      "teammatePaneTitle": "Open on {{name}}’s computer",
+      "teammatePaneDescription": "{{name}}’s browser tabs show on their own computer."
     },
     "navigation": {
       "back": "Back",
@@ -31035,6 +31037,11 @@
       "stopSharing": "Stop sharing…",
       "allYourLinks": "All your links",
       "alreadyUpToDate": "The link is already up to date"
+    },
+    "people": {
+      "viewing": "Viewing {{name}}’s workspace",
+      "back": "Back",
+      "backTip": "Back (Esc)"
     }
   },
   "plugins": {

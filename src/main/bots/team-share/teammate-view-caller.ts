@@ -5,30 +5,21 @@ import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import {
   homeOfPersonWorkspace,
-  isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../shared/workspace/identity/person-workspace-key'
+import { isTeammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import type {
   BotShareCallerScope,
   RpcCallerScope
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { withWorkspaceIds } from './teammate-wire-workspace-values'
 
-/** The window's environment selector for its view of a teammate's workspace. */
-const TEAMMATE_VIEW_SELECTOR_PREFIX = 'teammate-view:'
 const VIEW_DEVICE_PREFIX = 'owner-view:'
 
-export function teammateViewKeyOf(selector: string | null | undefined): PersonWorkspaceKey | null {
-  if (!selector?.startsWith(TEAMMATE_VIEW_SELECTOR_PREFIX)) {
-    return null
-  }
-  const key = selector.slice(TEAMMATE_VIEW_SELECTOR_PREFIX.length)
-  return isPersonWorkspaceKey(key) ? key : null
-}
-
+/** The window's environment selector for its view of a teammate's workspace (`teammateViewOwner`). */
 export function isTeammateViewSelector(selector: string | null | undefined): boolean {
-  return selector?.startsWith(TEAMMATE_VIEW_SELECTOR_PREFIX) === true
+  return typeof selector === 'string' && isTeammateViewOwner(selector)
 }
 
 /** The view's own device, whose picks are its own and are never saved. */

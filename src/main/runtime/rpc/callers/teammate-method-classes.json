@@ -1772,5 +1772,21 @@
     ],
     "hostList": ["session.tabs.closeLifecycle", "terminal.adoptOrphans", "worktree.sleep"],
     "none": ["session.tabs.terminalShellChoices"]
+  },
+  "viewOwnerWindow": {
+    "ownFacts": [
+      "accounts.subscribe",
+      "host.gitBash.isAvailable",
+      "host.pwsh.isAvailable",
+      "host.wsl.isAvailable",
+      "host.wsl.listDistros",
+      "orchestration.sessionWorkers",
+      "settings.get",
+      "settings.getAgentLaunch",
+      "settings.getTerminalQuickCommands",
+      "ui.get",
+      "workspacePorts.probePage"
+    ],
+    "quietStreams": ["agentSession.subscribeTurnCompletions"]
   }
 }

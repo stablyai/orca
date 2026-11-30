@@ -3,7 +3,6 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -13,7 +12,7 @@ import {
 } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   isTeammateViewOwner,
-  teammateViewOwner
+  teammateViewHostId
 } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
@@ -34,7 +33,7 @@ export type TeammateViewFocusState = {
 export function routingTeammateViews(hostIdByWorktreeId: HostIdByWorktreeId): HostIdByWorktreeId {
   return (worktreeId) =>
     isPersonWorkspaceKey(worktreeId)
-      ? toRuntimeExecutionHostId(teammateViewOwner(worktreeId))
+      ? teammateViewHostId(worktreeId)
       : hostIdByWorktreeId(worktreeId)
 }
 

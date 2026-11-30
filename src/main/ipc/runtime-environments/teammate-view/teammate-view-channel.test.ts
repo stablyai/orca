@@ -3,6 +3,7 @@
 // store. Its acts land in their list as the owner's; viewing alone changes nothing anyone reads.
 import { EventEmitter } from 'node:events'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -782,4 +783,63 @@ it('treats the owner’s view as the owner for dispatch starters, items actor/se
   ).resolves.toEqual({ revoked: true })
   expect(provisioned).toEqual(['mate-desk'])
   expect(revoked).toEqual(['mate-desk:phone-1'])
+})
+
+it('reads a diff in their workspace over the view, as their devices read the Home’s', async () => {
+  const r = await rig()
+  const home = r.profile.getFolderWorkspace(r.folderId)!.folderPath
+  const git = (...args: string[]) => execFileSync('git', ['-C', home, ...args], { stdio: 'ignore' })
+  await writeFile(join(home, 'notes.md'), 'before\n')
+  git('init', '-q')
+  git('add', '-A')
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'init')
+  await writeFile(join(home, 'notes.md'), 'after\n')
+  const view = openView(r)
+  const answer = Response.parse(
+    await view.call('git.diff', { worktree: view.worktree, filePath: 'notes.md', staged: false })
+  )
+  expect(answer, JSON.stringify(answer)).toMatchObject({ ok: true })
+  expect(JSON.stringify(answer.result)).toContain('after')
+  // A device of theirs names the Home and reads the same.
+  const params = { worktree: `id:${r.workspace}`, filePath: 'notes.md', staged: false }
+  expect(JSON.stringify(await r.call('mate-desk', 'git.diff', params))).toContain('after')
+})
+
+it('answers this computer’s own facts on a view as the window’s own runtime does, and nothing else of the owner’s', async () => {
+  const r = await rig()
+  const view = openView(r)
+  // A teammate's device is refused these; the window reads them whatever workspace it shows.
+  for (const method of [
+    'settings.get',
+    'settings.getAgentLaunch',
+    'ui.get',
+    'host.pwsh.isAvailable'
+  ]) {
+    const answer = await view.call(method)
+    expect(answer, `${method} ${JSON.stringify(answer)}`).toMatchObject({ ok: true })
+  }
+  // workspacePorts.probePage runs under the owner's window scope instead of returning forbidden.
+  const probe = Response.parse(
+    await view.call('workspacePorts.probePage', { url: 'http://127.0.0.1:1' })
+  )
+  expect(probe.error?.code).not.toBe('forbidden')
+  // Teammates' own devices are still refused both methods.
+  await expect(r.call('mate-desk', 'settings.getAgentLaunch', {})).rejects.toThrow(
+    /forbidden|not available/i
+  )
+  await expect(
+    r.call('mate-desk', 'workspacePorts.probePage', { url: 'http://127.0.0.1:1' })
+  ).rejects.toThrow(/forbidden|not available/i)
+  // Anything else stays as their device's: the owner's browser profiles stay out of reach over the view.
+  expect(await view.call('browser.profileList')).toMatchObject({
+    ok: false,
+    error: { code: 'forbidden' }
+  })
+  // A stream their device has no use of stays open and quiet, so nothing retries it.
+  const completions = await view.subscribe('agentSession.subscribeTurnCompletions', {})
+  // A later call's answer orders after anything the stream would have said first.
+  await view.call('status.get')
+  expect(completions.frames).toEqual([])
+  expect(completions.closed()).toBe(false)
+  completions.handle.unsubscribe()
 })
