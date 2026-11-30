@@ -57,6 +57,10 @@ import {
 } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveUnfinishedNotice } from '../../../wsl-move/WslMoveUnfinishedNotice'
+import {
+  usePairedHostServerLists,
+  withPairedHostServerSwitches
+} from '../../runtime-environments/pairing/PairedHostServerAccessSwitches'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 function getWslHostRowStatus(
@@ -97,6 +101,8 @@ export function WslHostsSection({
   onChanged: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  // A distro that runs bots is paired to servers of its own; their switches show on its row.
+  const hostServerLists = usePairedHostServerLists()
   // Read WSL hosts directly because the remote-server catalog excludes them.
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const enabled = useWslHostsEnabled()
@@ -205,6 +211,30 @@ export function WslHostsSection({
             const moveLine = unavailableLabel
               ? null
               : wslMoveOrchestratorLine(wslMoveOrchestratorRecordFor(moveRecords, distro), t)
+            const rowFooter =
+              confirmingForceId === environment.id &&
+              deferred?.forceable &&
+              deferred.incumbentVersion !== undefined ? (
+                <ConfirmStrip
+                  message={uncountedForceUpdateMessage(t)}
+                  confirmLabel={t(
+                    'auto.components.settings.managedServers.row.updateAnyway',
+                    'Update anyway'
+                  )}
+                  keepLabel={t('auto.components.settings.managedServers.row.notNow', 'Not now')}
+                  disabled={connectingId !== null}
+                  onConfirm={() => {
+                    setConfirmingForceId(null)
+                    // Update's admission, pinned to the build this deferral was decided over.
+                    void connect(environment.id, 'update', {
+                      incumbentVersion: deferred.incumbentVersion ?? null
+                    })
+                  }}
+                  onKeep={() => setConfirmingForceId(null)}
+                />
+              ) : moveLine ? (
+                <WslMoveOrchestratorStatusLine distro={distro} />
+              ) : undefined
             return (
               <ServerListRow
                 key={environment.id}
@@ -237,31 +267,7 @@ export function WslHostsSection({
                   </span>
                 }
                 status={getWslHostRowStatus(status, unavailableLabel !== null, t)}
-                footer={
-                  confirmingForceId === environment.id &&
-                  deferred?.forceable &&
-                  deferred.incumbentVersion !== undefined ? (
-                    <ConfirmStrip
-                      message={uncountedForceUpdateMessage(t)}
-                      confirmLabel={t(
-                        'auto.components.settings.managedServers.row.updateAnyway',
-                        'Update anyway'
-                      )}
-                      keepLabel={t('auto.components.settings.managedServers.row.notNow', 'Not now')}
-                      disabled={connectingId !== null}
-                      onConfirm={() => {
-                        setConfirmingForceId(null)
-                        // Update's admission, pinned to the build this deferral was decided over.
-                        void connect(environment.id, 'update', {
-                          incumbentVersion: deferred.incumbentVersion ?? null
-                        })
-                      }}
-                      onKeep={() => setConfirmingForceId(null)}
-                    />
-                  ) : moveLine ? (
-                    <WslMoveOrchestratorStatusLine distro={distro} />
-                  ) : undefined
-                }
+                footer={withPairedHostServerSwitches(environment, hostServerLists, rowFooter)}
                 stackPrimaryActionOnNarrow={notWslHost}
                 primaryAction={
                   notWslHost ? (

@@ -7,7 +7,10 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { onPeerMailReturned } from '@/lib/peer-mail-returned-window-event'
-import { useOwnInstallation } from '@/components/bots/use-paired-server-client-mentions'
+import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
+import { hostWithInstallation } from '@/components/bots/paired-server-host-match'
+import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useHeldPairedServerAsk } from '@/components/bots/use-paired-server-asks'
 import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
 import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
@@ -75,13 +78,18 @@ export function NativeChatClientAskRequestCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const reading = useClientAskReading(card.messageId, timestamp)
-  const here = useOwnInstallation() === client.installationId
-  const computer = here
-    ? t('bots.groups.thisComputer', 'This computer')
-    : client.computer.trim() ||
-      t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
+  // The bot host here the ask went to, when it is one of this app's: this computer, WSL or a server.
+  const hostId = hostWithInstallation(usePairedServerHosts(true), client.installationId)
+  const here = hostId !== null
+  const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const computer =
+    hostId === LOCAL_EXECUTION_HOST_ID
+      ? t('bots.groups.thisComputer', 'This computer')
+      : hostLabel ||
+        client.computer.trim() ||
+        t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
   const sent = Boolean(card.messageId)
-  const held = useHeldPairedServerAsk(card.messageId, here && reading.outcome === null)
+  const held = useHeldPairedServerAsk(card.messageId, reading.outcome === null ? hostId : null)
   const heading = !sent
     ? t('components.native-chat.botRequest.notSentTo', 'Not sent to')
     : card.purpose === 'question'

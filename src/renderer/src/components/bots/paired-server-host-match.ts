@@ -1,0 +1,51 @@
+// Which of this app's bot hosts a paired server's agents can reach: each host keeps its own pairings,
+// so a server is matched across hosts by its host key, never by one host's environment id.
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { PairedServerListItem } from '../../../../shared/rpc-contract/paired-server-asks-params'
+
+/** What one bot host says about itself: its installation id and the servers it is paired to. */
+export type PairedServerHostRead = {
+  installationId: string | null
+  servers: readonly PairedServerListItem[]
+}
+
+/** The host key of the server at `environmentId` in `host`'s pairings, once known to send asks. */
+export function pairedServerKeyOf(
+  host: PairedServerHostRead | undefined,
+  environmentId: string
+): string | null {
+  const server = host?.servers.find((entry) => entry.environmentId === environmentId)
+  return server && server.supported !== false ? server.serverKey : null
+}
+
+/** The bot hosts, other than the server's own, that are paired to the server with `serverKey`,
+ *  each with the installation id its agents are addressed by from that server. */
+export function hostsPairedToServer(
+  reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>,
+  serverKey: string,
+  serverHostId: ExecutionHostId
+): ReadonlyMap<ExecutionHostId, string> {
+  const hosts = new Map<ExecutionHostId, string>()
+  for (const [hostId, read] of reads) {
+    if (hostId === serverHostId || !read.installationId) {
+      continue
+    }
+    if (read.servers.some((entry) => entry.serverKey === serverKey && entry.supported !== false)) {
+      hosts.set(hostId, read.installationId)
+    }
+  }
+  return hosts
+}
+
+/** The bot host whose installation id is `installationId`; null when no listed host is. */
+export function hostWithInstallation(
+  reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>,
+  installationId: string
+): ExecutionHostId | null {
+  for (const [hostId, read] of reads) {
+    if (read.installationId === installationId) {
+      return hostId
+    }
+  }
+  return null
+}
