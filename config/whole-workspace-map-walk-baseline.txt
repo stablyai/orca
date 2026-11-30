@@ -49,7 +49,6 @@
 2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
 1 src/renderer/src/lib/agent-session/accounts/codex/codex-stale-pane-sweep.ts
-1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-host-evidence.ts
 2 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts
 2 src/renderer/src/lib/agent-session/history/title-sync/ai-vault-tab-title-placement-inputs.ts
 2 src/renderer/src/lib/agent-session/history/title-sync/ai-vault-tab-title-sync-inputs.ts
@@ -74,7 +73,6 @@
 1 src/renderer/src/lib/workspace/tabs/tab-worktree-index.ts
 3 src/renderer/src/runtime/agent-orchestration/terminal-provenance.ts
 2 src/renderer/src/runtime/hosted-terminals/actions/web-runtime-terminal-rename.ts
-2 src/renderer/src/runtime/native-chat/agent-senders/agent-sender-alias-projection.ts
 1 src/renderer/src/runtime/sync-runtime-graph/graph-state.ts
 1 src/renderer/src/runtime/sync-runtime-graph/mobile-session-dirty-workspaces.ts
 4 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts

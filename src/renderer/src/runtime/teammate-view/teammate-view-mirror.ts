@@ -16,15 +16,11 @@ import { applyClientHostedBrowserRows } from '../browser/client-hosting/client-h
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 import { toViewedFrame } from './teammate-view-frame'
 import { endTeammateView } from './teammate-view-owner'
+import { teammateViewOwner } from './teammate-view-owner-name'
 
 type StreamEvent =
   | (RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' })
   | { type: 'end' }
-
-/** The projection's owner name for a view: its ledgers (close and focus intents) stay its own. */
-export function teammateViewOwner(key: PersonWorkspaceKey): string {
-  return `teammate-view:${key}`
-}
 
 const pageTabIdsByView = new Map<PersonWorkspaceKey, Map<string, string>>()
 
@@ -95,6 +91,12 @@ function forgetViewKeys(keys: ReadonlySet<string>): void {
       ) {
         patch[field] = Object.fromEntries(Object.entries(value).filter(([name]) => !keys.has(name)))
       }
+    }
+    // So is a doc visit in it: the Home's doc history never names their workspace.
+    if (state.workspaceDocHistory.some((entry) => keys.has(entry.docLocation.worktreeId))) {
+      patch.workspaceDocHistory = state.workspaceDocHistory.filter(
+        (entry) => !keys.has(entry.docLocation.worktreeId)
+      )
     }
     // A tab picked in the view is gone with it: the Home's own pick stands again.
     if (state.activeTabId && keys.has(state.activeTabId)) {

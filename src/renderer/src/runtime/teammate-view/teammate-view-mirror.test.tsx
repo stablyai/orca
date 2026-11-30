@@ -17,7 +17,34 @@ import { buildMobileSessionTabSnapshots } from '@/runtime/sync-runtime-graph/mob
 import { indexTerminalTabsByWorktree } from '@/runtime/sync-runtime-graph/graph-state'
 import { getRuntimeLivenessTargetWorktrees } from '@/lib/agent-session/hibernation/agent-hibernation-host-evidence'
 import { agentSenderAliasParts } from '@/runtime/native-chat/agent-senders/agent-sender-alias-projection'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 import { assessWindowCloseRunningWork } from '@/components/terminal/tab-lifecycle/window-close-running-work'
+
+import type * as StatusFeed from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+
+let chatsRunning = false
+vi.mock(
+  '@/runtime/native-chat/status/structured-agent-session-status-feed',
+  async (importOriginal) => {
+    const original = await importOriginal<typeof StatusFeed>()
+    return {
+      ...original,
+      // Every chat reads live and working once a test turns this on.
+      getStructuredAgentSessionStatusFeed: (
+        ...args: Parameters<typeof original.getStructuredAgentSessionStatusFeed>
+      ) => {
+        const feed = original.getStructuredAgentSessionStatusFeed(...args)
+        return chatsRunning
+          ? {
+              ...feed,
+              getSnapshot: () => ({ get: () => ({ status: 'working' }) }),
+              getSessionObservation: () => 'live'
+            }
+          : feed
+      }
+    }
+  }
+)
 
 const probedPtyIds: string[] = []
 vi.mock('@/components/terminal/tab-lifecycle/pty-running-work-probe', () => ({
@@ -43,7 +70,13 @@ const frame = {
   activeGroupId: 'g-1',
   activeTabId: 'tab-1::leaf-1',
   activeTabType: 'terminal',
-  tabGroups: [{ id: 'g-1', activeTabId: 'tab-1', tabOrder: ['tab-1', 'doc-1', 'page-1'] }],
+  tabGroups: [
+    {
+      id: 'g-1',
+      activeTabId: 'tab-1',
+      tabOrder: ['tab-1', 'doc-1', 'page-1', 'agent-session:chat-1']
+    }
+  ],
   tabs: [
     {
       type: 'terminal',
@@ -98,6 +131,14 @@ const frame = {
       canGoForward: false,
       isActive: false,
       clientHost: { deviceName: 'Laptop', offline: false }
+    },
+    {
+      type: 'agent-session',
+      id: 'agent-session:chat-1',
+      sessionId: 'chat-1',
+      title: 'Plan',
+      agent: 'claude',
+      isActive: false
     }
   ]
 }
@@ -202,8 +243,10 @@ describe('viewing a teammate workspace', () => {
 
     leave()
     expect(unsubscribe).toHaveBeenCalledOnce()
-    useAppStore.setState({ workspaceDocHistory: before.workspaceDocHistory ?? [] })
     expect(recordsNaming(drawn)).toEqual([])
+    expect(
+      useAppStore.getState().workspaceDocHistory.filter((e) => e.docLocation.worktreeId === VIEW)
+    ).toEqual([])
     expect(buildWorkspaceSessionPayload(useAppStore.getState())).toEqual(before)
   })
 
@@ -219,14 +262,39 @@ describe('viewing a teammate workspace', () => {
       buildMobileSessionTabSnapshots(state, false).map((snapshot) => snapshot.worktree)
     ).not.toContain(VIEW)
     expect(indexTerminalTabsByWorktree(state.tabsByWorktree).has(VIEW)).toBe(false)
-    expect([...getRuntimeLivenessTargetWorktrees(state).keys()]).not.toContain(VIEW)
-    expect(
-      agentSenderAliasParts(state)
-        .map((part) => part.key)
-        .filter((key) => key.includes(VIEW))
-    ).toEqual([])
-    await assessWindowCloseRunningWork({ isQuitting: false })
+    // Precondition: the view has terminal and chat buckets a walk could reach.
+    expect(Object.keys(state.tabsByWorktree)).toContain(VIEW)
+    expect(Object.keys(state.unifiedTabsByWorktree)).toContain(VIEW)
+    // Every workspace taken as runtime, so only the walk itself can leave the view out.
+    expect([
+      ...getRuntimeLivenessTargetWorktrees(state, undefined, {
+        kind: 'runtime',
+        environmentId: 'env-1'
+      }).keys()
+    ]).toEqual([HOME])
+    // One alias bucket per own workspace map entry, none for the view's.
+    expect(agentSenderAliasParts(state)).toHaveLength(
+      ownWorkspaceKeys(state.unifiedTabsByWorktree).length +
+        ownWorkspaceKeys(state.tabsByWorktree).length
+    )
+    chatsRunning = true
+    try {
+      // Her chat is working, yet closing this window stops nothing of hers.
+      expect(await assessWindowCloseRunningWork({ isQuitting: false })).toEqual({ kind: 'none' })
+    } finally {
+      chatsRunning = false
+    }
     expect(probedPtyIds).not.toContain(PTY)
+    leave()
+  })
+
+  it('places her chats on this computer, where her Home runs, not on a host named for the view', async () => {
+    ownerWithATab()
+    const { leave } = await openView()
+    const chat = useAppStore
+      .getState()
+      .unifiedTabsByWorktree[VIEW]?.find((tab) => tab.contentType === 'agent-session')
+    expect(chat?.executionHostId).toBe('local')
     leave()
   })
 })

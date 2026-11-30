@@ -2,6 +2,7 @@
 // it is saved or relayed as this window's own: every session snapshot passes through here first.
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
+import { isTeammateViewOwner } from '@/runtime/teammate-view/teammate-view-owner-name'
 
 /** How a view's state sits in each saved field. A new session field fails to compile until it is
  *  classified here: `by-workspace` and `by-terminal-tab` records drop the view's keys, `own` fields
@@ -73,9 +74,6 @@ function fieldsWithRole<Role extends 'by-workspace' | 'by-terminal-tab'>(
 
 const BY_WORKSPACE = fieldsWithRole('by-workspace')
 const BY_TERMINAL_TAB = fieldsWithRole('by-terminal-tab')
-
-/** The projection keys its ledgers for a view by this owner name (teammate-view-mirror.ts). */
-const VIEW_OWNER_PREFIX = 'teammate-view:'
 
 function without<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -153,11 +151,11 @@ export function withoutTeammateViews<T extends WorkspaceSessionSnapshot>(snapsho
   )
   next.clientHostedBrowserCloseIntentsByEnvironment = without(
     snapshot.clientHostedBrowserCloseIntentsByEnvironment,
-    (owner) => owner.startsWith(VIEW_OWNER_PREFIX)
+    isTeammateViewOwner
   )
   next.pairedTerminalTabCloseIntentsByEnvironment = without(
     snapshot.pairedTerminalTabCloseIntentsByEnvironment,
-    (owner) => owner.startsWith(VIEW_OWNER_PREFIX)
+    isTeammateViewOwner
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `next` is the snapshot with only its listed records narrowed to subsets of themselves.
   return next as T
