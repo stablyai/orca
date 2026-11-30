@@ -1,16 +1,13 @@
 import { isLinearUuid } from '../../../../shared/linear/uuid'
 import {
-  createProject as createLinearProject,
+  createProjectForAgent as createLinearProjectForAgent,
   getProject as getLinearProject,
   listProjectsByExactName as listLinearProjectsByExactName,
   listProjects as listLinearProjects
 } from '../../../linear/projects/linear-project-queries'
 import { listProjectTeams as listLinearProjectTeams } from '../../../linear/projects/linear-project-team-queries'
 import { getViewerForWorkspaceOrThrow as getLinearViewerForWorkspaceOrThrow } from '../../../linear/teams/linear-team-queries'
-import {
-  linearError,
-  sanitizeLinearErrorMessage
-} from '../../../linear/issues/context/linear-access-errors'
+import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import type { LinearProjectSummary } from '../../../../shared/linear/project-types'
 import {
   LINEAR_SEARCH_MAX_LIMIT,
@@ -23,49 +20,55 @@ import { RuntimeLinearTeamWriteCommands } from './runtime-linear-team-write-comm
 export class RuntimeLinearProjectWriteCommands extends RuntimeLinearTeamWriteCommands {
   async linearProjectCreateForAgents(
     params: LinearProjectCreateRequest,
-    signal?: AbortSignal
+    cancellation?: AbortSignal
   ): Promise<LinearProjectCreateResult> {
     if ((params.content?.length ?? 0) > LINEAR_WRITE_BODY_CAP) {
       throw linearError('linear_body_too_large', 'Linear project body is too large.')
     }
-    const teams = await Promise.all(
-      params.teamInputs.map((input) =>
-        this.resolveLinearTeamInput(input.trim(), params.workspaceId, signal)
-      )
+    const name = params.name.trim()
+    const { result: project } = await this.runLinearAgentAction(
+      async (signal) => {
+        const teams = await Promise.all(
+          params.teamInputs.map((input) =>
+            this.resolveLinearTeamInput(input.trim(), params.workspaceId, signal)
+          )
+        )
+        const workspaceId = teams[0].workspaceId
+        if (teams.some((team) => team.workspaceId !== workspaceId)) {
+          throw linearError(
+            'linear_workspace_ambiguous',
+            "A project's teams must all be in one Linear workspace."
+          )
+        }
+        return { teamIds: [...new Set(teams.map((team) => team.id))], workspaceId }
+      },
+      ({ teamIds, workspaceId }, options) =>
+        createLinearProjectForAgent(
+          {
+            name,
+            description: params.description?.trim() || undefined,
+            content: params.content?.trim() || undefined,
+            teamIds,
+            priority: params.priority,
+            startDate: params.startDate,
+            targetDate: params.targetDate
+          },
+          workspaceId,
+          options
+        ),
+      ({ workspaceId }, cause) =>
+        linearError(
+          'linear_write_unconfirmed',
+          'Linear may have created the project, but Orca could not confirm it.',
+          {
+            nextSteps: [
+              `Run \`orca linear project list --query ${JSON.stringify(name)} --workspace ${workspaceId} --json\` before retrying.`
+            ],
+            ...(cause ? { cause } : {})
+          }
+        ),
+      cancellation
     )
-    const workspaceId = teams[0].workspaceId
-    if (teams.some((team) => team.workspaceId !== workspaceId)) {
-      throw linearError(
-        'linear_workspace_ambiguous',
-        "A project's teams must all be in one Linear workspace."
-      )
-    }
-    signal?.throwIfAborted()
-    let result: Awaited<ReturnType<typeof createLinearProject>>
-    try {
-      result = await createLinearProject(
-        {
-          name: params.name.trim(),
-          description: params.description?.trim() || undefined,
-          content: params.content?.trim() || undefined,
-          teamIds: [...new Set(teams.map((team) => team.id))],
-          priority: params.priority,
-          startDate: params.startDate,
-          targetDate: params.targetDate
-        },
-        workspaceId,
-        signal
-      )
-    } catch (error) {
-      if (signal?.aborted) {
-        throw error
-      }
-      throw this.mapLinearReadFailure(error)
-    }
-    if (!result.ok) {
-      throw linearError('linear_write_failed', sanitizeLinearErrorMessage(result.error))
-    }
-    const { project } = result
     return {
       project: {
         id: project.id,

@@ -11,6 +11,7 @@ import type {
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { LinearWriteFailure, runLinearWrite } from '../issues/linear-issue-write-support'
 import {
   CREATE_PROJECT_MUTATION,
   PROJECT_QUERY,
@@ -192,18 +193,15 @@ export async function getProject(
 
 export async function createProject(
   input: LinearProjectCreateInput,
-  workspaceId?: string | null,
-  signal?: AbortSignal
+  workspaceId?: string | null
 ): Promise<{ ok: true; project: LinearProjectDetail } | { ok: false; error: string }> {
-  const entry = (await getClients(workspaceId, signal))[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
   }
 
-  await acquire(signal)
+  await acquire()
   try {
-    // A request cancelled while queued must not still create the project.
-    signal?.throwIfAborted()
     const result = await entry.client.client.rawRequest<
       ProjectMutationResponse,
       LinearRawVariables
@@ -215,9 +213,6 @@ export async function createProject(
     }
     return { ok: true, project: mapProjectDetailForWorkspace(entry, project) }
   } catch (error) {
-    if (signal?.aborted) {
-      throw error
-    }
     if (isAuthError(error)) {
       await clearToken(entry.workspace.id)
       throw error
@@ -227,4 +222,38 @@ export async function createProject(
   } finally {
     release()
   }
+}
+
+/** An agent's project create: a write cancelled or lost after Linear got it is reported as unconfirmed. */
+export async function createProjectForAgent(
+  input: LinearProjectCreateInput,
+  workspaceId: string,
+  options: { signal?: AbortSignal; beforeInvoke?: () => void }
+): Promise<LinearProjectDetail> {
+  const entry = (await getClients(workspaceId, options.signal))[0]
+  if (!entry) {
+    throw new LinearWriteFailure('failed', 'Not connected to Linear')
+  }
+  return runLinearWrite(
+    entry,
+    options.signal,
+    async (client) => {
+      const result = await client.client.rawRequest<ProjectMutationResponse, LinearRawVariables>(
+        CREATE_PROJECT_MUTATION,
+        { input }
+      )
+      const payload = result.data?.projectCreate
+      if (!payload?.success) {
+        throw new LinearWriteFailure('failed', 'Linear project create failed')
+      }
+      if (!payload.project) {
+        throw new LinearWriteFailure(
+          'unconfirmed',
+          'Project was created but could not be retrieved'
+        )
+      }
+      return mapProjectDetailForWorkspace(entry, payload.project)
+    },
+    options.beforeInvoke
+  )
 }
