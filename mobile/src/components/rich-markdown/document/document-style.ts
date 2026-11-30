@@ -14,8 +14,8 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
   const colors = paletteForScheme(scheme)
   return `    :root {
       color-scheme: ${scheme};
-      --background: ${colors.bgBase};
-      --editor-surface: ${colors.bgBase};
+      --background: ${colors.chatCanvas};
+      --editor-surface: ${colors.chatCanvas};
       --foreground: ${colors.textPrimary};
       --muted-foreground: ${colors.textSecondary};
       --muted: ${colors.bgRaised};
