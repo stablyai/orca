@@ -104,9 +104,7 @@ export function botRequestSenderName(
 ): string {
   const paired = savedPairedSender(record)
   if (paired) {
-    // A paired sender's address is its label there: "qa-gate on Build Box".
-    const own = paired.botName ? null : selfNamedSenderName(from.split(' on ')[0] ?? from)
-    return pairedSenderName(own ? { ...paired, botName: own } : paired)
+    return pairedSenderName(paired, from)
   }
   if (!record.fromBotName) {
     return selfNamedSenderName(from) ?? "your owner's agent"

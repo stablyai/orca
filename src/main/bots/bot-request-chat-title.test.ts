@@ -82,6 +82,10 @@ describe('paired senders saved before one field named them', () => {
     // An id Orca gave its own agent names no one, so the bot still reads whose agent it is.
     expect(botRequestSenderName(local, FROM)).toBe("your owner's agent")
     expect(botRequestSenderName(local, 'term_9f3c')).toBe("your owner's agent")
+    expect(botRequestSenderName(local, 'unknown')).toBe("your owner's agent")
+    expect(resolveAgentMessageSenderName({ localChat: false, address: `${FROM} on Box` })).toBe(
+      '8fb529d4 on Box'
+    )
     expect(botRequestSenderName({ fromBotName: 'Docs' }, 'qa-gate')).toBe('Docs')
   })
 })
