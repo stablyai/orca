@@ -12,15 +12,15 @@ import {
   providerRelayRequirementsMet
 } from './daemon-provider-relay-protocol'
 
-// Why: an app adopts a running daemon of its own protocol even from an older bundle. Add a row
-// with a PROTOCOL_VERSION bump; never edit a shipped one, or that daemon silently lacks it.
+// Why: an app adopts a running daemon of its own protocol even from an older bundle; editing a
+// shipped row would make that daemon silently lack it. Later additions are hello capabilities.
 const SHIPPED: Record<number, string[]> = {
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
   65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
 }
 
-it('a relay capability ships only with a daemon protocol bump', () => {
+it('shipped relay capability rows never change', () => {
   const newest = Math.max(...Object.keys(SHIPPED).map(Number))
   expect(PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL).toEqual(SHIPPED)
   expect(newest).toBeLessThanOrEqual(PROTOCOL_VERSION)

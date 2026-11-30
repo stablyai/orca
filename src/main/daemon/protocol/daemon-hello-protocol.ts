@@ -27,6 +27,8 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
+  /** What this daemon serves beyond the v66 wire (`daemon-capabilities.ts`); absent before the list. */
+  capabilities?: readonly string[]
 }
 
 export type HelloResponse = {

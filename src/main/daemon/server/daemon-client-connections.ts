@@ -1,3 +1,4 @@
+import { DAEMON_CAPABILITIES } from '../protocol/daemon-capabilities'
 import { daemonHelloResizeModel } from '../protocol/daemon-history-replay-pty'
 import type { Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
@@ -185,6 +186,7 @@ export class DaemonClientConnections {
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
+                capabilities: DAEMON_CAPABILITIES,
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,

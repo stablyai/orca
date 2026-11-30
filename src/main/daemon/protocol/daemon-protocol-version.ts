@@ -1,4 +1,7 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
+// Bump only to break the wire: a new daemon socket strands no terminals but adds a daemon per
+// update. Additions ship as hello capabilities (daemon-capabilities.ts); new daemon code reaches
+// users when the running daemon has no terminals left and is replaced (src/main/daemon/AGENTS.md).
 // v66 honors suppressColorQueryReplies at the PTY owner so new agy/jcode terminals never get OSC 10/11 replies.
 // v65 adds the tool relay front, so a bot chat's tools outlive the app.
 // v64 guarantees the relay keep and batched-ack capabilities, which some v63 bundles lacked.

@@ -11,10 +11,9 @@ export type ProviderRelayCapability =
   | 'toolRelayFront'
 
 /**
- * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
- * daemon of its own protocol, even one an older bundle started, so a new capability needs a
- * PROTOCOL_VERSION bump and a new row; a shipped row never changes. v63 bundles differ; its row is
- * the set all of them share.
+ * The relay capabilities each protocol advertised through v65; a shipped row never changes. v63
+ * bundles differ; its row is the set all of them share. A later relay addition is a hello
+ * capability (daemon-capabilities.ts), not a new row.
  */
 export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
   Record<number, readonly ProviderRelayCapability[]>

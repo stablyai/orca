@@ -14,6 +14,7 @@ import type {
   HelloMessage,
   HelloResponse
 } from '../../protocol/daemon-hello-protocol'
+import { readDaemonCapabilities } from '../../protocol/daemon-capabilities'
 import { addNodePtyRecoveryHint } from '../../pty-subprocess/node-pty-error-hints'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
@@ -170,6 +171,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
     toolRelayFront?: unknown
+    capabilities?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -190,6 +192,9 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
+    ...(identity.capabilities !== undefined
+      ? { capabilities: readDaemonCapabilities(identity.capabilities) }
+      : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,
