@@ -11,6 +11,7 @@ import { isGoogleTrigger } from '../../../../../shared/automation-google-trigger
 import { eventLabel } from '../../bots/bot-automation-when'
 import {
   googleTriggerPhrases,
+  exceptPhrase,
   peoplePhrase,
   placesPhrase,
   subjectPhrase
@@ -25,7 +26,9 @@ export function eventTriggerLine(trigger: AutomationEventTrigger): string {
   return [
     eventLabel(trigger),
     ...(rule
-      ? [placesPhrase(rule), subjectPhrase(rule), peoplePhrase(rule)].flatMap((part) => part ?? [])
+      ? [placesPhrase(rule), subjectPhrase(rule), peoplePhrase(rule), exceptPhrase(rule)].flatMap(
+          (part) => part ?? []
+        )
       : webhook?.subject
         ? [
             translate('automations.botEvents.subject', 'on {{subject}}', {
