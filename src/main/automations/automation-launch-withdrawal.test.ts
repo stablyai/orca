@@ -486,13 +486,14 @@ describe('a launch step that timed out is withdrawn', () => {
       })
     } as unknown as OrcaRuntimeService
 
+    type Founder = Awaited<
+      ReturnType<Parameters<typeof createStructuredAgentSessionForWorktree>[0]['ensureHost']>
+    >
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an at-rest create calls only deps and create on the host
+    const founder = host as unknown as Founder
     const created = createStructuredAgentSessionForWorktree({
       runtime,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an at-rest create calls only deps and create on the host
-      ensureHost: async () =>
-        host as unknown as Awaited<
-          ReturnType<Parameters<typeof createStructuredAgentSessionForWorktree>[0]['ensureHost']>
-        >,
+      ensureHost: async () => founder,
       caller: { callerKey: 'automation' },
       envelope: {
         sessionId: 's1',
