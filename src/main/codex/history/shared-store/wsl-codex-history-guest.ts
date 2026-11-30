@@ -1,5 +1,5 @@
 import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
-import {
+import type {
   runCancellableWslGuestNodeHelper,
   runWslGuestNodeHelper
 } from '../../../wsl/execution/wsl-guest-node-helper'
