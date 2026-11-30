@@ -1,13 +1,10 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
-import type { BackgroundRunWatch } from './bot-background-run'
+import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 import { tidyUpsStoppedForQuit } from './bot-tidy-up-quit'
 
 /** Tidy-ups running at once across bots. */
 export const TIDY_UP_CONCURRENCY = 2
-/** Past its limit, how long a run's stop may hold its slot before the next run takes it. */
-const TIDY_UP_SLOT_GRACE_MS = 2 * 60 * 1000
 
 /** A run's claim on a slot; `now` is a Tidy now, which goes ahead of scheduled runs. */
 export type TidyUpTurn = { now: boolean }
@@ -75,22 +72,47 @@ export class BotTidyUpSlots {
   }
 }
 
-/** A turn or read that never settles holds its own bot, never every other bot's tidy-up: the
- *  slot frees itself once the run has been awake past its limit and a grace, on the clock its
- *  limit uses, so time asleep never frees it early. Returns the release for the run's end. */
-export function freeSlotPastLimit(
-  watch: Pick<BackgroundRunWatch, 'limit'>,
-  release: () => void
-): () => void {
-  let over = (): void => {}
-  const ended = new Promise<void>((resolve) => (over = resolve))
-  void watch.limit(ended, TIDY_UP_RUN_LIMIT_MS + TIDY_UP_SLOT_GRACE_MS).then((result) => {
-    if (result === 'timed_out') {
-      release()
+/** The reads a run makes once it holds its slot, cut off past their awake-time limit: a read that
+ *  never settles ends its run, which then frees the slot, instead of holding it for good. */
+export class TidyUpReads {
+  private readonly aborted = new AbortController()
+  private finish = (): void => {}
+
+  constructor(power: Pick<BackgroundRunPower, 'awakeNow'>, ms: number) {
+    const ended = new Promise<void>((resolve) => (this.finish = resolve))
+    void awakeClock(power)
+      .limit(ended, ms)
+      .then((result) => {
+        if (result === 'timed_out') {
+          this.aborted.abort()
+        }
+      })
+  }
+
+  /** `promise`, or a rejection once the limit passes; the read itself is left to settle alone. */
+  read<T>(promise: Promise<T>): Promise<T> {
+    const { signal } = this.aborted
+    if (signal.aborted) {
+      return Promise.reject(new Error(TIDY_UP_READS_TIMED_OUT))
     }
-  })
-  return () => {
-    over()
-    release()
+    return new Promise<T>((resolve, reject) => {
+      const cutOff = (): void => reject(new Error(TIDY_UP_READS_TIMED_OUT))
+      signal.addEventListener('abort', cutOff, { once: true })
+      promise.then(
+        (value) => (signal.removeEventListener('abort', cutOff), resolve(value)),
+        (error: unknown) => (signal.removeEventListener('abort', cutOff), reject(error))
+      )
+    })
+  }
+
+  timedOut(): boolean {
+    return this.aborted.signal.aborted
+  }
+
+  /** The reads are done: the limit stops watching. */
+  end(): void {
+    this.finish()
   }
 }
+
+const TIDY_UP_READS_TIMED_OUT = 'tidy-up reads ran past their limit'

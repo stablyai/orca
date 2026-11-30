@@ -156,26 +156,64 @@ it('moves a waiting run to the front when its bot is told to tidy now, with its 
   expect(prompts.at(-1)).toContain('my sister is called Ines')
 })
 
-it('frees the slots of runs whose memory reads never settle, without holding the host awake (#52673)', async () => {
+it('ends runs whose reads hang past the limit before their slots go, and they never start late (#52673)', async () => {
   vi.useFakeTimers()
   try {
-    const { states, deps } = rig(3)
+    const { states, deps, peak } = rig(3)
     let awake = 0
     let holds = 0
     deps.power = { ...deps.power, awakeNow: () => awake, holdAwake: () => (holds++, () => {}) }
+    const late: (() => void)[] = []
     const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
-    deps.fs = files((path) => (hung.has(path) ? new Promise(() => {}) : Promise.resolve('')))
+    deps.fs = files((path) =>
+      hung.has(path) ? new Promise((resolve) => late.push(() => resolve(''))) : Promise.resolve('')
+    )
+    const startedBots: string[] = []
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => (startedBots.push(bot.id), start(bot, input))
     const runner = new BotTidyUpRunner(deps)
     await runner.tick()
     await vi.advanceTimersByTimeAsync(0)
-    const started = () => tidyUpState(states.get('bot-2') ?? {}).runs.length > 0
-    expect(started()).toBe(false)
-    awake = 13 * 60 * 1000
+    expect(startedBots).toEqual([])
+    awake = 11 * 60 * 1000
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(started()).toBe(true)
+    expect(startedBots).toEqual(['bot-2'])
+    // The cut-off runs ended as timed out, and their reads settling later starts nothing.
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    late.forEach((resolve) => resolve())
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(startedBots).toEqual(['bot-2'])
+    expect(peak()).toBe(1)
     // Only the run that reached its agent held the host awake.
     expect(holds).toBe(1)
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('does not start a waited Tidy now when an owner chat began while it read its chats again', async () => {
+  const { states, ends, deps } = rig(3)
+  let clock = NIGHT
+  deps.now = () => clock
+  let ownerTurn = false
+  deps.busy = () => ownerTurn
+  let reads = 0
+  deps.newChats = async (bot) => {
+    if (bot.id === 'bot-2' && ++reads === 2) {
+      ownerTurn = true
+    }
+    return [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }]
+  }
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  clock += 60_000
+  expect(runner.tidyNow('bot-2')).toEqual({ started: true })
+  const [sessionId, end] = [...ends.entries()][0]
+  ends.delete(sessionId)
+  end({ outcome: 'failure', message: '' })
+  await settle()
+  await settle()
+  expect(reads).toBe(2)
+  expect(tidyUpState(states.get('bot-2') ?? {}).runs).toEqual([])
 })

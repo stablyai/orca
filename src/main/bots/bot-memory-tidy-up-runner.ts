@@ -3,12 +3,10 @@
 // run is one History row whose Undo puts MEMORY.md back. Files in memory/ are written first.
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import { botMemoryDate } from '../../shared/bot-memory-lines'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
 import { botTidyUp, tidyUpChangeCount, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
 import {
-  awakeClock,
   type BackgroundRunWatch,
   stopIfKept,
   runGate,
@@ -34,11 +32,12 @@ import {
   tidyUpState
 } from './bot-memory-tidy-up'
 import { tidyUpFailureIsQuiet, tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
-import { memoryFitsOps, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
+import { memoryFitsOps } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
-import { BotTidyUpSlots, freeSlotPastLimit } from './bot-tidy-up-slots'
+import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
+import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import { tidyUpsStoppedForQuit } from './bot-tidy-up-quit'
 
 import { type TidyUpFailed as Failed, tidyUpReply } from './bot-memory-tidy-up-reply'
@@ -174,6 +173,13 @@ export class BotTidyUpRunner {
     let readAt = startedAt
     let chatCount = 0
     let releaseSlot: (() => void) | undefined
+    let reads: TidyUpReads | undefined
+    /** Ends a run that began but could not go on, saying why. */
+    const stop = (error: string): void => {
+      this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
+      begun = true
+      ended = { error, alerted: false }
+    }
     try {
       const at = tidyUpState(this.deps.store.get(bot.id))
       const readFrom = at.through ?? at.firstFrom ?? startedAt - TIDY_UP_FIRST_LOOKBACK_MS
@@ -187,12 +193,6 @@ export class BotTidyUpRunner {
           console.warn('[bots] tidy-up could not read its chats', error)
           return null
         })
-      /** Ends a run that began but could not go on, saying why. */
-      const stop = (error: string): void => {
-        this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
-        begun = true
-        ended = { error, alerted: false }
-      }
       let chats = await readChats()
       // Unread chats are never skipped: the watermark stays, and a scheduled run tries again on a
       // later tick. Tidy now says why it stopped.
@@ -209,15 +209,22 @@ export class BotTidyUpRunner {
       chatCount = chats.length
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
-      // Timed from here, so reads that never settle can't hold it either; the awake hold waits
-      // for the run itself.
-      releaseSlot = freeSlotPastLimit(awakeClock(this.deps.power), releaseSlot)
+      // Every read with the slot held is cut off at the run's limit: one that never settles ends
+      // the run, and only its end frees the slot, so no cut-off run can start late beside others.
+      reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const memory = (await this.deps.fs.readText(join(folder, 'MEMORY.md'))) ?? ''
-      const files = await this.deps.memoryFiles(folder)
-      // The marker counts by being there: its contents are never read.
-      const pilot = (await this.deps.fs.statFile(join(folder, TIDY_UP_OPS_PILOT_FILE))) !== null
-      // The bot as it is after the wait and its reads, as near the start as it can be: an owner
+      const { memory, files, pilot, names } = await readTidyUpHome(reads, this.deps, folder)
+      // A Tidy now that waited reads again, so chats spoken while it waited are in it.
+      if (waiting.now && this.deps.now() > readAt) {
+        readAt = this.deps.now()
+        chats = await reads.read(readChats())
+        if (chats === null) {
+          return stop(TIDY_UP_FAILURES.unreadChats)
+        }
+        chatCount = chats.length
+      }
+      reads.end()
+      // The bot as it is after the wait and every read, as near the start as it can be: an owner
       // turn may have begun, it may be paused or gone, or no longer owe a scheduled run.
       const current = this.deps.bots().find((entry) => entry.id === bot.id)
       if (
@@ -228,15 +235,6 @@ export class BotTidyUpRunner {
           : !this.scheduledMayStart(current, this.deps.now(), sessionId))
       ) {
         return
-      }
-      // A Tidy now that waited reads again, so chats spoken while it waited are in it.
-      if (waiting.now && this.deps.now() > readAt) {
-        readAt = this.deps.now()
-        chats = await readChats()
-        if (chats === null) {
-          return stop(TIDY_UP_FAILURES.unreadChats)
-        }
-        chatCount = chats.length
       }
       // A pilot bot never falls back to the whole-file reply: it waits until its file fits.
       if (pilot && !memoryFitsOps(memory)) {
@@ -250,10 +248,7 @@ export class BotTidyUpRunner {
       // The ten minutes run from here, through the reply; the apply after is local and is never
       // cut off midway, though a sleep in it still makes the run missed.
       watch = watchBackgroundRun(this.deps.power, sessionId)
-      // A failed name read never fails the run: then only the word "owner" counts.
-      const exempt = pilot
-        ? salvageCandidateTest((await this.deps.ownerNames?.().catch(() => [])) ?? [])
-        : undefined
+      const exempt = pilot ? salvageCandidateTest(names) : undefined
       const format = tidyUpFormat({ memory, files, chats, today, pilot, exempt })
       start = startWithinLimit(
         watch,
@@ -294,11 +289,16 @@ export class BotTidyUpRunner {
         historyRows = await this.deps.memory.history(bot.id).catch(() => [])
       }
     } catch (error) {
+      // Reads cut off at the limit: a run that timed out, kept so the owner sees why.
+      if (!begun && reads?.timedOut()) {
+        stop(TIDY_UP_FAILURES.timedOut)
+      }
       if (!gate.deferred()) {
         console.warn('[bots] tidy-up could not run', error)
       }
       await stopIfKept(gate, this.deps, sessionId, start)
     } finally {
+      reads?.end()
       // First, so nothing that fails while recording the run can keep its slot.
       releaseSlot?.()
       gate.finish()
