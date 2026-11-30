@@ -21,6 +21,9 @@ export function readJournalRequestStatus(
     latestRequest: projected.latestRequest,
     ...(projected.summary.lastAssistantMessage
       ? { lastAssistantMessage: projected.summary.lastAssistantMessage }
+      : {}),
+    ...(projected.summary.lastAssistantMessagePreview !== undefined
+      ? { lastAssistantMessagePreview: projected.summary.lastAssistantMessagePreview }
       : {})
   }
 }

@@ -162,6 +162,9 @@ export function projectStatus(
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
+    ...(summary.lastAssistantMessagePreview !== undefined
+      ? { lastAssistantMessagePreview: summary.lastAssistantMessagePreview }
+      : {}),
     ...(subagents ? { subagents } : {}),
     ...(children ? { children } : {}),
     ...(subagents || children ? { subagentObservation: observation } : {}),
@@ -178,6 +181,8 @@ export function projectStatus(
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&
+    (summary.lastAssistantMessagePreview === undefined ||
+      current.lastAssistantMessagePreview === summary.lastAssistantMessagePreview) &&
     agentSubagentsEqual(current.subagents, subagents) &&
     agentChildWorkViewsEqual(current.children, children) &&
     current.subagentObservation === desired.subagentObservation &&

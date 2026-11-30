@@ -18,6 +18,7 @@ export function normalizeAgentStatusEvent(
     toolInput: data.toolInput,
     interactivePrompt: data.interactivePrompt,
     lastAssistantMessage: data.lastAssistantMessage,
+    lastAssistantMessagePreview: data.lastAssistantMessagePreview,
     lastAssistantMessageIsToolOutput: data.lastAssistantMessageIsToolOutput,
     interrupted: data.interrupted,
     sessionBoundary: data.sessionBoundary,

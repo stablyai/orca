@@ -97,6 +97,8 @@ export type DashboardCard = {
   task: string
   lastUserMessage?: string
   lastAgentMessage?: string
+  /** Precomputed one-line plain-text preview for clamped board cards; dialog and search keep `lastAgentMessage`. */
+  lastAgentMessagePreview?: string
   /** Routing target for click-to-focus. leafId is null when unresolved. */
   repoId: string
   worktreeId: string

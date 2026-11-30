@@ -254,7 +254,13 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     const payload = normalizeAgentStatusPayload({
       ...row.payload,
       ...(newModel ? { model: newModel } : {}),
-      ...(text ? { lastAssistantMessage: text, lastAssistantMessageIsToolOutput: undefined } : {}),
+      ...(text
+        ? {
+            lastAssistantMessage: text,
+            lastAssistantMessagePreview: undefined,
+            lastAssistantMessageIsToolOutput: undefined
+          }
+        : {}),
       ...(verdict ? droidVerdictFields(verdict, claim.row.stateStartedAt) : {})
     })
     if (!payload) {

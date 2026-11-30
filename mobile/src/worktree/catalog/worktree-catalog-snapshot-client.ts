@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../workspace-list/workspace-list-types'
+import { populateMissingWorktreeAgentPreviews } from './worktree-catalog-agent-previews'
 import { worktreeCatalogRead } from './worktree-catalog-operations'
 
 // Why: worktree.ps silently truncates at 200; use a high cap so large hosts don't drop workspaces.
@@ -232,7 +233,10 @@ function applyWorktreeCatalogAdmission(
   admission: WorktreeCatalogAdmission<Worktree>
 ): WorktreeCatalogSnapshot | null {
   if (admission.kind === 'full') {
-    return { snapshotId: admission.snapshotId, worktrees: admission.worktrees }
+    return {
+      snapshotId: admission.snapshotId,
+      worktrees: populateMissingWorktreeAgentPreviews(admission.worktrees, held?.worktrees)
+    }
   }
   if (admission.kind === 'invalid' || !held || held.snapshotId === null) {
     return null
@@ -244,7 +248,12 @@ function applyWorktreeCatalogAdmission(
     return null
   }
   const worktrees = rebuildFromBase(admission.rowsFromBase, held.worktrees)
-  return worktrees && { snapshotId: admission.snapshotId, worktrees }
+  return (
+    worktrees && {
+      snapshotId: admission.snapshotId,
+      worktrees: populateMissingWorktreeAgentPreviews(worktrees, held.worktrees)
+    }
+  )
 }
 
 /** A catalog read refused by the host, or a reply no catalog can be built from; `code` is shown verbatim (STA-3123). */

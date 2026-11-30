@@ -14,7 +14,9 @@ import { botItemLastRead, botItemsLastRead } from '@/components/bots/items/use-b
 import { botItemForChat } from './activity-inbox-chat-item'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
+import { markdownPreviewText } from '../../../../../shared/markdown/markdown-plain-line'
 import {
   activityThreadRowCopy,
   activityThreadStatusId,
@@ -56,8 +58,18 @@ export type ActivityInboxEntry =
       gone?: true
     }
 
-// Rows show one plain line; inline code and bold markers would otherwise print as literal characters.
-const plainLine = (line: string): string => line.replace(/`|\*\*/g, '')
+/** Plain ask line for an inbox item row: keeps precomputed `question.gist` verbatim so inline code is never stripped twice. */
+export function activityInboxItemAskLine(
+  item: Pick<BotItem, 'question' | 'waitingAsk'>
+): string | undefined {
+  if (item.question?.gist !== undefined) {
+    return item.question.gist
+  }
+  if (item.question?.text) {
+    return botItemQuestionLine(item.question.text)
+  }
+  return item.waitingAsk ? markdownPreviewText(item.waitingAsk) : undefined
+}
 
 const botAvatar = (bot: Bot): React.JSX.Element => (
   <BotAvatar bot={bot} className="size-4 rounded-full" />
@@ -154,7 +166,7 @@ function AgentEntryRow({
       avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
-      line={statusLine === null ? null : plainLine(statusLine)}
+      line={statusLine}
       contextIcon={<AgentStateDot state={activityThreadStatusId(thread)} size="sm" />}
       context={`${threadAgentStateLabel(thread, t)} · ${where}`}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
@@ -185,7 +197,7 @@ function AgentEntryRow({
 function ItemEntryRow({ entry, selected, onOpened }: RowProps<'item'>): React.JSX.Element {
   const { bot, item } = entry
   const t = useTranslate()
-  const ask = item.question?.gist ?? item.waitingAsk
+  const ask = activityInboxItemAskLine(item)
   return (
     <ActivityInboxRow
       avatar={botAvatar(bot)}
@@ -193,7 +205,7 @@ function ItemEntryRow({ entry, selected, onOpened }: RowProps<'item'>): React.JS
       timestamp={item.lastActivityAt}
       line={item.title}
       contextIcon={<CircleHelp className="size-3" aria-hidden />}
-      context={`${formatBotItemNumber(item.number)} · ${ask ? plainLine(ask) : t('activityInbox.itemNeedsYou', 'Needs you')}`}
+      context={`${formatBotItemNumber(item.number)} · ${ask || t('activityInbox.itemNeedsYou', 'Needs you')}`}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}
       onOpen={() => {

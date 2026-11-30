@@ -22,6 +22,7 @@ import {
 } from './structured-agent-session-status-summary'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import {
+  normalizeAssistantMessagePreview,
   normalizeOptionalField,
   AGENT_MODEL_MAX_LENGTH
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
@@ -39,6 +40,9 @@ export function savedStructuredAgentSessionStatus(
   const model = normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
   const interactionMode = record.options?.interactionMode
   const launchDirectory = agentSessionPinnedLaunchDirectory(record)
+  const lastAssistantMessagePreview = turn?.reply
+    ? normalizeAssistantMessagePreview(turn.reply)
+    : undefined
   return {
     sessionId: record.sessionId,
     workspaceId: record.location.workspaceId,
@@ -47,6 +51,7 @@ export function savedStructuredAgentSessionStatus(
     latestPrompt: turn?.prompt ?? '',
     runtimePermission: null,
     ...(turn?.reply ? { lastAssistantMessage: turn.reply } : {}),
+    ...(lastAssistantMessagePreview !== undefined ? { lastAssistantMessagePreview } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),
     ...(model ? { model } : {}),

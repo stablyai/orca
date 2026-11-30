@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { agentVerdictStatusLine } from '../../../../../shared/agent-status/presentation/agent-verdict-status-line'
+import { markdownPreviewText } from '../../../../../shared/markdown/markdown-plain-line'
 
 // Terse follow-ups such as “yes” are valid prompts but poor cross-worktree task labels.
 const TERSE_FOLLOW_UP_PATTERN =
@@ -140,12 +141,16 @@ export function getActivityThreadTaskTitle(args: {
   return defaultTabTitle || liveTabTitle || 'Terminal'
 }
 
-function isMislabeledUserPrompt(text: string, entry: Pick<AgentStatusEntry, 'prompt'>): boolean {
+function isMislabeledUserPrompt(
+  text: string,
+  entry: Pick<AgentStatusEntry, 'prompt'>,
+  { checkTerse = true }: { checkTerse?: boolean } = {}
+): boolean {
   const trimmed = text.trim()
   if (!trimmed) {
     return true
   }
-  if (isTerseAgentFollowUpPrompt(trimmed)) {
+  if (checkTerse && isTerseAgentFollowUpPrompt(trimmed)) {
     return true
   }
   // Hooks can echo the user prompt into preview fields; never show it as the agent’s reply.
@@ -171,13 +176,21 @@ function unwrapOrchestrationAssistantPreview(text: string): string {
   return next
 }
 
-function usefulAssistantReply(text: string, entry: Pick<AgentStatusEntry, 'prompt'>): string {
+function usefulAssistantReply(
+  text: string,
+  entry: Pick<AgentStatusEntry, 'prompt'>,
+  options: { checkTerse?: boolean } = {}
+): string {
   const trimmed = text.trim()
-  if (!trimmed || isMislabeledUserPrompt(trimmed, entry)) {
+  if (!trimmed || isMislabeledUserPrompt(trimmed, entry, options)) {
     return ''
   }
   const unwrapped = unwrapOrchestrationAssistantPreview(trimmed)
-  if (!unwrapped || /^[.\s…]+$/.test(unwrapped) || isMislabeledUserPrompt(unwrapped, entry)) {
+  if (
+    !unwrapped ||
+    /^[.\s…]+$/.test(unwrapped) ||
+    isMislabeledUserPrompt(unwrapped, entry, options)
+  ) {
     return ''
   }
   return unwrapped
@@ -190,6 +203,7 @@ export function getActivityThreadStatusPreview(
     | 'toolName'
     | 'toolInput'
     | 'lastAssistantMessage'
+    | 'lastAssistantMessagePreview'
     | 'lastCompletedAssistantMessage'
     | 'interrupted'
     | 'mainAgent'
@@ -206,7 +220,15 @@ export function getActivityThreadStatusPreview(
   if (toolPreview) {
     return toolPreview
   }
-  const assistant = usefulAssistantReply(entry.lastAssistantMessage ?? '', entry)
+  const rawAssistant = entry.lastAssistantMessage?.trim() ?? ''
+  const plainAssistant =
+    entry.lastAssistantMessagePreview !== undefined
+      ? entry.lastAssistantMessagePreview
+      : markdownPreviewText(rawAssistant)
+  const assistant =
+    rawAssistant && !usefulAssistantReply(rawAssistant, entry)
+      ? ''
+      : usefulAssistantReply(plainAssistant, entry, { checkTerse: !rawAssistant })
   if (assistant) {
     return assistant
   }
@@ -225,6 +247,7 @@ export function resolveActivityThreadStatusPreview(
     | 'toolName'
     | 'toolInput'
     | 'lastAssistantMessage'
+    | 'lastAssistantMessagePreview'
     | 'lastCompletedAssistantMessage'
     | 'interrupted'
     | 'mainAgent'

@@ -7,6 +7,8 @@ import {
   hasActivityInboxAgentAttention,
   isActivityInboxToDo
 } from './activity-inbox'
+import { activityInboxItemAskLine } from './activity-inbox-entries'
+import { getActivityThreadStatusPreview } from '@/lib/workspace/activity/activity-thread-display'
 
 const NOW = 1_000_000
 
@@ -277,5 +279,61 @@ describe('isActivityInboxToDo', () => {
 
   it('keeps a pane that must be restarted until it is', () => {
     expect(isActivityInboxToDo(thread({ migrationUnsupportedPtyId: 'pty-1' }))).toBe(true)
+  })
+})
+
+describe('activity inbox plain-text previews', () => {
+  it('keeps precomputed item gists and agent previews intact without double-stripping inline code', () => {
+    expect(
+      activityInboxItemAskLine({
+        question: { eventId: 'evt-1', text: 'Keep `**glob**`?', gist: 'Keep **glob**?' }
+      })
+    ).toBe('Keep **glob**?')
+    expect(
+      activityInboxItemAskLine({
+        question: { eventId: 'evt-2', text: '## **Check** *italic* and `**glob**`' }
+      })
+    ).toBe('Check italic and **glob**')
+    expect(
+      getActivityThreadStatusPreview(
+        entry({
+          state: 'done',
+          lastAssistantMessage: '**Ready** — keep `**glob**`',
+          lastAssistantMessagePreview: 'Ready — keep **glob**'
+        }),
+        'done'
+      )
+    ).toBe('Ready — keep **glob**')
+    expect(
+      getActivityThreadStatusPreview(
+        entry({
+          state: 'done',
+          lastAssistantMessage: '## **Ready** — *check* `**glob**`'
+        }),
+        'done'
+      )
+    ).toBe('Ready — check **glob**')
+    expect(
+      getActivityThreadStatusPreview(
+        entry({
+          state: 'done',
+          prompt: 'Did tests pass?',
+          lastAssistantMessage: '**Yes**',
+          lastAssistantMessagePreview: 'Yes'
+        }),
+        'done'
+      )
+    ).toBe('Yes')
+    expect(
+      getActivityThreadStatusPreview(
+        entry({
+          state: 'done',
+          prompt: 'Did tests pass?',
+          lastAssistantMessage: 'Yes',
+          lastAssistantMessagePreview: 'Yes'
+        }),
+        'done'
+      )
+    ).toBe('')
   })
 })

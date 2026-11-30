@@ -3,6 +3,7 @@ import {
   pickParsedAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { normalizeAssistantMessagePreview } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   parseLegacyNumericPaneKey,
@@ -102,6 +103,16 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       ...(orcaSessionId ? { orcaSessionId } : {}),
       prompt: entry.prompt,
       lastAssistantMessage: entry.lastAssistantMessage ?? null,
+      ...(entry.lastAssistantMessagePreview !== undefined
+        ? { lastAssistantMessagePreview: entry.lastAssistantMessagePreview }
+        : entry.lastAssistantMessage
+          ? {
+              lastAssistantMessagePreview: normalizeAssistantMessagePreview(
+                entry.lastAssistantMessage,
+                entry.lastAssistantMessageIsToolOutput === true
+              )
+            }
+          : { lastAssistantMessagePreview: null }),
       toolName: entry.toolName ?? null,
       toolInput: entry.toolInput ?? null,
       interrupted: false,

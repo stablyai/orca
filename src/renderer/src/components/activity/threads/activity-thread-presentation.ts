@@ -107,11 +107,14 @@ export function agentSummary(event: ActivityEvent): string {
   if (event.state === 'working') {
     return prompt || 'The agent is working on the current turn.'
   }
+  const message =
+    event.entry.lastAssistantMessagePreview !== undefined
+      ? event.entry.lastAssistantMessagePreview
+      : event.entry.lastAssistantMessage?.trim()
   if (event.state === 'done') {
-    const message = event.entry.lastAssistantMessage?.trim()
     return message || prompt || 'Completed the current turn.'
   }
-  return prompt || event.entry.lastAssistantMessage?.trim() || 'The agent paused for user input.'
+  return prompt || message || 'The agent paused for user input.'
 }
 
 export function agentMeta(event: ActivityEvent): string {

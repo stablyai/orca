@@ -11,7 +11,12 @@ import { agentVerdictStatusLine } from './agent-verdict-status-line'
 export type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
   Parameters<typeof formatAgentToolPreview>[0] &
   Pick<AgentStatusEntry, 'updatedAt'> &
-  Partial<Pick<AgentStatusEntry, 'evidenceObservedAt' | 'mainAgent' | 'workingMode'>>
+  Partial<
+    Pick<
+      AgentStatusEntry,
+      'evidenceObservedAt' | 'mainAgent' | 'workingMode' | 'lastAssistantMessagePreview'
+    >
+  >
 
 /** What the agent itself reported, as every compact row reads it (a sidebar card's, a bot row's on
  *  either app); null when it has said nothing yet. */
@@ -54,5 +59,10 @@ export function compactAgentStatusLine(args: {
   if (presentation.message) {
     return presentation.message
   }
-  return (args.lastAssistantMessage ?? entry.lastAssistantMessage?.trim()) || null
+  const preview =
+    args.lastAssistantMessage ??
+    (entry.lastAssistantMessagePreview !== undefined
+      ? entry.lastAssistantMessagePreview
+      : entry.lastAssistantMessage?.trim())
+  return preview || null
 }

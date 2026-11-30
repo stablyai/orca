@@ -96,7 +96,9 @@ export const BotGroupLatestSchema = lazyZodSchema(() =>
   z.object({
     authorName: z.string().nullable(),
     text: z.string().max(500),
-    at: z.number()
+    at: z.number(),
+    /** True once `text` has been converted to plain text, so reads never strip code-span contents twice. */
+    plain: z.literal(true).optional()
   })
 )
 

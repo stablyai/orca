@@ -1,6 +1,8 @@
 // Last list per scope, kept across restarts so History can paint it while the rescan runs.
 
 import { latestSessionConversationTurn } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
+import { markdownPreviewText } from '../../../../../../shared/markdown/markdown-plain-line'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { useAppStore } from '@/store/index'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -22,15 +24,17 @@ const SAVED_AT = 'savedAt'
 const MAX_SAVED_LISTS = 8
 // The saved copy only has to fill the first screens until the scan replaces it.
 const MAX_SAVED_ROWS = 250
-// Bump when AiVaultSession changes shape, so rows saved by an older build are never painted.
-const ROW_FORMAT = 1
+// Bump when AiVaultSession or preview formatting changes; format 1 held raw Markdown previews.
+const LEGACY_RAW_MARKDOWN_ROW_FORMAT = 1
+const ROW_FORMAT = 2
+const SESSION_PREVIEW_TEXT_LIMIT = 220
 // Past this the scan has usually answered, and a saved list arriving later is dropped anyway.
 const PROFILE_WAIT_MS = 5_000
 
 export type SavedAiVaultSessionList = { limit: AiVaultSessionLimit; result: AiVaultListResult }
 
 type StoredList = {
-  format: typeof ROW_FORMAT
+  format: typeof ROW_FORMAT | typeof LEGACY_RAW_MARKDOWN_ROW_FORMAT
   savedAt: number
   limit: AiVaultSessionLimit
   sessions: AiVaultSession[]
@@ -130,7 +134,7 @@ function isStoredList(value: unknown): value is StoredList {
     typeof value === 'object' &&
     value !== null &&
     'format' in value &&
-    value.format === ROW_FORMAT &&
+    (value.format === ROW_FORMAT || value.format === LEGACY_RAW_MARKDOWN_ROW_FORMAT) &&
     'savedAt' in value &&
     typeof value.savedAt === 'number' &&
     'limit' in value &&
@@ -138,6 +142,41 @@ function isStoredList(value: unknown): value is StoredList {
     'sessions' in value &&
     Array.isArray(value.sessions)
   )
+}
+
+function normalizeLegacySavedPreviewSessions(sessions: AiVaultSession[]): AiVaultSession[] {
+  return sessions.map((session) => {
+    if (!session.previewMessages.some((message) => message.role === 'assistant')) {
+      return session
+    }
+    return {
+      ...session,
+      previewMessages: session.previewMessages.map((message) =>
+        message.role === 'assistant'
+          ? {
+              ...message,
+              text: sliceAtCodeUnitLimit(
+                markdownPreviewText(message.text, { maxLength: SESSION_PREVIEW_TEXT_LIMIT }),
+                SESSION_PREVIEW_TEXT_LIMIT
+              )
+            }
+          : message
+      )
+    }
+  })
+}
+
+/** Decodes a persisted list record; legacy format-1 assistant previews convert to plain text once without double-stripping format-2 rows. */
+export function decodeSavedAiVaultSessionList(value: unknown): SavedAiVaultSessionList | null {
+  if (!isStoredList(value)) {
+    return null
+  }
+  const sessions =
+    value.format === LEGACY_RAW_MARKDOWN_ROW_FORMAT
+      ? normalizeLegacySavedPreviewSessions(value.sessions)
+      : value.sessions
+  const scannedAt = new Date(value.savedAt).toISOString()
+  return { limit: value.limit, result: { sessions, issues: [], scannedAt } }
 }
 
 export async function readSavedAiVaultSessionList(
@@ -151,11 +190,7 @@ export async function readSavedAiVaultSessionList(
     const value: unknown = await settledRequest(
       (await database()).transaction(LISTS, 'readonly').objectStore(LISTS).get(stored)
     )
-    if (!isStoredList(value)) {
-      return null
-    }
-    const scannedAt = new Date(value.savedAt).toISOString()
-    return { limit: value.limit, result: { sessions: value.sessions, issues: [], scannedAt } }
+    return decodeSavedAiVaultSessionList(value)
   } catch {
     return null
   }

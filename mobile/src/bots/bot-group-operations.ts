@@ -1,7 +1,25 @@
 import * as z from 'zod'
 import { BotGroupSchema, BotGroupMessageSchema } from '../../../src/shared/bots/bot-group-schema'
+import { markdownPreviewText } from '../../../src/shared/markdown/markdown-plain-line'
+import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+
+// Normalize persisted/older-host group previews once on RPC ingest so row renders stay O(1).
+const GroupListPayloadSchema = z
+  .object({ groups: z.array(BotGroupSchema) })
+  .transform(({ groups }) => ({
+    groups: groups.map((group) => {
+      if (!group.latest || group.latest.plain) {
+        return group
+      }
+      const text = sliceAtCodeUnitLimit(
+        markdownPreviewText(group.latest.text, { maxLength: 500 }),
+        500
+      )
+      return { ...group, latest: { ...group.latest, text, plain: true as const } }
+    })
+  }))
 
 export const groupList = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -9,7 +27,7 @@ export const groupList = bindDeferredRpcOperation(
     method: 'bots.groups.list',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('groups', z.object({ groups: z.array(BotGroupSchema) }))
+    read: rpcResultVariant('groups', GroupListPayloadSchema)
   })
 )
 export const groupRead = bindDeferredRpcOperation(

@@ -8,6 +8,7 @@ import {
 } from './chat-pane-address'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
+  normalizeAssistantMessagePreview,
   normalizeOptionalField,
   normalizePromptField,
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
@@ -177,6 +178,7 @@ export type StructuredAgentSessionStatusProjection = Pick<
   toolName?: string
   toolInput?: string
   lastAssistantMessage?: string
+  lastAssistantMessagePreview?: string
   /** Idle-only latest-request verdict: turn outcome, host-observed end if absent, or refused-send failure. */
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
@@ -235,10 +237,17 @@ export function projectStructuredAgentSessionStatusState(
       )
     : undefined
   const workingSends = status === 'working' ? submissions : []
-  const lastAssistantMessage = normalizeOptionalField(
-    currentStructuredAgentSessionAnswer(items, workingSends, bodyOf, botSession, currentFence),
-    AGENT_STATUS_MAX_FIELD_LENGTH
+  const rawAssistant = currentStructuredAgentSessionAnswer(
+    items,
+    workingSends,
+    bodyOf,
+    botSession,
+    currentFence
   )
+  const lastAssistantMessage = normalizeOptionalField(rawAssistant, AGENT_STATUS_MAX_FIELD_LENGTH)
+  const lastAssistantMessagePreview = lastAssistantMessage
+    ? normalizeAssistantMessagePreview(rawAssistant)
+    : undefined
   const latestRequest = latestStructuredAgentSessionRequest(items, submissions, bodyOf)
   // Only idle sessions report a finished-request verdict.
   const request = status === 'idle' ? latestRequest : null
@@ -263,6 +272,7 @@ export function projectStructuredAgentSessionStatusState(
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
+      ...(lastAssistantMessagePreview !== undefined ? { lastAssistantMessagePreview } : {}),
       ...(turnOutcome ? { turnOutcome } : {}),
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
       ...structuredAgentSessionAwaitedPrompt(pending)
