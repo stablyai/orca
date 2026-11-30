@@ -14,7 +14,11 @@ import {
 import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { isClaudeForkedCommandTask } from './claude-subagent-task-frames'
 import {
+  CLAUDE_FORKED_REREAD_MS,
+  claudeFollowedForkDelay,
   claudeFollowedForkReport,
+  closeClaudeFollowedFork,
+  watchClaudeFollowedFork,
   createClaudeFollowedFork,
   projectClaudeFollowedFork,
   readClaudeFollowedFork,
@@ -26,14 +30,10 @@ import {
 
 export type { ClaudeForkedCommandRoute } from './claude-forked-command-follow'
 
-/** How often a followed transcript is read again. */
-export const CLAUDE_FORKED_REREAD_MS = 250
 /** After success, the report is read once the file has not grown for this long... */
 export const CLAUDE_FORKED_QUIET_MS = 750
 /** ...or this long after the success, whichever comes first. */
 export const CLAUDE_FORKED_FINAL_WINDOW_MS = 3_000
-/** The longest wait between rereads of a running fork whose transcript stays unchanged. */
-const IDLE_REREAD_MAX_MS = 2_000
 /** A fork still running after this long is no longer followed. */
 const RUNNING_MAX_MS = 60 * 60 * 1000
 /** A report held back by journal pressure is dropped this long after its final window. */
@@ -121,12 +121,7 @@ export class ClaudeForkedCommandReports {
     if (!followed || followed.revoked) {
       return
     }
-    followed.revoked = true
-    followed.abort.abort()
-    followed.cancelTimer?.()
-    followed.cursor?.close()
-    followed.cursor = null
-    followed.pending = null
+    closeClaudeFollowedFork(followed)
     if (this.held === followed) {
       this.held = null
     }
@@ -277,6 +272,7 @@ export class ClaudeForkedCommandReports {
       this.revoke(followed)
       return
     }
+    watchClaudeFollowedFork(followed, () => this.schedule(followed, 0))
     this.stage(followed, projectClaudeFollowedFork(followed, read.lines))
     const drain = followed.drain
     if (drain) {
@@ -300,9 +296,8 @@ export class ClaudeForkedCommandReports {
         }
       }
     }
-    followed.idleReads = read.grew || drain ? 0 : followed.idleReads + 1
-    const idle = Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.idleReads, IDLE_REREAD_MAX_MS)
-    this.schedule(followed, read.more && !followed.pending ? 0 : idle)
+    const untilExpiry = followed.startedAt + RUNNING_MAX_MS - this.now()
+    this.schedule(followed, claudeFollowedForkDelay(followed, read, untilExpiry))
   }
 
   private stage(followed: ClaudeFollowedFork, rows: readonly ClaudeForkedRow[]): void {
@@ -325,16 +320,16 @@ export class ClaudeForkedCommandReports {
     if (!this.deps.writable() || this.holds > 0) {
       return false
     }
-    const outcome = writeClaudeForkedRows(this.deps.sink, followed, followed.pending)
-    if (outcome === 'refused') {
+    const written = writeClaudeForkedRows(this.deps.sink, followed, followed.pending)
+    if (written === 'refused') {
       this.revoke(followed)
-    } else if (outcome === 'written') {
-      followed.pending = null
-      if (this.held === followed) {
-        this.held = null
-      }
+      return false
     }
-    return outcome === 'written'
+    followed.pending = written < followed.pending.length ? followed.pending.slice(written) : null
+    if (!followed.pending && this.held === followed) {
+      this.held = null
+    }
+    return followed.pending === null
   }
 
   private now(): number {

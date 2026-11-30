@@ -1,5 +1,6 @@
 // One followed forked command: reading its transcript, the rows it yields, and their guarded writes.
 
+import { watch, type FSWatcher } from 'node:fs'
 import type {
   AgentJournalItemBody,
   AgentJournalProducerLinkage
@@ -27,8 +28,12 @@ import {
 
 const READ_BUDGET_BYTES = 128 * 1024
 const READ_MAX_LINES = 32
-/** Rereads that may still find the parent transcript before following gives up. */
+/** Rereads that may still find the parent transcript, or open the child's, before following gives up. */
 export const CLAUDE_FORKED_MAX_LOCATE_MISSES = 40
+/** How often a followed transcript is read again while it grows, and after success. */
+export const CLAUDE_FORKED_REREAD_MS = 250
+/** Unchanged rereads back off to this when the file can't be watched. */
+const IDLE_REREAD_MAX_MS = 2_000
 const MAX_OPEN_CALLS = 512
 
 export type ClaudeForkedCommandRoute = {
@@ -68,6 +73,11 @@ export type ClaudeFollowedFork = {
   reading: boolean
   path: string | null
   locateMisses: number
+  openMisses: number
+  /** Wakes the follow when its open file changes, so an idle running fork does no rereads. */
+  watcher: FSWatcher | null
+  /** A change arrived while a read was in flight; read again at once. */
+  woken: boolean
   /** Rereads in a row that found nothing new while it runs; each one waits longer. */
   idleReads: number
   cursor: ClaudeForkedTranscriptCursor | null
@@ -94,6 +104,9 @@ export function createClaudeFollowedFork(
     reading: false,
     path: null,
     locateMisses: 0,
+    openMisses: 0,
+    watcher: null,
+    woken: false,
     idleReads: 0,
     cursor: null,
     calls: new Map(),
@@ -140,14 +153,75 @@ export async function readClaudeFollowedFork(
         followed.cursor = null
       }
     }
-    return followed.cursor && !followed.revoked
-      ? await followed.cursor.read(READ_BUDGET_BYTES, READ_MAX_LINES, followed.drain !== null)
-      : NOTHING_NEW
+    if (!followed.cursor) {
+      return ++followed.openMisses >= CLAUDE_FORKED_MAX_LOCATE_MISSES ? null : NOTHING_NEW
+    }
+    return followed.revoked
+      ? NOTHING_NEW
+      : await followed.cursor.read(READ_BUDGET_BYTES, READ_MAX_LINES, followed.drain !== null)
   } catch {
     return null
   } finally {
     followed.reading = false
   }
+}
+
+/** Ends one follow's reads, timer, watcher and descriptor, and drops what it held. */
+export function closeClaudeFollowedFork(followed: ClaudeFollowedFork): void {
+  followed.revoked = true
+  followed.abort.abort()
+  followed.cancelTimer?.()
+  followed.cursor?.close()
+  followed.cursor = null
+  followed.watcher?.close()
+  followed.watcher = null
+  followed.pending = null
+}
+
+/** Watches its open file once; a platform that can't watch it keeps the backed-off rereads. */
+export function watchClaudeFollowedFork(followed: ClaudeFollowedFork, wake: () => void): void {
+  if (followed.watcher || !followed.cursor || !followed.path || followed.revoked) {
+    return
+  }
+  try {
+    const watcher = watch(followed.path, { persistent: false }, () => {
+      if (followed.reading) {
+        followed.woken = true
+      } else {
+        wake()
+      }
+    })
+    watcher.on('error', () => {
+      watcher.close()
+      if (followed.watcher === watcher) {
+        followed.watcher = null
+      }
+      wake()
+    })
+    followed.watcher = watcher
+  } catch {
+    followed.watcher = null
+  }
+}
+
+/** When to read next: at once for bytes on disk, soon while it grows or drains, and while it is
+ *  idle only on a change (or its expiry), or on backed-off rereads when unwatched. */
+export function claudeFollowedForkDelay(
+  followed: ClaudeFollowedFork,
+  read: ClaudeForkedTranscriptRead,
+  untilExpiry: number
+): number {
+  followed.idleReads = read.grew || followed.drain ? 0 : followed.idleReads + 1
+  if ((read.more || followed.woken) && !followed.pending) {
+    followed.woken = false
+    return 0
+  }
+  if (followed.idleReads === 0 || followed.pending) {
+    return CLAUDE_FORKED_REREAD_MS
+  }
+  return followed.watcher
+    ? Math.max(0, untilExpiry)
+    : Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.idleReads, IDLE_REREAD_MAX_MS)
 }
 
 /** Tool rows its lines prove: a call its transcript made, and that call's result. */
@@ -215,33 +289,38 @@ export function claudeFollowedForkReport(
   )
 }
 
-/** Admits every row within the journal's existing headroom: `held` leaves them for a retry,
- *  `refused` means the journal no longer takes them. */
+/** Admits the longest leading run of rows that fits the journal's existing headroom, so a burst
+ *  larger than the journal's pause marks still drains in order. `refused`: it takes none again. */
 export function writeClaudeForkedRows(
   sink: StructuredAgentSessionEventSink,
   followed: ClaudeFollowedFork,
   rows: readonly ClaudeForkedRow[]
-): 'written' | 'held' | 'refused' {
+): number | 'refused' {
   const revise = sink.tryReviseResolvedItem
   if (!revise) {
     return 'refused'
   }
-  const bytes = rows.reduce((total, row) => total + row.bytes, 0)
-  const room = sink.optionalRoom?.(bytes, rows.length + 1)
-  if (room && !room.fits) {
-    return 'held'
+  let count = 0
+  for (let bytes = 0; count < rows.length; count++) {
+    bytes += rows[count]!.bytes
+    const room = sink.optionalRoom?.(bytes, count + 2)
+    if (room && !room.fits) {
+      break
+    }
   }
   const options = { ...followed.linkage, turnScope: followed.turnScope }
-  for (const { identity, body, change, bytes: reserved } of rows) {
+  for (const { identity, body, change, bytes: reserved } of rows.slice(0, count)) {
     const resolution = { kind: 'guarded-item' as const, identity, body, change }
     if (!revise(reserved, { ...resolution, epoch: followed.epoch }, options).accepted) {
       return 'refused'
     }
   }
-  if (sink.tryPublish) {
-    sink.tryPublish()
-  } else {
-    sink.publish()
+  if (count > 0) {
+    if (sink.tryPublish) {
+      sink.tryPublish()
+    } else {
+      sink.publish()
+    }
   }
-  return 'written'
+  return count
 }

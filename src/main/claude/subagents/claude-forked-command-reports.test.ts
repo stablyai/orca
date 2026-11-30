@@ -283,6 +283,35 @@ describe('a forked command followed through its own transcript', () => {
     ).toEqual([TASK, second])
   })
 
+  it('drains a burst larger than the journal takes at once, in order', async () => {
+    // Room for at most eight rows per admission, as near a pause mark.
+    const sink = {
+      ...journal.sink,
+      optionalRoom: (_bytes: number, operations: number) => ({ epoch: 'e', fits: operations <= 9 })
+    }
+    const translator = createClaudeJournalTranslator({
+      sink,
+      forkedCommands: { sink, route: () => route, writable: () => true }
+    })
+    translator.handle({ type: 'message', sessionId: 'chat-1', observedAt: 1_000, message: started })
+    const ids = Array.from({ length: 30 }, (_, n) => `b${n}`)
+    appendFileSync(
+      file,
+      line({
+        type: 'assistant',
+        uuid: uuid(40),
+        message: {
+          role: 'assistant',
+          id: 'm-burst',
+          stop_reason: 'tool_use',
+          content: ids.map((id) => ({ type: 'tool_use', id, name: 'Bash', input: {} }))
+        }
+      })
+    )
+    await vi.waitFor(() => expect(tools()).toHaveLength(30), { timeout: 4_000 })
+    expect(tools().map((item) => item.body.kind === 'tool-call' && item.body.callId)).toEqual(ids)
+  })
+
   it('drops a row observed in another journal epoch at the writer', () => {
     journal.sink.tryReviseResolvedItem?.(
       100_000,

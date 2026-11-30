@@ -51,7 +51,7 @@ export async function locateClaudeForkedCommandTranscript(
     })
   }
   if (!parent && options.scan) {
-    parent = await findInCutBuckets(location.projectsDir, cwds, location.sessionId)
+    parent = await findInCutBuckets(location.projectsDir, cwds, location.sessionId, options.signal)
   }
   return parent
     ? join(dirname(parent), location.sessionId, 'subagents', `agent-${location.taskId}.jsonl`)
@@ -62,7 +62,8 @@ export async function locateClaudeForkedCommandTranscript(
 async function findInCutBuckets(
   projectsDir: string,
   cwds: readonly string[],
-  sessionId: string
+  sessionId: string,
+  signal?: AbortSignal
 ): Promise<string | null> {
   const encoded = cwds.flatMap(encodeClaudeProjectPaths).filter((e) => e.length > BUCKET_NAME_MAX)
   if (encoded.length === 0) {
@@ -71,6 +72,10 @@ async function findInCutBuckets(
   try {
     // Streamed: nothing but the match is kept.
     for await (const entry of await opendir(projectsDir)) {
+      // Leaving the loop closes the listing; a revoked follow stops scanning at once.
+      if (signal?.aborted) {
+        return null
+      }
       if (entry.isDirectory() && encoded.some((e) => isClaudeProjectOwnBucketName(entry.name, e))) {
         const candidate = join(projectsDir, entry.name, `${sessionId}.jsonl`)
         if ((await lstatOrNull(candidate))?.isFile()) {
