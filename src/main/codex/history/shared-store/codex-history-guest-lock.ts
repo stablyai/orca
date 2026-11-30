@@ -8,7 +8,7 @@ export async function withCodexHistoryPublicationLock<T>(
   job: () => Promise<T>
 ): Promise<T | null> {
   await mkdir(storeHome, { recursive: true })
-  const child = spawn('/usr/bin/flock', ['--nonblock', join(storeHome, '.orca-history-publish.lock'), 'sh', '-c', 'printf 1; read'], {
+  const child = spawn('/usr/bin/flock', ['--nonblock', join(storeHome, '.orca-history-publish.lock'), 'sh', '-c', 'printf 1; cat'], {
     stdio: ['pipe', 'pipe', 'ignore']
   })
   const acquired = await new Promise<boolean>((resolve, reject) => {
