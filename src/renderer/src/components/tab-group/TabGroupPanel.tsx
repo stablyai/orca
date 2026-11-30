@@ -1,5 +1,4 @@
-import { Suspense, useCallback, useMemo, useRef } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { useCallback, useMemo, useRef } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store/index'
 import TabBar from '../tab-bar/TabBar'
@@ -14,7 +13,6 @@ import type { HoveredTabInsertion } from './drag/tab-insertion'
 import { tabGroupBodyAnchorName } from './retained-pane/tab-group-body-anchor'
 import { registerTabGroupBody } from './retained-pane/tab-group-body-geometry'
 import { observeTabGroupBodyGridSize } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
-import { useTranslate } from '@/i18n/use-translate'
 import {
   toVisibleTabType,
   type TabGroup
@@ -29,12 +27,11 @@ import { UNFOCUSED_SPLIT_GROUP_OPACITY } from './panel/split-group-dim'
 import { useBotForWorkspace } from '../bots/bot-workspace'
 import { BotPausedBanner } from '../bots/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
-import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { holdTabStripPointerGestureUntilRelease } from '../tab-bar/strip/tab-strip-pointer-gesture'
+import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 
-const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
 /** The panel draws attached strips; external hosts provide their single strip in shell chrome. */
@@ -74,7 +71,6 @@ export default function TabGroupPanel({
   isTabDragActive?: boolean
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const t = useTranslate()
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
@@ -376,26 +372,15 @@ export default function TabGroupPanel({
             data-active-content-type={activeTab?.contentType}
           />
         ) : null}
-        {isVisible && activeTab && toVisibleTabType(activeTab.contentType) === 'editor' && (
-          // Why: capture the drop before Monaco so the file opens as a tab here.
-          <div ref={attachEditorFileDropOwner} className="absolute inset-0 flex min-h-0 min-w-0">
-            <Suspense
-              fallback={
-                <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-                  {t('auto.components.tab.group.TabGroupPanel.814fb04c43', 'Loading editor...')}
-                </div>
-              }
-            >
-              <EditorPanel
-                activeFileId={activeTab.entityId}
-                activeViewStateId={activeTab.id}
-                isVisible={isVisible}
-                isCmdSaveOwner={isFocused}
-                markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-              />
-            </Suspense>
-            <EditorRevealFlash viewStateId={activeTab.id} />
-          </div>
+        {activeTab && toVisibleTabType(activeTab.contentType) === 'editor' && (
+          <TabGroupEditorSlot
+            activeFileId={activeTab.entityId}
+            activeViewStateId={activeTab.id}
+            isVisible={isVisible}
+            isFocused={isFocused}
+            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            attachEditorFileDropOwner={attachEditorFileDropOwner}
+          />
         )}
 
         {showsSplitLanding ? (
