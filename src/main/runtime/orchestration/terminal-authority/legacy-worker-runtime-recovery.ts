@@ -15,10 +15,11 @@ import {
   reportDismissedCutWorkers,
   reportWorkerStopsAcrossRestart
 } from '../workers/turn-stops/restart-worker-stop-report'
+import { reconsiderRestAfterWait } from '../workers/turn-stops/worker-presence-report'
 import {
-  observeWorker,
-  reconsiderRestAfterWait
-} from '../workers/turn-stops/worker-presence-report'
+  confirmUnknownWorkerStart,
+  observeWorkerWorking
+} from '../workers/turn-stops/worker-working-observation'
 import type { TerminalWorkerTurnStops } from '../workers/turn-stops/terminal-worker-turn-stops'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
@@ -206,12 +207,12 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
         AGENT_PROMPT_EFFECT_TIMEOUT_MS
       ).catch(() => null)
       if (observed?.stages.includes('turn_started')) {
-        observeWorker(
-          db,
-          { kind: 'local', dispatch },
-          { presence: 'working' },
-          this.workerTurnStopReportDeps
-        )
+        // A rest recorded during the recheck outlives the turn it saw begin; keep it.
+        if ((readWorkerPresence(db, dispatchId)?.presence ?? 'working') === 'working') {
+          observeWorkerWorking(db, { kind: 'local', dispatch }, false)
+        } else {
+          confirmUnknownWorkerStart(db, dispatchId)
+        }
         return
       }
     }

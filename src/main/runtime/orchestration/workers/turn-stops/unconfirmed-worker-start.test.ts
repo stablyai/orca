@@ -186,6 +186,26 @@ describe('a live start whose turn began after observation timed out', () => {
     expect(alerts()).toEqual([])
   })
 
+  it('keeps a rest recorded during the recheck and still confirms the start', async () => {
+    const { dispatchId, prompt, runtime } = unobservedStart()
+    // Another observer reported the stop while the recheck was still waiting.
+    observeUnconfirmedWorkerStart(
+      db,
+      dispatchId,
+      { surface: 'terminal', screen: 'idle' },
+      { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+    )
+
+    await runtime.reportUnconfirmedWorkerStart(dispatchId, { readyAt: 900, prompt })
+
+    expect(readWorkerPresence(db, dispatchId)).toMatchObject({
+      presence: 'resting',
+      fence: 'start-unconfirmed'
+    })
+    expect(db.getWorkerDispatch(dispatchId)?.state).toBe('ready')
+    expect(alerts()).toEqual(["Worker's brief may not have been submitted"])
+  })
+
   it('still escalates once when the recheck sees no turn', async () => {
     const { dispatchId, prompt, runtime, observe } = unobservedStart()
     observe.mockResolvedValue({ ...prompt })
