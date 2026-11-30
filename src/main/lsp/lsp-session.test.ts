@@ -192,7 +192,9 @@ describe('LspSession', { timeout: 30_000 }, () => {
 
   it('reports a failed start as an unexpected exit exactly once', async () => {
     const { session, onExit } = startSession({
-      command: { program: process.execPath, args: ['-e', 'process.exit(1)'], env: process.env }
+      command: { program: process.execPath, args: ['-e', 'process.exit(1)'], env: process.env },
+      // Why: node can take longer than a 50ms idle shutdown to start and crash, which reads as an orderly dispose.
+      idleShutdownMs: 60_000
     })
     await session.ready.catch(() => undefined)
     await vi.waitFor(() => expect(onExit).toHaveBeenCalledWith(true), { timeout: 15_000 })
