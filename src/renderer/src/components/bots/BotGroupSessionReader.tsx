@@ -18,7 +18,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
 }: {
   /** The group's host, which runs its members' sessions. */
   target: RuntimeClientTarget
-  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & { operationIds: readonly string[] }
+  turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
+    operationIds: readonly string[]
+    finishedOperationIds?: readonly string[]
+  }
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
@@ -39,10 +42,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     [indexJournal, controller.journalItems, controller.submissions, turn.operationIds]
   )
   const { readCurrent, hasOlder, loadingOlder, loadOlder } = controller
-  const queuedOperationIds = useMemo(
-    () =>
-      new Set(controller.queuedMessages.flatMap((queued) => [queued.id, queued.clientMessageId])),
-    [controller.queuedMessages]
+  const holdsQueuedMessage = controller.queuedMessages.holds
+  const finishedOperationIds = useMemo(
+    () => new Set(turn.finishedOperationIds ?? []),
+    [turn.finishedOperationIds]
   )
   useEffect(() => {
     const snapshot = { items: controller.journalItems, submissions: controller.submissions }
@@ -50,11 +53,14 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       readCurrent &&
       hasOlder &&
       !loadingOlder &&
-      // Page for admitted turns or turns split across the page boundary; skip queued/refused ones.
+      // Page for admitted, finished, or split-boundary turns; skip queued/refused ones.
       turn.operationIds.some(
         (id) =>
           groupTurnItems(id).length === 0 &&
-          botGroupOperationNeedsOlderHistory(snapshot, id, queuedOperationIds)
+          botGroupOperationNeedsOlderHistory(snapshot, id, {
+            isQueued: holdsQueuedMessage(id),
+            isFinished: finishedOperationIds.has(id)
+          })
       )
     ) {
       void loadOlder()
@@ -66,7 +72,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     loadOlder,
     turn.operationIds,
     groupTurnItems,
-    queuedOperationIds,
+    holdsQueuedMessage,
+    finishedOperationIds,
     controller.journalItems,
     controller.submissions
   ])
