@@ -22401,7 +22401,13 @@
       },
       "signIn": {
         "title": "Sign in to {{agent}} to start chatting",
-        "failed": "Orca couldn’t start sign-in. Try again."
+        "failed": "Orca couldn’t start sign-in. Try again.",
+        "shellEnvironment": "Orca couldn't read your shell environment for sign-in. Try again.",
+        "busy": "Orca is still preparing another sign-in. Try again in a moment.",
+        "expired": "Sign-in took too long to start. Try again.",
+        "gone": "That sign-in is no longer available — click Sign in again.",
+        "hostChanged": "The terminal host changed while sign-in was starting. Try again.",
+        "unsupported": "This agent can't sign in from here."
       },
       "claudeSignIn": {
         "signingIn": "Signing in…"

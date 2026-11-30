@@ -1,6 +1,10 @@
 import { AGENT_SIGN_IN_ERRORS } from '../../shared/agent-session/lifecycle/launch/agent-sign-in-contract'
 import type { SignInPreparation } from './sign-in-preparation'
 
+function isShellEnvironmentError(error: unknown): boolean {
+  return error instanceof Error && error.message === AGENT_SIGN_IN_ERRORS.shellEnvironment
+}
+
 /** Sign-in's whole preparation budget, from the click to the spawn request. */
 export const SIGN_IN_PREPARATION_DEADLINE_MS = 5_000
 
@@ -37,7 +41,9 @@ export class SignInPreparationSlot {
     try {
       return await prepare(operation)
     } catch (error) {
-      throw signal.aborted && expiry.signal.aborted && !callerSignal?.aborted
+      // The real cause names it: the shell read keeps its own message; any other expiry is time.
+      const expired = expiry.signal.aborted && !callerSignal?.aborted
+      throw expired && !isShellEnvironmentError(error)
         ? new Error(AGENT_SIGN_IN_ERRORS.expired)
         : error
     } finally {

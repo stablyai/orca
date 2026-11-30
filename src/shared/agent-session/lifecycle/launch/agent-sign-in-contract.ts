@@ -42,22 +42,21 @@ export const AGENT_SIGN_IN_ERRORS = {
   unsupported: 'agent_sign_in_unsupported'
 } as const
 
-const AGENT_SIGN_IN_ERROR_COPY: Record<string, string> = {
-  [AGENT_SIGN_IN_ERRORS.shellEnvironment]:
-    "Orca couldn't read your shell environment for sign-in. Try again.",
-  [AGENT_SIGN_IN_ERRORS.busy]: 'Orca is still preparing another sign-in. Try again in a moment.',
-  [AGENT_SIGN_IN_ERRORS.expired]: 'Sign-in took too long to start. Try again.',
-  [AGENT_SIGN_IN_ERRORS.gone]: 'That sign-in is no longer available — click Sign in again.',
-  [AGENT_SIGN_IN_ERRORS.hostChanged]:
-    'The terminal host changed while sign-in was starting. Try again.',
-  [AGENT_SIGN_IN_ERRORS.unsupported]: "This agent can't sign in from here."
-}
+export type AgentSignInErrorKind = keyof typeof AGENT_SIGN_IN_ERRORS
 
-/** The sentence a viewer shows for a refused sign-in, or null for an error it words itself. */
-export function agentSignInErrorCopy(message: string | undefined): string | null {
+/** Which refusal a host sent, so each viewer words it from its own catalog; null for others. */
+export function agentSignInErrorKind(message: string | undefined): AgentSignInErrorKind | null {
   if (!message) {
     return null
   }
-  const code = Object.keys(AGENT_SIGN_IN_ERROR_COPY).find((key) => message.includes(key))
-  return code ? (AGENT_SIGN_IN_ERROR_COPY[code] ?? null) : null
+  for (const kind of Object.keys(AGENT_SIGN_IN_ERRORS)) {
+    if (isAgentSignInErrorKind(kind) && message.includes(AGENT_SIGN_IN_ERRORS[kind])) {
+      return kind
+    }
+  }
+  return null
+}
+
+function isAgentSignInErrorKind(value: string): value is AgentSignInErrorKind {
+  return Object.hasOwn(AGENT_SIGN_IN_ERRORS, value)
 }

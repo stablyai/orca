@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { signInErrorCopy } from './native-chat-sign-in-error-copy'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -13,7 +14,7 @@ import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs
 import { startStoppedWslHostForUserAct } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import {
-  agentSignInErrorCopy,
+  agentSignInErrorKind,
   type AgentSignInResult
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-sign-in-contract'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -62,10 +63,12 @@ function parseHostSignInResult(value: unknown): HostSignInResult {
 
 function reportSignInFailure(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error)
+  const kind = agentSignInErrorKind(message)
   toast.error(
-    agentSignInErrorCopy(message) ??
-      translate('components.native-chat.signIn.failed', 'Orca couldn’t start sign-in. Try again.'),
-    agentSignInErrorCopy(message) ? undefined : { description: message }
+    kind
+      ? signInErrorCopy(kind)
+      : translate('components.native-chat.signIn.failed', 'Orca couldn’t start sign-in. Try again.'),
+    kind ? undefined : { description: message }
   )
 }
 

@@ -13,7 +13,12 @@ import { shellProbeDetached } from '../startup/shell-environment/shell-path-prob
 import { bindShellProbeLifetime } from '../startup/shell-environment/shell-probe-lifetime'
 import { mergeWindowsPathSegments } from '../pty/environment/windows-path-segment-merge'
 import { signInPersistedWindowsPath } from './sign-in-windows-path'
-import { remainingMs, type SignInPreparation, signInEnvironmentError } from './sign-in-preparation'
+import {
+  remainingMs,
+  type SignInPreparation,
+  signInEnvironmentError,
+  whileReadingShell
+} from './sign-in-preparation'
 
 /** The probe's framed body, in UTF-8 bytes before decoding (markers excluded). POSIX bodies are
  *  the NUL-separated env `/usr/bin/env -0` prints, which already passed exec: macOS caps argv+env
@@ -199,7 +204,9 @@ export async function signInHostShellEnvironment(
   } else if (click.captured && !refreshShell) {
     env = click.captured
   } else {
-    env = await captureShellEnvironmentPrivately({ ...peek, shell: peek.shell }, operation)
+    env = await whileReadingShell(operation, () =>
+      captureShellEnvironmentPrivately({ ...peek, shell: peek.shell }, operation)
+    )
     click.captured = env
   }
   if (!windows) {
@@ -208,7 +215,9 @@ export async function signInHostShellEnvironment(
   const merged = { ...env }
   mergeWindowsPathSegments(
     merged,
-    await signInPersistedWindowsPath(operation, afterMiss !== undefined),
+    await whileReadingShell(operation, () =>
+      signInPersistedWindowsPath(operation, afterMiss !== undefined)
+    ),
     process.platform,
     process.env
   )
