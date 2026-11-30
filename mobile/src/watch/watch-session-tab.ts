@@ -1,15 +1,10 @@
 import { parsePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 
 export type SidebarSessionTab = {
   id: string
   type: string
   parentTabId?: string
   leafId?: string
-  sessionId?: string
   /** Issued terminal handle. Absent until the tab is ready. */
   terminal?: string
 }
@@ -39,7 +34,6 @@ export function sidebarSessionTabs(snapshot: unknown): SidebarSessionTab[] | nul
       type: entry.type,
       parentTabId: optionalString(entry, 'parentTabId'),
       leafId: optionalString(entry, 'leafId'),
-      sessionId: optionalString(entry, 'sessionId'),
       ...(terminal ? { terminal } : {})
     })
   }
@@ -55,20 +49,10 @@ export function sidebarSessionTabForPane(
   if (!pane) {
     return undefined
   }
-  return tabs.find((tab) => {
-    if (tab.type === 'terminal') {
-      return (tab.parentTabId ?? tab.id) === pane.tabId && tab.leafId === pane.leafId
-    }
-    if (tab.type !== 'agent-session') {
-      return false
-    }
-    if (tab.id === pane.tabId) {
-      return true
-    }
-    return (
-      tab.sessionId !== undefined &&
-      structuredAgentSessionPaneKey(structuredAgentSessionTabId(tab.sessionId), tab.sessionId) ===
-        paneKey
-    )
-  })
+  return tabs.find(
+    (tab) =>
+      tab.type === 'terminal' &&
+      (tab.parentTabId ?? tab.id) === pane.tabId &&
+      tab.leafId === pane.leafId
+  )
 }
