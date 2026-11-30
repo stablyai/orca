@@ -125,9 +125,7 @@ export async function runSessionSearchPass(
             ? sessionSearchEnumeratedContainers(
                 swept.candidates.flatMap(physicalSessionCandidates),
                 issues,
-                swept.discoveries.flatMap(({ sqliteContainer }) =>
-                  sqliteContainer?.fullyEnumerated ? [sqliteContainer.path] : []
-                )
+                swept.discoveries
               )
             : undefined,
           emptiedRoots: previousRootsWithFiles

@@ -221,11 +221,16 @@ export function BrowserProfileRow({
             <BrowserCookieImportDisclosure />
           </DropdownMenuContent>
         </DropdownMenu>
-        {profile.scope === 'default' ? null : (
+        {/* An SSH host shows this computer's profiles; removing one there would delete it everywhere. */}
+        {profile.scope === 'default' || sshRoute ? null : (
           <Button
             variant="ghost"
             size="icon"
             className="size-7 text-muted-foreground hover:text-destructive"
+            aria-label={t(
+              'auto.components.settings.BrowserProfileRow.removeProfile',
+              'Remove profile'
+            )}
             onClick={async () => {
               const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id)
               if (ok) {

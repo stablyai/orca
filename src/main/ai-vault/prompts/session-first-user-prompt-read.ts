@@ -1,3 +1,5 @@
+import { parseOrcaJournalSessionViaWorker } from '../scanners/orca-journal/session-scanner-orca-journal-worker'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type {
   AiVaultAgent,
   AiVaultSession,
@@ -69,6 +71,15 @@ async function parseSessionForFullFirstUserPrompt(args: {
   codexHome: string | null
 }): Promise<AiVaultSession | null> {
   const { agent, filePath, sessionId } = args
+  const orcaJournal = splitOrcaJournalSessionPath(filePath)
+  if (orcaJournal) {
+    return parseOrcaJournalSessionViaWorker({
+      fullFirstUserPrompt: true,
+      dbPath: orcaJournal.dbPath,
+      orcaSessionId: orcaJournal.orcaSessionId,
+      platform: process.platform
+    })
+  }
   // Full capture must run in the actual reader, including WSL guests.
   if (
     agent === 'opencode' ||
@@ -77,9 +88,12 @@ async function parseSessionForFullFirstUserPrompt(args: {
     agent === 'hermes' ||
     agent === 'devin'
   ) {
+    // Legacy OpenCode JSON and Devin exports use the file parser, even with a session ID.
     const sqlite =
       splitOpenCodeSqliteCandidate(filePath, agent) ??
-      (agent !== 'devin' && sessionId ? { dbPath: filePath, sessionId } : null)
+      (sessionId && agent !== 'devin' && !(agent === 'opencode' && filePath.endsWith('.json'))
+        ? { dbPath: filePath, sessionId }
+        : null)
     if (sqlite) {
       return parseForHost({
         ...sqlite,

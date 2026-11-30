@@ -10,8 +10,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError } from '../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../src/shared/bot-avatar'
 import {
@@ -29,14 +28,18 @@ import { botImportNudge } from '../../../src/shared/bots/bot-import'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../src/shared/bot-types'
 import { botCreate } from './bot-sheet-operations'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
+import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { NewBotComputer } from './new-bot-computers'
+import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import {
-  groupFieldStyles,
   newBotComputerNote,
   NewBotAgentRow,
   NewBotAgentSheet,
   NewBotComputerSheet,
   NewBotPicture,
+  NewBotImportUpdateNotice,
+  NewBotPurposeUpdateNotice,
+  isOlderHostPurposeRefusal,
   NewBotRunsOnRow,
   useNewBotAgentChoices,
   useOtherOrcaAccount
@@ -89,13 +92,14 @@ export function MobileNewBotSheet(props: NewBotSheetProps) {
 }
 
 function NewBotForm(props: NewBotSheetProps) {
-  useMobileColorScheme()
+  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { seed } = props
   const [name, setName] = useState(seed?.proposal.name ?? '')
   const [purpose, setPurpose] = useState('')
   const [computerId, setComputerId] = useState(props.computerId)
-  const [picked, setPicked] = useState<BotAgent>(seed?.agent ?? 'claude')
+  const [picked, setPicked] = useState<BotAgent | undefined>(seed?.agent)
   const [avatar, setAvatar] = useState(() =>
     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
       ? mascotAvatar(seed.proposal.mascot)
@@ -103,6 +107,8 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
+  const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
   // From a template: its purpose seeds the bot's SOUL.md.
   const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
     seed ? { value: seed.proposal, origin: seed.origin } : null
@@ -126,11 +132,14 @@ function NewBotForm(props: NewBotSheetProps) {
   }
   const computer = listed ?? (computerId === lastChosen?.id ? lastChosen : undefined)
   const client = listed && listed.refusal === undefined ? props.clientFor(listed.id) : null
-  const choices = useNewBotAgentChoices(client)
+  const answer = useNewBotAgentChoices(client)
+  const choices = answer?.agents ?? null
   const importRead = useBotImportSources(seed ? null : client)
   const nudge = importRead.status === 'ready' ? botImportNudge(importRead.sources) : null
-  // The kept agent moves to the computer's first when it lacks it; until it answers, the kept one shows.
-  const agent = choices?.length && !choices.includes(picked) ? choices[0] : picked
+  // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
+  // kept; until it answers, the kept one shows.
+  const kept = picked && (!choices?.length || choices.includes(picked)) ? picked : undefined
+  const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
   const otherAccount = useOtherOrcaAccount(
     computer?.hostId.startsWith('runtime:') ? client : null,
     computer ? props.pairedClientFor(computer.id) : null
@@ -150,6 +159,7 @@ function NewBotForm(props: NewBotSheetProps) {
     }
     setCreating(true)
     setError(null)
+    setPurposeRefusedBy(null)
     // A typed purpose seeds SOUL.md as a template's does.
     const made = proposal?.value ?? { name: trimmed, purpose: purpose.trim() }
     try {
@@ -181,6 +191,10 @@ function NewBotForm(props: NewBotSheetProps) {
       props.onCreated(bot, computer)
     } catch (error) {
       triggerError()
+      if (isOlderHostPurposeRefusal(error, made.purpose)) {
+        setPurposeRefusedBy(computer.id)
+        return
+      }
       setError(
         error instanceof Error ? error.message : t('bots.new.failed', 'Couldn’t create the bot')
       )
@@ -194,7 +208,10 @@ function NewBotForm(props: NewBotSheetProps) {
     setImporting(false)
   }
   const pictureView = (
-    <NewBotPicture avatar={avatar} onShuffle={() => setAvatar(randomMascotAvatar(avatar))} />
+    <NewBotPicture
+      avatar={mobileBotAvatarSource({ name, avatar })}
+      onShuffle={() => setAvatar(randomMascotAvatar(avatar))}
+    />
   )
   const pickerRows = [
     ...(choosesComputer
@@ -264,6 +281,7 @@ function NewBotForm(props: NewBotSheetProps) {
         key={computerId ?? ''}
         visible={props.visible && importing && picking === null}
         hostLabel={computer?.label ?? ''}
+        updateNotice={<NewBotImportUpdateNotice computer={computer} />}
         client={client}
         read={importRead}
         picture={pictureView}
@@ -289,12 +307,8 @@ function NewBotForm(props: NewBotSheetProps) {
           client={client}
           bots={computer ? props.botsOn(computer.id) : []}
           agent={agent}
-          runsOn={
-            <View style={styles.receivePickers}>
-              <ListGroup>{pickerRows}</ListGroup>
-              {pickerNote}
-            </View>
-          }
+          pickerRows={pickerRows}
+          pickerNote={pickerNote}
           ready={agentsReady}
           onBack={() => setReceiving(false)}
           onClose={props.onClose}
@@ -365,6 +379,7 @@ function NewBotForm(props: NewBotSheetProps) {
             })}
           </SettingsNote>
         ) : null}
+        <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
         {proposal ? null : (
           <SettingsSection>
@@ -420,7 +435,6 @@ function NewBotForm(props: NewBotSheetProps) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  picture: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg },
-  receivePickers: { marginBottom: spacing.md }
+const stylesSheet = themedStyleSheet(() => ({
+  picture: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg }
 }))

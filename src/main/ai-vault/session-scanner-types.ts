@@ -26,7 +26,6 @@ export type AiVaultScanOptions = {
   defaultCodexHomeDir?: string
   wslHomeDirs?: readonly string[]
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
-  geminiSessionsDir?: string
   antigravityBrainDir?: string
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
@@ -63,6 +62,11 @@ export type AiVaultScanOptions = {
   museSessionsDir?: string
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
+  kiroV3SessionsDir?: string
+  /** Orca's chat journal database (`agent-session-domain.db`) for embedded sessions lacking native files. */
+  orcaJournalDbPath?: string
+  /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
   limit?: number
   unlimited?: boolean
   limitPerAgent?: number
@@ -97,6 +101,7 @@ export type SessionFileCandidate = {
   file: FileWithMtime
   codexHome: string | null
   antigravityHistoryPath?: string
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
 }
 
 // Pass-local wrapper; only its original physical candidates may reach parsers or IPC.
@@ -115,6 +120,8 @@ export function physicalSessionCandidates(
 export type SessionFileDiscovery = {
   agent: AiVaultAgent
   rootDir: string
+  /** Synthetic candidates read from Orca's own chat journal database. */
+  orcaJournal?: boolean
   files: FileWithMtime[]
   sqliteContainer?: { path: string; fullyEnumerated: boolean }
   // Discovered beyond `files`, kept only for a scoped scan's in-scope walk.
@@ -173,6 +180,8 @@ export type SessionAccumulator = {
   // The earliest retained preview is no longer the opening turn.
   previewMessagesTruncated: boolean
   antigravityOpeningPrompt?: AiVaultSession['antigravityOpeningPrompt'] | null
+  // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
+  copilotCumulativeShutdownTokens?: number
   firstUserPrompt: string | null
   lastUserPrompt: string | null
   // Recoverable signal for a zero-turn transcript (see AiVaultSession).

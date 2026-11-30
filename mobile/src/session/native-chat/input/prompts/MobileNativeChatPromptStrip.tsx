@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
-import { colors, spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
 export type MobileNativeChatCollapsedPrompt = {
@@ -18,31 +18,36 @@ export function MobileNativeChatPromptStrip({
 }: {
   prompt?: MobileNativeChatCollapsedPrompt | null
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   if (!prompt) {
     return null
   }
   return (
     <View testID="native-chat-prompt-strip" style={styles.strip}>
-      <Text style={styles.title} numberOfLines={1}>
-        {prompt.title}
-      </Text>
       <Pressable
-        accessibilityLabel={t('chat.promptStrip.expand', 'Expand')}
+        accessibilityRole="button"
+        accessibilityLabel={`${t('chat.promptStrip.expand', 'Expand')}: ${prompt.title}`}
         accessibilityState={{ expanded: false }}
         hitSlop={8}
-        style={({ pressed }) => [styles.action, pressed && pressedStyle]}
-        onPress={prompt.expand}
+        style={({ pressed }) => [styles.expandRow, pressed && pressedStyle]}
+        onPress={() => prompt.expand()}
       >
-        <ChevronUp size={16} color={colors.textMuted} />
+        <Text style={styles.title} numberOfLines={1}>
+          {prompt.title}
+        </Text>
+        <View style={styles.action}>
+          <ChevronUp size={16} color={colors.textMuted} />
+        </View>
       </Pressable>
     </View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   action: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  expandRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   strip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -50,7 +55,7 @@ const styles = themedStyleSheet(() => ({
     paddingLeft: spacing.md,
     paddingRight: spacing.sm,
     paddingVertical: spacing.xs,
-    backgroundColor: colors.bgPanel,
+    backgroundColor: colors.chatPanel,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle
   },

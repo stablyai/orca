@@ -10,6 +10,7 @@ import { devinDatabaseDiscoveries } from '../scanners/devin/session-scanner-devi
 import { hermesDiscoveries } from '../scanners/hermes/session-scanner-hermes-sources'
 import { antigravityDiscoveries } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import { cursorAcpDiscoveries } from '../scanners/cursor/session-scanner-cursor-acp-sessions'
+import { orcaJournalDiscoveries } from '../scanners/orca-journal/session-scanner-orca-journal-sources'
 import { AI_VAULT_AGENT_SOURCES, type AiVaultAgentSource } from './session-scanner-agent-sources'
 import { normalizedWslHomeDirs, realDirAliases } from './session-scanner-roots'
 import { configureOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
@@ -53,7 +54,9 @@ export async function discoverAiVaultSessionSources(args: {
       )
     )
   ])
-  return [...custom, ...agents.flat()]
+  const native = [...custom, ...agents.flat()]
+  const journal = await orcaJournalDiscoveries(options, limitPerAgent, issues, native)
+  return [...native, ...journal]
 }
 
 async function agentDiscoveries(

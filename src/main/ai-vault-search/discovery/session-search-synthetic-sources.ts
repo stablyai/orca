@@ -1,11 +1,19 @@
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import type {
+  SessionFileCandidate,
+  SessionFileDiscovery
+} from '../../ai-vault/session-scanner-types'
 
 /** A session inside a shared container rather than a standalone transcript file. */
 export type SessionSearchSyntheticSource = { container: string; id: string }
 
 export function splitSyntheticSessionSource(path: string): SessionSearchSyntheticSource | null {
+  const orcaJournal = splitOrcaJournalSessionPath(path)
+  if (orcaJournal) {
+    return { container: orcaJournal.dbPath, id: orcaJournal.orcaSessionId }
+  }
   const sqlite = splitOpenCodeSqliteCandidate(path, 'any')
   return sqlite ? { container: sqlite.dbPath, id: sqlite.sessionId } : null
 }
@@ -17,10 +25,27 @@ export function splitSyntheticSessionSource(path: string): SessionSearchSyntheti
 export function sessionSearchEnumeratedContainers(
   candidates: readonly SessionFileCandidate[],
   issues: readonly AiVaultScanIssue[],
-  completeContainers: readonly string[] = []
+  discoveries: readonly SessionFileDiscovery[] = []
 ): Map<string, Set<string>> {
-  const containers = new Map(completeContainers.map((path) => [path, new Set<string>()]))
+  const containers = new Map<string, Set<string>>()
+  // A partial Devin listing cannot prove deletion, even when it returned some rows before failing.
+  for (const { agent, sqliteContainer, files } of discoveries) {
+    if (agent !== 'devin' || !sqliteContainer?.fullyEnumerated) {
+      continue
+    }
+    const ids = new Set<string>()
+    for (const file of files) {
+      const sqlite = splitOpenCodeSqliteCandidate(file.path, 'devin')
+      if (sqlite?.dbPath === sqliteContainer.path) {
+        ids.add(sqlite.sessionId)
+      }
+    }
+    containers.set(sqliteContainer.path, ids)
+  }
   for (const candidate of candidates) {
+    if (candidate.agent === 'devin' && splitOpenCodeSqliteCandidate(candidate.file.path, 'devin')) {
+      continue
+    }
     const synthetic = splitSyntheticSessionSource(candidate.file.path)
     if (!synthetic) {
       continue

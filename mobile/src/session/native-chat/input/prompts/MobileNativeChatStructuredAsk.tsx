@@ -12,7 +12,8 @@ export function MobileNativeChatStructuredAsk({
   onAnswer,
   onCancel,
   onCollapse,
-  notice
+  notice,
+  autoFocus
 }: {
   questions: readonly AgentJournalQuestion[]
   /** Receives the whole answer set in the shared answer encoding. */
@@ -20,6 +21,7 @@ export function MobileNativeChatStructuredAsk({
   onCancel?: () => Promise<boolean>
   onCollapse?: () => void
   notice?: string | null
+  autoFocus?: boolean
 }): React.JSX.Element {
   return (
     <MobileNativeChatAsk
@@ -31,6 +33,7 @@ export function MobileNativeChatStructuredAsk({
       onCancel={onCancel}
       onCollapse={onCollapse}
       notice={notice}
+      autoFocus={autoFocus}
     />
   )
 }
