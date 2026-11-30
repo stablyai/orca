@@ -17,7 +17,7 @@ import { applyClientHostedBrowserRows } from '../browser/client-hosting/client-h
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 import { toViewedFrame } from './teammate-view-frame'
 import { endTeammateView } from './teammate-view-owner'
-import { teammateViewOwner } from './teammate-view-owner-name'
+import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 
 type StreamEvent =
   | (RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' })
@@ -60,17 +60,12 @@ function drawViewFrame(key: PersonWorkspaceKey, snapshot: RuntimeMobileSessionTa
   applyClientHostedBrowserRows({ worktreeId: key, rows: pageRows })
 }
 
-/** Leaves nothing of the view behind: an empty frame closes its tabs through the projection, and
- *  the sweep drops what the projection keeps per workspace. */
+/** Closes the view's tabs through the projection with an empty frame. What the projection keeps
+ *  per workspace stays in memory under the view's key, which no save routes to this window. */
 function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | null): void {
   pageTabIdsByView.delete(key)
   terminalHandlesByView.delete(key)
   applyClientHostedBrowserRows({ worktreeId: key, rows: [] })
-  const state = useAppStore.getState()
-  const viewKeys = new Set<string>([
-    key,
-    ...(state.unifiedTabsByWorktree[key] ?? []).flatMap((tab) => [tab.id, tab.entityId])
-  ])
   if (last) {
     drawViewFrame(key, {
       worktree: key,
@@ -82,39 +77,20 @@ function erase(key: PersonWorkspaceKey, last: RuntimeMobileSessionTabsResult | n
       tabs: []
     })
   }
-  forgetViewKeys(viewKeys)
+  forgetViewDocVisits(key)
 }
 
-/** The projection keeps a few per-workspace picks (layout, active group) and per-tab marks (a
- *  recently closed tab); a view's go, by its workspace key and its tabs' ids. */
-function forgetViewKeys(keys: ReadonlySet<string>): void {
-  useAppStore.setState((state) => {
-    const patch: Record<string, unknown> = {}
-    for (const [field, value] of Object.entries(state)) {
-      if (
-        value !== null &&
-        typeof value === 'object' &&
-        !Array.isArray(value) &&
-        !(value instanceof Map) &&
-        Object.keys(value).some((name) => keys.has(name))
-      ) {
-        patch[field] = Object.fromEntries(Object.entries(value).filter(([name]) => !keys.has(name)))
-      }
-    }
-    // So is a doc visit in it: the Home's doc history never names their workspace.
-    if (state.workspaceDocHistory.some((entry) => keys.has(entry.docLocation.worktreeId))) {
-      patch.workspaceDocHistory = state.workspaceDocHistory.filter(
-        (entry) => !keys.has(entry.docLocation.worktreeId)
-      )
-    }
-    // A tab picked in the view is gone with it: the Home's own pick stands again.
-    if (state.activeTabId && keys.has(state.activeTabId)) {
-      patch.activeTabId = state.activeWorktreeId
-        ? (state.activeTabIdByWorktree[state.activeWorktreeId] ?? null)
-        : null
-    }
-    return Object.keys(patch).length > 0 ? patch : state
-  })
+/** Back and forward never step into a view that is gone. */
+function forgetViewDocVisits(key: PersonWorkspaceKey): void {
+  useAppStore.setState((state) =>
+    state.workspaceDocHistory.some((entry) => entry.docLocation.worktreeId === key)
+      ? {
+          workspaceDocHistory: state.workspaceDocHistory.filter(
+            (entry) => entry.docLocation.worktreeId !== key
+          )
+        }
+      : state
+  )
 }
 
 function startMirror(key: PersonWorkspaceKey): () => void {

@@ -16,6 +16,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
+import { windowSessionWrite } from '../persistence/window-session-write'
 import { applyDesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-ownership'
 
 export type RendererShutdownCapture = {
@@ -157,8 +158,12 @@ export function createRendererShutdownCheckpointService(
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
         const sessions = isWslMoveWindowWriteHeld() ? [] : sessionsWithDesktopRelays(store, capture)
-        for (const { state, hostId } of sessions) {
-          if (!isFrozenOrcadSourceSessionPartition(store, hostId)) {
+        for (const { state: windowState, hostId } of sessions) {
+          // The same boundary as every window save: no teammates' partition, no view's entries.
+          const state =
+            !isFrozenOrcadSourceSessionPartition(store, hostId) &&
+            windowSessionWrite(hostId, windowState, store.getWorkspaceSession(hostId))
+          if (state) {
             store.stageWorkspaceSessionBeforeUnload(
               ORCA_LAYOUT_OWNER_IS_MAIN
                 ? stagedSessionForMain(

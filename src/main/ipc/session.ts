@@ -38,21 +38,20 @@ import {
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
-import { isTeammateHomesSessionPartition } from '../../shared/workspace-session/teammate-homes-session-partition'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
-import { windowSaveWithoutPersonWorkspaces } from '../persistence/window-save-person-workspaces'
+import { refusesWindowWrites, windowSessionWrite } from '../persistence/window-session-write'
 
 export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
-    isTeammateHomesSessionPartition(hostId) ||
+    refusesWindowWrites(hostId) ||
     isFrozenOrcadSourceSessionPartition(store, hostId) ||
     isWslMoveWindowWriteHeld()
 
   // Optional hostId preserves local-partition behavior for older renderers.
   ipcMain.handle('session:get', (_event, hostId?: string | null) => {
-    return isTeammateHomesSessionPartition(hostId)
+    return refusesWindowWrites(hostId)
       ? getDefaultWorkspaceSession()
       : store.getWorkspaceSession(hostId)
   })
@@ -98,16 +97,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       hostId?: string | null,
       options?: WindowSessionSetOptions
     ): WorkspaceSessionSetResult => {
-      if (isFenced(hostId)) {
+      const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
+      const own = stored && windowSessionWrite(hostId, args, stored)
+      if (!stored || !own) {
         return { status: 'skipped' }
       }
-      const stored = store.getWorkspaceSession(hostId)
-      const save = windowSaveKeepingRelayOwnership(
-        stored,
-        windowSaveWithoutPersonWorkspaces(args),
-        'set',
-        options
-      )
+      const save = windowSaveKeepingRelayOwnership(stored, own, 'set', options)
       const next = ORCA_LAYOUT_OWNER_IS_MAIN
         ? sessionForMain(save, hostId)
         : windowSaveKeepingMainSleepRecords(stored, save, 'set')
@@ -132,15 +127,12 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     entries?: WorkspaceSessionEntriesPatch,
     relays?: DesktopRelayHostWrite | null
   ): Omit<WorkspaceSessionEntriesPatchResult, 'normalizedFields'> => {
-    if (isFenced(hostId)) {
+    const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
+    const own = stored && windowSessionWrite(hostId, toPatch(stored), stored)
+    if (!stored || !own) {
       return { status: 'skipped' }
     }
-    const stored = store.getWorkspaceSession(hostId)
-    const args = windowSaveKeepingRelayOwnership(
-      stored,
-      windowSaveWithoutPersonWorkspaces(toPatch(stored)),
-      'patch'
-    )
+    const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
     const { save, written } = ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchForMain(args, hostId, entries)
       : { save: windowSaveKeepingMainSleepRecords(stored, args, 'patch'), written: undefined }

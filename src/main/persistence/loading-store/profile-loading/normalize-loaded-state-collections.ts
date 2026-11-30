@@ -14,6 +14,7 @@ import {
   pruneAutomationRuns
 } from '../../../../shared/automations/history/automation-run-retention'
 import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
+import { withoutTeammateWorkspaces } from '../../window-session-write'
 import {
   parseWorkspaceSessionsByHostId,
   workspaceSessionSalvageLogDetails
@@ -40,7 +41,9 @@ export function normalizeLoadedLocalSession(
     // Persist salvaged state so corrupt entries do not recur on every launch.
     markNeedsSave()
   }
-  const session = decodeSavedLocalTerminalIds(result.value)
+  const decoded = decodeSavedLocalTerminalIds(result.value)
+  // Older builds could save a viewed teammate's workspace here; it is dropped once and saved clean.
+  const session = withoutTeammateWorkspaces(decoded)
   if (session !== result.value) {
     markNeedsSave()
   }

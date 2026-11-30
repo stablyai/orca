@@ -14,7 +14,7 @@ import {
   buildPersistedBrowserTabsByWorktree
 } from './workspace-session-browser-tabs'
 import { withoutStagedBrowserTabs } from './workspace-session-staged-browser-tabs'
-import { withoutTeammateViews } from './workspace-session-teammate-views'
+import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
   buildPersistedUnifiedTabSessionData,
   type UnifiedTabSessionCache
@@ -57,7 +57,7 @@ export function buildWorkspaceSessionPatch(
   changedFields: Iterable<SessionRelevantField>,
   unifiedTabSessionCache?: UnifiedTabSessionCache
 ): WorkspaceSessionPatch {
-  const snapshot = withoutStagedBrowserTabs(withoutTeammateViews(fullSnapshot))
+  const snapshot = withoutStagedBrowserTabs(fullSnapshot)
   const changed = new Set(changedFields)
   const patch: WorkspaceSessionPatch = {}
 
@@ -69,7 +69,7 @@ export function buildWorkspaceSessionPatch(
   }
   // Why: without these the debounced writer kept the first focus's key and host forever.
   if (changed.has('activeWorkspaceKey')) {
-    patch.activeWorkspaceKey = snapshot.activeWorkspaceKey
+    patch.activeWorkspaceKey = savedWorkspaceKey(snapshot.activeWorkspaceKey)
   }
   if (changed.has('activeWorkspaceExecutionHostId')) {
     patch.activeWorkspaceExecutionHostId = snapshot.activeWorkspaceExecutionHostId ?? null

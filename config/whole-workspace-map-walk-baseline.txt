@@ -68,7 +68,6 @@
 1 src/renderer/src/lib/workspace/persistence/workspace-session-browser-tabs.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-sanitized-tabs.ts
 2 src/renderer/src/lib/workspace/persistence/workspace-session-staged-browser-tabs.ts
-2 src/renderer/src/lib/workspace/persistence/workspace-session-teammate-views.ts
 3 src/renderer/src/lib/workspace/persistence/workspace-session.ts
 1 src/renderer/src/lib/workspace/tabs/tab-worktree-index.ts
 3 src/renderer/src/runtime/agent-orchestration/terminal-provenance.ts

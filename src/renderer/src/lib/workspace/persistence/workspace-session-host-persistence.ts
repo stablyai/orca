@@ -17,6 +17,7 @@ import {
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
   attachHostSessionShadow,
+  catalogReattributedAwayFrom,
   indexWorktreeHostClaims,
   type HostSessionWriteMode,
   type WorktreeHostClaims
@@ -65,6 +66,12 @@ import {
   type SnapshotSetApi
 } from './desktop-relay-write-plan'
 import type { DesktopRelayWrite } from '../../../../../shared/workspace-session/desktop-relay-write'
+import {
+  routingTeammateViews,
+  withTeammateViewGlobalsRouted,
+  withoutTeammateViewSlices,
+  type TeammateViewFocusState
+} from './workspace-session-view-routing'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
@@ -83,7 +90,7 @@ export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   /** Partition each restored session key was read from. Routing honours it so a write returns rows
    *  to their own partition instead of re-deriving an owner the read never agreed to. */
   contestedPrimaryHostBySessionKey?: Record<string, ExecutionHostId>
-}
+} & TeammateViewFocusState
 
 export type SessionApi = DesktopRelayApi & {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
@@ -157,17 +164,6 @@ function buildRepoHostById(
   return repoHostById
 }
 
-/** True only when the catalog positively says `hostId` no longer holds the workspace. An id the
- *  catalog cannot speak for yet keeps its restored partition — the same rule the shadow uses. */
-function catalogReattributedAwayFrom(
-  claims: WorktreeHostClaims,
-  worktreeId: string,
-  hostId: ExecutionHostId
-): boolean {
-  const claimed = claims.get(worktreeId)
-  return Boolean(claimed) && !contestedPartitionHosts(claimed ?? []).includes(hostId)
-}
-
 /** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
 export function buildHostSessionRouting(state: HostPersistenceState): HostSessionRouting {
   const repoHostById = buildRepoHostById(state.repos)
@@ -237,7 +233,7 @@ export function buildHostIdByWorktreeId(state: HostPersistenceState): HostIdByWo
 /** Partition a session for writing: route each entry to its owner host, then restore the parked
  *  rows of every host that lost a contested id so this write cannot erase them. */
 function splitWorkspaceSessionForWrite(
-  payload: WorkspaceSessionState,
+  windowPayload: WorkspaceSessionState,
   state: HostPersistenceState,
   mode: HostSessionWriteMode
 ): HostSessionSlices {
@@ -254,13 +250,15 @@ function splitWorkspaceSessionForWrite(
         )
       : []
   // Use live tab catalogs for layouts-only patches; payload-only routing loses remote park scrollback in local pruning (#21295).
-  const worktreeIdByTabId = extendWorktreeIdByTabId(buildWorktreeIdByTabId(payload), state)
-  const slices = splitWorkspaceSessionByHost(payload, routing.hostIdByWorktreeId, {
+  const worktreeIdByTabId = extendWorktreeIdByTabId(buildWorktreeIdByTabId(windowPayload), state)
+  const payload = withTeammateViewGlobalsRouted(windowPayload, state, worktreeIdByTabId)
+  const hostIdByWorktreeId = routingTeammateViews(routing.hostIdByWorktreeId)
+  const slices = splitWorkspaceSessionByHost(payload, hostIdByWorktreeId, {
     worktreeIdByTabId,
     emptyContainerHostIds
   })
   attachHostSessionShadow(slices, state.contestedHostWorkspaceSessions, routing.claims, mode)
-  return slices
+  return withoutTeammateViewSlices(slices)
 }
 
 /** Split patches by owner. localWrite orders SSH upload; written waits for all partitions and rejects failures so callers requeue fields. */

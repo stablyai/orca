@@ -1,0 +1,170 @@
+// A window only ever views a teammate's workspace; it never saves one. Every window write and the
+// local load pass here, so the rule holds whatever an older or buggy renderer sends.
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '../../shared/workspace/identity/person-workspace-key'
+import { isTeammateViewOwner } from '../../shared/workspace/identity/teammate-view-owner-name'
+import { isTeammateHomesSessionPartition } from '../../shared/workspace-session/teammate-homes-session-partition'
+import { sessionEntryWorkspaceId } from '../../shared/workspace-session/workspace-session-entry-workspace'
+import {
+  SESSION_FOCUS_FIELDS,
+  WORKSPACE_SESSION_FIELD_OWNERSHIP
+} from '../../shared/workspace-session/workspace-session-host-field-ownership'
+import {
+  buildWorktreeIdByFileId,
+  buildWorktreeIdByTabId,
+  isWorkspaceSessionRecord
+} from '../../shared/workspace-session/workspace-session-host-records'
+import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+
+const CLOSE_INTENT_FIELDS = [
+  'clientHostedBrowserCloseIntentsByEnvironment',
+  'pairedTerminalTabCloseIntentsByEnvironment'
+] as const satisfies readonly (keyof WorkspaceSessionState)[]
+
+const OWNERSHIP_BY_FIELD = new Map(Object.entries(WORKSPACE_SESSION_FIELD_OWNERSHIP))
+
+/** The teammates' partition takes no window write: the host alone saves it. */
+export function refusesWindowWrites(hostId: string | null | undefined): boolean {
+  return isTeammateHomesSessionPartition(hostId)
+}
+
+function hasPersonFocus(session: Partial<WorkspaceSessionState> | undefined): boolean {
+  return (
+    isPersonWorkspaceKey(session?.activeWorktreeId) ||
+    isPersonWorkspaceKey(session?.activeWorkspaceKey)
+  )
+}
+
+function isViewTabId(
+  tabId: string | null | undefined,
+  worktreeIdByTabId: ReadonlyMap<string, string>
+): boolean {
+  return typeof tabId === 'string' && isPersonWorkspaceKey(worktreeIdByTabId.get(tabId))
+}
+
+/** The focus a save that names a view keeps: the stored one, else the view's Home. */
+function ownFocus(
+  save: Partial<WorkspaceSessionState>,
+  stored: Partial<WorkspaceSessionState> | undefined,
+  worktreeIdByTabId: ReadonlyMap<string, string>
+): Pick<WorkspaceSessionState, (typeof SESSION_FOCUS_FIELDS)[number]> {
+  if (stored && !hasPersonFocus(stored)) {
+    const activeTabId = isViewTabId(stored.activeTabId, worktreeIdByTabId)
+      ? null
+      : (stored.activeTabId ?? null)
+    return {
+      activeRepoId: stored.activeRepoId ?? null,
+      activeWorktreeId: stored.activeWorktreeId ?? null,
+      activeWorkspaceKey: stored.activeWorkspaceKey ?? null,
+      activeWorkspaceExecutionHostId: stored.activeWorkspaceExecutionHostId ?? null,
+      activeTabId
+    }
+  }
+  const view = [save.activeWorktreeId, save.activeWorkspaceKey].find(isPersonWorkspaceKey)
+  const home = view ? homeOfPersonWorkspace(view) : null
+  const homeTabId = (home && save.activeTabIdByWorktree?.[home]) ?? null
+  return {
+    activeRepoId: null,
+    activeWorktreeId: home,
+    activeWorkspaceKey: home,
+    activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+    activeTabId: isViewTabId(homeTabId, worktreeIdByTabId) ? null : homeTabId
+  }
+}
+
+function withoutKeys(value: unknown, drop: (key: string, entry: unknown) => boolean): unknown {
+  if (!isWorkspaceSessionRecord(value) || !Object.entries(value).some(([k, e]) => drop(k, e))) {
+    return value
+  }
+  return Object.fromEntries(Object.entries(value).filter(([k, e]) => !drop(k, e)))
+}
+
+/** The window's save for `hostId`, or null for a partition no window writes. */
+export function windowSessionWrite<T extends Partial<WorkspaceSessionState>>(
+  hostId: string | null | undefined,
+  save: T,
+  stored?: Partial<WorkspaceSessionState>
+): T | null {
+  return refusesWindowWrites(hostId) ? null : withoutTeammateWorkspaces(save, stored)
+}
+
+/** `save` with every entry of a teammate's workspace, and of the owner's view of one, taken out.
+ *  The same object when none is present, so an owner who never views saves exactly what they sent.
+ *  `stored` gives the focus a save naming a view keeps, and the rows a partial save's entries name. */
+export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionState>>(
+  save: T,
+  stored?: Partial<WorkspaceSessionState>
+): T {
+  const index = {
+    worktreeIdByTabId: buildWorktreeIdByTabId({
+      tabsByWorktree: { ...stored?.tabsByWorktree, ...save.tabsByWorktree },
+      unifiedTabs: { ...stored?.unifiedTabs, ...save.unifiedTabs }
+    }),
+    worktreeIdByFileId: buildWorktreeIdByFileId({
+      openFilesByWorktree: { ...stored?.openFilesByWorktree, ...save.openFilesByWorktree }
+    })
+  }
+  const next: Record<string, unknown> = {}
+  for (const [field, value] of Object.entries(save)) {
+    const ownership = OWNERSHIP_BY_FIELD.get(field)
+    if (ownership === undefined || ownership === 'global' || ownership === 'hostPrivate') {
+      continue
+    }
+    const ofView = (key: string, entry: unknown): boolean =>
+      isPersonWorkspaceKey(sessionEntryWorkspaceId(ownership, key, entry, index))
+    if (ownership === 'worktreeArray') {
+      if (Array.isArray(value) && value.some((id) => ofView(String(id), undefined))) {
+        next[field] = value.filter((id) => !ofView(String(id), undefined))
+      }
+      continue
+    }
+    const kept = withoutKeys(value, ofView)
+    if (kept !== value) {
+      next[field] = kept
+    }
+  }
+  if (hasPersonFocus(save)) {
+    const own = ownFocus(save, stored, index.worktreeIdByTabId)
+    for (const field of SESSION_FOCUS_FIELDS) {
+      if (Object.hasOwn(save, field)) {
+        next[field] = own[field]
+      }
+    }
+  } else if (isViewTabId(save.activeTabId, index.worktreeIdByTabId)) {
+    const worktreeId = Object.hasOwn(save, 'activeWorktreeId')
+      ? save.activeWorktreeId
+      : stored && !hasPersonFocus(stored)
+        ? stored.activeWorktreeId
+        : null
+    const storedFallback =
+      stored &&
+      !hasPersonFocus(stored) &&
+      (!Object.hasOwn(save, 'activeWorktreeId') ||
+        save.activeWorktreeId === stored.activeWorktreeId)
+        ? stored.activeTabId
+        : null
+    const candidate =
+      (worktreeId &&
+        (save.activeTabIdByWorktree?.[worktreeId] ??
+          stored?.activeTabIdByWorktree?.[worktreeId])) ??
+      storedFallback ??
+      null
+    next.activeTabId = isViewTabId(candidate, index.worktreeIdByTabId) ? null : candidate
+  }
+  const docs = save.workspaceDocHistory
+  if (docs?.some((entry) => isPersonWorkspaceKey(entry.docLocation.worktreeId))) {
+    next.workspaceDocHistory = docs.filter(
+      (entry) => !isPersonWorkspaceKey(entry.docLocation.worktreeId)
+    )
+  }
+  for (const field of CLOSE_INTENT_FIELDS) {
+    const kept = withoutKeys(save[field], isTeammateViewOwner)
+    if (kept !== save[field]) {
+      next[field] = kept
+    }
+  }
+  return Object.keys(next).length > 0 ? { ...save, ...next } : save
+}
