@@ -85,25 +85,31 @@ export class WorkerBackgroundWaits {
     }
     const row = recorded.paneKey ? this.deps.readHookRow(recorded.paneKey) : null
     if (!rowsShowWait(row ? [row] : [], recorded)) {
-      if (
-        recorded.chat &&
-        recorded.paneKey &&
-        row?.structuredHost &&
-        heldTurnFinished(row, recorded.since)
-      ) {
-        // After a restart any in-process self-wake is gone; wake or report finish now so a worker can't stall.
-        if (chatBackgroundExitWake(row.agentType) === 'guaranteed') {
-          this.deps.setTimer(
-            () => this.reportChatFinish(recorded.paneKey!, recorded.since),
-            AGENT_DONE_QUIET_MS
-          )
-        } else {
-          this.wakeOrReportChatFinish(recorded.paneKey, row, {
-            since: recorded.since,
-            commands: recorded.commands
-          })
+      if (recorded.chat) {
+        if (recorded.paneKey && row?.structuredHost && heldTurnFinished(row, recorded.since)) {
+          if (chatBackgroundExitWake(row.agentType) !== 'guaranteed') {
+            // After a restart any in-process self-wake is gone; wake or report finish now so a worker can't stall.
+            this.wakeOrReportChatFinish(recorded.paneKey, row, {
+              since: recorded.since,
+              commands: recorded.commands
+            })
+            return
+          }
+        } else if (!row && recorded.wakeFallback) {
+          // A background chat whose daemon idle-stopped across restart has no seeded row; recover its fallback wake.
+          const dispatch = db.getDispatchContextById(dispatchId)
+          if (
+            dispatch?.status === 'dispatched' &&
+            db.getWorkerDispatch(dispatch.id)?.state !== 'starting'
+          ) {
+            wakeChatWorkerAfterBackgroundExit(
+              db,
+              dispatch,
+              { since: recorded.since, commands: recorded.commands },
+              this.deps
+            )
+          }
         }
-        return
       }
       settleWorkerRestUnreported(db, dispatchId)
       return
@@ -188,7 +194,14 @@ export class WorkerBackgroundWaits {
             rest: {
               from: worker.from,
               reason: 'background-wait',
-              backgroundWait: { ...wait, paneKey, ...(row?.structuredHost ? { chat: true } : {}) },
+              backgroundWait: {
+                ...wait,
+                paneKey,
+                ...(row?.structuredHost ? { chat: true } : {}),
+                ...(row?.structuredHost && chatBackgroundExitWake(row.agentType) === 'fallback'
+                  ? { wakeFallback: true as const }
+                  : {})
+              },
               lastOutput: row?.lastAssistantMessage,
               turnStartedAt: row?.turnStartedAt
             }
@@ -222,6 +235,14 @@ export class WorkerBackgroundWaits {
       if (mode === 'fallback' && !userStopped) {
         this.scheduleSelfWakeFallback(paneKey, { since, commands })
         return
+      }
+      if (userStopped) {
+        // Settle the stored wait durably so a restart before reportChatFinish cannot wake a user-stopped task.
+        for (const worker of this.workersOf(paneKey, row)) {
+          if (worker.target.kind === 'local') {
+            settleWorkerRestUnreported(worker.db, worker.target.dispatch.id)
+          }
+        }
       }
       this.wakeOrReportChatFinish(paneKey, row, { since, commands }, userStopped)
       return
@@ -374,7 +395,7 @@ export class WorkerBackgroundWaits {
 function recordedWait(
   db: OrchestrationDb,
   dispatchId: string
-): { since: number; paneKey?: string; chat?: true; commands?: string[] } | null {
+): { since: number; paneKey?: string; chat?: true; wakeFallback?: true; commands?: string[] } | null {
   const row = readWorkerPresence(db, dispatchId)
   if (!row?.report || row.presence !== 'resting') {
     return null
@@ -391,6 +412,7 @@ function recordedWait(
           since: wait.since,
           ...(typeof wait.paneKey === 'string' ? { paneKey: wait.paneKey } : {}),
           ...(wait.chat === true ? { chat: true as const } : {}),
+          ...(wait.wakeFallback === true ? { wakeFallback: true as const } : {}),
           ...(commands?.length ? { commands } : {})
         }
       : null

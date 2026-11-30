@@ -484,6 +484,30 @@ describe('a worker waiting on its own background task', () => {
       ])
     })
 
+    it('wakes an idle-stopped background fallback chat across restart even when no status row is seeded', () => {
+      endWait('antigravity')
+      expect(workerMail()).toEqual([])
+
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([
+        { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
+      ])
+    })
+
+    it('does not wake a user-stopped background task after a restart before the finish report fires', () => {
+      stopRequestedSince = (sessionId, since) => sessionId === SESSION && since === TURN_END
+      endWait('antigravity')
+      expect(workerMail()).toEqual([])
+
+      // In-memory stop suppression resets on restart, but the settled wait prevents a wake.
+      stopRequestedSince = () => false
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
+    })
+
     it('leaves a Claude worker to wake itself even when its turn takes longer than the fallback bound', () => {
       endWait('claude')
       expect(workerMail()).toEqual([])
