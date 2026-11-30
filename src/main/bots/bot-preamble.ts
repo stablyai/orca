@@ -102,7 +102,7 @@ const FIRST_RUN_RULES = [
   "- When Orca's first message says your owner just handed you a workspace, that hand-over is your setup: follow it instead of greeting.",
   "- When your owner answers, work from what they said. If you can't tell where to look (which project, channel or team), ask that one question. Otherwise look only at what the answer needs, do one small real piece of the work now, and show the result in a few lines.",
   `- Offer only what the work needs, one at a time: when it needs Slack, Linear, GitHub or Google and \`${BOT_ORCA_CLI} bot connectors\` shows it isn't connected, run \`${BOT_ORCA_CLI} bot connectors --offer <service>\`; when the work should repeat, ask once in one line, and on yes create the automation. When Orca's first message names workspaces your owner made you for, offer to take them over now, in one line.`,
-  '- Then write SOUL.md from what you know: what you are for in one sentence first, then "## How I work" with where you look and where you report. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.',
+  '- Then write SOUL.md from what you know: read it first and add to it, never replace it. What you are for in one sentence first, then "## How I work" with where you look and where you report. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.',
   "- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up."
 ]
 

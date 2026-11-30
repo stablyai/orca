@@ -22,6 +22,7 @@ import {
   relinkedSkills
 } from './bot-turn-linked-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
+import { firstRunRulesForTurn, NO_BOT_FIRST_RUN } from './bot-first-run-outside'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
 import { type BotTurnGiven as Given, launchedBotTurnGiven } from './bot-turn-given'
@@ -45,13 +46,11 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
-const NO_FIRST_RUN: BotFirstRun = { rules: () => null, ownerTurnEnded: () => {} }
-
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
     Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
-  firstRun: BotFirstRun = NO_FIRST_RUN,
+  firstRun: BotFirstRun = NO_BOT_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
   chats = NO_BOT_CHAT_JOURNAL,
   /** Which worker a turn's conversation handed its code work to. */
@@ -135,19 +134,19 @@ export function createBotTurnContext(
         return null
       }
       const receiptVersion = record.version(stored.botId)
-      const [entry, memory, topics, unanswered] = await Promise.all([
+      const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
-        fs.readText(join(stored.folder, 'MEMORY.md')),
+        readBotHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
         unansweredQuestionNote(sessionId, stored.botId).catch(() => null)
       ])
       update(sessionId, {
-        memoryAtStart: fingerprint(memory),
-        receiptAtStart: { memory, topics, version: receiptVersion },
+        memoryAtStart: fingerprint(files.memory),
+        receiptAtStart: { memory: files.memory, topics, version: receiptVersion },
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
-      const rules = firstRun.rules(stored.botId, sessionId)
+      const rules = firstRunRulesForTurn(firstRun, entry, sessionId, fingerprint(files.soul))
       const skillsNow = skillsUpdate(entry)
       const text = [rules, skillsNow?.text, unanswered?.text].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
@@ -172,7 +171,6 @@ export function createBotTurnContext(
       ])
       const soul = fingerprint(files.soul)
       const memory = fingerprint(files.memory)
-      const memoryRecord = record.version(entry.botId)
       update(sessionId, {
         memoryAtStart: memory,
         receiptAtStart: { memory: files.memory, topics, version: receiptVersion },
@@ -180,7 +178,7 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const skillsNow = skillsUpdate(entry)
-      const rules = firstRun.rules(entry.botId, sessionId)
+      const rules = firstRunRulesForTurn(firstRun, entry, sessionId, soul)
       const memoryNow =
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
@@ -208,7 +206,7 @@ export function createBotTurnContext(
             soul,
             memory,
             memoryText: botMemoryKnown(entry.memoryText, files.memory),
-            memoryRecord,
+            memoryRecord: receiptVersion,
             topics,
             ...(recent ? { recentChats: recent.key } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {})

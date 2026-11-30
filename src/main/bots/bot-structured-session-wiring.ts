@@ -101,15 +101,19 @@ export function botStructuredSessionWiring(deps: {
   const launchedTools = new BoundedMap<string, SessionLaunchedTools>({ maxEntries: 2_000 })
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
+  /** The bot's first run ends either way its setup came: the owner's turn over, or a SOUL.md edited
+   *  outside the chat, which the first-run rules would otherwise have the bot replace. */
+  const endFirstRun = (botId: string, sessionId: string): void => {
+    if (inFirstRun(botId, sessionId)) {
+      void deps.bots.endFirstRun(botId).catch(() => {})
+    }
+  }
   const turnContext = createBotTurnContext(
     localBotHomeFilesystem,
     {
       rules: (botId, sessionId) => (inFirstRun(botId, sessionId) ? BOT_FIRST_RUN_RULES : null),
-      ownerTurnEnded: (botId, sessionId) => {
-        if (inFirstRun(botId, sessionId)) {
-          void deps.bots.endFirstRun(botId).catch(() => {})
-        }
-      }
+      endedOutside: endFirstRun,
+      ownerTurnEnded: endFirstRun
     },
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),
