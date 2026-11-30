@@ -7,7 +7,9 @@ import {
   type HostChatAnswer
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { BOT_AGENTS } from '../../../../shared/bot-types'
 import {
+  botAgentAvailability,
   botAgentChoices,
   newBotAgent,
   readyBotDefaultAgent
@@ -96,7 +98,14 @@ export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
   const agents = botAgentChoices(model)
   return {
     agents,
-    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent))
+    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent)),
+    // Why each other bot agent can't be picked here, for a card that asks for one; older hosts omit it.
+    unavailable: Object.fromEntries(
+      BOT_AGENTS.filter((agent) => !agents.includes(agent)).map((agent) => {
+        const check = botAgentAvailability(agent, model, agents)
+        return [agent, check.kind === 'unavailable' ? check.reason : 'not-installed']
+      })
+    )
   }
 }
 

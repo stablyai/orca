@@ -1,5 +1,6 @@
 // What New bot asks the chosen computer: its agent choices, and its Orca account.
 import * as z from 'zod'
+import { sharedBotOfferRead } from '../../../src/shared/bots/bot-offer-agent-read-cache'
 import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, type BotAgent } from '../../../src/shared/bot-types'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
@@ -46,25 +47,19 @@ export async function readNewBotAgentChoices(client: RpcClient): Promise<NewBotA
   }
 }
 
-// Every offer card on a computer shares one read a minute: each read probes that computer's agents.
-const OFFER_CHOICES_FRESH_MS = 60_000
-const offerChoiceReads = new WeakMap<RpcClient, { at: number; read: Promise<NewBotAgentChoices> }>()
+const offerChoiceReads = new WeakMap<
+  RpcClient,
+  { read: Promise<NewBotAgentChoices>; settledAt: number | null }
+>()
 
 /** The computer's New bot agent choices for offer cards, read once for all of them. */
 export function readOfferAgentChoices(client: RpcClient): Promise<NewBotAgentChoices> {
-  const kept = offerChoiceReads.get(client)
-  if (kept && Date.now() - kept.at < OFFER_CHOICES_FRESH_MS) {
-    return kept.read
-  }
-  const read = readNewBotAgentChoices(client).then((choices) => {
-    // A failed read is asked again by the next card.
-    if (choices.failed && offerChoiceReads.get(client)?.read === read) {
-      offerChoiceReads.delete(client)
-    }
-    return choices
-  })
-  offerChoiceReads.set(client, { at: Date.now(), read })
-  return read
+  return sharedBotOfferRead(
+    offerChoiceReads,
+    client,
+    () => readNewBotAgentChoices(client),
+    (choices) => !choices.failed
+  )
 }
 
 export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {

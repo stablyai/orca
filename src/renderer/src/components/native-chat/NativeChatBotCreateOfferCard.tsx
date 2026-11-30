@@ -14,12 +14,11 @@ import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
-import { botAgentAvailability } from '../../../../shared/bots/bot-agent-choices'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
-import { useNewBotAgentMenu } from '../bots/use-bot-agent-choices'
+import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
 
 const LazyNewBotDialog = lazy(() =>
   import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
@@ -167,12 +166,11 @@ type OfferCardProps = {
   messageId: string
 }
 
-/** An open card that asks for an agent: whether the proposer's computer can run it, from the agent
- *  menu New bot reads. Only these cards read it. */
+/** An open card that asks for an agent: whether the proposer's computer can run it, from that
+ *  computer's New bot answer. Only these cards read it. */
 function RequestedAgentOfferCard(props: OfferCardProps & { agent: BotAgent }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useNewBotAgentMenu(props.proposer.hostId, true)
-  const check = botAgentAvailability(props.agent, menu.model, menu.choices)
+  const check = useBotOfferAgentCheck(props.proposer.hostId, props.agent)
   return (
     <OfferCard
       {...props}
