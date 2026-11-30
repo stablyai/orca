@@ -6,7 +6,6 @@
 1 src/renderer/src/components/bots/BotChatsPanel.tsx # view chrome: the Chats panel filters to the viewed teammate (chat actions are another PR)
 1 src/renderer/src/components/bots/BotHomeChat.tsx # agent action that follows the workspace, out of this PR: no owner Home chat auto-opens in a view
 1 src/renderer/src/components/bots/BotRow.tsx # view chrome: the agent's sidebar row leaves the view
-1 src/renderer/src/components/bots/people/use-viewed-teammate-name.ts # view chrome: whose workspace the banner names
 2 src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx # view chrome: the viewing row above the tab strips
 2 src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx # view chrome: strip corners under the viewing row
 1 src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory.ts # own-workspaces filter: this window holds none of their terminals
