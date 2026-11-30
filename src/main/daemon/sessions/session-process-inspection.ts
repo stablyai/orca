@@ -105,7 +105,6 @@ export abstract class SessionProcessInspection {
   }
 
   protected writeInput(data: string): void {
-    this.recoveryBarrier.forgetIdlePromptOnInput()
     this.noteInputWritten()
     this.subprocess.write(data)
   }
@@ -113,7 +112,9 @@ export abstract class SessionProcessInspection {
   /** Set by the shell-ready barrier: a held startup command counts as pending input. */
   startupInputQueued: () => boolean = () => false
 
+  /** Every PTY write, queued startup commands included, ends the recorded idle prompt. */
   noteInputWritten(): void {
+    this.recoveryBarrier.forgetIdlePromptOnInput()
     this._inputWrites += 1
     this.lastInputAt = this._lastActivityAt = Date.now()
   }
