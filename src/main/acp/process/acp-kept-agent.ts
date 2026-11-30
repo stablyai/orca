@@ -227,7 +227,14 @@ export async function launchRelayedAcpAgent(
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
     AcpStructuredLaunch,
-    'resume' | 'release' | 'appBoundGrants' | 'fullAccess' | 'toolFree' | 'toolsKey'
+    | 'spec'
+    | 'resume'
+    | 'antigravityChatAuth'
+    | 'release'
+    | 'appBoundGrants'
+    | 'fullAccess'
+    | 'toolFree'
+    | 'toolsKey'
   >,
   processLaunch: ProviderProcessLaunch
 ): Promise<AcpRelayedProcess | null> {
@@ -297,6 +304,8 @@ export async function launchRelayedAcpAgent(
   const stale =
     appBound ||
     (relayed?.reattached === true &&
-      acpKeptToolsDiffer(relayed.child.attachResult?.launchNote, launch.toolsKey))
+      (acpKeptToolsDiffer(relayed.child.attachResult?.launchNote, launch.toolsKey) ||
+        (launch.resume &&
+          launch.spec.conversationBackend?.movedBeforeResume?.(launch.resume.cursor, launch))))
   return relayed && { ...relayed, turns, ...(stale ? { freshOwed: true as const } : {}) }
 }

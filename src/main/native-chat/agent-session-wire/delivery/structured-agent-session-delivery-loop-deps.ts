@@ -58,6 +58,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   closeWhatTheUserClosed: (sessionId: string) => Promise<boolean>
   failureTextContext: (sessionId: string) => Promise<AgentSessionFailureWordsContext>
   logger: StructuredAgentSessionLogger
+  contextStateDirectory?: string
   record: (sessionId: string) => AgentSessionRecord | null
   currentWork: (sessionId: string) => Promise<StructuredAgentSessionObservedWork | null>
   readWork: (sessionId: string) => JournalWorkReader

@@ -96,10 +96,11 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   resume: {
     sessionId: string
     key: string
+    cursor?: string
     /** A chat-created session with no exchanged turn may never have been saved. */
     mayBeUnsaved: () => Promise<boolean>
     /** The writer decides which lost conversations still need warning rows. */
-    lossKeys: readonly string[]
+    lossKeys: readonly { key: string; reason: string }[]
   } | null
 }
 
@@ -309,6 +310,7 @@ export function acpStructuredLaunchPart(
           ? {
               sessionId: head.handle.nativeId,
               key: agentSessionProviderHandleKey(head.handle),
+              cursor: head.handle.resumeCursor,
               mayBeUnsaved: async () =>
                 head.origin === 'created' &&
                 (await nothingExchangedOn(
@@ -316,8 +318,13 @@ export function acpStructuredLaunchPart(
                   identity.sessionId,
                   head.handle.nativeId
                 )),
-              lossKeys: record.providerHandleChain.flatMap((link) =>
-                link.replaces?.reason === 'restore-failed' ? [link.replaces.key] : []
+              lossKeys: record.providerHandleChain.flatMap(({ replaces }) =>
+                replaces &&
+                (replaces.reason === 'restore-failed' ||
+                  replaces.reason === 'backend-changed' ||
+                  replaces.reason === 'poisoned')
+                  ? [replaces]
+                  : []
               )
             }
           : null

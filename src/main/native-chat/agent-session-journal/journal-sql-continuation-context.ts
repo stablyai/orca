@@ -2,7 +2,9 @@ import { closeSync, openSync, writeSync } from 'node:fs'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
+  JournalContinuationBoundary,
   JournalContinuationSpill,
   JournalContinuationContext,
   JournalContinuedPayload
@@ -65,7 +67,7 @@ type JournalContinuationPage = Omit<JournalContinuationContext, 'cursor'> & {
 }
 
 export type JournalContinuationRead =
-  | { kind: 'continuation-context' }
+  | { kind: 'continuation-context'; boundary?: JournalContinuationBoundary }
   | { kind: 'continuation-spill'; spill: JournalContinuationSpill }
 
 export type JournalContinuationReadResult =
@@ -78,7 +80,10 @@ export function readJournalDomainContinuation(
   operation: JournalContinuationRead
 ): JournalContinuationReadResult {
   return operation.kind === 'continuation-context'
-    ? { kind: 'continuation-context', context: readJournalDomainContinuationContext(db, target) }
+    ? {
+        kind: 'continuation-context',
+        context: readJournalDomainContinuationContext(db, target, operation.boundary)
+      }
     : spillJournalDomainContinuation(db, target, operation.spill)
 }
 
@@ -88,7 +93,8 @@ export function readJournalDomainContinuation(
  */
 function readJournalDomainContinuationContext(
   db: Database.Database,
-  target: { sessionId: string; epoch: string }
+  target: { sessionId: string; epoch: string },
+  boundary?: JournalContinuationBoundary
 ): JournalContinuationContext {
   const items: AgentJournalRenderItem[] = []
   const submissions: JournalContinuationContext['submissions'][number][] = []
@@ -102,7 +108,7 @@ function readJournalDomainContinuationContext(
       .get(target.sessionId, target.epoch)?.sequence ?? 0
   )
   const read = (from?: JournalContinuationFrom) =>
-    readJournalDomainContinuationPage(db, target, clear, from)
+    readJournalDomainContinuationPage(db, target, clear, boundary, from)
   let page = read()
   for (;;) {
     for (const part of page.continued) {
@@ -122,6 +128,7 @@ function readJournalDomainContinuationPage(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
   clear: number,
+  boundary: JournalContinuationBoundary | undefined,
   from: JournalContinuationFrom = { part: 'items', after: [] }
 ): JournalContinuationPage {
   const prefix = [target.sessionId, target.epoch] as const
@@ -133,9 +140,16 @@ function readJournalDomainContinuationPage(
       .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, output_blob, sequence, sequence_index, ordinal
       FROM journal_items INDEXED BY journal_items_visible_position
       WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
+        ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
         ${after.length ? 'AND (sequence, sequence_index, ordinal)>(?, ?, ?)' : ''}
       ORDER BY sequence, sequence_index, ordinal LIMIT ?`)
-      .iterate(...prefix, clear, ...after, PAGE)
+      .iterate(
+        ...prefix,
+        clear,
+        ...(boundary ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)] : []),
+        ...after,
+        PAGE
+      )
     const items: AgentJournalRenderItem[] = []
     // Rows are read one at a time, so a page holds one blob and one restored text, not 256.
     let last: SqliteRow | undefined
@@ -170,9 +184,16 @@ function readJournalDomainContinuationPage(
     FROM journal_submission_attempts INDEXED BY journal_submission_order
     WHERE session_id=? AND epoch=? AND current=1
       ${clear > 0 ? 'AND accepted_sequence>?' : ''}
+      ${boundary ? 'AND dispatch_fence<? AND message_id<>?' : ''}
       ${after.length ? 'AND (submitted_at, ordinal, message_id)>(?, ?, ?)' : ''}
     ORDER BY submitted_at, ordinal, message_id LIMIT ?`)
-    .all(...prefix, ...(clear > 0 ? [clear] : []), ...after, PAGE)
+    .all(
+      ...prefix,
+      ...(clear > 0 ? [clear] : []),
+      ...(boundary ? [boundary.beforeFence, boundary.excludeSubmission] : []),
+      ...after,
+      PAGE
+    )
   const next = nextPage(rows, ['submitted_at', 'ordinal', 'message_id'])
   return {
     ...page,

@@ -113,7 +113,8 @@ export function acpSessionNotRestoredItem(lostKey: string): string {
 export function acpSessionNotRestoredRow(
   lostKey: string,
   providerSessionId: string,
-  agentName: string
+  agentName: string,
+  reason: string
 ): ProviderTimelineEvent[] {
   return [
     {
@@ -123,10 +124,10 @@ export function acpSessionNotRestoredRow(
       body: {
         kind: 'status',
         tone: 'warning',
-        ...agentSessionFailureWords(agentSessionFailureFact('sessionNotRestored'), {
-          surface: 'row',
-          agentName
-        })
+        ...agentSessionFailureWords(
+          agentSessionFailureFact(reason === 'backend-changed' ? 'sessionBackendChanged' : 'sessionNotRestored'),
+          { surface: 'row', agentName }
+        )
       },
       join: { thread: providerSessionId }
     }

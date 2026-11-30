@@ -78,7 +78,7 @@ export function itemBlocks(item: AgentJournalRenderItem): {
     }
   }
   // Turn records are timing only; unknown newer-host kinds must not become text.
-  if (body.kind !== 'status' || body.turnLifecycle) {
+  if (body.kind !== 'status' || body.turnLifecycle || body.presentation === 'history-catch-up') {
     return null
   }
   return {

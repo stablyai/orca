@@ -69,6 +69,8 @@ export type JournalContinuationContext = {
   continued: readonly JournalContinuedPayload[]
 }
 
+export type JournalContinuationBoundary = { beforeFence: number; excludeSubmission: string }
+
 export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
   /** A new private file the reader writes the whole stored UTF-8 text to. */
   path: string
@@ -121,7 +123,7 @@ export type AgentSessionJournalReads = {
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
-  continuationContext(): Promise<JournalContinuationContext>
+  continuationContext(boundary?: JournalContinuationBoundary): Promise<JournalContinuationContext>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */

@@ -22,6 +22,11 @@ import {
   sendCarriesRideAlong,
   withRideAlong
 } from './structured-agent-session-automation-results'
+import {
+  markReplacementCaughtUp,
+  readReplacementCatchUp,
+  replacementOwingCatchUp
+} from './structured-agent-session-replacement-catch-up'
 
 export type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
@@ -35,7 +40,7 @@ export type StructuredAgentSessionRideAlong = {
 // Synchronous to the pending write: a yield before it lets the loop hand over a settled send again.
 export function structuredAgentSessionRideAlong(
   ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'journal' | 'turnContext'> &
-    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions'>>,
+    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions' | 'contextStateDirectory'>>,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): StructuredAgentSessionRideAlong {
@@ -65,37 +70,67 @@ export function structuredAgentSessionRideAlong(
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
+  let replacement: {
+    linkId: string
+    pending: ReturnType<typeof readReplacementCatchUp>
+  } | undefined
+  let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
     claim: async (fence, scope) => {
       const record = ctx.record?.()
+      const stateDirectory = ctx.contextStateDirectory
+      const link = replacementOwingCatchUp(record)
+      let pendingCatchUp: ReturnType<typeof readReplacementCatchUp> | null = null
+      if (
+        record && link && stateDirectory && scope.kind === 'thread' &&
+        agentSessionSendDeliversStoppedHistory(submission, body)
+      ) {
+        if (replacement?.linkId !== link.linkId) {
+          replacement = {
+            linkId: link.linkId,
+            pending: readReplacementCatchUp(ctx.journal, {
+              stateDirectory,
+              sessionId: ctx.sessionId,
+              wslDistro: record.location.wslDistro,
+              linkId: link.linkId,
+              beforeFence: link.mintedAtFence,
+              submissionId: submission.clientMessageId
+            }).catch(() => null)
+          }
+        }
+        pendingCatchUp = replacement.pending
+      }
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
-      const [read, named] = await Promise.all([
+      const [read, named, history] = await Promise.all([
         readPlan(scope),
         agentSessionSendDeliversStoppedHistory(submission, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
-          : null
+          : null,
+        pendingCatchUp
       ])
       plan = read
       mentions = named ?? null
+      catchUp = history
       results = await carriedAutomationResults(ctx.journal, scope, submission, body)
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
     outgoing: (sent) => {
       // A plan may only vouch for what the launch gave, with nothing to say.
       const text = plan?.text || null
-      const own =
+      let own =
         carried || !text
           ? withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)])
           : { ...sent, blocks: [{ type: 'text' as const, text }, ...sent.blocks] }
-      if (!mentions) {
-        return own
+      if (mentions) {
+        own = prepend(own, mentions)
       }
-      return agentSessionSendCarriesStoppedHistory(own)
-        ? withRideAlong(own, [mentions])
-        : { ...own, blocks: [{ type: 'text' as const, text: mentions }, ...own.blocks] }
+      return catchUp?.text ? prepend(own, catchUp.text) : own
     },
     taken: async (fence) => {
+      if (catchUp) {
+        await markReplacementCaughtUp(ctx.journal, catchUp, submission.clientMessageId, fence)
+      }
       const writeReceipt = ctx.recordRanOptions?.instructions
       if (!plan) {
         return
@@ -120,4 +155,10 @@ export function structuredAgentSessionRideAlong(
       )
     }
   }
+}
+
+function prepend(body: AgentJournalMessageItem, text: string): AgentJournalMessageItem {
+  return agentSessionSendCarriesStoppedHistory(body)
+    ? withRideAlong(body, [text])
+    : { ...body, blocks: [{ type: 'text', text }, ...body.blocks] }
 }

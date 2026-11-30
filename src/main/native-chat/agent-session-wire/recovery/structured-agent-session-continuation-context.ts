@@ -14,7 +14,7 @@ import {
   agentSessionContextSnapshotRoot,
   writeAgentSessionContextSnapshot
 } from '../../conversation-context/agent-session-context-snapshots'
-import type { JournalContinuedPayload } from '../../agent-session-journal/journal-reads'
+import type { JournalContinuationContext, JournalContinuedPayload } from '../../agent-session-journal/journal-reads'
 import {
   ContinuedTranscriptMarkers,
   continuedFileText
@@ -54,96 +54,123 @@ export function continuationContextReader(
     ) {
       return { status: 'superseded' }
     }
-    // A large tool output or patch arrives as an excerpt; its whole text streams into the file.
-    const markers = new ContinuedTranscriptMarkers()
-    const items = [...context.items]
-    context.continued.forEach((part, index) => {
-      items[part.index] = markers.mark(items[part.index], index)
+    return writeContinuationContext({
+      context,
+      journal: session.journal,
+      sessionId: input.sessionId,
+      stateDirectory: deps.journalDatabase.stateDirectory,
+      wslDistro: record.location.wslDistro
     })
-    const messages = projectStructuredAgentSessionMessages(
-      items,
-      [],
-      context.submissions,
-      projectSavedChatContextItems
-    )
-    const continued = context.continued.length > 0
-    const capturedText = buildAgentSessionHandoffContext(
-      continued ? markers.excerpts(messages) : messages
-    )
-    const formatted = messages.map(formatWorkerTranscriptMessage)
-    const text = continued ? '' : formatted.join('\n\n')
-    if (!continued && !text.trim()) {
-      return { status: 'current', capturedText: '' }
-    }
-    // Spills not yet streamed and removed.
-    const spills = new Set<string>()
-    let prepared: Promise<void> | undefined
-    const snapshotRoot = agentSessionContextSnapshotRoot(deps.journalDatabase.stateDirectory)
-    // Apart from published snapshots, so the crash sweep visits only spills.
-    const spillRoot = join(snapshotRoot, 'spills')
-    // One extraction per text, written by the reader to a private file main then streams.
-    const spill = async (part: JournalContinuedPayload, trimEnd: boolean) => {
-      // Checked and swept once per export, before its first spill.
-      prepared ??= (async () => {
-        if (
-          !(await ensureOwnedTempStagingRoot(snapshotRoot)) ||
-          !(await ensureOwnedTempStagingRoot(spillRoot))
-        ) {
-          throw new Error('Chat context snapshot folder is not private')
-        }
-        await removeStaleSpills(spillRoot)
-      })()
-      await prepared
-      const path = join(spillRoot, `${randomUUID()}.spill`)
-      spills.add(path)
-      activeSpills.add(path)
-      const { itemId, revision, field } = part
-      // One extraction at a time across exports: each can hold a whole stored text in the reader.
-      const bytes = await runKeyedSerializedOperation(spillQueue, 'spill', () =>
-        session.journal.reads.continuationSpill({ itemId, revision, field, path })
-      )
-      if (bytes === null) {
-        throw new ContinuedPayloadSuperseded()
+  }
+}
+
+export async function writeContinuationContext({
+  context,
+  journal,
+  sessionId,
+  stateDirectory,
+  wslDistro,
+  allowExcerpt
+}: {
+  context: JournalContinuationContext
+  journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads'>
+  sessionId: string
+  stateDirectory: string
+  wslDistro: string | null
+  allowExcerpt?: true
+}): Promise<AgentSessionContinuationContext> {
+  // A large tool output or patch arrives as an excerpt; its whole text streams into the file.
+  const markers = new ContinuedTranscriptMarkers()
+  const items = [...context.items]
+  context.continued.forEach((part, index) => {
+    items[part.index] = markers.mark(items[part.index], index)
+  })
+  const messages = projectStructuredAgentSessionMessages(
+    items,
+    [],
+    context.submissions,
+    projectSavedChatContextItems
+  )
+  const continued = context.continued.length > 0
+  const capturedText = buildAgentSessionHandoffContext(
+    continued ? markers.excerpts(messages) : messages
+  )
+  const formatted = messages.map(formatWorkerTranscriptMessage)
+  const text = continued ? '' : formatted.join('\n\n')
+  if (!continued && !text.trim()) {
+    return { status: 'current', capturedText: '' }
+  }
+  // Spills not yet streamed and removed.
+  const spills = new Set<string>()
+  let prepared: Promise<void> | undefined
+  const snapshotRoot = agentSessionContextSnapshotRoot(stateDirectory)
+  // Apart from published snapshots, so the crash sweep visits only spills.
+  const spillRoot = join(snapshotRoot, 'spills')
+  // One extraction per text, written by the reader to a private file main then streams.
+  const spill = async (part: JournalContinuedPayload, trimEnd: boolean) => {
+    // Checked and swept once per export, before its first spill.
+    prepared ??= (async () => {
+      if (
+        !(await ensureOwnedTempStagingRoot(snapshotRoot)) ||
+        !(await ensureOwnedTempStagingRoot(spillRoot))
+      ) {
+        throw new Error('Chat context snapshot folder is not private')
       }
-      return continuedFileText(path, trimEnd, async () => {
-        // A failed removal leaves the file to the export's cleanup, then to a later sweep.
-        await rm(path, { force: true })
-        spills.delete(path)
-        activeSpills.delete(path)
-      })
+      await removeStaleSpills(spillRoot)
+    })()
+    await prepared
+    const path = join(spillRoot, `${randomUUID()}.spill`)
+    spills.add(path)
+    activeSpills.add(path)
+    const { itemId, revision, field } = part
+    // One extraction at a time across exports: each can hold a whole stored text in the reader.
+    const bytes = await runKeyedSerializedOperation(spillQueue, 'spill', () =>
+      journal.reads.continuationSpill({ itemId, revision, field, path })
+    )
+    if (bytes === null) {
+      throw new ContinuedPayloadSuperseded()
     }
-    let path: string
+    return continuedFileText(path, trimEnd, async () => {
+      // A failed removal leaves the file to the export's cleanup, then to a later sweep.
+      await rm(path, { force: true })
+      spills.delete(path)
+      activeSpills.delete(path)
+    })
+  }
+  let path: string
+  try {
+    // Both outputs describe this stopping point, even if the conversation changes during the write.
+    path = await writeAgentSessionContextSnapshot(
+      stateDirectory,
+      sessionId,
+      continued
+        ? markers.transcript(formatted, (index, trimEnd) =>
+            spill(context.continued[index], trimEnd)
+          )
+        : text
+    )
+  } catch (error) {
+    if (allowExcerpt) {
+      return { status: 'current', capturedText }
+    }
+    if (error instanceof ContinuedPayloadSuperseded) {
+      return { status: 'superseded' }
+    }
+    throw error
+  } finally {
     try {
-      // Both outputs describe this stopping point, even if the conversation changes during the write.
-      path = await writeAgentSessionContextSnapshot(
-        deps.journalDatabase.stateDirectory,
-        input.sessionId,
-        continued
-          ? markers.transcript(formatted, (index, trimEnd) =>
-              spill(context.continued[index], trimEnd)
-            )
-          : text
-      )
-    } catch (error) {
-      if (error instanceof ContinuedPayloadSuperseded) {
-        return { status: 'superseded' }
-      }
-      throw error
+      await Promise.all([...spills].map((spilled) => rm(spilled, { force: true })))
     } finally {
-      try {
-        await Promise.all([...spills].map((spilled) => rm(spilled, { force: true })))
-      } finally {
-        // Released either way, so a file whose removal failed can be swept once stale.
-        for (const spilled of spills) {
-          activeSpills.delete(spilled)
-        }
+      // Released either way, so a file whose removal failed can be swept once stale.
+      for (const spilled of spills) {
+        activeSpills.delete(spilled)
       }
     }
-    return {
-      status: 'current',
-      capturedText,
-      transcriptPath: record.location.wslDistro ? toLinuxPath(path) : path
-    }
+  }
+  return {
+    status: 'current',
+    capturedText,
+    transcriptPath: wslDistro ? toLinuxPath(path) : path
   }
 }
 

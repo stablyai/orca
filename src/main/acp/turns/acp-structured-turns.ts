@@ -304,6 +304,9 @@ export class AcpStructuredTurns {
   }
 
   private finishAndRetireIfLost(send: Send, sessionLoss: Error | undefined): void {
+    if (sessionLoss && this.deps.keepSessionAfterLoss?.(sessionLoss)) {
+      sessionLoss = undefined
+    }
     // Held steers must not reach the dead session.
     this.ended ||= sessionLoss !== undefined
     this.finish(send)
