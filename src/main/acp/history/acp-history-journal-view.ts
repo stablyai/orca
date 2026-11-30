@@ -211,6 +211,9 @@ export async function readAcpHistoryJournal(
     )
     const saved: AcpHistoryReadJournal = {
       natives: facts.natives,
+      selfOpenedTurns: new Set(
+        facts.turns.flatMap((turn) => (turn.userItemId === turn.itemId ? [turn.itemId] : []))
+      ),
       adoptedAny: facts.adopted,
       adopted: new Map(
         rows.flatMap((row) => {
