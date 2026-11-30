@@ -1,12 +1,13 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { parseDispatchUtcMs } from '../../db/messages/dispatch-read-mail'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { readChatWorkerUsageLimit, type ChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import {
   heldTurn,
   isOpen,
   isoMs,
+  laterContinue,
   parsePayload,
   sendUsageLimitStall,
   stallReportId,
@@ -277,6 +278,18 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       }
       this.keepProbing()
     }
+    // Still owed (a full disk, a locked database): back off for about an hour, then the hourly probe.
+    const retryLater = () => {
+      if (!owns()) {
+        done()
+      } else if (failures < MAX_SAVE_RETRIES) {
+        this.schedule(dispatchId, report, this.deps.now() + 60_000 * 2 ** failures, failures + 1)
+      } else {
+        done()
+        this.exhausted.add(dispatchId)
+        this.probeLater()
+      }
+    }
     try {
       const before = owns() ? this.read(dispatchId, report) : null
       if (!before) {
@@ -324,15 +337,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
           : undefined
       const outlook = { later, remindAt, cancelled: current?.cancelled, unconfirmed }
       if (!sendUsageLimitStall(db, stall, outlook, this.deps)) {
-        // Not stored (a full disk, a busy database): still owed, so try again, backing off for
-        // about an hour in all; after that the next start's sweep owes it again.
-        if (failures < MAX_SAVE_RETRIES) {
-          this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS * 2 ** failures, failures + 1)
-        } else {
-          done()
-          this.exhausted.add(dispatchId)
-          this.probeLater()
-        }
+        retryLater()
         return
       }
       done()
@@ -344,8 +349,8 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         this.arm(dispatchId)
       }
     } catch (error) {
-      done()
       console.warn('[orchestration] reporting a usage-limit stall failed', dispatchId, error)
+      retryLater()
     }
   }
 
@@ -354,10 +359,4 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     const stall = db ? readUsageLimitStall(db, dispatchId) : null
     return stall?.report === report ? stall : null
   }
-}
-
-/** A continue Orca still has scheduled for the turn the worker is held on now. */
-function laterContinue(current: ChatWorkerUsageLimit | null, now: number): number | undefined {
-  const at = current?.continues ? current.continuesAt : undefined
-  return at !== undefined && at > now ? at : undefined
 }

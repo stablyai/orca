@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { ChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import {
   sendWorkerReport,
   stopReportId,
@@ -100,4 +101,13 @@ export const isOpen = (dispatch: DispatchContextRow | undefined): dispatch is Di
 export function heldTurn(fence: string): UsageLimitStall['turn'] {
   const match = /^request:(.+?):turn:(.+)$/.exec(fence)
   return match ? { sessionId: match[1], turnItemId: match[2] } : undefined
+}
+
+/** A continue Orca still has scheduled for the turn the worker is held on now. */
+export function laterContinue(
+  current: ChatWorkerUsageLimit | null,
+  now: number
+): number | undefined {
+  const at = current?.continues ? current.continuesAt : undefined
+  return at !== undefined && at > now ? at : undefined
 }

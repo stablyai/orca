@@ -507,6 +507,26 @@ it('keeps owing the reminder when storing it fails, and sends it once storage re
   expect(await worker.readReports()).toHaveLength(2)
 })
 
+it('keeps owing the reminder when reading its records fails as it comes due', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  const read = worker.database.getMessageById.bind(worker.database)
+  let failures = 1
+  worker.database.getMessageById = (id) => {
+    if (failures > 0) {
+      failures -= 1
+      throw new Error('database is locked')
+    }
+    return read(id)
+  }
+  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
+  await worker.advanceTo(due)
+  expect(await worker.readReports()).toHaveLength(1)
+  await worker.advanceTo(due + 60_000)
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
 it('keeps one hourly probe for a reminder whose saves gave up, and delivers it once storage recovers', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
