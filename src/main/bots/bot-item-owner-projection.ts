@@ -9,7 +9,11 @@ import type { AgentMessageSource } from '../../shared/agent-session/journal/agen
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../shared/bots/bot-item-note-runs'
-import { botItemMailPayloadUids, type BotItemOwner } from '../../shared/bots/bot-item-owner'
+import {
+  botItemMailPayloadOwnerBotId,
+  botItemMailPayloadUids,
+  type BotItemOwner
+} from '../../shared/bots/bot-item-owner'
 import type { QueuePublication } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
 import type { StructuredMailItemOwner } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import {
@@ -31,7 +35,20 @@ import {
 
 export { botItemOwnerDepsForRuntime, type BotItemOwnerMailReader, type BotItemOwnerProjectionDeps }
 
-/** Admission-time enrichment for Orca-authored item mail; display-only and never blocks delivery. */
+/** Explicit human edits strip `from` on save, so allow cold reader/worker startup before giving up. */
+const LEGACY_EDIT_OWNER_TIMEOUT_MS = 10_000
+
+function resolveSingleOwner(
+  uids: readonly string[],
+  ownerByUid: ReadonlyMap<string, string | null> | null,
+  bots: BotItemOwnerProjectionDeps['bots']
+): BotItemOwner | null {
+  return ownerByUid
+    ? singleOwnerForUids(uids, ownerByUid, resolveCatalogOwners(bots, ownerByUid.values()))
+    : null
+}
+
+/** Admission-time enrichment for Orca-authored item mail; 0ms in-memory path for new mail, bounded fallback for legacy. */
 export function botItemOwnerOfMail(
   deps: Pick<BotItemOwnerProjectionDeps, 'existingStore' | 'bots'>
 ): StructuredMailItemOwner {
@@ -42,19 +59,14 @@ export function botItemOwnerOfMail(
     ) {
       return null
     }
+    const payloadOwnerBotId = botItemMailPayloadOwnerBotId(message.payload)
+    if (payloadOwnerBotId) {
+      return resolveCatalogOwners(deps.bots, [payloadOwnerBotId]).get(payloadOwnerBotId) ?? null
+    }
     const uids = botItemMailPayloadUids(message.payload)
-    if (uids.length === 0) {
-      return null
-    }
-    const ownerByUid = await readOwnerByUid(deps.existingStore, uids)
-    if (!ownerByUid) {
-      return null
-    }
-    return singleOwnerForUids(
-      uids,
-      ownerByUid,
-      resolveCatalogOwners(deps.bots, ownerByUid.values())
-    )
+    return uids.length > 0
+      ? resolveSingleOwner(uids, await readOwnerByUid(deps.existingStore, uids), deps.bots)
+      : null
   }
 }
 
@@ -67,7 +79,12 @@ export async function resolveLegacyItemMailOwner(
   if (!ids) {
     return null
   }
-  const mailUids = await resolveMailUidsChunked(deps.getOrchestrationDb(), ids)
+  const mailUids = await resolveMailUidsChunked(
+    deps.getOrchestrationDb(),
+    ids,
+    undefined,
+    LEGACY_EDIT_OWNER_TIMEOUT_MS
+  )
   const uids: string[] = []
   for (const id of ids) {
     const found = mailUids.get(id)
@@ -77,14 +94,10 @@ export async function resolveLegacyItemMailOwner(
     uids.push(...found)
   }
   const uniqueUids = [...new Set(uids)]
-  const ownerByUid = await readOwnerByUid(deps.existingStore, uniqueUids)
-  if (!ownerByUid) {
-    return null
-  }
-  return singleOwnerForUids(
+  return resolveSingleOwner(
     uniqueUids,
-    ownerByUid,
-    resolveCatalogOwners(deps.bots, ownerByUid.values())
+    await readOwnerByUid(deps.existingStore, uniqueUids, undefined, LEGACY_EDIT_OWNER_TIMEOUT_MS),
+    deps.bots
   )
 }
 
@@ -128,8 +141,8 @@ function applyQueuedItemOwners(
 function finalizeNoteOwnerBotIds(
   items: readonly AgentJournalRenderItem[],
   ownerByUid: ReadonlyMap<string, string | null> | null
-): Map<object, string | null> {
-  const resolved = new Map<object, string | null>()
+): Map<AgentJournalRenderItem['body'], string | null> {
+  const resolved = new Map<AgentJournalRenderItem['body'], string | null>()
   if (!ownerByUid) {
     return resolved
   }
@@ -147,7 +160,7 @@ function finalizeNoteOwnerBotIds(
 
 function applyNoteOwners(
   items: readonly AgentJournalRenderItem[],
-  noteBotIds: ReadonlyMap<object, string | null>,
+  noteBotIds: ReadonlyMap<AgentJournalRenderItem['body'], string | null>,
   catalog: ReadonlyMap<string, BotItemOwner>
 ): AgentJournalRenderItem[] | null {
   if (catalog.size === 0) {
@@ -167,6 +180,16 @@ function applyNoteOwners(
     return { ...item, body: { ...item.body, owner } }
   })
   return changed ? next : null
+}
+
+function collectLegacyNoteUids(items: readonly AgentJournalRenderItem[], uids: Set<string>): void {
+  for (const item of items) {
+    if (isLegacyNoteMissingOwner(item) && item.body.kind === 'bot-item-note') {
+      for (const entry of item.body.entries) {
+        uids.add(entry.uid)
+      }
+    }
+  }
 }
 
 /** Enrich legacy queued item mail and legacy passive item notes on a history page without mutating storage. */
@@ -189,13 +212,7 @@ export async function projectBotItemOwnerHistory(
     : null
   const uids = new Set<string>(preparedCards?.neededUids ?? [])
   if (legacyNotes) {
-    for (const item of result.page.items) {
-      if (isLegacyNoteMissingOwner(item) && item.body.kind === 'bot-item-note') {
-        for (const entry of item.body.entries) {
-          uids.add(entry.uid)
-        }
-      }
-    }
+    collectLegacyNoteUids(result.page.items, uids)
   }
   const ownerByUid = uids.size > 0 ? await readOwnerByUid(deps.existingStore, [...uids]) : null
   const cardBotIds = preparedCards
@@ -278,29 +295,22 @@ export async function projectBotItemOwnerSubscribeEvent(
     return event
   }
   const uids = new Set<string>()
-  for (const item of items) {
-    if (isLegacyNoteMissingOwner(item) && item.body.kind === 'bot-item-note') {
-      for (const entry of item.body.entries) {
-        uids.add(entry.uid)
-      }
-    }
-  }
+  collectLegacyNoteUids(items, uids)
   const ownerByUid =
     uids.size > 0 ? await readOwnerByUid(deps.existingStore, [...uids], signal) : null
   if (signal?.aborted) {
     return event
   }
   const noteBotIds = finalizeNoteOwnerBotIds(items, ownerByUid)
-  const catalog = resolveCatalogOwners(deps.bots, noteBotIds.values())
-  const nextItems = applyNoteOwners(items, noteBotIds, catalog)
+  const nextItems = applyNoteOwners(
+    items,
+    noteBotIds,
+    resolveCatalogOwners(deps.bots, noteBotIds.values())
+  )
   if (!nextItems) {
     return event
   }
-  if (event.type === 'snapshot' || event.type === 'reset') {
-    return { ...event, page: { ...event.page, items: nextItems } }
-  }
-  if (event.type === 'batch') {
-    return { ...event, batch: { ...event.batch, items: nextItems } }
-  }
-  return event
+  return event.type === 'batch'
+    ? { ...event, batch: { ...event.batch, items: nextItems } }
+    : { ...event, page: { ...event.page, items: nextItems } }
 }

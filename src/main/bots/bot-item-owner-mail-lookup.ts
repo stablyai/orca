@@ -13,11 +13,12 @@ import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/o
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotItemsRemote } from './bot-items-ops'
 import {
-  awaitWithAbort,
+  createCoalescedBatchState,
   lruGet,
-  lruSet,
-  singleOwnerBotIdForUids
-} from './bot-item-owner-store-lookup'
+  readCoalescedBatches,
+  type CoalescedBatchState
+} from './bot-item-owner-batch-queue'
+import { singleOwnerBotIdForUids } from './bot-item-owner-store-lookup'
 
 const MAIL_READ_CHUNK_SIZE = 200
 const MAX_CACHED_MAIL_UIDS = 20_000
@@ -63,7 +64,10 @@ export function botItemOwnerDepsForRuntime(
   }
 }
 
-const mailUidsCacheByDb = new WeakMap<BotItemOwnerMailDbKey, Map<string, readonly string[]>>()
+const mailLookupStateByDb = new WeakMap<
+  BotItemOwnerMailDbKey,
+  CoalescedBatchState<readonly string[]>
+>()
 /** Per-session live-queue memo keyed by messageId, pruned to live queue IDs on every publication. */
 const sessionQueueOwnersByDb = new WeakMap<
   BotItemOwnerMailDbKey,
@@ -72,13 +76,13 @@ const sessionQueueOwnersByDb = new WeakMap<
 /** Tracks sessions that currently hold a legacy-queue memo so ordinary sessions skip DB access. */
 const sessionsWithLegacyMemo = new Set<string>()
 
-function mailUidsCacheFor(dbKey: BotItemOwnerMailDbKey): Map<string, readonly string[]> {
-  let cache = mailUidsCacheByDb.get(dbKey)
-  if (!cache) {
-    cache = new Map()
-    mailUidsCacheByDb.set(dbKey, cache)
+function mailLookupStateFor(dbKey: BotItemOwnerMailDbKey): CoalescedBatchState<readonly string[]> {
+  let state = mailLookupStateByDb.get(dbKey)
+  if (!state) {
+    state = createCoalescedBatchState<readonly string[]>()
+    mailLookupStateByDb.set(dbKey, state)
   }
-  return cache
+  return state
 }
 
 function sessionQueueCacheFor(
@@ -161,71 +165,56 @@ export function legacyQueuedMailIds(from: AgentMessageSource | undefined): strin
     return null
   }
   const notice = orchestrationMailNotice(from)
-  if (!notice || notice.itemOwner !== undefined) {
+  if (!notice || notice.itemOwner !== undefined || !Array.isArray(notice.messages)) {
     return null
   }
-  const ids = notice.messages.map((entry) => entry.messageId)
-  return ids.length > 0 && ids.every((id) => id.startsWith(BOT_ITEM_MAIL_ID_PREFIX)) ? ids : null
+  const ids: string[] = []
+  for (const entry of notice.messages) {
+    if (
+      !entry ||
+      typeof entry.messageId !== 'string' ||
+      !entry.messageId.startsWith(BOT_ITEM_MAIL_ID_PREFIX)
+    ) {
+      return null
+    }
+    ids.push(entry.messageId)
+  }
+  return ids.length > 0 ? ids : null
 }
 
-/** Reads uncached legacy mail IDs off main in batched chunks, honoring abort and timeout. */
+/** Reads uncached legacy mail IDs off main via a 1-at-a-time coalesced, cancellable batch queue. */
 export async function resolveMailUidsChunked(
   db: BotItemOwnerMailReader | null,
   mailIds: readonly string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs = MAIL_READ_TIMEOUT_MS
 ): Promise<Map<string, readonly string[]>> {
-  const result = new Map<string, readonly string[]>()
   if (!db || mailIds.length === 0 || signal?.aborted) {
-    return result
+    return new Map()
   }
-  const cache = mailUidsCacheFor(db.key)
-  const uncached: string[] = []
-  const seen = new Set<string>()
-  for (const id of mailIds) {
-    if (seen.has(id)) {
-      continue
-    }
-    seen.add(id)
-    const cached = lruGet(cache, id)
-    if (cached !== undefined) {
-      result.set(id, cached)
-    } else {
-      uncached.push(id)
-    }
-  }
-  if (uncached.length === 0) {
-    return result
-  }
-  const localAbort = new AbortController()
-  const onCallerAbort = () => localAbort.abort()
-  signal?.addEventListener('abort', onCallerAbort, { once: true })
-  const timer = setTimeout(() => localAbort.abort(), MAIL_READ_TIMEOUT_MS)
-  try {
-    for (
-      let offset = 0;
-      offset < uncached.length && !localAbort.signal.aborted;
-      offset += MAIL_READ_CHUNK_SIZE
-    ) {
-      const chunk = uncached.slice(offset, offset + MAIL_READ_CHUNK_SIZE)
-      const rows = await awaitWithAbort(db.readMessages(chunk), localAbort.signal)
-      if (!rows || localAbort.signal.aborted) {
-        break
-      }
+  const resolved = await readCoalescedBatches(
+    mailLookupStateFor(db.key),
+    mailIds,
+    async (chunk) => {
+      const rows = await db.readMessages(chunk)
+      const mapped = new Map<string, readonly string[]>()
       for (const id of chunk) {
         const row = rows[id]
-        const uids =
+        mapped.set(
+          id,
           row && row.from_handle === BOT_ITEM_MAIL_SENDER ? botItemMailPayloadUids(row.payload) : []
-        lruSet(cache, id, uids, MAX_CACHED_MAIL_UIDS)
-        result.set(id, uids)
+        )
       }
+      return mapped
+    },
+    {
+      maxBatchSize: MAIL_READ_CHUNK_SIZE,
+      maxCache: MAX_CACHED_MAIL_UIDS,
+      timeoutMs,
+      signal
     }
-  } catch {
-    // Transient read error: omit uncached entries so a later read can retry.
-  } finally {
-    clearTimeout(timer)
-    signal?.removeEventListener('abort', onCallerAbort)
-  }
-  return result
+  )
+  return resolved ?? new Map()
 }
 
 export type PreparedLegacyCards = {

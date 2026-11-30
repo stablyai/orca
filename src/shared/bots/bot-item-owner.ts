@@ -37,8 +37,9 @@ export function isBotItemMailSource(from: AgentMessageSource | undefined): boole
   const mail = from?.orchestration
   return (
     mail?.message === 'mail-notice' &&
+    Array.isArray(mail.messages) &&
     mail.messages.length > 0 &&
-    mail.messages.every((entry) => entry.from === BOT_ITEM_MAIL_SENDER)
+    mail.messages.every((entry) => entry && entry.from === BOT_ITEM_MAIL_SENDER)
   )
 }
 
@@ -62,22 +63,26 @@ export function resolveBotItemOwnerName(
   )
 }
 
-/** Deduplicated item UIDs stored in an Orca-authored item-mail JSON payload. */
-export function botItemMailPayloadUids(payload: string | null | undefined): string[] {
+function parseBotItemsPayload(payload: string | null | undefined): readonly unknown[] | null {
   if (!payload) {
-    return []
+    return null
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(payload)
   } catch {
-    return []
+    return null
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('botItems' in parsed)) {
-    return []
+    return null
   }
-  const items = parsed.botItems
-  if (!Array.isArray(items)) {
+  return Array.isArray(parsed.botItems) ? parsed.botItems : null
+}
+
+/** Deduplicated item UIDs stored in an Orca-authored item-mail JSON payload. */
+export function botItemMailPayloadUids(payload: string | null | undefined): string[] {
+  const items = parseBotItemsPayload(payload)
+  if (!items) {
     return []
   }
   const uids = new Set<string>()
@@ -93,4 +98,31 @@ export function botItemMailPayloadUids(payload: string | null | undefined): stri
     }
   }
   return [...uids]
+}
+
+/** Single owning bot ID embedded in an Orca-authored item-mail payload when every item agrees. */
+export function botItemMailPayloadOwnerBotId(payload: string | null | undefined): string | null {
+  const items = parseBotItemsPayload(payload)
+  if (!items || items.length === 0) {
+    return null
+  }
+  let ownerBotId: string | null = null
+  for (const entry of items) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      !('ownerBotId' in entry) ||
+      typeof entry.ownerBotId !== 'string' ||
+      entry.ownerBotId.trim().length === 0
+    ) {
+      return null
+    }
+    const id = entry.ownerBotId.trim()
+    if (ownerBotId === null) {
+      ownerBotId = id
+    } else if (ownerBotId !== id) {
+      return null
+    }
+  }
+  return ownerBotId
 }
