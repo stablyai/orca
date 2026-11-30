@@ -33,23 +33,23 @@ export function captureCrewGraphIdentity(
     processForHandle: new Map()
   }
   const consumed = new Set<Fact>()
-  const capture = <T extends string | boolean | null>(
-    resolver: Resolver,
-    read: (key: string) => T
-  ) => (key: string): T => {
-    const value = read(key)
-    const known = resolved[resolver].get(key)
-    const fact = known && known.value === value ? known : { resolver, key, value }
-    resolved[resolver].set(key, fact)
-    consumed.add(fact)
-    return value
-  }
+  const capture =
+    <T extends string | boolean | null>(resolver: Resolver, read: (key: string) => T) =>
+    (key: string): T => {
+      const value = read(key)
+      const known = resolved[resolver].get(key)
+      const fact = known && known.value === value ? known : { resolver, key, value }
+      resolved[resolver].set(key, fact)
+      consumed.add(fact)
+      return value
+    }
   const read: CrewIdentityRead = {
     ...identity,
     handleForPane: capture('handleForPane', (pane) => identity.handleForPane(pane)),
     liveHandle: capture('liveHandle', (handle) => identity.liveHandle(handle)),
-    processForHandle: capture('processForHandle', (handle) =>
-      identity.processForHandle?.(handle) ?? null
+    processForHandle: capture(
+      'processForHandle',
+      (handle) => identity.processForHandle?.(handle) ?? null
     )
   }
   const recordParty = (

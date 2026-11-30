@@ -200,51 +200,56 @@ it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins',
   expect(wake).not.toHaveBeenCalled()
 })
 
-it.each([300, 3_000])('joins an issued terminal among %i live terminals without indexing the fleet', async (size) => {
-  const { db } = crewJoinFixture()
-  const runtime = new OrcaRuntimeService()
-  const workspace = 'folder:crew'
-  const tabs = Array.from({ length: size }, (_, index) => {
-    const tabId = `crew-${index}`
-    const leafId = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
-    runtime.registerPty(tabId, workspace, null, { tabId, leafId, incarnationId: tabId })
-    return { tabId, worktreeId: workspace, title: tabId, activeLeafId: leafId, layout: null }
-  })
-  await runtime.syncWindowGraph(1, {
-    tabs,
-    leaves: tabs.map(({ tabId, activeLeafId }, index) => ({
-      worktreeId: workspace,
-      tabId,
-      leafId: activeLeafId,
-      ptyId: tabId,
-      paneRuntimeId: index + 1
-    }))
-  })
-  const handle = (index: number) => {
-    const { tabId, activeLeafId } = tabs[index]!
-    return runtime.getTerminalHandleForPaneKey(`${tabId}:${activeLeafId}`)!
+it.each([300, 3_000])(
+  'joins an issued terminal among %i live terminals without indexing the fleet',
+  async (size) => {
+    const { db } = crewJoinFixture()
+    const runtime = new OrcaRuntimeService()
+    const workspace = 'folder:crew'
+    const tabs = Array.from({ length: size }, (_, index) => {
+      const tabId = `crew-${index}`
+      const leafId = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+      runtime.registerPty(tabId, workspace, null, { tabId, leafId, incarnationId: tabId })
+      return { tabId, worktreeId: workspace, title: tabId, activeLeafId: leafId, layout: null }
+    })
+    await runtime.syncWindowGraph(1, {
+      tabs,
+      leaves: tabs.map(({ tabId, activeLeafId }, index) => ({
+        worktreeId: workspace,
+        tabId,
+        leafId: activeLeafId,
+        ptyId: tabId,
+        paneRuntimeId: index + 1
+      }))
+    })
+    const handle = (index: number) => {
+      const { tabId, activeLeafId } = tabs[index]!
+      return runtime.getTerminalHandleForPaneKey(`${tabId}:${activeLeafId}`)!
+    }
+    const coordinator = handle(0)
+    const peer = handle(1)
+    const rawInputs = vi.spyOn(runtime, 'createTerminalIdentityRawInputs')
+    onTestFinished(() => {
+      rawInputs.mockRestore()
+    })
+    const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
+    const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
+      readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
+    const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
+    const wake = vi.fn()
+    onTestFinished(model.subscribe(wake, coordinator))
+    model.read(coordinator)
+    rawInputs.mockClear()
+    onTestFinished(model.subscribe(() => {}, peer))
+    model.read(peer)
+    expect(rawInputs).toHaveBeenCalledTimes(1)
+    const inputs = rawInputs.mock.results[0]?.value
+    expect(inputs?.handlesSize).toBe(0)
+    expect(inputs?.reverseSize).toBe(0)
+    expect(builds).toBe(1)
+    expect(wake).not.toHaveBeenCalled()
   }
-  const coordinator = handle(0)
-  const peer = handle(1)
-  const rawInputs = vi.spyOn(runtime, 'createTerminalIdentityRawInputs')
-  onTestFinished(() => rawInputs.mockRestore())
-  const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
-  const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
-    readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
-  const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
-  const wake = vi.fn()
-  onTestFinished(model.subscribe(wake, coordinator))
-  model.read(coordinator)
-  rawInputs.mockClear()
-  onTestFinished(model.subscribe(() => {}, peer))
-  model.read(peer)
-  expect(rawInputs).toHaveBeenCalledTimes(1)
-  const inputs = rawInputs.mock.results[0]?.value
-  expect(inputs?.handlesSize).toBe(0)
-  expect(inputs?.reverseSize).toBe(0)
-  expect(builds).toBe(1)
-  expect(wake).not.toHaveBeenCalled()
-})
+)
 
 it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated runs', (size) => {
   const crew = mountCoordinator()
@@ -281,7 +286,9 @@ it.each([100, 1_000])('does not traverse skipped party keys across %i unrelated 
     }
     return showsParty.call(this, observed())
   })
-  onTestFinished(() => spy.mockRestore())
+  onTestFinished(() => {
+    spy.mockRestore()
+  })
   crew.db.crewChanges.notify(
     scopedCrewChange(['status'], { paneKeys: new Set([crew.handles.get('term_coord')!]) })
   )

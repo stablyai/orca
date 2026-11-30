@@ -294,12 +294,14 @@ export class CrewReadModel {
   }
 
   private showsStaleParty(address: string, shown: CrewRelevance): boolean {
-    return this.staleParties.size > 0 &&
+    return (
+      this.staleParties.size > 0 &&
       (this.staleParties.has(address) ||
         [shown.runs, shown.sessions, shown.handles, shown.panes].some((keys) =>
           keys.values().some((key) => this.staleParties.has(key))
         ) ||
         shown.leaves.values().some((leaf) => this.stalePartyLeaves.has(leaf)))
+    )
   }
 
   private clearJoinLedger(): void {

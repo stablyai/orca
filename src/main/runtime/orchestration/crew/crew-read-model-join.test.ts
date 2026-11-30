@@ -157,7 +157,11 @@ it('refreshes a run named by a pane whose leaf is shown under another tab', () =
   onTestFinished(crew.model.subscribe(() => {}, 'term_coord'))
   crew.model.read('term_coord')
   expect(latest(crew.model.read(address))).toEqual([])
-  const run = crew.db.createRun({ objective: 'Moved pane', coordinatorPaneKey: `past-tab:${leaf}` })
+  const run = crew.db.createRun({
+    objective: 'Moved pane',
+    coordinatorHandle: null,
+    coordinatorPaneKey: `past-tab:${leaf}`
+  })
   crew.db.insertMessage({
     from: 'term_outbound',
     to: `run:${run.id}`,
