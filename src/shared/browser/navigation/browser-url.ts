@@ -308,11 +308,12 @@ export function normalizeBrowserNavigationUrl(
   try {
     const parsed = new URL(trimmed)
     // Allow local file previews only in sandboxed guests (no Node, isolated context, web security); continue rejecting javascript/arbitrary data schemes.
-    return parsed.protocol === 'http:' ||
-      parsed.protocol === 'https:' ||
-      parsed.protocol === 'file:'
+    // Why search: "TypeError: x" parses as scheme `typeerror:`; spaced text is the search the address bar offers.
+    return ['http:', 'https:', 'file:'].includes(parsed.protocol)
       ? parsed.toString()
-      : null
+      : searchEngine !== undefined && looksLikeSearchQuery(trimmed)
+        ? buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options)
+        : null
   } catch {
     // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
     const searchEnabled = searchEngine !== undefined
