@@ -110,7 +110,7 @@ export function planOrcadUpdate(input: {
       reason:
         `A terminal daemon on this host speaks ${describeDaemonProtocols(crossing.unattachable)}, ` +
         `which orcad ${input.candidateVersion} cannot attach to. Restarting now would leave ` +
-        'any terminals it runs unreachable. Update when no terminals are running.'
+        'any terminals or chats it runs unreachable. Update when no terminals or chats are running.'
     }
   }
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.

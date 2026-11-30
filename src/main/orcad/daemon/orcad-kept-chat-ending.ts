@@ -1,9 +1,11 @@
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 
-/** The daemon's close ladder is bounded; past this the retirement census decides as before. */
-const ENDED_WAIT_MS = 10_000
+/** Inside the managed stop's budget; past it the retirement census decides as before. */
+const ENDING_BUDGET_MS = 5_000
+const LIST_TIMEOUT_MS = 2_000
 const RELIST_MS = 250
 
 /**
@@ -11,7 +13,12 @@ const RELIST_MS = 250
  * they were kept: open chats close through the session runtime, and agents the daemon kept for chats
  * nobody reopened end here, so the daemon is idle and can retire.
  */
-export async function endOrcadKeptChats(): Promise<void> {
+export function endOrcadKeptChats(): Promise<void> {
+  return withTimeout(endChats(), ENDING_BUDGET_MS, undefined)
+}
+
+async function endChats(): Promise<void> {
+  const deadline = Date.now() + ENDING_BUDGET_MS
   const { stopStructuredAgentSessionRuntime } =
     await import('../../runtime/agent-session/installation/structured-agent-session-runtime')
   await stopStructuredAgentSessionRuntime({ trigger: 'quit' })
@@ -19,15 +26,15 @@ export async function endOrcadKeptChats(): Promise<void> {
     (await providerRelayRoute()
       ?.all()
       .catch(() => [])) ?? []
-  await Promise.all(clients.map((client) => endListedRelays(client).catch(() => {})))
+  await Promise.all(clients.map((client) => endListedRelays(client, deadline).catch(() => {})))
 }
 
-async function endListedRelays(client: DaemonClient): Promise<void> {
+async function endListedRelays(client: DaemonClient, deadline: number): Promise<void> {
   const channel = providerRelayChannel(client)
-  const live = async () => (await channel.list()).relays.filter((relay) => relay.exit === null)
+  const live = async () =>
+    (await channel.list(LIST_TIMEOUT_MS)).relays.filter((relay) => relay.exit === null)
   const relays = await live()
   await Promise.all(relays.map((relay) => channel.close(relay.relayId).catch(() => {})))
-  const deadline = Date.now() + ENDED_WAIT_MS
   while (relays.length > 0 && Date.now() < deadline && (await live()).length > 0) {
     await new Promise((resolve) => setTimeout(resolve, RELIST_MS))
   }
