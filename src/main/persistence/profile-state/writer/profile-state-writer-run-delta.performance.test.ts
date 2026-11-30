@@ -64,20 +64,24 @@ it('serializes only the changed run when one run of a large history is cancelled
   expect(work[1]).toEqual(work[0])
 })
 
-it('parses a cold history with a repeated run id once and serializes none of it in the writer', () => {
+it('parses a cold history with a repeated run id once, and serializes or hashes none of it in the writer', () => {
   for (const count of [100, 1_000]) {
     const runs = retained(count)
-    const repeated = [runs[0], ...runs]
+    const repeated = [...runs, runs[0]]
     const payloads = repeated.map(serializeAutomationRun)
     const stringify = vi.spyOn(JSON, 'stringify')
     const parse = vi.spyOn(JSON, 'parse')
     const history = new WriterAutomationRunSnapshot().resolve({ runPayloads: payloads })
     const incoming = parsedAutomationRuns(history)
     const values = automationRunValues(history)
-    const work = { stringify: stringify.mock.calls.length, parse: parse.mock.calls.length }
+    const work = {
+      stringify: stringify.mock.calls.length,
+      parse: parse.mock.calls.length,
+      hashed: history.entries.filter((entry) => entry?.contentHash !== undefined).length
+    }
     vi.restoreAllMocks()
     expect(incoming).toBeUndefined()
     expect(values).toEqual(repeated)
-    expect(work).toEqual({ stringify: 0, parse: count + 1 })
+    expect(work).toEqual({ stringify: 0, parse: count + 1, hashed: 0 })
   }
 })
