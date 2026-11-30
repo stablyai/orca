@@ -48,6 +48,7 @@ export type JournalSqlItemRead =
       running?: boolean
       afterOrdinal: number
       limit: number
+      outputs?: 'preview'
     }
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
@@ -190,7 +191,10 @@ export function readJournalDomainItems(
         .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
       const chosen = headers.slice(0, operation.limit)
       const next = headers.length > operation.limit ? Number(chosen.at(-1)!.ordinal) : null
-      return { kind: 'items-by-kind', ...readItemsByKindPage(db, prefix, chosen, next) }
+      return {
+        kind: 'items-by-kind',
+        ...readItemsByKindPage(db, prefix, chosen, next, operation.outputs === 'preview')
+      }
     }
     case 'context-floor': {
       const row = db

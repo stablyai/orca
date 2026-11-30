@@ -853,6 +853,8 @@
       "canContinue": "이 대화에서 계속할 수 있습니다.",
       "crash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
       "quit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
+      "reboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+      "rebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
       "remote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
       "unnamedServer": "원격 서버",
       "update": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다."
@@ -2597,7 +2599,8 @@
       "sshTerminal": "SSH 터미널",
       "chat": "채팅",
       "terminals_other": "터미널 {{count}}개",
-      "upToDate": "최신 상태"
+      "upToDate": "최신 상태",
+      "updateComputerFirst": "{{computer}}을(를) 먼저 업데이트하세요"
     },
     "updateNotice": {
       "toast": "{{host}}에 더 최신 버전의 Orca가 필요합니다",
@@ -3294,7 +3297,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "워크스페이스 생성 경고 닫기",
-      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다."
+      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다.",
+      "dismissSetupUpdateNotice": "업데이트 알림 닫기"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}}행에 메모 추가",
@@ -7407,6 +7411,14 @@
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "made": "· 이 항목을 추가함",
         "linked": "· {{links}} 연결함",
+        "openChat": "채팅 열기",
+        "waitCancelled": "대기 {{name}}이(가) 취소됨",
+        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
+        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
+        "waitWoke": "대기 {{name}}이(가) 깨어남",
+        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
+        "setWait": "대기 {{name}}을(를) 설정함",
+        "onPr": "PR #{{number}}",
         "workerStarted": "워커 시작됨:",
         "workerFailed": "워커 중지됨:",
         "workerFinished": "워커 완료:",
@@ -7451,7 +7463,7 @@
         "fileOutside": "{{path}}은(는) 이 봇의 폴더에 없습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "watchingPr": "PR #{{number}} 지켜보는 중"
       },
       "open": {
         "failed": "이 항목을 열 수 없습니다.",

@@ -527,6 +527,8 @@
       "canContinue": "Bu konuşmada devam edebilirsiniz.",
       "crash": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca beklenmedik biçimde durdu.",
       "quit": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca kapatıldı.",
+      "reboot": "Bu yanıt sürerken {{machine}} yeniden başlatıldı.",
+      "rebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
       "remote": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca durdu.",
       "unnamedServer": "uzak sunucu",
       "update": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca bir güncelleme için yeniden başlatıldı."
@@ -2603,7 +2605,8 @@
       "chat": "Sohbet",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminal",
-      "upToDate": "Güncel"
+      "upToDate": "Güncel",
+      "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin"
     },
     "updateNotice": {
       "toast": "{{host}} üzerinde daha yeni bir Orca sürümü gerekiyor",
@@ -3290,7 +3293,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Çalışma alanı oluşturma uyarısını kapat",
-      "setupNeedsNewerOrca": "Kurulum onaylandı. Burada çalıştırmak daha yeni bir sürüm gerektirir."
+      "setupNeedsNewerOrca": "Kurulum onaylandı. Burada çalıştırmak daha yeni bir sürüm gerektirir.",
+      "dismissSetupUpdateNotice": "Güncelleme bildirimini kapat"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}} numaralı satıra not ekle",
@@ -7386,6 +7390,14 @@
         "madeNeedsYou": "bu öğeyi sizden işlem bekleyenlere ekledi",
         "made": "bu öğeyi ekledi",
         "linked": "{{links}} bağlantılarını bağladı",
+        "openChat": "Sohbeti aç",
+        "waitCancelled": "{{name}} beklemesi iptal edildi",
+        "waitExpired": "{{name}} beklemesi uyanmadan sona erdi",
+        "waitWokeAtDeadline": "{{name}} beklemesi süresi dolunca uyandı",
+        "waitWoke": "{{name}} beklemesi uyandı",
+        "waitWokeOn": "{{name}} beklemesi uyandı: {{event}}",
+        "setWait": "{{name}} beklemesini ayarladı",
+        "onPr": "PR #{{number}}",
         "workerStarted": "Alt ajan başladı:",
         "workerFailed": "Alt ajan durdu:",
         "workerFinished": "Alt ajan bitirdi:",
@@ -7509,7 +7521,7 @@
         "fileOutside": "{{path}} bu botun klasöründe değil",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
-        "automationEnded": "Sona erdi"
+        "watchingPr": "PR #{{number}} izleniyor"
       },
       "open": {
         "failed": "Bu öğe açılamadı.",

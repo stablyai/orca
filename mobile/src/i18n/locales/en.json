@@ -335,7 +335,8 @@
       "updateAnywayUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.",
       "updateAnywayCounted": "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.",
       "serverUpdatedTo": "{{server}} updated to {{version}}",
-      "sshTerminal": "SSH terminal"
+      "sshTerminal": "SSH terminal",
+      "updateComputerFirst": "Update {{computer}} first"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
@@ -2573,7 +2574,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Dismiss workspace creation warning",
-      "setupNeedsNewerOrca": "Setup was approved. Running it here needs a newer version."
+      "setupNeedsNewerOrca": "Setup was approved. Running it here needs a newer version.",
+      "dismissSetupUpdateNotice": "Dismiss update notice"
     },
     "diffLineRow": {
       "diffLineLabel": "{{title}} diff line {{line}}",
@@ -3284,7 +3286,8 @@
       "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
-      "tryAgain": "Try again."
+      "tryAgain": "Try again.",
+      "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
       "keepOpen": "Keep open",
@@ -3747,6 +3750,8 @@
       "update": "Orca on {{machine}} restarted for an update while this response was in progress.",
       "quit": "Orca on {{machine}} was closed while this response was in progress.",
       "crash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
+      "reboot": "{{machine}} restarted while this response was in progress.",
+      "rebootUnnamed": "The remote server restarted while this response was in progress.",
       "remote": "Orca on {{machine}} stopped while this response was in progress.",
       "canContinue": "You can continue in this conversation.",
       "unnamedServer": "the remote server"
@@ -6583,6 +6588,14 @@
         "madeNeedsYou": "added this item as Needs you",
         "made": "added this item",
         "linked": "linked {{links}}",
+        "openChat": "Open chat",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}",
+        "setWait": "set wait {{name}}",
+        "onPr": "on PR #{{number}}",
         "workerStarted": "Worker started:",
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
@@ -6627,7 +6640,7 @@
         "fileOutside": "{{path}} isn't in this bot's folder",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "watchingPr": "Watching PR #{{number}}"
       },
       "open": {
         "failed": "Couldn’t open this item.",
