@@ -261,7 +261,9 @@ describe('a terminal Codex worker waiting on its model', () => {
     const dir = mkdtempSync(join(tmpdir(), 'codex-model-wait-'))
     dirs.push(dir)
     const path = join(dir, 'rollout.jsonl')
-    writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
+    // A whole rollout starts with its session row.
+    const meta = { timestamp: new Date(0).toISOString(), type: 'session_meta', payload: {} }
+    writeFileSync(path, [meta, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(''))
     return path
   }
   const at = (ago: number) => new Date(Date.now() - ago).toISOString()
