@@ -496,6 +496,7 @@ describe('a worker waiting on its own background task', () => {
       row = null
       const restarted = startOrca('incarnation_after_restart')
       restarted.arm(db, chatDispatch)
+      advanceTo(TURN_END + 2 * SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
 
@@ -512,38 +513,44 @@ describe('a worker waiting on its own background task', () => {
       ])
     })
 
-    it('wakes a fallback-mode chat worker if Orca restarts during the fallback window', () => {
+    it('re-arms the bounded fallback across restart and wakes once if still idle', () => {
       endWait('antigravity')
       expect(workerMail()).toEqual([])
 
-      // Orca restarts while the chat is still idle on the same turn end; arm() recovers the wake.
+      // Orca restarts while the chat is still idle on the same turn end; arm() re-arms the timer.
       const restarted = startOrca('incarnation_after_restart')
       restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS)
       expect(workerMail()).toEqual([
         { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
       ])
     })
 
-    it('waits for kept-agent rebinds before recovering a pending fallback across restart', async () => {
+    it('lets kept-agent replay cancel a re-armed fallback across restart without double-waking', () => {
       endWait('antigravity')
       expect(workerMail()).toEqual([])
 
-      let finishRebind: (() => void) | undefined
-      const rebindDone = new Promise<void>((resolve) => {
-        finishRebind = resolve
-      })
       row = null
       const restarted = startOrca('incarnation_after_restart')
-      const armed = restarted.arm(db, chatDispatch, () => rebindDone)
+      restarted.arm(db, chatDispatch)
       expect(workerMail()).toEqual([])
 
-      // Kept-agent replay reveals the agent woke itself while Orca was closed.
+      // Kept-agent replay arrives after arm() and shows the agent already woke itself.
       row = {
         ...chatRow('done', 'antigravity'),
         mainAgent: { state: 'done', outcome: 'success', stateStartedAt: TURN_END + 3_000 }
       }
-      finishRebind?.()
-      await armed
+      restarted.observe({
+        kind: 'observed',
+        paneKey: CHAT_PANE,
+        workspace: null,
+        phase: 'done',
+        at: 4
+      })
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
 
@@ -554,6 +561,9 @@ describe('a worker waiting on its own background task', () => {
       row = null
       const restarted = startOrca('incarnation_after_restart')
       restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS)
       expect(workerMail()).toEqual([
         { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
       ])
@@ -592,6 +602,7 @@ describe('a worker waiting on its own background task', () => {
       row = null
       const restarted = startOrca('incarnation_after_restart')
       restarted.arm(db, chatDispatch)
+      advanceTo(TURN_END + 2 * SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
 
@@ -606,6 +617,7 @@ describe('a worker waiting on its own background task', () => {
       row = null
       const restarted = startOrca('incarnation_after_restart')
       restarted.arm(db, chatDispatch)
+      advanceTo(TURN_END + 2 * SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
 
