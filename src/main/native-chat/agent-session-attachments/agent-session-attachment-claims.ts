@@ -12,6 +12,7 @@ import {
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   agentSessionAttachmentReferenceNames,
+  agentSessionAttachmentReferenceGroups,
   agentSessionAttachmentReferences,
   agentSessionAttachmentStoreRoot
 } from './agent-session-attachment-references'
@@ -103,14 +104,14 @@ export function claimAgentSessionAttachmentsInTransaction(
   claim: AgentSessionAttachmentClaim
 ): { referenced: Set<string>; inserted: string[] } {
   const root = agentSessionAttachmentStoreRoot(claim.stateDirectory)
-  const uploadIds = agentSessionAttachmentReferences(root, claim.body)
-  if (uploadIds.size === 0) {
-    return { referenced: uploadIds, inserted: [] }
+  const { original, prepared } = agentSessionAttachmentReferenceGroups(root, claim.body)
+  if (original.size === 0 && prepared.size === 0) {
+    return { referenced: original, inserted: [] }
   }
   const kept = claim.previous
     ? agentSessionAttachmentReferences(root, claim.previous)
     : new Set<string>()
-  const required = claim.required ? [...uploadIds].filter((id) => !kept.has(id)) : []
+  const required = claim.required ? [...original].filter((id) => !kept.has(id)) : []
   const expired = required.filter(
     (uploadId) => isBeingSwept(db, uploadId) || !uploadIsStored(root, uploadId)
   )
@@ -124,9 +125,15 @@ export function claimAgentSessionAttachmentsInTransaction(
     )
   }
   const inserted = insertClaims(db, required, claim.sessionId, claim.now)
-  const bestEffort = [...uploadIds].filter((id) => !required.includes(id))
+  const referenced = original
+  for (const uploadId of prepared) {
+    if (!isBeingSwept(db, uploadId) && uploadIsStored(root, uploadId)) {
+      referenced.add(uploadId)
+    }
+  }
+  const bestEffort = [...referenced].filter((id) => !required.includes(id))
   if (bestEffort.length === 0) {
-    return { referenced: uploadIds, inserted }
+    return { referenced, inserted }
   }
   db.exec(`SAVEPOINT ${CLAIM_SAVEPOINT}`)
   try {
@@ -141,7 +148,7 @@ export function claimAgentSessionAttachmentsInTransaction(
       error: error instanceof Error ? error.message : String(error)
     })
   }
-  return { referenced: uploadIds, inserted }
+  return { referenced, inserted }
 }
 
 /** Mark only unclaimed uploads; subsequent claims must refuse them. */

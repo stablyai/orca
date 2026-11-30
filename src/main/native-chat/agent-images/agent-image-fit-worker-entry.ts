@@ -1,5 +1,5 @@
 import { parentPort } from 'node:worker_threads'
-import { prepareAgentImageFile } from './agent-image-fit'
+import { fitAgentImageBytes } from './agent-image-fit'
 import type { AgentImageFitRequest, AgentImageFitResponse } from './agent-image-fit-protocol'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 
@@ -9,10 +9,15 @@ if (!parentPort) {
 }
 const port = parentPort
 port.on('message', (request: AgentImageFitRequest) => {
-  void prepareAgentImageFile(request.path, request.outputDirectory).then(
-    (result) => {
-      const response: AgentImageFitResponse = { id: request.id, ok: true, ...result }
-      port.postMessage(response)
+  void fitAgentImageBytes(request.bytes).then(
+    (bytes) => {
+      const response: AgentImageFitResponse = { id: request.id, ok: true, bytes }
+      const backing = bytes?.buffer
+      if (backing instanceof ArrayBuffer && bytes?.byteLength === backing.byteLength) {
+        port.postMessage(response, [backing])
+      } else {
+        port.postMessage(response)
+      }
     },
     (error: unknown) => {
       const response: AgentImageFitResponse = {

@@ -31,7 +31,8 @@ import {
 
 import {
   AgentImageFitError,
-  fitAgentMessageImages
+  fitAgentMessageImages,
+  readableAgentImagePath
 } from '../../agent-images/agent-image-fit-client'
 
 /** One input operation runs provider work outside ordering and commits its result inside it. */
@@ -72,9 +73,34 @@ export async function beginSubmissionHandover(
   let carried: StoppedHistoryDelivery | null = null
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
   const fitted = new Map<string, string>()
-  let deliveredBody: AgentJournalMessageItem | undefined
+  const claimedImages = new Set<string>()
   const fitImages = async (body: AgentJournalMessageItem, signal?: AbortSignal) => {
-    deliveredBody = await fitAgentMessageImages(body, signal, fitted, ctx.record()?.provider)
+    const deliveredBody = await fitAgentMessageImages(body, signal, fitted, ctx.record()?.provider)
+    if (deliveredBody === body) {
+      return body
+    }
+    const paths = new Set<string>()
+    for (const [source, path] of fitted) {
+      if (source !== path && !claimedImages.has(path)) {
+        paths.add(path)
+      }
+    }
+    if (paths.size > 0) {
+      try {
+        await getAgentSessionAttachmentClaimer()?.(ctx.sessionId, {
+          kind: 'message',
+          role: 'user',
+          blocks: [...paths].map((path) => ({
+            type: 'image-ref',
+            path: readableAgentImagePath(path)
+          }))
+        })
+      } catch (error) {
+        throw new AgentImageFitError(error instanceof Error ? error.message : String(error))
+      }
+      paths.forEach((path) => claimedImages.add(path))
+    }
+    signal?.throwIfAborted()
     return deliveredBody
   }
   const outgoing = (): AgentJournalMessageItem =>
@@ -215,9 +241,6 @@ export async function beginSubmissionHandover(
         } finally {
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
           attempt?.end()
-        }
-        if (deliveredBody && outcome && outcome.state !== 'rejected') {
-          await getAgentSessionAttachmentClaimer()?.(ctx.sessionId, deliveredBody)
         }
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {

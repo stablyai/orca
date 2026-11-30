@@ -14,6 +14,7 @@ import type { AgentSessionWriteNoticePart } from '../../../../../../../shared/ag
 import { structuredAgentSessionMessageSendMutation } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_PREPARED_IMAGES_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   structuredAgentSessionSendEvidence,
   type StructuredAgentSessionSendAnswer,
@@ -125,6 +126,25 @@ export async function attemptStructuredAgentSessionSend(args: {
     ) {
       const { skills: _skills, ...compatibleBody } = body
       body = compatibleBody
+    }
+    if (
+      target.kind === 'environment' &&
+      body.blocks.some((block) => block.type === 'image-ref' && block.preparedPath) &&
+      !(await structuredAgentSessionHostSupports(
+        target,
+        AGENT_SESSION_PREPARED_IMAGES_RUNTIME_CAPABILITY
+      ))
+    ) {
+      body = {
+        ...body,
+        blocks: body.blocks.map((block) => {
+          if (block.type !== 'image-ref' || !block.preparedPath) {
+            return block
+          }
+          const { preparedPath: _preparedPath, ...original } = block
+          return original
+        })
+      }
     }
   } catch (error) {
     return args.abandoned() ? null : { kind: 'not-sent', parts: notSentParts(error) }

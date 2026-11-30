@@ -1,11 +1,8 @@
 export type AgentImageFitRequest = {
   id: number
-  path: string
-  outputDirectory: string
+  bytes: Uint8Array<ArrayBuffer>
 }
 
-export type AgentImageFitResult = { path: string; bytes?: Uint8Array }
-
 export type AgentImageFitResponse =
-  | ({ id: number; ok: true } & AgentImageFitResult)
+  | { id: number; ok: true; bytes: Uint8Array | null }
   | { id: number; ok: false; error: string }

@@ -68,31 +68,6 @@ export function useNativeChatComposerPaste({
       setNotice
     )
 
-  /** Settle the operation started at paste time, or attach directly if chips are unavailable. */
-  const settleImagePaste = useCallback(
-    (pendingId: string | null, path: string, originalOwner: NativeChatAttachmentOwner) => {
-      if (!nativeChatAttachmentOwnerUnchanged(originalOwner, resolveAttachmentOwner())) {
-        dropImagePaste(pendingId)
-        setNotice(nativeChatWorktreeNotReadyNotice())
-        return
-      }
-      if (pendingId) {
-        lifetime.pending.delete(pendingId)
-        resolvePendingImageAttachment(pendingId, path, null)
-      } else {
-        attachResolvedPaths([path], null)
-      }
-    },
-    [
-      attachResolvedPaths,
-      lifetime,
-      dropImagePaste,
-      resolveAttachmentOwner,
-      resolvePendingImageAttachment,
-      setNotice
-    ]
-  )
-
   // Image failures do not decide whether text can be inserted. Resolves whether the image settled.
   const saveClipboardImage = useCallback(
     async (
@@ -108,6 +83,8 @@ export function useNativeChatComposerPaste({
         ready,
         eventImage,
         canNotify: canComplete,
+        canPrepare: () =>
+          canComplete() && nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner()),
         setNotice
       })
       if (keepStoreUploadAfterUnmount(pendingId, saved)) {
@@ -117,10 +94,32 @@ export function useNativeChatComposerPaste({
         dropImagePaste(pendingId)
         return false
       }
-      settleImagePaste(pendingId, saved.tempPath, owner)
+      const { tempPath, preparedPath } = saved
+      if (!nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
+        dropImagePaste(pendingId)
+        setNotice(nativeChatWorktreeNotReadyNotice())
+      } else if (pendingId) {
+        lifetime.pending.delete(pendingId)
+        if (preparedPath) {
+          resolvePendingImageAttachment(pendingId, tempPath, null, { preparedPath })
+        } else {
+          resolvePendingImageAttachment(pendingId, tempPath, null)
+        }
+      } else {
+        attachResolvedPaths([tempPath], null)
+      }
       return true
     },
-    [canComplete, dropImagePaste, keepStoreUploadAfterUnmount, setNotice, settleImagePaste]
+    [
+      attachResolvedPaths,
+      canComplete,
+      dropImagePaste,
+      keepStoreUploadAfterUnmount,
+      lifetime,
+      resolveAttachmentOwner,
+      resolvePendingImageAttachment,
+      setNotice
+    ]
   )
 
   const handlePaste = useCallback(

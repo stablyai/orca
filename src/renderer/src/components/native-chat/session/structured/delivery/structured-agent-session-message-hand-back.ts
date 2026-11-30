@@ -44,7 +44,14 @@ export function returnMessageToComposer(
     const uploadId = agentSessionAttachmentUploadIdOfPath(block.path)
     return uploadId && expiredUploadIds?.has(uploadId)
       ? [unavailableNativeChatComposerDraftImage({ id, path: block.path })]
-      : [{ id, path: block.path, ...(connectionId ? { connectionId } : {}) }]
+      : [
+          {
+            id,
+            path: block.path,
+            ...(block.preparedPath ? { preparedPath: block.preparedPath } : {}),
+            ...(connectionId ? { connectionId } : {})
+          }
+        ]
   })
   const text = promptMarkersToImageReferences(
     structuredAgentSessionMessageText({ kind: 'message', role: 'user', blocks }),

@@ -10,7 +10,11 @@ import {
 import type { NativeChatAttachmentOwner } from '../uploads/native-chat-attachment-owner'
 import { stageNativeChatDraftFile } from '../../drafts/native-chat-draft-attachment-staging'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
+import {
+  hasNativeChatPendingAttachment,
+  nativeChatPendingAttachmentScope
+} from '../chips/native-chat-pending-attachment-scopes'
+import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
 import type {
   NativeChatAttachmentFocusOptions,
   NativeChatResolvedPathOptions
@@ -51,25 +55,38 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     if (pending.length === 0) {
       return
     }
-    const readable: typeof pending = []
-    for (const entry of pending) {
-      if (isAbandoned()) {
-        return
-      }
-      if (!ownerStillCurrent()) {
-        setNotice(nativeChatAttachmentOwnerChangedNotice())
-        return
+    const localSessionId =
+      owner.kind === 'local' && !owner.stagingScope && owner.acceptsImages !== false
+        ? owner.structuredSessionId
+        : undefined
+    const results = await mapWithConcurrency(pending, 4, async (entry) => {
+      if (isAbandoned() || !ownerStillCurrent()) {
+        return null
       }
       try {
-        if (!readBrowserAttachmentFile(entry.path)) {
-          await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+        const info = readBrowserAttachmentFile(entry.path)
+          ? undefined
+          : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+        if (localSessionId && isAgentInlineImagePath(entry.path)) {
+          const { prepareNativeChatLocalImage } =
+            await import('./native-chat-local-image-preparation')
+          const preparedPath = await prepareNativeChatLocalImage(
+            entry.path,
+            localSessionId,
+            () =>
+              !isAbandoned() && ownerStillCurrent() && hasNativeChatPendingAttachment(entry.chipId),
+            info
+          )
+          return { ...entry, preparedPath }
         }
-        readable.push(entry)
+        return { ...entry, preparedPath: undefined }
       } catch {
         // Skip unreadable paths, matching workspace composer drops.
         chips.drop(entry.chipId)
+        return null
       }
-    }
+    })
+    const readable = results.filter((entry) => entry !== null)
     if (isAbandoned()) {
       return
     }
@@ -94,13 +111,16 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
           apply: (insertReferences) => {
             const completion = { focus: false, insertReferences }
             let attached = false
-            for (const { path, chipId } of readable) {
+            for (const { path, chipId, preparedPath } of readable) {
               const scope =
                 owner.kind === 'local' && owner.stagingScope
                   ? nativeChatPendingAttachmentScope(owner.stagingScope, chipId)
                   : null
               const retained = isAgentInlineImagePath(path)
-                ? chips.resolve(chipId, path, undefined, completion)
+                ? chips.resolve(chipId, path, undefined, {
+                    ...completion,
+                    ...(preparedPath ? { preparedPath } : {})
+                  })
                 : chips.attachReferences([{ id: chipId, path }], completion)
               if (retained && scope) {
                 retainedPaths.add(path)

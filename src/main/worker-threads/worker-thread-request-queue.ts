@@ -1,5 +1,6 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
 import type { WorkerThreadFactory } from './worker-thread-transport'
+import type { Transferable } from 'node:worker_threads'
 import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
@@ -21,6 +22,7 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   onUnavailable: (error: unknown) => void
   /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
   awaitRetirement?: boolean
+  transferList?: (request: TRequest) => readonly Transferable[]
 }
 
 export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
@@ -169,7 +171,12 @@ export class WorkerThreadRequestQueue<
     this.host.clearIdleTimer()
     this.armDeadline(call)
     try {
-      worker.postMessage(call.request)
+      const transfers = this.options.transferList?.(call.request)
+      if (transfers) {
+        worker.postMessage(call.request, transfers)
+      } else {
+        worker.postMessage(call.request)
+      }
     } catch (error) {
       this.onWorkerFault(error instanceof Error ? error : new Error(String(error)))
     }

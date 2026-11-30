@@ -40,7 +40,7 @@ export async function dispatchNativeChatStructuredComposerText(
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
     prompt,
-    attachments.map(({ path }) => ({ path, previewUri: '' }))
+    attachments.map(({ path, preparedPath }) => ({ path, preparedPath, previewUri: '' }))
   )
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
     return {

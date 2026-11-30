@@ -1,24 +1,22 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { AgentImageFitResult } from './agent-image-fit-protocol'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 
 /** The host owns publication so terminating a decoder cannot abandon its staging file. */
 export async function publishAgentImage(
-  result: AgentImageFitResult,
+  result: { path: string; bytes: Uint8Array },
   signal?: AbortSignal
 ): Promise<string> {
   signal?.throwIfAborted()
-  if (!result.bytes) {
-    return result.path
-  }
   const directory = dirname(result.path)
   await mkdir(directory, { recursive: true })
   const staging = join(directory, `${randomUUID()}.part`)
   try {
     await writeFile(staging, result.bytes, { flag: 'wx', signal })
     signal?.throwIfAborted()
-    await rename(staging, result.path)
+    await renameFileWithWindowsRetryAsync(staging, result.path, () => signal?.aborted !== true)
+    signal?.throwIfAborted()
   } finally {
     await rm(staging, { force: true })
   }

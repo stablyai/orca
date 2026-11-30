@@ -248,11 +248,13 @@ export function useNativeChatComposerAttachments({
       options?: NativeChatPendingAttachmentOptions
     ) => {
       const serverOwned = serverOwnedPendingIds.delete(id)
+      const scope = destinationScope()
+      const preparedPath = options?.preparedPath
       return mountedRef.acceptsImages
         ? settlePendingImageReferences(
-            nativeChatPendingAttachmentScope(destinationScope(), id),
+            nativeChatPendingAttachmentScope(scope, id),
             scopeEditor(),
-            () => settleNativeChatPendingAttachment(destinationScope(), id, path, connectionId)
+            () => settleNativeChatPendingAttachment(scope, id, path, connectionId, preparedPath)
           )
         : attachPendingReferences([{ id, path }], options, serverOwned)
     },

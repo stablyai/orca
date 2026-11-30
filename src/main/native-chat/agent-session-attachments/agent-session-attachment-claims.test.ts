@@ -128,6 +128,32 @@ describe('claims written with the message', () => {
     expect(await claims()).toEqual([])
   })
 
+  it('retains a queued prepared image and admits the original when its copy has expired', async () => {
+    const journal = await open()
+    const path = join(stateDirectory, 'original.png')
+    const preparedPath = await storeUpload(UPLOAD_A, 'prepared.png')
+    const first = message({ type: 'image-ref', path, preparedPath })
+    await journal.queuedMessages.insert({
+      messageId: 'draft-1',
+      body: first,
+      requireAttachments: true
+    })
+    expect((await journal.queuedMessages.get('draft-1'))?.body).toEqual(first)
+
+    const missing = message({
+      type: 'image-ref',
+      path,
+      preparedPath: join(storeRoot, UPLOAD_B, 'gone.png')
+    })
+    await journal.queuedMessages.insert({
+      messageId: 'draft-2',
+      body: missing,
+      requireAttachments: true
+    })
+    expect((await journal.queuedMessages.get('draft-2'))?.body).toEqual(missing)
+    expect(await claims()).toEqual([{ uploadId: UPLOAD_A, sessionId: IDENTITY.sessionId }])
+  })
+
   it("refuses a gone upload and keeps a waiting card's attachment claim across clear", async () => {
     const journal = await open()
     const missing = message({ type: 'text', text: `@${join(storeRoot, UPLOAD_B, 'a.txt')}` })

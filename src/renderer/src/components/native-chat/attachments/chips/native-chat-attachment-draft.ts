@@ -21,9 +21,10 @@ export function appendNativeChatAttachmentCache(
   }
   // Preview URLs can retain the full clipboard Blob, so only the path is kept.
   appendToNativeChatComposerDraft(scopeKey, {
-    images: appended.map(({ id, path, connectionId }) => ({
+    images: appended.map(({ id, path, preparedPath, connectionId }) => ({
       id,
       path,
+      ...(preparedPath ? { preparedPath } : {}),
       ...(connectionId ? { connectionId } : {})
     })),
     ...(options?.fromUser ? { fromUser: true } : {})

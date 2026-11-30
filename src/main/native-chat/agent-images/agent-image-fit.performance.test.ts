@@ -1,6 +1,5 @@
-import type * as FileSystem from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { prepareAgentImageFile } from './agent-image-fit'
+import { fitAgentImageBytes } from './agent-image-fit'
 
 const codec = vi.hoisted(() => {
   const source = Buffer.alloc(4 * 1024 * 1024)
@@ -28,15 +27,6 @@ vi.mock('imagescript', () => ({
   Image: { decode: async () => codec.image },
   Animation: { decode: async () => ({ frames: [codec.image] }) }
 }))
-vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
-  readNodeFileWithinLimit: async () => ({ buffer: codec.source })
-}))
-vi.mock('node:fs/promises', async (importOriginal) => ({
-  ...(await importOriginal<typeof FileSystem>()),
-  access: async () => {
-    throw new Error('uncached')
-  }
-}))
 
 it.each([10, 100])(
   'avoids redundant bitmap resizes across %i uncached fitting jobs',
@@ -52,8 +42,7 @@ it.each([10, 100])(
       for (let index = 0; index < count; index++) {
         codec.image.width = size.width
         codec.image.height = size.height
-        const result = await prepareAgentImageFile('/shot.png', `/copies/${index}`)
-        expect(result.bytes).toEqual(new Uint8Array([1, 2, 3]))
+        expect(await fitAgentImageBytes(codec.source)).toEqual(new Uint8Array([1, 2, 3]))
       }
       expect(codec.work.unchanged).toBe(0)
       expect(codec.work.resizes).toBe(size.width === 2000 ? 0 : count)

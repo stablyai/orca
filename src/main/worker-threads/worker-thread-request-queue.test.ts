@@ -3,7 +3,7 @@ import { getEventListeners } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WorkerThreadRequestQueue } from './worker-thread-request-queue'
 
-type Request = { id: number; label: string }
+type Request = { id: number; label: string; bytes?: Uint8Array<ArrayBuffer> }
 type Response = { id: number; label: string }
 
 class FakeWorker {
@@ -37,8 +37,10 @@ class FakeWorker {
     return this.exit
   }
 
-  postMessage(request: Request): void {
-    this.posted.push(request)
+  postMessage(request: Request, transferList?: readonly ArrayBuffer[]): void {
+    this.posted.push(
+      transferList ? structuredClone(request, { transfer: [...transferList] }) : request
+    )
   }
 
   emit(event: string, arg?: unknown): void {
@@ -66,10 +68,12 @@ function makeQueue(
   options: {
     awaitRetirement?: boolean
     makeWorker?: () => FakeWorker
+    transferList?: (request: Request) => readonly ArrayBuffer[]
   } = {}
 ): WorkerThreadRequestQueue<Request, Response> {
   return new WorkerThreadRequestQueue<Request, Response>({
     awaitRetirement: options.awaitRetirement,
+    transferList: options.transferList,
     factory: () => {
       const worker = options.makeWorker?.() ?? new FakeWorker()
       workers.push(worker)
@@ -105,6 +109,28 @@ function labels(worker: FakeWorker): string[] {
 describe('WorkerThreadRequestQueue', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('transfers a byte buffer only when that request reaches the worker', async () => {
+    const workers: FakeWorker[] = []
+    const queue = makeQueue(workers, {
+      transferList: ({ bytes }) => (bytes ? [bytes.buffer] : [])
+    })
+    try {
+      const bytes = new Uint8Array([1, 2, 3])
+      const first = queue.dispatch((id) => ({ id, label: 'first' }), TIMEOUT_MS)
+      const second = queue.dispatch((id) => ({ id, label: 'bytes', bytes }), TIMEOUT_MS)
+      expect(bytes.byteLength).toBe(3)
+      const worker = workers[0]!
+      worker.respond()
+      await first
+      expect(bytes.byteLength).toBe(0)
+      expect([...worker.posted[1]!.bytes!]).toEqual([1, 2, 3])
+      worker.respond()
+      await expect(second).resolves.toEqual({ id: 2, label: 'bytes' })
+    } finally {
+      queue.dispose()
+    }
   })
 
   it('cancels queued requests without retiring active work and retires active cancellation', async () => {

@@ -15,6 +15,7 @@ export function sameQueuedEditImage(
   return (
     left.id === right.id &&
     left.path === right.path &&
+    left.preparedPath === right.preparedPath &&
     left.connectionId === right.connectionId &&
     left.unavailableName === right.unavailableName
   )

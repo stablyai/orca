@@ -127,7 +127,11 @@ export function useNativeChatExternalAttachments({
       structuredWorktreeId
     )
     return owner.kind === 'local' && structuredSession
-      ? { kind: 'local', structuredSessionId: structuredSession.sessionId }
+      ? {
+          kind: 'local',
+          structuredSessionId: structuredSession.sessionId,
+          ...(structuredSession.acceptsImages === false ? { acceptsImages: false } : {})
+        }
       : owner
   }, [])
 

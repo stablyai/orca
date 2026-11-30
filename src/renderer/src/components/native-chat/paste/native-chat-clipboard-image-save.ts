@@ -5,6 +5,7 @@ import { setNativeChatPasteFailure } from '../composer/controls/native-chat-comp
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { hasNativeChatPendingAttachment } from '../attachments/chips/native-chat-pending-attachment-scopes'
 
 type ClipboardImageOwner =
   | Extract<NativeChatAttachmentOwner, { kind: 'local' | 'runtime-session' }>
@@ -67,7 +68,9 @@ export async function saveNativeChatClipboardImage(
     /** The paste event's picture; saved instead of re-reading the clipboard. */
     eventImage?: Blob
   }
-): Promise<{ status: 'saved'; tempPath: string } | { status: 'empty' | 'failed' }> {
+): Promise<
+  { status: 'saved'; tempPath: string; preparedPath?: string } | { status: 'empty' | 'failed' }
+> {
   if (!ownerAcceptsClipboardImage(owner)) {
     report.setNotice(nativeChatLocalAttachmentUnsupportedNotice(), 'failed')
     return { status: 'failed' }
@@ -107,6 +110,7 @@ export async function saveNativeChatPastedClipboardImage(
     pendingId: string | null
     besideText: boolean
     canNotify: () => boolean
+    canPrepare: () => boolean
     setNotice: (notice: string, errorText?: string) => void
     ready?: () => void
     eventImage?: Blob
@@ -126,10 +130,30 @@ export async function saveNativeChatPastedClipboardImage(
       }
     }
   })
-  return saved.status === 'saved' &&
-    owner.kind === 'local' &&
-    owner.stagingScope &&
-    !stageNativeChatPendingImage(owner.stagingScope, paste.pendingId, saved.tempPath)
-    ? { status: 'empty' }
-    : saved
+  if (saved.status !== 'saved' || owner.kind !== 'local') {
+    return saved
+  }
+  const { pendingId } = paste
+  if (owner.stagingScope) {
+    return stageNativeChatPendingImage(owner.stagingScope, pendingId, saved.tempPath)
+      ? saved
+      : { status: 'empty' }
+  }
+  if (
+    !owner.structuredSessionId ||
+    owner.acceptsImages === false ||
+    !pendingId ||
+    !paste.canPrepare() ||
+    !hasNativeChatPendingAttachment(pendingId)
+  ) {
+    return saved
+  }
+  const { prepareNativeChatLocalImage } =
+    await import('../attachments/intake/native-chat-local-image-preparation')
+  const preparedPath = await prepareNativeChatLocalImage(
+    saved.tempPath,
+    owner.structuredSessionId,
+    () => paste.canPrepare() && hasNativeChatPendingAttachment(pendingId)
+  )
+  return preparedPath ? { ...saved, preparedPath } : saved
 }

@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentImageFitRequest } from '../../../agent-images/agent-image-fit-protocol'
-import { writeFile, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { AgentSessionAttachmentStore } from '../../../agent-session-attachments/agent-session-attachment-store'
-import { setAgentSessionAttachmentStore } from '../../../agent-session-attachments/agent-session-attachment-store-registry'
+import { writeFile, readFile, utimes } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { getAgentSessionAttachmentStore } from '../../../agent-session-attachments/agent-session-attachment-store-registry'
+import { sweepAgentSessionAttachments } from '../../../agent-session-attachments/agent-session-attachment-sweep'
 import { PNG } from 'pngjs'
 import {
   createQueuedMessageTestRig,
@@ -17,6 +17,13 @@ import { openRigTurnFor } from './structured-agent-session-queued-rig-turn.test-
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { preparePiRpcPrompt, PiRpcPromptError } from '../../../../pi/rpc/prompts/rpc-prompt'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { openTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  installAgentSessionAttachments,
+  stopAgentSessionAttachments
+} from '../../../../runtime/agent-session/installation/structured-agent-session-attachment-wiring'
+import { structuredAgentSessionAttachmentSweepFacts } from '../../../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
+import { createStructuredAgentSessionLogger } from '../structured-agent-session-logger'
 
 const fitting = vi.hoisted(() => ({ enabled: false, pasteFolder: '' }))
 vi.mock('../../../paste-files/native-chat-paste-files', () => ({
@@ -28,11 +35,9 @@ vi.mock('../../../../worker-threads/worker-thread-request-queue', () => ({
     async retired() {}
     async dispatch(build: (id: number) => AgentImageFitRequest) {
       const request = build(1)
-      const { prepareAgentImageFile } = await import('../../../agent-images/agent-image-fit')
-      const result = fitting.enabled
-        ? await prepareAgentImageFile(request.path, request.outputDirectory)
-        : { path: request.path }
-      return { id: request.id, ok: true, ...result }
+      const { fitAgentImageBytes } = await import('../../../agent-images/agent-image-fit')
+      const bytes = fitting.enabled ? await fitAgentImageBytes(request.bytes) : null
+      return { id: request.id, ok: true, bytes }
     }
   }
 }))
@@ -41,11 +46,13 @@ it('sends an old returned image card through fitting without editing its stored 
   fitting.enabled = false
   const rig = await createQueuedMessageTestRig({ restartable: true })
   fitting.pasteFolder = rig.root
-  setAgentSessionAttachmentStore(
-    new AgentSessionAttachmentStore(join(rig.root, 'agent-session-attachments'), {
-      hasSession: () => true
-    })
-  )
+  const database = await openTestAgentSessionDatabase(rig.root)
+  installAgentSessionAttachments({
+    stateDirectory: rig.root,
+    store: rig.store,
+    journalDatabase: database,
+    logger: createStructuredAgentSessionLogger()
+  })
   try {
     const source = join(rig.root, 'retina.png')
     const original = Buffer.concat([
@@ -85,30 +92,42 @@ it('sends an old returned image card through fitting without editing its stored 
       expect(await rig.drafts()).toContainEqual({ messageId: id, state: 'returned' })
     )
     fitting.enabled = true
+    const providerRead = Promise.withResolvers<string>()
     rig.dispatch.mockImplementation(async ({ body }) => {
-      await preparePiRpcPrompt(body, false)
-      return { state: 'admitted' }
+      try {
+        const image = body.blocks.find((block) => block.type === 'image-ref')
+        if (!image?.path) {
+          throw new Error('No image was sent to the provider')
+        }
+        const old = new Date(0)
+        const facts = structuredAgentSessionAttachmentSweepFacts(database)
+        await utimes(dirname(image.path), old, old)
+        await sweepAgentSessionAttachments(getAgentSessionAttachmentStore()!, facts)
+        await preparePiRpcPrompt(body, false)
+        providerRead.resolve(image.path)
+        return { state: 'admitted' }
+      } catch (error) {
+        providerRead.reject(error)
+        throw error
+      }
     })
     expect(await rig.sendNow(id)).toMatchObject({ ok: true })
+    const fittedPath = await providerRead.promise
     await eventually(async () => {
       const handoff = await rig.handoff(id)
       expect(handoff).toBeDefined()
       expect(rig.dispatch.mock.calls.at(-1)?.[0].body.blocks).toEqual([
         { type: 'text', text: 'Keep this screenshot and these words' },
-        { type: 'image-ref', path: expect.stringMatching(/agent-session-attachments/) },
-        {
-          type: 'text',
-          text: expect.stringContaining(
-            `Image source file: ${JSON.stringify(source)}; attached viewing copy:`
-          )
-        }
+        { type: 'image-ref', path: fittedPath }
       ])
     })
     const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
     expect((await journal.queuedMessages.get(id))?.body).toEqual(body)
+    expect(fittedPath).not.toBe(source)
+    expect(fittedPath).toMatch(/agent-session-attachments/)
     expect((await readFile(source)).equals(original)).toBe(true)
   } finally {
-    setAgentSessionAttachmentStore(null)
+    stopAgentSessionAttachments()
     await rig.dispose()
   }
 })
