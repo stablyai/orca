@@ -84,24 +84,17 @@ export async function scanSkillsFolder(
   return [...byFolder.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Where Claude keeps per-account copies (`synced/<account>/`) inside a real `.claude/skills`, also
- *  when `.agents` or `.agents/skills` links to it; null for any other skills folder. */
-async function claudeSyncedCopiesDir(skillsDir: string): Promise<string | null> {
-  const real = await realpath(skillsDir).catch(() => null)
-  return real && basename(real) === 'skills' && basename(dirname(real)) === '.claude'
-    ? join(real, 'synced') + sep
-    : null
-}
-
 /** The project's skills from .agents/skills, else .claude/skills; null when it has none. */
 export async function scanSkillProject(
   repoPath: string,
   signal?: AbortSignal
 ): Promise<ScannedProject | null> {
+  // Why: Claude repeats each claude.ai account's skills in .claude/skills/synced/<account>/, so they'd
+  // link as pdf, pdf-2... Matched by real path, so every link into that folder is skipped too.
+  const claudeSkills = await realpath(join(repoPath, '.claude', 'skills')).catch(() => null)
+  const syncedDir = claudeSkills && join(claudeSkills, 'synced') + sep
   for (const folder of SKILL_FOLDERS) {
     const skillsDir = join(repoPath, folder, 'skills')
-    const syncedDir = await claudeSyncedCopiesDir(skillsDir)
-    // Why: each signed-in claude.ai account repeats the same skills there, so they'd link as pdf, pdf-2...
     const skills = (await scanSkillsFolder(skillsDir, signal)).filter(
       (skill) => !syncedDir || !skill.folder.startsWith(syncedDir)
     )

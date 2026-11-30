@@ -4,14 +4,17 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { scanSkillProject } from './bot-skill-projects'
 
+let root: string
 let project: string
 
 beforeEach(async () => {
-  project = await mkdtemp(join(tmpdir(), 'orca-bot-skill-projects-'))
+  root = await mkdtemp(join(tmpdir(), 'orca-bot-skill-projects-'))
+  project = join(root, 'project')
+  await mkdir(project)
 })
 
 afterEach(async () => {
-  await rm(project, { recursive: true, force: true })
+  await rm(root, { recursive: true, force: true })
 })
 
 async function writeSkill(relativeFolder: string, name: string): Promise<void> {
@@ -48,6 +51,14 @@ describe('a linked project skill scan', () => {
     await writeClaudeSkillsWithSyncedAccounts()
     await mkdir(join(project, '.agents'))
     await symlink(join(project, '.claude', 'skills'), join(project, '.agents', 'skills'), dirLink)
+    expect(await scannedNames()).toEqual(['own'])
+  })
+
+  it('skips them when .claude is a link to a folder with another name', async () => {
+    await writeSkill('../shared-claude/skills/own', 'own')
+    await writeSkill('../shared-claude/skills/synced/acc-A/pdf', 'pdf')
+    await writeSkill('../shared-claude/skills/synced/acc-B/pdf', 'pdf')
+    await symlink(join(root, 'shared-claude'), join(project, '.claude'), dirLink)
     expect(await scannedNames()).toEqual(['own'])
   })
 
