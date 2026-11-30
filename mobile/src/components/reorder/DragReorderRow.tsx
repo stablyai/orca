@@ -207,8 +207,7 @@ export function DragReorderRow({
     if (presentation === 'plain') {
       return {}
     }
-    const { keys } = layout.value
-    return { opacity: keys[keys.length - 1] === rowKey ? 0 : 1 }
+    return { opacity: layout.value.keys.at(-1) === rowKey ? 0 : 1 }
   }, [layout, rowKey, presentation])
 
   const grip = (

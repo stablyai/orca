@@ -30,6 +30,8 @@ export type UpNextActions = {
   dismissed?: readonly string[]
 }
 
+function ignorePress(): void {}
+
 function UpNextRow({ item, actions }: { item: Suggestion; actions: UpNextActions }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -64,18 +66,26 @@ function UpNextRow({ item, actions }: { item: Suggestion; actions: UpNextActions
             actions.starting === item.id ? (
               <ActivityIndicator size="small" color={colors.textMuted} />
             ) : link && linkLabel ? (
-              // On the title's line, so a row stays title + two lines.
+              // On the title's line, so a row stays title + two lines. The guard, a press that does
+              // nothing, takes a near miss around the link's 44 pt target: nested presses stop at the
+              // innermost on native and the page, so it neither opens the link nor starts the row.
               <Pressable
-                style={({ pressed }) => [styles.link, pressed && pressedStyle]}
-                hitSlop={{ top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 }}
-                onPress={guardDragRelease(() => openExternalLink(link))}
-                accessibilityRole="link"
-                accessibilityLabel={openLabel ?? undefined}
+                style={styles.linkGuard}
+                onPress={ignorePress}
+                accessible={false}
+                importantForAccessibility="no"
               >
-                <Text style={styles.linkText} numberOfLines={1}>
-                  {linkLabel}
-                </Text>
-                <ArrowUpRight size={12} color={colors.textMuted} />
+                <Pressable
+                  style={({ pressed }) => [styles.link, pressed && pressedStyle]}
+                  onPress={guardDragRelease(() => openExternalLink(link))}
+                  accessibilityRole="link"
+                  accessibilityLabel={openLabel ?? undefined}
+                >
+                  <Text style={styles.linkText} numberOfLines={1}>
+                    {linkLabel}
+                  </Text>
+                  <ArrowUpRight size={12} color={colors.textMuted} />
+                </Pressable>
               </Pressable>
             ) : undefined
           }
@@ -152,12 +162,34 @@ export function MobileBotUpNext({
   )
 }
 
+// The link's 44 pt target: from the row's top edge to 16 below its line, 12 into the title and out
+// to the row's right edge. Its laid-out box stays the 20 pt line; the padding only widens the target.
+const LINK_LINE = type.rowTitle.lineHeight
+const LINK_TOP = spacing.sm
+const LINK_BOTTOM = 44 - LINK_LINE - LINK_TOP
+const LINK_LEFT = spacing.md
+const LINK_RIGHT = spacing.lg
+// Dead space under and before the target, so a near miss starts nothing.
+const LINK_GAP = spacing.xsm
+
 const upNextStylesSheet = themedStyleSheet((colors) => ({
-  // Top-aligned on the title's 20 pt line; the row centres everything else.
-  link: {
+  linkGuard: {
     alignSelf: 'flex-start',
-    height: type.rowTitle.lineHeight,
-    maxWidth: 140,
+    paddingLeft: LINK_GAP,
+    paddingBottom: LINK_GAP,
+    marginTop: -LINK_TOP,
+    marginRight: -LINK_RIGHT,
+    marginBottom: -(LINK_BOTTOM + LINK_GAP),
+    marginLeft: -(LINK_LEFT + LINK_GAP)
+  },
+  // Top-aligned on the title's line; the row centres everything else.
+  link: {
+    height: LINK_TOP + LINK_LINE + LINK_BOTTOM,
+    maxWidth: 140 + LINK_LEFT + LINK_RIGHT,
+    paddingTop: LINK_TOP,
+    paddingBottom: LINK_BOTTOM,
+    paddingLeft: LINK_LEFT,
+    paddingRight: LINK_RIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2

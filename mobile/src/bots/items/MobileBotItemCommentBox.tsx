@@ -78,8 +78,7 @@ export function MobileBotItemCommentBox({
   attachTo,
   onSend,
   showToast,
-  fieldRef: input,
-  sending
+  fieldRef: input
 }: {
   client: RpcClient | null
   hostId: string
@@ -105,8 +104,6 @@ export function MobileBotItemCommentBox({
   replyMark: BotItemReplyMarkState
   /** The field, held by the page. */
   fieldRef: RefObject<TextInputInstance | null>
-  /** A comment is on its way to the host: Send spins and takes no press until it lands. */
-  sending: boolean
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -198,10 +195,10 @@ export function MobileBotItemCommentBox({
   const displayedText = menu.display.text
   const forceOpen = photos.images.length > 0 || micLive
   const open = isCommentBoxExpanded({ forceOpen, text: displayedText, ...compactMeasure })
-  // Send waits for every photo's upload, as on the desktop, and for the last comment to land.
+  // Send waits for every photo's upload, as on the desktop. A second comment queues behind one
+  // still in flight: the store posts them in order.
   const canSend =
     online &&
-    !sending &&
     (text.trim().length > 0 || photos.images.length > 0) &&
     !photos.uploading &&
     !micLive
@@ -343,8 +340,7 @@ export function MobileBotItemCommentBox({
             ) : null}
             <ComposerSendButton
               onPress={send}
-              canSend={canSend || sending}
-              sending={sending}
+              canSend={canSend}
               label={t('bots.items.comment.submit', 'Comment')}
             />
           </>
