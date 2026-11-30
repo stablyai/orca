@@ -205,7 +205,11 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   it("keeps a worker's status passive while its creator owes a sibling chat a reply", async () => {
     const { db, runtime } = mail
     const { uid } = addItem('Fix the install docs')
-    await mail.send(RANGER_CHAT, { to: RANGER_HOME_ADDRESS, type: 'question', body: 'Is it ready?' })
+    await mail.send(RANGER_CHAT, {
+      to: RANGER_HOME_ADDRESS,
+      type: 'question',
+      body: 'Is it ready?'
+    })
     const run = db.createRun({
       objective: 'Check the install docs',
       coordinatorHandle: 'term_coord',
@@ -311,10 +315,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const status = { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' }
     await expect(mail.send(RANGER_THREAD, status)).rejects.toThrow(`reply --id ${newer.message.id}`)
 
-    items.close(newerItem, 'canceled', undefined, RANGER)
+    items.close(newerItem, 'canceled', 'No longer needed', RANGER)
     await expect(mail.send(RANGER_THREAD, status)).rejects.toThrow(`reply --id ${older.message.id}`)
 
-    items.close(olderItem, 'canceled', undefined, RANGER)
+    items.close(olderItem, 'canceled', 'No longer needed', RANGER)
     await mail.sent(RANGER_THREAD, status)
     expect(comments(noteItem)).toHaveLength(1)
     expect(messageCount()).toEqual({ n: 3 })

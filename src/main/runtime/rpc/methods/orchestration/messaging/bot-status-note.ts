@@ -116,8 +116,7 @@ export async function statusNoteInstead(
   }
   const sameBot = target.id === bot.id
   // A worker reports to its creator, which can reply to the bot request.
-  const askerSessionId =
-    sameBot && !acting.worker ? (receiving.chat ?? target.chatSessionId) : null
+  const askerSessionId = sameBot && !acting.worker ? (receiving.chat ?? target.chatSessionId) : null
   if (!sameBot || askerSessionId) {
     const store = runtime.botItems.store()
     const named = mail.params.item
