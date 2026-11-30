@@ -147,7 +147,10 @@ export function stampWorkspaceActivity(
       table.keysById.set(id, new Set([identity]))
     }
   }
-  return { [slot]: { table } }
+  const next: ActivityStamps = { table }
+  return slot === 'folderActivityStamps'
+    ? { folderActivityStamps: next }
+    : { worktreeActivityStamps: next }
 }
 
 /** Teardown patch: a target without a host retires every copy of its id, one with a host only that copy. */
