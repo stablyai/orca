@@ -262,14 +262,9 @@ export async function activateBackendRuntime(
 
   registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
   returnFreePagesAtStop = async () => {
-    const [{ maintainOrchestrationDbAtQuit }, { closeAttributionOrchestrationReader }] =
-      await Promise.all([
-        import('../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion'),
-        import('../runtime/orchestration/db/reader-worker/orchestration-reader-client')
-      ])
+    const { maintainOrchestrationDbAtQuit } =
+      await import('../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
     await maintainOrchestrationDbAtQuit(runtime, { convert: false })
-    // Ensure the dedicated attribution reader is retired even if the 500 ms maintenance cap fired.
-    await closeAttributionOrchestrationReader()
   }
 
   // Recovery establishes terminal/dispatch identities before fencing observations.

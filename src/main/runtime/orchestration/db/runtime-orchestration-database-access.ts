@@ -98,6 +98,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.orchestrationDbClosedForQuit = true
+    const closingAttributionReader = closeAttributionOrchestrationReader()
     try {
       const db = this._orchestrationDb
       if (!db || db.db.isTransaction) {
@@ -110,7 +111,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       if (liveBytes === null) {
         const [reclaimed] = await Promise.all([
           this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit(),
-          closeAttributionOrchestrationReader()
+          closingAttributionReader
         ])
         return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
       }
@@ -135,7 +136,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         }
       })
     } finally {
-      await closeAttributionOrchestrationReader()
+      await closingAttributionReader
     }
   }
 
