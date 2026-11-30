@@ -51,6 +51,28 @@ describe('a bot set to answer its threads only when mentioned', () => {
     expect(starts).toEqual(['can you rerun it', 'legacy shape'])
   })
 
+  // No start before it writes this thread's link (the start writes its own), so the bot its place
+  // names decides it.
+  it("decides a fresh start to a thread with no link by its own bot's setting", async () => {
+    const unlinked = { source: 'slack', externalId: 'T1:C1:1800000000.000500:U0BOT' } as const
+    const store = await botHome({})
+    const only = ['bot1']
+    const { deliver, starts } = connector(store, undefined, true, undefined, only)
+
+    expect(await deliver(start(unlinked, 'nice work', { mentioned: false }))).toEqual(MUTED)
+    expect(await deliver(start(unlinked, 'can you rerun it', { mentioned: true }))).toEqual({
+      outcome: 'accepted'
+    })
+    expect(await deliver(start(unlinked, 'legacy shape'))).toEqual({ outcome: 'accepted' })
+    // Another bot's setting never silences this one's start.
+    only.splice(0, 1, 'bot2')
+    expect(await deliver(start(unlinked, 'looks good', { mentioned: false }))).toEqual({
+      outcome: 'accepted'
+    })
+    expect(starts).toEqual(['can you rerun it', 'legacy shape', 'looks good'])
+    expect(readThreadMute(store, unlinked)).toBeNull()
+  })
+
   it('answers every reply again once the setting is off', async () => {
     const store = await botHome({})
     const only = ['bot1']

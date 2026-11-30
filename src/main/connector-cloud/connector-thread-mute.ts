@@ -7,6 +7,7 @@ import type {
   ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
 import type { RequestDelivery } from './connector-deliveries'
+import { placeLaunchTarget } from './connector-places'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
 
@@ -135,9 +136,9 @@ export function handleThreadMute(
     return null
   }
   if (!thread) {
-    // No link yet (a start in the same poll is still writing it): it goes on at once, unless a bot
-    // here may silence it, when it is decided once the start has said whose thread it is.
-    if (!unmentioned(deps, null, delivery)) {
+    // No link yet (a start ahead of it in the same poll is still writing it, or this start writes
+    // its own): it goes on at once unless its bot may silence it, and is then decided in its place.
+    if (!unmentioned(deps, unlinkedBot(delivery), delivery)) {
       return null
     }
     const decided = inPlace(deps, delivery, record, async () => false)
@@ -182,11 +183,23 @@ async function decideNow(
   record: RecordHandled
 ): Promise<Decided> {
   const linked = deps.read(delivery.conversation)
+  if (!linked) {
+    // Still no link: a start writes its own, so nothing ahead of it will, and its bot decides it.
+    const bot = unlinkedBot(delivery)
+    return delivery.kind === 'start' && bot !== null && unmentioned(deps, bot, delivery)
+      ? await record(async () => ACCEPTED)
+      : 'send'
+  }
   const applied =
-    linked &&
     linked !== 'not_bot' &&
     applyStep(deps, delivery, record, linkedStep(deps, linked, delivery), 'in_place')
   return applied ? await applied.decided : 'send'
+}
+
+/** Whose setting decides a request to a thread with no link: a start's own bot, which its place
+ *  names; null for a send, any bot here, until a start ahead of it has linked the thread. */
+function unlinkedBot(delivery: RequestDelivery): string | null {
+  return delivery.kind === 'start' ? (placeLaunchTarget(delivery.placeId)?.botId ?? null) : null
 }
 
 /** What a request to a linked thread does: the thread's own mute decides first, then its bot's
