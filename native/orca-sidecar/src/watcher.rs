@@ -203,22 +203,19 @@ fn start_subscription(
     register_watch_root(&mut raw_watcher, &root, &filter)?;
 
     let shared_watcher = Arc::new(Mutex::new(Some(raw_watcher)));
-    let worker_watcher = shared_watcher.clone();
-    let worker_filter = filter.clone();
-    let worker_stop = stop.clone();
+    let coalescer_cfg = CoalescerConfig {
+        id,
+        stop: stop.clone(),
+        max_batch,
+        include_dir_meta,
+        emitter,
+        watcher: shared_watcher.clone(),
+        filter,
+    };
     thread::Builder::new()
         .name(format!("orca-watch-{id}"))
         .spawn(move || {
-            run_coalescer(
-                id,
-                rx,
-                worker_stop,
-                max_batch,
-                include_dir_meta,
-                emitter,
-                worker_watcher,
-                worker_filter,
-            );
+            run_coalescer(rx, coalescer_cfg);
         })
         .map_err(|err| err.to_string())?;
 
@@ -350,16 +347,28 @@ fn merge_event(pending: &mut HashMap<String, WatcherEvent>, ev: WatcherEvent) {
     }
 }
 
-fn run_coalescer(
+struct CoalescerConfig {
     id: u64,
-    rx: mpsc::Receiver<BatchItem>,
     stop: Arc<AtomicBool>,
     max_batch: usize,
-    #[allow(unused_variables)] include_dir_meta: bool,
+    include_dir_meta: bool,
     emitter: NdjsonEmitter,
-    #[allow(unused_variables)] watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
-    #[allow(unused_variables)] filter: Arc<WatchFilter>,
-) {
+    #[allow(dead_code)]
+    watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
+    filter: Arc<WatchFilter>,
+}
+
+fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
+    let CoalescerConfig {
+        id,
+        stop,
+        max_batch,
+        include_dir_meta,
+        emitter,
+        #[allow(unused_variables)]
+        watcher,
+        filter,
+    } = cfg;
     let window = Duration::from_millis(COALESCE_WINDOW_MS);
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
     let mut flush_at: Option<Instant> = None;
