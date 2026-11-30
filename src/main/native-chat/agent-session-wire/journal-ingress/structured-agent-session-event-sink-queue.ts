@@ -3,6 +3,7 @@ import type { AgentJournalRenderItem } from '../../../../shared/agent-session/jo
 import type * as events from './structured-agent-session-event-sink'
 import type { StructuredAgentSessionHistoryJournal } from './structured-agent-session-journal-views'
 import { StructuredAgentSessionSinkSnapshots } from './structured-agent-session-sink-snapshots'
+import { StructuredAgentSessionBoundListeners } from './structured-agent-session-bound-listeners'
 import {
   createChildWorkPublication,
   createLiveTextPublication,
@@ -61,9 +62,12 @@ export class StructuredAgentSessionSinkQueue {
   )
   readonly snapshots = new StructuredAgentSessionSinkSnapshots(() => {
     this.syncReading()
-    this.notifyJournalBound()
+    this.boundListeners.notify()
   })
-  private readonly boundListeners = new Set<() => void>()
+  private readonly boundListeners = new StructuredAgentSessionBoundListeners(
+    () => this.journalSnapshot() !== null,
+    (error) => this.fail(error)
+  )
 
   constructor(private readonly deps: drain.StructuredAgentSessionSinkQueueDeps) {
     this.readingControl = deps.readingControl
@@ -80,41 +84,20 @@ export class StructuredAgentSessionSinkQueue {
 
   journalEpoch = (): string | null => this.target?.journal.cursor().epoch ?? null
 
-  hasHeadroom = (bytes: number, operations: number): boolean =>
-    this.target !== null &&
-    !this.closed &&
-    this.failure === null &&
-    this.hasBoundReadingControl &&
-    !this.backpressured &&
-    !this.snapshots.held &&
-    this.queuedBytes + bytes < this.deps.watermarks.pauseQueuedBytes &&
-    this.queuedOperations + operations < this.deps.watermarks.pauseQueuedOperations
-
   journalSnapshot = () =>
     this.target && !this.closed && this.failure === null ? this.snapshots.current() : null
 
-  private notifyJournalBound(): void {
-    if (this.journalSnapshot() === null) {
-      return
-    }
-    for (const listener of this.boundListeners) {
-      try {
-        listener()
-      } catch (error) {
-        this.fail(error)
-      }
-    }
-  }
+  onJournalBound = (listener: () => void): (() => void) =>
+    this.boundListeners.add(listener, this.closed)
 
-  onJournalBound = (listener: () => void): (() => void) => {
-    if (!this.closed) {
-      this.boundListeners.add(listener)
-      if (this.journalSnapshot() !== null) {
-        listener()
-      }
-    }
-    return () => this.boundListeners.delete(listener)
-  }
+  /** Whether optional work this size fits now, without startup queueing or reaching a pause mark. */
+  hasHeadroom = (bytes: number, operations: number): boolean =>
+    this.target !== null &&
+    this.hasBoundReadingControl &&
+    !this.closed &&
+    !this.readingPaused &&
+    this.queuedBytes + bytes < this.deps.watermarks.pauseQueuedBytes &&
+    this.queuedOperations + operations < this.deps.watermarks.pauseQueuedOperations
 
   journalHistory = (): StructuredAgentSessionHistoryJournal | null => this.target?.journal ?? null
 
@@ -152,7 +135,7 @@ export class StructuredAgentSessionSinkQueue {
     for (const operation of this.buffered.splice(0)) {
       this.stage(operation, target)
     }
-    this.notifyJournalBound()
+    this.boundListeners.notify()
   }
 
   unbind(): void {

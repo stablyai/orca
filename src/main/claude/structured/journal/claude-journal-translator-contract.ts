@@ -19,7 +19,10 @@ import type { ClaudeCommandStart } from '../turns/claude-command-turn'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
-import type { ClaudeForkedCommandRoute } from '../../subagents/claude-forked-command-reports'
+import type {
+  ClaudeForkedCommandReports,
+  ClaudeForkedCommandSource
+} from '../../subagents/claude-forked-command-reports'
 
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
@@ -45,7 +48,7 @@ export type ClaudeJournalTranslatorDeps = {
   /** The Full access refusal warning this chat is due and has not had yet, else null. */
   fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
   /** A fresh launch this acquisition still owns, whose forked commands' transcripts it may read. */
-  forkedCommandRoute?: () => ClaudeForkedCommandRoute | null
+  forkedCommands?: ClaudeForkedCommandSource
 }
 
 export type ClaudeJournalTranslator = {
@@ -73,12 +76,9 @@ export type ClaudeJournalTranslator = {
   childActivity?: ClaudeChildToolQueries['childActivity']
   retryPendingTaskRows?: () => StructuredAgentSessionSinkAdmission
   retryPendingCancellations?: () => StructuredAgentSessionSinkAdmission
-  /** Retry a forked command's held optional rows once journal pressure eases. */
-  retryForkedCommandRows?: () => void
-  /** Hold forked command transcript reads while a Stop is decided, until the returned release. */
-  holdForkedCommandReads?: () => () => void
-  /** Stop every forked command transcript read (Stop), or one task's (its own stop). */
-  revokeForkedCommandReads?: (taskId?: string) => void
+  /** Forked command transcripts this acquisition follows: Stop holds and revokes them, and journal
+   *  pressure easing retries their held rows. */
+  forkedCommands?: Pick<ClaudeForkedCommandReports, 'hold' | 'revoke' | 'retryHeld'> | null
   /** Streamed blocks awaiting final frames; settlement clears them. */
   readonly pendingStreamedBlocks: number
   /** Advances on conversation activity; history catch-up refuses to finish past it. */

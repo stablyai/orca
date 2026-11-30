@@ -63,8 +63,6 @@ export type StructuredAgentSessionItemAppendOptions = StructuredAgentSessionAppe
   turnScope: AgentJournalTurnScope
   /** A later child execution assumes this reusable row. */
   executes?: true
-  /** The journal epoch this row was observed in; the writer drops it in any other. */
-  epoch?: string
 }
 
 export type StructuredAgentSessionRevisionOptions = StructuredAgentSessionItemAppendOptions
@@ -303,7 +301,6 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       ...resolvedAppend,
       ...createStructuredAgentSessionTransitionMembers(queue),
       journalEpoch: queue.journalEpoch,
-      hasHeadroom: queue.hasHeadroom,
       observeSettledTurns: queue.observeSettledTurns,
       journalSnapshot: queue.journalSnapshot,
       snapshotCurrent: queue.snapshots.settled,

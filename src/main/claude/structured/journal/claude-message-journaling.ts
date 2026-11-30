@@ -44,7 +44,6 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
-import type { ClaudeForkedCommandReports } from '../../subagents/claude-forked-command-reports'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 
 export type ClaudeMessageJournalContext = {
@@ -63,7 +62,6 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
-  forkedReports?: Pick<ClaudeForkedCommandReports, 'guardsCall'>
 }
 
 export function journalClaudeStream(
@@ -214,7 +212,7 @@ export function journalClaudeMessage(
     if (
       agentId !== null &&
       envelope.parentToolUseId?.startsWith('forked-command-') === true &&
-      ctx.forkedReports?.guardsCall(agentId) === true &&
+      ctx.subagents.forkedCommands?.guardsCall(agentId) === true &&
       ctx.sink.tryReviseResolvedItem
     ) {
       // A forked command's delayed call never reopens the row its own transcript already settled.

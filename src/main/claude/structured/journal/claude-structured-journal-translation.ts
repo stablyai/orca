@@ -43,7 +43,6 @@ import { createClaudeFinalOutputCoverage } from './claude-final-output-coverage'
 import { withClaudeConversationContent } from './claude-internal-message-content'
 import { journalClaudeFullAccessRefusal } from '../permissions/claude-full-access-refusal-notice'
 import * as pluginInput from './claude-plugin-input-failure-journal'
-import { ClaudeForkedCommandReports } from '../../subagents/claude-forked-command-reports'
 
 export function createClaudeJournalTranslator(
   deps: contract.ClaudeJournalTranslatorDeps
@@ -76,21 +75,10 @@ export function createClaudeJournalTranslator(
     taskInvocations,
     isForwardedParentTool: (toolUseId) => toolOrigins.has(toolUseId),
     childOwnerRefOf: (toolUseId) => toolOrigins.childOwnerRef(toolUseId),
-    journaled
+    journaled,
+    forkedCommands: deps.forkedCommands ? { ...deps.forkedCommands, turnScope } : null
   })
   const childQueries = claudeChildToolQueries({ tools, toolOrigins, linkage: subagents.linkage })
-  const route = deps.forkedCommandRoute
-  const forkedReports = route
-    ? new ClaudeForkedCommandReports({
-        sink: deps.sink,
-        route,
-        writable: () => delivery.accepting,
-        turnScope,
-        attemptOf: (taskId) => subagents.liveAttemptOf(taskId),
-        parentOf: (taskId) => subagents.parentOf(taskId),
-        taskInvocations
-      })
-    : null
   const corrections = new correctionRows.ClaudeProvisionalRowCorrections({
     ...subagents.linkage,
     turnScope,
@@ -146,8 +134,7 @@ export function createClaudeJournalTranslator(
     turn,
     assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model),
     usageLimits: new ClaudeUsageLimits(),
-    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
-    ...(forkedReports ? { forkedReports } : {})
+    threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal)
   }
   const resultContext: ClaudeResultJournalContext = {
     ...messageContext,
@@ -171,12 +158,10 @@ export function createClaudeJournalTranslator(
   }
   const handle = withClaudeConversationContent((event) => {
     if (event.type === 'retiring') {
-      forkedReports?.dispose()
       pluginInput.journalClaudePluginInputFailure({ event, turn, sink: deps.sink, finish })
       return
     }
     if (event.type === 'ended') {
-      forkedReports?.dispose()
       finish(event.observedAt ?? Date.now(), event.failure?.kind === 'pluginInputRequired')
       return
     }
@@ -213,9 +198,6 @@ export function createClaudeJournalTranslator(
     }
     // Observe announcements before flushing so buffered rows receive their resolved producer stamp.
     const announced = event.type === 'message' && subagents.observeFrame(event.message)
-    if (event.type === 'message') {
-      forkedReports?.observe(event.message)
-    }
     // Only ahead of a frame that can write a row: one per thinking token rewrote the whole row.
     if (!(event.type === 'message' && isClaudeProgressFrame(event.message))) {
       flush()
@@ -289,13 +271,11 @@ export function createClaudeJournalTranslator(
     flush,
     taskInvocations,
     childTaskParent: subagents.parentOf,
+    forkedCommands: subagents.forkedCommands,
     childToolOwner: childQueries.childToolOwner,
     childActivity: childQueries.childActivity,
     retryPendingTaskRows: () => backgroundTasks.retryPendingWrites(),
     retryPendingCancellations: () => prompts.retryPendingCancellations(),
-    retryForkedCommandRows: () => forkedReports?.retryHeld(),
-    revokeForkedCommandReads: (taskId) => forkedReports?.revoke(taskId),
-    holdForkedCommandReads: () => forkedReports?.hold() ?? (() => {}),
     get pendingStreamedBlocks() {
       return streamedText.pending + streamedThinking.pending
     },
@@ -313,7 +293,6 @@ export function createClaudeJournalTranslator(
     modelWritten: (model) => context.modelWritten(model),
     adoptKept: (kept) => adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents),
     dispose: () => {
-      forkedReports?.dispose()
       delivery.dispose()
       flush()
       context.dispose()

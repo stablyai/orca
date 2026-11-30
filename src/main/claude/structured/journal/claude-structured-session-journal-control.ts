@@ -58,22 +58,27 @@ export function createClaudeSessionJournalTranslator(
         },
         steerAwaitingEcho: () =>
           currentSession()?.dispatchWaiters.some((waiter) => waiter.steers) ?? false,
-        // Only a process this acquisition launched: a kept agent's older work keeps its own path.
-        forkedCommandRoute: () => {
-          const { launch, connection } = attempt
-          const session = currentSession()
-          return launch &&
-            connection &&
-            session?.connection === connection &&
-            !connection.closed &&
-            !attempt.cancelled &&
-            keptClaudeAgentRelay(connection) === null
-            ? {
-                projectsDir: join(launch.claudeConfigDir, 'projects'),
-                cwd: launch.cwd,
-                providerSessionId: launch.providerSessionId
-              }
-            : null
+        forkedCommands: {
+          sink,
+          writable: () => attempt.delivery.accepting,
+          // Only a process this acquisition launched: a kept agent's older work keeps its own path.
+          route: () => {
+            const { launch, connection } = attempt
+            const session = currentSession()
+            return launch &&
+              connection &&
+              session?.connection === connection &&
+              !connection.closed &&
+              !attempt.cancelled &&
+              !attempt.delivery.closed &&
+              keptClaudeAgentRelay(connection) === null
+              ? {
+                  projectsDir: join(launch.claudeConfigDir, 'projects'),
+                  cwd: launch.cwd,
+                  providerSessionId: launch.providerSessionId
+                }
+              : null
+          }
         }
       })
     : null
@@ -104,7 +109,7 @@ export function createClaudeJournalFailureHandler(input: {
 function retryOwedWritesOnDrain(
   translator: ClaudeJournalTranslator | null
 ): StructuredAgentSessionSinkAdmission {
-  translator?.retryForkedCommandRows?.()
+  translator?.forkedCommands?.retryHeld()
   const tasks = translator?.retryPendingTaskRows?.() ?? { accepted: true }
   if (!tasks.accepted && tasks.reason === 'backpressure') {
     return tasks

@@ -221,7 +221,8 @@ function writeStep(
     identity = step.identity
     body = step.body
   } else if (step.kind === 'resolved-item') {
-    if (step.epoch !== undefined && step.epoch !== target.epoch) {
+    const { resolution } = step
+    if (resolution.kind === 'guarded-item' && (resolution.epoch ?? target.epoch) !== target.epoch) {
       return { outcome: { kind: 'dropped' } }
     }
     const resolved = resolveJournalTimelineItem(

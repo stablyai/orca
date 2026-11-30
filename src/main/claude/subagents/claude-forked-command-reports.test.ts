@@ -103,9 +103,10 @@ afterEach(() => {
 let route: { projectsDir: string; cwd: string; providerSessionId: string } | null
 
 function chat() {
+  const sink = { ...journal.sink, journalEpoch: () => 'e' }
   const translator = createClaudeJournalTranslator({
-    sink: { ...journal.sink, journalEpoch: () => 'e' },
-    forkedCommandRoute: () => route
+    sink,
+    forkedCommands: { sink, route: () => route, writable: () => true }
   })
   const send = (message: Record<string, unknown>) =>
     translator.handle({ type: 'message', sessionId: 'chat-1', observedAt: Date.now(), message })
@@ -192,7 +193,7 @@ describe('a forked command followed through its own transcript', () => {
     stopped.send(started)
     appendFileSync(file, call(10, 't1'))
     await vi.waitFor(() => expect(tool('t1')).toMatchObject({ state: 'running' }))
-    stopped.translator.revokeForkedCommandReads?.()
+    stopped.translator.forkedCommands?.revoke()
     appendFileSync(file, result(11, 't1') + say(12, 'done'))
     stopped.send(notification('completed'))
     await settle(1_200)
@@ -269,9 +270,10 @@ describe('a forked command followed through its own transcript', () => {
         kind: 'guarded-item',
         identity: { provider: 'claude', sessionId: SESSION, uuid: uuid(1) },
         body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'old' }] },
-        change: 'update'
+        change: 'update',
+        epoch: 'earlier'
       },
-      { turnScope: { kind: 'thread' }, epoch: 'earlier' }
+      { turnScope: { kind: 'thread' } }
     )
     expect(journal.items()).toEqual([])
   })

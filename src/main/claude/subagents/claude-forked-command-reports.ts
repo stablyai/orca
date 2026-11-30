@@ -3,36 +3,28 @@
 // success is reported, that transcript's final message becomes its report. Everything here is
 // optional: a miss leaves the provider's own frames in charge.
 
-import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { estimateStructuredAgentSessionItemBytes } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
 import {
   record,
   taskId as claudeTaskId,
   terminalClaudeTaskRunState
 } from '../background-tasks/claude-background-task-frames'
-import {
-  claudeMessageIdentity,
-  claudeText,
-  claudeToolBody,
-  claudeToolIdentity,
-  type ClaudeToolUse
-} from '../structured/journal/claude-structured-item-translation'
+import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { isClaudeForkedCommandTask } from './claude-subagent-task-frames'
 import {
-  ClaudeForkedTranscriptCursor,
-  locateClaudeForkedCommandTranscript,
-  type ClaudeForkedTranscriptRead
-} from './claude-forked-command-transcript-file'
-import {
-  ClaudeForkedReportCandidate,
-  readClaudeForkedTranscriptRecord
-} from './claude-forked-command-transcript-records'
+  claudeFollowedForkReport,
+  createClaudeFollowedFork,
+  projectClaudeFollowedFork,
+  readClaudeFollowedFork,
+  writeClaudeForkedRows,
+  type ClaudeFollowedFork,
+  type ClaudeForkedCommandRoute,
+  type ClaudeForkedRow
+} from './claude-forked-command-follow'
+
+export type { ClaudeForkedCommandRoute } from './claude-forked-command-follow'
 
 /** How often a followed transcript is read again. */
 export const CLAUDE_FORKED_REREAD_MS = 250
@@ -44,26 +36,17 @@ export const CLAUDE_FORKED_FINAL_WINDOW_MS = 3_000
 const RUNNING_MAX_MS = 60 * 60 * 1000
 /** A report held back by journal pressure is dropped this long after its final window. */
 const HELD_REPORT_MAX_MS = 30_000
-const READ_BUDGET_BYTES = 128 * 1024
-const READ_MAX_LINES = 32
 const MAX_FOLLOWED = 4
-/** Rereads that may still find the parent transcript before following gives up. */
-const MAX_LOCATE_MISSES = 40
-const MAX_CALLS = 512
 
-export type ClaudeForkedCommandRoute = {
-  /** The launch's own account projects folder. */
-  projectsDir: string
-  cwd: string
-  providerSessionId: string
-}
-
-export type ClaudeForkedCommandReportsDeps = {
+/** What the acquisition supplies; null `route` once it is not the fresh launch's current owner. */
+export type ClaudeForkedCommandSource = {
   sink: StructuredAgentSessionEventSink
-  /** The fresh launch this acquisition still owns; null once it is not the current owner. */
   route: () => ClaudeForkedCommandRoute | null
   /** The provider's own deliveries are not queued ahead of an optional write. */
   writable: () => boolean
+}
+
+export type ClaudeForkedCommandReportsDeps = ClaudeForkedCommandSource & {
   turnScope: () => AgentJournalTurnScope
   /** This run's attempt of a task its start just announced. */
   attemptOf: (taskId: string) => number
@@ -73,36 +56,6 @@ export type ClaudeForkedCommandReportsDeps = {
   setTimer?: (run: () => void, ms: number) => () => void
 }
 
-type Row = {
-  identity: AgentJournalItemIdentity
-  body: AgentJournalItemBody
-  change: 'open' | 'close' | 'update'
-}
-
-type Followed = {
-  taskId: string
-  startUuid: string | null
-  runId: string | null
-  route: ClaudeForkedCommandRoute
-  epoch: string
-  turnScope: AgentJournalTurnScope
-  linkage: AgentJournalProducerLinkage
-  startedAt: number
-  abort: AbortController
-  revoked: boolean
-  reading: boolean
-  path: string | null
-  locateMisses: number
-  cursor: ClaudeForkedTranscriptCursor | null
-  calls: Map<string, ClaudeToolUse>
-  candidate: ClaudeForkedReportCandidate
-  pending: Row[] | null
-  /** Set by the matching successful notification. */
-  drain: { at: number; lastGrowth: number; uuid: string | null } | null
-  finished: boolean
-  cancelTimer?: () => void
-}
-
 function defaultTimer(run: () => void, ms: number): () => void {
   const timer = setTimeout(run, ms)
   timer.unref?.()
@@ -110,35 +63,28 @@ function defaultTimer(run: () => void, ms: number): () => void {
 }
 
 export class ClaudeForkedCommandReports {
-  private readonly followed = new Map<string, Followed>()
+  private readonly followed = new Map<string, ClaudeFollowedFork>()
   /** Every task this acquisition followed, one id per fork run: its delayed calls must not reopen a
    *  settled row, and no later start of it is followed again. */
   private readonly followedTasks = new Set<string>()
   /** Stops being decided; nothing is read or written meanwhile. */
   private holds = 0
   /** The one optional batch an acquisition may hold back. */
-  private held: Followed | null = null
+  private held: ClaudeFollowedFork | null = null
 
   constructor(private readonly deps: ClaudeForkedCommandReportsDeps) {}
 
   /** Task frames from the provider, after the decoder and identities have read them. */
   observe(message: Record<string, unknown>): void {
-    if (message.type !== 'system') {
-      return
-    }
-    const id = claudeTaskId(message)
-    const known = id ? this.followed.get(id) : undefined
+    const id = message.type === 'system' ? claudeTaskId(message) : null
     if (!id) {
       return
     }
+    const known = this.followed.get(id)
     if (message.subtype === 'task_started') {
-      if (known) {
-        if (!isSameStart(known, message)) {
-          this.revoke(known)
-        }
-        return
-      }
-      if (!this.followedTasks.has(id)) {
+      if (known && !isSameStart(known, message)) {
+        this.revoke(known)
+      } else if (!known && !this.followedTasks.has(id)) {
         this.admit(id, message)
       }
       return
@@ -151,29 +97,9 @@ export class ClaudeForkedCommandReports {
       if (terminalClaudeTaskRunState(status) !== null && status !== 'completed') {
         this.revoke(known)
       }
-      return
+    } else if (message.subtype === 'task_notification') {
+      this.notified(known, message)
     }
-    if (message.subtype !== 'task_notification') {
-      return
-    }
-    const selection = this.deps.taskInvocations.selection(message, id)
-    const runId = claudeText(message.run_id)
-    const uuid = claudeText(message.uuid)
-    if (known.drain !== null && uuid !== null && uuid === known.drain.uuid) {
-      return
-    }
-    if (
-      message.status !== 'completed' ||
-      !selection?.current ||
-      known.drain !== null ||
-      (runId !== null && known.runId !== null && runId !== known.runId)
-    ) {
-      this.revoke(known)
-      return
-    }
-    const at = this.now()
-    known.drain = { at, lastGrowth: at, uuid }
-    this.schedule(known, 0)
   }
 
   /** A delayed call of a followed task writes guarded, so it never reopens a settled row. */
@@ -181,8 +107,8 @@ export class ClaudeForkedCommandReports {
     return this.followedTasks.has(taskId)
   }
 
-  /** A Stop ends every followed read before its interrupt is sent, and one task's stop ends its own. */
-  revoke(target?: Followed | string): void {
+  /** A sent Stop ends every followed read, and one task's stop ends its own. */
+  revoke(target?: ClaudeFollowedFork | string): void {
     if (target === undefined) {
       for (const followed of [...this.followed.values()]) {
         this.revoke(followed)
@@ -232,6 +158,27 @@ export class ClaudeForkedCommandReports {
     this.followedTasks.clear()
   }
 
+  private notified(known: ClaudeFollowedFork, message: Record<string, unknown>): void {
+    const selection = this.deps.taskInvocations.selection(message, known.taskId)
+    const runId = claudeText(message.run_id)
+    const uuid = claudeText(message.uuid)
+    if (known.drain !== null && uuid !== null && uuid === known.drain.uuid) {
+      return
+    }
+    if (
+      message.status !== 'completed' ||
+      !selection?.current ||
+      known.drain !== null ||
+      (runId !== null && known.runId !== null && runId !== known.runId)
+    ) {
+      this.revoke(known)
+      return
+    }
+    const at = this.now()
+    known.drain = { at, lastGrowth: at, uuid }
+    this.schedule(known, 0)
+  }
+
   private admit(id: string, message: Record<string, unknown>): void {
     const selection = this.deps.taskInvocations.selection(message, id)
     const route = this.deps.route()
@@ -252,7 +199,7 @@ export class ClaudeForkedCommandReports {
     }
     const attempt = this.deps.attemptOf(id)
     const parent = this.deps.parentOf(id)
-    const followed: Followed = {
+    const followed = createClaudeFollowedFork({
       taskId: id,
       startUuid: claudeText(message.uuid),
       runId: claudeText(message.run_id),
@@ -265,25 +212,14 @@ export class ClaudeForkedCommandReports {
         ...(parent && parent !== id ? { parentAgentId: parent } : {}),
         ...(attempt > 1 ? { attempt } : {})
       },
-      startedAt: this.now(),
-      abort: new AbortController(),
-      revoked: false,
-      reading: false,
-      path: null,
-      locateMisses: 0,
-      cursor: null,
-      calls: new Map(),
-      candidate: new ClaudeForkedReportCandidate(),
-      pending: null,
-      drain: null,
-      finished: false
-    }
+      startedAt: this.now()
+    })
     this.followed.set(id, followed)
     this.followedTasks.add(id)
     this.schedule(followed, 0)
   }
 
-  private authorized(followed: Followed): boolean {
+  private authorized(followed: ClaudeFollowedFork): boolean {
     const route = this.deps.route()
     return (
       !followed.revoked &&
@@ -296,7 +232,7 @@ export class ClaudeForkedCommandReports {
     )
   }
 
-  private schedule(followed: Followed, ms: number): void {
+  private schedule(followed: ClaudeFollowedFork, ms: number): void {
     followed.cancelTimer?.()
     if (followed.revoked) {
       return
@@ -307,7 +243,7 @@ export class ClaudeForkedCommandReports {
     }, ms)
   }
 
-  private async pump(followed: Followed): Promise<void> {
+  private async pump(followed: ClaudeFollowedFork): Promise<void> {
     if (followed.revoked || followed.reading) {
       return
     }
@@ -319,23 +255,19 @@ export class ClaudeForkedCommandReports {
       this.revoke(followed)
       return
     }
-    if (this.holds > 0) {
-      this.schedule(followed, CLAUDE_FORKED_REREAD_MS)
+    const waits =
+      this.holds > 0 ||
+      (followed.pending !== null && !this.write(followed)) ||
+      (this.held !== null && this.held !== followed)
+    if (waits || followed.finished) {
+      if (!waits && !followed.pending) {
+        this.revoke(followed)
+      } else {
+        this.schedule(followed, CLAUDE_FORKED_REREAD_MS)
+      }
       return
     }
-    if (followed.pending && !this.write(followed)) {
-      this.schedule(followed, CLAUDE_FORKED_REREAD_MS)
-      return
-    }
-    if (followed.finished) {
-      this.revoke(followed)
-      return
-    }
-    if (this.held && this.held !== followed) {
-      this.schedule(followed, CLAUDE_FORKED_REREAD_MS)
-      return
-    }
-    const read = await this.read(followed)
+    const read = await readClaudeFollowedFork(followed)
     if (followed.revoked) {
       return
     }
@@ -343,12 +275,7 @@ export class ClaudeForkedCommandReports {
       this.revoke(followed)
       return
     }
-    const rows = this.project(followed, read.lines)
-    if (rows.length > 0) {
-      followed.pending = rows
-      this.held = followed
-      this.write(followed)
-    }
+    this.stage(followed, projectClaudeFollowedFork(followed, read.lines))
     const drain = followed.drain
     if (drain) {
       const at = this.now()
@@ -357,7 +284,10 @@ export class ClaudeForkedCommandReports {
       }
       const quiet = !read.more && at - drain.lastGrowth >= CLAUDE_FORKED_QUIET_MS
       if (quiet || at >= drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS) {
-        this.finish(followed, !read.more)
+        followed.finished = true
+        this.stage(followed, claudeFollowedForkReport(followed, !read.more))
+        followed.cursor?.close()
+        followed.cursor = null
         if (!followed.pending) {
           this.revoke(followed)
           return
@@ -367,158 +297,36 @@ export class ClaudeForkedCommandReports {
     this.schedule(followed, read.more && !followed.pending ? 0 : CLAUDE_FORKED_REREAD_MS)
   }
 
-  private async read(followed: Followed): Promise<ClaudeForkedTranscriptRead | null> {
-    followed.reading = true
-    try {
-      if (!followed.path) {
-        // The parent transcript may not be flushed yet at the start; look again next time.
-        followed.path = await locateClaudeForkedCommandTranscript(
-          {
-            projectsDir: followed.route.projectsDir,
-            cwd: followed.route.cwd,
-            sessionId: followed.route.providerSessionId,
-            taskId: followed.taskId
-          },
-          // A long cwd's projects listing is streamed on the first and middle tries only.
-          {
-            scan: followed.locateMisses === 0 || followed.locateMisses === MAX_LOCATE_MISSES / 2,
-            signal: followed.abort.signal
-          }
-        )
-      }
-      if (!followed.path) {
-        return ++followed.locateMisses >= MAX_LOCATE_MISSES
-          ? null
-          : { lines: [], more: false, grew: false }
-      }
-      if (!followed.cursor && !followed.revoked) {
-        followed.cursor = await ClaudeForkedTranscriptCursor.open(followed.path)
-        if (followed.revoked) {
-          followed.cursor?.close()
-          followed.cursor = null
-        }
-      }
-      return followed.cursor && !followed.revoked
-        ? await followed.cursor.read(READ_BUDGET_BYTES, READ_MAX_LINES)
-        : { lines: [], more: false, grew: false }
-    } catch {
-      return null
-    } finally {
-      followed.reading = false
+  private stage(followed: ClaudeFollowedFork, rows: readonly ClaudeForkedRow[]): void {
+    if (rows.length > 0) {
+      followed.pending = [...(followed.pending ?? []), ...rows]
+      this.held = followed
+      this.write(followed)
     }
   }
 
-  private project(followed: Followed, lines: readonly string[]): Row[] {
-    const scope = { sessionId: followed.route.providerSessionId, taskId: followed.taskId }
-    const rows: Row[] = []
-    for (const line of lines) {
-      const parsed = readClaudeForkedTranscriptRecord(line, scope)
-      if (!parsed) {
-        continue
-      }
-      followed.candidate.observe(parsed)
-      if (parsed.kind === 'assistant') {
-        for (const call of parsed.calls) {
-          if (followed.calls.has(call.id) || followed.calls.size >= MAX_CALLS) {
-            continue
-          }
-          followed.calls.set(call.id, call)
-          rows.push({
-            identity: claudeToolIdentity(scope.sessionId, call.id),
-            body: claudeToolBody({ tool: call }),
-            change: 'open'
-          })
-        }
-        continue
-      }
-      for (const result of parsed.results) {
-        // Only a call this child's own transcript made proves the result is its own; a settled
-        // row (the provider's own result) is kept at the writer.
-        const tool = followed.calls.get(result.toolUseId)
-        if (tool) {
-          followed.calls.delete(result.toolUseId)
-          rows.push({
-            identity: claudeToolIdentity(scope.sessionId, result.toolUseId),
-            body: claudeToolBody({ tool, result }),
-            change: 'close'
-          })
-        }
-      }
-    }
-    return rows
-  }
-
-  /** Read once, after the matching success; an open or unread tail leaves the report missing. */
-  private finish(followed: Followed, complete: boolean): void {
-    followed.finished = true
-    const report =
-      complete && followed.cursor?.pendingTail !== true
-        ? followed.candidate.report(NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION)
-        : null
-    followed.cursor?.close()
-    followed.cursor = null
-    if (!report) {
-      return
-    }
-    const sessionId = followed.route.providerSessionId
-    followed.pending = [
-      ...(followed.pending ?? []),
-      ...report.map(
-        (row): Row => ({
-          identity: claudeMessageIdentity({ sessionId, uuid: row.uuid }),
-          body: { kind: 'message', role: 'assistant', blocks: row.blocks },
-          change: 'update'
-        })
-      )
-    ]
-    this.held = followed
-    this.write(followed)
-  }
-
-  /** Admit the held batch within the journal's existing headroom, or keep it for a retry. */
-  private write(followed: Followed): boolean {
-    const rows = followed.pending
-    const sink = this.deps.sink
-    if (!rows) {
+  /** Admit the held batch, rechecking ownership right before it, or keep it for a retry. */
+  private write(followed: ClaudeFollowedFork): boolean {
+    if (!followed.pending) {
       return true
     }
-    if (!this.authorized(followed) || !sink.tryReviseResolvedItem) {
+    if (!this.authorized(followed)) {
       this.revoke(followed)
       return false
     }
     if (!this.deps.writable() || this.holds > 0) {
       return false
     }
-    const sized = rows.map((row) => ({
-      row,
-      bytes: estimateStructuredAgentSessionItemBytes(row.identity, row.body)
-    }))
-    const bytes = sized.reduce((total, entry) => total + entry.bytes, 0)
-    if (sink.hasHeadroom && !sink.hasHeadroom(bytes, sized.length + 1)) {
-      return false
-    }
-    const options = { ...followed.linkage, turnScope: followed.turnScope, epoch: followed.epoch }
-    for (const { row, bytes: reserved } of sized) {
-      const admission = sink.tryReviseResolvedItem(
-        reserved,
-        { kind: 'guarded-item', identity: row.identity, body: row.body, change: row.change },
-        options
-      )
-      if (!admission.accepted) {
-        this.revoke(followed)
-        return false
+    const outcome = writeClaudeForkedRows(this.deps.sink, followed, followed.pending)
+    if (outcome === 'refused') {
+      this.revoke(followed)
+    } else if (outcome === 'written') {
+      followed.pending = null
+      if (this.held === followed) {
+        this.held = null
       }
     }
-    if (sink.tryPublish) {
-      sink.tryPublish()
-    } else {
-      sink.publish()
-    }
-    followed.pending = null
-    if (this.held === followed) {
-      this.held = null
-    }
-    return true
+    return outcome === 'written'
   }
 
   private now(): number {
@@ -527,7 +335,7 @@ export class ClaudeForkedCommandReports {
 }
 
 /** The same start delivered again; any other start of a followed task replaces what was followed. */
-function isSameStart(followed: Followed, message: Record<string, unknown>): boolean {
+function isSameStart(followed: ClaudeFollowedFork, message: Record<string, unknown>): boolean {
   const uuid = claudeText(message.uuid)
   return uuid !== null && uuid === followed.startUuid && followed.drain === null
 }

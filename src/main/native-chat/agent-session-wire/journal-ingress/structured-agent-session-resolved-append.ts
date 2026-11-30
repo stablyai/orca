@@ -21,6 +21,7 @@ export function createStructuredAgentSessionResolvedAppend(
     | 'tryReviseResolvedItem'
     | 'tryReviseResolvedItemAndPublish'
     | 'tryAppendLifecycleTransition'
+    | 'hasHeadroom'
   >
 > {
   const revise = (
@@ -37,8 +38,7 @@ export function createStructuredAgentSessionResolvedAppend(
           kind: 'resolved-item',
           reservedBytes,
           resolution,
-          options: structuredAgentSessionJournalAppendOptions(bound.fence, options),
-          ...(options.epoch === undefined ? {} : { epoch: options.epoch })
+          options: structuredAgentSessionJournalAppendOptions(bound.fence, options)
         }
       ],
       onResolved: (result) => {
@@ -70,6 +70,7 @@ export function createStructuredAgentSessionResolvedAppend(
       revise(reservedBytes, resolution, options, false, onOutcome),
     tryReviseResolvedItemAndPublish: (reservedBytes, resolution, options, onOutcome) =>
       revise(reservedBytes, resolution, options, true, onOutcome),
+    hasHeadroom: queue.hasHeadroom,
     tryAppendLifecycleTransition: (identitySizeBound, resolution, options) =>
       revise(
         estimateStructuredAgentSessionItemBytes(identitySizeBound, resolution.choice.body),

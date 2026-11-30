@@ -8,6 +8,10 @@ import {
   type ClaudeSubagentLinkageSource
 } from './claude-subagent-linkage'
 import { readClaudeSubagentTaskFrame } from './claude-subagent-task-frames'
+import {
+  ClaudeForkedCommandReports,
+  type ClaudeForkedCommandReportsDeps
+} from './claude-forked-command-reports'
 
 /** Bound live run attribution; older entries can fall back to journaled attempts. */
 const MAX_KNOWN_SUBAGENTS = 1024
@@ -21,6 +25,11 @@ export type ClaudeSubagentIdentitiesDeps = {
   childOwnerRefOf?: (toolUseId: string) => string | null
   journaled?: ClaudeJournaledSubagents
   taskInvocations?: ClaudeTaskInvocations
+  /** A fresh launch whose forked commands' own transcripts this acquisition may follow. */
+  forkedCommands?: Pick<
+    ClaudeForkedCommandReportsDeps,
+    'sink' | 'route' | 'writable' | 'turnScope'
+  > | null
 }
 
 export class ClaudeSubagentIdentities {
@@ -30,10 +39,19 @@ export class ClaudeSubagentIdentities {
   })
   readonly taskInvocations: ClaudeTaskInvocations
   readonly linkage: ClaudeSubagentLinkageSource & ClaudeAgentLinkageSource
+  readonly forkedCommands: ClaudeForkedCommandReports | null
 
   constructor(private readonly deps: ClaudeSubagentIdentitiesDeps) {
     this.taskInvocations = deps.taskInvocations ?? new ClaudeTaskInvocations(deps.journaled)
     this.ids = new ClaudeSubagentIds(deps.journaled?.canonical)
+    this.forkedCommands = deps.forkedCommands
+      ? new ClaudeForkedCommandReports({
+          ...deps.forkedCommands,
+          attemptOf: (taskId) => this.known.get(taskId)?.attempt ?? 0,
+          parentOf: (taskId) => this.parentOf(taskId),
+          taskInvocations: this.taskInvocations
+        })
+      : null
     this.linkage = new ClaudeSubagentLinkage({
       ids: this.ids,
       trackedFor: (canonicalId) => {
@@ -52,6 +70,13 @@ export class ClaudeSubagentIdentities {
     this.taskInvocations.parentOf(id, run)
 
   observeFrame(message: Record<string, unknown>): boolean {
+    const task = this.observeTaskFrame(message)
+    // After the announcement, which gives a followed fork its attempt.
+    this.forkedCommands?.observe(message)
+    return task
+  }
+
+  private observeTaskFrame(message: Record<string, unknown>): boolean {
     if (message.type !== 'system') {
       this.aliasForkedCommandRef(message)
       return false
@@ -84,11 +109,6 @@ export class ClaudeSubagentIdentities {
     return true
   }
 
-  /** The attempt this run's latest start announced; 0 before one. */
-  liveAttemptOf(taskId: string): number {
-    return this.known.get(taskId)?.attempt ?? 0
-  }
-
   /** A kept subagent launched before this app started: its start isn't replayed, so its launch
    *  (from its saved roster row) names it, as the start would have. */
   adoptKept(taskId: string, toolUseId: string): void {
@@ -115,6 +135,7 @@ export class ClaudeSubagentIdentities {
   }
 
   dispose(): void {
+    this.forkedCommands?.dispose()
     this.ids.clear()
     this.known.clear()
   }

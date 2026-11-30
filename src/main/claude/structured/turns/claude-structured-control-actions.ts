@@ -38,7 +38,7 @@ export async function cancelClaudeTurn(
   }
   const cancelQueued = supportsClaudeQueuedInterruptCancellation(session)
   // A forked command's transcript adds nothing once Stop is sent, even if the interrupt fails.
-  session.translator?.revokeForkedCommandReads?.()
+  session.translator?.forkedCommands?.revoke()
   try {
     const receipt = await session.connection.interrupt({
       ...(cancelQueued ? { cancelQueued: true } : {}),
@@ -86,7 +86,7 @@ export async function stopClaudeBackgroundTasks(
   let failure: { error: unknown } | undefined
   for (const taskId of taskIds) {
     // Ended before any await: a stopped command's transcript adds nothing more.
-    session.translator?.revokeForkedCommandReads?.(taskId)
+    session.translator?.forkedCommands?.revoke(taskId)
   }
   for (const taskId of taskIds) {
     if (!(await isCurrent())) {

@@ -73,8 +73,7 @@ export function openStopJournal(options: { deferred?: boolean; transitions?: boo
               kind: 'resolved-item',
               reservedBytes,
               resolution,
-              options: structuredAgentSessionJournalAppendOptions(FENCE, options),
-              ...(options.epoch === undefined ? {} : { epoch: options.epoch })
+              options: structuredAgentSessionJournalAppendOptions(FENCE, options)
             }
           ],
           (outcomes) => {
