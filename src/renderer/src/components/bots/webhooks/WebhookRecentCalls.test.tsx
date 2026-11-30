@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
 
-const calls = vi.hoisted(() => ({ rows: [] as WebhookCallRow[] }))
+const calls = vi.hoisted((): { rows: WebhookCallRow[] } => ({ rows: [] }))
 vi.mock('./use-webhook-data', () => ({
   useWebhookCalls: () => ({ status: 'ready', value: calls.rows })
 }))
@@ -23,7 +23,7 @@ function renderCalls(count: number): void {
   }))
   render(
     <WebhookRecentCalls
-      target={{ kind: 'local' } as never}
+      target={{ kind: 'local' }}
       hookId="wh_1"
       botName="Reviewer"
       resultsTo="chat"
