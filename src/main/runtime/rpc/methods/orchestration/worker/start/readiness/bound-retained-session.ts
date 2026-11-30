@@ -22,10 +22,11 @@ type BoundSessionRuntime = Pick<
 >
 
 /**
- * Fences every write of a same-session brief to the bound session. `beforeWrite` runs last in the
- * writer's own check, with no await between it and the PTY write it admits; `settle` turns a send
- * that failed after one was admitted into an unknown outcome, since part of the brief reached the
- * bound session (never a replacement), so the start is not reported as having sent nothing.
+ * Fences every write of a same-session brief to the bound session. `assertReached` runs last in
+ * the writer's own check, with no await between it and the PTY write it admits; `settle` turns a
+ * send that failed after a write was accepted into an unknown outcome, since part of the brief
+ * reached the bound session (never a replacement), so the start is not reported as having sent
+ * nothing, while one refused before any write stays a clean failure.
  */
 export function createBoundRetainedSessionFence(args: {
   runtime: BoundSessionRuntime
@@ -35,13 +36,15 @@ export function createBoundRetainedSessionFence(args: {
   session: BoundRetainedSession
 }): {
   assertReached: (ptyId: string) => void
-  beforeWrite: (ptyId: string) => void
+  noteWritten: () => void
   settle: (error: unknown) => unknown
 } {
-  let admitted = 0
+  // Writes the host accepted, counted by the writer after each one: not checks that passed, since
+  // the writer can still refuse after them (a permission prompt, a closed PTY).
+  let written = 0
   const assertReached = (ptyId: string): void => {
     if (!boundSessionStillReached(args, ptyId)) {
-      throw admitted === 0
+      throw written === 0
         ? new OrchestrationError(
             'worker_identity_changed',
             'The retained session was replaced or released after the retry bound it, so no part of the brief was sent.'
@@ -52,13 +55,12 @@ export function createBoundRetainedSessionFence(args: {
   return {
     // Synchronous, with the runtime's own checks right before every write, held Enters included.
     assertReached,
-    beforeWrite: (ptyId) => {
-      assertReached(ptyId)
-      admitted += 1
+    noteWritten: () => {
+      written += 1
     },
     settle: (error) => {
-      if (admitted === 0) {
-        // The writer's own binding check refused before any write: the same clean failure.
+      if (written === 0) {
+        // Nothing reached the terminal; the writer's own binding refusal reads as the replacement.
         return error instanceof Error && error.message === 'terminal_handle_stale'
           ? new OrchestrationError(
               'worker_identity_changed',

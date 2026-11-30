@@ -28,6 +28,9 @@ export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, '
   assertBeforeWrite?: (ptyId: string) => void
   /** Leave the paste unsent when a dialog shows after it, rather than answer the dialog with Enter. */
   withholdSubmitOnDialog?: boolean
+  /** Runs after each write of this prompt the host accepted: the paste, Enter and any held-prompt
+   *  Enter. A caller counting these knows whether any of it reached the terminal. */
+  onWritten?: () => void
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
   /** Receives the held-paste retry an OpenCode send leaves running after it resolves; keep

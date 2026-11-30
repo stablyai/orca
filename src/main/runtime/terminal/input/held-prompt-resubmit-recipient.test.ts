@@ -78,6 +78,7 @@ it.each(['replaced', 'stopped'] as const)(
     // The send's third write check is the held-prompt retry's; the change lands right after it,
     // during the retry's last awaited read before its Enter.
     let checks = 0
+    let accepted = 0
     let stopped = false
     const changeNow = (): void => {
       if (change === 'stopped') {
@@ -107,6 +108,9 @@ it.each(['replaced', 'stopped'] as const)(
           if (stopped) {
             throw new Error('request_aborted')
           }
+        },
+        onWritten: () => {
+          accepted += 1
         }
       })
       .catch(() => undefined)
@@ -118,6 +122,8 @@ it.each(['replaced', 'stopped'] as const)(
       { data: expect.stringContaining('Carry out the task.'), to: 'inc-1' },
       { data: '\r', to: 'inc-1' }
     ])
+    // The writer reports exactly the writes the PTY took: the paste and the first Enter.
+    expect(accepted).toBe(2)
   },
   20_000
 )

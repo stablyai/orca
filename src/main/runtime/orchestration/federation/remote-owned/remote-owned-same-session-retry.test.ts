@@ -54,7 +54,12 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
   let serverRpc: RpcDispatcher
   let calls = 0
   let writes: Write[] = []
-  let duringBrief: { beforePaste?: () => void; beforeEnter?: () => void } = {}
+  let duringBrief: {
+    beforePaste?: () => void
+    beforeEnter?: () => void
+    /** The writer refuses after every check passed, before writing: a permission prompt, say. */
+    refusePaste?: Error
+  } = {}
   /** The process running in the server's worker pane now; every identity read derives from it. */
   let paneProcess: string
 
@@ -134,7 +139,8 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     }))
     vi.spyOn(server.runtime, 'readLaunchedAgentForeground').mockResolvedValue('agent')
     // The PTY writer's contract, as the runtime keeps it: `beforeWrite` runs before the paste and
-    // again before Enter, then `assertBeforeWrite` with nothing awaited before the write it admits.
+    // again before Enter, then `assertBeforeWrite` with nothing awaited before the write it admits,
+    // and `onWritten` after each write the host accepted.
     // The runtime's own recipient checks and held-prompt Enters are covered with the real writer in
     // held-prompt-resubmit-recipient.test.ts.
     vi.mocked(server.runtime.sendTerminalAgentPrompt).mockImplementation(
@@ -142,11 +148,16 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
         duringBrief.beforePaste?.()
         await options.beforeWrite?.('pty_worker')
         options.assertBeforeWrite?.('pty_worker')
+        if (duringBrief.refusePaste) {
+          throw duringBrief.refusePaste
+        }
         writes.push({ to: paneProcess, data: 'paste' })
+        options.onWritten?.()
         duringBrief.beforeEnter?.()
         await options.beforeWrite?.('pty_worker')
         options.assertBeforeWrite?.('pty_worker')
         writes.push({ to: paneProcess, data: 'enter' })
+        options.onWritten?.()
         return { handle, accepted: true, bytesWritten: 1 }
       }
     )
@@ -247,9 +258,9 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     paneProcess = REPLACEMENT
   }
 
-  /** Runs `change` at the start's last await before it binds the pane: waking a reused agent. */
+  /** Runs `change` while the start wakes the reused agent (here none is asleep), before its bind. */
   function beforeBind(change: () => void): void {
-    vi.spyOn(server.runtime, 'wakeSleptAgentHandle').mockImplementationOnce(() => {
+    vi.spyOn(server.runtime, 'wakeSleptAgentProcess').mockImplementationOnce(() => {
       change()
       return null
     })
@@ -457,7 +468,17 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
     expect(retried).toMatchObject({ state: 'outcome_unknown' })
   })
 
-  /** The session's agent was put to sleep; the start's wake resumes it in the pane as `RESUMED`. */
+  it('fails cleanly when the writer refuses the brief before writing any of it', async () => {
+    const failed = await failedOnServer()
+    duringBrief.refusePaste = new Error('agent_prompt_blocked')
+
+    const retried = await retry(failed, 'req_paste_refused')
+
+    // Nothing reached the session, so the start did not end with an unknown outcome.
+    expect(retried).toMatchObject({ state: 'failed' })
+    expect(writes).toEqual([])
+  })
+
   /** The session's agent was put to sleep; the start's wake resumes it in the pane as `RESUMED`,
    *  or, for `foreign`, a process the wake did not launch connects there instead. The real wake,
    *  with its launch-token proof, is covered against a real slept pane in slept-agent-wake.test.ts;

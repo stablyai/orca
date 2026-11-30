@@ -148,8 +148,8 @@ export async function deliverWorkerDispatchPreamble(args: {
     await briefGuard?.beforeWrite(ptyId)
     // The foreground read awaits, and a stop can land meanwhile.
     assertStarting()
-    // Last, with no await between it and the runtime's own synchronous checks and the write.
-    fence?.beforeWrite(ptyId)
+    // Again here, as the writer also re-checks after this callback, before it writes.
+    fence?.assertReached(ptyId)
   }
   try {
     const sent = await sendAgentTurn({
@@ -165,7 +165,8 @@ export async function deliverWorkerDispatchPreamble(args: {
             assertBeforeWrite: (ptyId: string) => {
               assertStarting()
               fence.assertReached(ptyId)
-            }
+            },
+            onWritten: fence.noteWritten
           }
         : {}),
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.

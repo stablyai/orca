@@ -126,6 +126,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (!this.ptyController?.write(ptyId, initialWrite, options.inputKind)) {
         throw new Error('terminal_not_writable')
       }
+      options.onWritten?.()
       pastedAt = Date.now()
       if (submitWithPaste) {
         enteredAt = pastedAt
@@ -175,6 +176,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
           throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
         }
+        options.onWritten?.()
         enteredAt = Date.now()
         options.onSubmitWritten?.()
       }

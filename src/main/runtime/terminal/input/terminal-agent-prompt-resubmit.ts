@@ -191,6 +191,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
           return resubmits
         }
+        options.onWritten?.()
         resubmits += 1
         if (blind) {
           blind = false
