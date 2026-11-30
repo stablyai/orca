@@ -17,7 +17,11 @@ import {
   heldTabSelectionsByWorktree,
   type HeldTabSelection
 } from './workspace-layout-frame-held-tab-selection'
-import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+import {
+  recordDraft,
+  tabBucketDraft,
+  type RecordDraft
+} from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
@@ -63,19 +67,25 @@ export function buildLayoutFrameStorePatch(
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
   const patch: Partial<LayoutFrameStoreState & DroppedTabRecordsState> = {}
-  const keyed = (slice: KeyedSlice, value: (key: string) => unknown): void => {
-    const draft = keyedDraft<unknown>(state[slice])
+  const keyedThrough = <V>(
+    slice: KeyedSlice,
+    draft: RecordDraft<V>,
+    value: (key: string) => V | undefined
+  ): void => {
+    const rows = keyedDraft(draft)
     for (const key of keys) {
-      draft.set(key, value(key))
+      rows.set(key, value(key))
     }
-    const next = draft.finish()
+    const next = rows.finish()
     if (next !== state[slice]) {
-      // Cold path: main's layout frame is imported over these workspaces.
-      Object.assign(patch, { [slice]: markFullResync(next, 'host-mirror-frame') })
+      Object.assign(patch, { [slice]: next })
     }
   }
+  const keyed = (slice: KeyedSlice, value: (key: string) => unknown): void =>
+    keyedThrough(slice, recordDraft<unknown>(state[slice]), value)
 
-  keyed('unifiedTabsByWorktree', (key) =>
+  // Tab buckets name their changed tabs too, as the window's own tab writes do.
+  keyedThrough('unifiedTabsByWorktree', tabBucketDraft(state.unifiedTabsByWorktree), (key) =>
     mergeById(state.unifiedTabsByWorktree[key], built.unifiedTabsByWorktree[key])
   )
   keyed('groupsByWorktree', (key) =>

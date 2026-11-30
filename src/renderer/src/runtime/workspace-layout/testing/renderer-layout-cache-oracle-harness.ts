@@ -1,6 +1,10 @@
 // Renderer-side cache oracle: checks lazy unshown tracking and incremental frame builds against full builds.
 
 import type { AppState } from '@/store/types'
+import {
+  readRecordChanges,
+  readTabMapChanges
+} from '@/store/record-transitions/keyed-record-change-reads'
 import type { LayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import {
@@ -148,6 +152,73 @@ function recordsOf(
   ])
 }
 
+const KEYED_FRAME_RECORDS = [
+  'tabsByWorktree',
+  'unifiedTabsByWorktree',
+  'groupsByWorktree',
+  'layoutByWorktree',
+  'activeGroupIdByWorktree',
+  'activeTabIdByWorktree',
+  'activeFileIdByWorktree',
+  'activeBrowserTabIdByWorktree',
+  'activeTabTypeByWorktree',
+  'browserTabsByWorktree',
+  'terminalLayoutsByTabId',
+  'ptyIdsByTabId',
+  'pendingStartupByTabId'
+] as const satisfies readonly (keyof AppState)[]
+
+const TAB_BUCKETS = new Set<string>(['tabsByWorktree', 'unifiedTabsByWorktree'])
+
+/** A flush's addressed writes must name every key (and, for tab buckets, every row) they changed. */
+function verifyFrameWriteProvenance(before: AppState, after: AppState): void {
+  const diffs: string[] = []
+  for (const slice of KEYED_FRAME_RECORDS) {
+    const previous: Readonly<Record<string, unknown>> | undefined = before[slice]
+    const next: Readonly<Record<string, unknown>> | undefined = after[slice]
+    if (!previous || !next || previous === next) {
+      continue
+    }
+    const changes = readRecordChanges(next, previous)
+    if (changes?.kind !== 'addressed') {
+      continue
+    }
+    const keys = new Set([...Object.keys(previous), ...Object.keys(next)])
+    const unnamed = [...keys].filter((key) => next[key] !== previous[key] && !changes.keys.has(key))
+    if (unnamed.length > 0) {
+      diffs.push(`${slice}: changed keys the write did not name: ${JSON.stringify(unnamed)}`)
+    }
+    const tabs = TAB_BUCKETS.has(slice) ? readTabMapChanges(next, previous) : null
+    if (tabs?.kind === 'addressed') {
+      const rowsOf = (record: Readonly<Record<string, unknown>>, key: string) => {
+        const value: unknown = record[key]
+        const rows = new Map<string, unknown>()
+        for (const row of Array.isArray(value) ? value : []) {
+          if (row && typeof row === 'object' && 'id' in row && typeof row.id === 'string') {
+            rows.set(row.id, row)
+          }
+        }
+        return rows
+      }
+      for (const key of changes.keys) {
+        const was = rowsOf(previous, key)
+        const now = rowsOf(next, key)
+        const rows = [...new Set([...was.keys(), ...now.keys()])].filter(
+          (id) => was.get(id) !== now.get(id) && !tabs.tabIds.has(id)
+        )
+        if (rows.length > 0) {
+          diffs.push(
+            `${slice}[${key}]: changed rows the write did not name: ${JSON.stringify(rows)}`
+          )
+        }
+      }
+    }
+  }
+  if (diffs.length > 0) {
+    failRendererLayoutCacheOracle('renderer-frame-provenance', 'flush', diffs)
+  }
+}
+
 /** Compare an incremental frame flush against a full save/Loader build for the flushed workspaces. */
 export function verifyRendererFrameApply(observation: LayoutFrameApplyObservation): void {
   if (!isRendererLayoutCacheOracleEnabled()) {
@@ -169,6 +240,7 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
   if (Object.keys(cache).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
     return
   }
+  verifyFrameWriteProvenance(before, applied ?? after)
   const keys = changed.filter((key) => key in cache && !fullBuilt.includes(key))
   if (keys.length === 0) {
     return

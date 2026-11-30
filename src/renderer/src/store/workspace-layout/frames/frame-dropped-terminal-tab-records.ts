@@ -5,7 +5,7 @@ import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../../types'
 import { shownOutside } from './frame-records-shown-outside'
-import { markFullResync } from '../../record-transitions/keyed-record-transitions'
+import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'
 
 const negate =
   (test: (id: string) => boolean) =>
@@ -98,13 +98,18 @@ export function droppedTerminalTabRecordsPatch(
   const droppedIds = new Set(dropped)
   const patch: Partial<DroppedTabRecordsState> = {}
 
-  let ptyIds = omitted(before.ptyIdsByTabId, (tabId) => droppedIds.has(tabId))
+  const ptyIds = recordDraft(before.ptyIdsByTabId)
+  for (const tabId of droppedIds) {
+    ptyIds.delete(tabId)
+  }
   let scrollback = omitted(before.localOnlyScrollbackByTabId, (tabId) => droppedIds.has(tabId))
   for (const [tabId, retired] of retiredByTab) {
-    const live = ptyIds[tabId]
+    const live = ptyIds.get(tabId)
     if (live?.some((ptyId) => retired.ptyIds.has(ptyId))) {
-      ptyIds = ptyIds === before.ptyIdsByTabId ? { ...ptyIds } : ptyIds
-      ptyIds[tabId] = live.filter((ptyId) => !retired.ptyIds.has(ptyId))
+      ptyIds.set(
+        tabId,
+        live.filter((ptyId) => !retired.ptyIds.has(ptyId))
+      )
     }
     const leaves = scrollback[tabId]
     if (leaves && Object.keys(leaves).some((leafId) => retired.leafIds.has(leafId))) {
@@ -112,18 +117,18 @@ export function droppedTerminalTabRecordsPatch(
       scrollback[tabId] = omitted(leaves, (leafId) => retired.leafIds.has(leafId))
     }
   }
-  if (ptyIds !== before.ptyIdsByTabId) {
-    // Cold path: retired against main's frame.
-    patch.ptyIdsByTabId = markFullResync(ptyIds, 'host-mirror-frame')
+  const nextPtyIds = ptyIds.finish()
+  if (nextPtyIds !== before.ptyIdsByTabId) {
+    patch.ptyIdsByTabId = nextPtyIds
   }
   if (scrollback !== before.localOnlyScrollbackByTabId) {
     patch.localOnlyScrollbackByTabId = scrollback
   }
 
   // A row naming a terminal its pane no longer runs shows no binding until one comes.
-  let tabsByWorktree: AppState['tabsByWorktree'] | null = null
+  const tabsByWorktree = tabBucketDraft(after.tabsByWorktree)
   for (const key of keys) {
-    const rows = (tabsByWorktree ?? after.tabsByWorktree)[key]
+    const rows = tabsByWorktree.get(key)
     let nextRows: TerminalTab[] | null = null
     rows?.forEach((row, index) => {
       if (row.ptyId && retiredByTab.get(row.id)?.ptyIds.has(row.ptyId)) {
@@ -132,18 +137,22 @@ export function droppedTerminalTabRecordsPatch(
       }
     })
     if (nextRows) {
-      tabsByWorktree ??= { ...after.tabsByWorktree }
-      tabsByWorktree[key] = nextRows
+      tabsByWorktree.set(key, nextRows)
     }
   }
-  if (tabsByWorktree) {
-    patch.tabsByWorktree = tabsByWorktree
+  const nextTabsByWorktree = tabsByWorktree.finish()
+  if (nextTabsByWorktree !== after.tabsByWorktree) {
+    patch.tabsByWorktree = nextTabsByWorktree
   }
 
   if (before.pendingStartupByTabId) {
-    const pending = omitted(before.pendingStartupByTabId, (tabId) => droppedIds.has(tabId))
-    if (pending !== before.pendingStartupByTabId) {
-      patch.pendingStartupByTabId = markFullResync(pending, 'host-mirror-frame')
+    const pending = recordDraft(before.pendingStartupByTabId)
+    for (const tabId of droppedIds) {
+      pending.delete(tabId)
+    }
+    const nextPending = pending.finish()
+    if (nextPending !== before.pendingStartupByTabId) {
+      patch.pendingStartupByTabId = nextPending
     }
   }
   if (before.activeTabId && droppedIds.has(before.activeTabId)) {

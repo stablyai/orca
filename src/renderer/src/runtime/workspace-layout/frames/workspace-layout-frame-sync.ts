@@ -173,7 +173,7 @@ export function openWorkspaceLayoutFrameSync(
     const builtKeys = [...fullBuilt, ...workspaceBuilt]
     const builds = { fullBuilt, workspaceBuilt, rebound }
     const patch = layoutFrameFlushPatch(base, cache, builds, holds)
-    // The flush's builds mark their own records full resync; rekeys keep their writers' provenance.
+    // Builds name the keys and rows they changed (chained after the rekeys), as rekeys do.
     show({ ...rekeyed, ...patch }, builtKeys)
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)

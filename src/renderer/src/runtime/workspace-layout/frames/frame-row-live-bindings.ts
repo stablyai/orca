@@ -5,7 +5,7 @@
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
+import { recordDraft, tabBucketDraft } from '@/store/record-transitions/keyed-record-transitions'
 
 type RowBindingState = Pick<AppState, 'tabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>
 
@@ -36,8 +36,8 @@ export function frameRowLiveBindingsPatch(
   /** A tab the window's own split or close holds as drawn: its bindings stay the window's. */
   isHeld: (key: string, tabId: string) => boolean = () => false
 ): Partial<RowBindingState> {
-  let tabsByWorktree: AppState['tabsByWorktree'] | null = null
-  let ptyIdsByTabId: AppState['ptyIdsByTabId'] | null = null
+  const tabsByWorktree = tabBucketDraft(state.tabsByWorktree)
+  const ptyIdsByTabId = recordDraft(state.ptyIdsByTabId)
   for (const key of keys) {
     const layout = cache[key]
     const rows = state.tabsByWorktree[key]
@@ -59,20 +59,17 @@ export function frameRowLiveBindingsPatch(
       }
       const ptyIds = panes.map((pane) => pane.ptyId)
       if (!sameIds(state.ptyIdsByTabId[row.id], ptyIds)) {
-        ptyIdsByTabId ??= { ...state.ptyIdsByTabId }
-        ptyIdsByTabId[row.id] = ptyIds
+        ptyIdsByTabId.set(row.id, ptyIds)
       }
     })
     if (nextRows) {
-      tabsByWorktree ??= { ...state.tabsByWorktree }
-      tabsByWorktree[key] = nextRows
+      tabsByWorktree.set(key, nextRows)
     }
   }
+  const rows = tabsByWorktree.finish()
+  const ptyIds = ptyIdsByTabId.finish()
   return {
-    // Cold path: bindings imported from a server's frames.
-    ...(tabsByWorktree
-      ? { tabsByWorktree: markFullResync(tabsByWorktree, 'host-mirror-frame') }
-      : {}),
-    ...(ptyIdsByTabId ? { ptyIdsByTabId: markFullResync(ptyIdsByTabId, 'host-mirror-frame') } : {})
+    ...(rows !== state.tabsByWorktree ? { tabsByWorktree: rows } : {}),
+    ...(ptyIds !== state.ptyIdsByTabId ? { ptyIdsByTabId: ptyIds } : {})
   }
 }
