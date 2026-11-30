@@ -60,7 +60,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
 
   /** Workers whose reminder could not be stored through every retry: one shared probe per hour
    *  tries the first again, and any stored reminder re-arms them all. */
-  private readonly exhausted = new Set<string>()
+  private readonly exhausted = new Map<string, string | undefined>()
   private probe: { cancel: () => void } | undefined
   private rescan = false
 
@@ -75,7 +75,9 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     try {
       const db = this.deps.getDb()
       const stall = db ? readUsageLimitStall(db, dispatchId) : null
-      if (this.armed.get(dispatchId)?.report === stall?.report && stall) {
+      // Armed already, or gave up on this same promise: only a save that works retries it.
+      const held = this.armed.get(dispatchId)?.report ?? this.exhausted.get(dispatchId)
+      if (stall && held === stall.report) {
         return
       }
       this.release(dispatchId)
@@ -88,7 +90,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       }
     } catch (error) {
       console.warn('[orchestration] arming a usage-limit stall failed', dispatchId, error)
-      this.exhausted.add(dispatchId)
+      this.exhausted.set(dispatchId, this.exhausted.get(dispatchId))
       this.probeLater()
     }
   }
@@ -147,15 +149,14 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         const db = this.deps.getDb()
         const ids = db ? openDispatchIds(db) : []
         this.rescan = false
-        // One that gave up keeps waiting for a save that works, not a new retry series.
-        ids.filter((id) => !this.exhausted.has(id)).forEach(this.arm)
+        ids.forEach(this.arm)
       } catch (error) {
         console.warn('[orchestration] listing usage-limit stalls failed', error)
         this.probeLater()
         return
       }
     }
-    for (const id of this.exhausted) {
+    for (const id of this.exhausted.keys()) {
       try {
         const db = this.deps.getDb()
         const stall = db ? readUsageLimitStall(db, id) : null
@@ -174,7 +175,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
 
   /** Storage works again: every reminder that gave up is owed once more. */
   private recovered(): void {
-    const ids = [...this.exhausted]
+    const ids = [...this.exhausted.keys()]
     this.exhausted.clear()
     this.probe?.cancel()
     this.probe = undefined
@@ -191,7 +192,8 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     }
     queueMicrotask(() => {
       const db = this.deps.getDb()
-      const ids = dispatchId === null ? [...this.armed.keys(), ...this.exhausted] : [dispatchId]
+      const ids =
+        dispatchId === null ? [...this.armed.keys(), ...this.exhausted.keys()] : [dispatchId]
       for (const id of ids) {
         try {
           if (!db || !isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id)) {
@@ -237,7 +239,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         this.schedule(dispatchId, report, this.deps.now() + 60_000 * 2 ** failures, failures + 1)
       } else {
         done()
-        this.exhausted.add(dispatchId)
+        this.exhausted.set(dispatchId, report)
         this.probeLater()
       }
     }
