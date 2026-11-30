@@ -286,7 +286,9 @@ it.each<Scenario>([
         getConversation: (id: string) =>
           id === SESSION ? agentSessionConversationView(record) : null,
         listConversations: () => [agentSessionConversationView(record)],
-        getOperationRow: () => null
+        getOperationRow: () => null,
+        // No chat here was ended by a person; the chat-end guards read this on worker start.
+        isSessionEnded: () => false
       },
       agents: {
         definition: (provider: string) =>
