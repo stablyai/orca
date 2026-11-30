@@ -5381,13 +5381,10 @@
             "remoteAccounts": "계정"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "업데이트에 실패했습니다. 확장하려면 클릭하세요.",
             "2201df6987": "업데이트 실패 - 세부 정보를 보려면 클릭하세요.",
             "8533c12c3c": "업데이트 실패",
-            "962404f68e": "업데이트 설치 준비가 완료되었습니다. 확장하려면 클릭하세요.",
             "248ee5d8ef": "Orca v{{value0}} 다운로드 중… {{value1}}%",
             "57a29c3b0e": "업데이트 준비됨",
-            "fd1d3b3a1d": "업데이트 다운로드 중, {{value0}}퍼센트. 확장하려면 클릭하세요.",
             "9d13213a56": "Orca v{{value0}} 설치 준비 완료"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -5659,11 +5656,7 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "스킬 업데이트 중",
             "runningOne": "{{value0}} 업데이트 중…",
-            "runningAria": "스킬 업데이트 중입니다. 세부 정보를 열려면 클릭하세요.",
             "successLabel": "스킬 업데이트됨",
-            "successAria": "스킬이 업데이트되었습니다. 세부 정보를 열려면 클릭하세요.",
-            "attentionAria": "일부 스킬 업데이트를 건너뛰었습니다. 클릭하여 세부 정보를 여세요.",
-            "attentionLabel": "스킬 확인 필요",
             "attentionTooltip": "일부 스킬 업데이트를 건너뛰었습니다 — 클릭하여 세부 정보 보기",
             "runningSkills_one": "스킬 {{count}}개 업데이트 중…",
             "runningSkills_other": "스킬 {{count}}개 업데이트 중…"
@@ -5694,29 +5687,15 @@
             "server_replaced_explanation": "Orca가 다른 SSH 사용자로 호스트에 연결하거나 서버가 다시 설치되었습니다. 설정 › 원격 Orca 서버에서 이 서버의 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요."
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "중단된 에이전트를 열어 재개할 수 있습니다.",
-            "failedTooltip": "다시 시작한 후 Orca가 재개하지 못한 에이전트. 자세히 보려면 클릭하세요.",
-            "checkTooltip": "다시 시작한 후 Orca가 재개하지 못했거나 재개했는지 확인하지 못한 에이전트. 자세히 보려면 클릭하세요.",
-            "resumingTooltip": "중단된 에이전트를 복원하고 계속하도록 요청하는 중…",
             "resumingProgressLabel": "에이전트 재개 중 {{value0}}/{{value1}}",
-            "resumingProgressAria": "에이전트 재개 중, {{value1}}개 중 {{value0}}개 완료. 자세히 보려면 클릭하세요.",
-            "resumedTooltip": "다시 시작한 후 Orca가 재개한 에이전트입니다. 클릭하여 확인하세요.",
             "chatsFailedLabel_one": "에이전트 {{count}}개 재개 실패",
             "chatsFailedLabel_other": "에이전트 {{count}}개 재개 실패",
-            "chatsFailedAria_one": "에이전트 {{count}}개를 재개하지 못했습니다. 클릭하면 자세한 내용을 볼 수 있습니다.",
-            "chatsFailedAria_other": "에이전트 {{count}}개를 재개하지 못했습니다. 자세한 내용을 보려면 클릭하세요.",
             "resumedLabelCount_one": "에이전트 {{count}}개 재개됨",
             "resumedLabelCount_other": "에이전트 {{count}}개 재개됨",
-            "resumedAriaCount_one": "에이전트 {{count}}개를 재개했습니다. 클릭하면 확인할 수 있습니다.",
-            "resumedAriaCount_other": "에이전트 {{count}}개가 재개되었습니다. 확인하려면 클릭하세요.",
-            "checkLabelCount_one": "확인할 에이전트 {{count}}개",
-            "checkLabelCount_other": "확인이 필요한 에이전트 {{count}}개",
-            "checkAriaCount_one": "재개 후 확인할 에이전트 {{count}}개. 클릭하면 자세한 내용을 볼 수 있습니다.",
-            "checkAriaCount_other": "재개 후 확인이 필요한 에이전트가 {{count}}개 있습니다. 자세한 내용을 보려면 클릭하세요.",
             "labelCount_one": "재개할 에이전트 {{count}}개",
             "labelCount_other": "재개할 에이전트 {{count}}개",
-            "ariaLabelCount_one": "재개할 수 있는 에이전트 {{count}}개",
-            "ariaLabelCount_other": "재개 가능한 에이전트 {{count}}개"
+            "checkLabelCount_one": "확인할 에이전트 {{count}}개",
+            "checkLabelCount_other": "확인이 필요한 에이전트 {{count}}개"
           },
           "provider": {
             "extra": {
@@ -22284,7 +22263,7 @@
         "staysDefault": "{{email}} 계정이 기본으로 유지됩니다"
       },
       "workerDock": {
-        "commandOutputPending": "명령 출력이 아직 없습니다.",
+        "commandOutputPending": "아직 출력이 없습니다.",
         "notNow": "나중에",
         "retry": "다시 시도",
         "dismiss": "닫기",
@@ -22952,7 +22931,10 @@
           "bottom": "맨 아래",
           "scrollback": "스크롤백",
           "snap": "스냅",
-          "position": "위치"
+          "position": "위치",
+          "bold": "굵게",
+          "bright": "밝은",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "이 컴퓨터의 Claude Code는 Orca 밖에서 실행할 때도 터미널 색상을 사용하고 테마 변경을 실시간으로 따라갑니다. 끄면 이전 Claude Code 테마로 복원됩니다. Claude Code에서 테마를 직접 고르면 동기화가 중단됩니다.",
@@ -23481,12 +23463,8 @@
           "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
           "recommended": "권장",
           "unsupported": "{{host}}에서 이 설정을 사용하려면 해당 호스트의 Orca를 업데이트하세요.",
-          "confirmTitle": "삭제된 워크스페이스의 에이전트 기록을 삭제할까요?",
-          "confirmDescription": "더 이상 없는 워크스페이스의 Orca, Claude Code, Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
           "cancel": "취소",
           "turnOn": "켜기",
-          "title": "워크스페이스를 삭제할 때 에이전트 기록 삭제",
-          "description": "삭제된 워크스페이스의 Orca, Claude Code, Codex 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
           "codexHistoryBadge": "Codex 기록: {{size}}",
           "codexHistoryBadgeAtLeast": "Codex 기록: {{size}} 이상",
           "codexHistoryTooltip": "{{host}}에서 Codex가 자체 채팅 기록에 사용하는 공간입니다. 아직 있는 워크스페이스의 채팅도 포함됩니다.",
@@ -23495,7 +23473,19 @@
           "transcripts": "대화 기록",
           "diskSpace": "디스크 공간",
           "cleanup": "정리",
-          "chatHistory": "채팅 기록 삭제"
+          "chatHistory": "채팅 기록 삭제",
+          "orcaConfirmTitle": "삭제된 워크스페이스의 Orca 채팅을 삭제할까요?",
+          "orcaConfirmDescription": "더 이상 없는 워크스페이스의 Orca 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
+          "cliConfirmTitle": "삭제된 워크스페이스의 Claude Code 및 Codex 기록을 삭제할까요?",
+          "cliConfirmDescription": "더 이상 없는 워크스페이스의 Claude Code 및 Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다.",
+          "cliTitle": "워크스페이스를 삭제할 때 Claude Code 및 Codex 기록 삭제",
+          "cliDescription": "삭제된 워크스페이스의 Claude Code 및 Codex 대화 기록을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "orcaTitle": "워크스페이스를 삭제할 때 Orca 채팅 삭제",
+          "orcaDescription": "삭제된 워크스페이스의 Orca 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "legacyTitle": "워크스페이스를 삭제할 때 에이전트 기록 삭제",
+          "legacyDescription": "삭제된 워크스페이스의 Orca, Claude Code, Codex 채팅을 자동으로 제거해 디스크 공간을 확보합니다. 복구할 수 없습니다.",
+          "legacyConfirmTitle": "삭제된 워크스페이스의 에이전트 기록을 삭제할까요?",
+          "legacyConfirmDescription": "더 이상 없는 워크스페이스의 Orca, Claude Code, Codex 채팅을 삭제합니다. 오늘 이전에 삭제된 워크스페이스의 채팅도 포함됩니다. 아직 있는 워크스페이스의 채팅은 유지됩니다. 삭제한 채팅은 복구할 수 없습니다."
         }
       },
       "notifications": {
@@ -23522,6 +23512,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}}의 Git 사용자 이름"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "굵은 텍스트를 밝은 색으로 표시",
+        "boldBrightDescription": "굵은 텍스트를 기본 ANSI 색상 8가지의 밝은 변형으로 그립니다. 끄면 일반 색상을 유지합니다."
       }
     },
     "agentChildRow": {
@@ -25534,6 +25528,15 @@
       "currentLogin": "현재 agy 로그인",
       "currentNotSaved": "현재 agy 로그인 · 저장되지 않음",
       "noEmailNotSaved": "agy가 이메일을 알려주지 않음 · 저장되지 않음",
+      "adcAuth": "AGY_ADC_AUTH가 설정되어 agy와 채팅이 gcloud를 사용합니다 · Google 계정을 사용하려면 해제하세요",
+      "adcAuthTerminal": "AGY_ADC_AUTH가 설정되어 터미널의 agy가 gcloud를 사용합니다 · Google 계정을 사용하려면 해제하세요",
+      "adcTitle": "gcloud 자격 증명",
+      "environment": "환경 변수",
+      "googleLogin": "Google 로그인",
+      "expired": "만료됨",
+      "expiredUnused": "{{date}}에 만료됨 · 저장 안 됨",
+      "expiredOn": "{{date}}에 만료됨",
+      "signInAgain": "다시 로그인",
       "saveShort": "저장",
       "chatTitle": "Antigravity 채팅",
       "terminalTitle": "터미널의 agy",
@@ -26365,9 +26368,7 @@
       "serverGuidance": "시작한 터미널 또는 서비스에서 서버를 중지한 후 다시 시도하세요. 연결된 기기는 연결이 끊어집니다.",
       "mixedGuidance": "다른 Orca 창을 모두 닫고, 시작한 터미널 또는 서비스에서 서버를 중지하세요. 연결된 기기는 연결이 끊어집니다. 그런 다음 다시 시도하세요.",
       "instanceGuidance": "다른 Orca 인스턴스를 종료한 후 다시 시도하세요. 다운로드한 업데이트는 준비된 상태로 유지됩니다.",
-      "waitingAriaLabel": "다른 Orca 인스턴스를 기다리는 업데이트입니다. 클릭하여 펼치세요.",
       "preparingLabel": "업데이트 준비 중",
-      "preparingAriaLabel": "업데이트 준비 중입니다. 클릭하여 펼치세요.",
       "browserSummary": "백그라운드 Orca 서버의 브라우저가 아직 이 앱을 사용하고 있습니다.",
       "browserGuidance": "아래 프로세스를 종료한 후 다시 시도하세요. 서버는 브라우저 없이 계속 실행됩니다. 다른 컴퓨터가 이 Mac을 SSH 호스트로 사용하는 경우 해당 컴퓨터의 Orca를 업데이트하면 업데이트 시 브라우저가 자동으로 일시 중지됩니다."
     },
@@ -29289,6 +29290,7 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "답장 대상: {{question}}. 질문으로 이동",
         "linked": "· {{links}} 연결함",
+        "onPr": "PR #{{number}}",
         "made": "· 이 항목을 추가함",
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "moved": "· 이 항목을 이동함 →",
@@ -29406,7 +29408,7 @@
         "serverPr": "서버 작업의 PR은 아직 표시되지 않습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "watchingPr": "PR #{{number}} 지켜보는 중"
       },
       "menu": {
         "waiting": "대기 중…"
@@ -29644,6 +29646,7 @@
       "avatarHomeUnreadable": "저장된 사진을 읽지 못했습니다. 다시 선택하세요.",
       "folderNotOwned": "이 bot의 폴더를 확인하지 못했습니다.",
       "avatarInvalid": "그 사진을 사용할 수 없습니다. PNG 또는 JPG 이미지를 선택하세요.",
+      "avatarTooBusy": "그 사진은 너무 복잡해서 보낼 수 없습니다. 더 단순한 사진을 사용해 보세요.",
       "unsavedDrafts": "봇 폴더에 저장하지 않은 편집 내용이 있습니다. 파일을 저장하거나 닫은 다음 다시 삭제하세요.",
       "purposeTooLongForHost": "{{host}}의 Orca는 용도를 200자까지만 받을 수 있습니다. 줄이거나 {{host}}의 Orca를 업데이트하세요.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."
@@ -31381,17 +31384,11 @@
     "copyCommand": "복사",
     "manualHint": "터미널에서 실행:",
     "noOutput": "명령이 아무것도 출력하지 않았습니다.",
-    "heading_one": "CLI 업데이트 {{count}}개 사용 가능",
-    "heading_other": "CLI 업데이트 {{count}}개 사용 가능",
     "updateAll": "모두 업데이트",
     "thisComputer": "이 컴퓨터",
     "statusUpdating": "CLI 업데이트 중",
-    "statusUpdatingTooltip": "에이전트 CLI 업데이트가 실행 중입니다",
-    "statusFailed": "CLI 업데이트 실패",
-    "statusFailedTooltip": "열어서 문제를 확인하세요",
     "statusCount_one": "CLI 업데이트 {{count}}개",
     "statusCount_other": "CLI 업데이트 {{count}}개",
-    "statusTooltip": "에이전트 CLI의 새 버전이 나왔습니다",
     "failedButton": "업데이트 실패",
     "failedChip": "업데이트 실패",
     "failedChipLabel": "업데이트 실패: 오류 보기",
@@ -31414,7 +31411,10 @@
     "toastFailedCount_one": "업데이트 {{count}}개 실패",
     "toastFailedCount_other": "업데이트 {{count}}개 실패",
     "toastClose": "닫기",
-    "queued": "대기 중"
+    "queued": "대기 중",
+    "unreadAfterUpdate": "업데이트 후 Orca가 {{location}}의 버전을 읽지 못했습니다.",
+    "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
+    "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다."
   },
   "backgroundWorkerPaused": {
     "title": "반복해서 중단된 일부 백그라운드 작업을 일시 중지했습니다",

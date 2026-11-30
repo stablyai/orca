@@ -1,4 +1,13 @@
-import { Activity, memo, Suspense, useCallback, useId, useLayoutEffect, useMemo } from 'react'
+import {
+  Activity,
+  memo,
+  Suspense,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState
+} from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -15,7 +24,6 @@ import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-ou
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
-import { chatViewRetention, useRetainedChatViewKey } from './native-chat-view-retention'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
 import { chatTabPaneIds } from '@/lib/workspace/tabs/chat-tab-layout'
 import { useChatTabProjection } from '@/lib/workspace/tabs/chat-tab-layout-state'
@@ -34,6 +42,7 @@ type StructuredAgentSessionTab = Tab & {
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
+const NO_SHOWN_TAB_IDS: ReadonlySet<string> = new Set()
 
 const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOverlaySlot({
   tab,
@@ -193,24 +202,6 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       () => new Map(structuredTabs.map((tab) => [tab.id, tab])),
       [structuredTabs]
     )
-    // Why: walk groups and the few retained chats, not every tab: an eviction re-renders background layers.
-    const shownKey =
-      isWorktreeActive || preparingHandoff
-        ? groups
-            .flatMap(({ activeTabId }) => {
-              if (activeTabId === null || !tabById.has(activeTabId)) {
-                return []
-              }
-              const rootId = projection.rootByTabId.get(activeTabId)
-              const layout = rootId === undefined ? undefined : projection.panesByRoot.get(rootId)
-              return layout ? chatTabPaneIds(layout) : [activeTabId]
-            })
-            .join('\n')
-        : ''
-    useLayoutEffect(() => {
-      chatViewRetention.show(layerId, shownKey ? shownKey.split('\n') : [])
-    }, [layerId, shownKey])
-    useLayoutEffect(() => () => chatViewRetention.show(layerId, []), [layerId])
     // Keyed by the ids, so a tab's title or status change doesn't resubscribe every owned tab.
     const ownedKey = structuredTabs.map((tab) => tab.id).join('\n')
     const ownedTabIds = useMemo(() => new Set(ownedKey ? ownedKey.split('\n') : []), [ownedKey])
@@ -219,13 +210,32 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
     }, [layerId, ownedTabIds, worktreeId])
     // A removed workspace unmounts its layer without a tab-set change.
     useLayoutEffect(() => () => forgetChatLayer(layerId, worktreeId), [layerId, worktreeId])
-    // Why: only shown chats and a few recently shown ones stay mounted, so memory doesn't grow with chats visited.
-    const retainedKey = useRetainedChatViewKey(ownedTabIds)
-    const mountedRootIds = new Set(
-      [...shownKey.split('\n'), ...retainedKey.split('\n')].map(
-        (id) => projection.rootByTabId.get(id) ?? id
-      )
+    // As in v1.4.281: a chat stays mounted from its first show until its tab closes, and each group's active chat
+    // mounts hidden in a background workspace, so returning to either shows no rebuild.
+    const [shownTabIds, setShownTabIds] = useState(NO_SHOWN_TAB_IDS)
+    const mountedRootIds = useMemo(() => {
+      const roots = new Set<string>()
+      for (const tab of structuredTabs) {
+        if (shownTabIds.has(tab.id) || groupActiveTabById.get(tab.groupId) === tab.id) {
+          roots.add(projection.rootByTabId.get(tab.id) ?? tab.id)
+        }
+      }
+      return roots
+    }, [structuredTabs, shownTabIds, groupActiveTabById, projection.rootByTabId])
+    const mountedTabIds = useMemo(
+      () =>
+        [...mountedRootIds].flatMap((id) => {
+          const layout = projection.panesByRoot.get(id)
+          return layout ? chatTabPaneIds(layout) : [id]
+        }),
+      [mountedRootIds, projection.panesByRoot]
     )
+    if (
+      mountedTabIds.length !== shownTabIds.size ||
+      mountedTabIds.some((id) => !shownTabIds.has(id))
+    ) {
+      setShownTabIds(new Set(mountedTabIds))
+    }
 
     return (
       <>

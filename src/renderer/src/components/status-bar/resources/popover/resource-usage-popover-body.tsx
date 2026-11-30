@@ -18,7 +18,7 @@ import {
   ROW_TRAILING_GUTTER_CLS
 } from './resource-usage-metrics'
 import type { getResourceMemoryMetricCopy } from './resource-memory-metric-copy'
-import { SharedAgentProcessesRow } from './resource-usage-chat-row'
+import { BrowserProcessesRow, SharedAgentProcessesRow } from './resource-usage-chat-row'
 import { HostNoticeRow } from './resource-usage-host-notice-row'
 import type { RuntimeHostResourceNotice } from '../../host-connections/runtime-host-resources'
 
@@ -70,8 +70,16 @@ export function renderResourceUsagePopoverBody(
   },
   t: Translate = translate
 ): React.JSX.Element {
+  const browserProcesses =
+    resourceSnapshot?.browserProcesses &&
+    (resourceSnapshot.browserProcesses.memory > 0 || resourceSnapshot.browserProcesses.cpu > 0)
+      ? resourceSnapshot.browserProcesses
+      : null
   const listsNothing =
-    unifiedRepos.length === 0 && sharedAgentUsage === null && runtimeHostNotices.length === 0
+    unifiedRepos.length === 0 &&
+    sharedAgentUsage === null &&
+    browserProcesses === null &&
+    runtimeHostNotices.length === 0
   return (
     <div
       ref={setPopoverBodyNode}
@@ -149,6 +157,7 @@ export function renderResourceUsagePopoverBody(
           <HostNoticeRow key={notice.environmentId} notice={notice} />
         ))}
         {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
+        {browserProcesses && <BrowserProcessesRow usage={browserProcesses} />}
 
         {listsNothing && resourceSnapshot && (
           <div className="px-3 py-4 text-center text-xs text-muted-foreground">

@@ -32,6 +32,7 @@ function getCrewReadModel(runtime: OrcaRuntimeWithCrewOperations): CrewReadModel
           {
             store: host.getStore(),
             watchChanges: host.crewChanges.subscribeWithIdle,
+            watchFreshness: host.crewStatusFreshness.subscribe,
             watchTransitions: (listener) => host.agentTransitions.subscribe(listener),
             watchClient: host.onClientEvent
           },
