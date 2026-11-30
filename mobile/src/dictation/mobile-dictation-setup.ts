@@ -47,6 +47,11 @@ export function isSpeechlessServerError(message: string): boolean {
   return message.startsWith('speech_unavailable')
 }
 
+/** A dictation refusal only a newer Orca on the computer, or the server it reaches, fixes. */
+export function isDictationHostUpdateRefusal(message: string): boolean {
+  return isSpeechlessServerError(message) || message === 'dictation_already_active'
+}
+
 /** A setup read only a newer Orca on the computer, or on the server it reaches, can answer. Its
  *  message is the old sentence, for a screen that doesn't show the shared update notice. */
 export class DictationHostUpdateError extends Error {}
