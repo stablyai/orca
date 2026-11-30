@@ -202,6 +202,10 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     )
   }
 
+  const addPicked = (picked: BotMember[]): void => {
+    void add(picked, addButtonRef.current)
+  }
+
   const review = (request: HostAccessRequest, launcher: HTMLElement | null = null): void => {
     const grant = grantAccessRequest(bot, request)
     if (grant.kind === 'listed') {
@@ -289,6 +293,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     capped: listed.length >= cap,
     keptOnlyMe,
     add,
+    addPicked,
     review,
     remove,
     keepOnlyMe,
