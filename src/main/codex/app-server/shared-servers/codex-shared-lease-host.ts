@@ -65,11 +65,12 @@ export type CodexSharedLeaseRelay = {
 }
 
 /** What a chat sees of the daemon running its shared server; absent when its run ends with this
- *  app. A kept run is rebuilt from Codex (thread/resume), never from replayed output. */
+ *  app and none was kept. A kept run is rebuilt from Codex (thread/resume), never from replayed
+ *  output, even when this launch's run will end with the app (keepability only rules its quit). */
 export function codexSharedLeaseRelayView(
   lease: CodexSharedServerLease
 ): CodexAppServerConnection['relay'] {
-  if (!lease.host.relay || !lease.keepable) {
+  if (!lease.host.relay || (!lease.keepable && !lease.restored)) {
     return undefined
   }
   return {
