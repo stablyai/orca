@@ -93,7 +93,8 @@ async function prepareEphemeralVmRecipeRequest(
   if (preparedTarget.environmentId) {
     // Why: the VM's first connect may have just deployed this server; host badges and removal read it.
     try {
-      useAppStore.getState().setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
+      const { listRuntimeEnvironments, setRuntimeEnvironments } = useAppStore.getState()
+      setRuntimeEnvironments(await listRuntimeEnvironments())
     } catch {
       // A stale catalog only delays host badges; removal re-reads it.
     }

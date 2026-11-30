@@ -32,6 +32,7 @@ import {
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { rendererOrchestrationEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+import { runtimeEnvironmentRevisionFailure } from '../requests/runtime-environment-revision-guard'
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
 import { withWslOrcadAccountEnv } from '../../../wsl/orcad/wsl-orcad-account-env'
@@ -150,17 +151,33 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
     'runtimeEnvironments:getStatus',
     async (
       _event,
-      args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
+      args: {
+        selector: string
+        timeoutMs?: number
+        observeOnly?: true
+        force?: true
+        expectedEnvironmentPairingRevision?: number
+      }
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)
       }
+      // A pinned read fails at admission once re-paired, and its probe fails rather than follow one.
+      const pinned = args.expectedEnvironmentPairingRevision
+      const changed = runtimeEnvironmentRevisionFailure(environment, pinned, 'status.get')
+      if (changed) {
+        return changed
+      }
       const response = await getRuntimeEnvironmentStatus(
         getUserDataPath(),
         environment.id,
         args.timeoutMs,
-        { observeOnly: args.observeOnly, force: args.force }
+        {
+          observeOnly: args.observeOnly,
+          force: args.force,
+          expectedEnvironmentPairingRevision: pinned
+        }
       )
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
       return isRuntimeEnvironmentManuallyDisconnected(environment.id)

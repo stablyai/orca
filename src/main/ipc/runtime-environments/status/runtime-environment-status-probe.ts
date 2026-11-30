@@ -8,12 +8,15 @@ import {
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../connections/runtime-environment-capability-evidence'
-import { getRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
+import { withRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
-import { runtimeEnvironmentChangedFailure } from '../requests/runtime-environment-revision-guard'
+import {
+  runtimeEnvironmentChangedFailure,
+  runtimeEnvironmentRevisionFailure
+} from '../requests/runtime-environment-revision-guard'
 import { attachRemoteControlDiagnostics } from './runtime-environment-status-diagnostics'
 import { withTailscaleHintForResponse } from '../requests/runtime-environment-tailscale-response'
 
@@ -21,10 +24,18 @@ export async function getRuntimeEnvironmentStatus(
   userDataPath: string,
   selector: string,
   timeoutMs?: number,
-  options?: { observeOnly?: true; signal?: AbortSignal; reconnect?: true; force?: true },
-  /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
+  options?: {
+    observeOnly?: true
+    signal?: AbortSignal
+    reconnect?: true
+    force?: true
+    /** Fails instead of following a re-pair once the pairing is no longer this revision. */
+    expectedEnvironmentPairingRevision?: number
+  },
+  /** False on a follow-up probe so a single status call follows at most one repair. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
+  const expectedPairingRevision = options?.expectedEnvironmentPairingRevision
   const environment = await resolveEnvironment(userDataPath, selector)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return {
@@ -36,27 +47,67 @@ export async function getRuntimeEnvironmentStatus(
       }
     }
   }
-  const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
-  const response = await (
-    await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
-  ).refresh({
+  const admissionChanged = runtimeEnvironmentRevisionFailure(
+    environment,
+    expectedPairingRevision,
+    'status.get'
+  )
+  if (admissionChanged) {
+    return admissionChanged
+  }
+  const ownerSelection = await withRuntimeEnvironmentStatusOwner(
+    userDataPath,
+    environment.id,
+    (ownerEnvironment, owner) => {
+      const changed = runtimeEnvironmentRevisionFailure(
+        ownerEnvironment,
+        expectedPairingRevision,
+        'status.get'
+      )
+      if (changed) {
+        return { kind: 'changed' as const, response: changed }
+      }
+      return {
+        kind: 'selected' as const,
+        environment: ownerEnvironment,
+        owner,
+        incarnation: getRuntimeEnvironmentCapabilityIncarnation(ownerEnvironment.id)
+      }
+    }
+  )
+  if (ownerSelection.kind === 'changed') {
+    return ownerSelection.response
+  }
+  const { environment: selectedEnvironment, owner, incarnation } = ownerSelection
+  const { expectedEnvironmentPairingRevision: _expectedPairingRevision, ...refreshOptions } =
+    options ?? {}
+  const response = await owner.refresh({
     timeoutMs,
-    ...options
+    ...refreshOptions
   })
   // A retired request must not publish old status or borrow its replacement's diagnostics.
-  if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {
-    // Follow one repair started by this probe; the successor owner verifies the new pairing.
-    return followRepair && (await repairedSameServer(userDataPath, environment))
-      ? getRuntimeEnvironmentStatus(userDataPath, environment.id, timeoutMs, options, false)
-      : runtimeEnvironmentChangedFailure(environment, 'status.get')
+  if (
+    getRuntimeEnvironmentCapabilityIncarnation(selectedEnvironment.id) !== incarnation ||
+    owner.read().retired
+  ) {
+    // Follow one repair started by this probe; a pinned read fails rather than follow a re-pair.
+    return expectedPairingRevision === undefined &&
+      followRepair &&
+      (await repairedSameServer(userDataPath, selectedEnvironment))
+      ? getRuntimeEnvironmentStatus(userDataPath, selectedEnvironment.id, timeoutMs, options, false)
+      : runtimeEnvironmentChangedFailure(
+          selectedEnvironment,
+          'status.get',
+          expectedPairingRevision !== undefined
+        )
   }
   return attachRemoteControlDiagnostics(
     withTailscaleHintForResponse(
       response,
-      getPreferredPairedRuntimeConnection(environment).endpoint,
-      environment
+      getPreferredPairedRuntimeConnection(selectedEnvironment).endpoint,
+      selectedEnvironment
     ),
-    environment.id
+    selectedEnvironment.id
   )
 }
 

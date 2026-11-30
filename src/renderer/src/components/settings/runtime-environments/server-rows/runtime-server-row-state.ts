@@ -17,6 +17,7 @@ import {
   type RuntimeHostConnectionState as RuntimeServerConnectionState
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isRemoteServerUpdateWithdrawn } from '@/store/slices/runtime-host-updates/remote-server-update-eligibility'
 import {
   evaluateHostDetails,
   getHostDetailsDescription,
@@ -36,6 +37,8 @@ export type RuntimeServerRowState = {
   compatibilityBlocked: boolean
   /** The host now runs a different server that refuses this computer's pairing. */
   serverReplaced: boolean
+  /** Revoked, replaced or retired: Update/Retry can no longer reach this server. */
+  updateWithdrawn: boolean
   /** Last answered status, kept across a lost probe. */
   descriptorStatus: RuntimeStatus | null | undefined
   hostDescriptorText: string | null
@@ -114,6 +117,7 @@ export function useRuntimeServerRowState(
       !isReachable && effectiveDetails?.status === 'error' && Boolean(effectiveDetails.error),
     compatibilityBlocked,
     serverReplaced,
+    updateWithdrawn: isRemoteServerUpdateWithdrawn(runtimeStatusEntry),
     descriptorStatus,
     hostDescriptorText: hostDisplay.descriptorLine,
     title: hostDisplay.title

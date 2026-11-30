@@ -113,14 +113,17 @@ export function appUpdateNotice(
   }
 }
 
-export function serverUpdatesNotice(
-  entries: readonly { phase: string }[],
+export function serverUpdatesNotice<TEntry extends { phase: string }>(
+  entries: readonly TEntry[],
   running: boolean,
-  t: Translate
+  t: Translate,
+  isRetryable: (entry: TEntry) => boolean = () => true
 ): AttentionUpdateNotice | null {
   const failed = entries.filter((entry) => entry.phase === 'failed').length
+  // The idle notice's call to action is retry, so it counts only failures that can be retried.
+  const retryable = entries.filter((entry) => entry.phase === 'failed' && isRetryable(entry)).length
   const updated = entries.filter((entry) => entry.phase === 'updated').length
-  if (!running && failed === 0 && updated === 0) {
+  if (!running && retryable === 0 && updated === 0) {
     return null
   }
   const name = t('statusBar.attention.servers', 'Servers')
@@ -151,7 +154,7 @@ export function serverUpdatesNotice(
       count: 1
     }
   }
-  if (failed > 0) {
+  if (retryable > 0) {
     return {
       id: 'servers',
       name,
@@ -159,7 +162,7 @@ export function serverUpdatesNotice(
       status: t(
         'auto.components.status.bar.RemoteServerUpdateStatusSegment.failedCount',
         '{{count}} server updates failed',
-        { count: failed, defaultValue_one: '{{count}} server update failed' }
+        { count: retryable, defaultValue_one: '{{count}} server update failed' }
       ),
       tooltip: t(
         'auto.components.status.bar.RemoteServerUpdateStatusSegment.failedTooltip',

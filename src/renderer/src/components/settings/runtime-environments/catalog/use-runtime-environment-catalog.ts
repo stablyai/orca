@@ -79,10 +79,12 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
         setIsLoading(true)
       }
       try {
-        const nextEnvironments = await window.api.runtimeEnvironments.list()
-        const visibleEnvironments = nextEnvironments.filter(isListedRemoteServer)
+        const nextEnvironments = await useAppStore.getState().listRuntimeEnvironments()
         // Prune removed servers from store status so they cannot linger in sidebar pickers.
         useAppStore.getState().setRuntimeEnvironments(nextEnvironments)
+        const visibleEnvironments = useAppStore
+          .getState()
+          .runtimeEnvironments.filter(isListedRemoteServer)
         if (verified) {
           await useAppStore.getState().readRuntimeHostStatusSnapshots()
         }

@@ -118,7 +118,7 @@ export function RuntimeEnvironmentsPane({
 
   const environmentIdsKey = environments.map((environment) => environment.id).join('\n')
   useEffect(() => {
-    void refreshRemoteServerUpdates()
+    void refreshRemoteServerUpdates(undefined, { joinInFlight: true }).catch(() => {})
   }, [environmentIdsKey, refreshRemoteServerUpdates])
   useEffect(() => {
     if (
@@ -227,7 +227,7 @@ export function RuntimeEnvironmentsPane({
           onMakeDefault={(environment) => requestSwitch(environment.id)}
           onCheckForUpdates={(options) => {
             setRemoteServerUpdateDialogOpen(true)
-            void refreshRemoteServerUpdates(options)
+            void refreshRemoteServerUpdates(options).catch(() => {})
           }}
           onRecheck={() => void loadEnvironments()}
           rechecking={isLoading}

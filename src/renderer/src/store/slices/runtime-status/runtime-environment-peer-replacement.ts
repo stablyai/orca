@@ -44,7 +44,8 @@ function sameRegistration(
   )
 }
 
-function pairingRevisionOf(environment: CatalogEnvironment | undefined): number | null {
+/** Which pairing a saved server is: a re-pair under the same ID, or a re-add, changes it. */
+export function pairingRevisionOf(environment: CatalogEnvironment | undefined): number | null {
   return environment ? (environment.pairingRevision ?? environment.createdAt) : null
 }
 

@@ -12,6 +12,10 @@ import {
 } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
+import {
+  useRemoteServerUpdateActionable,
+  useRemoteServerUpdateWithdrawn
+} from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -51,23 +55,26 @@ function entryHelp(entry: RemoteServerUpdateEntry, t: Translate = translate): st
 
 function ServerUpdateRow({
   entry,
+  canUpdate,
+  withdrawn,
   disabled,
   onUpdate
 }: {
   entry: RemoteServerUpdateEntry
+  canUpdate: boolean
+  withdrawn: boolean
   disabled: boolean
   onUpdate: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const canUpdate = entry.phase === 'available' || entry.phase === 'failed'
-  const help = entryHelp(entry, t)
+  const help = withdrawn ? null : entryHelp(entry, t)
   return (
     <div className="space-y-2 px-3 py-3">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium">{entry.name}</span>
-            <RemoteServerUpdateStatus entry={entry} compact />
+            <RemoteServerUpdateStatus entry={entry} compact withdrawn={withdrawn} />
           </div>
           <p className="text-xs text-muted-foreground">{versionDescription(entry, t)}</p>
         </div>
@@ -79,7 +86,7 @@ function ServerUpdateRow({
           </Button>
         ) : null}
       </div>
-      {entry.phase === 'downloading' && entry.progress !== null ? (
+      {!withdrawn && entry.phase === 'downloading' && entry.progress !== null ? (
         <Progress
           value={entry.progress}
           aria-label={t(
@@ -114,14 +121,16 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
   const start = useAppStore((state) => state.startRemoteServerUpdates)
-  const eligible = entries.filter(
-    (entry) => entry.phase === 'available' || entry.phase === 'failed'
-  )
+  const actionable = useRemoteServerUpdateActionable()
+  const isWithdrawn = useRemoteServerUpdateWithdrawn()
+  const eligible = entries.filter(actionable)
   const allCurrent =
     entries.length > 0 &&
     !checking &&
     !running &&
-    entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated')
+    entries.every(
+      (entry) => !isWithdrawn(entry) && (entry.phase === 'current' || entry.phase === 'updated')
+    )
   const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
   const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
   const liveTabLabel =
@@ -139,7 +148,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
 
   useEffect(() => {
     if (open) {
-      void refresh()
+      // Join an explicit Check for updates already in flight without queuing a plain second pass.
+      void refresh(undefined, { joinInFlight: true }).catch(() => {})
     }
   }, [open, refresh])
 
@@ -198,6 +208,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                 <ServerUpdateRow
                   key={entry.environmentId}
                   entry={entry}
+                  canUpdate={actionable(entry)}
+                  withdrawn={isWithdrawn(entry)}
                   disabled={running || checking}
                   onUpdate={() => void start([entry.environmentId])}
                 />

@@ -13,6 +13,8 @@ export type RuntimeStatusSlice = {
   runtimeEnvironmentCatalogSettled: boolean
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
   removedRuntimeEnvironmentIds: ReadonlySet<string>
+  /** Lists saved servers; setRuntimeEnvironments drops the answer if a later-requested list already published. */
+  listRuntimeEnvironments: () => Promise<PublicKnownRuntimeEnvironment[]>
   setRuntimeEnvironments: (environments: readonly PublicKnownRuntimeEnvironment[]) => void
   setRuntimeEnvironmentStatus: (
     environmentId: string,
