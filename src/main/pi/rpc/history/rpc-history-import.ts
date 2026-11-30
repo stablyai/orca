@@ -138,7 +138,7 @@ export async function createPiHistoryImportPlan(input: {
       outside = message.role === 'user'
       const replaced = outside ? null : piRunReplacements(entry, message, input.run, identity)
       if (replaced) {
-        batch.push(...replaced)
+        replaced.forEach((row) => batch.push(row))
         entryIds.push(entry.id)
         continue
       }
