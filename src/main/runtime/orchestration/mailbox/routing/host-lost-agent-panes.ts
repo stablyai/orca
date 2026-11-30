@@ -4,6 +4,8 @@ import type { SleptMailRecord } from './mail-wake-obligation'
 import { isLocalAgentResumeNote } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mailboxOwnerPane } from './mailbox-owner-pane'
 import { sameWake } from './sleeping-mail-record-index'
+import { isNativeLocalWorkspace } from './native-local-workspace'
+import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 
 type HostLostPane = { note: SleepingAgentSessionRecord; record: SleptMailRecord }
 
@@ -12,8 +14,9 @@ type HostLostDeps = {
   /** The pane's resume note in this machine's own session. */
   note: (paneKey: string) => SleepingAgentSessionRecord | undefined
   runsProcess: (paneKey: string) => boolean
-  /** The workspace runs natively on this machine, where the terminal host lost its process. */
-  runsHere: (worktreeId: string) => boolean
+  store: () => RuntimeStore | null | undefined
+  /** The person put this workspace to sleep; its panes wait for it to wake. */
+  asleep: (worktreeId: string) => boolean
   /** A pane whose wake another record already holds. */
   owned: (paneKey: string) => boolean
   /** Re-checks panes whose standing changed: a noted pane's arrival, a dropped pane's held mail. */
@@ -46,7 +49,8 @@ export class HostLostAgentPanes {
       !pane ||
       note?.paneKey !== pane ||
       !isLocalAgentResumeNote(note) ||
-      !this.deps.runsHere(note.worktreeId) ||
+      this.deps.asleep(note.worktreeId) ||
+      !isNativeLocalWorkspace(this.deps.store(), note.worktreeId, note.tabId) ||
       this.deps.owned(pane) ||
       this.deps.runsProcess(pane) ||
       this.stands(pane, note)

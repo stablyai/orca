@@ -11,10 +11,10 @@ export function armRestartReplacement(session: ConnectPanePtySession, ptyId: str
 }
 
 /** Spawns the armed replacement, unless the pane closed or another flow already rebound it. */
-export function consumeRestartReplacement(session: ConnectPanePtySession): void {
+export function consumeRestartReplacement(session: ConnectPanePtySession): boolean {
   const ptyId: string | null = session.restartReplacementPtyId ?? null
   if (!ptyId) {
-    return
+    return false
   }
   session.restartReplacementPtyId = null
   const currentPtyId = session.transport.getPtyId()
@@ -28,7 +28,8 @@ export function consumeRestartReplacement(session: ConnectPanePtySession): void 
     (currentPtyId !== null && currentPtyId !== ptyId) ||
     (storedPtyId !== undefined && storedPtyId !== ptyId)
   ) {
-    return
+    return false
   }
   void session.spawnColdRestoreAgentResume()
+  return true
 }

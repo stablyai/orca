@@ -4,7 +4,6 @@ import { MailWakeAttempts } from './mail-wake-attempts'
 import { SleepingMailRecordIndex } from './sleeping-mail-record-index'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
 import { HostLostAgentPanes } from './host-lost-agent-panes'
-import { isNativeLocalWorkspace } from './native-local-workspace'
 import {
   SleepingMailPassScheduler,
   type SleepingMailPass,
@@ -125,7 +124,8 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     db: () => this._orchestrationDb,
     note: (pane) => this.sleptRecordsOf(LOCAL_EXECUTION_HOST_ID)[pane],
     runsProcess: (pane) => this.getPtyRecordForPaneKey(pane)?.connected === true,
-    runsHere: (worktreeId) => isNativeLocalWorkspace(this.store, worktreeId),
+    store: () => this.store,
+    asleep: (worktreeId) => this.isWorktreeTerminalSleepHeld(worktreeId),
     owned: (pane) => this.sleepingRecords.has(pane) || !!this.mailWakeAttempts.get(pane),
     recheck: (panes) => this.publishSleepingMail({ panes })
   })

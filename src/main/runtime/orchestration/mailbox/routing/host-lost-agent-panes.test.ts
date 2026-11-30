@@ -14,6 +14,7 @@ import type { ProjectGroup } from '../../../../../shared/project/groups/project-
 import type { RepoHostTarget } from '../../../../../shared/repository/repo-host-identity'
 import type { WorkspaceSessionWriteListener } from '../../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { mailWakeObligation } from './mail-wake-obligation'
+import { HostLostAgentPanes } from './host-lost-agent-panes'
 import {
   isLocalAgentResumeNote,
   targetedWakeResumesRecord
@@ -137,16 +138,26 @@ describe('mail to an agent its terminal host lost', () => {
       updatedAt: 0
     })
     const folder = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: '/ws' })
-    const store = (groupConnection: string | null) => ({
-      getFolderWorkspace: () => folder,
-      getProjectGroups: () => [group(groupConnection)],
-      getRepoRegistrations: () => [{ id: 'repo', connectionId: null }]
-    })
+    const store = (groupConnection: string | null, terminalWindowsShell = 'powershell.exe') =>
+      partialRuntimeStore({
+        getFolderWorkspace: () => folder,
+        getProjectGroups: () => [group(groupConnection)],
+        getRepoRegistrations: () => [{ id: 'repo', connectionId: null }],
+        getSettings: () => ({ terminalWindowsShell, terminalWindowsWslDistro: 'Ubuntu' })
+      })
     expect(isNativeLocalWorkspace(store(null), 'folder:ws')).toBe(true)
     // A folder inherits an SSH host from its project group.
     expect(isNativeLocalWorkspace(store('ssh-1'), 'folder:ws')).toBe(false)
     expect(isNativeLocalWorkspace(store(null), 'repo::/workspace')).toBe(true)
     expect(isNativeLocalWorkspace(store(null), 'repo::\\\\wsl$\\Ubuntu\\me')).toBe(false)
+    // On Windows, a drive-path workspace whose terminals start in WSL runs in that distro.
+    vi.stubGlobal('process', { ...process, platform: 'win32' })
+    try {
+      expect(isNativeLocalWorkspace(store(null), 'repo::C:\\me\\repo')).toBe(true)
+      expect(isNativeLocalWorkspace(store(null, 'wsl.exe'), 'repo::C:\\me\\repo')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('only a local agent pane own resume note qualifies; Agent Sleep keeps its own path', () => {
@@ -161,5 +172,35 @@ describe('mail to an agent its terminal host lost', () => {
     ).toBe(false)
     expect(mailWakeObligation(note)).toBeNull()
     expect(mailWakeObligation({ ...note, hostLost: true })).toBe('automatic')
+  })
+
+  it('leaves a pane in a workspace the person put to sleep for its workspace to wake', () => {
+    const db = new OrchestrationDb(':memory:')
+    const noted = (asleep: boolean) => {
+      const recheck = vi.fn()
+      const panes = new HostLostAgentPanes({
+        db: () => db,
+        note: () => note,
+        runsProcess: () => false,
+        store: () =>
+          partialRuntimeStore({ getRepoRegistrations: () => [{ id: 'repo', connectionId: null }] }),
+        asleep: () => asleep,
+        owned: () => false,
+        recheck
+      })
+      const run = db.createRun({
+        objective: 'c',
+        coordinatorHandle: 't',
+        coordinatorPaneKey: paneKey
+      })
+      panes.noteOwner(`run:${run.id}`)
+      return panes.has(paneKey)
+    }
+    try {
+      expect(noted(false)).toBe(true)
+      expect(noted(true)).toBe(false)
+    } finally {
+      db.close()
+    }
   })
 })
