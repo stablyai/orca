@@ -92,14 +92,19 @@ describe('chatLiveCounts', () => {
       new Set(['w-same'])
     )
     expect([...stops.byChat]).toEqual([['first', ['w-same']]])
+    expect([first, second].map((each) => chatLiveCounts(each, stops))).toEqual([
+      { waiting: 0, stopped: 1, running: 0 },
+      { waiting: 0, stopped: 0, running: 1 }
+    ])
   })
 
   it('never counts running below zero', () => {
     const running = [worker('a', 'running', 'w-a'), worker('b', 'running', 'w-b')]
     // A stale total smaller than its listed page.
+    const c = chat('c', { running, runningTotal: 1 })
     const counts = chatLiveCounts(
-      chat('c', { running, runningTotal: 1 }),
-      chatTreeStops({ chats: [], workspaceChats: {} }, new Set(['w-a', 'w-b']))
+      c,
+      chatTreeStops({ chats: [c], workspaceChats: {} }, new Set(['w-a', 'w-b']))
     )
     expect(counts).toEqual({ waiting: 0, stopped: 2, running: 0 })
     expect(chatFoldCounts(chat('idle'))).toBeNull()

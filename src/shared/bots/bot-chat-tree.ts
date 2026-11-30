@@ -210,8 +210,8 @@ export const CHAT_COUNT_ORDER = [
 ] as const satisfies readonly (keyof ChatFoldCounts)[]
 
 /** A chat's live counts and its stopped workspaces, as its open row and its folded line both say
- *  them. Stopped: every workspace the tree puts under the chat, and each listed running worker's,
- *  so paging finished workers changes nothing; one asking the owner still waits. A stopped worker
+ *  them. Stopped: the stops `chatTreeStops` gave the chat, so paging finished workers changes
+ *  nothing and a shared workspace counts once; one asking the owner still waits. A stopped worker
  *  listed as running leaves running; an unreachable one is already out of it, and an unlisted one
  *  can't be told from a finished one, so neither is taken from running. */
 export function chatLiveWork(
@@ -223,9 +223,6 @@ export function chatLiveWork(
   for (const worker of chat.running) {
     if (worker.worktreeId) {
       runningBy.set(worker.worktreeId, worker.state)
-      if (stops.stopped.has(worker.worktreeId)) {
-        ids.add(worker.worktreeId)
-      }
     }
   }
   const stoppedWorkspaces = [...ids].filter((id) => runningBy.get(id) !== 'needs-you')
