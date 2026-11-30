@@ -8,6 +8,8 @@ import { readPosixProcessRow } from '../provider-process/provider-process-row-re
 import { readWindowsProcessCreationTime } from '../windows/windows-process-table'
 
 export const RELEASE_USERS_DIRECTORY = '.orca-users'
+/** A record being written, named for the writing process: `.staged-<writer pid>-<id>`. */
+export const STAGED_RECORD = '.staged-'
 // Written last when a release is published (managed-runtime-release.ts).
 const RELEASE_RECEIPT = '.install-complete.json'
 // Every runtime keeps releases in <data>/agent-runtimes/<runtime>/<release>; read from the path so
@@ -123,9 +125,9 @@ async function recordUser(
   )
   // The process's creation time tells a reused pid from the user; an empty record can't, so it keeps the release.
   // Written beside it and renamed in, so the app and the daemon recording one shell never interleave.
-  const staged = join(users, `.${pid}.${randomUUID()}`)
-  await writeFile(staged, (await startIdentity()) ?? '')
+  const staged = join(users, `${STAGED_RECORD}${process.pid}-${randomUUID()}`)
   try {
+    await writeFile(staged, (await startIdentity()) ?? '')
     await rename(staged, join(users, String(pid)))
   } catch (error) {
     await unlink(staged).catch(() => undefined)

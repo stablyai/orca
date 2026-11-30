@@ -326,7 +326,9 @@ async function launchRelayed(
     channel.close(spawned.relayId)
   )
   // A daemon kept from an older build doesn't record, so this one does.
-  void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
+  if (!spawned.releaseUsersRecorded) {
+    void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
+  }
   const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
   try {
     await child.start(0)

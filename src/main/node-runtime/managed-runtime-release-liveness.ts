@@ -10,7 +10,8 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import {
   processExists,
   processStartIdentity,
-  RELEASE_USERS_DIRECTORY
+  RELEASE_USERS_DIRECTORY,
+  STAGED_RECORD
 } from './managed-runtime-release-users'
 
 /** Whether the process at a recorded pid is the one that recorded it; null when unknown. */
@@ -39,8 +40,15 @@ async function readUsage(folder: string, identity: boolean): Promise<ReleaseUsag
     return isDefinitiveAbsence(error) ? { records: [] } : 'unknown'
   }
   const records: LiveRecord[] = []
-  // Dot names are records still being written.
-  for (const name of names.filter((entry) => !entry.startsWith('.'))) {
+  for (const name of names) {
+    if (name.startsWith(STAGED_RECORD)) {
+      // Being written while its writer lives; a writer that died left it behind.
+      const writer = Number(name.slice(STAGED_RECORD.length).split('-')[0])
+      if (!(Number.isSafeInteger(writer) && writer > 0 && processExists(writer))) {
+        await unlink(join(users, name)).catch(() => undefined)
+      }
+      continue
+    }
     const pid = Number(name)
     if (Number.isSafeInteger(pid) && pid > 0 && processExists(pid)) {
       const recorded = identity
