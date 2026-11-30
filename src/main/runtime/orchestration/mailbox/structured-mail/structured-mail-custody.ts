@@ -77,7 +77,7 @@ export function structuredMailOwed(input: {
   }
 }
 
-/** Past this many, the runtime forgets the pointers it sent again for mail since read. */
+/** Past this many, the runtime sweeps out pointers it sent again for mail since read. */
 const REPOINTED_HELD = 1024
 
 /** Whether a session may be handed mail now, from the mailbox's durable facts. Read only. */
