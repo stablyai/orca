@@ -8,6 +8,7 @@ import type {
   HostPersistenceState,
   HostSessionRouting
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled
@@ -34,7 +35,7 @@ function routingOf(state: HostPersistenceState, routing: HostSessionRouting): st
     ),
     ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}),
     ...Object.keys(state.contestedPrimaryHostBySessionKey ?? {}),
-    ...(selectFolderWorkspaces(state) ?? []).map((folder) => folder.id)
+    ...(selectFolderWorkspaces(state) ?? []).map((folder) => folderWorkspaceKey(folder.id))
   ]
   return JSON.stringify({
     hosts: keys.map((key) => [key, routing.hostIdByWorktreeId(key)]),
