@@ -4,7 +4,12 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotItemOwnerName } from '@/lib/bot-catalog'
 import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
+import {
+  botItemMailOwner,
+  isBotItemMailSource
+} from '../../../../../../shared/bots/bot-item-owner'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import {
   NATIVE_CHAT_INLINE_CHIP,
@@ -43,6 +48,31 @@ export function NativeChatAgentMessageSenders({
   const { shown, more } = agentMessageSendersShown(from)
   const owner = useNativeChatVisualOwner()
   const worktreeId = owner?.worktreeId ?? chatWorktreeId
+  const isItemMail = isBotItemMailSource(from)
+  const itemOwnerName = useBotItemOwnerName(botItemMailOwner(from), owner?.target ?? target)
+  if (isItemMail) {
+    return (
+      <div
+        className={`flex min-w-0 max-w-full ${compact ? 'flex-nowrap' : 'flex-wrap'} items-center gap-1 ${queued ? 'text-xs text-chat-foreground-faint' : 'text-sm text-foreground'}`}
+      >
+        {itemOwnerName ? (
+          <>
+            <span className="shrink-0">{t('bots.items.chat.forBotLead', 'For')}</span>
+            <span
+              className="min-w-0 truncate font-medium text-foreground"
+              title={itemOwnerName}
+            >
+              {itemOwnerName}
+            </span>
+          </>
+        ) : (
+          <span className="min-w-0 truncate">
+            {t('bots.items.chat.itemUpdate', 'Item update')}
+          </span>
+        )}
+      </div>
+    )
+  }
   return (
     <div
       className={`flex min-w-0 max-w-full ${compact ? 'flex-nowrap' : 'flex-wrap'} items-center ${queued ? 'text-xs text-chat-foreground-faint' : compact ? 'text-sm text-foreground' : '-ml-2.5 text-sm text-foreground'}`}

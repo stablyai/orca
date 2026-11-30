@@ -29,6 +29,7 @@ import {
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 
 export type MailSourceMessage = Pick<
   MessageRow,
@@ -43,6 +44,8 @@ export function structuredMailSource(input: {
   senderSnapshot: SenderSnapshotResolver
   /** The chat reading it, so an answer to a thread ask it passed on goes back to that thread. */
   sessionId?: string
+  /** Owning bot of Orca-authored item mail, resolved at admission from the items store. */
+  itemOwner?: BotItemOwner | null
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
   const groups = new Map<
     string,
@@ -144,7 +147,8 @@ export function structuredMailSource(input: {
         messageId: message.id,
         runId: message.run_id,
         from: message.from_handle
-      }))
+      })),
+      ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
     }
   }
 }
@@ -162,6 +166,8 @@ export function structuredMailMessage(input: {
   followUp: ReportFollowUpAction | undefined
   /** The open item a finished worker was started for: guidance after the report, kept out of its content. */
   reportItem?: BotItemReportFact | null
+  /** Owning bot of Orca-authored item mail, resolved at admission from the items store. */
+  itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */

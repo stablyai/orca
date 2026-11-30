@@ -58,6 +58,8 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import { resolveBotItemOwnerName, type BotItemOwner } from '../../../shared/bots/bot-item-owner'
+import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { requestNativeChatComposerFocus } from '../components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/drafts/native-chat-draft-scope'
 
@@ -135,6 +137,25 @@ export function useCardBot(botId: string): { bot: Bot | null; ref: BotRef } {
   const bot = useBots().find((entry) => entry.id === botId && entry.hostId === hostId) ?? null
   const ref = useMemo(() => ({ hostId, id: botId }), [hostId, botId])
   return { bot, ref }
+}
+
+/**
+ * The current display name of an item's owning bot on the chat's host, falling back to the saved
+ * snapshot name when the catalog does not hold that bot. Subscribes only when `owner` is present.
+ */
+export function useBotItemOwnerName(
+  owner: BotItemOwner | null | undefined,
+  target?: RuntimeClientTarget
+): string | null {
+  const contextTarget = useContext(NativeChatVisualOwnerContext)?.target
+  const resolvedTarget = target ?? contextTarget
+  const hostId = resolvedTarget ? getRuntimeTargetHostId(resolvedTarget) : ownBotHost().hostId
+  const bots = useBots(Boolean(owner))
+  if (!owner) {
+    return null
+  }
+  const live = bots.find((entry) => entry.id === owner.botId && entry.hostId === hostId)
+  return resolveBotItemOwnerName(owner, live?.name)
 }
 
 /** `readHasBot`, or null while `enabled` is false. */

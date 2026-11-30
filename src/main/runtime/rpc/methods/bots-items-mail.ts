@@ -20,6 +20,7 @@ import {
   agentSessionAttachmentReferences
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../shared/bots/bot-item-note'
+import { normalizeBotItemOwner } from '../../../../shared/bots/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -231,7 +232,8 @@ export async function sendBotItemMail(
       ...change,
       links: views.get(change.item.uid)?.links
     }))
-    const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes))
+    const owner = selfEcho ? null : normalizeBotItemOwner(bot.id, bot.name)
+    const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes, owner))
     if (!noted && selfEcho) {
       return false
     }

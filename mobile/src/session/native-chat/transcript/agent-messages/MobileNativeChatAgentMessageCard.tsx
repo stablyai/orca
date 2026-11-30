@@ -1,8 +1,13 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, Bot } from 'lucide-react-native'
+import { ArrowUpRight, Bot, ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  resolveBotItemOwnerName
+} from '../../../../../../src/shared/bots/bot-item-owner'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
@@ -133,11 +138,15 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
   status
 }: AgentMessageCardProps) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale)
   // A sender's status change redraws the row; the body's text and first line are read once per body.
   const text = useMemo(() => mobileNativeChatDisplayCopyText(message), [message])
   const sender = agentMessagePrimarySender(from)
+  const isItemMail = isBotItemMailSource(from)
+  const itemOwnerName = resolveBotItemOwnerName(botItemMailOwner(from))
+  const itemUpdateLabel = t('bots.items.chat.itemUpdate', 'Item update')
   const heading = agentMessageHeading(from, message)
   const unnamed = mobileAgentMessageUnnamed(heading, t)
   const senderName = useMobileAgentMessageName(sender) ?? unnamed
@@ -162,20 +171,33 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
     message.blocks.some((block) => block.type === 'image-ref')
   const waitingId = agentMessageWaitingQueuedId(message)
   const openSender =
-    sender && !several ? <OpenSender from={from} sender={sender} unnamed={unnamed} /> : null
+    !isItemMail && sender && !several ? (
+      <OpenSender from={from} sender={sender} unnamed={unnamed} />
+    ) : null
+  const spokenHead = isItemMail
+    ? itemOwnerName
+      ? `${itemUpdateLabel} ${t('bots.items.chat.forBot', 'For {{name}}', { name: itemOwnerName })}`
+      : itemUpdateLabel
+    : `${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${
+        items.length > 0
+          ? ` ${t('chat.agentMessage.row.forItems', 'for')} ${items.map((item) => item.title).join(', ')}`
+          : ''
+      }`
   const row = (
     <MobileNativeChatEventRow
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
       // The first line wraps once beside the open button, chevron and time.
       wordsLines={2}
-      icon={<SenderMark agentType={view.agentType} />}
+      icon={
+        isItemMail ? (
+          <ListTodo size={14} color={colors.textMuted} strokeWidth={2} />
+        ) : (
+          <SenderMark agentType={view.agentType} />
+        )
+      }
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
-      badge={!waiting && view.dot === 'working' ? 'running' : null}
-      label={`${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${
-        items.length > 0
-          ? ` ${t('chat.agentMessage.row.forItems', 'for')} ${items.map((item) => item.title).join(', ')}`
-          : ''
-      }${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
+      badge={!isItemMail && !waiting && view.dot === 'working' ? 'running' : null}
+      label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
       action={
@@ -263,30 +285,45 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
         ) : null
       }
     >
-      {(open) => (
-        <>
-          {kind ? `${kind} ` : null}
-          {shown.length === 0
-            ? unnamed
-            : shown.map((shownSender, index) => (
-                <Fragment key={shownSender.party.address}>
-                  {index > 0 ? ', ' : null}
-                  <SenderName sender={shownSender} unnamed={unnamed} />
-                </Fragment>
-              ))}
-          {more > 0 ? ` +${more}` : null}
-          {items.length > 0 ? (
-            <>
-              {` ${t('chat.agentMessage.row.forItems', 'for')} `}
-              <MobileNativeChatEventName>
-                {items.map((item) => item.title).join(', ')}
-              </MobileNativeChatEventName>
-            </>
-          ) : null}
-          {/* The open message shows its first line itself. */}
-          {preview && !open ? ` ${preview}` : null}
-        </>
-      )}
+      {(open) =>
+        isItemMail ? (
+          <>
+            {itemOwnerName ? (
+              <>
+                {`${t('bots.items.chat.forBotLead', 'For')} `}
+                <MobileNativeChatEventName>{itemOwnerName}</MobileNativeChatEventName>
+              </>
+            ) : (
+              <MobileNativeChatEventName>{itemUpdateLabel}</MobileNativeChatEventName>
+            )}
+            {/* The open message shows its first line itself. */}
+            {preview && !open ? ` ${preview}` : null}
+          </>
+        ) : (
+          <>
+            {kind ? `${kind} ` : null}
+            {shown.length === 0
+              ? unnamed
+              : shown.map((shownSender, index) => (
+                  <Fragment key={shownSender.party.address}>
+                    {index > 0 ? ', ' : null}
+                    <SenderName sender={shownSender} unnamed={unnamed} />
+                  </Fragment>
+                ))}
+            {more > 0 ? ` +${more}` : null}
+            {items.length > 0 ? (
+              <>
+                {` ${t('chat.agentMessage.row.forItems', 'for')} `}
+                <MobileNativeChatEventName>
+                  {items.map((item) => item.title).join(', ')}
+                </MobileNativeChatEventName>
+              </>
+            ) : null}
+            {/* The open message shows its first line itself. */}
+            {preview && !open ? ` ${preview}` : null}
+          </>
+        )
+      }
     </MobileNativeChatEventRow>
   )
   return waiting ? <View style={styles.waiting}>{row}</View> : row

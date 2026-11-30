@@ -66,6 +66,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
+import { projectBotItemOwnerHistory } from '../../../../bots/bot-item-owner-projection'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
@@ -172,18 +173,23 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
+      const history = await projectBotItemOwnerHistory(
+        await host.history(
+          params,
+          undefined,
+          queuedImages.queuedImageHistoryReader(ctx),
+          clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
+        ),
+        {
+          existingStore: () => ctx.runtime.botItems.existingStore(),
+          bots: () => ctx.runtime.bots.list(),
+          getOrchestrationDb: () => ctx.runtime.getOrchestrationDb()
+        }
+      )
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(
           queuedImages.projectQueuedImageCardHistory(
-            projectBackgroundTaskHistory(
-              await host.history(
-                params,
-                undefined,
-                queuedImages.queuedImageHistoryReader(ctx),
-                clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
-              ),
-              ctx
-            ),
+            projectBackgroundTaskHistory(history, ctx),
             ctx
           ),
           ctx,

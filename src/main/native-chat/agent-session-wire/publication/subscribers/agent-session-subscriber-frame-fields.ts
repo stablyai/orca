@@ -19,13 +19,18 @@ export type SubscriberFieldState = {
   cursor?: AgentJournalCursor
   /** Every frame to fit a phone's bridge frame; see `boundedFrames`. */
   boundedFrames: boolean
-  projectQueuePublication?: (publication: QueuePublication) => QueuePublication
+  projectQueuePublication?: (
+    publication: QueuePublication
+  ) => QueuePublication | Promise<QueuePublication>
   projectJournalEvent?: (
     journal: AgentSessionJournal,
     event: AgentSessionSubscribeEvent,
     previous: QueuePublication | undefined,
     current: QueuePublication | undefined,
     work?: AgentSessionPublishedWork
+  ) => AgentSessionSubscribeEvent | Promise<AgentSessionSubscribeEvent>
+  projectSubscribeEvent?: (
+    event: AgentSessionSubscribeEvent
   ) => AgentSessionSubscribeEvent | Promise<AgentSessionSubscribeEvent>
   commands?: AgentSessionSlashCommand[] | null
   /** Deduplicate canonical state before reader-specific projection. */
@@ -100,9 +105,12 @@ async function buildSubscriberFrame(
         work
       )) ?? event)
     : event
+  if (subscriber.projectSubscribeEvent) {
+    event = await subscriber.projectSubscribeEvent(event)
+  }
   const backgroundTasks = subscriberBackgroundTasks(hooks, subscriber, event)
   const sideQueued = attachedQueued
-    ? (subscriber.projectQueuePublication?.(queued) ?? queued)
+    ? ((await subscriber.projectQueuePublication?.(queued)) ?? queued)
     : undefined
   return {
     frames: subscriber.boundedFrames

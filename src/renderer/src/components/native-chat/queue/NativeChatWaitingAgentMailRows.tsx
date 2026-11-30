@@ -10,6 +10,11 @@ import {
   agentMessagePrimarySender,
   agentMessageSavedName
 } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  resolveBotItemOwnerName
+} from '../../../../../shared/bots/bot-item-owner'
 import { NativeChatWaitingAgentMailRowsContext } from './NativeChatWaitingAgentMailActions'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { OrchestrationSessionWorker } from '../../../../../shared/orchestration-session-workers'
@@ -106,8 +111,17 @@ function heldRowLabel(
   from: NonNullable<NativeChatMessage['from']>,
   t: Translate
 ): string {
+  const notSent = t('components.native-chat.agentMessage.row.notSentYet', 'not sent yet')
+  if (isBotItemMailSource(from)) {
+    const itemUpdate = t('bots.items.chat.itemUpdate', 'Item update')
+    const ownerName = resolveBotItemOwnerName(botItemMailOwner(from))
+    const head = ownerName
+      ? `${itemUpdate} ${t('bots.items.chat.forBot', 'For {{name}}', { name: ownerName })}`
+      : itemUpdate
+    return `${head}, ${notSent}`
+  }
   const heading = agentMessageHeading(from, message)
   const name =
     agentMessageSavedName(agentMessagePrimarySender(from)) ?? agentMessageRowFallback(heading, t)
-  return `${agentMessageRowLead(heading, t)} ${name}, ${t('components.native-chat.agentMessage.row.notSentYet', 'not sent yet')}`
+  return `${agentMessageRowLead(heading, t)} ${name}, ${notSent}`
 }

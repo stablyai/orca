@@ -8,6 +8,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import type {
   BotItemNoteItem,
   BotItemNoteView
@@ -157,10 +158,12 @@ function leadLength({ lead, chat, link }: BotItemNoteLine & { kind: 'line' }): n
 
 function QuietLine({
   line,
-  fontScale
+  fontScale,
+  ownerName
 }: {
   line: BotItemNoteLine & { kind: 'line' }
   fontScale: number
+  ownerName?: string | null
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesThemedSheet)
@@ -171,6 +174,12 @@ function QuietLine({
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
   const hiddenChips = line.items.length - chips.length
   const end = lineEnd(line)
+  const ownerBadge = ownerName ? (
+    <Text style={[styles.text, type]}>
+      {`· ${t('bots.items.chat.forBotLead', 'For')} `}
+      <Text style={styles.ownerName}>{ownerName}</Text>
+    </Text>
+  ) : null
   // A detail's colon stays on the chip's line when the rest wraps.
   const glued = !line.tail && line.detail ? ':' : null
   const icon = (
@@ -189,6 +198,7 @@ function QuietLine({
             {glued ? <Text style={[styles.text, styles.lead, type]}>{glued}</Text> : null}
           </View>
           {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
+          {ownerBadge}
         </View>
       </View>
     )
@@ -221,6 +231,7 @@ function QuietLine({
             </Pressable>
           ) : null}
           {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
+          {ownerBadge}
         </View>
       </View>
     </View>
@@ -230,11 +241,13 @@ function QuietLine({
 function CommentLine({
   line,
   fontScale,
-  belowAnother
+  belowAnother,
+  ownerName
 }: {
   line: BotItemNoteLine & { kind: 'comment' }
   fontScale: number
   belowAnother: boolean
+  ownerName?: string | null
 }): React.JSX.Element {
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -252,6 +265,12 @@ function CommentLine({
           {t('bots.items.chat.commentOn', 'On')}
         </Text>
         <ItemChip item={line.item} fontScale={fontScale} open={open} />
+        {ownerName ? (
+          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
+            {`· ${t('bots.items.chat.forBotLead', 'For')} `}
+            <Text style={styles.ownerName}>{ownerName}</Text>
+          </Text>
+        ) : null}
       </View>
       <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />
     </View>
@@ -273,18 +292,27 @@ export function MobileNativeChatBotItemNoteRow({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
+  const lines = noteLines(note, t)
+  const ownerName = resolveBotItemOwnerName(note.owner)
+  const firstActivityIndex = lines.findIndex((line) => line.kind === 'line')
   return (
     <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
-      {noteLines(note, t).map((line, index) =>
+      {lines.map((line, index) =>
         line.kind === 'comment' ? (
           <CommentLine
             key={`comment:${line.item.uid}`}
             line={line}
             fontScale={fontScale}
             belowAnother={index > 0}
+            ownerName={firstActivityIndex === -1 && index === 0 ? ownerName : null}
           />
         ) : (
-          <QuietLine key={`line:${line.items[0]!.uid}`} line={line} fontScale={fontScale} />
+          <QuietLine
+            key={`line:${line.items[0]!.uid}`}
+            line={line}
+            fontScale={fontScale}
+            ownerName={index === firstActivityIndex ? ownerName : null}
+          />
         )
       )}
     </View>
@@ -366,6 +394,10 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     flexShrink: 1
   },
+  ownerName: {
+    color: colors.textPrimary,
+    fontWeight: '500'
+  },
   more: {
     color: colors.textSecondary
   },
@@ -391,6 +423,7 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   belowAnother: { marginTop: spacing.md - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP },
   commentOn: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6
   }

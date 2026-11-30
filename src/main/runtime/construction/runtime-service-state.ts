@@ -257,6 +257,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
         this.structuredMailReplyFollowUp?.(db, message, sessionId),
       reportItem: (db, message) =>
         this.structuredMailReportItem?.(db, message) ?? Promise.resolve(null),
+      itemOwner: (message) =>
+        this.structuredMailItemOwner?.(message) ?? Promise.resolve(null),
       conversationPlace: (sessionId, from) => this.chatConversationPlace?.(sessionId, from) ?? null,
       senderSnapshotReader: () => this.orchestrationSenderNames.snapshotReader(),
       senderSnapshot: (party, reportedDispatchId, recorded) =>

@@ -11,6 +11,10 @@ import { bindStructuredAgentSessionStream } from './structured-agent-session-sta
 import { structuredAgentSessionSubscriptionId as subscriptionIdFor } from './structured-agent-session-subscription-id'
 import { SubscribeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
 import * as queuedImages from '../attachments/structured-agent-session-queued-image-capability'
+import {
+  projectBotItemOwnerQueuePublication,
+  projectBotItemOwnerSubscribeEvent
+} from '../../../../../bots/bot-item-owner-projection'
 import { projectReceiptDeviceEvent } from './structured-agent-session-receipt-devices'
 import {
   liveTextViewerKey,
@@ -42,6 +46,11 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
     if (stream.isClosed()) {
       return
     }
+    const botItemOwnerDeps = {
+      existingStore: () => ctx.runtime.botItems.existingStore(),
+      bots: () => ctx.runtime.bots.list(),
+      getOrchestrationDb: () => ctx.runtime.getOrchestrationDb()
+    }
     // Resolve once registered; the opening snapshot follows on the stream. A racing close disposes it.
     dispose = await host.subscribe({
       commandsOnRequest: clientRequestsCommands(ctx),
@@ -49,8 +58,12 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       id: subscriptionId,
       sessionId: params.sessionId,
       ...queuedImages.queuedImageSubscriber(ctx),
-      projectQueuePublication: (publication) =>
-        queuedImages.projectQueuedImageCardPublication(publication, ctx),
+      projectSubscribeEvent: (event) => projectBotItemOwnerSubscribeEvent(event, botItemOwnerDeps),
+      projectQueuePublication: async (publication) =>
+        queuedImages.projectQueuedImageCardPublication(
+          await projectBotItemOwnerQueuePublication(publication, botItemOwnerDeps),
+          ctx
+        ),
       emit: (event) =>
         emit(
           projectReceiptDeviceEvent(

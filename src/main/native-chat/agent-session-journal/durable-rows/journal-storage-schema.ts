@@ -109,6 +109,10 @@ const orchestration = lazyZodSchema(() =>
           })
         )
         .nullable()
+        .optional(),
+      itemOwner: z
+        .object({ botId: salvaged, name: salvaged })
+        .nullable()
         .optional()
     }),
     z.object({

@@ -270,6 +270,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     const reportItem = this.deps.reportItem
       ? await this.deps.reportItem(db, message).catch(() => null)
       : null
+    const itemOwner = this.deps.itemOwner
+      ? await this.deps.itemOwner(message).catch(() => null)
+      : null
     const fence = this.deps.host.currentFence(sessionId)
     if (fence === null) {
       return 'park'
@@ -283,6 +286,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       senderSnapshot,
       followUp: this.replyFollowUp(db, message, sessionId),
       reportItem,
+      itemOwner,
       conversationPlace: (from) => this.deps.conversationPlace?.(sessionId, from) ?? null
     })
     const attempt: StructuredMailSendRow = {
