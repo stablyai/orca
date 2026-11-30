@@ -58,7 +58,7 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
 }
 
 /** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
- *  was sent nothing since: no new work met the limit. */
+ *  was sent nothing since: no new work met the limit. A stall reminder is no new cutoff. */
 function lastReportWasUsageLimit(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
@@ -69,7 +69,9 @@ function lastReportWasUsageLimit(
       `SELECT sequence,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
-         FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
+         FROM messages WHERE to_handle = ? AND from_handle = ?
+           AND NOT (json_valid(payload) AND json_extract(payload, '$.stalledSince') IS NOT NULL)
+         ORDER BY sequence DESC LIMIT 1`
     )
     .get(dispatchReportMailbox(db, dispatch), from)
   if (row?.kind !== 'usageLimitReached' || row.dispatch !== dispatch.id) {

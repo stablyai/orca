@@ -175,6 +175,10 @@ export async function reportWorkerStopsAcrossRestart(
       })
     )
   }
+  // Armed first, each on its own, so no later read failing here strands a held worker's reminder.
+  for (const dispatchId of openDispatchIds(db)) {
+    deps.armUsageLimitStall?.(dispatchId)
+  }
   // Fenced before the offers are read: a continuation that starts during the read supersedes its cut.
   const seen = new Map(
     openDispatchIds(db).map((id) => [id, readWorkerPresence(db, id)?.generation] as const)
@@ -210,8 +214,6 @@ export async function reportWorkerStopsAcrossRestart(
     if (isWorkerStartOrStopUndecided(state) || deps.resuming?.(dispatchId)) {
       continue
     }
-    // A structured worker's Dispatch may name only its pane; the presence read rules out the rest.
-    deps.armUsageLimitStall?.(dispatchId)
     const sessionId = dispatch.assignee_orca_session_id
     const paneKey = dispatch.assignee_pane_key
     if (!sessionId) {

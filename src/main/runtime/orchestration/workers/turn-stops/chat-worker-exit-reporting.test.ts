@@ -456,13 +456,17 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
   expect(last[2]).toMatchObject({ failureKind: 'usageLimitReached' })
   expect(last[2]).not.toHaveProperty('continuesAt')
 
-  // After a restart, and on a later repeat limit, nothing more is sent.
-  worker.restart()
-  observeChatWorkerWorking(SESSION, worker.deps)
-  await worker.finishAtUsageLimit('again')
+  // A restart sends nothing more.
   worker.restart()
   await worker.advanceTo(later + 2 * 60 * 60_000)
   expect(await worker.readReports()).toHaveLength(3)
+  // The mail sent during the hold is new work: meeting the limit on it is news, reminders or not.
+  observeChatWorkerWorking(SESSION, worker.deps)
+  await worker.finishAtUsageLimit('again')
+  const after = await worker.readReports()
+  expect(after).toHaveLength(4)
+  expect(after[3]).toMatchObject({ failureKind: 'usageLimitReached' })
+  expect(after[3]).not.toHaveProperty('stalledSince')
 })
 
 it('sends no stall wake when the worker resumes before the deadline, and keeps no timer for it', async () => {
