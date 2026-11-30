@@ -11,6 +11,7 @@ import type { TerminalExitCause } from '../pty/lifecycle/terminal-exit-cause'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import type { ChatAgentWatchdogState } from '../../native-chat/agent-presence/chat-agent-watchdog-policy'
 
 export type RuntimeTerminalSummary = {
   handle: string
@@ -256,6 +257,8 @@ export type RuntimeTerminalAgentStatus = {
   handle: string
   isRunningAgent: boolean
   status: RuntimeTerminalAgentStatusState
+  /** A chat pane's watchdog verdict; older hosts and non-chat panes omit it. */
+  chatAgent?: ChatAgentWatchdogState
 }
 
 export type RuntimeTerminalPresentation = 'background' | 'focused'

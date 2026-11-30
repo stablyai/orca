@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { nativeChatTerminalAgentRunningRead } from '../../../terminal/session/mobile-session-terminal-operations'
+import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
 import {
   NATIVE_CHAT_AGENT_PRESENT,
@@ -9,6 +10,7 @@ import {
 } from '../../../../../src/shared/native-chat/agent-presence/native-chat-agent-presence'
 
 const AGENT_PRESENCE_POLL_MS = 10_000
+const HOST_RESTART_POLL_MS = 3_000
 const AGENT_PRESENCE_READ_TIMEOUT_MS = 5_000
 // Why: a launching agent can read as a bare shell once; an agent seen running needs no second look.
 const UNSEEN_AGENT_GONE_READS = 2
@@ -19,6 +21,8 @@ export type MobileNativeChatAgentPresence = {
   /** Asks the host again now, e.g. while a restart waits for the agent. */
   readNow: () => void
   restart?: MobileNativeChatAgentRestart
+  /** The host's watchdog: why the agent left and whether it is resuming it; null on older hosts. */
+  watchdog: MobileChatAgentWatchdog | null
 }
 
 /** Asks the host whether an agent still runs in a terminal chat's pane, while the chat is shown. */
@@ -34,6 +38,7 @@ export function useMobileNativeChatAgentPresence(args: {
 }): MobileNativeChatAgentPresence {
   const { client, terminal, active, statusKey } = args
   const [presence, setPresence] = useState<NativeChatAgentPresence>(NATIVE_CHAT_AGENT_PRESENT)
+  const [watchdog, setWatchdog] = useState<MobileChatAgentWatchdog | null>(null)
   const sessionIdRef = useRef(args.sessionId)
   useLayoutEffect(() => {
     sessionIdRef.current = args.sessionId
@@ -44,6 +49,7 @@ export function useMobileNativeChatAgentPresence(args: {
   if (trackedTerminal !== terminal) {
     setTrackedTerminal(terminal)
     setPresence(NATIVE_CHAT_AGENT_PRESENT)
+    setWatchdog(null)
   }
 
   useEffect(() => {
@@ -60,6 +66,7 @@ export function useMobileNativeChatAgentPresence(args: {
     const read = async (): Promise<void> => {
       const sequence = ++issuedReads
       let running: boolean
+      let chatAgent: MobileChatAgentWatchdog | null
       try {
         const response = await nativeChatTerminalAgentRunningRead.request(
           client,
@@ -70,7 +77,8 @@ export function useMobileNativeChatAgentPresence(args: {
         if (!verdict.accepted) {
           return
         }
-        running = verdict.value
+        running = verdict.value.running
+        chatAgent = verdict.value.chatAgent
       } catch {
         // An unanswered read is no evidence either way.
         return
@@ -82,12 +90,17 @@ export function useMobileNativeChatAgentPresence(args: {
       appliedRead = sequence
       reads.goneReads = running ? 0 : reads.goneReads + 1
       reads.seenRunning ||= running
+      // The host's watchdog saw the exit itself: no second read needed, and its code names the cause.
+      const hostSawExit = chatAgent !== null && chatAgent.phase !== 'running'
       const agentGone =
-        !running && reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS)
+        hostSawExit ||
+        (!running && reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS))
+      setWatchdog(chatAgent)
       setPresence((current) =>
         nextNativeChatAgentPresence(current, {
           agentGone,
-          agentRunning: running,
+          agentRunning: running && !hostSawExit,
+          ...(chatAgent?.exit ? { exitCode: chatAgent.exit.exitCode } : {}),
           sessionId: sessionIdRef.current,
           now: Date.now()
         })
@@ -109,5 +122,17 @@ export function useMobileNativeChatAgentPresence(args: {
     []
   )
   const readNow = useCallback(() => readNowRef.current(), [])
-  return useMemo(() => ({ presence, dismissRestart, readNow }), [presence, dismissRestart, readNow])
+  // While the host resumes the agent, look more often so sending reopens soon after it is back.
+  const hostRestarting = watchdog?.phase === 'restarting'
+  useEffect(() => {
+    if (!hostRestarting || !active) {
+      return
+    }
+    const timer = setInterval(() => readNowRef.current(), HOST_RESTART_POLL_MS)
+    return () => clearInterval(timer)
+  }, [hostRestarting, active])
+  return useMemo(
+    () => ({ presence, dismissRestart, readNow, watchdog }),
+    [presence, dismissRestart, readNow, watchdog]
+  )
 }

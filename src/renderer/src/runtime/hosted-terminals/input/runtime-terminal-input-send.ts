@@ -51,7 +51,8 @@ function sendRuntimePtyInputWithinLimit(
   void callRuntimeRpc<{ send: RuntimeTerminalSend }>(
     owner.target,
     'terminal.send',
-    { terminal: owner.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT },
+    // Agent-directed writes only: a chat pane whose agent is gone refuses them instead of typing into its shell.
+    { terminal: owner.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT, chatInput: true },
     { timeoutMs: 15_000 }
   )
     .then((result) => {
