@@ -83,33 +83,37 @@ function harness(tabCount: number, clients: number) {
     () => runtime
   )
   const identity = { paneKey: 'tab-0:leaf', worktreeId: WORKTREE_ID }
+  const setupReads = tabReads
   return {
     release: () => mutate({ before: identity, after: identity, turnCompletionOnly: true }),
     version: () => runtime.mobileSessionTabsByWorktree.get(WORKTREE_ID)!.snapshotVersion,
-    tabReads: () => tabReads,
+    tabReads: () => tabReads - setupReads,
     frames
   }
 }
 
 describe('session tabs republish work for a stamp-only release', () => {
-  it.each([300, 3_000])('reads none of %i tabs and delivers nothing with no client', (tabCount) => {
-    const { release, version, tabReads, frames } = harness(tabCount, 0)
-    release()
-    expect(tabReads()).toBe(0)
-    expect(version()).toBe(2)
-    vi.runAllTimers()
-    expect(tabReads()).toBe(0)
-    expect(frames).toHaveBeenCalledTimes(0)
-  })
+  it.each([300, 3_000])(
+    'reads none of %i tabs and delivers nothing with no client',
+    async (tabCount) => {
+      const { release, version, tabReads, frames } = harness(tabCount, 0)
+      release()
+      expect(tabReads()).toBe(0)
+      expect(version()).toBe(2)
+      await vi.runAllTimersAsync()
+      expect(tabReads()).toBe(0)
+      expect(frames).toHaveBeenCalledTimes(0)
+    }
+  )
 
   it.each([300, 3_000])(
     'reconciles none of %i tabs and delivers one frame to a client',
-    (tabCount) => {
+    async (tabCount) => {
       const { release, version, tabReads, frames } = harness(tabCount, 1)
       release()
       expect(tabReads()).toBe(0)
       expect(version()).toBe(2)
-      vi.runAllTimers()
+      await vi.runAllTimersAsync()
       expect(frames).toHaveBeenCalledTimes(1)
     }
   )

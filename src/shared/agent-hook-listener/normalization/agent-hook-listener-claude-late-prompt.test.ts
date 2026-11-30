@@ -627,7 +627,13 @@ describe('Claude prompt event arriving after its turn', () => {
       try {
         const shown = startWatching()
         expect(shown).toBeDefined()
-        const stored = { paneKey: PANE_KEY, connectionId: null, payload: shown! }
+        // The Stop's own row, as normalization stamped it: the shell is still running.
+        const stored = {
+          paneKey: PANE_KEY,
+          connectionId: null,
+          claudeRunningNonAgentTask: true,
+          payload: shown!
+        }
         seedLegacyAgentStatusForTests(state, stored)
         const published: AgentHookEventPayload[] = []
         new ClaudeOwedNotificationExpiryTimers(state).arm(PANE_KEY, (row) => published.push(row))
