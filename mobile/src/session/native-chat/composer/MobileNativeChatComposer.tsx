@@ -249,8 +249,7 @@ export function MobileNativeChatComposer({
   const mic = onMicPress ? (
     <MobileNativeChatComposerMic
       {...{ onMicPress, micActive, micStarting, micProcessing, dictationMode }}
-      {...{ onMicPressIn, onMicPressOut, cancelRef }}
-      targetScope={draftScopeKey}
+      {...{ onMicPressIn, onMicPressOut, cancelRef, targetScope: draftScopeKey }}
       disabled={disabled || offline}
       filled
     />
