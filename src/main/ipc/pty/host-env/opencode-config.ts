@@ -6,7 +6,10 @@ import {
   openCode2HookService,
   openCodeHookService
 } from '../../../opencode/status-hooks/hook-service'
-import { prepareDefaultOpenCodePluginsAsync } from '../../../opencode/status-hooks/opencode-plugin-config-writer'
+import {
+  prepareDefaultOpenCodePluginsAsync,
+  refreshDefaultLegacyOpenCodePluginAsync
+} from '../../../opencode/status-hooks/opencode-plugin-config-writer'
 import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup/opencode-launch-command'
@@ -36,8 +39,8 @@ export function captureOpenCodeSourceConfig(
     }
   }
   // A daemon or sibling shell can retain a retired path that main no longer sees.
-  void openCodeHookService.refreshLegacySharedPluginAsync()
-  void openCode2HookService.refreshLegacySharedPluginAsync()
+  void refreshDefaultLegacyOpenCodePluginAsync('opencode')
+  void refreshDefaultLegacyOpenCodePluginAsync('opencode2')
   const directory = resolveOpenCodeSourceConfigDir(env, inheritedEnv)
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }

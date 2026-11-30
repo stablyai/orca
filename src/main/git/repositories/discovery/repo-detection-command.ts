@@ -1,6 +1,11 @@
 import { realpath, stat } from 'node:fs/promises'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitExecFileSync } from '../../command-runner/git-exec-file-sync'
 import { scanGitMarkerAsync, type GitMarkerScanResult } from './repo-git-marker-scan'
+
+export function execGitRepoCommandSync(args: string[], cwd: string): string {
+  return gitExecFileSync(args, { cwd, hostGit: true })
+}
 
 type GitRepoCommand =
   | { kind: 'git'; args: string[]; cwd: string }

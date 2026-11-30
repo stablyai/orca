@@ -7,11 +7,11 @@ import {
   parseWslUncPath,
   toWindowsWslPath
 } from '../../../../shared/file-access/wsl-paths'
-import { gitExecFileSync } from '../../command-runner/git-exec-file-sync'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { isLocalGitRuntimeRouterInstalled } from '../../command-runner/host-routing/local-git-runtime-route'
 import { scanGitMarkerSync } from './repo-git-marker-scan'
 import {
+  execGitRepoCommandSync,
   gitRepoIsDirectory,
   gitRepoOutput,
   gitRepoResolveRealPath,
@@ -266,7 +266,7 @@ function runGitRepoCommandsSync<T>(commands: GitRepoCommands<T>): T {
     const command = step.value
     try {
       if (command.kind === 'git') {
-        step = commands.next(gitExecFileSync(command.args, { cwd: command.cwd, hostGit: true }))
+        step = commands.next(execGitRepoCommandSync(command.args, command.cwd))
       } else if (command.kind === 'isDirectory') {
         let isDir = false
         try {

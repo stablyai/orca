@@ -192,7 +192,13 @@ export class KeyedJsonRowCache {
       this.maxSeq = plan.maxSeq
       this.dataVersion = version
     } catch (error) {
-      rollback(db)
+      if (db.inTransaction) {
+        try {
+          db.exec('ROLLBACK')
+        } catch {
+          // Best-effort rollback before surfacing the write error.
+        }
+      }
       // A failed COMMIT may have landed without changing this connection's data_version.
       this.dataVersion = undefined
       throw error

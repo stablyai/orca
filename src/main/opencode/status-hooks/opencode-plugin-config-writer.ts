@@ -196,28 +196,31 @@ const preparedCanonicalDirsByAgent = {
   opencode2: new Set<string>()
 }
 
+export function refreshDefaultLegacyOpenCodePluginAsync(
+  agent: 'opencode' | 'opencode2'
+): Promise<void> {
+  const isV2 = agent === 'opencode2'
+  return refreshLegacySharedOpenCodePluginAsync({
+    sharedConfigDir: getOpenCodeLegacySharedConfigDir(
+      getAppEnvironment().getPath('userData'),
+      isV2 ? OPENCODE2_LEGACY_HOOKS_DIR : OPENCODE_LEGACY_HOOKS_DIR
+    ),
+    pluginFileName: isV2 ? 'orca-opencode2-status.js' : ORCA_OPENCODE_PLUGIN_FILE,
+    getSource: isV2 ? getOpenCode2PluginSource : getOpenCodePluginSource,
+    installsTuiPlugin: isV2
+  })
+}
+
 export async function prepareDefaultOpenCodePluginsAsync(
   agent: 'opencode' | 'opencode2',
   targetDir: string
 ): Promise<void> {
   const isV2 = agent === 'opencode2'
-  const pluginFileName = isV2 ? 'orca-opencode2-status.js' : ORCA_OPENCODE_PLUGIN_FILE
-  const getSource = isV2 ? getOpenCode2PluginSource : getOpenCodePluginSource
-  const legacyHooksDir = isV2 ? OPENCODE2_LEGACY_HOOKS_DIR : OPENCODE_LEGACY_HOOKS_DIR
-  const sharedConfigDir = getOpenCodeLegacySharedConfigDir(
-    getAppEnvironment().getPath('userData'),
-    legacyHooksDir
-  )
-  void refreshLegacySharedOpenCodePluginAsync({
-    sharedConfigDir,
-    pluginFileName,
-    getSource,
-    installsTuiPlugin: isV2
-  })
+  void refreshDefaultLegacyOpenCodePluginAsync(agent)
   await prepareOpenCodeCanonicalDirAsync({
     targetDir,
-    pluginFileName,
-    getSource,
+    pluginFileName: isV2 ? 'orca-opencode2-status.js' : ORCA_OPENCODE_PLUGIN_FILE,
+    getSource: isV2 ? getOpenCode2PluginSource : getOpenCodePluginSource,
     installsTuiPlugin: isV2,
     tuiOnlyDirectory: undefined,
     preparedDirs: preparedCanonicalDirsByAgent[agent]
