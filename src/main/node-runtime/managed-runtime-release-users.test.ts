@@ -47,3 +47,23 @@ it('reclaims only releases no live process recorded itself in', async () => {
     '5.0.0'
   ])
 })
+
+it('rebuilds a baseline a failed write left empty, so later releases are still reclaimed', async () => {
+  data = await mkdtemp(join(tmpdir(), 'orca-release-users-'))
+  const root = join(data, 'agent-runtimes', 'claude')
+  const publish = async (version: string) => {
+    await mkdir(join(root, version, 'bin'), { recursive: true })
+    await writeFile(join(root, version, RUNTIME_RELEASE_RECEIPT), '{}')
+  }
+  await publish('1.0.0')
+  await publish('2.0.0')
+  await writeFile(join(data, 'agent-runtimes', '.release-users-baseline.json'), '')
+
+  expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
+  await publish('1.5.0')
+  expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
+  expect(['1.0.0', '1.5.0', '2.0.0'].filter((v) => existsSync(join(root, v)))).toEqual([
+    '1.0.0',
+    '2.0.0'
+  ])
+})

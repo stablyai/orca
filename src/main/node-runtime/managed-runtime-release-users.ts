@@ -32,7 +32,7 @@ export async function noteRuntimeReleaseUser(
 /** A terminal holds the releases its program and the agent folders Orca gave its PATH came from. */
 export function noteTerminalRuntimeReleaseUser(
   env: Record<string, string | undefined> | undefined,
-  program: string | readonly string[] | undefined,
+  program: string | readonly (string | undefined)[] | undefined,
   pid: number | null | undefined
 ): void {
   const folders = env?.ORCA_MANAGED_AGENT_PATH?.split(

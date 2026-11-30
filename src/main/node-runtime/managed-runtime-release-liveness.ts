@@ -1,6 +1,7 @@
 // Reads which managed runtime releases a live process recorded itself in, for reclaim only.
 
-import { readdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
 import { captureProcessTable } from '../../shared/process-observation/tables/process-table-ps-capture'
@@ -165,17 +166,23 @@ function restartedSince(baseline: Boot, now: Boot): boolean {
   return now.uptimeMs < baseline.uptimeMs || now.startedAt - baseline.startedAt >= baseline.uptimeMs
 }
 
-async function listReleases(runtimesRoot: string): Promise<string[]> {
-  const list = (path: string) => readdir(path).catch((): string[] => [])
-  const runtimes = (await list(runtimesRoot)).filter((name) => !name.startsWith('.'))
+/** `runtime/release` names on disk; null when a folder can't be listed. */
+async function listReleases(runtimesRoot: string): Promise<string[] | null> {
+  const list = (path: string) =>
+    readdir(path).then(
+      (names) => names.filter((name) => !name.startsWith('.')),
+      (error: unknown) => (isDefinitiveAbsence(error) ? [] : null)
+    )
+  const runtimes = await list(runtimesRoot)
+  if (runtimes === null) {
+    return null
+  }
   const releases = await Promise.all(
     runtimes.map(async (runtime) =>
-      (await list(join(runtimesRoot, runtime)))
-        .filter((name) => !name.startsWith('.'))
-        .map((name) => `${runtime}/${name}`)
+      (await list(join(runtimesRoot, runtime)))?.map((name) => `${runtime}/${name}`)
     )
   )
-  return releases.flat()
+  return releases.every((names) => names !== undefined) ? releases.flat() : null
 }
 
 function parseBaseline(text: string): Baseline | null {
@@ -213,21 +220,21 @@ export async function preRecordingRelease(
 ): Promise<(release: string) => boolean> {
   const file = join(runtimesRoot, RECORDING_BASELINE)
   const now = await currentBoot()
-  let text: string
-  try {
-    text = await readFile(file, 'utf8')
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      // Unreadable: keep what may be used.
+  const text = await readFile(file, 'utf8').catch(() => null)
+  let baseline = text === null ? null : parseBaseline(text)
+  if (!baseline) {
+    // Missing, unreadable, or left corrupt by a failed write: what is on disk now still holds
+    // every older build's release, so listing it again only keeps more, until the next restart.
+    const releases = await listReleases(runtimesRoot)
+    if (!releases) {
       return () => true
     }
-    const baseline: Baseline = { boot: now, releases: await listReleases(runtimesRoot) }
-    await writeFile(file, JSON.stringify(baseline), { flag: 'wx' }).catch(() => undefined)
-    text = await readFile(file, 'utf8').catch(() => JSON.stringify(baseline))
-  }
-  const baseline = parseBaseline(text)
-  if (!baseline) {
-    return () => true
+    baseline = { boot: now, releases }
+    // Written whole beside it, then renamed, so a full disk or crash leaves no partial file.
+    const staged = `${file}.${process.pid}.${randomUUID()}`
+    await writeFile(staged, JSON.stringify(baseline))
+      .then(() => rename(staged, file))
+      .catch(() => unlink(staged).catch(() => undefined))
   }
   if (restartedSince(baseline.boot, now)) {
     return () => false

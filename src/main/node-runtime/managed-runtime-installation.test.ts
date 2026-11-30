@@ -44,18 +44,22 @@ let root: string
 beforeEach(async () => {
   data = await mkdtemp(join(tmpdir(), 'orca-runtime-autoupdate-'))
   root = join(data, 'agent-runtimes', 'server')
-  // Recording began in an earlier boot, so no older Orca's processes remain.
-  await mkdir(join(data, 'agent-runtimes'), { recursive: true })
-  await writeFile(
-    join(data, 'agent-runtimes', '.release-users-baseline.json'),
-    JSON.stringify({ boot: { id: 'earlier-boot', startedAt: 0, uptimeMs: 0 }, releases: [] })
-  )
+  await seedRestartedBaseline()
 })
 
 afterEach(async () => {
   vi.useRealTimers()
   await rm(data, { recursive: true, force: true })
 })
+
+// Recording began in an earlier boot, so no older Orca's processes remain.
+async function seedRestartedBaseline() {
+  await mkdir(join(data, 'agent-runtimes'), { recursive: true })
+  await writeFile(
+    join(data, 'agent-runtimes', '.release-users-baseline.json'),
+    JSON.stringify({ boot: { id: 'earlier-boot', startedAt: 0, uptimeMs: 0 }, releases: [] })
+  )
+}
 
 /** An Orca-published release, as an earlier build's Install left it. */
 async function seedRelease({ pin, bytes }: { pin: ManagedRuntimePin; bytes: Buffer }) {
@@ -697,6 +701,7 @@ describe('a check that changes what clients should show', () => {
   it('tells subscribers when it skips after status said an update was pending', async () => {
     for (const skip of ['external', 'switched off'] as const) {
       await rm(data, { recursive: true, force: true })
+      await seedRestartedBaseline()
       await seedRelease(OLD)
       let external = false
       let enabled = true

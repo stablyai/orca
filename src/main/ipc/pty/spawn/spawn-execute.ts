@@ -204,7 +204,7 @@ export async function executePtySpawn(
     if (!ctx.result.isReattach) {
       noteTerminalRuntimeReleaseUser(
         ctx.spawnOptions.env,
-        ctx.spawnOptions.shellOverride,
+        [ctx.spawnOptions.shellOverride, ...(ctx.spawnOptions.terminalShellArgs ?? [])],
         ctx.result.pid
       )
     }
