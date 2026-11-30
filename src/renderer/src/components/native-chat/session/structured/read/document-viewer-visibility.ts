@@ -79,6 +79,7 @@ export function documentLiveTextViewer(
 // drawing (a chat can show in two panes), and who to tell when either changes.
 const streamingRows = new Map<string, Map<string, number>>()
 const savesOnlyRows = new Map<string, Map<string, number>>()
+const collapsedRows = new Map<string, Map<string, number>>()
 const savesOnlyWatchers = new Map<string, Set<() => void>>()
 
 function countRow(
@@ -120,27 +121,22 @@ export function documentRowShowsSavesOnly(sessionId: string, rowKey: string): ()
   return countRow(savesOnlyRows, sessionId, rowKey)
 }
 
-/** A collapsed streaming thought draws no text, so it holds its chat to saves like a saves-only
- *  reply; expanding releases it and the host sends the tail. */
+/** A collapsed live thought draws no text, so it holds its chat to saves like a saves-only reply;
+ *  expanding releases it and the host sends the tail. Counted apart from drawings, so a pane that
+ *  shows the same thought open keeps it live. */
 export function documentRowCollapsed(sessionId: string, rowKey: string): () => void {
-  // Saves-only is counted before and released after the drawing, so the chat's interest never flips between.
-  const releaseSavesOnly = documentRowShowsSavesOnly(sessionId, rowKey)
-  const releaseStreams = documentRowStreams(sessionId, rowKey)
-  return () => {
-    releaseStreams()
-    releaseSavesOnly()
-  }
+  return countRow(collapsedRows, sessionId, rowKey)
 }
 
 export function documentShowsSavesOnly(sessionId: string): boolean {
   const savesOnly = savesOnlyRows.get(sessionId)
-  if (!savesOnly || savesOnly.size === 0) {
+  if ((savesOnly?.size ?? 0) === 0 && (collapsedRows.get(sessionId)?.size ?? 0) === 0) {
     return false
   }
   // Another drawn reply still streaming live keeps the chat's live text.
   // Counted per drawing: a pane of the same reply still drawing live keeps it too.
   for (const [rowKey, drawings] of streamingRows.get(sessionId) ?? []) {
-    if ((savesOnly.get(rowKey) ?? 0) < drawings) {
+    if ((savesOnly?.get(rowKey) ?? 0) < drawings) {
       return false
     }
   }
