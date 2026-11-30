@@ -67,6 +67,7 @@ export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promi
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
     hostMcpServers: bot.hostMcpServers === true,
+    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
     otherBotFolders: runtime.bots
       .list()
       .filter((other) => other.id !== bot.id && other.agent === agent)
@@ -139,7 +140,11 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
       console.warn("[bots] signing out a deleted bot's tools failed:", error)
     )
   // Whether or not its CLI could run, the bot's token and saved values go with it.
-  botToolRelay.revoke(bot.id)
+  await botToolRelay
+    .revoke(bot.id)
+    .catch((error: unknown) =>
+      console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
+    )
   revokeBotToolSignIns(forgetBotToolCredentials(botHomeFolder(bot)))
 }
 

@@ -6,7 +6,7 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
-import { isPiModelOptionId } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -61,11 +61,9 @@ export function checkAgentLaunchModelPreferences(args: {
     )
   }
 
-  if (args.agent === 'pi' && !isPiModelOptionId(args.model)) {
-    return refuse(
-      'invalid_argument',
-      `Agent pi needs a provider/id model, such as anthropic/claude-sonnet-4-5; got ${args.model}.`
-    )
+  const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
+  if (piRefusal) {
+    return refuse('invalid_argument', piRefusal)
   }
 
   if (args.effort) {

@@ -4,8 +4,9 @@ import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-su
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 
-// Relay-only legacy daemons emit no PTY exit when their last chat relay ends; poll at a low cadence.
+// Relay-only legacy daemons emit no PTY exit when their last chat relay ends; recheck, backing off.
 const RELAY_ONLY_RECHECK_MS = 60_000
+const RELAY_ONLY_RECHECK_MAX_MS = 30 * 60_000
 
 /**
  * Retires individual legacy terminal-host daemons once they own neither PTYs nor chat relays.
@@ -18,6 +19,7 @@ export class DaemonDrainedLegacyRetirement {
   private readonly deferredAfterSpawn = new Set<DaemonPtyAdapter>()
   private readonly relayMonitored = new Set<DaemonPtyAdapter>()
   private readonly relayRecheckTimers = new Map<DaemonPtyAdapter, ReturnType<typeof setTimeout>>()
+  private readonly relayRecheckDelays = new Map<DaemonPtyAdapter, number>()
   private disposed = false
 
   constructor(
@@ -38,6 +40,7 @@ export class DaemonDrainedLegacyRetirement {
       clearTimeout(timer)
     }
     this.relayRecheckTimers.clear()
+    this.relayRecheckDelays.clear()
   }
 
   /** Drop legacy adapters whose retirement already completed (including from a handed-off router). */
@@ -58,6 +61,7 @@ export class DaemonDrainedLegacyRetirement {
     }
     this.dropAlreadyRetired()
     for (const adapter of this.legacy) {
+      this.relayRecheckDelays.delete(adapter)
       if (!this.hasRoutedSession(adapter)) {
         void this.retireAdapter(adapter)
       }
@@ -65,6 +69,7 @@ export class DaemonDrainedLegacyRetirement {
   }
 
   noteLegacySessionExited(adapter: DaemonPtyAdapter): void {
+    this.relayRecheckDelays.delete(adapter)
     if (this.disposed || adapter === this.current || this.hasRoutedSession(adapter)) {
       return
     }
@@ -117,10 +122,12 @@ export class DaemonDrainedLegacyRetirement {
     if (this.disposed || !this.legacy.includes(adapter) || this.relayRecheckTimers.has(adapter)) {
       return
     }
+    const delayMs = this.relayRecheckDelays.get(adapter) ?? RELAY_ONLY_RECHECK_MS
+    this.relayRecheckDelays.set(adapter, Math.min(delayMs * 2, RELAY_ONLY_RECHECK_MAX_MS))
     const timer = setTimeout(() => {
       this.relayRecheckTimers.delete(adapter)
       void this.retireAdapter(adapter)
-    }, RELAY_ONLY_RECHECK_MS)
+    }, delayMs)
     timer.unref?.()
     this.relayRecheckTimers.set(adapter, timer)
   }
@@ -138,6 +145,7 @@ export class DaemonDrainedLegacyRetirement {
 
   private detachRetiredAdapter(adapter: DaemonPtyAdapter): void {
     this.clearRelayRecheck(adapter)
+    this.relayRecheckDelays.delete(adapter)
     this.relayMonitored.delete(adapter)
     this.deferredAfterSpawn.delete(adapter)
     const index = this.legacy.indexOf(adapter)

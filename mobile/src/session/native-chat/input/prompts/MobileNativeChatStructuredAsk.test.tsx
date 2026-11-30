@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { documentQueryClient } from '../../../../test-support/rpc-recording/react-mounting/hook-mount'
 import { decodeAgentSessionQuestionAnswers } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { NATIVE_CHAT_QUESTION_AUTO_ADVANCE_MS } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-auto-advance'
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -72,16 +71,44 @@ const footer = (label: string): ReactTestInstance =>
       isHost(node, 'Pressable') && node.findAll((n) => n.props.children === label).length > 0
   )
 
-async function pick(label: string): Promise<void> {
+function pick(label: string): void {
   const row = tree.root.find((node) => node.props.label === label)
   act(() => row.props.onPress())
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(NATIVE_CHAT_QUESTION_AUTO_ADVANCE_MS)
-  })
 }
 
-it('offers no Skip on a required question and takes Send back to it instead of sending', async () => {
+async function pressFooter(label: string): Promise<void> {
+  await act(async () => footer(label).props.onPress())
+}
+
+it('selects single-choice options without auto-sending, allowing a changed pick before Send', async () => {
   vi.useFakeTimers()
+  const onAnswer = vi.fn(async (_encoded: string) => true)
+  act(() => {
+    tree = createWithQueryClient(
+      createElement(MobileNativeChatStructuredAsk, {
+        questions: [question(1, false)],
+        onAnswer
+      })
+    )
+  })
+
+  expect(footer('Send').props.disabled).toBe(true)
+  pick('1 A')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000)
+  })
+  expect(onAnswer).not.toHaveBeenCalled()
+  expect(footer('Send').props.disabled).toBe(false)
+
+  pick('1 B')
+  await pressFooter('Send')
+  expect(onAnswer).toHaveBeenCalledTimes(1)
+  expect(decodeAgentSessionQuestionAnswers(onAnswer.mock.calls[0]![0])).toEqual([
+    { questionId: 'q1', optionIds: ['q1:b'] }
+  ])
+})
+
+it('offers no Skip on a required question and takes Send back to it instead of sending', async () => {
   const onAnswer = vi.fn(async (_encoded: string) => true)
   act(() => {
     tree = createWithQueryClient(
@@ -92,7 +119,9 @@ it('offers no Skip on a required question and takes Send back to it instead of s
     )
   })
 
-  await pick('1 B')
+  pick('1 B')
+  expect(shows('Question 1?')).toBe(true)
+  await pressFooter('Next')
   expect(shows('Question 2?')).toBe(true)
   expect(footer('Next').props.disabled).toBe(true)
 
@@ -103,13 +132,15 @@ it('offers no Skip on a required question and takes Send back to it instead of s
   )
   act(() => tab.props.onPress())
   // The last step says Next: its press returns to the required question rather than sending.
-  await act(async () => footer('Next').props.onPress())
+  await pressFooter('Next')
   expect(onAnswer).not.toHaveBeenCalled()
   expect(shows('Question 2?')).toBe(true)
 
-  await pick('2 A')
+  pick('2 A')
+  await pressFooter('Next')
+  expect(shows('Question 3?')).toBe(true)
   expect(footer('Send').props.disabled).toBe(false)
-  await act(async () => footer('Send').props.onPress())
+  await pressFooter('Send')
   expect(decodeAgentSessionQuestionAnswers(onAnswer.mock.calls[0]![0])).toEqual([
     { questionId: 'q1', optionIds: ['q1:b'] },
     { questionId: 'q2', optionIds: ['q2:a'] },
@@ -118,7 +149,6 @@ it('offers no Skip on a required question and takes Send back to it instead of s
 })
 
 it('keeps Send idle on an unanswered required last question', async () => {
-  vi.useFakeTimers()
   act(() => {
     tree = createWithQueryClient(
       createElement(MobileNativeChatStructuredAsk, {
@@ -128,13 +158,13 @@ it('keeps Send idle on an unanswered required last question', async () => {
     )
   })
 
-  await pick('1 B')
+  pick('1 B')
+  await pressFooter('Next')
   expect(shows('Question 2?')).toBe(true)
   expect(footer('Send').props.disabled).toBe(true)
 })
 
 it('counts a picked choice with an empty label as an answer to a required question', async () => {
-  vi.useFakeTimers()
   const onAnswer = vi.fn(async (_encoded: string) => true)
   const emptyChoice = (n: number): AgentJournalQuestion => ({
     ...question(n, false),
@@ -152,10 +182,14 @@ it('counts a picked choice with an empty label as an answer to a required questi
     )
   })
 
-  await pick('1 B')
-  await pick('')
+  pick('1 B')
+  await pressFooter('Next')
+  pick('')
+  await pressFooter('Next')
   expect(shows('Question 3?')).toBe(true)
-  await pick('')
+  pick('')
+  expect(onAnswer).not.toHaveBeenCalled()
+  await pressFooter('Send')
   expect(decodeAgentSessionQuestionAnswers(onAnswer.mock.calls[0]![0])).toEqual([
     { questionId: 'q1', optionIds: ['q1:b'] },
     { questionId: 'q2', optionIds: ['q2:empty'] },
@@ -164,7 +198,6 @@ it('counts a picked choice with an empty label as an answer to a required questi
 })
 
 it("keeps a single-select's choice tapped again, while multi-select still untoggles", async () => {
-  vi.useFakeTimers()
   const onAnswer = vi.fn(async (_encoded: string) => true)
   act(() => {
     tree = createWithQueryClient(
@@ -182,15 +215,16 @@ it("keeps a single-select's choice tapped again, while multi-select still untogg
     )
     act(() => tab.props.onPress())
   }
-  await pick('1 A')
+  pick('1 A')
+  await pressFooter('Next')
   expect(shows('Question 2?')).toBe(true)
   step('Step 1')
-  await pick('1 A')
+  pick('1 A')
   step('Step 2')
-  await pick('2 A')
-  await pick('2 B')
-  await pick('2 A')
-  await act(async () => footer('Send').props.onPress())
+  pick('2 A')
+  pick('2 B')
+  pick('2 A')
+  await pressFooter('Send')
   expect(decodeAgentSessionQuestionAnswers(onAnswer.mock.calls[0]![0])).toEqual([
     { questionId: 'q1', optionIds: ['q1:a'] },
     { questionId: 'q2', optionIds: ['q2:b'] }

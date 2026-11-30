@@ -335,7 +335,8 @@
       "updateAnywayUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.",
       "updateAnywayCounted": "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.",
       "serverUpdatedTo": "{{server}} updated to {{version}}",
-      "sshTerminal": "SSH terminal"
+      "sshTerminal": "SSH terminal",
+      "updateComputerFirst": "Update {{computer}} first"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
@@ -1100,7 +1101,7 @@
   "webShell": {
     "shellStateScreen": {
       "isolationUnavailable": "This device's WebView is too old to open the workspace safely.",
-      "isolationUnavailableAndroid": "Orca needs Android System WebView or Chrome 101 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.",
+      "isolationUnavailableAndroid": "Orca needs Android System WebView or Chrome 99 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.",
       "webViewInUse": "This device has {{name}} {{version}}.",
       "downloadFailed": "The latest app could not be downloaded from this host.",
       "hostProfileUnreadable": "Could not read this host on your device. Try again.",
@@ -1185,6 +1186,7 @@
       "hostOffline": "{{host}} is offline",
       "hostOfflineDetail": "Check it's awake, Orca is running, and you're signed in",
       "relayAccessRefused": "Relay refused access for {{host}}",
+      "relayAccessRefreshDetail": "Connect once on {{host}}’s network to refresh Relay access, or re-pair",
       "rePairDetail": "Re-pair with your desktop",
       "relayUnreachable": "Can't reach Relay",
       "checkConnection": "Check your connection",
@@ -1537,7 +1539,8 @@
       "loadingProjects": "Loading projects…",
       "newWorkspace": "New workspace",
       "create": "Create",
-      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version."
+      "branchChoiceNeedsNewerOrca": "Choosing a branch needs a newer version.",
+      "noProjectsYet": "No projects yet"
     },
     "newWorktreeModal": {
       "remoteRepository": "Remote repository"
@@ -1545,7 +1548,8 @@
     "newWorktreeModalDrawers": {
       "project": "Project",
       "runOn": "Run on",
-      "agent": "Agent"
+      "agent": "Agent",
+      "addProject": "Add project…"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Project",
@@ -1694,6 +1698,11 @@
       "wrapLines": "Wrap lines",
       "disableLineWrap": "Disable line wrap",
       "codeLabel": "Code"
+    },
+    "markdownCarousel": {
+      "label": "Image carousel",
+      "previous": "Previous image",
+      "next": "Next image"
     },
     "markdownCallout": {
       "note": "Note",
@@ -2210,8 +2219,7 @@
       "existingHint": "New commits go on this branch.",
       "newHint": "Create a new local branch",
       "newName": "New branch name",
-      "automaticName": "Automatic name",
-      "hostUpdateRequired": "Update Orca on the workspace host to reuse a branch or explicitly create a separate branch."
+      "automaticName": "Automatic name"
     },
     "activity": {
       "permission": "Needs permission"
@@ -2531,11 +2539,9 @@
       "images_other": "{{count}} images",
       "sendAgainHint": "Send this message again",
       "steerHint": "Submit without interrupting the model",
-      "sendHint": "Send this message",
-      "steer": "Steer",
-      "send": "Send",
       "moreActions": "More actions",
-      "you": "You"
+      "you": "You",
+      "sendNow": "Send now"
     },
     "queuedMessageComposer": {
       "commandsNotAllowed": "Commands can't be saved in a queued message.",
@@ -2552,6 +2558,9 @@
       "keysModeLabel": "Keys mode: typing goes straight to the terminal. Switch to Message mode",
       "messageModeLabel": "Message mode: write, then send. Switch to Keys mode",
       "moreKeys": "More keys and actions",
+      "latchOnce": "For the next key",
+      "latchLocked": "Locked",
+      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Show keyboard",
       "pasteFromClipboard": "Paste from clipboard"
     },
@@ -2570,7 +2579,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Dismiss workspace creation warning",
-      "setupNeedsNewerOrca": "Setup was approved. Running it here needs a newer version."
+      "setupNeedsNewerOrca": "Setup was approved. Running it here needs a newer version.",
+      "dismissSetupUpdateNotice": "Dismiss update notice"
     },
     "diffLineRow": {
       "diffLineLabel": "{{title}} diff line {{line}}",
@@ -3281,7 +3291,8 @@
       "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
-      "tryAgain": "Try again."
+      "tryAgain": "Try again.",
+      "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
       "keepOpen": "Keep open",
@@ -3310,6 +3321,7 @@
       "deleteWord": "Delete word",
       "deleteLine": "Delete to line start",
       "shortcuts": "Shortcuts",
+      "functionKeys": "Function keys",
       "add": "Add"
     },
     "terminalLayoutSheet": {
@@ -3535,13 +3547,12 @@
       "pausedState": "Paused",
       "queuedState": "Queued",
       "editMessage": "Edit message",
-      "showLess": "Show less",
-      "moreCount_one": "{{count}} more",
-      "moreCount_other": "{{count}} more",
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention"
+      "foldNeedsAttention": "{{more}}, a message needs attention",
+      "foldedNextFrom": "{{summary}}, next from {{sender}}: {{message}}",
+      "foldedNext": "{{summary}}, next: {{message}}"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
@@ -3738,12 +3749,16 @@
       "historyRepaired": "Part of this chat's history couldn't be loaded.",
       "historyItemTooLarge": "This part of the chat was too large to show.",
       "continuedOutside": "Continued outside this chat.",
-      "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history."
+      "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+      "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+      "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version."
     },
     "orcaStop": {
       "update": "Orca on {{machine}} restarted for an update while this response was in progress.",
       "quit": "Orca on {{machine}} was closed while this response was in progress.",
       "crash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
+      "reboot": "{{machine}} restarted while this response was in progress.",
+      "rebootUnnamed": "The remote server restarted while this response was in progress.",
       "remote": "Orca on {{machine}} stopped while this response was in progress.",
       "canContinue": "You can continue in this conversation.",
       "unnamedServer": "the remote server"
@@ -4088,7 +4103,8 @@
       "pasteHint": "When the browser lands on a page that won't load, copy its address and paste it here.",
       "manage": "Manage MCP servers",
       "stillFailing": "Still failing after reconnecting.",
-      "needsNewerOrca": "Update Orca on {{host}} to manage MCP servers here."
+      "needsNewerOrca": "Update Orca on {{host}} to manage MCP servers here.",
+      "pasteHintCopyLink": "The browser couldn't open automatically. Tap Copy link, open it in your browser, then paste the final address back here."
     },
     "selectionQuote": {
       "action": "Quote",
@@ -5025,7 +5041,11 @@
       "hostUnsupported": "Approved. Update Orca on the workspace host to run setup for an existing workspace.",
       "changedAgain": "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.",
       "runFailed": "Could not start setup."
-    }
+    },
+    "groupProjects_one": "Group · {{count}} project",
+    "groupProjects_other": "Group · {{count}} projects",
+    "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet.",
+    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
   },
   "tasks": {
     "legacySurface": {
@@ -5299,7 +5319,10 @@
       "reopenItem": "Reopen item",
       "closeItem": "Close item",
       "mergePullRequest": "Merge pull request",
-      "mergeRepositoryRequirement": "Merge requires this repository in Orca."
+      "mergeRepositoryRequirement": "Merge requires this repository in Orca.",
+      "notInOrca": "Not in Orca",
+      "cloneTo": "Clone to {{host}}",
+      "chooseItsFolder": "Choose its folder…"
     },
     "projectFieldEditors": {
       "projectFields": "Project fields",
@@ -5572,6 +5595,10 @@
     "github": {
       "needsNewerOrca": "Editing GitHub items needs a newer version.",
       "repositoryServer": "the server running this repository"
+    },
+    "trackerAccount": {
+      "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
+      "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
     }
   },
   "terminal": {
@@ -6413,7 +6440,10 @@
       "offline": "Offline",
       "offEnd": "Bots are off on {{host}}.",
       "readFailed": "Couldn’t load the bots on {{host}}.",
-      "updateToSee": "Update Orca on {{host}} to see its bots."
+      "updateToSee": "Update Orca on {{host}} to see its bots.",
+      "showMore": "Show {{count}} more",
+      "showMoreBots_one": "Show {{count}} more bot",
+      "showMoreBots_other": "Show {{count}} more bots"
     },
     "chats": {
       "replying": "Replying…",
@@ -6566,6 +6596,14 @@
         "madeNeedsYou": "added this item as Needs you",
         "made": "added this item",
         "linked": "linked {{links}}",
+        "openChat": "Open chat",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}",
+        "setWait": "set wait {{name}}",
+        "onPr": "on PR #{{number}}",
         "workerStarted": "Worker started:",
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
@@ -6610,7 +6648,7 @@
         "fileOutside": "{{path}} isn't in this bot's folder",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "watchingPr": "Watching PR #{{number}}"
       },
       "open": {
         "failed": "Couldn’t open this item.",
@@ -7253,10 +7291,6 @@
       "leftMoved": "{{reason}} {{name}} is under {{bot}} now; move it back from its menu."
     },
     "import": {
-      "chooseFolderTitle": "Choose a folder",
-      "onHost": "On {{host}}",
-      "loadingFolders": "Loading folders…",
-      "selectFolder": "Select folder",
       "oldBot": "Old bot",
       "importedAs": "imported before as {{bot}}",
       "defaultProfile": "default profile",
@@ -7288,7 +7322,6 @@
       "keysStay": "Keys and logins stay behind",
       "nudgeOne": "We found a bot in {{app}}.",
       "nudgeMany": "We found {{count}} bots in {{app}}.",
-      "noFolders": "No folders",
       "more": "More actions",
       "makeNew": "Make a new bot instead",
       "needsNewerOrca": "Importing bots needs a newer version."
@@ -7307,6 +7340,7 @@
         "rateLimited": "Too many tries. Wait a minute, then try again.",
         "slackUnavailable": "Slack did not answer. Try again.",
         "slackRefused": "Slack refused to set up the app.",
+        "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
         "notInstalled": "Add this bot to Slack first.",
@@ -8715,7 +8749,6 @@
     "fromPlugins": "From plugins",
     "inYourAgents": "In your agents",
     "needsSignIn": "Needs sign-in",
-    "wontStart": "Won’t start",
     "signIn": "Sign in",
     "projectsOnly": "{{projects}} only",
     "moreFor": "More for {{name}}",
@@ -8766,6 +8799,71 @@
     "workspacesAllButCount": "All but {{count}}",
     "headerMissing": "Fill in {{header}} to add this server.",
     "servers": "Servers",
-    "unreadable": "Saved sign-in or key can’t be opened. Sign in again."
+    "headerTokenPlaceholder": "Paste token ({{prefix}} added)",
+    "headerPrefixHint": "Paste your token ({{prefix}} is added automatically)",
+    "envVar": "Environment variable",
+    "envName": "Name",
+    "envValue": "Value",
+    "commandFailed": "Command not found",
+    "cantReach": "Can’t reach {{host}}",
+    "credentials": "Credentials",
+    "unreadableCommand": "Saved environment values can’t be opened. Re-enter them below.",
+    "reenterHeader": "Re-enter header",
+    "reenterEnv": "Re-enter environment value",
+    "turnAllOff": "Turn all off",
+    "connecting": "Connecting to {{host}}…",
+    "addedMany": "Added {{count}} servers",
+    "workspacesAddedLater": "Workspaces added later",
+    "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
+    "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
+    "appliesWithBusy": "Applies to new sessions · {{count}} busy",
+    "restartSessions_one": "Restart {{count}} session",
+    "restartSessions_other": "Restart {{count}} sessions",
+    "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
+    "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
+    "restartNoneLeft": "No sessions needed a restart",
+    "restartedWithSkipped_one": "Restarted {{count}} session · {{skipped}} skipped",
+    "restartedWithSkipped_other": "Restarted {{count}} sessions · {{skipped}} skipped",
+    "restarted_one": "Restarted {{count}} session",
+    "restarted_other": "Restarted {{count}} sessions",
+    "workspacesCount_one": "{{count}} workspace",
+    "workspacesCount_other": "{{count}} workspaces",
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its header below."
+  },
+  "hostFolders": {
+    "chooseFolderTitle": "Choose a folder",
+    "onHost": "On {{host}}",
+    "loadingFolders": "Loading folders…",
+    "noFolders": "No folders",
+    "computer": "Computer",
+    "enclosingFolder": "Enclosing folder",
+    "chooseADrive": "Choose a drive",
+    "selectFolder": "Select folder"
+  },
+  "projectAdmission": {
+    "openFolder": "Open folder",
+    "cloneFromUrl": "Clone from URL",
+    "newRepository": "New repository",
+    "addRepo": "Add “{{name}}”",
+    "addAsFolder": "Add “{{name}}” as a folder",
+    "addProject": "Add project",
+    "computer": "Computer",
+    "cloningName": "Cloning {{name}}",
+    "cloneRepository": "Clone repository",
+    "clone": "Clone",
+    "cloningElapsed": "Cloning… {{elapsed}}",
+    "repositoryUrl": "Repository URL",
+    "name": "Name",
+    "into": "Into",
+    "cloneTargetTaken": "{{path}} already exists. Change the name.",
+    "clonesTo": "Clones to {{path}}",
+    "create": "Create",
+    "in": "In",
+    "createsWithGit": "Creates {{path}} with Git.",
+    "cloneLost": "Lost touch with {{host}}",
+    "cloneLostMessage": "It may still be cloning {{name}} there. It shows in your projects when it’s done.",
+    "hostUnavailable": "That computer isn’t reachable",
+    "cloneAccessFailed": "Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.",
+    "cloneFailedLine": "Couldn’t clone {{name}}."
   }
 }
