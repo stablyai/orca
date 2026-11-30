@@ -77,6 +77,7 @@ export class ProviderRelay {
         this.updateReading()
       },
       ...(options.lineSpillBytes ? { spillBytes: options.lineSpillBytes } : {}),
+      cutBytes: () => this.pending.kept.maxLineBytes,
       onLargeLine: (bytes) =>
         options.log?.('relay-large-line', { relayId: options.relayId, bytes }),
       onFailed: (reason) => this.fail(reason)

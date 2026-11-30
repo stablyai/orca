@@ -61,6 +61,11 @@ export class ProviderRelayKeptState {
     this.markerPrefix = commonPrefix(this.spec?.lines ?? [])
   }
 
+  /** The agent's own reader limit: a longer line reaches the app as a stand-in. */
+  get maxLineBytes(): number | null {
+    return this.spec?.maxLineBytes ?? null
+  }
+
   /** The agent's own request envelope, when it isn't JSON-RPC. */
   get dialogs(): ProviderRelayDialogSpec | null {
     return this.spec?.dialogs ?? null

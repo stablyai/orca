@@ -209,6 +209,9 @@ export type ProviderRelayKeepSpec = {
   lines: string[]
   /** How far into a line `lines` are looked for (at most 64 Ki characters, the default). */
   linesWithin?: number
+  /** The agent's own reader limit (bytes): a longer line is not rebuilt or spooled, only a short
+   *  stand-in with its type and head, which the app drops as its reader would the line. */
+  maxLineBytes?: number
   /** Client request `method`s still awaiting an answer are listed on attach, and count as work. */
   outstanding: string[]
   /** Client request `method`s whose latest accepted request is kept (its answer says nothing). */

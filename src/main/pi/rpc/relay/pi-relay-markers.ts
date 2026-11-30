@@ -1,3 +1,4 @@
+import { PI_RPC_PEER_OPTIONS } from '../prompts/rpc-prompt'
 import type {
   ProviderRelayKeepSpec,
   ProviderRelayWorkMarker
@@ -64,6 +65,8 @@ export function piRelayKeep(note: string): ProviderRelayKeepSpec {
     lines: [...PI_RELAY_KEPT_STATUS, PI_RELAY_KEPT_MESSAGE_START],
     // Pi's status frame names its key right after its type, id and method.
     linesWithin: PI_RELAY_STATUS_WITHIN,
+    // Longer lines Pi's reader drops anyway, so the daemon never rebuilds or spools them.
+    maxLineBytes: PI_RPC_PEER_OPTIONS.maxLineBytes,
     outstanding: [],
     dialogs: {
       request: 'extension_ui_request',
