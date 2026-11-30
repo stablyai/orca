@@ -10,11 +10,11 @@ import {
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type {
+  DaemonClaudeAccountEnvironment,
   DaemonEndpointIdentity,
   HelloMessage,
   HelloResponse
 } from '../../protocol/daemon-hello-protocol'
-import type { DaemonClaudeAccountEnvironment } from '../../protocol/daemon-hello-protocol'
 import { addNodePtyRecoveryHint } from '../../pty-subprocess/node-pty-error-hints'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
@@ -161,14 +161,19 @@ function parseClaudeAccountEnvironment(value: unknown): DaemonClaudeAccountEnvir
     return null
   }
   const env: DaemonClaudeAccountEnvironment = {}
-  for (const key of ['CLAUDE_CONFIG_DIR', 'WSLENV', 'HOME', 'USERPROFILE'] as const) {
-    if (key in value) {
-      const item: unknown = Reflect.get(value, key)
-      if (typeof item !== 'string' || item.length > 32768 || item.includes('\0')) {
-        return null
-      }
-      env[key] = item
+  for (const [key, item] of Object.entries(value)) {
+    if (
+      key !== 'CLAUDE_CONFIG_DIR' &&
+      key !== 'WSLENV' &&
+      key !== 'HOME' &&
+      key !== 'USERPROFILE'
+    ) {
+      continue
     }
+    if (typeof item !== 'string' || item.length > 32768 || item.includes('\0')) {
+      return null
+    }
+    env[key] = item
   }
   return env
 }
