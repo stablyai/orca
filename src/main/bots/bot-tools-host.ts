@@ -229,10 +229,10 @@ export async function botToolProblems(
   const reader = await readBotToolCredentialsReader(cli.folder, scoped)
   const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped))
   const taken = { ...codexTakenToolProblems(scoped, ownerStdioNames), ...lost }
+  const skipCred = (id: string | undefined) =>
+    Boolean(id && (reader.oauth(id) || reader.unreadable(id)))
   const servers = scoped.filter(
-    (server) =>
-      !Object.hasOwn(taken, server.name) &&
-      !('url' in server && server.credential && reader.oauth(server.credential))
+    (s) => !Object.hasOwn(taken, s.name) && !('url' in s && skipCred(s.credential))
   )
   // Another agent has no CLI check, so its rows show no problem, as a Claude or Codex row it confirmed.
   if (servers.length === 0 || !hasBotToolsCli(cli)) {

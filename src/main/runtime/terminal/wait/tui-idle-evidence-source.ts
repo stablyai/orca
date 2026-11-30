@@ -17,6 +17,7 @@ import {
 import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
 import {
   hasTerminalAgentPainted,
+  hasTerminalCommandPainted,
   isCurrentCommandStatus,
   isCurrentFirstPartyReport,
   isShellInFront
@@ -50,6 +51,10 @@ export type TuiIdleEvidenceSource = {
   isSettledForDelivery?(ptyId: string): boolean
   /** Whether the caught-up screen's cursor rests in a composer with no typed text and no prompt is up. */
   hasEmptyInputComposer?(ptyId: string): boolean
+  hasUnexpectedLaunchComposerText?(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean
   /** The foreground process a poll read during the pane's current quiet stretch; absent before any
    *  such read, and once output has moved on. Only the idle polls supply it. */
   getQuietForegroundProcess?(ptyId: string | null | undefined): string | null
@@ -231,6 +236,15 @@ export function ptyTuiIdleEvidence(
       acceptsMidTurnInput && agent === 'claude'
         ? () => readScreenPainted() && source.hasEmptyInputComposer?.(pty.ptyId) === true
         : undefined,
+    readLaunchUnexpectedComposerText: source.hasUnexpectedLaunchComposerText
+      ? () =>
+          !isShellInFront(pty) &&
+          hasTerminalCommandPainted(pty) &&
+          source.hasUnexpectedLaunchComposerText?.(
+            pty.ptyId,
+            readsTrustedScreen(agent) ? readScreen : undefined
+          ) === true
+      : undefined,
     readProgramSignInWaitScreen: () => isProgramSignInWaitScreen(waitText()),
     titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
     agent,
