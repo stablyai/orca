@@ -98,7 +98,8 @@ export const LANGUAGE_SERVER_CATALOG: Record<
       'language_server_worse_reflection.diagnostics.enable': false,
       // Why: auto-config would write a .phpactor.json into the user's project on first start.
       'language_server_configuration.auto_config': false,
-      // Why: replaces the defaults (first four), so they are repeated; var/cache holds Symfony duplicates.
+      // Why: replaces the defaults (first four), so they are repeated. The rest is generated PHP:
+      // Symfony's var/cache duplicates classes; Laravel's compiled views and caches add noise to references.
       'indexer.exclude_patterns': [
         '/vendor/**/Tests/**/*',
         '/vendor/**/tests/**/*',
@@ -106,6 +107,8 @@ export const LANGUAGE_SERVER_CATALOG: Record<
         '/vendor/rector/rector/stubs-rector',
         '/var/cache/**/*',
         '/var/log/**/*',
+        '/storage/framework/**/*',
+        '/bootstrap/cache/**/*',
         '/node_modules/**/*'
       ]
     }
@@ -126,7 +129,7 @@ export const LANGUAGE_SERVER_CATALOG: Record<
       intelephense: {
         diagnostics: { enable: false },
         telemetry: { enabled: false },
-        // Why: replaces the defaults (first ten), so they are repeated; var/cache holds Symfony duplicates.
+        // Why: replaces the defaults (first ten), so they are repeated; the rest is Symfony and Laravel generated PHP.
         files: {
           exclude: [
             '**/.git/**',
@@ -140,7 +143,9 @@ export const LANGUAGE_SERVER_CATALOG: Record<
             '**/.history/**',
             '**/vendor/**/vendor/**',
             '**/var/cache/**',
-            '**/var/log/**'
+            '**/var/log/**',
+            '**/storage/framework/**',
+            '**/bootstrap/cache/**'
           ]
         }
       }
