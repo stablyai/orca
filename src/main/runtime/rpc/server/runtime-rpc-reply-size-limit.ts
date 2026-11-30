@@ -122,24 +122,24 @@ export function limitRuntimeRpcReplySize(
       reply(response)
       return
     }
+    const bytes = Buffer.byteLength(response, 'utf8')
+    const staged = stageReply?.(response, bytes)
+    if (staged) {
+      reply(JSON.stringify(staged))
+      return
+    }
     const trimmed = mayTrimBotItemOwners ? trimOptionalItemOwnerFromOversizeReply(response) : null
     if (trimmed && isMobileE2EETextPayloadWithinLimit(trimmed)) {
       reply(trimmed)
       return
     }
-    const candidate = trimmed ?? response
-    const bytes = Buffer.byteLength(candidate, 'utf8')
-    const staged = stageReply?.(candidate, bytes)
-    if (staged) {
-      reply(JSON.stringify(staged))
-      return
-    }
+    const finalBytes = trimmed ? Buffer.byteLength(trimmed, 'utf8') : bytes
     reply(
       JSON.stringify(
         buildError(
           requestId,
           RUNTIME_RPC_REPLY_TOO_LARGE_CODE,
-          `The result (${formatMebibytes(bytes)}) is larger than the ${formatMebibytes(REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES)} a remote connection can carry in one reply.`
+          `The result (${formatMebibytes(finalBytes)}) is larger than the ${formatMebibytes(REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES)} a remote connection can carry in one reply.`
         )
       )
     )
