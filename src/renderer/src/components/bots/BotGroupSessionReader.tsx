@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import {
-  botGroupOperationAdmitted,
+  botGroupOperationNeedsOlderHistory,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
   type BotGroupTurn
@@ -39,19 +39,22 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     [indexJournal, controller.journalItems, controller.submissions, turn.operationIds]
   )
   const { readCurrent, hasOlder, loadingOlder, loadOlder } = controller
+  const queuedOperationIds = useMemo(
+    () =>
+      new Set(controller.queuedMessages.flatMap((queued) => [queued.id, queued.clientMessageId])),
+    [controller.queuedMessages]
+  )
   useEffect(() => {
+    const snapshot = { items: controller.journalItems, submissions: controller.submissions }
     if (
       readCurrent &&
       hasOlder &&
       !loadingOlder &&
-      // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
+      // Page for admitted turns or turns split across the page boundary; skip queued/refused ones.
       turn.operationIds.some(
         (id) =>
           groupTurnItems(id).length === 0 &&
-          botGroupOperationAdmitted(
-            { items: controller.journalItems, submissions: controller.submissions },
-            id
-          )
+          botGroupOperationNeedsOlderHistory(snapshot, id, queuedOperationIds)
       )
     ) {
       void loadOlder()
@@ -63,6 +66,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     loadOlder,
     turn.operationIds,
     groupTurnItems,
+    queuedOperationIds,
     controller.journalItems,
     controller.submissions
   ])

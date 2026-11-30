@@ -19,14 +19,7 @@ const MAX_CACHED_RAIL_OUTLINES = 32
 const cachedRailOutlines = new Map<string, AgentSessionConversationOutline>()
 
 function readCachedRailOutline(key: string): AgentSessionConversationOutline | null {
-  const cached = cachedRailOutlines.get(key)
-  if (!cached) {
-    return null
-  }
-  // Refresh LRU order on hit.
-  cachedRailOutlines.delete(key)
-  cachedRailOutlines.set(key, cached)
-  return cached
+  return cachedRailOutlines.get(key) ?? null
 }
 
 function rememberRailOutline(key: string, outline: AgentSessionConversationOutline): void {
@@ -63,12 +56,18 @@ export function useStructuredAgentSessionRailOutline({
     const cached = cacheKey !== null ? readCachedRailOutline(cacheKey) : null
     return cached && cacheKey !== null ? { key: cacheKey, outline: cached } : null
   })
-  const current =
-    stored && stored.key === cacheKey
-      ? stored.outline
-      : cacheKey !== null
-        ? readCachedRailOutline(cacheKey)
-        : null
+  const cachedForKey = cacheKey !== null ? readCachedRailOutline(cacheKey) : null
+  const current = stored && stored.key === cacheKey ? stored.outline : cachedForKey
+  // Adopt a cached hit into component state outside render so later LRU eviction does not drop it.
+  useEffect(() => {
+    if (cacheKey === null || !cachedForKey) {
+      return
+    }
+    rememberRailOutline(cacheKey, cachedForKey)
+    if (stored?.key !== cacheKey || stored.outline !== cachedForKey) {
+      setStored({ key: cacheKey, outline: cachedForKey })
+    }
+  }, [cacheKey, cachedForKey, stored])
   const view = selectStructuredRailOutline(current, {
     epoch: state.epoch,
     oldestLoadedSequence: state.items[0]?.sequence ?? null,
@@ -95,8 +94,11 @@ export function useStructuredAgentSessionRailOutline({
       void readStructuredAgentSessionConversationOutline(target, sessionId).then(
         (result) => {
           if (!cancelled && result) {
-            rememberRailOutline(requestKey, result)
-            setStored({ key: requestKey, outline: result })
+            const resultKey = `${hostKey}:${sessionId}:${result.cursor.epoch}`
+            rememberRailOutline(resultKey, result)
+            if (resultKey === requestKey) {
+              setStored({ key: resultKey, outline: result })
+            }
           }
         },
         () => {
@@ -114,7 +116,7 @@ export function useStructuredAgentSessionRailOutline({
       clearTimeout(deferTimer)
       clearTimeout(retryTimer)
     }
-  }, [attempt, requestKey, sessionId, target])
+  }, [attempt, hostKey, requestKey, sessionId, target])
 
   return view.kind === 'fresh' ? view.entries : null
 }

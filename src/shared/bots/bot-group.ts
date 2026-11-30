@@ -194,6 +194,53 @@ export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: s
   return submissionOf(snapshot, operationId)?.dispatchState === 'accepted'
 }
 
+/** True when the loaded window starts mid-turn, so a turn's opening prompt and submission sit off-page. */
+function botGroupWindowSplitsTurn(snapshot: GroupJournal): boolean {
+  const anchored = new Set<string>()
+  const seenTurns = new Set<string>()
+  for (const submission of snapshot.submissions) {
+    if (submission.answeredInTurn?.turnItemId) {
+      anchored.add(submission.answeredInTurn.turnItemId)
+    }
+  }
+  for (const item of snapshot.items) {
+    const turnId =
+      item.body.kind === 'turn'
+        ? item.itemId
+        : item.turnScope?.kind === 'turn'
+          ? item.turnScope.turnItemId
+          : null
+    if (!turnId) {
+      continue
+    }
+    seenTurns.add(turnId)
+    if (item.body.kind === 'message' && item.body.role === 'user') {
+      anchored.add(turnId)
+    }
+  }
+  for (const turnId of seenTurns) {
+    if (!anchored.has(turnId)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Whether a missing group turn may live in older history (admitted, or off-page behind a split turn). */
+export function botGroupOperationNeedsOlderHistory(
+  snapshot: GroupJournal,
+  operationId: string,
+  queuedOperationIds: ReadonlySet<string>
+): boolean {
+  if (botGroupOperationAdmitted(snapshot, operationId)) {
+    return true
+  }
+  if (submissionOf(snapshot, operationId) !== undefined || queuedOperationIds.has(operationId)) {
+    return false
+  }
+  return botGroupWindowSplitsTurn(snapshot)
+}
+
 export function createBotGroupJournalIndexer() {
   const retained = new Map<string, AgentJournalRenderItem[]>()
   return (snapshot: GroupJournal, operationIds: readonly string[]) => {
