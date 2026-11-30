@@ -51,4 +51,16 @@ describe('terminal backlog merge framing', () => {
     const cap = wireBytes(combined)
     expect(drain(payloads, cap, true)).toEqual([combined])
   })
+
+  it('returns false instead of throwing when a held non-output payload cannot serialize', () => {
+    const backlog = createBacklog()
+    const circular: Record<string, unknown> = { type: 'metadata' }
+    circular.self = circular
+    try {
+      expect(backlog.hold(circular)).toBe(false)
+      expect(backlog.held).toBe(false)
+    } finally {
+      backlog.dispose()
+    }
+  })
 })
