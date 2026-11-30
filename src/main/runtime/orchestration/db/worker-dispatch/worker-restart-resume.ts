@@ -133,11 +133,13 @@ export function listWorkerRestartOffers(db: OrchestrationDb): WorkerRestartOffer
               r.worktree_id AS worktree_id, r.resume_session AS resume_session,
               p.presence AS presence
          FROM worker_dispatches w
-         JOIN dispatch_contexts c ON c.id = w.dispatch_id
-         JOIN tasks t ON t.id = c.task_id
-         JOIN worker_terminal_resources r ON r.owner_dispatch_id = w.dispatch_id
+         CROSS JOIN dispatch_contexts c ON c.id = w.dispatch_id
+         CROSS JOIN tasks t ON t.id = c.task_id
+         CROSS JOIN worker_terminal_resources r ON r.owner_dispatch_id = w.dispatch_id
          LEFT JOIN worker_presence p ON p.dispatch_id = w.dispatch_id
-        WHERE w.state = 'ready' AND w.stage = ?
+        -- The IN list names idx_worker_dispatches_recoverable, so only live workers are read.
+        WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
+          AND w.state = 'ready' AND w.stage = ?
           AND c.status IN ('pending', 'dispatched')
           AND r.ownership_state = 'owned' AND r.release_state = 'not_requested'
           AND (p.presence IS NULL OR p.presence != 'gone')`
@@ -246,9 +248,16 @@ export function rebindRestartedWorkerTerminal(
     // Mail the lost terminal never acknowledged is delivered again to the resumed one.
     db.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
     db.db.exec('COMMIT')
-    return true
   } catch (error) {
     db.db.exec('ROLLBACK')
     throw error
   }
+  // Committed: open islands that count this worker from another chat look at its new pane. Outside
+  // the transaction's error path, and a listener's error never undoes the committed rebind.
+  try {
+    db.crewChanges.notify(new Set(['assignments']))
+  } catch {
+    // The next change or read shows the new pane.
+  }
+  return true
 }

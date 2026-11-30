@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
 import { getHermesHome } from './hermes-default-home'
+import { hermesActiveProfileName } from '../../shared/hermes/hermes-active-profile-home'
 import { resolveHooksJsonWritePath } from '../agent-hooks/installation/configuration/hook-config-write-path'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import {
@@ -20,8 +21,9 @@ export function getPluginDir(home = getHermesHome()): string {
   return join(home, 'plugins', HERMES_PLUGIN_NAME)
 }
 
-/** Named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the plugin. */
-export function listManagedProfileHomes(): string[] {
+/** Named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the plugin, plus the
+ *  `active` one while it carries no copy of its own. */
+export function listManagedProfileHomes(active: string | null): string[] {
   const profilesDir = join(getHermesHome(), 'profiles')
   let names: string[]
   try {
@@ -31,7 +33,21 @@ export function listManagedProfileHomes(): string[] {
   }
   return names
     .map((name) => join(profilesDir, name))
-    .filter((home) => getPluginFilesState(getPluginDir(home)).managed)
+    .filter((home) => {
+      const files = getPluginFilesState(getPluginDir(home))
+      return files.managed || (home === active && !files.present)
+    })
+}
+
+/** The named profile Hermes runs from the root (`hermes profile use`); it may not exist. */
+export function getActiveProfileHome(): string | null {
+  const root = getHermesHome()
+  try {
+    const name = hermesActiveProfileName(readFileSync(join(root, 'active_profile'), 'utf-8'))
+    return name ? join(root, 'profiles', name) : null
+  } catch {
+    return null
+  }
 }
 
 function getManifestPath(pluginDir: string): string {

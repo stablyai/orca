@@ -81,7 +81,10 @@ export function readClientAskOutcome(
   if (replies.some((reply) => reply.id === `${messageId}_declined`)) {
     return reading('dropped')
   }
-  const answer = question ? replies.find((reply) => isBotAnswer(reply, messageId)) : replies[0]
+  // The newest answer: a result can follow the acceptance.
+  const answer = question
+    ? replies.findLast((reply) => isBotAnswer(reply, messageId))
+    : replies.at(-1)
   if (answer) {
     return reading('answered', answer.body)
   }

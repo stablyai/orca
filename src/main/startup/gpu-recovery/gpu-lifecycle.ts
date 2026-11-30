@@ -16,7 +16,7 @@ import { promptForGpuFallbackRestart } from '../../crash-reporting/recovery/gpu-
 import { engageGpuFallbackAfterCrashBurst } from '../../crash-reporting/recovery/gpu-fallback-engagement'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { GpuCrashDiagnosticsRecorder } from '../../crash-reporting/capture/gpu-crash-diagnostics'
+import type { GpuCrashDiagnosticsRecorder } from '../../crash-reporting/capture/gpu-crash-diagnostics'
 import {
   isInstallDirAclRepairExhausted,
   isInstallDirAclRepairPending,
@@ -26,17 +26,55 @@ import {
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
 
-export function createGpuCrashDiagnosticsRecorder(): GpuCrashDiagnosticsRecorder | null {
+export type LazyGpuCrashDiagnosticsRecorder = Pick<GpuCrashDiagnosticsRecorder, 'warm' | 'record'>
+
+export function createGpuCrashDiagnosticsRecorder(): LazyGpuCrashDiagnosticsRecorder | null {
   if (process.platform !== 'win32') {
     return null
   }
-  return new GpuCrashDiagnosticsRecorder({
-    provider: {
-      getGPUInfo: (infoType) => app.getGPUInfo(infoType),
-      getGPUFeatureStatus: () => app.getGPUFeatureStatus()
+  let recorder: GpuCrashDiagnosticsRecorder | null = null
+  let pending: Promise<GpuCrashDiagnosticsRecorder> | null = null
+  const load = (): Promise<GpuCrashDiagnosticsRecorder> => {
+    if (recorder) {
+      return Promise.resolve(recorder)
+    }
+    if (!pending) {
+      const next = import('../../crash-reporting/capture/gpu-crash-diagnostics')
+        .then(({ GpuCrashDiagnosticsRecorder }) => {
+          recorder = new GpuCrashDiagnosticsRecorder({
+            provider: {
+              getGPUInfo: (infoType) => app.getGPUInfo(infoType),
+              getGPUFeatureStatus: () => app.getGPUFeatureStatus()
+            },
+            recordBreadcrumb: (data) => recordDurableCrashBreadcrumb('gpu_crash_hardware', data)
+          })
+          return recorder
+        })
+        .catch((error: unknown) => {
+          if (pending === next) {
+            pending = null
+          }
+          throw error
+        })
+      pending = next
+    }
+    return pending
+  }
+  return {
+    warm: () => {
+      void load()
+        .then((instance) => instance.warm())
+        .catch(() => undefined)
     },
-    recordBreadcrumb: (data) => recordDurableCrashBreadcrumb('gpu_crash_hardware', data)
-  })
+    // The eager recorder's record() never rejected; keep that contract so `void record()`
+    // callers cannot turn a failed import into a fatal unhandled rejection mid-crash.
+    record: () =>
+      load()
+        .then((instance) => instance.record())
+        .catch((error: unknown) =>
+          console.warn('[crash-reporting] GPU crash diagnostics unavailable:', error)
+        )
+  }
 }
 
 export function updateGpuAccelerationAboutPanel(): void {
