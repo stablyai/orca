@@ -832,6 +832,20 @@ describe('originalHoldsCopy', () => {
     expect(originalHoldsCopy(copy, copyStats, original, originalStats)).toBe('changed')
   })
 
+  it('never takes a compressed copy for a prefix of a longer compressed original', () => {
+    const copy = put(join(root, 'copy.jsonl.zst'), 'abc')
+    const original = put(join(root, 'original.jsonl.zst'), 'abcdef')
+
+    expect(
+      originalHoldsCopy(
+        copy,
+        lstatSync(copy, { bigint: true }),
+        original,
+        lstatSync(original, { bigint: true })
+      )
+    ).toBe('differs')
+  })
+
   it('counts only the bytes it read, so a pair that differs early spends little budget', () => {
     const size = 4 * 1024 * 1024
     const copy = put(join(root, 'copy.jsonl'), Buffer.alloc(size, 1))
