@@ -1,6 +1,7 @@
 import type { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ForegroundNudgeReason } from './connection-state'
+import { readConnectivitySequence } from './connectivity-sequence'
 
 export class MobileEndpointNudgeRouter {
   // Undefined until read, so a join before the first read still counts as a change.
@@ -8,6 +9,7 @@ export class MobileEndpointNudgeRouter {
   // Reads can settle out of order; a result older than the last applied one is stale.
   private readsStarted = 0
   private lastAppliedRead = 0
+  private connectivitySeen = readConnectivitySequence()
 
   constructor(
     private readonly args: {
@@ -45,6 +47,12 @@ export class MobileEndpointNudgeRouter {
       args.setForeground(true)
     }
     args.controller.handleActiveNudge(args.logical, reason)
+    // Regained connectivity (cellular back, or the same Wi-Fi rejoined) restarts Relay backoff.
+    const connectivity = readConnectivitySequence()
+    if (reason === 'network-change' && connectivity !== this.connectivitySeen) {
+      this.connectivitySeen = connectivity
+      args.controller.handleDemand(args.logical)
+    }
     if (reason !== 'network-change') {
       args.scheduleDirectProbe()
     }

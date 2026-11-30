@@ -5,6 +5,7 @@ import { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import { RelayDirectorHttpError } from './mobile-relay-resume-director'
 import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
 import { MobileEndpointNudgeRouter } from '../connection/mobile-endpoint-nudge-router'
+import { recordNetworkState } from '../connection/connectivity-sequence'
 
 const hostOffline = () => new RelayOuterError(4404)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath
@@ -96,6 +97,32 @@ describe('RelayReconnectController offline backoff', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(reconnect.deferral()).toBeNull()
     expect(waitBeforeRetry(reconnect, onRetry)).toBe(10_000)
+  })
+
+  it('regaining cellular on the same network dials at once', async () => {
+    const { reconnect } = backedOff()
+    const router = new MobileEndpointNudgeRouter({
+      logical: downLogical,
+      controller: reconnect,
+      isStopped: () => false,
+      isForeground: () => true,
+      setForeground: () => {},
+      scheduleDirectProbe: () => {},
+      readLocalNetwork: async () => null,
+      onLocalNetworkArrival: () => {}
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    recordNetworkState(true, 'CELLULAR')
+    router.nudge('network-change')
+    expect(reconnect.deferral()).toBeNull()
+    reconnect.registerFailure(hostOffline())
+    recordNetworkState(true, 'CELLULAR')
+    router.nudge('network-change')
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    recordNetworkState(false, 'NONE')
+    recordNetworkState(true, 'CELLULAR')
+    router.nudge('network-change')
+    expect(reconnect.deferral()).toBeNull()
   })
 
   it('a holder returning inside the demand throttle still gets its retry', () => {
