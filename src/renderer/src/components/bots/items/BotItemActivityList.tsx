@@ -37,7 +37,10 @@ import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingAnswersOnly } from '../../../../../shared/bots/bot-item-sent-answers'
+import {
+  botItemPendingAnswersOnly,
+  botItemPendingWordsBesideAnswers
+} from '../../../../../shared/bots/bot-item-sent-answers'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const ACTOR = 'font-medium text-foreground/80'
@@ -277,13 +280,14 @@ export function BotItemActivityList({
     []
   )
   // The rail runs through the event glyphs; each glyph and card sits on the panel fill over it.
+  // The list is its own width container, so an event's time wraps by the room its line really has.
   return (
     <>
       <div
         ref={list}
         // Comments and events quote into the item's comment box, as replies do into chat's composer.
         {...NATIVE_CHAT_QUOTE_SOURCE_PROPS}
-        className="relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
+        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
       >
         {entries.map((entry) => {
           // An answer reads on its question's lines.
@@ -329,11 +333,15 @@ export function BotItemActivityList({
                   <EventBody event={entry.event} item={item} />
                 )}
               </div>
-              <NativeChatMessageTimestamp
-                timestamp={entry.at}
-                // A narrow pane puts the time under the line, so dates don't squeeze it.
-                className="shrink-0 text-2xs text-muted-foreground @max-[340px]:basis-full @max-[340px]:pl-7"
-              />
+              {/* A narrow list (under 320px: a pane of about 340px) puts the time under the line, so
+                  dates don't squeeze it. The wrapper takes the full row, so the time's hover area and
+                  tooltip stay on the date itself. */}
+              <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
+                <NativeChatMessageTimestamp
+                  timestamp={entry.at}
+                  className="text-2xs text-muted-foreground"
+                />
+              </span>
             </div>
           )
         })}
@@ -345,33 +353,33 @@ export function BotItemActivityList({
           const { event, failed, intent } = sending
           // Answers on their way show on their question's lines already; words or files beyond them
           // show here.
-          if (intent && botItemPendingAnswersOnly(sending)) {
-            const shown = quickReplies?.sent?.get(intent.askId)
-            const ask = entries.find(
-              (entry) => entry.kind === 'comment' && entry.event.id === intent.askId
+          const shown = intent && quickReplies?.sent?.get(intent.askId)
+          const ask = intent
+            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
+            : undefined
+          const onLines =
+            intent &&
+            shown &&
+            ask?.kind === 'comment' &&
+            !ask.onAsk &&
+            ask.answers &&
+            intent.answers.every(
+              (words, index) =>
+                !words ||
+                (shown[index] === words &&
+                  (!ask.answers?.[index] ||
+                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
             )
-            if (
-              shown &&
-              ask?.kind === 'comment' &&
-              !ask.onAsk &&
-              ask.answers &&
-              intent.answers.every(
-                (words, index) =>
-                  !words ||
-                  (shown[index] === words &&
-                    (!ask.answers?.[index] ||
-                      (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-              )
-            ) {
-              return null
-            }
+          if (onLines && botItemPendingAnswersOnly(sending)) {
+            return null
           }
+          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
           return (
             <BotItemCommentCard
               key={event.id}
               bot={bot}
               item={item}
-              entry={{ event }}
+              entry={beside === null ? { event } : { event, beside }}
               failed={
                 failed
                   ? {

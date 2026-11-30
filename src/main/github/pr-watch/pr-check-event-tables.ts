@@ -3,6 +3,7 @@ import type { CheckOutcome } from '../../../shared/source-control/checks/provide
 import type { PRCheckContextState } from './pr-check-occurrence'
 import { numberColumn, textColumn, textColumnValues } from './pr-watch-sqlite-columns'
 import { PR_KEY_SQL } from './pr-watch-tables'
+import { parsePRKey } from './pr-watch-types'
 
 // Per-head check memory, pending heads, events and their delivery outbox (tables in pr-watch-tables).
 
@@ -42,14 +43,44 @@ export function replacePRCheckContexts(
   if (prior && sameCheckContexts(prior, contexts)) {
     return
   }
-  db.prepare('DELETE FROM pr_check_contexts WHERE pr_key = ? AND head_sha = ?').run(prKey, headSha)
-  const insert = db.prepare(
-    `INSERT INTO pr_check_contexts (pr_key, head_sha, context, last_state, last_run_id, pending_seen)
-      VALUES (?, ?, ?, ?, ?, ?)`
-  )
-  for (const row of contexts) {
-    insert.run(prKey, headSha, row.context, row.lastState, row.lastRunId, row.pendingSeen ? 1 : 0)
+  // Diff against prior so a 1-check state change doesn't DELETE+INSERT all contexts and churn rowids/WAL.
+  const nextNames = prior ? new Set(contexts.map((row) => row.context)) : null
+  const removed =
+    prior && nextNames ? Array.from(prior.keys()).filter((context) => !nextNames.has(context)) : []
+  if (!prior || removed.length > 0) {
+    const deleteSql = prior
+      ? 'DELETE FROM pr_check_contexts WHERE pr_key = ? AND head_sha = ? AND context IN (SELECT value FROM json_each(?))'
+      : 'DELETE FROM pr_check_contexts WHERE pr_key = ? AND head_sha = ?'
+    db.prepare(deleteSql).run(
+      ...(prior ? [prKey, headSha, JSON.stringify(removed)] : [prKey, headSha])
+    )
   }
+  const toWrite = prior
+    ? contexts.filter((row) => {
+        const stored = prior.get(row.context)
+        return !stored || !sameCheckContext(stored, row)
+      })
+    : contexts
+  if (toWrite.length === 0) {
+    return
+  }
+  const upsert = db.prepare(
+    `INSERT INTO pr_check_contexts (pr_key, head_sha, context, last_state, last_run_id, pending_seen)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (pr_key, head_sha, context) DO UPDATE SET
+        last_state = excluded.last_state,
+        last_run_id = excluded.last_run_id,
+        pending_seen = excluded.pending_seen`
+  )
+  for (const row of toWrite) {
+    upsert.run(prKey, headSha, row.context, row.lastState, row.lastRunId, row.pendingSeen ? 1 : 0)
+  }
+}
+
+function sameCheckContext(a: PRCheckContextState, b: PRCheckContextState): boolean {
+  return (
+    a.lastState === b.lastState && a.lastRunId === b.lastRunId && a.pendingSeen === b.pendingSeen
+  )
 }
 
 function sameCheckContexts(
@@ -60,12 +91,7 @@ function sameCheckContexts(
     contexts.length === prior.size &&
     contexts.every((row) => {
       const stored = prior.get(row.context)
-      return (
-        stored !== undefined &&
-        stored.lastState === row.lastState &&
-        stored.lastRunId === row.lastRunId &&
-        stored.pendingSeen === row.pendingSeen
-      )
+      return stored !== undefined && sameCheckContext(stored, row)
     })
   )
 }
@@ -233,12 +259,18 @@ export function insertPRCheckEvent(
         event.isCurrentHead ? 1 : 0
       ).lastInsertRowid
   )
+  const pr = parsePRKey(event.prKey)
+  // Keys parsePRKey can't split (e.g. GitLab subgroup owners) compare the joined key unindexed.
+  const { match, params } = pr
+    ? {
+        match: 'forge_host = ? AND owner = ? AND repo = ? AND number = ?',
+        params: [pr.host, pr.owner, pr.repo, pr.number]
+      }
+    : { match: `${PR_KEY_SQL} = ?`, params: [event.prKey] }
   const chatIds = textColumnValues(
     db
-      .prepare(
-        `SELECT DISTINCT chat_id FROM pr_chat_actions WHERE ${PR_KEY_SQL} = ? AND observed_at <= ?`
-      )
-      .all(event.prKey, event.observedAt),
+      .prepare(`SELECT DISTINCT chat_id FROM pr_chat_actions WHERE ${match} AND observed_at <= ?`)
+      .all(...params, event.observedAt),
     'chat_id'
   )
   const deliver = db.prepare(
