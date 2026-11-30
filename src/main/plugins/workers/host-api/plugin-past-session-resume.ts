@@ -14,7 +14,7 @@ import {
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { ProviderSession } from '../../../../shared/rpc-contract/terminal/agent-session-params'
-import { codexDatedRolloutRelativePath } from '../../../codex/history/resume/codex-session-resume-home'
+import { codexRolloutResumeTail } from '../../../codex/history/resume/codex-session-resume-home'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginHostEffect as effect } from './plugin-host-runtime-call'
@@ -50,7 +50,7 @@ export function preparedResumeTranscript(
   if (!session.codexHome || !prepared.codexHome || prepared.codexHome === session.codexHome) {
     return session.filePath
   }
-  const rollout = codexDatedRolloutRelativePath(
+  const rollout = codexRolloutResumeTail(
     join(session.codexHome, 'sessions'),
     resolve(session.filePath)
   )
