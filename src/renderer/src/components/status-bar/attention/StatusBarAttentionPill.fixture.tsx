@@ -72,7 +72,8 @@ const FAILED_CLI_GROUPS: AgentCliUpdateGroup[] = [
 const MULTI_HOST_CLI_GROUPS: AgentCliUpdateGroup[] = [
   {
     hostKey: '',
-    label: null,
+    // The real hook names this computer once another host is listed.
+    label: 'This computer',
     rows: [{ ...update('claude', '2.1.250', '2.1.327'), run: FAILED_RUN }]
   },
   {
