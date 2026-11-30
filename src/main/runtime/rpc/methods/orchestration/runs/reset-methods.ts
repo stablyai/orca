@@ -15,6 +15,7 @@ export const ORCHESTRATION_RESET_METHODS = [
       // those cards are deleted, and the reset never waits on that.
       const resetting = <T>(result: T): T => {
         runtime.withdrawStaleChatMail()
+        runtime.releaseUsageLimitStalls()
         return result
       }
       if (params.all) {

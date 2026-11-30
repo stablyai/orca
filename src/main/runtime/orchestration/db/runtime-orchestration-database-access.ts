@@ -123,8 +123,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     })
   }
 
-  setOrchestrationDb(db: OrchestrationDb): void {
+  /** A reset removed the escalations held workers' reminders keep: none is owed any more. */
+  releaseUsageLimitStalls(): void {
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+  }
+
+  setOrchestrationDb(db: OrchestrationDb): void {
+    this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
     this.orchestrationFederation.resetForDatabaseChange()
