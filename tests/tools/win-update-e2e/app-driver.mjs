@@ -244,7 +244,11 @@ const OVERLAY_DISMISS_LABELS = ['Got it', 'Dismiss setup scripts', 'Dismiss tip'
 const FEATURE_TIP_DIALOG_TITLES = [
   'Chat UI is here',
   'Let agents drive Orca with the Orca CLI',
-  'Search every agent session'
+  'Search every agent session',
+  // The Orca Bots tip auto-advances, and its shown page's title names the dialog.
+  'Your AI teammate',
+  'Its work, in one list',
+  'Bots work together'
 ]
 
 async function dismissKnownOverlays(page) {
@@ -317,7 +321,18 @@ export async function createTerminalTab(page) {
     .getByRole(NEW_TAB_BUTTON.role, { name: NEW_TAB_BUTTON.name })
     .first()
     .click({ force: true })
-  await page.getByRole('menuitem', { name: NEW_TERMINAL_ITEM }).first().click({ force: true })
+  // Newer builds show the create actions as an icon row with no labelled menu item; fall back to
+  // the New terminal tab shortcut there.
+  const clicked = await page
+    .getByRole('menuitem', { name: NEW_TERMINAL_ITEM })
+    .first()
+    .click({ force: true, timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (!clicked) {
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+T')
+  }
   await page.waitForFunction(
     ({ selector, prev }) => document.querySelectorAll(selector).length > prev,
     { selector: SORTABLE_TAB, prev: before },

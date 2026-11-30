@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS bot_requests (
   created_at  TEXT NOT NULL DEFAULT (datetime('now')),
   send_key    TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_bot_requests_pair
+  ON bot_requests(from_bot_id, to_bot_id, created_at);
 `
 
 export type BotRequestRow = {

@@ -1,3 +1,4 @@
+import { withSavedCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import { projectCodexHistoryItem } from './codex-history-projection'
 import { isDeepStrictEqual } from 'node:util'
 import { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'
@@ -44,6 +45,8 @@ export function createCodexHistoryImportPlan(input: {
   subagentExecutions?: CodexSubagentExecutions
   nativePromptKeys: Pick<ReadonlySet<string>, 'has'>
   outsideNotice?: AgentJournalItemBody
+  /** The server kept running: a turn still in progress stays running. */
+  liveTurns?: boolean
   check: () => void
 }) {
   const batch = createHistoryCatchUpBatch()
@@ -68,7 +71,8 @@ export function createCodexHistoryImportPlan(input: {
     }
     const identity = codexTurnLifecycleIdentity(input.sessionId, turn.id)
     const scope: AgentJournalTurnScope = { kind: 'turn', turnItemId: turn.key }
-    const lifecycle = historicalTurnLifecycle(input.threadId, turn.source)
+    const live = input.liveTurns === true && turn.reported === 'inProgress'
+    const lifecycle = historicalTurnLifecycle(input.threadId, turn.source, live)
     if (!lifecycle) {
       observations.release()
       return
@@ -87,10 +91,11 @@ export function createCodexHistoryImportPlan(input: {
       [...turn.items.values()].some(({ item, native }) => item.type === 'userMessage' && !native)
     const append = (
       identity: AgentJournalItemIdentity,
-      body: AgentJournalItemBody,
+      given: AgentJournalItemBody,
       scope: AgentJournalTurnScope,
       saved: AgentJournalRenderItem | null
     ): boolean => {
+      const body = withSavedCutOutput(given, saved)
       const key = agentJournalItemKey(identity)
       if (
         journal.presentationRemoved(key) ||

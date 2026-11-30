@@ -52,7 +52,7 @@ const events: BotItemEvent[] = [
   }
 ]
 
-// The Activity as it reads on an item: event lines between message cards, one cut at Show more.
+// The Activity as it reads on an item: event lines between message cards, each shown whole.
 function Activity(): React.JSX.Element {
   return (
     <div className="bg-sidebar px-3.5 py-3">
@@ -62,7 +62,48 @@ function Activity(): React.JSX.Element {
 }
 
 export const narrow = defineFixture({ width: 340, render: () => <Activity /> })
+export const medium = defineFixture({ width: 560, render: () => <Activity /> })
 export const wide = defineFixture({ width: 700, render: () => <Activity /> })
+
+// Event lines with notes: at the narrowest pane each time goes under its line, so a note keeps the
+// line's full width; wider panes keep the time beside it.
+const noteEvents: BotItemEvent[] = [
+  { id: 'n1', kind: 'made', actor: by, data: {}, at: minutes(0) },
+  {
+    id: 'n2',
+    kind: 'status',
+    actor: by,
+    data: {
+      from: 'working',
+      to: 'needs_you',
+      note: 'Two reviews are in; the second wants the release notes trimmed before sign-off.'
+    },
+    at: minutes(31)
+  },
+  {
+    id: 'n3',
+    kind: 'status',
+    actor: by,
+    data: {
+      from: 'needs_you',
+      to: 'working',
+      note: 'Signed in again; the build list showed release-2026-11-20-x86_64-linux at 14:58, all fine.'
+    },
+    at: minutes(62)
+  }
+]
+
+function NoteActivity(): React.JSX.Element {
+  return (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={item} events={noteEvents} />
+    </div>
+  )
+}
+
+export const withNoteNarrow = defineFixture({ width: 340, render: () => <NoteActivity /> })
+export const withNoteMedium = defineFixture({ width: 560, render: () => <NoteActivity /> })
+export const withNoteWide = defineFixture({ width: 700, render: () => <NoteActivity /> })
 
 // A worker that stopped without a report shows the reason the chat's worker strip shows.
 const stoppedItem = makeTestBotItem(1391, {

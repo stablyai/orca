@@ -7,10 +7,8 @@ import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatRowRendersContent } from '../native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatRowRendersProse } from '../native-chat/transcript/folding/native-chat-trailing-run'
+import { BOT_ITEM_MAIL_SENDER } from './bot-item-mail-sender'
 import type { BotItemNoteItem, BotItemNoteView } from './bot-item-note'
-
-/** The sender item mail names. */
-export const BOT_ITEM_MAIL_SENDER = 'orca:items'
 
 /** Item mail ids: only Orca's item code mints one, as no send, ask or reply takes a caller's message id. */
 export const BOT_ITEM_MAIL_ID_PREFIX = 'msg_item_'
@@ -39,8 +37,15 @@ export function rowDrawsNothing(message: NativeChatMessage): boolean {
   )
 }
 
+const hiddenRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
+
 function hidden(message: NativeChatMessage): NativeChatMessage {
-  return { ...message, blocks: [], botItemNote: undefined }
+  let row = hiddenRows.get(message)
+  if (!row) {
+    row = { ...message, blocks: [], botItemNote: undefined }
+    hiddenRows.set(message, row)
+  }
+  return row
 }
 
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
@@ -55,7 +60,51 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   joinWorkerLinksToStarts(out, turnKeys)
   foldOwnerMoves(messages, out)
   foldBotTurnNotes(out, turnKeys)
+  for (const [index, row] of out.entries()) {
+    if (row !== messages[index]) {
+      out[index] = lastFolded(messages[index]!, row)
+    }
+  }
   return out
+}
+
+/** Each source row's folded row as last built, so rebuilding unchanged history keeps row identity. */
+const foldedRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
+
+function lastFolded(source: NativeChatMessage, row: NativeChatMessage): NativeChatMessage {
+  const last = foldedRows.get(source)
+  if (last && sameFolded(last, row, 0)) {
+    return last
+  }
+  foldedRows.set(source, row)
+  return row
+}
+
+/** Folds rebuild a row's note a few levels down from parts they reuse, so deeper parts compare by reference. */
+function sameFolded(a: unknown, b: unknown, depth: number): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (depth > 3 || !isObject(a) || !isObject(b)) {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameFolded(item, b[index], depth + 1))
+    )
+  }
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameFolded(a[key], b[key], depth + 1))
+  )
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 const DISPATCH_REF = 'dispatch:'

@@ -8,7 +8,6 @@ import {
   type WorkerFollowUpReceipt
 } from '../workers/worker-start-agent-view'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
-import { resolve } from 'node:path'
 import {
   getOptionalStringFlag,
   getRepeatedStringFlag,
@@ -17,6 +16,7 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { WORKER_DONE_BLANK_BODY_ERROR } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -26,8 +26,9 @@ import {
   resolveOrchestrationTerminalHandle,
   throwNoActiveSenderTerminal
 } from '../identity/terminal-identity'
+import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 
-const WORKER_DONE_UNAVAILABLE_RETRY_MS = 120_000
+const WORKER_DONE_RETRY_MS = 120_000
 
 type LifecycleSendResult =
   | {
@@ -67,6 +68,7 @@ type OrchestrationSendResult = { next?: string } & (
       lifecycle?: LifecycleSendResult
       warnings?: SendRecipientWarning[]
     }
+  | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
 )
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
@@ -82,10 +84,15 @@ function rejectLifecycleGroupRecipient(type: string | undefined, to: string): vo
 export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
   'orchestration send': async (ctx) => {
     const { flags, client, cwd, json } = ctx
+    const type = getOptionalStringFlag(flags, 'type')
+    const body = await readTextOrFileFlag(flags, cwd, 'body', false)
+    // Older runtimes read '' as no body and complete the Task without its report.
+    if (type === 'worker_done' && body?.trim() === '') {
+      throw new RuntimeClientError('invalid_argument', WORKER_DONE_BLANK_BODY_ERROR)
+    }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     const to = getOptionalStringFlag(flags, 'to')
-    const type = getOptionalStringFlag(flags, 'type')
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
     }
@@ -118,7 +125,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       on: getOptionalStringFlag(flags, 'on'),
       onClient: getOptionalStringFlag(flags, 'on-client'),
       subject: getRequiredStringFlag(flags, 'subject'),
-      body: await readTextOrFileFlag(flags, cwd, 'body', false),
+      body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId: getOptionalStringFlag(flags, 'thread-id'),
@@ -138,8 +145,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       'orchestration.send',
       sendParams,
       dispatchCapability ? { orchestrationCapability: dispatchCapability } : undefined,
-      // Workers report once before ending their turn; retry brief outages so worker_done is not lost.
-      type === 'worker_done' ? WORKER_DONE_UNAVAILABLE_RETRY_MS : 0
+      // Workers report once before ending their turn; retry outages and timeouts so worker_done is not lost.
+      // The 120 s budget bounds retry starts: a backoff must fit inside it, and a retry starts only if
+      // it is still open after the backoff. Each attempt can then wait out the send's own inactivity
+      // timeout (110 s, refreshed by keepalives) plus connection setup, so the whole send can run past
+      // 120 s. After a timeout, a possibly delivered report gets exactly one replay, never a fresh send.
+      type === 'worker_done' ? WORKER_DONE_RETRY_MS : 0
     )
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
@@ -184,6 +195,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           )}`
         )
       }
+      if ('recorded' in value) {
+        return withWarnings(
+          `Status recorded on item ${value.recorded.item} of ${value.recorded.bot}`
+        )
+      }
       if ('relay' in value) {
         if (value.relay.destination === 'worker') {
           return withWarnings(
@@ -203,6 +219,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 
 type SendFields = {
   messageId?: string
+  recordedOnItem?: number
   messageIds?: string[]
   recipients?: number
   dispatchId?: string
@@ -225,6 +242,9 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
   if ('message' in value) {
     return { messageId: value.message.id, ...common }
   }
+  if ('recorded' in value) {
+    return { recordedOnItem: value.recorded.item, ...common }
+  }
   if ('relay' in value) {
     return {
       messageId: value.relay.messageId,
@@ -242,6 +262,6 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
 
 /** `--file`, each by its full path from the caller's folder. */
 function attachedFiles(flags: Map<string, string | boolean>, cwd: string): { files?: string[] } {
-  const files = getRepeatedStringFlag(flags, 'file').map((path) => resolve(cwd, path))
+  const files = getRepeatedStringFlag(flags, 'file').map((path) => resolveCallerFilePath(path, cwd))
   return files.length > 0 ? { files } : {}
 }
