@@ -123,7 +123,8 @@ function makeSavedSession(
   }
 }
 
-describe('switch-off lazy layout paths', () => {
+// Each test re-imports the whole runtime after resetModules; on CI runners that cold import alone can pass 30s.
+describe('switch-off lazy layout paths', { timeout: 120_000 }, () => {
   afterEach(() => {
     vi.resetModules()
     restoreLayoutOwnerEnv()
