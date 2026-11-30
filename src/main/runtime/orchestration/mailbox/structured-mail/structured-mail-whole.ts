@@ -7,20 +7,25 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 
-type Member = NonNullable<ReturnType<typeof orchestrationMailNotice>>['messages'][number]
-const indexes = new WeakMap<readonly Member[], Map<string, Member | null>>()
+type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>
+type Member = Notice['messages'][number]
+type Card = { mail: Notice | null; members: Map<string, Member | null> }
+const cards = new WeakMap<object, Card>()
 
-/** A card's members by id, built once per card however many of its rows ask; null when an id repeats. */
-function membersById(members: readonly Member[]): Map<string, Member | null> {
-  let index = indexes.get(members)
-  if (!index) {
-    index = new Map()
-    for (const member of members) {
-      index.set(member.messageId, index.has(member.messageId) ? null : member)
+/** A card's source and its members by id, parsed once per admitted body however many of its rows
+ *  ask: every row of a card is settled against the same observed body. Null when an id repeats. */
+function admittedCard(body: Extract<JournalMailObservation['body'], object>): Card {
+  let card = cards.get(body)
+  if (!card) {
+    const mail = orchestrationMailNotice(readAgentMessageSource(body.from))
+    const members = new Map<string, Member | null>()
+    for (const member of mail?.messages ?? []) {
+      members.set(member.messageId, members.has(member.messageId) ? null : member)
     }
-    indexes.set(members, index)
+    card = { mail, members }
+    cards.set(body, card)
   }
-  return index
+  return card
 }
 
 /** Compare the admitted fields, never a newly rendered address or reply line. */
@@ -38,7 +43,7 @@ export function structuredMailWasDeliveredWhole(
   ) {
     return false
   }
-  const mail = orchestrationMailNotice(readAgentMessageSource(body.from))
+  const { mail, members } = admittedCard(body)
   // Item mail's stored images follow its one text block, exactly as the mail source appends them.
   const images = botItemMailImageBlocks(message)
   if (
@@ -57,7 +62,7 @@ export function structuredMailWasDeliveredWhole(
   if (block?.type !== 'text' || typeof block.text !== 'string') {
     return false
   }
-  const member = membersById(mail.messages).get(attempt.message_id) ?? undefined
+  const member = members.get(attempt.message_id) ?? undefined
   const content = member?.content
   if (
     !member ||
