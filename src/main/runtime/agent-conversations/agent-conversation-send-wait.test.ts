@@ -322,16 +322,14 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
   expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
 
   await writeTurn(current, person, 'person-turn', 'completed', 'success')
-  // The provider named the turn the second steer joined; nothing names the first one's.
+  // The provider named the turn the second steer joined; nothing names the first one's, so the
+  // end of the turn it was steered into is no proof for it.
   expect(await agentWait(REQUEST_B)).toMatchObject({
     status: 'done',
     turn: 'shared',
     outcome: 'success'
   })
-  expect(await agentWait(REQUEST_A)).toMatchObject({
-    status: 'unproven',
-    reason: 'shared_unattributed'
-  })
+  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
 })
 
 it('each kind of end gives its own verdict', async () => {
