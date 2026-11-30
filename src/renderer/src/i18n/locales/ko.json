@@ -31397,7 +31397,10 @@
     "toastFailedCount_one": "업데이트 {{count}}개 실패",
     "toastFailedCount_other": "업데이트 {{count}}개 실패",
     "toastClose": "닫기",
-    "queued": "대기 중"
+    "queued": "대기 중",
+    "unreadAfterUpdate": "업데이트 후 Orca가 {{location}}의 버전을 읽지 못했습니다.",
+    "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
+    "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다."
   },
   "backgroundWorkerPaused": {
     "title": "반복해서 중단된 일부 백그라운드 작업을 일시 중지했습니다",
