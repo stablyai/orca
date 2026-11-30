@@ -15,7 +15,10 @@ import {
   resetStructuredAgentSessionFencesForTests
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
 import { useStructuredAgentSessionHold } from '@/components/native-chat/session/structured/use-structured-agent-session-hold'
+import { createNativeChatComposerWorkspaceSelector } from '@/components/native-chat/composer/controls/native-chat-composer-workspace'
+import { selectExecutionHostDisplayLabel } from '../hosts/display/execution-host-display-label'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
@@ -40,6 +43,7 @@ const AGENT = {
 
 const VIEW_STATUS = {
   runtimeId: 'runtime-host',
+  machineName: "Owner's MacBook Pro",
   rendererGraphEpoch: 1,
   graphStatus: 'ready',
   authoritativeWindowId: null,
@@ -248,7 +252,31 @@ describe('teammate view host status, chat materialization, and device-scoped cha
     const hold = renderHook(() =>
       useStructuredAgentSessionHold({ sessionId: 'chat-1', target, surface: 'pane' })
     )
+    await act(async () => {})
     hold.unmount()
+    await act(async () => {})
     expect(api.sent.map((call) => call.method)).not.toContain('agentSession.hold')
+    expect(api.sent.map((call) => call.method)).not.toContain('agentSession.release')
+  })
+
+  it('displays the host machine name and folder kind in the composer footer instead of the raw view id', async () => {
+    setupApi()
+    ownerOnHome()
+    act(() => viewTeammateWorkspace(AGENT, 'acct-p', 'people-row'))
+    await ensureRuntimeEnvironmentCompatible(VIEW)
+
+    const state = useAppStore.getState()
+    expect(selectExecutionHostDisplayLabel(state, teammateViewHostId(K))).toBe(
+      "Owner's MacBook Pro"
+    )
+    const selectComposerWorkspace = createNativeChatComposerWorkspaceSelector('chat-tab-1', {
+      worktreeId: K,
+      runtimeEnvironmentId: VIEW
+    })
+    expect(selectComposerWorkspace(state)).toMatchObject({
+      machine: "Owner's MacBook Pro",
+      checkout: 'Helper',
+      kind: 'folder'
+    })
   })
 })

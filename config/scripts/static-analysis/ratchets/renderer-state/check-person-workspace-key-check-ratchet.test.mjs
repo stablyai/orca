@@ -64,17 +64,20 @@ it('does not drop export function bodies before a semicolon-less re-export', () 
   ).toBe(1)
 })
 
-it('catches aliased imports and raw prefix literals', () => {
+it('catches aliased imports, re-export aliases, and raw prefix literals', () => {
   expect(
     countPersonWorkspaceKeyChecks(
       [
         "import { parsePersonWorkspaceKey as parseK } from './person-workspace-key'",
         'if (parseK(id)) {}',
+        "export { isPersonWorkspaceKey as sneakCheck } from './person-workspace-key'",
+        "export * from './teammate-view-environment'",
+        "export type { PersonWorkspaceKey } from './person-workspace-key'",
         "if (id.startsWith('person:')) {}",
         'if (env.startsWith(`teammate-view:`)) {}'
       ].join('\n')
     )
-  ).toBe(3)
+  ).toBe(5)
 })
 
 it('fails when a renderer file not in the baseline checks for a person workspace', () => {

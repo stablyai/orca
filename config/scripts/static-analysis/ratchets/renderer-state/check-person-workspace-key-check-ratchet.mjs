@@ -40,6 +40,9 @@ const REEXPORT_DECL =
   /^\s*export\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s+from\s*['"][^'"]+['"]\s*;?/gm
 const ALIAS_SPECIFIER = /\b([\w$]+)\s+as\s+([\w$]+)\b/g
 const RAW_PREFIX_LITERAL = /['"`](?:person:|teammate-view:)/g
+const WILDCARD_REEXPORT_FROM_IDENTITY =
+  /^\s*export\s+\*(?:\s+as\s+[\w$]+)?\s+from\s*['"][^'"]*(?:person-workspace-key|teammate-view-owner-name|teammate-view-environment)['"]\s*;?$/
+const TYPE_REEXPORT_DECL = /^\s*export\s+type\b/
 
 function stripCommentsKeepingStrings(text) {
   let out = ''
@@ -90,12 +93,30 @@ export function isScannedFile(rel) {
   )
 }
 
+function countReexportedCheckNames(text) {
+  let count = 0
+  for (const match of text.matchAll(REEXPORT_DECL)) {
+    const statement = match[0]
+    if (TYPE_REEXPORT_DECL.test(statement)) {
+      continue
+    }
+    const brace = statement.match(/\{([^}]*)\}/)
+    if (brace) {
+      count += [...brace[1].matchAll(CHECK)].length
+    } else if (WILDCARD_REEXPORT_FROM_IDENTITY.test(statement)) {
+      count += 1
+    }
+  }
+  return count
+}
+
 export function countPersonWorkspaceKeyChecks(text) {
   const withoutComments = stripCommentsKeepingStrings(text)
   const aliases = collectAliasedCheckNames(withoutComments)
+  let count = countReexportedCheckNames(withoutComments)
   const body = withoutComments.replace(IMPORT_DECL, '').replace(REEXPORT_DECL, '')
   const codeWithoutStrings = stripCommentsAndQuotedStrings(body)
-  let count = [...codeWithoutStrings.matchAll(CHECK)].length
+  count += [...codeWithoutStrings.matchAll(CHECK)].length
   if (aliases.size > 0) {
     const escaped = [...aliases].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     const aliasPattern = new RegExp(`\\b(?:${escaped.join('|')})\\b`, 'g')

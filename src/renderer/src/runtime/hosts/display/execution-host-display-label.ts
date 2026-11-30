@@ -12,6 +12,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import type { AppState } from '@/store/types'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
@@ -37,6 +38,12 @@ export function selectExecutionHostDisplayLabel(
       return (options.t ?? translate)('bots.share.ownersComputer', '{{name}}’s computer', {
         name: shared.ownerName
       })
+    }
+    const machineName = readRuntimeHostStatusEntry(
+      parsed.environmentId
+    )?.status?.machineName?.trim()
+    if (machineName) {
+      return machineName
     }
   }
   if (parsed?.kind === 'ssh') {
