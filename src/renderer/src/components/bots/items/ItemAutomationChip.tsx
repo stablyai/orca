@@ -83,8 +83,8 @@ export function ItemAutomationChip({
           {card}
         </HoverCardContent>
       </HoverCard>
-      <PopoverContent side="bottom" align="start" className="w-64 p-2.5 text-xs leading-4">
-        {card}
+      <PopoverContent side="bottom" align="start" className="w-64">
+        <div className="p-2.5 text-xs leading-4 [overflow-wrap:anywhere]">{card}</div>
       </PopoverContent>
     </Popover>
   )
