@@ -34,7 +34,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
     'Pass --pr null, --gitlab-issue null, or --gitlab-mr null to clear only the matching link.',
     'Each link flag updates its own field and leaves unrelated links unchanged. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.',
     '--hide takes the worktree out of the sidebar without touching its checkout, branch or terminals; the jump palette still finds it when you type its name, and --unhide (or Show under Hidden workspaces) lists it again.',
-    'On a folder workspace (folder:<id>, or a path:/name: selector that matches one), only --display-name, --comment, --workspace-status and --unread/--read apply. Parent, link and --hide/--unhide flags are refused; link it with orca reference add.'
+    'On a folder workspace (folder:<id>, or a path:/name: selector that matches one), only --display-name, --comment, --workspace-status and --unread/--read apply. Parent, link and --hide/--unhide flags are refused; link it with orca reference add. A folder workspace has no automatic name, so a blank --display-name is refused.'
   ],
   examples: [
     'orca worktree set --worktree active --linear-issue STA-335 --json',

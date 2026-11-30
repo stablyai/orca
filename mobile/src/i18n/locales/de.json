@@ -527,6 +527,8 @@
       "canContinue": "Die Unterhaltung kann fortgesetzt werden.",
       "crash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
       "quit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
+      "reboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+      "rebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
       "remote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
       "unnamedServer": "dem entfernten Server",
       "update": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet."
@@ -3296,7 +3298,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Warnung zur Erstellung des Arbeitsbereichs ausblenden",
-      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig."
+      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig.",
+      "dismissSetupUpdateNotice": "Update-Hinweis schließen"
     },
     "diffLineRow": {
       "addNoteLabel": "Notiz zu Zeile {{line}} hinzufügen",
@@ -6554,6 +6557,13 @@
         "madeNeedsYou": "· Eintrag mit Status „Braucht dich“ hinzugefügt",
         "made": "· Eintrag hinzugefügt",
         "linked": "· Verknüpft: {{links}}",
+        "openChat": "Chat öffnen",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "setWait": "hat Warten {{name}} gesetzt",
         "onPr": "auf PR #{{number}}",
         "workerStarted": "Worker gestartet:",
         "workerFailed": "Worker gestoppt:",
