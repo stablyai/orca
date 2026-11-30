@@ -1,6 +1,7 @@
 // Install lazily after Electron finalizes the profile path; runtimes without structured requests need no store. Journal-open failures install a refusal.
 
 import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-runtime'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   structuredAgentSessionTeardownTrigger,
@@ -41,12 +42,23 @@ export const STRUCTURED_AGENT_LAUNCH_ARGS_REQUIRED =
 export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
   'structured agent-session host requires a logger'
 
+/** Background work that must not outlive the app or server: once it is shutting down, the host is
+ *  never installed for it, even after waiting out a stop; it cancels instead. */
+export type StructuredAgentSessionHostRequest = { refuseDuringShutdown?: boolean }
+
 /** A factory runs only when this call installs: building deps has side effects (e.g. the bot tool-secret sweep). */
 export function ensureStructuredAgentSessionHost(
-  deps: StructuredAgentSessionRuntimeDeps | (() => StructuredAgentSessionRuntimeDeps)
+  deps: StructuredAgentSessionRuntimeDeps | (() => StructuredAgentSessionRuntimeDeps),
+  request: StructuredAgentSessionHostRequest = {}
 ): Promise<StructuredAgentSessionHost> {
+  // Checked here, after every await its caller made and again after a stop it waited out.
+  if (request.refuseDuringShutdown && isHostShuttingDown()) {
+    return Promise.reject(
+      Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
+    )
+  }
   if (stopping) {
-    return stopping.then(() => ensureStructuredAgentSessionHost(deps))
+    return stopping.then(() => ensureStructuredAgentSessionHost(deps, request))
   }
   // A failed open must not poison the slot forever — the next call retries.
   if (!installing) {

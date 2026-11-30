@@ -1,34 +1,16 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
-import type { WorkerThreadFactory } from './worker-thread-transport'
-import type { Transferable } from 'node:worker_threads'
+import type {
+  WorkerThreadRequestOwner,
+  WorkerThreadRequestQueueOptions
+} from './worker-thread-request-queue-options'
 import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 
+export type {
+  WorkerThreadRequestOwner,
+  WorkerThreadRequestQueueOptions
+} from './worker-thread-request-queue-options'
+
 /** Serialize worker calls; failures must never move their work onto the main thread. */
-
-export type WorkerThreadRequestQueueOptions<TRequest> = {
-  factory: WorkerThreadFactory
-  idleTeardownMs: number
-  /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
-  maxConsecutiveDeaths: number
-  countSpawnFailures?: boolean
-  /** Allow one demand-driven retry after an owner's crash loop cools off. */
-  ownerCrashRetryMs?: number
-  /** Omit for an unbounded queue. */
-  queueCap?: { maxQueuedCalls: number; describeFull: (request: TRequest) => string }
-  /** Progress messages restart the active call deadline without settling it. */
-  isProgress?: (message: { id: number }) => boolean
-  createUnavailableError: (message: string) => Error
-  describeTimeout: (timeoutMs: number) => string
-  describeExit: (code: number) => string
-  describeCrashLoop: (lastError: string) => string
-  /** Called only on the first spawn failure. */
-  onUnavailable: (error: unknown) => void
-  /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
-  awaitRetirement?: boolean
-  transferList?: (request: TRequest) => readonly Transferable[]
-}
-
-export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
 
 type OwnerFailures = { consecutiveDeaths: number; refused: Error | null; retryAt?: number }
 
@@ -40,6 +22,8 @@ type PendingCall<TRequest, TResponse> = {
   timer: NodeJS.Timeout | null
   signal?: AbortSignal
   owner?: WorkerThreadRequestOwner
+  /** An abort only withdraws the call while it waits; a running one finishes, so no thread retires. */
+  abortWhileQueuedOnly?: boolean
   cleanupAbort: () => void
 }
 
@@ -73,7 +57,8 @@ export class WorkerThreadRequestQueue<
     buildRequest: (id: number) => TRequest,
     timeoutMs: number,
     signal?: AbortSignal,
-    owner?: WorkerThreadRequestOwner
+    owner?: WorkerThreadRequestOwner,
+    abortWhileQueuedOnly = false
   ): Promise<TResponse> {
     return new Promise((resolve, reject) => {
       if (this.disposed) {
@@ -108,9 +93,13 @@ export class WorkerThreadRequestQueue<
         timer: null,
         signal,
         owner,
+        abortWhileQueuedOnly,
         cleanupAbort: () => signal?.removeEventListener('abort', abort)
       }
       const abort = (): void => {
+        if (this.active === call && abortWhileQueuedOnly) {
+          return
+        }
         if (this.active === call) {
           this.host.destroy()
         } else {

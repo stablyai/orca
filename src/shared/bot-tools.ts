@@ -173,6 +173,8 @@ export type BotOwnTool = {
   remote: boolean
   /** Present only on a tool Orca signs in to itself, whichever agent the bot runs. */
   signIn?: BotToolSignInStatus
+  /** Its saved key is missing or doesn't open on this computer, and its server offers no sign-in. */
+  keyMissing?: true
 }
 
 /** A tool the bot gets from its owner's own config; read-only here. */

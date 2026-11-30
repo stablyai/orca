@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { basename, extname, join, win32 } from 'node:path'
 import {
   buildManagedCommandHook,
@@ -22,6 +21,7 @@ import {
   wrapRuntimeHomePosixHookCommand
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { hookDefaultConfigDir } from './hook-default-config-dir'
 import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   claudeManagedHookForms,
@@ -57,7 +57,7 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
 export type NativeHookFormOptions = { execForm?: boolean }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
-  return join(configDir ?? join(homedir(), settings.configDirName), 'settings.json')
+  return join(configDir ?? hookDefaultConfigDir(settings.configDirName), 'settings.json')
 }
 
 export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {

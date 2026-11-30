@@ -135,3 +135,76 @@ export const stoppedWorker = defineFixture({
     </div>
   )
 })
+
+// A PR watch re-armed after its deadline, a second wait cancelled, and the live one: each link reads
+// "set wait <name>" and each end one line with the chat it woke.
+const PR = 'stablyai/orca#48061'
+const watchFacts = (id: string) => ({
+  id,
+  name: `PR ${PR}`,
+  on: ['ci_finished', 'review'].map((event) => ({ source: 'github', event, subject: PR }))
+})
+const recheck = { id: 'w3', name: 'Light recheck', on: [] }
+const orca = { kind: 'orca' as const, why: 'wait' }
+const waitEvents: BotItemEvent[] = [
+  { id: 'w1', kind: 'made', actor: by, data: {}, at: minutes(0) },
+  {
+    id: 'w2',
+    kind: 'linked',
+    actor: by,
+    data: { links: ['automation:w-a'], automations: [watchFacts('w-a')] },
+    at: minutes(1)
+  },
+  {
+    id: 'w3',
+    kind: 'wait_ended',
+    actor: orca,
+    data: { ...watchFacts('w-a'), ending: { kind: 'deadline', at: minutes(120) }, chatId: 'c1' },
+    at: minutes(120)
+  },
+  {
+    id: 'w4',
+    kind: 'linked',
+    actor: by,
+    data: { links: ['automation:w-b'], automations: [watchFacts('w-b')] },
+    at: minutes(122)
+  },
+  {
+    id: 'w5',
+    kind: 'wait_ended',
+    actor: orca,
+    data: {
+      ...watchFacts('w-b'),
+      ending: {
+        kind: 'event',
+        at: minutes(150),
+        event: { source: 'github', event: 'ci_finished' }
+      },
+      chatId: 'c1'
+    },
+    at: minutes(150)
+  },
+  {
+    id: 'w6',
+    kind: 'linked',
+    actor: by,
+    data: { links: ['automation:w3'], automations: [recheck] },
+    at: minutes(151)
+  },
+  {
+    id: 'w7',
+    kind: 'wait_ended',
+    actor: orca,
+    data: { ...recheck, ending: { kind: 'cancelled', at: minutes(160) } },
+    at: minutes(160)
+  }
+]
+
+export const waitLines = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList bot={bot} item={item} events={waitEvents} />
+    </div>
+  )
+})

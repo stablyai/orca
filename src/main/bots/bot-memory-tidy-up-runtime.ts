@@ -134,7 +134,8 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     ownerNames: hostOwnerNames,
     memoryFiles,
     homeFolder: (bot) => botHomeFolder(bot),
-    sessions: runtimeBotAutomationSessions(runtime),
+    // Never installs the chat host again once the host is shutting down.
+    sessions: runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true }),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
@@ -145,6 +146,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       noteInChat(bot.chatSessionId ?? undefined, turnedOff(lastError))
     },
     power: systemBackgroundRunPower(),
+    changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now
   })
   runners.set(runtime, runner)

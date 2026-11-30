@@ -22,7 +22,8 @@ export function installPaneTitleObservation(session: ConnectPanePtySession): voi
     const paneTitle = decision.displayTitle
     // Only active split titles drive the tab to avoid flicker; focus changes copy the newly active pane’s stored title.
     session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, paneTitle, {
-      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id
+      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,
+      rawTitle: decision.rawTitle
     })
     // Stale expiry updates display without feeding completion; silence mid-task is not observed idle.
     if (!meta?.staleWorkingTitleClear && session.syncAgentTaskCompleteTrackingEnabled()) {
