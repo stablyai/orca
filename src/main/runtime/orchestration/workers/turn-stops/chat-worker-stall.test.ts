@@ -82,8 +82,18 @@ function chatWorker() {
     feed.onItems?.([itemId])
     await vi.advanceTimersByTimeAsync(0)
   }
+  // A head read the test answers late: it reports the head as it stood when the read began.
   const hangHead = () => {
-    journal.head = () => new Promise(() => {})
+    const late: (() => void)[] = []
+    journal.head = () => {
+      const at = head
+      return new Promise((resolve) => late.push(() => resolve({ epoch: 'epoch-1', sequence: at })))
+    }
+    return () => {
+      for (const answer of late.splice(0)) {
+        answer()
+      }
+    }
   }
   const watch = (processStartedAt?: number) =>
     new ChatWorkerModelWait(
@@ -354,5 +364,32 @@ it('tells a second quiet after a slow read showed output, at the same journal he
   await vi.advanceTimersByTimeAsync(12 * MINUTE)
   expect(worker.mail()).toHaveLength(2)
   watch.dispose()
+  worker.db.close()
+})
+
+it('keys a later quiet on its own head when an earlier quiet\'s head read answers late', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-1', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(11 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  before.dispose()
+
+  // After a restart the first head read is slow: that quiet is told under its own key.
+  const answerLate = worker.hangHead()
+  const after = worker.watch()
+  after.observe(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(11 * MINUTE)
+  expect(worker.mail()).toHaveLength(2)
+  // A new tool call, then a new quiet; the old read answers, with the old head, as it is told.
+  await worker.write('tool-2', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  answerLate()
+  await vi.advanceTimersByTimeAsync(MINUTE)
+  expect(worker.mail()).toHaveLength(3)
+  after.dispose()
   worker.db.close()
 })

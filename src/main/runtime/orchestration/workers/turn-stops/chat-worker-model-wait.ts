@@ -42,8 +42,8 @@ type Watch = {
   settle?: { activityAt: number; since: number }
   /** A late timer (the machine slept) gives the provider until then; the quiet keeps its identity. */
   graceUntil?: number
-  /** The one journal head read out: a read that outlives its deadline isn't started again. */
-  headRead?: Promise<AgentJournalCursor | null>
+  /** The journal head read out for the quiet since `since`: not started again for that quiet. */
+  headRead?: { since: number; read: Promise<AgentJournalCursor | null> }
   /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
   generation: number
   cancelTimer: () => void
@@ -292,7 +292,14 @@ export class ChatWorkerModelWait {
       return
     }
     const { activityAt } = watch
-    const head = readJournalHead(this.journal, sessionId, watch, this.setTimer, HEAD_DEADLINE_MS)
+    const head = readJournalHead(
+      this.journal,
+      sessionId,
+      watch,
+      activityAt,
+      this.setTimer,
+      HEAD_DEADLINE_MS
+    )
     void head.then((head) => {
       if (this.watches.get(sessionId) !== watch || watch.activityAt !== activityAt) {
         // A change meanwhile restarted the stopwatch, and the timer armed below tells of it.
