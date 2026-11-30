@@ -24829,12 +24829,16 @@
       "orca": "Orca",
       "agents": "Agents",
       "otherTerminals": "Autres terminaux",
-      "privateBytes": "Mémoire engagée par Orca, les agents et les terminaux"
+      "privateBytes": "Mémoire engagée par Orca, les agents et les terminaux",
+      "teammates": "Coéquipiers"
     },
     "chatRow": {
       "tooltip": "Chat {{agent}}, y compris les processus qui s’exécutent en dessous"
     },
-    "sharedAgentProcesses": "Processus d’agent partagés"
+    "sharedAgentProcesses": "Processus d’agent partagés",
+    "sharedWithTeammates": "Partagé avec des coéquipiers",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "Force la fermeture du terminal de {{name}}. Tout travail non enregistré dans le volet est perdu. Action irréversible."
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",

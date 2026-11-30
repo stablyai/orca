@@ -16,7 +16,7 @@ import {
 } from '../../ipc/pty/pty-host-bindings'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import { installPtySessionListingIpcHandler } from '../../ipc/pty/ipc/session-listing'
-import { listOwnerRegisteredPtys, registerPty, unregisterPty } from '../../memory/pty-registry'
+import { partitionRegisteredPtys, registerPty, unregisterPty } from '../../memory/pty-registry'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
@@ -88,7 +88,7 @@ it('keeps every owner-facing reader as it was while a teammate’s terminal runs
       sessions: await sessions(),
       ps: await liveTerminals(r, 'owner-desk'),
       terminals: await listed(r, 'owner-desk'),
-      registry: listOwnerRegisteredPtys().map((pty) => pty.ptyId)
+      registry: partitionRegisteredPtys().owner.map((pty) => pty.ptyId)
     })
   registerPty({
     ptyId: owners.ptyId,

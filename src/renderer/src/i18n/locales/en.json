@@ -26577,12 +26577,16 @@
       "orca": "Orca",
       "agents": "Agents",
       "otherTerminals": "Other terminals",
-      "privateBytes": "Committed by Orca, agents and terminals"
+      "privateBytes": "Committed by Orca, agents and terminals",
+      "teammates": "Teammates"
     },
     "chatRow": {
       "tooltip": "{{agent}} chat, including the processes running under it"
     },
-    "sharedAgentProcesses": "Shared agent processes"
+    "sharedAgentProcesses": "Shared agent processes",
+    "sharedWithTeammates": "Shared with teammates",
+    "teammateTerminal": "Terminal",
+    "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone."
   },
   "browserExtensions": {
     "permission": {

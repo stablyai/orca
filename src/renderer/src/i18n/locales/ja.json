@@ -25620,8 +25620,12 @@
       "orca": "Orca",
       "agents": "Agent",
       "otherTerminals": "その他のターミナル",
-      "privateBytes": "Orca、Agent、ターミナルによるコミット済みメモリ"
-    }
+      "privateBytes": "Orca、Agent、ターミナルによるコミット済みメモリ",
+      "teammates": "チームメイト"
+    },
+    "sharedWithTeammates": "チームメイトと共有",
+    "teammateTerminal": "ターミナル",
+    "killTeammateTerminal": "{{name}} のターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。"
   },
   "workspaceSpace": {
     "table": {
