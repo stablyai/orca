@@ -7,13 +7,13 @@ import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
@@ -46,7 +46,7 @@ export function MobileBotToolPage(props: {
   showToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const { client, bot, tool, problem } = props
   const name = botToolAppName(tool.name)
   const [signingIn, setSigningIn] = useState(props.signInFirst)
@@ -173,10 +173,26 @@ export function MobileBotToolPage(props: {
     <>
       <SheetHeader
         title={name}
-        subtitle={botToolSignInLine(face, t, props.hostName) ?? undefined}
+        subtitle={
+          face === 'update-needed'
+            ? undefined
+            : (botToolSignInLine(face, t, props.hostName) ?? undefined)
+        }
         onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
       />
       {props.banner}
+      {face === 'update-needed' ? (
+        <SettingsSection first>
+          <HostUpdateNotice
+            variant="row"
+            hostName={props.hostName}
+            feature={t(
+              'bots.tools.signInNeedsNewerOrca',
+              'Signing in to apps needs a newer version.'
+            )}
+          />
+        </SettingsSection>
+      ) : null}
       {trouble ? (
         <SettingsSection title={t('bots.tools.problem', 'Problem')} first>
           <ListRow
@@ -257,7 +273,7 @@ export function MobileBotToolPage(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   detail: { marginTop: spacing.sm },
   detailText: {
     fontFamily: typography.monoFamily,

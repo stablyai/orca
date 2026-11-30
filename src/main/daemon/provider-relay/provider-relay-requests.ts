@@ -8,6 +8,7 @@ import {
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
 import type { ProviderRelayHost } from './provider-relay-host'
+import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-relay-front-requests'
 
 function isRelayRequest(request: DaemonRequest): request is ProviderRelayRequest {
   return PROVIDER_RELAY_REQUEST_TYPES.has(request.type)
@@ -21,7 +22,7 @@ export function answerProviderRelayRequest(
   relays: ProviderRelayHost
 ): Promise<unknown> | undefined {
   if (!isRelayRequest(request)) {
-    return undefined
+    return answerToolRelayFrontRequest(request, client, socket, relays.toolRelayFront)
   }
   if (!client?.authenticatedPairEstablished || client.controlSocket !== socket) {
     return Promise.reject(new Error('Relay host unavailable'))
@@ -37,7 +38,14 @@ export function answerProviderRelayRequest(
   switch (request.type) {
     case 'relaySpawn':
       return relays
-        .spawn(request.payload?.spec, request.payload?.chatKey, payload.policy, payload.agent)
+        .spawn(
+          request.payload?.spec,
+          request.payload?.chatKey,
+          payload.policy,
+          payload.agent,
+          payload.keep,
+          payload.toolGrants
+        )
         .then((spawned) => ('relayId' in spawned ? { ...spawned, ...instance } : spawned))
     case 'relayAttach':
       if (!client.streamSocket) {
@@ -48,7 +56,8 @@ export function answerProviderRelayRequest(
         { socket: client.streamSocket, framing: client.streamFraming },
         relayId,
         payload.fromSeq,
-        payload.policy
+        payload.policy,
+        payload.kept
       )
     case 'relayWrite':
       // A notification can't hear a refusal, so a refused write would vanish; only requests may write.

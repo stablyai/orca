@@ -289,6 +289,7 @@ export function journalSqlReads(
         const page = await read({
           kind: 'items-by-kind',
           kinds: filter.kinds,
+          ...(filter.running ? { running: true } : {}),
           afterOrdinal,
           limit: VISIT_PAGE
         })

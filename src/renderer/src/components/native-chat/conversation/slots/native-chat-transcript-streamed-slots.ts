@@ -1,4 +1,5 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { isOnlyQuietBotMarker } from '../../../../../../shared/bot-quiet-result'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -17,6 +18,7 @@ import {
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { nativeChatWorkRunMember } from '../../../../../../shared/native-chat/transcript/folding/native-chat-work-run'
 import { NATIVE_CHAT_ACTIVITY_ROW_GAP_PX } from './native-chat-activity-row-joins'
+import { NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX } from './native-chat-bar-over-compaction'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
   nativeChatRowHeightWithControlsInFlow
@@ -91,6 +93,8 @@ function drawnFacts(message: NativeChatMessage): string {
     content.hasText,
     content.hasImages,
     content.markdown.trim() !== '',
+    // A bot's answer that is only the quiet marker takes no slot.
+    isOnlyQuietBotMarker(content.markdown),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length
@@ -101,17 +105,20 @@ function sameBesideText(saved: NativeChatMessage, current: NativeChatMessage): b
   return (
     saved.id === current.id &&
     saved.blocks.length === current.blocks.length &&
-    saved.blocks.every(
-      (block, index) =>
-        block === current.blocks[index] ||
-        (block.type === 'text' && current.blocks[index]?.type === 'text')
-    ) &&
+    saved.blocks.every((block, index) => {
+      const next = current.blocks[index]
+      // A text block's presentation picks how its row draws (a compaction marker, a plan card).
+      return (
+        block === next ||
+        (block.type === 'text' && next?.type === 'text' && block.presentation === next.presentation)
+      )
+    }) &&
     drawnFacts(saved) === drawnFacts(current)
   )
 }
 
 /** The slot's estimate for its current text, as a full build gives it: its own estimate, with its
- *  controls in flow (capped) when they were, less an activity join's pull. Null when the built
+ *  controls in flow (capped) when they were, less an activity join's or compaction's pull. Null when the built
  *  estimate can't be told apart that way. */
 function streamedSlotHeight(
   slot: NativeChatMessageSlot,
@@ -119,9 +126,11 @@ function streamedSlotHeight(
   current: NativeChatMessage,
   typography: NativeChatTranscriptSlotsInput['typography']
 ): number | null {
-  const pull = slot.followsActivity
-    ? (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * (typography?.spacingScale ?? 1)
-    : 0
+  const scale = typography?.spacingScale ?? 1
+  const pull =
+    (slot.followsActivity
+      ? (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * scale
+      : 0) + (slot.barMeetsCompaction ? NATIVE_CHAT_BAR_OVER_COMPACTION_PULL_PX * scale : 0)
   const own = nativeChatMessageSlotHeight(before, slot, typography)
   const grown = nativeChatMessageSlotHeight(current, slot, typography)
   // Each reading of the built estimate (controls in flow or not) that matches it.

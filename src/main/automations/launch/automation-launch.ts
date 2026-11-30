@@ -1,4 +1,7 @@
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationBotResultsTo
+} from '../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
   AutomationRun,
@@ -10,6 +13,15 @@ import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution
 import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
+
+/** An event run meant for its thread that got none: no thread on the event, or an older cloud. */
+export function missedItsThread(
+  automation: Pick<Automation, 'bot'>,
+  run: Pick<AutomationRun, 'trigger'>,
+  resultsTo: AutomationBotResultsTo
+): boolean {
+  return resultsTo === 'none' && automation.bot?.resultsTo === 'thread' && run.trigger === 'event'
+}
 
 export type AutomationLaunch = {
   sessionKind?: 'terminal' | 'chat'
@@ -33,11 +45,14 @@ export type AutomationLaunch = {
 }
 
 /** Launches a run in main. */
-export type AutomationMainLauncher<Target> = (request: {
+export type AutomationMainLauncher<Target> = ((request: {
   automation: Automation
   run: AutomationRun
   target: Target
-}) => Promise<AutomationLaunch>
+}) => Promise<AutomationLaunch>) & {
+  /** Preload lazy launch modules before the final synchronous admission check. */
+  prepare?: () => Promise<void>
+}
 
 export type AutomationLauncher = AutomationMainLauncher<AutomationRepoRunTarget>
 

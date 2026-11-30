@@ -31,7 +31,7 @@ export type ProviderRelayStream = {
   framing?: DaemonStreamFraming
 }
 
-export type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize'
+export type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
 
 /** One client's hold on a relay. Once released (detach or takeover) it sends nothing and waits on nothing. */
 export class ProviderRelayAttachment {
@@ -53,6 +53,8 @@ export class ProviderRelayAttachment {
   }
 
   private nudge: ReturnType<typeof setTimeout> | null = null
+  /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
+  private onDrain: (() => void) | null = null
 
   release(): void {
     if (this.released) {
@@ -100,10 +102,28 @@ export class ProviderRelayAttachment {
     return true
   }
 
-  /** Unanswered requests, in seq order; false once released. */
-  async sendPending(records: ProviderRelayRecord[]): Promise<boolean> {
+  /** The initialize answer, kept lines and held requests, as events, so no reply line has to carry
+   *  them; false once released. */
+  async sendPreamble(
+    initializeResult: string | null,
+    kept: ProviderRelayRecord[],
+    pending: ProviderRelayRecord[]
+  ): Promise<boolean> {
+    return (
+      (initializeResult === null ||
+        (await this.sendPieces('relayInitialize', 0, initializeResult))) &&
+      (await this.sendRecords('relayKept', kept)) &&
+      (await this.sendRecords('relayPending', pending))
+    )
+  }
+
+  /** Kept lines or unanswered requests, in seq order; false once released. */
+  async sendRecords(
+    event: ProviderRelayLineEvent,
+    records: ProviderRelayRecord[]
+  ): Promise<boolean> {
     for (const { seq, line } of records) {
-      if (!(await this.sendPieces('relayPending', seq, line))) {
+      if (!(await this.sendPieces(event, seq, line))) {
         return false
       }
     }
@@ -121,18 +141,36 @@ export class ProviderRelayAttachment {
         clearTimeout(this.nudge)
         this.nudge = null
       }
+      if (this.onDrain) {
+        this.stream.socket.off('drain', this.onDrain)
+        this.onDrain = null
+      }
       return
     }
-    if (this.nudge) {
+    if (this.nudge || this.onDrain) {
       return
     }
     this.nudge = setTimeout(() => {
       this.nudge = null
+      const next = Math.min(delayMs * 2, RELAY_ACK_NUDGE_MAX_MS)
+      // A client that isn't reading gets no asks and no polling: its stream's drain asks again.
+      if (this.stream.socket.writableNeedDrain === true) {
+        this.onDrain = () => {
+          this.onDrain = null
+          const seq = askedSeq()
+          if (seq !== null) {
+            this.askForAck(seq)
+          }
+          this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
+        }
+        this.stream.socket.once('drain', this.onDrain)
+        return
+      }
       const seq = askedSeq()
       if (seq !== null) {
         this.askForAck(seq)
       }
-      this.whilePaused(true, askedSeq, Math.min(delayMs * 2, RELAY_ACK_NUDGE_MAX_MS))
+      this.whilePaused(true, askedSeq, next)
     }, delayMs)
     this.nudge.unref?.()
   }

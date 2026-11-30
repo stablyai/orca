@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
-  RELAY_CUT_KEY_MAX_CHARS,
-  RELAY_CUT_KEYS_MAX,
+  readProviderRelayCutKeys,
   type ProviderRelayAttachResult,
   type ProviderRelayListResult,
   type ProviderRelaySpawnResult,
-  type ProviderRelaySpawnSpec
+  type ProviderRelaySpawnSpec,
+  TOOL_RELAY_FRONT_REQUIREMENT
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
 import { waitAtMost } from './provider-relay-bounded-wait'
+import { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
 import { readProviderRelayDetachPolicy } from './provider-relay-idle-stop'
 import { validProviderRelaySpawnSpec } from './provider-relay-spawn-spec'
 import {
@@ -31,6 +32,8 @@ type RelayHostOptions = {
   entryPath: string | null
   /** Echoed in spawn and list replies so a client knows which daemon start holds an agent. */
   daemonInstance?: string | null
+  /** Holds a tool relay front (only where the relay protocol is advertised). */
+  toolRelayFront?: boolean
   platform?: NodeJS.Platform
   acceptsWork: () => boolean
   onLiveCountChanged: () => void
@@ -52,9 +55,23 @@ export class ProviderRelayHost {
   private ready: Promise<Prepared> | null = null
   private disposed = false
   private disposing: Promise<void> | null = null
+  /** The loopback address this start holds for the agents it keeps; null where none relays. */
+  readonly toolRelayFront: DaemonToolRelayFront | null
 
   constructor(private readonly options: RelayHostOptions) {
     this.platform = options.platform ?? process.platform
+    this.toolRelayFront =
+      this.supported && options.toolRelayFront && options.daemonInstance
+        ? new DaemonToolRelayFront(options.daemonInstance)
+        : null
+    if (this.toolRelayFront) {
+      this.toolRelayFront.onSettled = () => options.onLiveCountChanged()
+    }
+  }
+
+  /** No live agent, and no call or kept grant at the front; asked last, once otherwise idle. */
+  idle(): boolean {
+    return this.liveCount === 0 && this.toolRelayFront?.busy() !== true
   }
 
   get daemonInstance(): string | null {
@@ -83,7 +100,10 @@ export class ProviderRelayHost {
     spec: ProviderRelaySpawnSpec | undefined,
     chatKey: unknown,
     policy?: unknown,
-    agent?: unknown
+    agent?: unknown,
+    keep?: unknown,
+    /** The agent's tool grants, held in memory for its relay's life (only with a front). */
+    toolGrants?: unknown
   ): Promise<ProviderRelaySpawnResult> {
     if (!this.supported || this.disposed || !this.options.acceptsWork()) {
       return { refused: 'unavailable' }
@@ -111,9 +131,7 @@ export class ProviderRelayHost {
       }
     )
     const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
-    managed.child.on('error', (error: Error & { code?: unknown }) => {
-      failure.error ??= error
-    })
+    managed.child.on('error', (error: Error & { code?: unknown }) => void (failure.error ??= error))
     const relay = new ProviderRelay({
       relayId,
       chatKey,
@@ -128,6 +146,9 @@ export class ProviderRelayHost {
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
       onSettled: () => {
+        if (!relay.live) {
+          this.toolRelayFront?.forgetKept(relayId)
+        }
         this.removeIfFinished(relay)
         this.expireWhenAbandoned(relay)
         this.cap.forget(relay)
@@ -139,7 +160,10 @@ export class ProviderRelayHost {
       },
       onIdleUnread: () => this.cap.idleUnread(relay)
     })
+    // Held once its relay formed, before any I/O, so it goes with that relay and nothing outlives it.
+    this.toolRelayFront?.kept.keep(relayId, chatKey, toolGrants)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
+    relay.pending.kept.configure(keep)
     this.relays.set(relayId, relay)
     await managed.child.ready?.catch(() => {})
     // Shutdown during the launch closes this agent; the caller must not be told it runs.
@@ -169,11 +193,13 @@ export class ProviderRelayHost {
     stream: ProviderRelayStream,
     relayId: unknown,
     fromSeq: unknown,
-    policy?: unknown
+    policy?: unknown,
+    kept?: unknown
   ): Promise<ProviderRelayAttachResult> {
     // An ended relay's expiry keeps running through attaches: it lives at most a day after it ends.
     const relay = this.requireRelay(relayId)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
+    relay.pending.kept.sendOnAttach = kept === true
     try {
       const attached = await relay.attach(
         clientId,
@@ -203,7 +229,7 @@ export class ProviderRelayHost {
     relayId: unknown,
     seq: unknown,
     keepFrom?: unknown,
-    flags?: { cut?: unknown; held?: unknown; cutKeys?: unknown }
+    flags?: { cut?: unknown; held?: unknown; cutKeys?: unknown; savedThrough?: unknown }
   ): { ackedThrough: number; truncatedThrough: number } {
     const relay = this.requireAttached(clientId, relayId)
     const acked = relay.ack(
@@ -212,7 +238,10 @@ export class ProviderRelayHost {
       {
         cut: flags?.cut === true,
         held: flags?.held === true,
-        cutKeys: flags?.cutKeys === undefined ? undefined : relayCutKeys(flags.cutKeys)
+        cutKeys: flags?.cutKeys === undefined ? undefined : readProviderRelayCutKeys(flags.cutKeys),
+        ...(Number.isSafeInteger(flags?.savedThrough)
+          ? { savedThrough: Number(flags?.savedThrough) }
+          : {})
       }
     )
     this.removeIfFinished(relay)
@@ -233,7 +262,15 @@ export class ProviderRelayHost {
   }
 
   list(): ProviderRelayListResult {
-    return { relays: [...this.relays.values()].map((relay) => relay.info()) }
+    const kept = this.toolRelayFront?.kept
+    return {
+      relays: [...this.relays.values()].map((relay) =>
+        // Its tools answer only through this start's front, which an older app can't serve.
+        kept?.holds(relay.relayId)
+          ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
+          : relay.info()
+      )
+    }
   }
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */
@@ -244,6 +281,7 @@ export class ProviderRelayHost {
 
   private async disposeOnce(): Promise<void> {
     this.disposed = true
+    this.toolRelayFront?.dispose()
     this.cap.stop()
     this.retention.dispose()
     const relays = [...this.relays.values()]
@@ -279,6 +317,7 @@ export class ProviderRelayHost {
 
   private remove(relay: ProviderRelay): void {
     this.retention.clear(relay)
+    this.toolRelayFront?.forgetKept(relay.relayId)
     if (this.registered(relay)) {
       this.relays.delete(relay.relayId)
       void relay.dispose()
@@ -303,16 +342,4 @@ export class ProviderRelayHost {
     )
     return this.ready
   }
-}
-
-/** Opaque item keys a cut ack names; anything past the bounds is refused, not trimmed. */
-function relayCutKeys(value: unknown): string[] {
-  if (
-    !Array.isArray(value) ||
-    value.length > RELAY_CUT_KEYS_MAX ||
-    !value.every((key) => typeof key === 'string' && key.length <= RELAY_CUT_KEY_MAX_CHARS)
-  ) {
-    throw new Error('Invalid relay cut keys')
-  }
-  return value
 }

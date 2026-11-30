@@ -236,7 +236,8 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
   const mode = spec.permissionModeConfig
-  if (mode && acquire.permissionMode !== 'own') {
+  // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
+  if (mode && acquire.permissionMode !== 'own' && !connection.kept) {
     // Fail startup rather than silently use a different permission mode.
     const wanted = acquire.permissionMode ?? 'ask'
     const requested = child.permissionModes?.[wanted]
@@ -244,14 +245,23 @@ export async function initializeAcpStructuredSession(
       throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
     }
     const configId = options.modeConfigId()
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+    const current = (configOptions: typeof options.configOptions) =>
+      configOptions.find((option) => option.id === configId)?.currentValue
+    // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
+    const enforced =
+      started.kind !== 'new' &&
+      mode.reopenReportsEnforcedMode === true &&
+      current(options.configOptions) === requested
+    if (!enforced) {
+      await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+        assertStarting()
+        if (current(configOptions) !== requested) {
+          throw new Error('Permission mode could not be confirmed')
+        }
+        options.adoptConfigOptions(configOptions)
+      })
       assertStarting()
-      if (configOptions.find((option) => option.id === configId)?.currentValue !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
-    assertStarting()
+    }
   }
   // A load restores the conversation's own model, so only a new session runs the launch choice.
   if (started.kind === 'new' && launch.launchModel) {
