@@ -65,7 +65,6 @@ export async function launchAutomationTerminalAgent(
       return reused
     }
   }
-  gate.check()
   const execution: AgentLaunchSurfaceExecution = {
     runtime,
     signal: gate.signal,
@@ -145,7 +144,8 @@ export async function launchAutomationTerminalAgent(
             ...automationTerminalLaunchInputs(automation),
             // Run now is the user's act and may start a stopped WSL distro; a scheduled run never does.
             ...(run.trigger === 'scheduled' ? {} : { wslUserAct: true as const }),
-            surfaceOwner: false
+            surfaceOwner: false,
+            signal: gate.signal
           },
           {
             worktree: resolved,

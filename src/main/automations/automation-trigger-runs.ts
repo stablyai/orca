@@ -5,7 +5,10 @@ import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
-import type { AutomationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
+import {
+  automationRunFailure,
+  type AutomationRunFailure
+} from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed } from '../../shared/automation-once'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -81,8 +84,7 @@ export async function runScheduledOccurrence(
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }
 
-export const EARLIER_RUN_QUEUED =
-  'An earlier scheduled run was still waiting to start, so Orca skipped this one.'
+const EARLIER_RUN_QUEUED = automationRunFailure('earlierRunQueued')
 
 /** Another occurrence's row already waits behind a run that is still starting. */
 function scheduledRunQueued(
@@ -105,7 +107,7 @@ async function recordQueuedSkip(
   automation: Automation,
   scheduledFor: number
 ): Promise<void> {
-  if (await runs.repeatSkip(automation.id, EARLIER_RUN_QUEUED, scheduledFor)) {
+  if (await runs.repeatSkip(automation.id, EARLIER_RUN_QUEUED.error, scheduledFor)) {
     return
   }
   const skipped = await runs.createRun(automation, scheduledFor)
@@ -114,7 +116,7 @@ async function recordQueuedSkip(
       runId: skipped.id,
       status: 'skipped_unavailable',
       workspaceId: automation.workspaceId,
-      error: EARLIER_RUN_QUEUED
+      ...EARLIER_RUN_QUEUED
     })
   }
 }

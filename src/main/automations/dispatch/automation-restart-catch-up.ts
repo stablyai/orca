@@ -1,7 +1,7 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
-import { EARLIER_RUN_QUEUED, type AutomationTriggerRunContext } from '../automation-trigger-runs'
+import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { describeStrandedAutomationRun } from '../observation/run-completion-watcher'
 import { missedBeyondGrace } from './dispatch-refusal'
 
@@ -17,7 +17,7 @@ export function pickRestartCatchUpRuns(
   const newest = new Map<string, AutomationRun>()
   for (const run of runs) {
     // Slots skipped because this row was already queued do not supersede it.
-    if (run.trigger !== 'scheduled' || run.error === EARLIER_RUN_QUEUED) {
+    if (run.trigger !== 'scheduled' || run.errorCode === 'earlierRunQueued') {
       continue
     }
     const current = newest.get(run.automationId)

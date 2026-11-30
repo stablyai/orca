@@ -24,6 +24,8 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
+import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
+import { OrcaRuntimeWithTerminalCreateDeduplication } from '../runtime/terminal/launch/terminal-create-deduplication'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -400,5 +402,114 @@ describe('a launch step that timed out is withdrawn', () => {
     )
     expect(restart.alerts).toEqual([automation.name])
     service.stop()
+  })
+
+  it("hands a launch's abort to a terminal agent's start", async () => {
+    const { store, automation } = await storeWith()
+    const signals: (AbortSignal | undefined)[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an existing-workspace launch reads only these before its agent starts
+    const runtime = {
+      resolveManagedTerminalWorkspaceTarget: async () => ({
+        scope: {},
+        managedWorktree: { hostId: 'local', displayName: 'wt1' }
+      }),
+      launchAgentTerminal: (_worktree: string, opts: { signal?: AbortSignal }) => {
+        signals.push(opts.signal)
+        return new Promise(() => {})
+      }
+    } as unknown as OrcaRuntimeService
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: (request) => launchAutomationTerminalAgent(runtime, { ...request, runs: [] }),
+        available: () => true
+      }
+    })
+
+    await failThenWake(service, store, automation.id, TERMINAL_AGENT_START_LIMIT_MS, () => {})
+
+    expect(signals).toHaveLength(1)
+    expect(signals[0]?.aborted).toBe(true)
+    service.stop()
+  })
+
+  it("passes a terminal agent start's abort on to its terminal", async () => {
+    const signal = new AbortController().signal
+    const createTerminal = vi.fn(async () => ({ handle: 'h1' }))
+    const runtime = { store: { getRepos: () => [] }, createTerminal }
+
+    await OrcaRuntimeWithTerminalCreateDeduplication.prototype.launchAgentTerminal.call(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launchAgentTerminal reads only store and createTerminal here
+      runtime as unknown as OrcaRuntimeWithTerminalCreateDeduplication,
+      'id:wt1',
+      { agent: 'claude', prompt: '', signal },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only the ids and host of the resolved target
+      {
+        worktree: { id: 'r1::wt1', repoId: 'r1' },
+        repo: { id: 'r1', path: '/repo' }
+      } as unknown as Parameters<
+        OrcaRuntimeWithTerminalCreateDeduplication['launchAgentTerminal']
+      >[2]
+    )
+
+    expect(createTerminal).toHaveBeenCalledWith(
+      'id:r1::wt1',
+      expect.objectContaining({ signal }),
+      undefined,
+      expect.anything(),
+      undefined
+    )
+  })
+
+  it("withdraws a new chat's opening message when its launch aborts while the chat is founded", async () => {
+    const launch = new AbortController()
+    let delivered: boolean | undefined
+    const host = {
+      deps: { store: { getOperationRow: () => null }, agents: {} },
+      create: async (
+        _caller: unknown,
+        _attach: unknown,
+        opts: { beforeDelivery?: () => boolean }
+      ) => {
+        // The run's step runs out while the chat's journal is still opening.
+        await Promise.resolve().then(() => launch.abort())
+        delivered = opts.beforeDelivery?.() !== false
+        return { ok: true, value: { sessionId: 's1' } }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an at-rest create reads only the resolved intent here
+    const runtime = {
+      resolveStructuredAgentSessionCreateIntent: async () => ({
+        provider: 'claude',
+        agent: 'claude',
+        options: {},
+        location: { workspaceId: 'r1::wt1' }
+      })
+    } as unknown as OrcaRuntimeService
+
+    const created = createStructuredAgentSessionForWorktree({
+      runtime,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an at-rest create calls only deps and create on the host
+      ensureHost: async () =>
+        host as unknown as Awaited<
+          ReturnType<Parameters<typeof createStructuredAgentSessionForWorktree>[0]['ensureHost']>
+        >,
+      caller: { callerKey: 'automation' },
+      envelope: {
+        sessionId: 's1',
+        clientOperationId: 'op-1',
+        expectedRuntimeFence: 0,
+        payloadFingerprint: 'fp'
+      },
+      worktree: 'id:r1::wt1',
+      agent: 'claude',
+      activate: false,
+      atRest: true,
+      publishTab: false,
+      firstMessage: { clientMessageId: 'm1', body: { kind: 'message', role: 'user', blocks: [] } },
+      signal: launch.signal
+    })
+    await created
+
+    expect(delivered).toBe(false)
   })
 })

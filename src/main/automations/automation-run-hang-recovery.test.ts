@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import type { AutomationServiceOptions } from './automation-service-options'
-import { EARLIER_RUN_QUEUED } from './automation-trigger-runs'
 import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
 import type { AutomationLaunch } from './launch/automation-launch'
@@ -286,7 +285,10 @@ describe('a run that never launches', () => {
       .listAutomationRuns(automation.id)
       .filter((run) => run.status !== 'dispatching' && run.status !== 'pending')
     expect(skipped).toHaveLength(1)
-    expect(skipped[0]).toMatchObject({ status: 'skipped_unavailable', error: EARLIER_RUN_QUEUED })
+    expect(skipped[0]).toMatchObject({
+      status: 'skipped_unavailable',
+      errorCode: 'earlierRunQueued'
+    })
     expect(launch).toHaveBeenCalledTimes(1)
     service.stop()
   })
