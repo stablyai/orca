@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
+import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import { RelayDirectorHttpError } from './mobile-relay-resume-director'
 import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
-import { MobileEndpointNudgeRouter } from '../connection/mobile-endpoint-nudge-router'
 
 const hostOffline = () => new RelayOuterError(4404)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath
@@ -14,8 +14,8 @@ const downLogical = {
 } as never as StableLogicalRpcClient
 
 type Reconnect = RelayReconnectController
-// Every synchronous reset trigger: a screen opening the host, pull-to-refresh / Reconnect (both nudge a
-// down host as app-resume), and the app returning to the foreground. A network move is tested below.
+// Every reset trigger: a screen opening the host, pull-to-refresh / Reconnect (both nudge a down host as
+// app-resume), and the app returning to the foreground.
 const RESET_TRIGGERS: Record<string, (reconnect: Reconnect) => void> = {
   'screen opens the host': (reconnect) => reconnect.handleDemand(downLogical),
   'pull-to-refresh or Reconnect': (reconnect) =>
@@ -70,69 +70,18 @@ describe('RelayReconnectController offline backoff', () => {
     return made
   }
 
-  function routerFor(reconnect: Reconnect) {
-    return new MobileEndpointNudgeRouter({
-      logical: downLogical,
-      controller: reconnect,
-      isStopped: () => false,
-      isForeground: () => true,
-      setForeground: () => {},
-      scheduleDirectProbe: () => {},
-      readLocalNetwork: async () => null,
-      onLocalNetworkArrival: () => {}
-    })
-  }
-
-  // A host whose every Relay dial answers 4404, counting real dials (attempts recovery lets through).
-  function offlineHost() {
-    let dials = 0
-    let reconnect: Reconnect
-    const dial = () => {
-      if (reconnect.deferral()) {
-        return
-      }
-      dials += 1
-      reconnect.registerFailure(hostOffline())
-    }
-    reconnect = new RelayReconnectController(
-      {
-        now: Date.now,
-        randomBytes: () => new Uint8Array([0xff, 0xff]),
-        setTimer: (handler, ms) => setTimeout(handler, ms),
-        clearTimer: clearTimeout
-      },
-      dial
+  it('a reset under a credential gate keeps the gate but drops the escalated offline streak', () => {
+    const { reconnect, onRetry } = backedOff()
+    reconnect.registerFailure(
+      new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, true)
     )
-    for (let i = 0; i < 5; i++) {
-      dial()
-      vi.advanceTimersByTime(60_000)
-    }
-    return { reconnect, router: routerFor(reconnect), dials: () => dials }
-  }
-
-  it('a network callback dials a backed-off host at once', () => {
-    const host = offlineHost()
-    const before = host.dials()
-    host.router.nudge('network-change')
-    expect(host.dials()).toBe(before + 1)
+    expect(reconnect.blocksUntilFreshCredential()).toBe(true)
+    reconnect.handleDemand(downLogical)
+    expect(reconnect.blocksUntilFreshCredential()).toBe(true)
+    expect(waitBeforeRetry(reconnect, onRetry)).toBeLessThanOrEqual(10_000)
   })
 
-  it('flapping network callbacks give at most one dial per host per 10 s', () => {
-    const hosts = Array.from({ length: 3 }, () => offlineHost())
-    const before = hosts.map((host) => host.dials())
-    for (let t = 0; t < 9_000; t += 300) {
-      for (const host of hosts) {
-        host.router.nudge('network-change')
-      }
-      vi.advanceTimersByTime(300)
-    }
-    expect(hosts.map((host, i) => host.dials() - before[i]!)).toEqual([1, 1, 1])
-    vi.advanceTimersByTime(1_000)
-    hosts[0]!.router.nudge('network-change')
-    expect(hosts[0]!.dials() - before[0]!).toBeGreaterThanOrEqual(2)
-  })
-
-  it('a network reset during an in-flight dial makes its failure book the short wait', () => {
+  it('a reset during an in-flight dial makes its failure book the short wait', () => {
     const { reconnect, onRetry } = backedOff()
     // The dial that is in flight now; the supervisor's mutex swallows the reset's own retry.
     onRetry.mockClear()

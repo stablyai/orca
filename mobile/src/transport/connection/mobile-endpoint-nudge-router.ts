@@ -2,16 +2,12 @@ import type { RelayReconnectController } from '../relay/mobile-relay-reconnect-c
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ForegroundNudgeReason } from './connection-state'
 
-// A network callback restarts Relay backoff at most this often per host, so flapping can't storm dials.
-export const NETWORK_RESET_INTERVAL_MS = 10_000
-
 export class MobileEndpointNudgeRouter {
   // Undefined until read, so a join before the first read still counts as a change.
   private lastLocalNetwork: string | null | undefined
   // Reads can settle out of order; a result older than the last applied one is stale.
   private readsStarted = 0
   private lastAppliedRead = 0
-  private lastNetworkResetAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly args: {
@@ -23,7 +19,6 @@ export class MobileEndpointNudgeRouter {
       scheduleDirectProbe: () => void
       readLocalNetwork: () => Promise<string | null>
       onLocalNetworkArrival: () => void
-      now?: () => number
     }
   ) {
     void args.readLocalNetwork().then(
@@ -48,12 +43,6 @@ export class MobileEndpointNudgeRouter {
         return
       }
       args.setForeground(true)
-    }
-    const now = (args.now ?? Date.now)()
-    if (reason === 'network-change' && now - this.lastNetworkResetAt >= NETWORK_RESET_INTERVAL_MS) {
-      this.lastNetworkResetAt = now
-      // Before the nudge's own retry, so that attempt dials with a fresh backoff.
-      args.controller.restartBackoff()
     }
     args.controller.handleActiveNudge(args.logical, reason)
     if (reason !== 'network-change') {

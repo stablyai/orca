@@ -321,6 +321,8 @@ export class RelayReconnectController {
   // keepCredentialGate: nudges and demand never reset past a fresh-credential gate.
   reset(keepCredentialGate = false): void {
     if (keepCredentialGate && this.recoveryGate === 'fresh-credential') {
+      // The gate stays, but a 4404 that lifts it later must not inherit the escalated offline streak.
+      this.failureCount.reset()
       return
     }
     this.failureCount.reset()
