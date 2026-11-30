@@ -161,6 +161,10 @@ test('CLI terminal.create burst', async (// oxlint-disable-next-line no-empty-pa
       })
       Object.assign(window, { __keyProbe: probe })
     })
+    // Before the burst: its terminals exit later and would bill their exits to the renames.
+    if (RENAMES > 0) {
+      result.renameMainCpuMs = await renameMainCpu(launched.app, page, RENAMES)
+    }
     const client = new RuntimeClient(session.userDataDir, 60_000, null, null)
     const target = others[0]!
     // Warm the client and the target workspace once.
@@ -174,25 +178,7 @@ test('CLI terminal.create burst', async (// oxlint-disable-next-line no-empty-pa
     const handles: string[] = [warm.result.terminal.handle]
     await page.waitForTimeout(3_000)
     if (env.ORCA_CLI_BURST_PROFILE) {
-      await launched.app.evaluate(async () => {
-        const inspector = process.getBuiltinModule('node:inspector')
-        const s = new inspector.Session()
-        s.connect()
-        const post = (method: string, params?: object) =>
-          new Promise<unknown>((resolve, reject) =>
-            s.post(method, params ?? {}, (error, r) => (error ? reject(error) : resolve(r)))
-          )
-        await post('Profiler.enable')
-        await post('Profiler.setSamplingInterval', { interval: 200 })
-        await post('Profiler.start')
-        Object.assign(globalThis, {
-          __burstProfileStop: async () => {
-            const stopped = (await post('Profiler.stop')) as { profile: unknown }
-            s.disconnect()
-            return JSON.stringify(stopped.profile)
-          }
-        })
-      })
+      await startMainProfile(launched.app)
     }
     const loopFrom = Date.now()
     let creates = 0
@@ -226,12 +212,7 @@ test('CLI terminal.create burst', async (// oxlint-disable-next-line no-empty-pa
     await waitForEventLoopDelayWindow(session.userDataDir, loopTo)
     result.loop = summarizeEventLoopDelay(session.userDataDir, 'main', loopFrom, loopTo)
     if (env.ORCA_CLI_BURST_PROFILE) {
-      const profile = await launched.app.evaluate(async () => {
-        const stop = Reflect.get(globalThis, '__burstProfileStop') as () => Promise<string>
-        return stop()
-      })
-      mkdirSync(path.dirname(env.ORCA_CLI_BURST_PROFILE), { recursive: true })
-      writeFileSync(env.ORCA_CLI_BURST_PROFILE, profile)
+      await stopMainProfile(launched.app, env.ORCA_CLI_BURST_PROFILE)
     }
     const keyToParsed = await page.evaluate(
       () => (Reflect.get(window, '__keyProbe') as { results: number[] }).results
@@ -246,9 +227,6 @@ test('CLI terminal.create burst', async (// oxlint-disable-next-line no-empty-pa
     }
     for (const handle of handles) {
       await client.call('terminal.close', { terminal: handle }).catch(() => undefined)
-    }
-    if (RENAMES > 0) {
-      result.renameMainCpuMs = await renameMainCpu(launched.app, page, RENAMES)
     }
   } finally {
     result.loadEnd = loadavg()
@@ -268,6 +246,38 @@ const mainCpuMs = (app: App) =>
     return (usage.user + usage.system) / 1000
   })
 
+/** A sampling CPU profile of main, from now until stopMainProfile. */
+async function startMainProfile(app: App): Promise<void> {
+  await app.evaluate(async () => {
+    const inspector = process.getBuiltinModule('node:inspector')
+    const s = new inspector.Session()
+    s.connect()
+    const post = (method: string, params?: object) =>
+      new Promise<unknown>((resolve, reject) =>
+        s.post(method, params ?? {}, (error, r) => (error ? reject(error) : resolve(r)))
+      )
+    await post('Profiler.enable')
+    await post('Profiler.setSamplingInterval', { interval: 200 })
+    await post('Profiler.start')
+    Object.assign(globalThis, {
+      __burstProfileStop: async () => {
+        const stopped = (await post('Profiler.stop')) as { profile: unknown }
+        s.disconnect()
+        return JSON.stringify(stopped.profile)
+      }
+    })
+  })
+}
+
+async function stopMainProfile(app: App, savePath: string): Promise<void> {
+  const profile = await app.evaluate(async () => {
+    const stop = Reflect.get(globalThis, '__burstProfileStop') as () => Promise<string>
+    return stop()
+  })
+  mkdirSync(path.dirname(savePath), { recursive: true })
+  writeFileSync(savePath, profile)
+}
+
 /** Main's CPU per rename, net of the same time idle: what a layout write costs after its frame. */
 async function renameMainCpu(app: App, page: Page, count: number): Promise<number> {
   const gapMs = 250
@@ -275,6 +285,10 @@ async function renameMainCpu(app: App, page: Page, count: number): Promise<numbe
   const idle0 = await mainCpuMs(app)
   await page.waitForTimeout(count * gapMs)
   const idle = (await mainCpuMs(app)) - idle0
+  const profilePath = process.env.ORCA_CLI_BURST_RENAME_PROFILE
+  if (profilePath) {
+    await startMainProfile(app)
+  }
   const busy0 = await mainCpuMs(app)
   for (let i = 0; i < count; i++) {
     await page.evaluate(async (title) => {
@@ -295,6 +309,9 @@ async function renameMainCpu(app: App, page: Page, count: number): Promise<numbe
     await page.waitForTimeout(gapMs)
   }
   const busy = (await mainCpuMs(app)) - busy0
+  if (profilePath) {
+    await stopMainProfile(app, profilePath)
+  }
   return +((busy - idle) / count).toFixed(2)
 }
 
