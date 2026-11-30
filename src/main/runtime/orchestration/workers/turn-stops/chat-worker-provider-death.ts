@@ -59,6 +59,7 @@ export function reportChatWorkerClosedByUser(
       return
     }
     for (const { dispatch, from } of chatWorkerDispatches(closed.sessionId, db)) {
+      deps.usageLimitStall?.release(dispatch.id)
       observeWorkerEnd(
         db,
         runtimeId,

@@ -97,7 +97,8 @@ async function startWorker({
     isWaitingForMail: () => false,
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),
-      release: (dispatchId: string) => stalls.release(dispatchId)
+      release: (dispatchId: string) => stalls.release(dispatchId),
+      dispose: () => stalls.dispose()
     }
   }
   // A new instance is a restart: no timer outlives it.
@@ -417,9 +418,10 @@ it('escalates a usage limit once while Orca keeps continuing the worker, and aga
 it('wakes the coordinator once when a usage-limit hold outlasts the continue Orca promised', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
-  // Orca's continue meets the same limit again: quiet, and the promise still stands.
+  // Orca's continue meets the limit again with a later reset: quiet, and the promise still stands.
   observeChatWorkerWorking(SESSION, worker.deps)
-  await worker.finishAtUsageLimit('continued')
+  const later = NOW + 3 * 60 * 60_000
+  await worker.finishAtUsageLimit('continued', { resetsAt: later })
   // Mail to the held worker waits behind its limit: it is no reason to stay quiet.
   worker.mailWorker('When you resume, also update the changelog.')
   const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
@@ -429,7 +431,11 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
   await worker.advanceTo(due)
   const reports = await worker.readReports()
   expect(reports).toHaveLength(2)
-  expect(reports[1]).toMatchObject({ failureKind: 'usageLimitReached' })
+  // It names the later continue Orca now has scheduled, read from the turn it is held on now.
+  expect(reports[1]).toMatchObject({
+    failureKind: 'usageLimitReached',
+    continuesAt: new Date(later).toISOString()
+  })
   expect(reports[1]).toHaveProperty('stalledSince')
   expect(reports[1]).not.toHaveProperty('orcaContinues')
 

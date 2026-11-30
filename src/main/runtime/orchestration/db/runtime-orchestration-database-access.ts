@@ -107,6 +107,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** At the end of a clean quit: hands the open database to the swap, which closes it; never reopened. */
   private detachOrchestrationDbForQuit(): Promise<void> {
     this.orchestrationDbClosedForQuit = true
+    this.workerTurnStopReportDeps.usageLimitStall?.dispose()
     const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
     this.orchestrationDbMaintenance = undefined
     this._orchestrationDb = null
@@ -114,6 +115,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   setOrchestrationDb(db: OrchestrationDb): void {
+    this.workerTurnStopReportDeps.usageLimitStall?.dispose()
     void this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
     this.orchestrationDbCompaction = undefined
