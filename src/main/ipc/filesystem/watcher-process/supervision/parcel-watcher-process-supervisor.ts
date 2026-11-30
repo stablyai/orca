@@ -5,7 +5,7 @@ import { getWatcherProcessEntryPath, watcherProcessEntryExists } from '../parcel
 import { WatcherChildSlot } from '../child-lifecycle/parcel-watcher-child-slot'
 import * as termination from '../child-lifecycle/parcel-watcher-child-termination'
 import { launchWatcherChild } from '../child-lifecycle/parcel-watcher-child-launch'
-import { sendToWatcherChild } from '../child-lifecycle/parcel-watcher-child-messaging'
+import * as ipc from '../child-lifecycle/parcel-watcher-child-messaging'
 import {
   recoverWatcherRecordsAfterChildGone,
   terminateDisconnectedWatcherChild
@@ -84,7 +84,7 @@ export class WatcherProcessSupervisor {
         killWatcherChildIfIdle: () => this.killWatcherChildIfIdle(),
         terminateUnavailableChild: (child) => this.terminateUnavailableChild(child),
         sendSubscribe: sendWatcherSubscribe,
-        sendToChild: sendToWatcherChild,
+        sendToChild: ipc.sendToWatcherChild,
         cancelPendingSubscribe: (record, error) => this.cancelPendingSubscribe(record, error)
       }),
       () => this.subscribe(dir, callback, opts, hooks),
@@ -126,7 +126,7 @@ export class WatcherProcessSupervisor {
     if (this.shutdown.requested || this.slot.terminating) {
       return null
     }
-    if (this.slot.child?.connected) {
+    if (ipc.isWatcherChildConnected(this.slot.child)) {
       return this.slot.child
     }
     if (this.crashFuse.isOpen()) {
@@ -278,7 +278,7 @@ export class WatcherProcessSupervisor {
       cancelledSubscribes: this.cancelledSubscribes,
       onChildUnavailable: (child) => this.terminateUnavailableChild(child),
       restartChild: (child) => this.restartAfterCancelledSubscribe(child),
-      sendCancel: (child, id) => sendToWatcherChild(child, { op: 'cancel-subscribe', id })
+      sendCancel: (child, id) => ipc.sendToWatcherChild(child, { op: 'cancel-subscribe', id })
     })
   }
 

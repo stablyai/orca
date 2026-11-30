@@ -6,6 +6,8 @@ use crate::protocol::{
 use notify::event::{ModifyKind, RenameMode};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
+use std::collections::HashSet;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,6 +17,8 @@ use std::time::{Duration, Instant};
 
 const COALESCE_WINDOW_MS: u64 = 50;
 const DEFAULT_MAX_EVENTS_PER_BATCH: usize = 2048;
+#[cfg(target_os = "macos")]
+const MAX_TRACKED_CREATED_PATHS: usize = 16_384;
 
 struct ActiveSubscription {
     // Shared with the Linux dynamic-subdirectory registration loop; dropped on unsubscribe/EOF.
@@ -24,8 +28,7 @@ struct ActiveSubscription {
 
 enum BatchItem {
     Event(WatcherEvent),
-    #[cfg(target_os = "linux")]
-    WatchNewDir(PathBuf),
+    CrawlNewDir(PathBuf),
     Overflow,
     RootDeleted,
 }
@@ -138,7 +141,7 @@ fn start_subscription(
                 let _ = cb_tx.send(BatchItem::Overflow);
                 return;
             }
-            for path in &event.paths {
+            for (idx, path) in event.paths.iter().enumerate() {
                 if path == &cb_root && matches!(event.kind, EventKind::Remove(_)) {
                     let _ = cb_tx.send(BatchItem::RootDeleted);
                     return;
@@ -146,20 +149,41 @@ fn start_subscription(
                 if !cb_filter.should_emit(path) {
                     continue;
                 }
-                let Some(kind) = normalize_event_kind(&event.kind, path) else {
+                let Some(mut kind) =
+                    normalize_event_kind(&event.kind, path, idx, event.paths.len())
+                else {
                     continue;
                 };
-                #[cfg(target_os = "linux")]
-                if kind == "create" && !cb_filter.is_shallow() && path.is_dir() {
-                    let _ = cb_tx.send(BatchItem::WatchNewDir(path.clone()));
+                #[cfg(target_os = "macos")]
+                let meta = std::fs::symlink_metadata(path).ok();
+                #[cfg(target_os = "macos")]
+                {
+                    // macOS FSEvents bitwise-ORs historical flags (Created|Modified|Removed);
+                    // lstat is the ground truth for whether the path currently exists.
+                    if meta.is_none() {
+                        kind = "delete";
+                    } else if kind == "delete" {
+                        kind = "update";
+                    }
+                }
+                #[cfg(target_os = "macos")]
+                let is_dir_now = meta.as_ref().is_some_and(|m| m.is_dir());
+                #[cfg(not(target_os = "macos"))]
+                let meta_for_dir = if kind == "delete" {
+                    None
+                } else {
+                    std::fs::symlink_metadata(path).ok()
+                };
+                #[cfg(not(target_os = "macos"))]
+                let is_dir_now = meta_for_dir.as_ref().is_some_and(|m| m.is_dir());
+                if kind == "create" && !cb_filter.is_shallow() && is_dir_now {
+                    let _ = cb_tx.send(BatchItem::CrawlNewDir(path.clone()));
                 }
                 let is_directory = if include_dir_meta {
                     if kind == "delete" {
                         None
                     } else {
-                        std::fs::symlink_metadata(path)
-                            .ok()
-                            .map(|meta| meta.is_dir())
+                        Some(is_dir_now)
                     }
                 } else {
                     None
@@ -189,6 +213,7 @@ fn start_subscription(
                 rx,
                 worker_stop,
                 max_batch,
+                include_dir_meta,
                 emitter,
                 worker_watcher,
                 worker_filter,
@@ -230,6 +255,17 @@ fn register_linux_tree(
     start: &Path,
     filter: &WatchFilter,
 ) -> Result<(), String> {
+    crawl_dir_tree(Some(watcher), start, filter, false, 0, None)
+}
+
+fn crawl_dir_tree(
+    #[allow(unused_variables, unused_mut)] mut watcher: Option<&mut RecommendedWatcher>,
+    start: &Path,
+    filter: &WatchFilter,
+    include_dir_meta: bool,
+    max_synthesized: usize,
+    mut synthesized: Option<&mut Vec<WatcherEvent>>,
+) -> Result<(), String> {
     for entry in walkdir::WalkDir::new(start)
         .follow_links(false)
         .into_iter()
@@ -238,11 +274,29 @@ fn register_linux_tree(
         let Ok(ent) = entry else {
             continue;
         };
-        if ent.file_type().is_dir() {
-            if let Err(err) = watcher.watch(ent.path(), RecursiveMode::NonRecursive) {
-                // Surface ENOSPC (inotify max_user_watches exhausted) instead of blind spots.
-                if matches!(err.kind, notify::ErrorKind::MaxFilesWatch) {
-                    return Err(err.to_string());
+        let is_dir = ent.file_type().is_dir();
+        #[cfg(target_os = "linux")]
+        if is_dir {
+            if let Some(active) = watcher.as_deref_mut() {
+                if let Err(err) = active.watch(ent.path(), RecursiveMode::NonRecursive) {
+                    // Surface ENOSPC (inotify max_user_watches exhausted) instead of blind spots.
+                    if matches!(err.kind, notify::ErrorKind::MaxFilesWatch) {
+                        return Err(err.to_string());
+                    }
+                }
+            }
+        }
+        if ent.depth() >= 1 {
+            if let Some(out) = synthesized.as_deref_mut() {
+                if filter.should_emit(ent.path()) {
+                    if out.len() >= max_synthesized {
+                        return Err("synthesized directory crawl exceeded max_events_per_batch".into());
+                    }
+                    out.push(WatcherEvent {
+                        kind: "create",
+                        path: ent.path().to_string_lossy().into_owned(),
+                        is_directory: if include_dir_meta { Some(is_dir) } else { None },
+                    });
                 }
             }
         }
@@ -250,12 +304,24 @@ fn register_linux_tree(
     Ok(())
 }
 
-fn normalize_event_kind(kind: &EventKind, path: &Path) -> Option<&'static str> {
+fn normalize_event_kind(
+    kind: &EventKind,
+    path: &Path,
+    path_index: usize,
+    path_count: usize,
+) -> Option<&'static str> {
     match kind {
         EventKind::Create(_) => Some("create"),
         EventKind::Remove(_) => Some("delete"),
         EventKind::Modify(ModifyKind::Name(RenameMode::From)) => Some("delete"),
         EventKind::Modify(ModifyKind::Name(RenameMode::To)) => Some("create"),
+        EventKind::Modify(ModifyKind::Name(RenameMode::Both)) if path_count == 2 => {
+            if path_index == 0 {
+                Some("delete")
+            } else {
+                Some("create")
+            }
+        }
         EventKind::Modify(ModifyKind::Name(_)) => {
             if path.exists() {
                 Some("create")
@@ -288,6 +354,7 @@ fn run_coalescer(
     rx: mpsc::Receiver<BatchItem>,
     stop: Arc<AtomicBool>,
     max_batch: usize,
+    #[allow(unused_variables)] include_dir_meta: bool,
     emitter: NdjsonEmitter,
     #[allow(unused_variables)] watcher: Arc<Mutex<Option<RecommendedWatcher>>>,
     #[allow(unused_variables)] filter: Arc<WatchFilter>,
@@ -295,6 +362,8 @@ fn run_coalescer(
     let window = Duration::from_millis(COALESCE_WINDOW_MS);
     let mut pending: HashMap<String, WatcherEvent> = HashMap::new();
     let mut flush_at: Option<Instant> = None;
+    #[cfg(target_os = "macos")]
+    let mut seen_created: HashSet<String> = HashSet::new();
 
     loop {
         if stop.load(Ordering::Acquire) {
@@ -306,6 +375,9 @@ fn run_coalescer(
                 match rx.recv_timeout(remaining) {
                     Ok(ev) => Some(ev),
                     Err(mpsc::RecvTimeoutError::Timeout) => {
+                        #[cfg(target_os = "macos")]
+                        flush_pending_macos(id, &mut pending, &mut seen_created, &emitter);
+                        #[cfg(not(target_os = "macos"))]
                         flush_pending(id, &mut pending, &emitter);
                         flush_at = None;
                         continue;
@@ -319,13 +391,49 @@ fn run_coalescer(
             },
         };
         match item {
-            #[cfg(target_os = "linux")]
-            Some(BatchItem::WatchNewDir(dir)) => {
-                if let Ok(mut guard) = watcher.lock() {
+            Some(BatchItem::CrawlNewDir(dir)) => {
+                let mut synthesized = Vec::new();
+                #[cfg(target_os = "linux")]
+                let crawl_result = if let Ok(mut guard) = watcher.lock() {
                     if let Some(active) = guard.as_mut() {
-                        if register_linux_tree(active, &dir, &filter).is_err() {
-                            emitter.emit(&WatcherToHostMessage::Overflow { id });
-                        }
+                        crawl_dir_tree(
+                            Some(active),
+                            &dir,
+                            &filter,
+                            include_dir_meta,
+                            max_batch.saturating_add(1),
+                            Some(&mut synthesized),
+                        )
+                    } else {
+                        Ok(())
+                    }
+                } else {
+                    Ok(())
+                };
+                #[cfg(not(target_os = "linux"))]
+                let crawl_result = crawl_dir_tree(
+                    None,
+                    &dir,
+                    &filter,
+                    include_dir_meta,
+                    max_batch.saturating_add(1),
+                    Some(&mut synthesized),
+                );
+                if crawl_result.is_err() {
+                    pending.clear();
+                    flush_at = None;
+                    emitter.emit(&WatcherToHostMessage::Overflow { id });
+                } else if !synthesized.is_empty() {
+                    if flush_at.is_none() {
+                        flush_at = Some(Instant::now() + window);
+                    }
+                    for ev in synthesized {
+                        merge_event(&mut pending, ev);
+                    }
+                    if pending.len() > max_batch {
+                        pending.clear();
+                        flush_at = None;
+                        emitter.emit(&WatcherToHostMessage::Overflow { id });
                     }
                 }
             }
@@ -358,10 +466,40 @@ fn run_coalescer(
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn flush_pending(id: u64, pending: &mut HashMap<String, WatcherEvent>, emitter: &NdjsonEmitter) {
     if pending.is_empty() {
         return;
     }
     let events: Vec<WatcherEvent> = pending.drain().map(|(_, ev)| ev).collect();
+    emitter.emit(&WatcherToHostMessage::Events { id, events });
+}
+
+#[cfg(target_os = "macos")]
+fn flush_pending_macos(
+    id: u64,
+    pending: &mut HashMap<String, WatcherEvent>,
+    seen_created: &mut HashSet<String>,
+    emitter: &NdjsonEmitter,
+) {
+    if pending.is_empty() {
+        return;
+    }
+    // macOS FSEvents keeps kFSEventStreamEventFlagItemCreated sticky across subsequent writes.
+    let events: Vec<WatcherEvent> = pending
+        .drain()
+        .map(|(_, mut ev)| {
+            if ev.kind == "delete" {
+                seen_created.remove(&ev.path);
+            } else if ev.kind == "create" {
+                if seen_created.contains(&ev.path) {
+                    ev.kind = "update";
+                } else if seen_created.len() < MAX_TRACKED_CREATED_PATHS {
+                    seen_created.insert(ev.path.clone());
+                }
+            }
+            ev
+        })
+        .collect();
     emitter.emit(&WatcherToHostMessage::Events { id, events });
 }

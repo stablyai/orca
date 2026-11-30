@@ -104,6 +104,9 @@ impl WatchFilter {
         if !self.ignore_regexes.is_empty() {
             // `buildNestedDirectoryRegex` sends anchored watch-root-relative regexes; never match
             // against absolute paths or ancestors outside the watch root (e.g. C:\build\repo) get ignored.
+            #[cfg(target_os = "windows")]
+            let rel_text = rel.to_string_lossy().replace('\\', "/");
+            #[cfg(not(target_os = "windows"))]
             let rel_text = rel.to_string_lossy();
             for re in &self.ignore_regexes {
                 if re.is_match(&rel_text) {

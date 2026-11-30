@@ -14,6 +14,9 @@ const signalledChildren = new WeakSet<ChildProcess>()
 /** Sends the graceful signal once; a later awaited termination only escalates and waits. */
 export function signalWatcherChild(child: ChildProcess): void {
   signalledChildren.add(child)
+  if (child.stdin && !child.stdin.destroyed) {
+    child.stdin.end()
+  }
   child.kill()
 }
 
@@ -95,6 +98,9 @@ export function terminateWatcherChild(child: ChildProcess): Promise<boolean> {
     }
     signalledChildren.add(child)
     try {
+      if (child.stdin && !child.stdin.destroyed) {
+        child.stdin.end()
+      }
       child.kill()
     } catch {
       finish(false)
