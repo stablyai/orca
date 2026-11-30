@@ -10,6 +10,7 @@ import { getWorktreeScanMutationRevision } from '../../../workspaces/catalog/loc
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import {
   resolveRepoWorktreeRows,
+  scanRepoWorktreeRows,
   worktreeRowMemoRepoKey,
   type RepoWorktreeRow,
   type RepoWorktreeRowDeps
@@ -150,7 +151,8 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
             deps,
             repos,
             metaById,
-            projectRuntimeByRepoId,
+            (repo, repoOwnerCount) =>
+              scanRepoWorktreeRows(deps, repo, projectRuntimeByRepoId, repoOwnerCount),
             (repoId) => repoOwners.rowsFor(repoId).length
           )
         : await Promise.all(

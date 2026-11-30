@@ -7,18 +7,14 @@ import type {
 export type WorktreeCatalogWorkerSpawner = () => HostedWorkerThread
 
 type ResponseHandler = (response: WorktreeCatalogWorkerResponse) => void
-type LifecycleListener = () => void
+type ExitListener = (error: Error) => void
 
 let spawner: WorktreeCatalogWorkerSpawner | null = null
 let worker: HostedWorkerThread | null = null
 let nextReqId = 1
 
 const responseHandlers = new Set<ResponseHandler>()
-const exitListeners = new Set<LifecycleListener>()
-const pendingRpcs = new Map<
-  number,
-  { resolve: (value: never) => void; reject: (error: Error) => void }
->()
+const exitListeners = new Set<ExitListener>()
 
 export function setWorktreeCatalogWorkerSpawner(next: WorktreeCatalogWorkerSpawner | null): void {
   spawner = next
@@ -44,7 +40,7 @@ export function onWorktreeCatalogResponse(handler: ResponseHandler): () => void 
   }
 }
 
-export function onWorktreeCatalogWorkerExit(listener: LifecycleListener): () => void {
+export function onWorktreeCatalogWorkerExit(listener: ExitListener): () => void {
   exitListeners.add(listener)
   return () => {
     exitListeners.delete(listener)
@@ -53,31 +49,6 @@ export function onWorktreeCatalogWorkerExit(listener: LifecycleListener): () => 
 
 export function allocateWorktreeCatalogReqId(): number {
   return nextReqId++
-}
-
-export function registerWorktreeCatalogRpc<T>(reqId: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    pendingRpcs.set(reqId, {
-      resolve: resolve as (value: never) => void,
-      reject
-    })
-  })
-}
-
-export function resolveWorktreeCatalogRpc<T>(reqId: number, value: T): void {
-  const pending = pendingRpcs.get(reqId)
-  if (pending) {
-    pendingRpcs.delete(reqId)
-    ;(pending.resolve as (v: T) => void)(value)
-  }
-}
-
-export function rejectWorktreeCatalogRpc(reqId: number, error: Error): void {
-  const pending = pendingRpcs.get(reqId)
-  if (pending) {
-    pendingRpcs.delete(reqId)
-    pending.reject(error)
-  }
 }
 
 function getOrCreateWorker(): HostedWorkerThread {
@@ -110,12 +81,8 @@ function getOrCreateWorker(): HostedWorkerThread {
     }
     worker = null
     const error = new Error(`Worktree catalog utility worker exited (code=${code})`)
-    for (const [reqId, pending] of pendingRpcs) {
-      pendingRpcs.delete(reqId)
-      pending.reject(error)
-    }
     for (const listener of exitListeners) {
-      listener()
+      listener(error)
     }
   })
   return instance

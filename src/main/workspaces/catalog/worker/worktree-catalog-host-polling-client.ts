@@ -49,42 +49,30 @@ const gitCommonSubs = new Map<number, ActiveGitCommonSub>()
 const gitCommonPrimarySubs = new Map<number, ActiveGitCommonPrimarySub>()
 
 function handlePollingResponse(response: WorktreeCatalogWorkerResponse): void {
-  switch (response.type) {
-    case 'gitCommon:started': {
-      const sub = gitCommonSubs.get(response.id)
-      if (sub?.startedResolve) {
-        const resolve = sub.startedResolve
-        sub.startedResolve = undefined
-        resolve()
-      }
-      break
+  if (response.type === 'gitCommon:started') {
+    const sub = gitCommonSubs.get(response.id)
+    if (sub?.startedResolve) {
+      const resolve = sub.startedResolve
+      sub.startedResolve = undefined
+      resolve()
     }
-    case 'gitCommon:events':
-      gitCommonSubs.get(response.id)?.onEvents(response.events)
-      break
-    case 'gitCommon:fullScan':
-      gitCommonSubs.get(response.id)?.onFullScan?.()
-      break
-    case 'gitCommon:rootMissing':
-      gitCommonSubs.get(response.id)?.onRootMissing?.(response.initial)
-      break
-    case 'gitCommonPrimary:started': {
-      const sub = gitCommonPrimarySubs.get(response.id)
-      if (sub?.startedResolve) {
-        const resolve = sub.startedResolve
-        sub.startedResolve = undefined
-        resolve()
-      }
-      break
+  } else if (response.type === 'gitCommon:events') {
+    gitCommonSubs.get(response.id)?.onEvents(response.events)
+  } else if (response.type === 'gitCommon:fullScan') {
+    gitCommonSubs.get(response.id)?.onFullScan?.()
+  } else if (response.type === 'gitCommon:rootMissing') {
+    gitCommonSubs.get(response.id)?.onRootMissing?.(response.initial)
+  } else if (response.type === 'gitCommonPrimary:started') {
+    const sub = gitCommonPrimarySubs.get(response.id)
+    if (sub?.startedResolve) {
+      const resolve = sub.startedResolve
+      sub.startedResolve = undefined
+      resolve()
     }
-    case 'gitCommonPrimary:events':
-      gitCommonPrimarySubs.get(response.id)?.onEvents(response.events)
-      break
-    case 'gitCommonPrimary:fullScan':
-      gitCommonPrimarySubs.get(response.id)?.onFullScan?.()
-      break
-    default:
-      break
+  } else if (response.type === 'gitCommonPrimary:events') {
+    gitCommonPrimarySubs.get(response.id)?.onEvents(response.events)
+  } else if (response.type === 'gitCommonPrimary:fullScan') {
+    gitCommonPrimarySubs.get(response.id)?.onFullScan?.()
   }
 }
 

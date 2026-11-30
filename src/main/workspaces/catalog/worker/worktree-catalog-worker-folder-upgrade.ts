@@ -12,15 +12,29 @@ type SendFn = (message: WorktreeCatalogWorkerResponse) => void
 const UNTRUSTED_RETRY_MIN_MS = 2 * 60_000
 const UNTRUSTED_RETRY_MAX_MS = 30 * 60_000
 
-const folderUpgrade = {
+type FolderUpgradeState = {
+  active: boolean
+  candidates: FolderUpgradeCandidate[]
+  pollIntervalMs: number
+  idlePollIntervalMs: number
+  visible: boolean
+  parkedWhileHidden: boolean
+  ticking: boolean
+  timer: ReturnType<typeof setTimeout> | null
+  rejectedMarkers: Map<string, string>
+  untrustedMarkers: Map<string, { signature: string; retryAtMs: number; retryDelayMs: number }>
+  inFlightMarkers: Map<string, string>
+}
+
+const folderUpgrade: FolderUpgradeState = {
   active: false,
-  candidates: [] as FolderUpgradeCandidate[],
+  candidates: [],
   pollIntervalMs: 2_000,
   idlePollIntervalMs: 30_000,
   visible: true,
   parkedWhileHidden: false,
   ticking: false,
-  timer: null as ReturnType<typeof setTimeout> | null,
+  timer: null,
   rejectedMarkers: new Map<string, string>(),
   untrustedMarkers: new Map<
     string,
@@ -121,62 +135,59 @@ export function handleWorktreeCatalogFolderUpgradeRequest(
   request: WorktreeCatalogWorkerRequest,
   send: SendFn
 ): boolean {
-  switch (request.type) {
-    case 'folderUpgrade:sync': {
-      const wasActive = folderUpgrade.active
-      folderUpgrade.active = true
-      folderUpgrade.candidates = request.candidates
-      folderUpgrade.pollIntervalMs = request.pollIntervalMs
-      folderUpgrade.idlePollIntervalMs = request.idlePollIntervalMs
-      folderUpgrade.visible = request.visible
-      if (request.becameVisible && folderUpgrade.parkedWhileHidden) {
-        folderUpgrade.parkedWhileHidden = false
-        void runFolderUpgradeTick(send)
-        return true
-      }
-      if (!wasActive || request.wake) {
-        scheduleFolderUpgradeTick(send)
-      }
-      return true
-    }
-    case 'folderUpgrade:result': {
-      const key = normalizeRuntimePathForComparison(request.path)
-      if (folderUpgrade.inFlightMarkers.get(key) === request.signature) {
-        folderUpgrade.inFlightMarkers.delete(key)
-      }
-      if (request.result === 'rejected') {
-        folderUpgrade.rejectedMarkers.set(key, request.signature)
-      }
-      if (request.result === 'untrusted') {
-        const untrusted = folderUpgrade.untrustedMarkers.get(key)
-        const backingOff = untrusted?.signature === request.signature
-        const retryDelayMs = backingOff
-          ? Math.min(untrusted.retryDelayMs * 2, UNTRUSTED_RETRY_MAX_MS)
-          : UNTRUSTED_RETRY_MIN_MS
-        folderUpgrade.untrustedMarkers.set(key, {
-          signature: request.signature,
-          retryAtMs: performance.now() + retryDelayMs,
-          retryDelayMs
-        })
-      } else {
-        folderUpgrade.untrustedMarkers.delete(key)
-      }
-      return true
-    }
-    case 'folderUpgrade:stop': {
-      folderUpgrade.active = false
-      folderUpgrade.candidates = []
+  if (request.type === 'folderUpgrade:sync') {
+    const wasActive = folderUpgrade.active
+    folderUpgrade.active = true
+    folderUpgrade.candidates = request.candidates
+    folderUpgrade.pollIntervalMs = request.pollIntervalMs
+    folderUpgrade.idlePollIntervalMs = request.idlePollIntervalMs
+    folderUpgrade.visible = request.visible
+    if (request.becameVisible && folderUpgrade.parkedWhileHidden) {
       folderUpgrade.parkedWhileHidden = false
-      folderUpgrade.rejectedMarkers.clear()
-      folderUpgrade.untrustedMarkers.clear()
-      folderUpgrade.inFlightMarkers.clear()
-      if (folderUpgrade.timer) {
-        clearTimeout(folderUpgrade.timer)
-        folderUpgrade.timer = null
-      }
+      void runFolderUpgradeTick(send)
       return true
     }
-    default:
-      return false
+    if (!wasActive || request.wake) {
+      scheduleFolderUpgradeTick(send)
+    }
+    return true
   }
+  if (request.type === 'folderUpgrade:result') {
+    const key = normalizeRuntimePathForComparison(request.path)
+    if (folderUpgrade.inFlightMarkers.get(key) === request.signature) {
+      folderUpgrade.inFlightMarkers.delete(key)
+    }
+    if (request.result === 'rejected') {
+      folderUpgrade.rejectedMarkers.set(key, request.signature)
+    }
+    if (request.result === 'untrusted') {
+      const untrusted = folderUpgrade.untrustedMarkers.get(key)
+      const backingOff = untrusted?.signature === request.signature
+      const retryDelayMs = backingOff
+        ? Math.min(untrusted.retryDelayMs * 2, UNTRUSTED_RETRY_MAX_MS)
+        : UNTRUSTED_RETRY_MIN_MS
+      folderUpgrade.untrustedMarkers.set(key, {
+        signature: request.signature,
+        retryAtMs: performance.now() + retryDelayMs,
+        retryDelayMs
+      })
+    } else {
+      folderUpgrade.untrustedMarkers.delete(key)
+    }
+    return true
+  }
+  if (request.type === 'folderUpgrade:stop') {
+    folderUpgrade.active = false
+    folderUpgrade.candidates = []
+    folderUpgrade.parkedWhileHidden = false
+    folderUpgrade.rejectedMarkers.clear()
+    folderUpgrade.untrustedMarkers.clear()
+    folderUpgrade.inFlightMarkers.clear()
+    if (folderUpgrade.timer) {
+      clearTimeout(folderUpgrade.timer)
+      folderUpgrade.timer = null
+    }
+    return true
+  }
+  return false
 }

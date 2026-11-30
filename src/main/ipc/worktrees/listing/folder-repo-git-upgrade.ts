@@ -71,21 +71,6 @@ async function readGitMarkerSignature(repoPath: string): Promise<string | null> 
   }
 }
 
-/** Hide external worktrees only when stored and Git root spellings match, or symlinked projects could lose their only workspace. */
-async function resolveUpgrade(
-  repoPath: string
-): Promise<
-  { folderUpgradeGitRootPath?: string; externalWorktreeVisibility?: 'hide' } | 'untrusted' | null
-> {
-  const { conversion, ownershipError } = await inspectFolderToGitConversion(repoPath)
-  if (!conversion) {
-    return ownershipError ? 'untrusted' : null
-  }
-  return conversion.rootSpellingMatches
-    ? { ...conversion.updates, externalWorktreeVisibility: 'hide' }
-    : conversion.updates
-}
-
 type UpgradeResult = 'upgraded' | 'blocked' | 'untrusted' | 'rejected'
 
 async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<UpgradeResult> {
@@ -98,7 +83,15 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repoId: string): Promise<U
     return 'blocked'
   }
   const inspectedPath = current.path
-  const updates = await resolveUpgrade(inspectedPath)
+  // Hide external worktrees only when stored and Git root spellings match, or symlinked projects could lose their only workspace.
+  const { conversion, ownershipError } = await inspectFolderToGitConversion(inspectedPath)
+  const updates = !conversion
+    ? ownershipError
+      ? 'untrusted'
+      : null
+    : conversion.rootSpellingMatches
+      ? { ...conversion.updates, externalWorktreeVisibility: 'hide' as const }
+      : conversion.updates
   const latest = watch.store.getRepo(repoId)
   if (
     watch.disposed ||

@@ -20,8 +20,8 @@ import {
   buildHostedDetectedGitWorktrees,
   isWorktreeCatalogHostAvailable
 } from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { mergeWorktree } from '../metadata/worktree-metadata-merge'
-import { buildDetectedGitWorktrees } from './ssh-worktree-fallback'
 import { resolveWorktreeMetaWithDiscoveryBackfill } from './worktree-discovery-metadata'
 
 function countRepoOwners(repos: readonly Repo[], repoId: string): number {
@@ -39,10 +39,11 @@ export async function buildDetectedGitWorktreesAsync(
   store: Store,
   repo: Repo,
   gitWorktrees: GitWorktreeInfo[],
-  allMetaOverride?: Record<string, WorktreeMeta>
+  allMetaOverride: Record<string, WorktreeMeta> | undefined,
+  fallback: () => DetectedWorktree[]
 ): Promise<DetectedWorktree[]> {
   if (!isWorktreeCatalogHostAvailable() || gitWorktrees.length === 0) {
-    return buildDetectedGitWorktrees(store, repo, gitWorktrees, allMetaOverride)
+    return fallback()
   }
   const settings = store.getSettings()
   const allMeta = allMetaOverride ?? store.getAllWorktreeMeta?.()
@@ -58,14 +59,14 @@ export async function buildDetectedGitWorktreesAsync(
     return getRepoOwnedWorktreeMeta(repo, worktreeId, snapshot, repoOwnerCount)
   }
   for (let i = 0; i < gitWorktrees.length; i += 1) {
-    const worktreeId = `${repo.id}::${gitWorktrees[i].path}`
+    const worktreeId = composeWorktreeId(repo.id, gitWorktrees[i].path)
     const meta = readOwnedMeta(worktreeId)
     if (meta !== undefined) {
       metaById[worktreeId] = meta
     }
   }
   if (repo.folderUpgradeGitRootPath) {
-    const rootId = `${repo.id}::${repo.path}`
+    const rootId = composeWorktreeId(repo.id, repo.path)
     if (!(rootId in metaById)) {
       const meta = readOwnedMeta(rootId)
       if (meta !== undefined) {
@@ -138,6 +139,6 @@ export async function buildDetectedGitWorktreesAsync(
       '[worktree-catalog] detected git listing host unavailable; falling back in-process:',
       error instanceof Error ? error.message : String(error)
     )
-    return buildDetectedGitWorktrees(store, repo, gitWorktrees, allMetaOverride)
+    return fallback()
   }
 }

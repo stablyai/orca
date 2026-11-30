@@ -3,15 +3,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { projectCachedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-listing'
 import { projectHostedResolvedWorktreeRows } from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import {
   projectRepoWorktreeRows,
-  scanRepoWorktreeRows,
   stampRepoWorktreeRows,
   type RepoWorktreeRow,
   type RepoWorktreeRowDeps,
@@ -33,14 +32,12 @@ export async function resolveFleetWorktreeRowsHosted(
   deps: RepoWorktreeRowDeps,
   repos: readonly Repo[],
   metaById: Record<string, WorktreeMeta>,
-  projectRuntimeByRepoId: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
+  scanRepo: (repo: Repo, repoOwnerCount: number) => Promise<RepoWorktreeRowsScan>,
   repoOwnerCountFor: (repoId: string) => number
 ): Promise<RepoWorktreeRow[][]> {
   const scans: (RepoWorktreeRowsScan | null)[] = await Promise.all(
     repos.map((repo) =>
-      isFolderRepo(repo)
-        ? Promise.resolve(null)
-        : scanRepoWorktreeRows(deps, repo, projectRuntimeByRepoId, repoOwnerCountFor(repo.id))
+      isFolderRepo(repo) ? Promise.resolve(null) : scanRepo(repo, repoOwnerCountFor(repo.id))
     )
   )
   const perRepoWorktrees: RepoWorktreeRow[][] = Array.from({ length: repos.length }, () => [])
@@ -57,7 +54,7 @@ export async function resolveFleetWorktreeRowsHosted(
     const stamped = stampRepoWorktreeRows(deps, repo, scan, metaById, repoOwnerCount, ownedMeta)
     const repoMetaById: Record<string, WorktreeMeta> = {}
     for (let j = 0; j < scan.worktrees.length; j += 1) {
-      const worktreeId = `${repo.id}::${scan.worktrees[j].path}`
+      const worktreeId = composeWorktreeId(repo.id, scan.worktrees[j].path)
       const meta = stamped.get(worktreeId) ?? ownedMeta.get(worktreeId)
       if (meta !== undefined) {
         repoMetaById[worktreeId] = meta

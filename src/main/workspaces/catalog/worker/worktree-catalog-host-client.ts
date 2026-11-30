@@ -18,10 +18,8 @@ import {
   allocateWorktreeCatalogReqId,
   hasLiveWorktreeCatalogWorker,
   onWorktreeCatalogResponse,
-  postToWorktreeCatalogWorker,
-  registerWorktreeCatalogRpc,
-  rejectWorktreeCatalogRpc,
-  resolveWorktreeCatalogRpc
+  onWorktreeCatalogWorkerExit,
+  postToWorktreeCatalogWorker
 } from './worktree-catalog-host-transport'
 
 export {
@@ -40,6 +38,13 @@ export {
   syncHostedFolderRepoGitUpgrade
 } from './worktree-catalog-host-folder-upgrade-client'
 
+type Pending<T> = { resolve: (value: T) => void; reject: (error: Error) => void }
+type DetectedGitResult = { detected: DetectedWorktree[]; backfillNeededIds: string[] }
+
+const pendingHeadIdentity = new Map<number, Pending<GitCommonHeadIdentityRead>>()
+const pendingDetectedGit = new Map<number, Pending<DetectedGitResult>>()
+const pendingResolvedRows = new Map<number, Pending<RepoWorktreeRow[][]>>()
+
 let nextCacheId = 1
 const cacheIds = new WeakMap<WorktreeHeadIdentityCache, number>()
 const cacheFinalizer = new FinalizationRegistry<number>((cacheId) => {
@@ -48,39 +53,65 @@ const cacheFinalizer = new FinalizationRegistry<number>((cacheId) => {
   }
 })
 
-function handleRpcResponse(response: WorktreeCatalogWorkerResponse): void {
-  switch (response.type) {
-    case 'headIdentity:result':
-      resolveWorktreeCatalogRpc<GitCommonHeadIdentityRead>(response.reqId, {
+function rejectAll<T>(map: Map<number, Pending<T>>, error: Error): void {
+  for (const [reqId, pending] of map) {
+    map.delete(reqId)
+    pending.reject(error)
+  }
+}
+
+onWorktreeCatalogWorkerExit((error) => {
+  rejectAll(pendingHeadIdentity, error)
+  rejectAll(pendingDetectedGit, error)
+  rejectAll(pendingResolvedRows, error)
+})
+
+onWorktreeCatalogResponse((response: WorktreeCatalogWorkerResponse) => {
+  if (response.type === 'headIdentity:result') {
+    const pending = pendingHeadIdentity.get(response.reqId)
+    if (pending) {
+      pendingHeadIdentity.delete(response.reqId)
+      pending.resolve({
         identities: response.identities,
         complete: response.complete,
         headlessEntryKeys: new Set(response.headlessEntryKeys)
       })
-      break
-    case 'headIdentity:error':
-      rejectWorktreeCatalogRpc(response.reqId, new Error(response.message))
-      break
-    case 'listing:buildDetectedGitResult':
-      resolveWorktreeCatalogRpc(response.reqId, {
+    }
+  } else if (response.type === 'headIdentity:error') {
+    const pending = pendingHeadIdentity.get(response.reqId)
+    if (pending) {
+      pendingHeadIdentity.delete(response.reqId)
+      pending.reject(new Error(response.message))
+    }
+  } else if (response.type === 'listing:buildDetectedGitResult') {
+    const pending = pendingDetectedGit.get(response.reqId)
+    if (pending) {
+      pendingDetectedGit.delete(response.reqId)
+      pending.resolve({
         detected: response.detected,
         backfillNeededIds: response.backfillNeededIds
       })
-      break
-    case 'listing:buildDetectedGitError':
-      rejectWorktreeCatalogRpc(response.reqId, new Error(response.message))
-      break
-    case 'listing:projectResolvedRowsResult':
-      resolveWorktreeCatalogRpc(response.reqId, response.rowsByRepoIndex)
-      break
-    case 'listing:projectResolvedRowsError':
-      rejectWorktreeCatalogRpc(response.reqId, new Error(response.message))
-      break
-    default:
-      break
+    }
+  } else if (response.type === 'listing:buildDetectedGitError') {
+    const pending = pendingDetectedGit.get(response.reqId)
+    if (pending) {
+      pendingDetectedGit.delete(response.reqId)
+      pending.reject(new Error(response.message))
+    }
+  } else if (response.type === 'listing:projectResolvedRowsResult') {
+    const pending = pendingResolvedRows.get(response.reqId)
+    if (pending) {
+      pendingResolvedRows.delete(response.reqId)
+      pending.resolve(response.rowsByRepoIndex)
+    }
+  } else if (response.type === 'listing:projectResolvedRowsError') {
+    const pending = pendingResolvedRows.get(response.reqId)
+    if (pending) {
+      pendingResolvedRows.delete(response.reqId)
+      pending.reject(new Error(response.message))
+    }
   }
-}
-
-onWorktreeCatalogResponse(handleRpcResponse)
+})
 
 export function readHostedGitCommonHeadIdentities(
   commonDirPath: string,
@@ -94,24 +125,26 @@ export function readHostedGitCommonHeadIdentities(
     cacheFinalizer.register(cache, cacheId)
   }
   const reqId = allocateWorktreeCatalogReqId()
-  const promise = registerWorktreeCatalogRpc<GitCommonHeadIdentityRead>(reqId)
-  try {
-    postToWorktreeCatalogWorker({
-      type: 'headIdentity:read',
-      reqId,
-      cacheId,
-      commonDirPath,
-      scope: {
-        all: scope.all,
-        primary: scope.primary,
-        listing: scope.listing,
-        entryNames: [...scope.entryNames]
-      }
-    })
-  } catch (error) {
-    rejectWorktreeCatalogRpc(reqId, error instanceof Error ? error : new Error(String(error)))
-  }
-  return promise
+  return new Promise<GitCommonHeadIdentityRead>((resolve, reject) => {
+    pendingHeadIdentity.set(reqId, { resolve, reject })
+    try {
+      postToWorktreeCatalogWorker({
+        type: 'headIdentity:read',
+        reqId,
+        cacheId,
+        commonDirPath,
+        scope: {
+          all: scope.all,
+          primary: scope.primary,
+          listing: scope.listing,
+          entryNames: [...scope.entryNames]
+        }
+      })
+    } catch (error) {
+      pendingHeadIdentity.delete(reqId)
+      reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  })
 }
 
 export function buildHostedDetectedGitWorktrees(params: {
@@ -120,18 +153,17 @@ export function buildHostedDetectedGitWorktrees(params: {
   gitWorktrees: GitWorktreeInfo[]
   metaById: Record<string, WorktreeMeta>
   hostSetupOwnership: HostSetupOwnershipMeta
-}): Promise<{ detected: DetectedWorktree[]; backfillNeededIds: string[] }> {
+}): Promise<DetectedGitResult> {
   const reqId = allocateWorktreeCatalogReqId()
-  const promise = registerWorktreeCatalogRpc<{
-    detected: DetectedWorktree[]
-    backfillNeededIds: string[]
-  }>(reqId)
-  try {
-    postToWorktreeCatalogWorker({ type: 'listing:buildDetectedGit', reqId, ...params })
-  } catch (error) {
-    rejectWorktreeCatalogRpc(reqId, error instanceof Error ? error : new Error(String(error)))
-  }
-  return promise
+  return new Promise<DetectedGitResult>((resolve, reject) => {
+    pendingDetectedGit.set(reqId, { resolve, reject })
+    try {
+      postToWorktreeCatalogWorker({ type: 'listing:buildDetectedGit', reqId, ...params })
+    } catch (error) {
+      pendingDetectedGit.delete(reqId)
+      reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  })
 }
 
 export function projectHostedResolvedWorktreeRows(params: {
@@ -139,11 +171,13 @@ export function projectHostedResolvedWorktreeRows(params: {
   lineageById: Record<string, WorktreeLineage>
 }): Promise<RepoWorktreeRow[][]> {
   const reqId = allocateWorktreeCatalogReqId()
-  const promise = registerWorktreeCatalogRpc<RepoWorktreeRow[][]>(reqId)
-  try {
-    postToWorktreeCatalogWorker({ type: 'listing:projectResolvedRows', reqId, ...params })
-  } catch (error) {
-    rejectWorktreeCatalogRpc(reqId, error instanceof Error ? error : new Error(String(error)))
-  }
-  return promise
+  return new Promise<RepoWorktreeRow[][]>((resolve, reject) => {
+    pendingResolvedRows.set(reqId, { resolve, reject })
+    try {
+      postToWorktreeCatalogWorker({ type: 'listing:projectResolvedRows', reqId, ...params })
+    } catch (error) {
+      pendingResolvedRows.delete(reqId)
+      reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  })
 }

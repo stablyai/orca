@@ -11,7 +11,11 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import type { DirectSshDetectedWorktreeRequest } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { isAdmissibleDirectSshAuthority } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
-import { createSshWorktreeMetaIndex, listDisconnectedSshWorktrees } from './ssh-worktree-fallback'
+import {
+  buildDetectedGitWorktrees,
+  createSshWorktreeMetaIndex,
+  listDisconnectedSshWorktrees
+} from './ssh-worktree-fallback'
 import { buildDetectedGitWorktreesAsync } from './hosted-detected-git-worktrees'
 import {
   buildDisconnectedDetectedWorktrees,
@@ -192,7 +196,9 @@ export async function listDetectedWorktreesForCapturedRepo(
     }
     loggedWorktreeListFailures.delete(`${repo.id}:${repo.path}`)
     releaseWslStoppedWorktreeRescan(repo.id)
-    const detected = await buildDetectedGitWorktreesAsync(store, repo, localRows, allMeta)
+    const detected = await buildDetectedGitWorktreesAsync(store, repo, localRows, allMeta, () =>
+      buildDetectedGitWorktrees(store, repo, localRows, allMeta)
+    )
     const abortedAfterBuild = abortedResult()
     if (abortedAfterBuild) {
       return abortedAfterBuild

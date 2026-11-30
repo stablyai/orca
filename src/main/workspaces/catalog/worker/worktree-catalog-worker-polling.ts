@@ -77,137 +77,137 @@ export function handleWorktreeCatalogPollingRequest(
   if (handleWorktreeCatalogFolderUpgradeRequest(request, send)) {
     return true
   }
-  switch (request.type) {
-    case 'gitCommon:start': {
-      const visibility = createWorkerVisibility(request.visible)
-      const entry: GitCommonEntry = {
-        subscription: null,
-        pendingStop: false,
-        visibility,
-        statusRefPaths: request.statusRefPaths
+  if (request.type === 'gitCommon:start') {
+    const visibility = createWorkerVisibility(request.visible)
+    const entry: GitCommonEntry = {
+      subscription: null,
+      pendingStop: false,
+      visibility,
+      statusRefPaths: request.statusRefPaths
+    }
+    gitCommonEntries.set(request.id, entry)
+    void startGitCommonPollingInProcess(
+      request.commonDirPath,
+      (events) => send({ type: 'gitCommon:events', id: request.id, events }),
+      request.pollIntervalMs,
+      visibility.visibility,
+      () => send({ type: 'gitCommon:fullScan', id: request.id }),
+      request.includePrimary,
+      () => entry.statusRefPaths,
+      {
+        ...(request.options.reconciliationFullScanEveryTicks !== undefined
+          ? { reconciliationFullScanEveryTicks: request.options.reconciliationFullScanEveryTicks }
+          : {}),
+        ...(request.options.minOnDemandScanIntervalMs !== undefined
+          ? { minOnDemandScanIntervalMs: request.options.minOnDemandScanIntervalMs }
+          : {}),
+        ...(request.options.hasRootMissingCallback
+          ? {
+              onRootMissing: (initial) =>
+                send({ type: 'gitCommon:rootMissing', id: request.id, initial })
+            }
+          : {})
       }
-      gitCommonEntries.set(request.id, entry)
-      void startGitCommonPollingInProcess(
-        request.commonDirPath,
-        (events) => send({ type: 'gitCommon:events', id: request.id, events }),
-        request.pollIntervalMs,
-        visibility.visibility,
-        () => send({ type: 'gitCommon:fullScan', id: request.id }),
-        request.includePrimary,
-        () => entry.statusRefPaths,
-        {
-          ...(request.options.reconciliationFullScanEveryTicks !== undefined
-            ? { reconciliationFullScanEveryTicks: request.options.reconciliationFullScanEveryTicks }
-            : {}),
-          ...(request.options.minOnDemandScanIntervalMs !== undefined
-            ? { minOnDemandScanIntervalMs: request.options.minOnDemandScanIntervalMs }
-            : {}),
-          ...(request.options.hasRootMissingCallback
-            ? {
-                onRootMissing: (initial) =>
-                  send({ type: 'gitCommon:rootMissing', id: request.id, initial })
-              }
-            : {})
-        }
-      )
-        .then((subscription) => {
-          if (entry.pendingStop) {
-            gitCommonEntries.delete(request.id)
-            void subscription.unsubscribe()
-            return
-          }
-          entry.subscription = subscription
-          send({ type: 'gitCommon:started', id: request.id })
-        })
-        .catch(() => {
+    )
+      .then((subscription) => {
+        if (entry.pendingStop) {
           gitCommonEntries.delete(request.id)
-          send({ type: 'gitCommon:started', id: request.id })
-        })
-      return true
-    }
-    case 'gitCommon:poke':
-      gitCommonEntries.get(request.id)?.subscription?.poke()
-      return true
-    case 'gitCommon:visibility':
-      gitCommonEntries
-        .get(request.id)
-        ?.visibility.update(request.visible, request.becameVisible, request.hidden)
-      return true
-    case 'gitCommon:statusRefPaths': {
-      const entry = gitCommonEntries.get(request.id)
-      if (entry) {
-        entry.statusRefPaths = request.statusRefPaths
-      }
-      return true
-    }
-    case 'gitCommon:stop': {
-      const entry = gitCommonEntries.get(request.id)
-      if (entry) {
-        entry.pendingStop = true
-        if (entry.subscription) {
-          gitCommonEntries.delete(request.id)
-          void entry.subscription.unsubscribe()
+          void subscription.unsubscribe()
+          return
         }
-      }
-      return true
-    }
-    case 'gitCommonPrimary:start': {
-      const visibility = createWorkerVisibility(request.visible)
-      const entry: GitCommonPrimaryEntry = {
-        unsubscribe: null,
-        pendingStop: false,
-        visibility,
-        statusRefPaths: request.statusRefPaths
-      }
-      gitCommonPrimaryEntries.set(request.id, entry)
-      void startGitCommonPrimaryPollingInProcess(
-        request.commonDirPath,
-        () => entry.statusRefPaths,
-        (events) => send({ type: 'gitCommonPrimary:events', id: request.id, events }),
-        request.pollIntervalMs,
-        visibility.visibility,
-        () => send({ type: 'gitCommonPrimary:fullScan', id: request.id }),
-        request.includePrimary
-      )
-        .then((subscription) => {
-          if (entry.pendingStop) {
-            gitCommonPrimaryEntries.delete(request.id)
-            void subscription.unsubscribe()
-            return
-          }
-          entry.unsubscribe = subscription.unsubscribe
-          send({ type: 'gitCommonPrimary:started', id: request.id })
-        })
-        .catch(() => {
-          gitCommonPrimaryEntries.delete(request.id)
-          send({ type: 'gitCommonPrimary:started', id: request.id })
-        })
-      return true
-    }
-    case 'gitCommonPrimary:visibility':
-      gitCommonPrimaryEntries
-        .get(request.id)
-        ?.visibility.update(request.visible, request.becameVisible)
-      return true
-    case 'gitCommonPrimary:statusRefPaths': {
-      const entry = gitCommonPrimaryEntries.get(request.id)
-      if (entry) {
-        entry.statusRefPaths = request.statusRefPaths
-      }
-      return true
-    }
-    case 'gitCommonPrimary:stop': {
-      const entry = gitCommonPrimaryEntries.get(request.id)
-      if (entry) {
-        entry.pendingStop = true
-        if (entry.unsubscribe) {
-          gitCommonPrimaryEntries.delete(request.id)
-          void entry.unsubscribe()
-        }
-      }
-      return true
-    }
-    default:
-      return false
+        entry.subscription = subscription
+        send({ type: 'gitCommon:started', id: request.id })
+      })
+      .catch(() => {
+        gitCommonEntries.delete(request.id)
+        send({ type: 'gitCommon:started', id: request.id })
+      })
+    return true
   }
+  if (request.type === 'gitCommon:poke') {
+    gitCommonEntries.get(request.id)?.subscription?.poke()
+    return true
+  }
+  if (request.type === 'gitCommon:visibility') {
+    gitCommonEntries
+      .get(request.id)
+      ?.visibility.update(request.visible, request.becameVisible, request.hidden)
+    return true
+  }
+  if (request.type === 'gitCommon:statusRefPaths') {
+    const entry = gitCommonEntries.get(request.id)
+    if (entry) {
+      entry.statusRefPaths = request.statusRefPaths
+    }
+    return true
+  }
+  if (request.type === 'gitCommon:stop') {
+    const entry = gitCommonEntries.get(request.id)
+    if (entry) {
+      entry.pendingStop = true
+      if (entry.subscription) {
+        gitCommonEntries.delete(request.id)
+        void entry.subscription.unsubscribe()
+      }
+    }
+    return true
+  }
+  if (request.type === 'gitCommonPrimary:start') {
+    const visibility = createWorkerVisibility(request.visible)
+    const entry: GitCommonPrimaryEntry = {
+      unsubscribe: null,
+      pendingStop: false,
+      visibility,
+      statusRefPaths: request.statusRefPaths
+    }
+    gitCommonPrimaryEntries.set(request.id, entry)
+    void startGitCommonPrimaryPollingInProcess(
+      request.commonDirPath,
+      () => entry.statusRefPaths,
+      (events) => send({ type: 'gitCommonPrimary:events', id: request.id, events }),
+      request.pollIntervalMs,
+      visibility.visibility,
+      () => send({ type: 'gitCommonPrimary:fullScan', id: request.id }),
+      request.includePrimary
+    )
+      .then((subscription) => {
+        if (entry.pendingStop) {
+          gitCommonPrimaryEntries.delete(request.id)
+          void subscription.unsubscribe()
+          return
+        }
+        entry.unsubscribe = subscription.unsubscribe
+        send({ type: 'gitCommonPrimary:started', id: request.id })
+      })
+      .catch(() => {
+        gitCommonPrimaryEntries.delete(request.id)
+        send({ type: 'gitCommonPrimary:started', id: request.id })
+      })
+    return true
+  }
+  if (request.type === 'gitCommonPrimary:visibility') {
+    gitCommonPrimaryEntries
+      .get(request.id)
+      ?.visibility.update(request.visible, request.becameVisible)
+    return true
+  }
+  if (request.type === 'gitCommonPrimary:statusRefPaths') {
+    const entry = gitCommonPrimaryEntries.get(request.id)
+    if (entry) {
+      entry.statusRefPaths = request.statusRefPaths
+    }
+    return true
+  }
+  if (request.type === 'gitCommonPrimary:stop') {
+    const entry = gitCommonPrimaryEntries.get(request.id)
+    if (entry) {
+      entry.pendingStop = true
+      if (entry.unsubscribe) {
+        gitCommonPrimaryEntries.delete(request.id)
+        void entry.unsubscribe()
+      }
+    }
+    return true
+  }
+  return false
 }
