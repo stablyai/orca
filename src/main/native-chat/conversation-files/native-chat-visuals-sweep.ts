@@ -9,12 +9,14 @@ import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import {
   isNativeChatScratchFolderName,
+  nativeChatInstructionSnapshotRootFor,
   nativeChatScratchFolderName,
   nativeChatScratchRootFor
 } from './native-chat-scratch-folder'
 
 export type NativeChatVisualsSweepDeps = {
   stateDirectory: string
+  includeVisuals?: boolean
   /** Include unreadable chats; null means the roster cannot be trusted. */
   listHeldSessionIds: () => readonly string[] | null
   logger: StructuredAgentSessionLogger
@@ -46,13 +48,28 @@ export async function sweepNativeChatVisualsFolders(
   deps: NativeChatVisualsSweepDeps,
   isStopped: () => boolean = () => false
 ): Promise<NativeChatVisualsSweepResult> {
+  const roots = [nativeChatInstructionSnapshotRootFor(deps.stateDirectory)]
+  if (deps.includeVisuals !== false) {
+    roots.push(nativeChatScratchRootFor(deps.stateDirectory))
+  }
   const result = { removed: 0, failed: 0 }
-  const root = nativeChatScratchRootFor(deps.stateDirectory)
+  for (const root of roots) {
+    await sweepChatFolders(root, deps, isStopped, result)
+  }
+  return result
+}
+
+async function sweepChatFolders(
+  root: string,
+  deps: NativeChatVisualsSweepDeps,
+  isStopped: () => boolean,
+  result: NativeChatVisualsSweepResult
+): Promise<void> {
   // List folders first: each was created after its chat record, so the later roster must include it.
   const entries = await listFolders(root)
   const held = deps.listHeldSessionIds()
   if (!held || entries.length === 0) {
-    return result
+    return
   }
   const heldFolders = new Set(held.map(nativeChatScratchFolderName))
   const remove = deps.remove ?? ((path: string) => rm(path, { recursive: true, force: true }))
@@ -85,7 +102,6 @@ export async function sweepNativeChatVisualsFolders(
       })
     }
   }
-  return result
 }
 
 // Delay the first sweep to avoid competing with session restore.

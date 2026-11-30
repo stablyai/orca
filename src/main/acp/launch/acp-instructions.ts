@@ -1,10 +1,14 @@
 // ACP has no standard channel for standing instructions; each agent takes them its own way.
 
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rm, rmdir, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import {
+  readOrWriteAcpInstructionsSnapshot,
+  replaceAcpInstructionsFile
+} from './acp-instruction-snapshot'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
@@ -71,6 +75,8 @@ type AcpInstructionsLaunchInput = (input: {
   folder: (path: string, content: string) => Promise<string>
   /** Makes a new, empty folder only this host's user can read, for this launch, and returns its path. */
   emptyFolder: () => Promise<string>
+  /** Persists `text` on a new chat and returns the saved initial text on reopen. */
+  snapshot: () => Promise<string>
   /** What the child will see, inherited values included. */
   env: Readonly<Record<string, string>>
   /** The folder the agent runs in, on this host. */
@@ -106,11 +112,13 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
   return AntigravitySystemPromptCapability.safeParse(initialized.agentCapabilities?._meta).success
 }
 
-// Orca's managed server forgets it when it restarts, and a re-sent text replaces the old one.
-export const deliverAntigravityInstructions = givenEachStart(async ({ text, cwd }) => {
+// agy forgets `_meta.antigravity.systemPrompt.append` on restart; resending the saved initial
+// snapshot on reopen preserves Gemini prefix caching while turn context delivers later file edits.
+export const deliverAntigravityInstructions = keptWithSession(async ({ cwd, snapshot }) => {
   // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
   // Orca's old copy of these instructions.
   await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
+  const text = await snapshot()
   return {
     sessionMeta: { antigravity: { systemPrompt: { append: text } } },
     sessionMetaOnReopen: true,
@@ -254,13 +262,6 @@ async function instructionsRoot(dataDirectory: string, sessionId: string): Promi
   return root
 }
 
-// Replaced whole, so a running child of the same chat never reads a half-written file.
-async function replaceFile(path: string, content: string): Promise<void> {
-  const staged = `${path}.${randomUUID()}`
-  await writeFile(staged, content, { mode: 0o600 })
-  await rename(staged, path)
-}
-
 /** One file per chat, rewritten at each launch. */
 export async function writeAcpInstructionsFile(
   dataDirectory: string,
@@ -271,7 +272,7 @@ export async function writeAcpInstructionsFile(
     await instructionsRoot(dataDirectory, sessionId),
     `${nativeChatScratchFolderName(sessionId)}.md`
   )
-  await replaceFile(path, text)
+  await replaceAcpInstructionsFile(path, text)
   return path
 }
 
@@ -288,7 +289,7 @@ export async function writeAcpInstructionsFolder(
   )
   const target = join(dir, path)
   await mkdir(dirname(target), { recursive: true, mode: 0o700 })
-  await replaceFile(target, content)
+  await replaceAcpInstructionsFile(target, content)
   return dir
 }
 
@@ -333,6 +334,7 @@ export async function acpLaunchInstructions(
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
+    reopening?: boolean
   }
 ): Promise<AcpInstructionsLaunch | null> {
   const { text } = input
@@ -347,6 +349,13 @@ export async function acpLaunchInstructions(
     folder: (path, content) =>
       writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),
     emptyFolder: () => makeAcpInstructionsFolder(dataDirectory, input.sessionId),
+    snapshot: () =>
+      readOrWriteAcpInstructionsSnapshot(
+        dataDirectory,
+        input.sessionId,
+        text,
+        input.reopening === true
+      ),
     version: input.version ?? null
   })
   if (!delivered) {

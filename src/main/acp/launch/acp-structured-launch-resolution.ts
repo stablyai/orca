@@ -255,6 +255,7 @@ export function acpStructuredLaunchPart(
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.
     const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined
+    const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
     const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
     const delivered = await acpInstructionsWithVisuals(
@@ -265,7 +266,8 @@ export function acpStructuredLaunchPart(
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: childEnvironmentView({ ...env, ...skill?.env }, inherited, envToDelete),
         cwd,
-        version: launchVersion.version
+        version: launchVersion.version,
+        reopening: head !== null
       },
       visuals && !skillLoaded ? visuals.skill : null
     )
@@ -276,7 +278,6 @@ export function acpStructuredLaunchPart(
     // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
     const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
     const { mcpServers, toolsKey } = await acpLaunchServers(tools, ownServers, toolsOff, ownRead)
-    const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined

@@ -10,6 +10,10 @@ export function nativeChatScratchRootFor(stateDirectory: string): string {
   return join(stateDirectory, NATIVE_CHAT_SCRATCH_DIR_NAME)
 }
 
+export function nativeChatInstructionSnapshotRootFor(stateDirectory: string): string {
+  return join(stateDirectory, 'acp-instruction-snapshots')
+}
+
 /** Hash arbitrary session IDs into one safe path segment. */
 export function nativeChatScratchFolderName(sessionId: string): string {
   return createHash('sha256').update(sessionId, 'utf8').digest('hex').slice(0, 32)

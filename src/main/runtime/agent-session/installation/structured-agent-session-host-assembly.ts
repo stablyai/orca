@@ -192,13 +192,12 @@ export async function installOnJournal(
         : undefined,
       logger: deps.logger
     })
-    stopVisualsSweep = deps.nativeChatVisuals
-      ? scheduleNativeChatVisualsSweep({
-          stateDirectory: deps.stateDirectory,
-          listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
-          logger: deps.logger
-        })
-      : undefined
+    stopVisualsSweep = scheduleNativeChatVisualsSweep({
+      stateDirectory: deps.stateDirectory,
+      includeVisuals: Boolean(deps.nativeChatVisuals),
+      listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
+      logger: deps.logger
+    })
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)
     )
