@@ -29,6 +29,8 @@ type PaneRecord = {
   creation: Promise<AgentSignInResult> | null
   committed: boolean
   exit: { code: number } | null
+  /** Settles once the exited pane's last screen is captured. */
+  capture: Promise<void> | null
   completed: AgentSignInCompleted | null
   releaseModel: (() => void) | null
 }
@@ -54,7 +56,6 @@ export type AgentSignInHost = {
     program: PtyProgramLaunch
     env: Record<string, string>
     envToDelete: string[]
-    signal?: AbortSignal
   }): Promise<{ ptyId: string; tabId: string }>
   /** Shows an existing pane (live or finished) in the caller's view. */
   revealPane(record: { worktreeId: string; tabId: string; leafId: string; ptyId: string; title: string }, focused: boolean): Promise<void>
@@ -91,6 +92,16 @@ export class AgentSignInPanes {
     return record && this.isCurrent(record) ? record.completed : null
   }
 
+  /** The same, waiting for a capture already underway, so a viewer of a just-ended pane gets it. */
+  async settledCompletedOutput(ptyId: string): Promise<AgentSignInCompleted | null> {
+    const record = this.byPtyId.get(ptyId)
+    if (!record || !this.isCurrent(record)) {
+      return null
+    }
+    await record.capture
+    return record.completed
+  }
+
   /** Whether `ptyId` is a current sign-in pane, which stays open after its program ends. */
   ownsPane(ptyId: string): boolean {
     return this.byPtyId.has(ptyId)
@@ -106,7 +117,8 @@ export class AgentSignInPanes {
     if (request.retry) {
       return this.recover(mutationKey, caller.focused)
     }
-    const key = `${request.agent}\0${request.account ?? ''}`
+    const agent = agentSessionSetupFor(request.agent)?.agent ?? request.agent
+    const key = `${agent}\0${request.account ?? ''}`
     const existing = this.currentRecord(key)
     if (existing) {
       this.byMutation.set(mutationKey, existing)
@@ -127,6 +139,7 @@ export class AgentSignInPanes {
       creation: null,
       committed: false,
       exit: null,
+      capture: null,
       completed: null,
       releaseModel: null
     }
@@ -169,13 +182,17 @@ export class AgentSignInPanes {
       if (this.host.programSpawnOwner() !== owner) {
         throw new Error(AGENT_SIGN_IN_ERRORS.hostChanged)
       }
+      // Cancel stops a sign-in only before its process starts; after that a disconnect just
+      // detaches, and the pane stays for a retry or another viewer to find.
       caller.signal?.throwIfAborted()
       this.byPtyId.set(record.ptyId, record)
       record.releaseModel = this.host.holdModelThroughExit(record.ptyId)
       const stopObserving = this.host.observeExit(record.ptyId, (code) => {
         stopObserving()
         record.exit = { code }
-        void this.captureCompleted(record)
+        record.capture = this.captureCompleted(record).catch((error: unknown) => {
+          console.warn('[sign-in] could not keep the finished sign-in screen:', error)
+        })
       })
       try {
         const started = await this.host.startProgramPane({
@@ -188,8 +205,7 @@ export class AgentSignInPanes {
           focused: caller.focused,
           program: recipe.program,
           env: recipe.env,
-          envToDelete: recipe.envToDelete,
-          ...(caller.signal ? { signal: caller.signal } : {})
+          envToDelete: recipe.envToDelete
         })
         record.ptyId = started.ptyId
         record.tabId = started.tabId
@@ -202,7 +218,13 @@ export class AgentSignInPanes {
         await this.host.revealPane({ ...record, title }, caller.focused)
       }
       record.committed = true
-      return { outcome: 'started', worktreeId, tabId: record.tabId, ptyId: record.ptyId }
+      return {
+        outcome: 'started',
+        worktreeId,
+        tabId: record.tabId,
+        leafId: record.leafId,
+        ptyId: record.ptyId
+      }
     } catch (error) {
       this.forget(record)
       throw error
@@ -240,7 +262,13 @@ export class AgentSignInPanes {
       return { ...created, outcome: 'revealed' }
     }
     await this.host.revealPane({ ...record, title: signInTitle(record.key.split('\0')[0] ?? '') }, focused)
-    return { outcome: 'revealed', worktreeId: record.worktreeId, tabId: record.tabId, ptyId: record.ptyId }
+    return {
+      outcome: 'revealed',
+      worktreeId: record.worktreeId,
+      tabId: record.tabId,
+      leafId: record.leafId,
+      ptyId: record.ptyId
+    }
   }
 
   private currentRecord(key: string): PaneRecord | null {

@@ -115,7 +115,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
         primaryArgsRespawnSafe:
           !program && !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
-        ...(program ? { exactProgram: true } : {}),
+        ...(program ? { exactProgram: true as const } : {}),
         onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })

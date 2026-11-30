@@ -47,6 +47,7 @@ function assertOperationTimestampWithinFutureSkew(clientOperationId: string): vo
 export const AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'terminal.signInAgent',
+    requires: ['accounts'],
     permission: 'workspace',
     params: SignInAgentParams,
     handler: (params, context) => {
@@ -65,8 +66,8 @@ export const AGENT_SESSION_METHODS = [
     name: 'terminal.signInAgentOutput',
     permission: 'workspace',
     params: SignInAgentOutputParams,
-    handler: (params, context) => ({
-      output: context.runtime.agentSignInCompletedOutput(params.ptyId)
+    handler: async (params, context) => ({
+      output: await context.runtime.settledAgentSignInOutput(params.ptyId)
     })
   }),
   defineMethod({

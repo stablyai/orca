@@ -320,7 +320,7 @@ export async function signInHostShellEnvironment(
   let env: NodeJS.ProcessEnv
   if (!peek.shell) {
     env = peek.env
-  } else if (peek.last && (!refreshShell || peek.lastStartedAt > afterMiss.askedAt)) {
+  } else if (peek.last && (!refreshShell || peek.lastStartedAt > (afterMiss?.askedAt ?? Infinity))) {
     // Chat serves the prior map while a stale one refreshes; sign-in uses it and skips that refresh.
     env = peek.last.env
   } else {

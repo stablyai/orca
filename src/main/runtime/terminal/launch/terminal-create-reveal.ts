@@ -73,6 +73,7 @@ export function revealCreatedTerminal(args: {
           activate: presentation === 'focused',
           ...(presentation ? { presentation } : {}),
           ...terminalRevealViewerOptions(opts),
+          ...(opts.program ? { programPane: true as const } : {}),
           tabId,
           leafId
         })

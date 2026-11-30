@@ -207,8 +207,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
         const scope = await this.resolveTerminalWorkspaceLaunchScope(selector)
         return {
           id: scope.id,
-          // An SSH or WSL workspace's terminal runs elsewhere, so it keeps the typed command.
-          runsProgramsHere: scope.connectionId === null && parseWslPath(scope.path) === null
+          // An SSH or WSL workspace's terminal runs elsewhere (or under another account route),
+          // so it keeps the typed command.
+          runsProgramsHere:
+            scope.connectionId === null &&
+            parseWslPath(scope.path) === null &&
+            !process.env.WSL_DISTRO_NAME
         }
       },
       programSpawnOwner: () => getProvider(LOCAL_EXECUTION_HOST_ID).programSpawnOwner?.() ?? null,
@@ -228,8 +232,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
           viewMode: 'terminal',
           presentation: input.focused ? 'focused' : 'background',
           wslUserAct: true,
-          ...(input.targetGroupId ? { targetGroupId: input.targetGroupId } : {}),
-          ...(input.signal ? { signal: input.signal } : {})
+          ...(input.targetGroupId ? { targetGroupId: input.targetGroupId } : {})
         })
         return { ptyId: created.ptyId ?? input.ptyId, tabId: created.tabId ?? input.tabId }
       },
@@ -241,7 +244,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
           leafId: pane.leafId,
           viewMode: 'terminal',
           activate: focused,
-          presentation: focused ? 'focused' : 'background'
+          presentation: focused ? 'focused' : 'background',
+          programPane: true
         })
       },
       paneExists: (worktreeId, tabId) =>
@@ -284,6 +288,11 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   /** A finished sign-in pane's last screen and exit code, or null. */
   agentSignInCompletedOutput(ptyId: string): AgentSignInCompleted | null {
     return this.agentSignInPanes?.completedOutput(ptyId) ?? null
+  }
+
+  /** As above, waiting for an exit's capture already underway. */
+  async settledAgentSignInOutput(ptyId: string): Promise<AgentSignInCompleted | null> {
+    return (await this.agentSignInPanes?.settledCompletedOutput(ptyId)) ?? null
   }
 
   protected override keepsPaneAfterExit(ptyId: string): boolean {

@@ -10,6 +10,7 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
+import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
@@ -86,6 +87,19 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         }
 
         const ptyId = leaf.ptyId
+        // A finished sign-in pane has no stream; its kept last screen answers before any live wait.
+        const completed = await runtime.settledAgentSignInOutput(ptyId)
+        if (completed) {
+          if (!registration.released) {
+            emit({
+              type: 'subscribed',
+              streamId: null,
+              lines: stripAnsiEscapeSequences(completed.data).split(/\r?\n/),
+              truncated: completed.truncated
+            })
+          }
+          return
+        }
         registration.releaseOnPtyExit(ptyId)
         if (registration.released) {
           return

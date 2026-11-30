@@ -5,8 +5,12 @@ import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/
 import { SessionNotFoundError } from '../../daemon/protocol/daemon-errors'
 import { prepareMacosTccLoginShell } from '../shell-launch/macos/tcc-login-shell'
 import { finalizeLocalPtySpawnEnvironment } from './local-pty-finalize-environment'
-import { normalizeLocalCallerSessionId } from './local-pty-launch-context'
-import { createLocalPtyLaunchPlan, DeferredLocalPtyLaunchPlan } from './local-pty-launch-plan'
+import { getDefaultCwd, normalizeLocalCallerSessionId } from './local-pty-launch-context'
+import {
+  createLocalPtyLaunchPlan,
+  DeferredLocalPtyLaunchPlan,
+  type LocalPtyLaunchPlan
+} from './local-pty-launch-plan'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
@@ -25,8 +29,6 @@ import {
   reserveLocalPtySpawn
 } from './local-pty-spawn-state'
 import { loadLocalPtyProgramSpawn, loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
-import { getDefaultCwd } from './local-pty-launch-context'
-import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import { programPtyEnvironment } from '../pty/program-pty-environment'
 import type { PtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
 import { destroyPtyProcess } from './local-pty-termination'

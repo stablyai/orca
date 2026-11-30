@@ -290,6 +290,8 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.rename',
   'terminal.send',
   'terminal.setDisplayMode',
+  'terminal.signInAgent',
+  'terminal.signInAgentOutput',
   'terminal.subscribe',
   'terminal.unsubscribe',
   'terminal.updateViewport',

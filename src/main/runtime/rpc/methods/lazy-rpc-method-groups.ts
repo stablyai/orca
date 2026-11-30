@@ -243,7 +243,14 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
     [],
     async () => (await import('./terminal/agent-session')).AGENT_SESSION_METHODS,
-    { exactNames: ['terminal.ensureAgentSession', 'terminal.createAgentSession'] }
+    {
+      exactNames: [
+        'terminal.ensureAgentSession',
+        'terminal.createAgentSession',
+        'terminal.signInAgent',
+        'terminal.signInAgentOutput'
+      ]
+    }
   ),
   prefixRpcMethodGroup(
     ['terminal.', 'agentTeams.'],

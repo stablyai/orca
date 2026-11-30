@@ -106,6 +106,8 @@ export type RuntimeNotifier = {
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
       splitTelemetrySource?: TerminalPaneSplitSource
+      /** The pane runs one program and stays open, showing its output, after it ends. */
+      programPane?: true
       focus?: boolean
       expectedProcessIdentity?: {
         terminalHandle: string
