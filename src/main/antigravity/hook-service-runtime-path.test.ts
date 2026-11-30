@@ -43,12 +43,6 @@ describe('AntigravityHookService Windows runtime path', () => {
   it('writes the resolved runtime path into an installed managed script', async () => {
     mkdirSync(join(home.dir, '.orca', 'agent-hooks'), { recursive: true })
     writeFileSync(scriptPath(), '@echo off\r\n')
-    const configPath = join(home.dir, '.gemini', 'config', 'hooks.json')
-    mkdirSync(join(home.dir, '.gemini', 'config'), { recursive: true })
-    writeFileSync(
-      configPath,
-      '{"orca-status":{"PreInvocation":[{"command":"/old/.orca/agent-hooks/antigravity-hook.sh"}]}}'
-    )
     const service = new AntigravityHookService()
     service.setWindowsRuntimePathProvider(async () => 'C:\\relocated\\Orca.exe')
 

@@ -7,12 +7,12 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import {
-  parseHooksJsonText,
-  readHooksJson
-} from '../agent-hooks/installation/configuration/hooks-json-read'
+import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  writeHooksJson,
+  writeHooksJsonIfUnchangedAsync
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
@@ -84,23 +84,8 @@ export class AntigravityHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
-    const configPath = getConfigPath()
-    const raw = await readFile(configPath, 'utf8').catch(() => null)
-    const config = raw === null ? null : parseHooksJsonText(raw)
-    if (raw === null || !config) {
-      return
-    }
-    const refresh = refreshAntigravityHookEntries(raw, config, (event) =>
-      getManagedCommand(getManagedScriptPath(), event)
-    )
-    if (!refresh.managedHooksPresent) {
-      return
-    }
     if (process.platform === 'win32' && !(await scriptStillExists(getManagedScriptPath()))) {
       // Nothing to refresh, so skip resolving the runtime path.
-      if (refresh.serialized !== raw) {
-        writeHooksJson(configPath, config, { serialized: refresh.serialized, expectedRaw: raw })
-      }
       return
     }
     const runtimePath =
@@ -126,8 +111,25 @@ export class AntigravityHookService {
       getManagedScriptPath(),
       getManagedScript('local', runtimePath)
     )
-    if (refresh.serialized !== raw) {
-      writeHooksJson(configPath, config, { serialized: refresh.serialized, expectedRaw: raw })
+    const configPath = getConfigPath()
+    const raw = await readFile(configPath, 'utf8').catch(() => null)
+    if (raw === null) {
+      return
+    }
+    const availableEvents = new Set<AntigravityEvent>()
+    for (const event of ANTIGRAVITY_EVENTS) {
+      if (
+        process.platform !== 'win32' ||
+        (await scriptStillExists(getWindowsWrapperScriptPath(event)))
+      ) {
+        availableEvents.add(event)
+      }
+    }
+    const serialized = refreshAntigravityHookEntries(raw, (event) =>
+      availableEvents.has(event) ? getManagedCommand(getManagedScriptPath(), event) : undefined
+    )
+    if (serialized !== raw) {
+      await writeHooksJsonIfUnchangedAsync(configPath, raw, serialized)
     }
   }
 

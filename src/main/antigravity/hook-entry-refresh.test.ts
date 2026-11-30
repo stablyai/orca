@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
+import type * as HookWriter from '../agent-hooks/installation/configuration/hooks-json-write'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (original) => {
@@ -18,8 +19,13 @@ vi.mock('node:fs/promises', async (original) => {
 vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () => ({
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
 }))
+vi.mock('../agent-hooks/installation/configuration/hooks-json-write', async (original) => {
+  const writer = await original<typeof HookWriter>()
+  return { ...writer, writeHooksJson: vi.fn(writer.writeHooksJson) }
+})
 
 import { AntigravityHookService } from './hook-service'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
 const oldCommand = '/old/.orca/agent-hooks/antigravity-hook.sh'
@@ -29,17 +35,36 @@ function seed(raw: string): void {
   writeFileSync(configPath(), raw)
 }
 
+function seedWindowsLaunchers(): void {
+  if (process.platform !== 'win32') {
+    return
+  }
+  const dir = join(home.dir, '.orca', 'agent-hooks')
+  mkdirSync(dir, { recursive: true })
+  for (const name of [
+    'antigravity-hook.cmd',
+    'antigravity-pre-invocation.cmd',
+    'antigravity-post-invocation.cmd',
+    'antigravity-stop.cmd',
+    'antigravity-pre-tool-use.cmd',
+    'antigravity-post-tool-use.cmd'
+  ]) {
+    writeFileSync(join(dir, name), '@echo off\r\n')
+  }
+}
+
 beforeEach(() => {
   home.dir = mkdtempSync(join(tmpdir(), 'antigravity-entry-refresh-'))
 })
 
 afterEach(() => {
   vi.mocked(fsPromises.readFile).mockRestore()
+  vi.mocked(writeHooksJson).mockClear()
   rmSync(home.dir, { recursive: true, force: true })
 })
 
 describe('Antigravity startup hook refresh', () => {
-  it('writes nothing when the config has no Orca commands, even with an old script left behind', async () => {
+  it('refreshes an existing script without writing config that has no Orca commands', async () => {
     seed('{ "orca-status": { "Stop": [{"command":"echo user"}] }, "other": 1 }\n')
     const scriptPath = join(
       home.dir,
@@ -52,7 +77,7 @@ describe('Antigravity startup hook refresh', () => {
 
     await new AntigravityHookService().refreshManagedScripts()
 
-    expect(readFileSync(scriptPath, 'utf8')).toBe('obsolete script')
+    expect(readFileSync(scriptPath, 'utf8')).not.toBe('obsolete script')
     expect(readFileSync(configPath(), 'utf8')).toBe(
       '{ "orca-status": { "Stop": [{"command":"echo user"}] }, "other": 1 }\n'
     )
@@ -60,11 +85,13 @@ describe('Antigravity startup hook refresh', () => {
   })
 
   it('refreshes stale owned commands in place and keeps user entries byte-for-byte', async () => {
+    seedWindowsLaunchers()
     seed(`{ "orca-status": {
   "PreToolUse": [{"command":"echo shadowed user"}],
   "PreToolUse": [{ "matcher" : "*", "hooks": [
     { "type" : "command", "command" : "echo user", "timeout":1e1 },
-    {"type":"command","command":${JSON.stringify(oldCommand)},"async":true}
+    {"type":"command","command":${JSON.stringify(oldCommand)},"async":true},
+    {"type":"command","args":["ignored"],"command":"/bin/sh","args":["-c",${JSON.stringify(oldCommand)}]}
   ]}],
   "Stop": [{ "command": "echo untouched", "label": "\\u0041" }]
 }, "other-bundle": { "Stop" : [ {"command":"echo other"} ] } }\n`)
@@ -81,6 +108,9 @@ describe('Antigravity startup hook refresh', () => {
     const hook = config['orca-status'].PreToolUse[0].hooks[1]
     expect(hook.async).toBe(true)
     expect(hook.command).not.toContain('/old/')
+    expect(config['orca-status'].PreToolUse[0].hooks[2]).not.toHaveProperty('args')
+    expect(config['orca-status'].PreToolUse[0].hooks[2].command).not.toContain('/old/')
+    expect(writeHooksJson).not.toHaveBeenCalled()
     if (process.platform !== 'win32') {
       const result = spawnSync('/bin/sh', ['-c', hook.command], {
         input: '{}',
@@ -96,13 +126,18 @@ describe('Antigravity startup hook refresh', () => {
   })
 
   it('rejects a concurrent edit instead of replacing the newer file', async () => {
+    seedWindowsLaunchers()
     seed(
       `{"orca-status":{"PreToolUse":[{"hooks":[{"type":"command","command":${JSON.stringify(oldCommand)}}]}]}}`
     )
-    const read = fsPromises.readFile
-    vi.mocked(fsPromises.readFile).mockImplementationOnce(async (...args) => {
+    const read = vi.mocked(fsPromises.readFile).getMockImplementation()!
+    let changed = false
+    vi.mocked(fsPromises.readFile).mockImplementation(async (...args) => {
       const snapshot = await read(...args)
-      writeFileSync(configPath(), '{ "user saved": "newer configuration" }\n')
+      if (args[0] === configPath() && !changed) {
+        changed = true
+        writeFileSync(configPath(), '{ "user saved": "newer configuration" }\n')
+      }
       return snapshot
     })
 
@@ -113,4 +148,35 @@ describe('Antigravity startup hook refresh', () => {
     expect(readFileSync(configPath(), 'utf8')).toBe('{ "user saved": "newer configuration" }\n')
     expect(existsSync(`${configPath()}.bak`)).toBe(false)
   })
+
+  it.each(['core', 'event'])(
+    'keeps a guarded Windows entry byte-for-byte when its %s launcher is missing',
+    async (missing) => {
+      const platform = process.platform
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      try {
+        seedWindowsLaunchers()
+        rmSync(
+          join(
+            home.dir,
+            '.orca',
+            'agent-hooks',
+            missing === 'core' ? 'antigravity-hook.cmd' : 'antigravity-pre-tool-use.cmd'
+          )
+        )
+        const guard =
+          "if (Test-Path -LiteralPath 'C:/old/.orca/agent-hooks/antigravity-hook.ps1' -PathType Leaf) { & 'C:/old/.orca/agent-hooks/antigravity-hook.ps1'; exit $LASTEXITCODE }; exit 0"
+        const command = `powershell -NoProfile -EncodedCommand ${Buffer.from(guard, 'utf16le').toString('base64')}`
+        seed(
+          `{ "orca-status": { "PreToolUse": [{ "matcher": "*", "hooks": [{"type":"command", "command": ${JSON.stringify(command)}}] }] } }\n`
+        )
+        const raw = readFileSync(configPath(), 'utf8')
+        await new AntigravityHookService().refreshManagedScripts()
+        expect(readFileSync(configPath(), 'utf8')).toBe(raw)
+        expect(existsSync(`${configPath()}.bak`)).toBe(false)
+      } finally {
+        Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+      }
+    }
+  )
 })
