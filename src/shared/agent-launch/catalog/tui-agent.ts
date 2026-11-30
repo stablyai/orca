@@ -43,3 +43,5 @@ export type TuiAgent =
   | 'prime-agent' // Prime Agent (Prime Intellect)
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
   | 'jcode'
+  | 'pax' // Pax (Pydantic AI)
+  | 'code-puppy' // Code Puppy (a Pax distribution)
