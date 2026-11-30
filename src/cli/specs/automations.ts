@@ -216,7 +216,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'run'],
     positionalArgs: ['id'],
     notes: [
-      'Marks a pending, dispatching or dispatched run as failed so it no longer counts as running, for example one an Orca restart left stuck. It does not stop an agent that is still working; close its chat or terminal for that.',
+      'Marks a started (dispatched) run as failed so it no longer counts as running, for example one an Orca restart left stuck. A run still starting is refused until it has started. It does not stop an agent that is still working; close its chat or terminal for that.',
       'A run that already finished is left as it is.'
     ],
     examples: ['orca automations cancel-run 2f9e... --run 8c1d... --json']

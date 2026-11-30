@@ -5,7 +5,7 @@ import {
 } from '../../../shared/automations/history/automation-run'
 import type { AutomationService } from '../automation-service'
 
-/** Ends a run still shown as running, such as one a restart left stuck; its agent keeps running.
+/** Ends a started run still shown as running, such as one a restart left stuck; its agent keeps running.
  *  The final status also ends its completion watch. A finished run is left as it is. */
 export async function cancelAutomationRun(
   service: Pick<AutomationService, 'markDispatchResult'>,
@@ -17,6 +17,11 @@ export async function cancelAutomationRun(
   }
   if (isFinalAutomationRunStatus(run.status)) {
     return run
+  }
+  // A launch still under way records its chat or terminal when it returns; cancelling before that would
+  // leave its agent unlinked from the run. Startup settles a launch a restart cut.
+  if (run.status !== 'dispatched') {
+    throw new Error('This run is still starting. Cancel it once it has started.')
   }
   return service.markDispatchResult({
     runId: run.id,
