@@ -56,6 +56,19 @@ export function useRichMarkdownTableOfContents(
           current = item.id
         }
       }
+      // A short final section cannot scroll to the top; at the end of the range it is the one shown.
+      if (
+        container.scrollHeight > container.clientHeight + 1 &&
+        container.scrollTop >= container.scrollHeight - container.clientHeight - 1
+      ) {
+        for (let index = flatTableOfContentsItems.length - 1; index >= 0; index -= 1) {
+          const heading = headings.get(flatTableOfContentsItems[index].id)
+          if (heading && heading.getClientRects().length > 0) {
+            current = flatTableOfContentsItems[index].id
+            break
+          }
+        }
+      }
       setActiveTocId(current)
     }
     const schedule = (): void => {
