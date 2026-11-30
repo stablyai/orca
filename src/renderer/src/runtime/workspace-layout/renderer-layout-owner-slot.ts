@@ -1,4 +1,5 @@
 // Holds the lazily-loaded switch-on renderer layout bundle so switch-off runs never fetch or parse it.
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { registerLayoutOwnerPreloader } from '../../../../shared/workspace-layout/layout-owner-preload-hooks'
 import type { RendererLayoutOwnerBundle } from './renderer-layout-owner-bundle'
 
@@ -22,6 +23,10 @@ export function preloadRendererLayoutOwner(): Promise<RendererLayoutOwnerBundle>
   return loading
 }
 
+export function preloadRendererLayoutOwnerIfEnabled(): Promise<RendererLayoutOwnerBundle | null> {
+  return ORCA_LAYOUT_OWNER_IS_MAIN ? preloadRendererLayoutOwner() : Promise.resolve(null)
+}
+
 export function loadedRendererLayoutOwner(): RendererLayoutOwnerBundle | null {
   return loaded
 }
@@ -39,4 +44,4 @@ export function ensureRendererLayoutOwner(): Promise<RendererLayoutOwnerBundle> 
   return loaded ? Promise.resolve(loaded) : preloadRendererLayoutOwner()
 }
 
-registerLayoutOwnerPreloader(preloadRendererLayoutOwner)
+registerLayoutOwnerPreloader(preloadRendererLayoutOwnerIfEnabled)

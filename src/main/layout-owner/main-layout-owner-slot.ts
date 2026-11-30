@@ -51,4 +51,4 @@ export function ensureMainLayoutOwner(): Promise<MainLayoutOwnerBundle> {
   return loaded ? Promise.resolve(loaded) : preloadMainLayoutOwner()
 }
 
-registerLayoutOwnerPreloader(preloadMainLayoutOwner)
+registerLayoutOwnerPreloader(preloadMainLayoutOwnerIfEnabled)

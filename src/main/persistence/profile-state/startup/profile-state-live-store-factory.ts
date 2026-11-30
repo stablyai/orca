@@ -19,6 +19,9 @@ export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions,
   workerOptions: ProfileStateWorkerAuthorityOptions = {}
 ): Promise<ProfileStateStoreFactoryResult> {
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    await preloadMainLayoutOwner()
+  }
   const { initialState: initial, ...prepared } = prepareProfileStateStore(options)
 
   // Consume before retirement to preserve the bootstrap revision fence.
@@ -36,8 +39,7 @@ export async function createLiveProfileStateStore(
       const [{ ensureProfileStatePreMigrationBackup }, { runProfileStateBackupWorker }] =
         await Promise.all([
           import('../backup/profile-state-pre-migration-backup'),
-          import('../backup/profile-state-backup-worker'),
-          preloadMainLayoutOwner()
+          import('../backup/profile-state-backup-worker')
         ])
       skipLayoutOwnerLoadRepairs =
         (await ensureProfileStatePreMigrationBackup(
