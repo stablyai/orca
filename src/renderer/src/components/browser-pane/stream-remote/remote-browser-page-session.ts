@@ -289,37 +289,32 @@ export class RemoteBrowserPageSession {
     token: RemoteBrowserOperationToken,
     navigating: boolean
   ): Promise<string | null> {
+    const { tokens, callRpc, getWorktreeSelector, getCurrentUrl, writeStoredHandle } = this.deps
     const target: RuntimeClientTarget = { kind: 'environment', environmentId: token.environmentId }
-    const worktree = this.deps.getWorktreeSelector()
-    const currentUrl = this.deps.getCurrentUrl()
+    const worktree = getWorktreeSelector()
+    const currentUrl = getCurrentUrl()
     const initialUrl =
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
     const openingUrl = navigating ? '' : initialUrl
-    const created = await pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, () =>
-      this.deps.callRpc<{ browserPageId: string }>(
+    return pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, async () => {
+      const { browserPageId } = await callRpc<{ browserPageId: string }>(
         target,
         'browser.tabCreate',
         { worktree, url: initialUrl },
         { timeoutMs: 30_000, suppressFeatureInteraction: true }
       )
-    )
-    if (!this.deps.tokens.isCurrent(token)) {
-      pending.clearRemoteBrowserPendingInitialOpen(token.tabId)
-      void this.deps
-        .callRpc(
+      if (!tokens.isCurrent(token)) {
+        void callRpc(
           target,
           'browser.tabClose',
-          { worktree, page: created.browserPageId },
+          { worktree, page: browserPageId },
           { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        .catch(() => {})
-      return null
-    }
-    this.deps.tokens.setRemotePage(created.browserPageId)
-    this.deps.writeStoredHandle({
-      environmentId: target.environmentId,
-      remotePageId: created.browserPageId
+        ).catch(() => {})
+        return null
+      }
+      tokens.setRemotePage(browserPageId)
+      writeStoredHandle({ environmentId: target.environmentId, remotePageId: browserPageId })
+      return browserPageId
     })
-    return created.browserPageId
   }
 }

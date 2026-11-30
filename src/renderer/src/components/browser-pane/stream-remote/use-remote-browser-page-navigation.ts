@@ -137,10 +137,10 @@ export function useRemoteBrowserPageNavigation({
 
   const stopRemotePage = useCallback(async (): Promise<void> => {
     const target = runtimeTarget()
+    clearRemoteBrowserPendingInitialOpen(browserTab.id)
     if (!target || stagedPage) {
       return
     }
-    clearRemoteBrowserPendingInitialOpen(browserTab.id)
     abandonRemoteNavigation()
     // Only a page the host already has can be stopped; resolving one here could create it.
     const pageId = lifecycle.tokens.remotePage

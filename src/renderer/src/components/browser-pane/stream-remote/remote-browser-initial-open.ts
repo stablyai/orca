@@ -4,6 +4,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-bl
 import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
+import { isLocalBrowserViewportPresetWrite } from '@/store/slices/browser/pages/browser-page-viewport-actions'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 
@@ -13,6 +14,7 @@ const UNSETTLED_CEILING_MS = 60_000
 const SETTLED_FALLBACK_MS = 20_000
 
 type PendingOpen = {
+  owner: symbol
   timer: ReturnType<typeof setTimeout>
   deadlineAt: number
   /** The row this client wrote with the requested address; null when every non-staged report is the host's. */
@@ -36,9 +38,10 @@ function currentPageId(pageId: string): string {
   return movedPageIds.get(pageId) ?? pageId
 }
 
-function arm(pageId: string, deadlineAt: number): ReturnType<typeof setTimeout> {
+function arm(pageId: string, pending: Omit<PendingOpen, 'timer'>): ReturnType<typeof setTimeout> {
+  const { owner, deadlineAt } = pending
   return setTimeout(
-    () => clearRemoteBrowserPendingInitialOpen(pageId),
+    () => clearRemoteBrowserPendingInitialOpen(pageId, { owner }),
     Math.max(0, deadlineAt - Date.now())
   )
 }
@@ -80,11 +83,12 @@ function observeHostReports(state: AppState, prev: AppState): void {
     const page = findPage(state.browserPagesByWorkspace, pageId)
     if (
       page &&
-      pageId === localLoadingPageId &&
       pending.localRow &&
+      page !== pending.localRow &&
       page.url === pending.localRow.url &&
       page.loadError === pending.localRow.loadError &&
-      page.loading !== pending.localRow.loading
+      (isLocalBrowserViewportPresetWrite(page) ||
+        (pageId === localLoadingPageId && page.loading !== pending.localRow.loading))
     ) {
       pending.localRow = page
     }
@@ -127,7 +131,7 @@ function setPending(pageId: string, pending: Omit<PendingOpen, 'timer'>): boolea
   if (previous) {
     clearTimeout(previous.timer)
   }
-  pendingByPageId.set(pageId, { ...pending, timer: arm(pageId, pending.deadlineAt) })
+  pendingByPageId.set(pageId, { ...pending, timer: arm(pageId, pending) })
   stopObserving ??= useAppStore.subscribe((state, prev) => {
     if (
       state.browserPagesByWorkspace !== prev.browserPagesByWorkspace ||
@@ -143,8 +147,10 @@ function setPending(pageId: string, pending: Omit<PendingOpen, 'timer'>): boolea
 export function markRemoteBrowserPendingInitialOpen(
   pageId: string,
   origin: 'staged' | 'local' = 'staged'
-): void {
+): symbol {
+  const owner = Symbol()
   const added = setPending(pageId, {
+    owner,
     deadlineAt: Date.now() + UNSETTLED_CEILING_MS,
     localRow:
       origin === 'local' ? findPage(useAppStore.getState().browserPagesByWorkspace, pageId) : null
@@ -152,28 +158,36 @@ export function markRemoteBrowserPendingInitialOpen(
   if (added) {
     notify()
   }
+  return owner
 }
 
 /** Create and its follow-up goto answered; the host now has a bounded window to report the first load. */
-export function settleRemoteBrowserPendingInitialOpen(pageId: string | undefined): void {
+export function settleRemoteBrowserPendingInitialOpen(
+  pageId: string | undefined,
+  owner?: symbol
+): void {
   const id = pageId && currentPageId(pageId)
   const pending = id ? pendingByPageId.get(id) : undefined
-  if (id && pending) {
+  if (id && pending && (owner === undefined || pending.owner === owner)) {
     clearTimeout(pending.timer)
     pending.deadlineAt = Date.now() + SETTLED_FALLBACK_MS
-    pending.timer = arm(id, pending.deadlineAt)
+    pending.timer = arm(id, pending)
   }
 }
 
 /** `followTransfer: false` clears only a mark still keyed by this page, leaving one it handed to another row. */
 export function clearRemoteBrowserPendingInitialOpen(
   pageId: string | undefined,
-  options: { followTransfer?: boolean } = {}
+  options: { followTransfer?: boolean; owner?: symbol } = {}
 ): void {
   if (!pageId) {
     return
   }
-  if (removePending(options.followTransfer === false ? pageId : currentPageId(pageId))) {
+  const id = options.followTransfer === false ? pageId : currentPageId(pageId)
+  if (options.owner !== undefined && pendingByPageId.get(id)?.owner !== options.owner) {
+    return
+  }
+  if (removePending(id)) {
     notify()
   }
 }
@@ -181,28 +195,31 @@ export function clearRemoteBrowserPendingInitialOpen(
 /** A page created directly (not staged) whose host answered tabCreate before its first load commits. */
 export function markSettledRemoteBrowserInitialOpen(pageId: string, url: string): void {
   if (isRemoteBrowserInitialOpenUrl(url)) {
-    markRemoteBrowserPendingInitialOpen(pageId, 'local')
-    settleRemoteBrowserPendingInitialOpen(pageId)
+    const owner = markRemoteBrowserPendingInitialOpen(pageId, 'local')
+    settleRemoteBrowserPendingInitialOpen(pageId, owner)
   }
 }
 
-/** Holds the open across a create the caller awaits: settled when it answers, cleared when it fails. */
+/** A create settles its own mark on success and clears it on cancellation or failure. */
 export async function trackRemoteBrowserInitialOpen<T>(
   pageId: string,
   url: string,
-  create: () => Promise<T>
-): Promise<T> {
+  create: () => Promise<T | null>
+): Promise<T | null> {
   if (!isRemoteBrowserInitialOpenUrl(url)) {
     return create()
   }
-  markRemoteBrowserPendingInitialOpen(pageId, 'local')
+  const owner = markRemoteBrowserPendingInitialOpen(pageId, 'local')
+  let result: T | null = null
   try {
-    const created = await create()
-    settleRemoteBrowserPendingInitialOpen(pageId)
-    return created
-  } catch (error) {
-    clearRemoteBrowserPendingInitialOpen(pageId)
-    throw error
+    result = await create()
+    return result
+  } finally {
+    if (result === null) {
+      clearRemoteBrowserPendingInitialOpen(pageId, { owner })
+    } else {
+      settleRemoteBrowserPendingInitialOpen(pageId, owner)
+    }
   }
 }
 
@@ -243,7 +260,7 @@ export function transferRemoteBrowserPendingInitialOpen(
     return
   }
   // Set before removing the source so the observer stays subscribed across the move.
-  setPending(toPageId, { deadlineAt: pending.deadlineAt, localRow: null })
+  setPending(toPageId, { owner: pending.owner, deadlineAt: pending.deadlineAt, localRow: null })
   removePending(fromPageId, toPageId)
   movedPageIds.set(fromPageId, toPageId)
   notify()

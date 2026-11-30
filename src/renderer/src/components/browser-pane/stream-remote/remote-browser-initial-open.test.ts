@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: vi.fn(async () => ({ browserPageId: 'host-port-page' }))
@@ -22,7 +23,7 @@ const { makeSnapshot } =
   await import('@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture')
 const { runRemoteBrowserNavigationCommand } =
   await import('./remote-browser-page-navigation-command')
-const { createHarness } = await import('./remote-browser-stream-lifecycle-test-harness')
+const { createHarness, rpcError } = await import('./remote-browser-stream-lifecycle-test-harness')
 const initialOpen = await import('./remote-browser-initial-open')
 
 const {
@@ -377,6 +378,71 @@ describe('remote browser pending initial open', () => {
     )
     expect(isPending(harness.identity.tabId)).toBe(true)
   })
+
+  it('keeps a local-origin mark after changing the viewport preset and clears on a same-URL host commit', () => {
+    const pageId = 'preset-page'
+    const url = 'https://example.com/docs'
+    const workspaceId = mirrorRow(pageId, url)
+    mark(pageId, 'local')
+
+    useAppStore.getState().setBrowserPageViewportPreset(pageId, 'tablet')
+    expect(useAppStore.getState().browserPagesByWorkspace[workspaceId]?.[0]?.viewportPresetId).toBe(
+      'tablet'
+    )
+    expect(isPending(pageId)).toBe(true)
+
+    reportHostPage(pageId, { url, title: 'Docs', loading: false }, 1)
+    expect(isPending(pageId)).toBe(false)
+  })
+
+  it.each(['succeeds', 'fails', 'becomes stale'] as const)(
+    'keeps the newer create’s visibility and deadline when the earlier create %s',
+    async (outcome) => {
+      const earlierReply = Promise.withResolvers<{ browserPageId: string }>()
+      const newerReply = Promise.withResolvers<{ browserPageId: string }>()
+      const createReplies = [earlierReply.promise, newerReply.promise]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fake sends the payload for the exercised RPCs.
+      const callRpc = (async (_target: unknown, method: string) => {
+        if (method === 'browser.tabCreate') {
+          return createReplies.shift()!
+        }
+        if (method === 'browser.tabShow') {
+          throw rpcError('browser_tab_not_found', 'Browser page was not found')
+        }
+        return { closed: true }
+      }) as RemoteBrowserRpcCall
+      const { identity, lifecycle } = createHarness({ callRpc })
+      const { tokens, session } = lifecycle
+      mirrorRow(identity.tabId, 'https://example.test/')
+
+      const earlier = session.ensureRemotePage(tokens.createOperationToken()!)
+      await vi.advanceTimersByTimeAsync(1_000)
+      if (outcome === 'becomes stale') {
+        tokens.supersedeOperations()
+      }
+      const newer = session.ensureRemotePage(tokens.createOperationToken()!)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(isPending(identity.tabId)).toBe(true)
+
+      if (outcome === 'fails') {
+        earlierReply.reject(new Error('create failed'))
+        await expect(earlier).rejects.toThrow('create failed')
+      } else {
+        earlierReply.resolve({ browserPageId: 'earlier-page' })
+        expect(await earlier).toBe(outcome === 'becomes stale' ? null : 'earlier-page')
+      }
+      expect(shouldShowRemoteBrowserNewTabPage(true, isPending(identity.tabId))).toBe(false)
+      vi.advanceTimersByTime(59_999)
+      expect(isPending(identity.tabId)).toBe(true)
+
+      newerReply.resolve({ browserPageId: 'newer-page' })
+      await expect(newer).resolves.toBe('newer-page')
+      vi.advanceTimersByTime(19_999)
+      expect(isPending(identity.tabId)).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(shouldShowRemoteBrowserNewTabPage(true, isPending(identity.tabId))).toBe(true)
+    }
+  )
 
   it('clears on a failed owner-pinned goto and settles on a successful one', async () => {
     touched.add('split-page')
