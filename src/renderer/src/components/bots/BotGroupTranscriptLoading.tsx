@@ -21,14 +21,16 @@ const EXCHANGES = [
 ] as const
 
 export function BotGroupTranscriptLoading(): React.JSX.Element {
+  // Keep these as direct children so the transcript spaces them like loaded exchanges.
   return (
-    <div
-      aria-hidden="true"
-      // Why: keep fast reads quiet in both motion modes; reduced motion skips the fade.
-      className="space-y-6 animate-in fade-in-0 fill-mode-backwards delay-150 motion-reduce:[--tw-animation-duration:0ms]"
-    >
+    <>
       {EXCHANGES.map((exchange) => (
-        <div key={exchange.name} className="space-y-5">
+        <div
+          key={exchange.name}
+          aria-hidden="true"
+          // Why: keep fast reads quiet in both motion modes; reduced motion skips the fade.
+          className="space-y-5 animate-in fade-in-0 fill-mode-backwards delay-150 motion-reduce:[--tw-animation-duration:0ms]"
+        >
           <div className="flex flex-col items-end gap-0.5">
             <NativeChatUserBubble>
               {exchange.ask.map((width) => (
@@ -63,7 +65,7 @@ export function BotGroupTranscriptLoading(): React.JSX.Element {
           </div>
         </div>
       ))}
-    </div>
+    </>
   )
 }
 
