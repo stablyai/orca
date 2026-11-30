@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeAll, expect, it } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -17,6 +17,11 @@ import {
 import WorktreeCard from './WorktreeCard'
 
 const declineConfirmation = async (): Promise<boolean> => false
+
+// The card menu popup is lazy; load its chunk up front so findByRole waits on React, not the transform.
+beforeAll(async () => {
+  await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
+})
 
 afterEach(() => {
   cleanup()
@@ -78,17 +83,40 @@ function renderAgentCard(mode: 'compact' | 'full') {
 }
 
 it.each(['compact', 'full'] as const)(
-  'keeps Delete and its shortcut on the card header after opening the menu from a %s agent row',
+  'focuses the first item of the lazily loaded menu opened by keyboard from a %s agent row, then restores the row on Escape',
+  async (mode) => {
+    const { container } = renderAgentCard(mode)
+    const row = container.querySelector<HTMLElement>('.agent-disclosure-row[data-agent-row-menu]')
+    expect(row).not.toBeNull()
+    row!.focus()
+    // The popup has never mounted, so its menu root cannot see this keydown.
+    fireEvent.keyDown(row!, { key: 'F10', shiftKey: true })
+    const menu = await screen.findByRole('menu')
+    const firstItem = within(menu).getAllByRole('menuitem')[0]
+    expect(firstItem.textContent).toContain('Open')
+    await waitFor(() => expect(document.activeElement).toBe(firstItem))
+    expect(row!.hasAttribute('data-agent-row-menu-open')).toBe(true)
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(row))
+    expect(row!.hasAttribute('data-agent-row-menu-open')).toBe(false)
+  }
+)
+
+it.each(['compact', 'full'] as const)(
+  'keeps Delete and its shortcut on the card header after opening the agent menu from a %s agent row',
   async (mode) => {
     const { container } = renderAgentCard(mode)
     const agentRowChild = container.querySelector('.agent-disclosure-row span')
     expect(agentRowChild).not.toBeNull()
     fireEvent.contextMenu(agentRowChild!)
     const rowMenu = within(await screen.findByRole('menu'))
+    expect(rowMenu.getByRole('menuitem', { name: 'Open' })).not.toBeNull()
+    expect(rowMenu.getByRole('menuitem', { name: /^Workspace/ })).not.toBeNull()
     expect(
       rowMenu.queryByRole('menuitem', { name: /^(Delet|Remove (Workspace|Project))/ })
     ).toBeNull()
-    const rowSeparators = rowMenu.getAllByRole('separator').length
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
 
     const title = container.querySelector('[data-worktree-title-inline-rename]')
@@ -99,7 +127,6 @@ it.each(['compact', 'full'] as const)(
     expect(deleteItem.querySelector('[data-slot="dropdown-menu-shortcut"]')?.textContent).toMatch(
       /^(⌘⇧⌫|Ctrl\+⇧\+Backspace)$/
     )
-    expect(headerMenu.getAllByRole('separator')).toHaveLength(rowSeparators + 1)
   }
 )
 

@@ -2309,12 +2309,6 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
-/* Active and selected cards already use box-shadow. */
-[data-worktree-card-surface][data-worktree-card-menu-open] {
-  outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent);
-  outline-offset: -1px;
-}
-
 /* #19624: mix text tokens toward sidebar in oklab for theme-stable perceptual dimming; preserve unread amber at full brightness. */
 [data-worktree-sleeping-dim] {
   color: color-mix(in oklab, var(--worktree-sidebar-foreground) 52%, var(--worktree-sidebar));
@@ -2332,7 +2326,7 @@ html.native-shell .app-layout {
   --border: color-mix(in oklab, var(--worktree-sidebar-foreground) 5%, var(--worktree-sidebar));
 }
 
-.worktree-agent-row-hover:hover {
+.worktree-agent-row-hover:is(:hover, [data-agent-row-menu-open]) {
   background: var(--worktree-sidebar-accent);
 }
 
@@ -4799,4 +4793,19 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 /* Holding Alt fades the browser annotate palette so the page under it can be picked; its own tooltips go too. */
 :root[data-browser-annotate-see-through] [data-annotate-palette-tooltip] {
   display: none;
+}
+
+.agent-disclosure-row[data-agent-row-menu-open] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent) !important;
+}
+
+/* Preserve the card's active and selected shadows. */
+[data-worktree-card-menu-open] > [data-worktree-card-surface] {
+  outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent);
+  outline-offset: -1px;
+}
+
+.agent-disclosure-row[data-agent-row-menu]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ring);
 }

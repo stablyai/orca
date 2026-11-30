@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useId } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
@@ -6,12 +6,13 @@ import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
   WorktreeContextMenuPortalScope,
-  isFromWorkspaceAgentRow,
   isOwnedWorktreeContextMenuPortal,
   shouldIgnoreNestedWorktreeContextMenuScope,
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
-import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { AgentRowMenuContext } from '../agent-row-menu/agent-row-menu-context'
+import { isAgentRowMenuTarget } from '../agent-row-menu/agent-row-menu-dom'
+import { useAgentRowMenu } from '../agent-row-menu/use-agent-row-menu'
 
 const LazyWorktreeContextMenuPopup = lazyWithRetry(
   () =>
@@ -22,40 +23,13 @@ const LazyWorktreeContextMenuPopup = lazyWithRetry(
 )
 
 export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
-  const {
-    children,
-    contextMenuOpenedAtRef,
-    effectiveSelectedWorktrees,
-    menuOpen,
-    onContextMenuSelect,
-    scopeRef,
-    setContextWorktrees,
-    setDeveloperMenuRevealed,
-    setMenuOpenState,
-    setMenuPoint,
-    suppressOpeningPointerEvent,
-    worktree
-  } = model
+  const { children, menuOpen, scopeRef, suppressOpeningPointerEvent } = model
+  // The agent menu state lives here so rows get a stable controller before the popup ever loads.
+  const agentMenu = useAgentRowMenu(model)
   const portalScope = useId()
-  const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
   const hasOpenedPopup = useLatchedOpen(
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
-
-  function openContextMenu(event: React.MouseEvent<HTMLDivElement>, fromPortal = false): void {
-    event.preventDefault()
-    contextMenuOpenedAtRef.current = Date.now()
-    window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
-    setDeveloperMenuRevealed(event.altKey)
-    setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
-    setContextWorktrees(
-      fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
-    )
-    const bounds = event.currentTarget.getBoundingClientRect()
-    setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
-    setMenuOpenState(true)
-  }
-
   return (
     <div
       ref={scopeRef}
@@ -65,32 +39,34 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
         if (
           !isEventTargetInsideCurrentTarget(event.currentTarget, event.target) ||
           shouldUseNativeContextMenu(event.target) ||
-          shouldIgnoreNestedWorktreeContextMenuScope(event.currentTarget, event.target)
+          shouldIgnoreNestedWorktreeContextMenuScope(event.currentTarget, event.target) ||
+          // Marked agent rows open their own menu (or fall back to this one) from their handler.
+          isAgentRowMenuTarget(event.target)
         ) {
           return
         }
-        openContextMenu(event)
+        agentMenu.openMenu({ event, anchor: 'pointer', agent: null })
       }}
       onContextMenu={(event) => {
-        // Portaled rows let the hover's selected-text Copy handler capture first.
+        // The hover card handles selected-text Copy before its agent rows fall back to this menu.
         if (
           !event.defaultPrevented &&
           isOwnedWorktreeContextMenuPortal(event.target, portalScope)
         ) {
           event.stopPropagation()
-          openContextMenu(event, true)
+          agentMenu.openMenu({ event, anchor: 'pointer', agent: null, fromPortal: true })
         }
       }}
       onClickCapture={(event) => {
         suppressOpeningPointerEvent(event)
       }}
     >
-      <WorktreeContextMenuPortalScope.Provider value={portalScope}>
-        {children}
-      </WorktreeContextMenuPortalScope.Provider>
+      <WorktreeContextMenuPortalScope value={portalScope}>
+        <AgentRowMenuContext value={agentMenu.controller}>{children}</AgentRowMenuContext>
+      </WorktreeContextMenuPortalScope>
       {hasOpenedPopup ? (
         <React.Suspense fallback={null}>
-          <LazyWorktreeContextMenuPopup model={model} openedFromAgentRow={openedFromAgentRow} />
+          <LazyWorktreeContextMenuPopup model={model} agentMenu={agentMenu} />
         </React.Suspense>
       ) : null}
     </div>
