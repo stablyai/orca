@@ -66,75 +66,80 @@ const records = (n: number) => {
 
 export async function adoptedHistoryChat() {
   const rig = await createRestTestRig()
-  const home = join(rig.root, 'synthetic-codex')
-  const sessions = join(home, 'sessions')
-  await mkdir(sessions, { recursive: true })
-  const path = join(sessions, `rollout-2023-11-14T00-00-00-${THREAD}.jsonl`)
-  await writeFile(
-    path,
-    `${JSON.stringify({
-      type: 'session_meta',
-      ordinal: 0,
-      payload: { id: THREAD, history_mode: 'paginated', cwd: rig.root }
-    })}\n${records(0)}`
-  )
-  const created = await rig.host.create(
-    REST_TEST_CALLER,
-    createTestParams(undefined, {
-      accountHome: { variable: 'CODEX_HOME', path: home },
-      adopt: {
-        providerHandle: codexProviderHandle(THREAD),
-        transcriptPath: path,
-        source: { providerSessionId: THREAD, workspaceCwd: rig.root, conversationStore: sessions }
-      }
-    })
-  )
-  expect(created.ok).toBe(true)
-  const source = { turns: [historyTurn(0)], beforeFullRead: async () => {}, calls: 0 }
-  rig.host.deps.adapter.refreshHistory = (input) => {
-    source.calls++
-    return catchUpCodexThread({
-      connection: {
-        request: async (method, params) => {
-          expect(method).toBe('thread/turns/list')
-          expect(params?.threadId).toBe(THREAD)
-          if (params?.itemsView === 'full') {
-            await source.beforeFullRead()
-          }
-          const start = typeof params?.cursor === 'string' ? Number(params.cursor) : 0
-          const all = source.turns.toReversed()
-          return {
-            data: all.slice(start, start + 2),
-            nextCursor: start + 2 < all.length ? String(start + 2) : null
-          }
+  try {
+    const home = join(rig.root, 'synthetic-codex')
+    const sessions = join(home, 'sessions')
+    await mkdir(sessions, { recursive: true })
+    const path = join(sessions, `rollout-2023-11-14T00-00-00-${THREAD}.jsonl`)
+    await writeFile(
+      path,
+      `${JSON.stringify({
+        type: 'session_meta',
+        ordinal: 0,
+        payload: { id: THREAD, history_mode: 'paginated', cwd: rig.root }
+      })}\n${records(0)}`
+    )
+    const created = await rig.host.create(
+      REST_TEST_CALLER,
+      createTestParams(undefined, {
+        accountHome: { variable: 'CODEX_HOME', path: home },
+        adopt: {
+          providerHandle: codexProviderHandle(THREAD),
+          transcriptPath: path,
+          source: { providerSessionId: THREAD, workspaceCwd: rig.root, conversationStore: sessions }
         }
+      })
+    )
+    expect(created.ok).toBe(true)
+    const source = { turns: [historyTurn(0)], beforeFullRead: async () => {}, calls: 0 }
+    rig.host.deps.adapter.refreshHistory = (input) => {
+      source.calls++
+      return catchUpCodexThread({
+        connection: {
+          request: async (method, params) => {
+            expect(method).toBe('thread/turns/list')
+            expect(params?.threadId).toBe(THREAD)
+            if (params?.itemsView === 'full') {
+              await source.beforeFullRead()
+            }
+            const start = typeof params?.cursor === 'string' ? Number(params.cursor) : 0
+            const all = source.turns.toReversed()
+            return {
+              data: all.slice(start, start + 2),
+              nextCursor: start + 2 < all.length ? String(start + 2) : null
+            }
+          }
+        },
+        threadId: input.providerSessionId,
+        sessionId: SESSION,
+        sink: input.sink,
+        assertCurrent: input.assertCurrent,
+        signal: input.signal,
+        onSkipped: input.onSkipped
+      })
+    }
+    const drained = () => rig.host.collaboratorsForTests().tasks.drainAttaches()
+    return {
+      rig,
+      source,
+      drained,
+      refresh: async () => {
+        await rig.host.revealSession(SESSION)
+        await drained()
       },
-      threadId: input.providerSessionId,
-      sessionId: SESSION,
-      sink: input.sink,
-      assertCurrent: input.assertCurrent,
-      signal: input.signal,
-      onSkipped: input.onSkipped
-    })
-  }
-  const drained = () => rig.host.collaboratorsForTests().tasks.drainAttaches()
-  return {
-    rig,
-    source,
-    drained,
-    refresh: async () => {
-      await rig.host.revealSession(SESSION)
-      await drained()
-    },
-    append: async (n: number) => {
-      await appendFile(path, records(n))
-      source.turns.push(historyTurn(n))
-    },
-    prompts: async () =>
-      (await readTestHostJournal(rig.host, SESSION)).items.flatMap((row) =>
-        row.body.kind === 'message' && row.body.role === 'user'
-          ? row.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : []))
-          : []
-      )
+      append: async (n: number) => {
+        await appendFile(path, records(n))
+        source.turns.push(historyTurn(n))
+      },
+      prompts: async () =>
+        (await readTestHostJournal(rig.host, SESSION)).items.flatMap((row) =>
+          row.body.kind === 'message' && row.body.role === 'user'
+            ? row.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : []))
+            : []
+        )
+    }
+  } catch (error) {
+    await rig.dispose().catch(() => undefined)
+    throw error
   }
 }

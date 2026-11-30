@@ -16,7 +16,8 @@ import { refreshCodexSessionHistory } from '../../../../codex/structured/session
 it.each(['close', 'cancel', 'dispose', 'send'] as const)(
   'retires a blocked refresh on %s and rejects late history',
   async (action) => {
-    const { rig, source, append, prompts, drained } = await adoptedHistoryChat()
+    const { rig, source, append, prompts } = await adoptedHistoryChat()
+    const { tasks, runtimeState } = rig.host.collaboratorsForTests()
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const returned = Promise.withResolvers<void>()
@@ -43,11 +44,11 @@ it.each(['close', 'cancel', 'dispose', 'send'] as const)(
           (await rig.host.send(REST_TEST_CALLER, restTestSend('local concurrent', 1))).ok
         ).toBe(true)
       }
-      await drained()
-      expect(rig.host.collaboratorsForTests().runtimeState.acquireAborts.has(SESSION)).toBe(false)
+      await tasks.drainAttaches()
+      expect(runtimeState.acquireAborts.has(SESSION)).toBe(false)
       release.resolve()
       await returned.promise
-      await drained()
+      await tasks.drainAttaches()
       expect(await prompts()).toEqual(
         action === 'send' ? ['synthetic prompt 0', 'local concurrent'] : ['synthetic prompt 0']
       )
@@ -119,9 +120,10 @@ it('cancels the production adapter while environment resolution is blocked, with
   const entered = Promise.withResolvers<void>()
   const environment = Promise.withResolvers<NodeJS.ProcessEnv>()
   let resolvedCommand = false
+  let refreshSettled: Promise<void> | undefined
   try {
-    rig.host.deps.adapter.refreshHistory = (input) =>
-      refreshCodexSessionHistory(input, {
+    rig.host.deps.adapter.refreshHistory = (input) => {
+      const operation = refreshCodexSessionHistory(input, {
         resolveWorkspacePath: async () => rig.root,
         resolveLaunchArgs: () => [],
         resolveEnvironment: () => {
@@ -133,15 +135,23 @@ it('cancels the production adapter while environment resolution is blocked, with
           throw new Error('a cancelled probe must not resolve a command')
         }
       })
+      refreshSettled = operation.then(
+        () => undefined,
+        () => undefined
+      )
+      return operation
+    }
     await rig.host.revealSession(SESSION)
     await entered.promise
     await rig.host.close(SESSION, 'user-close')
     await drained()
     environment.resolve({ HOME: rig.root, PATH: '' })
+    await refreshSettled
     expect(resolvedCommand).toBe(false)
     expect(await prompts()).toEqual(['synthetic prompt 0'])
   } finally {
     environment.resolve({ HOME: rig.root, PATH: '' })
+    await refreshSettled
     await rig.dispose()
   }
 })
