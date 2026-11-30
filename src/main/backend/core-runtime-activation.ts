@@ -210,6 +210,11 @@ export async function activateBackendRuntime(
       }
     }
   })
+  const { setStructuredAgentSessionHostReattached } =
+    await import('../runtime/agent-session/lifecycle/structured-agent-session-host-chat-ending')
+  setStructuredAgentSessionHostReattached(
+    async () => (await runtime.structuredAgentSessionLaunchContinuation.continued).goneCut
+  )
   profileShutdown.paneGrids = runtime
   profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
