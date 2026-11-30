@@ -227,8 +227,9 @@ export class ProviderRelay {
     this.input.write(data, (error) => {
       if (!error && answered.length > 0) {
         this.pending.releaseAnswered(answered)
-        this.updateReading()
       }
+      // An app's write reads the table again: asks that expired meanwhile may have freed it.
+      this.updateReading()
     })
   }
 

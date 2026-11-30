@@ -412,7 +412,8 @@ describe('provider relay kept lines', () => {
     agent(pending, 2, configUpdate('x'.repeat(1024 * 1024 + 1)))
     expect(pending.kept.records()).toEqual([])
   })
-  it("holds only an agent's own dialogs in its envelope, never its notices, until each is answered", () => {
+  it("holds only an agent's own dialogs in its envelope, never its notices, until answered or timed out", () => {
+    vi.useFakeTimers({ now: 1_000 })
     const pending = new ProviderRelayPendingRequests()
     pending.kept.configure({
       answers: [],
@@ -444,6 +445,15 @@ describe('provider relay kept lines', () => {
     client(pending, { type: 'extension_ui_response', id: 'd1', confirmed: true })
     expect(pending.records().map((record) => record.seq)).toEqual([302])
     expect(pending.answered.replayed({ seq: 301, line: '{}' }).line).toBe('')
+    // The agent drops an ask it timed out without a word; the daemon lets it go then, not sooner.
+    const timed = { type: 'extension_ui_request', id: 'd3', method: 'confirm', timeout: 1_000 }
+    pending.observeAgentLine({ seq: 303, line: JSON.stringify(timed) })
+    vi.setSystemTime(1_999)
+    expect(pending.records().map((record) => record.seq)).toEqual([302, 303])
+    vi.setSystemTime(2_000)
+    expect(pending.records().map((record) => record.seq)).toEqual([302])
+    expect(pending.answered.replayed({ seq: 303, line: '{}' }).line).toBe('')
+    vi.useRealTimers()
   })
 
   it('answers a housekeeping request itself only while no app is attached, and never replays it', () => {

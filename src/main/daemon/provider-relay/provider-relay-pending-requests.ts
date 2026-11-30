@@ -5,7 +5,7 @@ import {
 } from '../../../shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayKeptState } from './provider-relay-kept-state'
-import { isProviderRelayDialogAsk } from './provider-relay-keep-spec'
+import { ProviderRelayDialogAsks } from './provider-relay-dialog-asks'
 import {
   isObject,
   parseObject,
@@ -34,8 +34,6 @@ function rpcId(value: unknown): string | null {
 /** Past these the agent's output pauses until answers come in; a held request is never dropped. */
 const MAX_PENDING_REQUESTS = 256
 const MAX_PENDING_CHARS = 8 * 1024 * 1024
-/** In a dialog envelope, as many asks as the app shows at once. */
-const MAX_HELD_DIALOGS = 64
 /** Codex resolves a server request elsewhere (another client, a timeout) and says so with this. */
 const RESOLVED_METHOD = 'serverRequest/resolved'
 const RESOLVED_METHOD_ESCAPED = 'serverRequest\\/resolved'
@@ -94,9 +92,13 @@ export class ProviderRelayPendingRequests {
     this.answered = new ProviderRelayAnsweredRequests(ackedSeq)
   }
 
+  /** Expired dialog asks go first, so neither a reader nor the idle stop waits on them. */
   get size(): number {
+    this.dialogAsks.expired(this.pending).forEach((key) => this.release(key))
     return this.pending.size
   }
+
+  private readonly dialogAsks = new ProviderRelayDialogAsks()
 
   private readonly starts = new ProviderRelayStartApprovals()
 
@@ -111,7 +113,7 @@ export class ProviderRelayPendingRequests {
 
   /** Insertion order is seq order: a re-sent id is removed before it is added again. */
   records(): ProviderRelayRecord[] {
-    return [...this.pending.values()]
+    return this.size > 0 ? [...this.pending.values()] : []
   }
 
   clear(): void {
@@ -143,8 +145,7 @@ export class ProviderRelayPendingRequests {
   /** The agent is owed this many answers that it should wait for before saying more. */
   get full(): boolean {
     return (
-      this.pending.size >= MAX_PENDING_REQUESTS ||
-      this.pendingChars + this.kept.chars >= MAX_PENDING_CHARS
+      this.size >= MAX_PENDING_REQUESTS || this.pendingChars + this.kept.chars >= MAX_PENDING_CHARS
     )
   }
 
@@ -174,12 +175,8 @@ export class ProviderRelayPendingRequests {
     }
     const { method, type } = message
     // In a dialog envelope only the named asks are held, as requests; its notices answer nothing.
-    if (this.kept.dialogs && !isProviderRelayDialogAsk(this.kept.dialogs, message)) {
+    if (this.kept.dialogs && !this.dialogAsks.admit(this.kept.dialogs, message, rpcId)) {
       return
-    }
-    // An agent's own asks may expire without a word (Pi's timeouts): the oldest makes room.
-    if (this.kept.dialogs && this.pending.size >= MAX_HELD_DIALOGS) {
-      this.release(this.pending.keys().next().value ?? '')
     }
     if (method === RESOLVED_METHOD) {
       const key = isObject(message.params) ? rpcId(message.params.requestId) : null
