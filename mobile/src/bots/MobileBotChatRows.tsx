@@ -17,7 +17,7 @@ import { BotLineAgentMore } from '../worktree/row-presentation/BotLineAgentMore'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import Animated from 'react-native-reanimated'
+import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
@@ -101,7 +101,7 @@ function ChatRowComponent({
         accessibilityLabel={[label, summaryInFold ? null : text].filter(Boolean).join(', ')}
       >
         {({ pressed }) => (
-          <Animated.View
+          <MotionView
             style={[
               styles.chatMain,
               !toggle && styles.chatMainFull,
@@ -122,7 +122,7 @@ function ChatRowComponent({
                 {text}
               </Text>
             ) : null}
-          </Animated.View>
+          </MotionView>
         )}
       </Pressable>
       {toggle ? (
@@ -136,7 +136,7 @@ function ChatRowComponent({
           aria-expanded={open}
         >
           {({ pressed }) => (
-            <Animated.View
+            <MotionView
               style={[
                 styles.foldToggle,
                 pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
@@ -152,7 +152,7 @@ function ChatRowComponent({
               ) : (
                 <ChevronRight size={14} color={colors.textMuted} />
               )}
-            </Animated.View>
+            </MotionView>
           )}
         </Pressable>
       ) : null}
@@ -251,7 +251,7 @@ function WorkerLineComponent({
       delayLongPress={400}
     >
       {({ pressed }) => (
-        <Animated.View
+        <MotionView
           style={[
             styles.line,
             { paddingLeft: LINE_INDENT + (facts.depth - 1) * DEPTH_STEP },
@@ -289,7 +289,7 @@ function WorkerLineComponent({
               />
             </View>
           ) : null}
-        </Animated.View>
+        </MotionView>
       )}
     </Pressable>
   )

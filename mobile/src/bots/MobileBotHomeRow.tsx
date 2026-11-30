@@ -15,7 +15,7 @@ import {
   mobileBotRowNeedsYou
 } from './mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from './use-mobile-bot-usage-limit-stop'
-import Animated from 'react-native-reanimated'
+import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
@@ -284,7 +284,7 @@ export function MobileBotRowView({
       style={active ? styles.active : undefined}
     >
       {({ pressed }) => (
-        <Animated.View
+        <MotionView
           style={[
             styles.row,
             pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
@@ -317,7 +317,7 @@ export function MobileBotRowView({
               {age ? <Text style={styles.age}>{age}</Text> : null}
             </View>
           </View>
-        </Animated.View>
+        </MotionView>
       )}
     </Pressable>
   )
