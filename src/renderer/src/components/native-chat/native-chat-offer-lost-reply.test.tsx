@@ -21,9 +21,11 @@ const host = vi.hoisted(
     answers: BotOfferAnswer[]
     told: string[]
     lose: boolean
+    /** What the server answers instead of a reply, once it took the answer. */
+    failure: RuntimeRpcCallError | null
     refusedClaims: number
     toasts: number
-  } => ({ answers: [], told: [], lose: false, refusedClaims: 0, toasts: 0 })
+  } => ({ answers: [], told: [], lose: false, failure: null, refusedClaims: 0, toasts: 0 })
 )
 vi.mock('@/lib/bot-catalog', () => ({
   useCardBot: () => ({
@@ -42,6 +44,9 @@ vi.mock('@/lib/bot-catalog', () => ({
 vi.mock('@/lib/bot-hosts', () => ({
   callBotRpc: async (_ref: unknown, _method: string, params: { text: string }) => {
     host.told.push(params.text)
+    if (host.failure) {
+      throw host.failure
+    }
     if (host.lose) {
       // The server took the answer; its reply never came back.
       throw new RuntimeRpcCallError(
@@ -79,6 +84,7 @@ afterEach(() => {
   host.answers = []
   host.told = []
   host.lose = false
+  host.failure = null
   host.refusedClaims = 0
   host.toasts = 0
 })
@@ -101,4 +107,43 @@ it('tells the agent once when the reply to a card answer is lost and the card is
   press()
   await vi.waitFor(() => expect(host.refusedClaims).toBe(1))
   expect(host.told).toHaveLength(1)
+})
+
+const failure = (code: string, message: string) =>
+  new RuntimeRpcCallError({ id: 'bots.offer.answer', ok: false, error: { code, message } })
+
+it('tells the agent once when the connection drops with an error it does not name as lost', async () => {
+  // A paired server's socket failure reaches the card as a plain runtime error.
+  host.failure = failure('runtime_error', 'read ECONNRESET')
+  press()
+  await vi.waitFor(() => expect(host.toasts).toBe(1))
+  host.failure = null
+  press()
+  await vi.waitFor(() => expect(host.refusedClaims).toBe(1))
+  expect(host.told).toHaveLength(1)
+})
+
+it('lets the card be pressed again when the server refused before telling the agent', async () => {
+  host.failure = failure('invalid_argument', "That chat isn't one of this bot's.")
+  press()
+  await vi.waitFor(() => expect(host.answers).toEqual([{ cardId: 'card' }]))
+  host.failure = null
+  press()
+  await vi.waitFor(() => expect(host.told).toHaveLength(2))
+  expect(host.refusedClaims).toBe(0)
+})
+
+it('keeps a further answer when its reply is lost, so the same sign-in tells the agent nothing', async () => {
+  host.answers = [{ cardId: 'card', sent: { chosen: ['me@x.com'] } }]
+  renderHook(() => useNativeChatOffer('bot', 'card'), { wrapper }).result.current.answer(
+    async () => {
+      host.told.push('Use side@x.com')
+      throw failure('runtime_timeout', 'Timed out waiting for the remote Orca runtime to respond.')
+    },
+    ['side@x.com'],
+    true
+  )
+  await vi.waitFor(() => expect(host.toasts).toBe(1))
+  // The Google card reads this as the account it added, so signing in to it again sends nothing.
+  expect(host.answers).toEqual([{ cardId: 'card', sent: { chosen: ['side@x.com'] } }])
 })

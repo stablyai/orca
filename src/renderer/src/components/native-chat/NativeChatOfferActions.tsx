@@ -12,11 +12,24 @@ import {
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswerUpdate
 } from '../../../../shared/bots/bot-offer-answers'
-import { isLostHostAnswer } from '@/runtime/provider-accounts/sign-in/host-sign-in-lost-answers'
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botHostTakes } from '../bots/bot-host-capability'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { NativeChatCardActions } from './NativeChatCardFrame'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
+
+// The host refuses these before it tells the bot; any other failure may have reached it.
+const REFUSED_BEFORE_SEND = new Set(['invalid_argument', 'forbidden', 'method_not_found'])
+
+function mayHaveReachedHost(error: unknown): boolean {
+  if (error instanceof RuntimeConnectionChangedBeforeSendError) {
+    return false
+  }
+  return !(error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code))
+}
 
 export type NativeChatOffer = {
   dismissed: boolean
@@ -37,8 +50,8 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
   const view = useContext(NativeChatBotKickoffContext)
   const { bot, ref } = useCardBot(botId)
   const answer = bot?.offerAnswers?.find((entry) => entry.cardId === cardId)
-  // Claimed on the host before the send, so a second window, device or press sends nothing; a refused send gives
-  // the claim back and leaves the card to press again.
+  // Claimed on the host before the send, so a second window, device or press sends nothing; only a send the host
+  // refused gives the claim back and leaves the card to press again.
   const answerOffer = async (
     update: Parameters<typeof answerBotOffer>[0],
     tell: () => Promise<boolean>,
@@ -47,7 +60,7 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     const ops = {
       update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
       send: tell,
-      deliveryUnknown: isLostHostAnswer
+      deliveryUnknown: mayHaveReachedHost
     }
     const outcome = await (
       again && update.sent
