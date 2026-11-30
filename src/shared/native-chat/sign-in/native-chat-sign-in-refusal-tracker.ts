@@ -1,10 +1,18 @@
 import type { AgentJournalSubmission } from '../../agent-session/journal/agent-session-journal-types'
+import { classifyDispatchRejection } from '../../agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { QueuedMessageCard } from '../../agent-session/view/structured-agent-session-queued-cards'
+import { isNativeChatSignInFailureKind } from './native-chat-sign-in-state'
 import {
+  buildKeepCardIdSet,
+  deleteFromMap,
+  deleteFromSet,
   highestSignInSubmissionSeq,
   isSignInLaunchFailure,
   isSignInReturnedCard,
+  pruneMapByActiveIds,
+  pruneSetByActiveIds,
   resolveReturnedCardRefusal,
+  seedInitialTrackerMaps,
   type ReturnedCardRefusalResolution,
   type ReturnedCardRefusalWatermark
 } from './native-chat-sign-in-returned-card'
@@ -17,40 +25,9 @@ export {
   type ReturnedCardRefusalWatermark
 }
 
-function pruneMapByActiveIds<T>(
-  map: ReadonlyMap<string, T>,
-  activeSet: ReadonlySet<string>
-): ReadonlyMap<string, T> {
-  for (const key of map.keys()) {
-    if (!activeSet.has(key)) {
-      const next = new Map<string, T>()
-      for (const [k, v] of map) {
-        if (activeSet.has(k)) {
-          next.set(k, v)
-        }
-      }
-      return next
-    }
-  }
-  return map
-}
-
-function pruneSetByActiveIds(
-  set: ReadonlySet<string>,
-  activeSet: ReadonlySet<string>
-): ReadonlySet<string> {
-  for (const key of set) {
-    if (!activeSet.has(key)) {
-      const next = new Set<string>()
-      for (const k of set) {
-        if (activeSet.has(k)) {
-          next.add(k)
-        }
-      }
-      return next
-    }
-  }
-  return set
+export type TrackedQueueCardSnapshot = {
+  card: QueuedMessageCard
+  pending: string | null
 }
 
 export type SignInRefusalTrackerState = {
@@ -58,8 +35,9 @@ export type SignInRefusalTrackerState = {
   watermarks: ReadonlyMap<string, ReturnedCardRefusalWatermark>
   prevHeadPending: ReadonlyMap<string, string | null>
   localSendBaselineSeq: ReadonlyMap<string, number>
-  /** Cards whose currently in-flight `'send'` already fired a refusal on a prior render (C4-F1). */
   localSendAccounted: ReadonlySet<string>
+  /** Durable per-scope event IDs (`sub.clientMessageId` and `unresolvedRow.itemId`) already reconciled. */
+  countedEventIds: ReadonlySet<string>
   prevLaunchFailure: unknown
   prevLaunchStarting: boolean
   launchFailureSeq: number
@@ -79,37 +57,30 @@ export type SignInRefusalTrackerInput = {
   launchStarting: boolean
   headCard: QueuedMessageCard | undefined
   headPending: string | null
-  /** Active queue card IDs used to prune per-card maps without dropping `highestObservedSequence`. */
+  trackedCards?: readonly TrackedQueueCardSnapshot[]
   activeCardIds?: readonly string[]
+  inFlightPendingIds?: readonly string[]
   submissions: readonly AgentJournalSubmission[]
   unresolvedRow: { itemId: string; sequence: number } | null
   availNotSignedIn: boolean
   hasLoginCommand: boolean
 }
 
+/**
+ * Unified per-event-ID sign-in refusal tracker (C5 structural fix):
+ * reconciles EVERY tracked card (head, non-head, waiting, returned, or handed-off) and every
+ * sign-in-classified rejected submission by `clientMessageId` in one loop each render.
+ */
 export function advanceSignInRefusalTracker(
   prev: SignInRefusalTrackerState | null,
   snap: SignInRefusalTrackerInput
 ): SignInRefusalTrackerState {
   const sameScope = prev !== null && prev.scopeKey === snap.scopeKey
-  const baseWatermarks = sameScope
-    ? prev.watermarks
-    : new Map<string, ReturnedCardRefusalWatermark>()
-  const basePending = sameScope ? prev.prevHeadPending : new Map<string, string | null>()
-  const baseBaselines = sameScope ? prev.localSendBaselineSeq : new Map<string, number>()
-  const baseAccounted = sameScope ? prev.localSendAccounted : new Set<string>()
-
-  let watermarks = baseWatermarks
-  let prevHeadPending = basePending
-  let localSendBaselineSeq = baseBaselines
-  let localSendAccounted = baseAccounted
-  let launchFailureSeq = sameScope ? prev.launchFailureSeq : 0
+  const cards: readonly TrackedQueueCardSnapshot[] =
+    snap.trackedCards ?? (snap.headCard ? [{ card: snap.headCard, pending: snap.headPending }] : [])
 
   const rowSeq = snap.unresolvedRow ? snap.unresolvedRow.sequence : Number.NEGATIVE_INFINITY
   const allSubSeq = highestSignInSubmissionSeq(snap.submissions, snap.hasLoginCommand)
-  const priorScopeSeq = sameScope ? prev.highestObservedSequence : Math.max(rowSeq, allSubSeq)
-  let highestObservedSequence = priorScopeSeq
-
   const launchIsSignIn = isSignInLaunchFailure({
     lifecycle: snap.launchLifecycle,
     failureReason: snap.launchFailureReason,
@@ -117,8 +88,42 @@ export function advanceSignInRefusalTracker(
     hasWslHostOffer: snap.launchHasWslHostOffer,
     hasLoginCommand: snap.hasLoginCommand
   })
+  const headCardIsSignIn = isSignInReturnedCard(snap.headCard, snap.hasLoginCommand)
+  const hasActiveSignInRefusal = Boolean(
+    launchIsSignIn || headCardIsSignIn || snap.unresolvedRow !== null || snap.availNotSignedIn
+  )
+
+  if (!sameScope) {
+    const initial = seedInitialTrackerMaps(
+      cards,
+      snap.submissions,
+      snap.unresolvedRow?.itemId ?? null,
+      snap.hasLoginCommand
+    )
+    return {
+      scopeKey: snap.scopeKey,
+      ...initial,
+      localSendAccounted: new Set<string>(),
+      prevLaunchFailure: snap.launchFailure,
+      prevLaunchStarting: snap.launchStarting,
+      launchFailureSeq: 0,
+      highestObservedSequence: Math.max(rowSeq, allSubSeq),
+      refusalSeq: 0,
+      announcementId: 0,
+      hasActiveSignInRefusal
+    }
+  }
+
+  let watermarks = prev.watermarks
+  let prevHeadPending = prev.prevHeadPending
+  let localSendBaselineSeq = prev.localSendBaselineSeq
+  let localSendAccounted = prev.localSendAccounted
+  let countedEventIds = prev.countedEventIds
+  let launchFailureSeq = prev.launchFailureSeq
+  const priorScopeSeq = prev.highestObservedSequence
+  let highestObservedSequence = priorScopeSeq
+
   const launchNewRefusal =
-    sameScope &&
     launchIsSignIn &&
     (snap.launchFailure !== prev.prevLaunchFailure ||
       (prev.prevLaunchStarting && !snap.launchStarting))
@@ -126,125 +131,167 @@ export function advanceSignInRefusalTracker(
     launchFailureSeq += 1
   }
 
-  const headCardIsSignIn = isSignInReturnedCard(snap.headCard, snap.hasLoginCommand)
-  let queueNewRefusal = false
-  let localEdgeJustReconciled = false
-
-  if (snap.headCard) {
-    const cardId = snap.headCard.messageId
-    const prevPending = basePending.get(cardId) ?? null
-    const enteredLocalSend = prevPending !== 'send' && snap.headPending === 'send'
-    const justReturnedFromLocalSend = prevPending === 'send' && snap.headPending === null
-
-    if (prevPending !== snap.headPending) {
-      prevHeadPending = new Map(basePending).set(cardId, snap.headPending)
+  // Phase A: track pending transitions across ALL visible cards (waiting, returned, head, or non-head).
+  const returnedFromLocalSendIds: string[] = []
+  const cardById = new Map<string, QueuedMessageCard>()
+  for (const { card, pending } of cards) {
+    const id = card.messageId
+    cardById.set(id, card)
+    const prevPending = prevHeadPending.get(id) ?? null
+    if (prevPending !== pending) {
+      prevHeadPending = new Map(prevHeadPending).set(id, pending)
     }
-
-    const priorWatermark = baseWatermarks.get(cardId)
-    const priorBaseline = baseBaselines.get(cardId)
-    const alreadyAccountedOnPriorRender = !enteredLocalSend && baseAccounted.has(cardId)
-    let activeBaseline: number | undefined = priorBaseline
-
-    if (enteredLocalSend) {
+    if (prevPending !== 'send' && pending === 'send') {
+      const wmSeq = watermarks.get(id)?.highestSubmittedSequence ?? Number.NEGATIVE_INFINITY
       const baseline = Math.max(
-        priorWatermark?.highestSubmittedSequence ?? Number.NEGATIVE_INFINITY,
-        highestSignInSubmissionSeq(snap.submissions, snap.hasLoginCommand, cardId)
+        wmSeq,
+        highestSignInSubmissionSeq(snap.submissions, snap.hasLoginCommand, id)
       )
-      localSendBaselineSeq = new Map(baseBaselines).set(cardId, baseline)
-      activeBaseline = baseline
-      if (baseAccounted.has(cardId)) {
-        const nextAcc = new Set(baseAccounted)
-        nextAcc.delete(cardId)
-        localSendAccounted = nextAcc
+      localSendBaselineSeq = new Map(localSendBaselineSeq).set(id, baseline)
+      localSendAccounted = deleteFromSet(localSendAccounted, id)
+      const wm = watermarks.get(id)
+      if (wm?.pendingLocalEdge) {
+        watermarks = new Map(watermarks).set(id, { ...wm, pendingLocalEdge: false })
       }
-    } else if (justReturnedFromLocalSend) {
-      if (priorBaseline !== undefined) {
-        const nextBaselines = new Map(baseBaselines)
-        nextBaselines.delete(cardId)
-        localSendBaselineSeq = nextBaselines
-      }
-      if (baseAccounted.has(cardId)) {
-        const nextAcc = new Set(baseAccounted)
-        nextAcc.delete(cardId)
-        localSendAccounted = nextAcc
-      }
-    }
-
-    if (headCardIsSignIn) {
-      const inFlightBaseline =
-        snap.headPending === 'send' || justReturnedFromLocalSend ? activeBaseline : undefined
-      const resolved = resolveReturnedCardRefusal(
-        cardId,
-        snap.submissions,
-        priorWatermark,
-        justReturnedFromLocalSend,
-        snap.hasLoginCommand,
-        alreadyAccountedOnPriorRender,
-        enteredLocalSend,
-        priorScopeSeq,
-        inFlightBaseline
-      )
-      const nextWm = resolved.watermark
-      if (
-        !priorWatermark ||
-        priorWatermark.highestSubmittedSequence !== nextWm.highestSubmittedSequence ||
-        priorWatermark.attemptCount !== nextWm.attemptCount ||
-        priorWatermark.pendingLocalEdge !== nextWm.pendingLocalEdge
-      ) {
-        watermarks = new Map(baseWatermarks).set(cardId, nextWm)
-      }
-      if (resolved.countedInFlightSend && snap.headPending === 'send') {
-        localSendAccounted = new Set(localSendAccounted).add(cardId)
-      }
-      if (resolved.reconciledLocalEdge) {
-        localEdgeJustReconciled = true
-        highestObservedSequence = Math.max(highestObservedSequence, resolved.maxSignInSeq)
-      }
-      if (
-        sameScope &&
-        (resolved.isNewRefusal || (!priorWatermark && resolved.maxSignInSeq > priorScopeSeq))
-      ) {
-        queueNewRefusal = true
-      }
-      if (resolved.maxSignInSeq > highestObservedSequence) {
-        highestObservedSequence = resolved.maxSignInSeq
+    } else if (prevPending === 'send' && pending === null) {
+      if (isSignInReturnedCard(card, snap.hasLoginCommand)) {
+        returnedFromLocalSendIds.push(id)
+      } else {
+        localSendBaselineSeq = deleteFromMap(localSendBaselineSeq, id)
+        localSendAccounted = deleteFromSet(localSendAccounted, id)
       }
     }
   }
 
-  if (snap.activeCardIds !== undefined) {
-    const activeSet = new Set(snap.activeCardIds)
-    watermarks = pruneMapByActiveIds(watermarks, activeSet)
-    prevHeadPending = pruneMapByActiveIds(prevHeadPending, activeSet)
-    localSendBaselineSeq = pruneMapByActiveIds(localSendBaselineSeq, activeSet)
-    localSendAccounted = pruneSetByActiveIds(localSendAccounted, activeSet)
+  // Phase B: reconcile EVERY unseen sign-in-classified rejected submission by clientMessageId.
+  let submissionNewRefusal = false
+  for (const sub of snap.submissions) {
+    if (sub.dispatchState !== 'rejected' || countedEventIds.has(sub.clientMessageId)) {
+      continue
+    }
+    const { kind } = classifyDispatchRejection({ reason: sub.reason, rejection: sub.rejection })
+    if (!isNativeChatSignInFailureKind(kind, snap.hasLoginCommand)) {
+      continue
+    }
+    countedEventIds = new Set(countedEventIds).add(sub.clientMessageId)
+
+    const candidateIds = [
+      sub.queuedMessageId,
+      sub.keptAsQueuedMessageId,
+      sub.clientMessageId
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0)
+    const targetCardId =
+      candidateIds.find(
+        (id) => localSendBaselineSeq.has(id) || watermarks.has(id) || cardById.has(id)
+      ) ?? candidateIds[0]
+    const subSeq =
+      typeof sub.submittedSequence === 'number' ? sub.submittedSequence : Number.NEGATIVE_INFINITY
+    const wm = targetCardId ? watermarks.get(targetCardId) : undefined
+    const inFlightBaseline = targetCardId ? localSendBaselineSeq.get(targetCardId) : undefined
+
+    if (targetCardId && wm?.pendingLocalEdge) {
+      watermarks = new Map(watermarks).set(targetCardId, {
+        highestSubmittedSequence: Math.max(wm.highestSubmittedSequence, subSeq),
+        attemptCount: wm.attemptCount,
+        pendingLocalEdge: false
+      })
+    } else if (
+      targetCardId &&
+      inFlightBaseline !== undefined &&
+      !localSendAccounted.has(targetCardId) &&
+      (subSeq > inFlightBaseline || subSeq === Number.NEGATIVE_INFINITY)
+    ) {
+      submissionNewRefusal = true
+      localSendAccounted = new Set(localSendAccounted).add(targetCardId)
+      watermarks = new Map(watermarks).set(targetCardId, {
+        highestSubmittedSequence: Math.max(
+          wm?.highestSubmittedSequence ?? Number.NEGATIVE_INFINITY,
+          subSeq
+        ),
+        attemptCount: (wm?.attemptCount ?? 0) + 1,
+        pendingLocalEdge: false
+      })
+    } else if (subSeq > priorScopeSeq) {
+      submissionNewRefusal = true
+      if (targetCardId) {
+        watermarks = new Map(watermarks).set(targetCardId, {
+          highestSubmittedSequence: Math.max(
+            wm?.highestSubmittedSequence ?? Number.NEGATIVE_INFINITY,
+            subSeq
+          ),
+          attemptCount: (wm?.attemptCount ?? 0) + 1,
+          pendingLocalEdge: false
+        })
+      }
+    } else if (targetCardId && wm) {
+      const nextSeq = Math.max(wm.highestSubmittedSequence, subSeq)
+      if (nextSeq !== wm.highestSubmittedSequence) {
+        watermarks = new Map(watermarks).set(targetCardId, {
+          ...wm,
+          highestSubmittedSequence: nextSeq
+        })
+      }
+    }
+    if (subSeq > highestObservedSequence) {
+      highestObservedSequence = subSeq
+    }
   }
 
-  const rowNewRefusal =
-    sameScope &&
-    snap.unresolvedRow !== null &&
-    rowSeq > highestObservedSequence &&
-    !(localEdgeJustReconciled && rowSeq <= highestObservedSequence)
+  // Phase C: reconcile local 'send' -> null edges (after Phase B so same-render arrivals stay ONE fire).
+  let localEdgeNewRefusal = false
+  for (const id of returnedFromLocalSendIds) {
+    if (localSendAccounted.has(id)) {
+      localSendAccounted = deleteFromSet(localSendAccounted, id)
+    } else {
+      localEdgeNewRefusal = true
+      const wm = watermarks.get(id)
+      watermarks = new Map(watermarks).set(id, {
+        highestSubmittedSequence: wm?.highestSubmittedSequence ?? Number.NEGATIVE_INFINITY,
+        attemptCount: (wm?.attemptCount ?? 0) + 1,
+        pendingLocalEdge: true
+      })
+    }
+    localSendBaselineSeq = deleteFromMap(localSendBaselineSeq, id)
+  }
+
+  // Phase D: standalone status-row refusals (submission-backed rows already live in countedEventIds).
+  let rowNewRefusal = false
+  if (snap.unresolvedRow && !countedEventIds.has(snap.unresolvedRow.itemId)) {
+    countedEventIds = new Set(countedEventIds).add(snap.unresolvedRow.itemId)
+    if (rowSeq > highestObservedSequence) {
+      rowNewRefusal = true
+    }
+  }
   highestObservedSequence = Math.max(highestObservedSequence, rowSeq, allSubSeq)
 
-  const hasActiveSignInRefusal = Boolean(
-    launchIsSignIn || headCardIsSignIn || snap.unresolvedRow !== null || snap.availNotSignedIn
-  )
+  if (snap.activeCardIds !== undefined) {
+    const keepSet = buildKeepCardIdSet({
+      activeCardIds: snap.activeCardIds,
+      inFlightPendingIds: snap.inFlightPendingIds,
+      localSendBaselineSeq,
+      submissions: snap.submissions
+    })
+    watermarks = pruneMapByActiveIds(watermarks, keepSet)
+    prevHeadPending = pruneMapByActiveIds(prevHeadPending, keepSet)
+    localSendBaselineSeq = pruneMapByActiveIds(localSendBaselineSeq, keepSet)
+    localSendAccounted = pruneSetByActiveIds(localSendAccounted, keepSet)
+  }
+
   const provenNewRefusal =
-    sameScope &&
-    (launchNewRefusal ||
-      queueNewRefusal ||
-      rowNewRefusal ||
-      (!prev.hasActiveSignInRefusal && snap.availNotSignedIn))
-  const refusalSeq = sameScope ? prev.refusalSeq + (provenNewRefusal ? 1 : 0) : 0
-  const announcementId = sameScope ? prev.announcementId + (provenNewRefusal ? 1 : 0) : 0
+    launchNewRefusal ||
+    submissionNewRefusal ||
+    localEdgeNewRefusal ||
+    rowNewRefusal ||
+    (!prev.hasActiveSignInRefusal && snap.availNotSignedIn)
+  const refusalSeq = prev.refusalSeq + (provenNewRefusal ? 1 : 0)
+  const announcementId = prev.announcementId + (provenNewRefusal ? 1 : 0)
 
   if (
-    sameScope &&
     watermarks === prev.watermarks &&
     prevHeadPending === prev.prevHeadPending &&
     localSendBaselineSeq === prev.localSendBaselineSeq &&
     localSendAccounted === prev.localSendAccounted &&
+    countedEventIds === prev.countedEventIds &&
     snap.launchFailure === prev.prevLaunchFailure &&
     snap.launchStarting === prev.prevLaunchStarting &&
     launchFailureSeq === prev.launchFailureSeq &&
@@ -262,6 +309,7 @@ export function advanceSignInRefusalTracker(
     prevHeadPending,
     localSendBaselineSeq,
     localSendAccounted,
+    countedEventIds,
     prevLaunchFailure: snap.launchFailure,
     prevLaunchStarting: snap.launchStarting,
     launchFailureSeq,

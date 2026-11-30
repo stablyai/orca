@@ -133,26 +133,110 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     const hugeKeyObj = { ['k'.repeat(40_000)]: 'val' }
     expect(sanitizeSignInDiagnostic(hugeKeyObj)).toBe('[hidden]')
 
-    // C4-F2 regression: escaped `\n` between a POSIX home path and credential headers (both orders)
-    // MUST decode `\n` BEFORE home-path scrubbing so header names are never eaten and secrets never leak!
-    const escapedHeaderPayloads = [
-      'Failed reading /Users/alice\\nCookie: sid=live_cookie_secret_99',
-      'Failed reading /Users/alice\\nSet-Cookie: auth=live_set_cookie_99',
-      'Failed reading /Users/alice\\nX-Api-Key: opaque_api_key_99',
-      'Failed reading /Users/alice\\nAuthorization: Basic dXNlcjpwYXNz',
-      'Cookie: sid=reversed_cookie_99\\nFailed reading /Users/alice',
-      'Authorization: Basic cmV2ZXJzZWQ6cGFzcw==\\nFailed reading /Users/alice'
+    // C4-F2 + C5-3S + C5-4S + C5-5T regressions: single decode-first pass with ZERO pre-decode scrubbing.
+    const regressionPayloads: readonly {
+      input: string
+      forbidden: readonly string[]
+      preserved?: readonly string[]
+    }[] = [
+      // C4-F2: POSIX home path + escaped newline + credential headers (both orders)
+      {
+        input: 'Failed reading /Users/alice\\nCookie: sid=live_cookie_secret_99',
+        forbidden: ['live_cookie_secret_99', '/Users/alice']
+      },
+      {
+        input: 'Failed reading /Users/alice\\nSet-Cookie: auth=live_set_cookie_99',
+        forbidden: ['live_set_cookie_99', '/Users/alice']
+      },
+      {
+        input: 'Failed reading /Users/alice\\nX-Api-Key: opaque_api_key_99',
+        forbidden: ['opaque_api_key_99', '/Users/alice']
+      },
+      {
+        input: 'Failed reading /Users/alice\\nAuthorization: Basic dXNlcjpwYXNz',
+        forbidden: ['dXNlcjpwYXNz', '/Users/alice']
+      },
+      {
+        input: 'Cookie: sid=reversed_cookie_99\\nFailed reading /Users/alice',
+        forbidden: ['reversed_cookie_99', '/Users/alice']
+      },
+      {
+        input: 'Authorization: Basic cmV2ZXJzZWQ6cGFzcw==\\nFailed reading /Users/alice',
+        forbidden: ['cmV2ZXJzZWQ6cGFzcw==', '/Users/alice']
+      },
+      // C5-3S: raw single-backslash Windows home paths with usernames starting with n, r, t, u+4hex (raw + quoted + header + JSON-escaped)
+      {
+        input:
+          'Raw win: C:\\Users\\nathan\\project and C:\\Users\\ryan\\project and C:\\Users\\tom\\project and C:\\Users\\u0041lice\\project and c:\\users\\nick\\config.json and "C:\\Users\\nathan\\repo"',
+        forbidden: [
+          'nathan',
+          'athan\\project',
+          'ryan',
+          'yan\\project',
+          'tom',
+          'om\\project',
+          'u0041lice',
+          'Alice\\project',
+          'nick'
+        ]
+      },
+      {
+        input: 'Failed reading C:\\Users\\nathan\\nCookie: sid=win_cookie_99',
+        forbidden: ['nathan', 'win_cookie_99']
+      },
+      {
+        input: 'Cookie: sid=win_rev_99\\nFailed reading C:\\Users\\nathan\\project',
+        forbidden: ['nathan', 'win_rev_99']
+      },
+      {
+        input: JSON.stringify({
+          err: 'Failed reading C:\\Users\\nathan\nCookie: sid=json_win_cookie_99'
+        }),
+        forbidden: ['nathan', 'json_win_cookie_99']
+      },
+      // C5-4S: raw UNC path + escaped newline + credential headers (and JSON-escaped UNC)
+      {
+        input: 'Failed reading \\\\filesrv\\share\\nCookie: sid=unc_cookie_99',
+        forbidden: ['filesrv', 'share', 'unc_cookie_99']
+      },
+      {
+        input: 'Failed reading \\\\filesrv\\share\\nSet-Cookie: auth=unc_set_99',
+        forbidden: ['filesrv', 'share', 'unc_set_99']
+      },
+      {
+        input: 'Failed reading \\\\filesrv\\share\\nX-Api-Key: unc_api_key_99',
+        forbidden: ['filesrv', 'share', 'unc_api_key_99']
+      },
+      {
+        input: 'Failed reading \\\\filesrv\\share\\nAuthorization: Basic dW5jOnNlY3JldA==',
+        forbidden: ['filesrv', 'share', 'dW5jOnNlY3JldA==']
+      },
+      {
+        input: 'Failed reading \\\\\\\\filesrv\\\\share\\nCookie: sid=json_unc_cookie_99',
+        forbidden: ['filesrv', 'share', 'json_unc_cookie_99']
+      },
+      // C5-5T: long spaced usernames beyond 4 tokens on both POSIX and Windows while preserving prose + absolute roots
+      {
+        input:
+          'Failed reading /Users/Alice and Bob Carol Dave Eve Frank/project while checking /etc/hosts',
+        forbidden: ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank/project'],
+        preserved: ['while checking /etc/hosts']
+      },
+      {
+        input:
+          'Failed reading C:\\Users\\Alice and Bob Carol Dave Eve Frank\\project while opening D:\\foo',
+        forbidden: ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank\\project'],
+        preserved: ['while opening D:\\foo']
+      }
     ]
-    for (const payload of escapedHeaderPayloads) {
-      const scrubbed = sanitizeSignInDiagnostic(payload)
-      expect(scrubbed).toContain('[hidden]')
-      expect(scrubbed).not.toContain('live_cookie_secret_99')
-      expect(scrubbed).not.toContain('live_set_cookie_99')
-      expect(scrubbed).not.toContain('opaque_api_key_99')
-      expect(scrubbed).not.toContain('dXNlcjpwYXNz')
-      expect(scrubbed).not.toContain('reversed_cookie_99')
-      expect(scrubbed).not.toContain('cmV2ZXJzZWQ6cGFzcw==')
-      expect(scrubbed).not.toContain('/Users/alice')
+    for (const item of regressionPayloads) {
+      const scrubbed = sanitizeSignInDiagnostic(item.input)
+      for (const secret of item.forbidden) {
+        expect(scrubbed).not.toContain(secret)
+      }
+      for (const kept of item.preserved ?? []) {
+        expect(scrubbed).toContain(kept)
+      }
     }
 
     // Revoked Proxy and stateful Proxy (succeeds once on getPrototypeOf, throws on second) fail closed (C3-F2).

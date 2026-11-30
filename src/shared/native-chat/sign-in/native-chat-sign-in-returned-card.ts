@@ -159,3 +159,164 @@ export function resolveReturnedCardRefusal(
     countedInFlightSend
   }
 }
+
+export function deleteFromMap<T>(map: ReadonlyMap<string, T>, key: string): ReadonlyMap<string, T> {
+  if (!map.has(key)) {
+    return map
+  }
+  const next = new Map(map)
+  next.delete(key)
+  return next
+}
+
+export function deleteFromSet(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  if (!set.has(key)) {
+    return set
+  }
+  const next = new Set(set)
+  next.delete(key)
+  return next
+}
+
+export function pruneMapByActiveIds<T>(
+  map: ReadonlyMap<string, T>,
+  keepSet: ReadonlySet<string>
+): ReadonlyMap<string, T> {
+  for (const key of map.keys()) {
+    if (!keepSet.has(key)) {
+      const next = new Map<string, T>()
+      for (const [k, v] of map) {
+        if (keepSet.has(k)) {
+          next.set(k, v)
+        }
+      }
+      return next
+    }
+  }
+  return map
+}
+
+export function pruneSetByActiveIds(
+  set: ReadonlySet<string>,
+  keepSet: ReadonlySet<string>
+): ReadonlySet<string> {
+  for (const key of set) {
+    if (!keepSet.has(key)) {
+      const next = new Set<string>()
+      for (const k of set) {
+        if (keepSet.has(k)) {
+          next.add(k)
+        }
+      }
+      return next
+    }
+  }
+  return set
+}
+
+export function isSubmissionSettledWithoutRejection(
+  sub: AgentJournalSubmission,
+  cardId: string
+): boolean {
+  if (
+    sub.queuedMessageId !== cardId &&
+    sub.keptAsQueuedMessageId !== cardId &&
+    sub.clientMessageId !== cardId
+  ) {
+    return false
+  }
+  return sub.dispatchState !== 'rejected' && sub.resolvedAt !== null
+}
+
+export function buildKeepCardIdSet(input: {
+  activeCardIds: readonly string[]
+  inFlightPendingIds: readonly string[] | undefined
+  localSendBaselineSeq: ReadonlyMap<string, number>
+  submissions: readonly AgentJournalSubmission[]
+}): ReadonlySet<string> {
+  const keepSet = new Set(input.activeCardIds)
+  if (input.inFlightPendingIds !== undefined) {
+    for (const id of input.inFlightPendingIds) {
+      keepSet.add(id)
+    }
+  } else {
+    for (const id of input.localSendBaselineSeq.keys()) {
+      if (!input.submissions.some((sub) => isSubmissionSettledWithoutRejection(sub, id))) {
+        keepSet.add(id)
+      }
+    }
+  }
+  for (const sub of input.submissions) {
+    if (sub.dispatchState !== 'rejected' && sub.resolvedAt === null) {
+      if (sub.queuedMessageId) {
+        keepSet.add(sub.queuedMessageId)
+      }
+      if (sub.keptAsQueuedMessageId) {
+        keepSet.add(sub.keptAsQueuedMessageId)
+      }
+    }
+  }
+  return keepSet
+}
+
+function collectInitialCountedEventIds(
+  submissions: readonly AgentJournalSubmission[],
+  unresolvedRowItemId: string | null,
+  hasLoginCommand: boolean
+): ReadonlySet<string> {
+  const initialEvents = new Set<string>()
+  for (const sub of submissions) {
+    if (sub.dispatchState !== 'rejected') {
+      continue
+    }
+    const { kind } = classifyDispatchRejection({ reason: sub.reason, rejection: sub.rejection })
+    if (isNativeChatSignInFailureKind(kind, hasLoginCommand)) {
+      initialEvents.add(sub.clientMessageId)
+    }
+  }
+  if (unresolvedRowItemId !== null) {
+    initialEvents.add(unresolvedRowItemId)
+  }
+  return initialEvents
+}
+
+export function seedInitialTrackerMaps(
+  cards: readonly { card: QueuedMessageCard; pending: string | null }[],
+  submissions: readonly AgentJournalSubmission[],
+  unresolvedRowItemId: string | null,
+  hasLoginCommand: boolean
+): {
+  watermarks: ReadonlyMap<string, ReturnedCardRefusalWatermark>
+  prevHeadPending: ReadonlyMap<string, string | null>
+  localSendBaselineSeq: ReadonlyMap<string, number>
+  countedEventIds: ReadonlySet<string>
+} {
+  const prevHeadPending = new Map<string, string | null>()
+  const localSendBaselineSeq = new Map<string, number>()
+  const watermarks = new Map<string, ReturnedCardRefusalWatermark>()
+  for (const { card, pending } of cards) {
+    const id = card.messageId
+    const cardMax = highestSignInSubmissionSeq(submissions, hasLoginCommand, id)
+    prevHeadPending.set(id, pending)
+    if (pending === 'send') {
+      localSendBaselineSeq.set(id, cardMax)
+    }
+    if (isSignInReturnedCard(card, hasLoginCommand)) {
+      watermarks.set(id, {
+        highestSubmittedSequence: cardMax,
+        attemptCount: 0,
+        pendingLocalEdge: false
+      })
+    }
+  }
+  return {
+    watermarks,
+    prevHeadPending,
+    localSendBaselineSeq,
+    countedEventIds: collectInitialCountedEventIds(
+      submissions,
+      unresolvedRowItemId,
+      hasLoginCommand
+    )
+  }
+}

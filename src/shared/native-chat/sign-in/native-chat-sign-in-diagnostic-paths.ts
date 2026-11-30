@@ -1,6 +1,5 @@
 const HOME_PREFIX_RE = /(?<![A-Za-z0-9._-])(?:\/(?:Users|home)\/|[A-Za-z]:[\\/]Users[\\/])/gi
 const URL_SCHEME_START_RE = /^[a-z][a-z0-9+.-]*:\/\//i
-const MAX_STOPWORD_LOOKAHEAD_TOKENS = 4
 
 const PROSE_STOPWORDS = new Set(
   'a an and are as at be because before but by cannot checking could denied during error expected failed for from had has have in into is loading missing no not of on opening or reading running saving since starting that the then to trying until using via was were when where which while with writing'.split(
@@ -68,10 +67,11 @@ function scanTokenEnd(text: string, start: number, isWindows: boolean): number {
 }
 
 /**
- * Bounded lookahead (<=4 tokens on the same line) after any stopword/clause word (C4-F2T):
- * if a plausible relative path segment containing `/` or `\` follows before any absolute root
- * (`/etc/hosts`, `D:\foo`), URL scheme, or punctuation delimiter (e.g. `/Users/Alice while Smith/project`),
- * returns the end index of that segment so the scanner fails closed; otherwise returns -1 so prose stays intact.
+ * Linear-time same-line lookahead after any stopword/clause word (C4-F2T + C5-5T):
+ * scans remaining tokens on the same line until a line break, punctuation delimiter, URL scheme,
+ * or absolute root (`/etc/hosts`, `D:\foo`, or the next home prefix). Because every character is
+ * inspected at most once before either advancing `spanEnd` or breaking out, work is strictly O(n)
+ * with no arbitrary token cap that could disclose a long spaced username suffix.
  */
 function findRelativePathContinuationAfterStopword(
   text: string,
@@ -79,12 +79,7 @@ function findRelativePathContinuationAfterStopword(
   isWindows: boolean
 ): number {
   let pos = fromIdx
-  let inspected = 0
-  while (
-    inspected < MAX_STOPWORD_LOOKAHEAD_TOKENS &&
-    pos < text.length &&
-    (text[pos] === ' ' || text[pos] === '\t')
-  ) {
+  while (pos < text.length && (text[pos] === ' ' || text[pos] === '\t')) {
     let nextStart = pos
     while (nextStart < text.length && (text[nextStart] === ' ' || text[nextStart] === '\t')) {
       nextStart += 1
@@ -107,7 +102,6 @@ function findRelativePathContinuationAfterStopword(
     if (token.includes('/') || (isWindows && token.includes('\\'))) {
       return nextEnd
     }
-    inspected += 1
     pos = nextEnd
   }
   return -1

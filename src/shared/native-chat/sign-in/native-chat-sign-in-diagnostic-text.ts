@@ -1,4 +1,5 @@
 import { redactString } from '../../observability/redactor'
+import { decodeJsonEscapesLinear } from './native-chat-sign-in-diagnostic-escapes'
 import { redactHomePathsLinear } from './native-chat-sign-in-diagnostic-paths'
 
 export const SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES = 32_768
@@ -96,55 +97,6 @@ function redactPemBlocksLinear(input: string): string {
   }
   parts.push(input.slice(cursor))
   return parts.join('')
-}
-
-function decodeJsonEscapesLinear(input: string): { text: string; malformed: boolean } {
-  if (!input.includes('\\')) {
-    return { text: input, malformed: false }
-  }
-  let out = ''
-  let malformed = false
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i]!
-    if (ch !== '\\' || i + 1 >= input.length) {
-      out += ch
-      continue
-    }
-    const next = input[i + 1]!
-    if (next === 'n') {
-      out += '\n'
-      i += 1
-    } else if (next === 'r') {
-      out += '\r'
-      i += 1
-    } else if (next === 't') {
-      out += '\t'
-      i += 1
-    } else if (next === '"' || next === '/' || next === '\\') {
-      out += next
-      i += 1
-    } else if (next === 'u') {
-      const hex = input.slice(i + 2, i + 6)
-      if (/^[0-9a-fA-F]{4}$/.test(hex)) {
-        out += String.fromCharCode(Number.parseInt(hex, 16))
-        i += 5
-      } else if (
-        i >= 2 &&
-        input[i - 1] === ':' &&
-        /[A-Za-z]/.test(input[i - 2] ?? '') &&
-        /^users\\/i.test(input.slice(i + 1, i + 7))
-      ) {
-        // Raw Windows drive path `c:\users\...` is not a malformed JSON \uXXXX escape (C4-F2).
-        out += ch
-      } else {
-        malformed = true
-        out += ch
-      }
-    } else {
-      out += ch
-    }
-  }
-  return { text: out, malformed }
 }
 
 function redactParamList(raw: string): string {
@@ -275,10 +227,9 @@ export function scrubSignInDiagnosticText(
   ) {
     return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
-  // Catch raw UNC paths (`\\host\share`) before JSON escape decoding turns `\\` into `\`.
-  // Full home-path redaction MUST run after JSON decode + header redaction so `\nCookie:` is never eaten (C4-F2).
-  const uncPrescrubbed = raw.replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
-  const decoded = decodeJsonEscapesLinear(uncPrescrubbed)
+  // Single decode-first pass with ZERO pre-decode scrubbing (C5-3S + C5-4S):
+  // decode escapes first (preserving raw Windows home/UNC prefixes), then scrub headers/URLs/paths once in fixed order.
+  const decoded = decodeJsonEscapesLinear(raw)
   if (decoded.malformed && SIGN_IN_MALFORMED_SECRET_HINT.test(raw)) {
     return SIGN_IN_DIAGNOSTIC_HIDDEN
   }

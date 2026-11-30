@@ -58,13 +58,50 @@ export function useNativeChatSignInRefusalState(input: {
 
   const headCard = submits.queuedMessages.cards[0]
   const headPending = headCard ? submits.queuedMessages.pending(headCard.messageId) : null
+  const trackedCards = useMemo(
+    () =>
+      submits.queuedMessages.cards.map((card) => ({
+        card,
+        pending: submits.queuedMessages.pending(card.messageId)
+      })),
+    [submits.queuedMessages]
+  )
   const activeCardIds = useMemo(
-    () => submits.queuedMessages.cards.map((card) => card.messageId),
-    [submits.queuedMessages.cards]
+    () => trackedCards.map((entry) => entry.card.messageId),
+    [trackedCards]
   )
   const launchIsOtherFolder =
     provisionalLaunch.failure?.code === 'agent_session_identity_required' &&
     provisionalLaunch.failure.details?.otherFolder === true
+
+  const [tracker, setTracker] = useState<SignInRefusalTrackerState>(() =>
+    advanceSignInRefusalTracker(null, {
+      scopeKey,
+      launchLifecycle: provisionalLaunch.lifecycle,
+      launchFailure: provisionalLaunch.failure,
+      launchFailureReason: provisionalLaunch.failure?.details?.reason,
+      launchIsOtherFolder,
+      launchHasWslHostOffer: hasWslHostOffer,
+      launchStarting: provisionalLaunch.starting,
+      headCard,
+      headPending,
+      trackedCards,
+      activeCardIds,
+      submissions,
+      unresolvedRow,
+      availNotSignedIn: unavailable?.reason === 'notSignedIn',
+      hasLoginCommand
+    })
+  )
+  const inFlightPendingIds = useMemo(() => {
+    const ids: string[] = []
+    for (const id of tracker.localSendBaselineSeq.keys()) {
+      if (submits.queuedMessages.pending(id) !== null) {
+        ids.push(id)
+      }
+    }
+    return ids
+  }, [tracker.localSendBaselineSeq, submits.queuedMessages])
 
   const snapshot: SignInRefusalTrackerInput = {
     scopeKey,
@@ -76,16 +113,15 @@ export function useNativeChatSignInRefusalState(input: {
     launchStarting: provisionalLaunch.starting,
     headCard,
     headPending,
+    trackedCards,
     activeCardIds,
+    inFlightPendingIds,
     submissions,
     unresolvedRow,
     availNotSignedIn: unavailable?.reason === 'notSignedIn',
     hasLoginCommand
   }
 
-  const [tracker, setTracker] = useState<SignInRefusalTrackerState>(() =>
-    advanceSignInRefusalTracker(null, snapshot)
-  )
   const nextTracker = advanceSignInRefusalTracker(tracker, snapshot)
   if (nextTracker !== tracker) {
     setTracker(nextTracker)
