@@ -10,7 +10,7 @@ const NOTHING_TO_WITHDRAW = () => {}
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta'])
 
 export function useMobileDictationAutoSendWithdraw(): () => void {
-  return useContext(MobileDictationLiveContext)?.autoSend.withdraw ?? NOTHING_TO_WITHDRAW
+  return useContext(MobileDictationLiveContext)?.autoSend?.withdraw ?? NOTHING_TO_WITHDRAW
 }
 
 export function useMobileNativeChatComposerAutoSend(draftScopeKey: string | null | undefined) {
@@ -62,7 +62,7 @@ export function useMobileNativeChatSendWhenDictationEnds(
     if (!autoSend || !draftScopeKey || sendHeld) {
       return
     }
-    // Writes outside the field's own handlers, like a transcript Reply's mention, take over too.
+    // Writes outside the field's own handlers, like a queued edit's returned text, take over too.
     return autoSend.register(
       draftScopeKey,
       () => sendRef.current(),

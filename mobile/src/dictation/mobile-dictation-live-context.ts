@@ -14,7 +14,8 @@ export type MobileDictationLive = {
   readonly failureReason: string | null
   readonly retry: () => void
   // "Send when dictation ends": the chat composer counts down, sends, and withdraws it when the user takes over.
-  readonly autoSend: MobileDictationAutoSend
+  // Absent or null where dictation always stays a draft, such as a bot group room.
+  readonly autoSend?: MobileDictationAutoSend | null
 }
 
 // The chat mic sits several composers deep (overlay, queued edits); it reads the live dictation from here.
