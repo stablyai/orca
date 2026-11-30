@@ -18,6 +18,7 @@ import {
 import { createBotTurnContext } from './bot-turn-context'
 import { botSessionInstructions } from './bot-session-instructions'
 import { TAKEN } from './bot-turn-rules.test-fixture'
+import type { BotTurnNoteRead } from './bot-active-work'
 
 const FOLDER = '/isolated/release'
 const OWNER = {
@@ -39,7 +40,7 @@ beforeEach(() => {
   generation = 0
 })
 
-function context() {
+function context(unansweredQuestionNote?: BotTurnNoteRead) {
   const fs = {
     readText: async (path: string) => files.get(path) ?? null,
     writeText: async (path: string, text: string) => {
@@ -54,7 +55,16 @@ function context() {
       return true
     }
   }
-  const bot = createBotTurnContext(fs)
+  const bot = createBotTurnContext(
+    fs,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    unansweredQuestionNote
+  )
   const wrapped = withInstructionBaselinePersistence(
     bot,
     {
@@ -402,3 +412,32 @@ it('cold full repair preserves comparison through failed delivery and another co
   await settled.open()
   expect(await settled.plan()).toBeNull()
 })
+
+// The ride-along passes the send's id; a registered Look around opening adds its idle items' facts.
+it.each([
+  ['the registered Look around opening', 'look-opening', true, true],
+  ['another send', 'owner-send', true, false],
+  ['the opening with no idle items', 'look-opening', false, false]
+] as const)(
+  'a delivered bot chat keeps idle-item ownership for %s',
+  async (_case, id, idle, shown) => {
+    const lookNote: BotTurnNoteRead = async (_sessionId, _botId, clientMessageId) =>
+      idle
+        ? {
+            get text() {
+              return clientMessageId === 'look-opening' ? 'Idle item: owned by release chat.' : ''
+            },
+            given: () => {}
+          }
+        : null
+    const chat = context(lookNote)
+    await chat.open(true)
+    const plan = await chat.wrapped.plan(
+      'release-chat',
+      OWNER,
+      store.getRecord('release-chat')?.instructionsKey ?? null,
+      id
+    )
+    expect((plan?.text ?? '').includes('Idle item')).toBe(shown)
+  }
+)

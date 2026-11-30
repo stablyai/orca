@@ -57,15 +57,27 @@ export function withInstructionBaselinePersistence(
       ...plan,
       given: async (receipt) => {
         await plan.given(receipt)
-        await save(sessionId, expected)
+        // Bookkeeping after dispatch: a failed save keeps the older durable baseline, so a reopen
+        // compares against it (a note can repeat, never vanish) and the next turn end retries.
+        await save(sessionId, expected).catch((error: unknown) =>
+          logger.warn('saving the delivered instruction baseline failed', {
+            scope: 'instruction-baseline',
+            sessionId,
+            error
+          })
+        )
       }
     }
   }
   return {
     ...context,
-    plan: async (sessionId, message, held) => {
+    plan: async (sessionId, message, held, clientMessageId) => {
       const expected = store.getRecord(sessionId)?.instructionPolicy
-      return accepted(sessionId, await context.plan(sessionId, message, held), expected)
+      return accepted(
+        sessionId,
+        await context.plan(sessionId, message, held, clientMessageId),
+        expected
+      )
     },
     ...(context.launchUpdate
       ? {

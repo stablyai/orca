@@ -65,6 +65,8 @@ export const providerOpen = vi.fn<NonNullable<StructuredAgentSessionAdapter['ope
 export const providerStarted: Mock = vi.fn()
 export const recordLiveListing: Mock = vi.fn()
 export const turnPlan = vi.fn<StructuredAgentSessionTurnContext['plan']>(async () => null)
+/** What the turn context knows the agent holds; undefined saves no baseline. */
+export const turnBaseline: Mock = vi.fn()
 const openFailures = new Map<string, (error: Error) => void>()
 const endings = new Map<string, AgentSessionStartFailure>()
 
@@ -174,6 +176,7 @@ async function startHost({
     isBotHome: () => activeBotHome,
     turnContext: {
       plan: turnPlan,
+      instructionBaseline: turnBaseline,
       instructionSnapshot: () => (activeBotHome ? INSTRUCTIONS : null),
       instructionsCurrent: (record) => record.instructionPolicy?.standing === INSTRUCTIONS.standing
     },
@@ -255,6 +258,7 @@ export function registerStartupAttemptHostTests(): void {
     providerStarted.mockReset()
     recordLiveListing.mockReset()
     turnPlan.mockReset().mockResolvedValue(null)
+    turnBaseline.mockReset()
     openFailures.clear()
     openGates.clear()
     endings.clear()
