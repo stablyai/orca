@@ -60,8 +60,8 @@ export function addKeptCopies(accountHome: string, noted: KeptCopies): void {
 }
 
 /**
- * Takes the added notes into the record once they are as large as it: each note is then rewritten
- * a bounded number of times in all, however many launches add to it.
+ * Takes the added notes into the record once they are as large as it, so the bytes rewritten over
+ * all launches stay proportional to the notes ever added.
  */
 export function foldKeptCopies(accountHome: string): void {
   const added = sizeOf(join(accountHome, ADDED_FILE))
