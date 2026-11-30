@@ -1,6 +1,6 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
@@ -8,7 +8,10 @@ import {
   removeWatcherCanaryDirectory
 } from './parcel-watcher-canary-directory'
 import { reserveWatcherChild, WatcherChildCapacityError } from './parcel-watcher-child-registry'
-import { registerWatcherChildPhysicalExit } from './parcel-watcher-child-termination'
+import {
+  registerWatcherChildPhysicalExit,
+  wasWatcherChildSignalled
+} from './parcel-watcher-child-termination'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 
 export type LaunchedWatcherChild = {
@@ -18,6 +21,11 @@ export type LaunchedWatcherChild = {
 
 let probedRustSidecarPath: string | null = null
 let rustSidecarProbeStarted = false
+let rustSidecarDisabledAfterFailure = false
+
+function isRustSidecarEnabled(): boolean {
+  return process.env.ORCA_USE_RUST_WATCHER !== '0'
+}
 
 function rustSidecarCandidates(): string[] {
   const binName = process.platform === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
@@ -50,12 +58,12 @@ function startRustSidecarProbe(): void {
   })()
 }
 
-if (process.env.ORCA_USE_RUST_WATCHER === '1') {
+if (isRustSidecarEnabled()) {
   startRustSidecarProbe()
 }
 
-function resolveRustSidecarPath(): string | null {
-  if (process.env.ORCA_USE_RUST_WATCHER !== '1') {
+function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {
+  if (!allowRustSidecar || !isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
     return null
   }
   if (process.env.ORCA_SIDECAR_BIN) {
@@ -69,7 +77,8 @@ export function launchWatcherChild(
   entryPath: string,
   currentCanaryDir: string | null,
   onMessage: (child: ChildProcess, message: WatcherToHostMessage) => void,
-  onGone: (child: ChildProcess, code?: number | null, signal?: NodeJS.Signals | null) => void
+  onGone: (child: ChildProcess, code?: number | null, signal?: NodeJS.Signals | null) => void,
+  allowRustSidecar = true
 ): LaunchedWatcherChild | null {
   const releaseReservation = reserveWatcherChild()
   if (!releaseReservation) {
@@ -77,7 +86,10 @@ export function launchWatcherChild(
     // Preserve transient capacity errors so callers retry instead of caching the root as unavailable.
     throw new WatcherChildCapacityError()
   }
-  const sidecarPath = resolveRustSidecarPath()
+  const sidecarPath = resolveRustSidecarPath(allowRustSidecar)
+  if (sidecarPath && currentCanaryDir) {
+    void rm(currentCanaryDir, { recursive: true, force: true }).catch(() => undefined)
+  }
   const canaryDir = sidecarPath ? null : (currentCanaryDir ?? createWatcherCanaryDirectory())
   let child: ChildProcess
   try {
@@ -144,10 +156,20 @@ export function launchWatcherChild(
   }
   // Recover at disconnect, before a concurrent subscribe can replace the child and lose old roots.
   child.on('disconnect', () => onGone(child))
-  child.on('error', () => onGone(child))
+  child.on('error', () => {
+    if (sidecarPath) {
+      rustSidecarDisabledAfterFailure = true
+    }
+    onGone(child)
+  })
   // Spawn failure can emit close without exit; release its physical-process reservation.
   child.once('close', finalizePhysicalExit)
   child.on('exit', (code, signal) => {
+    // Any unexpected post-boot crash (not host-signalled teardown) falls back to Node on retry
+    // before the supervisor's 3-crash fuse can degrade watching to polling.
+    if (sidecarPath && !wasWatcherChildSignalled(child) && (code !== 0 || signal !== null)) {
+      rustSidecarDisabledAfterFailure = true
+    }
     finalizePhysicalExit()
     onGone(child, code, signal)
   })
