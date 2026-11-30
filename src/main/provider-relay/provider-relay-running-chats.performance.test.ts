@@ -27,10 +27,11 @@ const relay = (index: number): ProviderRelayInfo => ({
 /** A daemon from before the chat filter: it honors `relayIds` alone, and counts the rows it sends. */
 function relayIdDaemon(relays: number, options: { newer?: true; connected?: boolean } = {}) {
   const all = Array.from({ length: relays }, (_, index) => relay(index))
+  const requests: unknown[] = []
   const daemon = {
     rows: 0,
     connects: 0,
-    requests: [] as unknown[],
+    requests,
     newer: options.newer,
     isConnected: () => options.connected !== false,
     ensureConnectedWithin: async () => void daemon.connects++,
@@ -48,9 +49,11 @@ function relayIdDaemon(relays: number, options: { newer?: true; connected?: bool
 }
 
 function route(...clients: ReturnType<typeof relayIdDaemon>[]) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fakes implement every DaemonClient member the lookup calls.
+  const daemons = clients as unknown as DaemonClient[]
   installProviderRelayRoute({
-    current: async () => clients[0] as unknown as DaemonClient,
-    all: async () => clients as unknown as DaemonClient[],
+    current: async () => daemons[0],
+    all: async () => daemons,
     appVersion: 'test',
     idleStopMs: () => null
   })
