@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { translate } from '../i18n/mobile-i18n'
 import { formatResetCountdown } from '../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {

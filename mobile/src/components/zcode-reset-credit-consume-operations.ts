@@ -1,6 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
-import { z } from 'zod'
+import * as z from 'zod'
 
 /**
  * Spending one zcode rate-limit reset (重置卡).
