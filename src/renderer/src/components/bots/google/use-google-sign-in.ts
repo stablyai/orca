@@ -43,6 +43,11 @@ function keptSlot(key: string): SignInSlot {
   return slot
 }
 
+function nextRun(slot: SignInSlot): number {
+  slot.runs += 1
+  return slot.runs
+}
+
 function showIn(slot: SignInSlot, key: string | undefined, next: GoogleSignInState): void {
   slot.waiting = next.kind === 'waiting'
   slot.state = next
@@ -94,7 +99,7 @@ export function useGoogleSignIn(
       if (slot.waiting) {
         return null
       }
-      const run = ++slot.runs
+      const run = nextRun(slot)
       const show = (next: GoogleSignInState): void => showIn(slot, memoryKey, next)
       show({ kind: 'waiting', prompt: null })
       try {
@@ -128,7 +133,7 @@ export function useGoogleSignIn(
     [target, bot, slot, memoryKey]
   )
   const cancel = useCallback(() => {
-    slot.runs += 1
+    nextRun(slot)
     if (slot.waiting) {
       void cancelGoogleSignIn()
     }
