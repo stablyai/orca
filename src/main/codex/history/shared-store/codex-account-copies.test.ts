@@ -11,6 +11,7 @@ import {
   rmSync,
   symlinkSync,
   truncateSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -211,8 +212,8 @@ describe('cleanUpCodexAccountCopies', () => {
     await run({ events })
     expect(events).not.toContain('trash')
     appendFileSync(storeFile(), LINE_2)
-    // That quiet walk backs the home off one launch.
-    await run({ events })
+    // That walk found nothing to delete: the home is quiet for a day.
+    rmSync(join(home, '.orca-history-copies-quiet'))
     await run({ events })
 
     expect(events).toContain('trash')
@@ -579,16 +580,18 @@ describe('cleanUpCodexAccountCopies', () => {
     }
   )
 
-  it('backs off walking a home whose whole walk found nothing to delete', async () => {
+  it('skips a home for a day after a whole walk found nothing to delete', async () => {
     put(storeFile(otherThread(9)), LINE_1)
     put(conflictCopy(), LINE_1)
     const walked: number[] = []
 
-    for (let launch = 0; launch < 6; launch += 1) {
-      walked.push((await run())?.missing_original ?? -1)
-    }
+    walked.push((await run())?.missing_original ?? -1)
+    walked.push((await run())?.missing_original ?? -1)
+    // Long past a day old.
+    utimesSync(join(home, '.orca-history-copies-quiet'), new Date(0), new Date(0))
+    walked.push((await run())?.missing_original ?? -1)
 
-    expect(walked).toEqual([1, 0, 1, 0, 0, 1])
+    expect(walked).toEqual([1, 0, 1])
   })
 
   it('keeps a copy on macOS when its original is open at the delete', async () => {

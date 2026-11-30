@@ -139,8 +139,8 @@ export function writeOversizedCopies(accountHome: string, names: string[]): void
   replaceKeptFile(join(accountHome, OVERSIZED_FILE), names)
 }
 
-/** Replaces a hints file whole. Only ever a hint: every copy it names is checked in full first. */
-export function replaceKeptFile(target: string, value: unknown): boolean {
+// Only ever a hint: every copy it names is checked in full before anything is done to it.
+function replaceKeptFile(target: string, value: unknown): boolean {
   const staged = `${target}.${process.pid}.tmp`
   try {
     writeFileSync(staged, `${JSON.stringify(value)}\n`)
