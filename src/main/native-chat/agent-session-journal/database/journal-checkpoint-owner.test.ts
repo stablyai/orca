@@ -175,32 +175,33 @@ it('a released bulk wait stops rechecking WAL pressure', async () => {
   cleanup.push(() => writer.close())
   writer.exec(`PRAGMA page_size=512; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
     CREATE TABLE writes(id INTEGER PRIMARY KEY, body BLOB);`)
-  // A worker that never answers, like one stuck behind a pinned reader.
-  const silent = Object.assign(new EventEmitter(), {
-    postMessage: (message: { type: string }) => {
+  // A worker that answers every check without copying, like one held back by a pinned reader.
+  let checks = 0
+  const pinned = Object.assign(new EventEmitter(), {
+    postMessage: (message: { type: string; id?: number }) => {
       if (message.type === 'stop') {
-        queueMicrotask(() => silent.emit('exit', 0))
+        queueMicrotask(() => pinned.emit('exit', 0))
+        return
       }
+      checks++
+      queueMicrotask(() => pinned.emit('message', { type: 'checked', id: message.id, ran: false }))
     },
     unref: () => {},
     terminate: async () => 0
   })
-  const owner = new JournalCheckpointOwner(writer, filename, { factory: () => silent })
+  const owner = new JournalCheckpointOwner(writer, filename, { factory: () => pinned })
   cleanup.push(() => owner.close())
-  // Each recheck relieves WAL pressure once; that is the repeated work a stale wait would keep doing.
-  const rechecks = vi.spyOn(owner as unknown as { relieve(): void }, 'relieve')
   // Past the bulk ceiling and below the send ceiling.
   writer.prepare('INSERT INTO writes VALUES(1, zeroblob(20000000))').run()
   owner.afterCommit()
   const waiting = owner.beforeWrite(false)
-  // The owner's 100 ms recheck runs on real timers.
-  await new Promise((resolve) => setTimeout(resolve, 600))
-  expect(rechecks.mock.calls.length).toBeGreaterThan(3)
+  await vi.waitFor(() => expect(checks).toBeGreaterThan(3))
 
   owner.release(false)
   await waiting
-  const released = rechecks.mock.calls.length
+  const released = checks
+  // ast-grep-ignore: test-no-real-time-wait -- proving a recheck timer stopped needs time to pass
   await new Promise((resolve) => setTimeout(resolve, 500))
-  expect(rechecks.mock.calls.length).toBe(released)
+  expect(checks).toBe(released)
   expect(owner.admits(false)).toBe(false)
 })
