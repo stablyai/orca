@@ -1933,8 +1933,7 @@
         "add": "Ajouter un serveur pour ce dépôt",
         "files": "Issus des fichiers de ce dépôt",
         "open": "Ouvrir {{file}}"
-      },
-      "unreadable": "La connexion ou la clé enregistrée ne peut pas être ouverte sur cet ordinateur"
+      }
     }
   },
   "menu": {
@@ -22405,22 +22404,12 @@
         "statusCanContinueAtAuto": "Vous pourrez poursuivre à {{time}}. Orca reprendra ce chat à {{autoTime}}.",
         "statusCanContinueAtNoAuto": "Vous pourrez poursuivre à {{time}}. Orca ne reprendra pas ce chat automatiquement.",
         "statusCanContinueAt": "Vous pourrez poursuivre à {{time}}.",
-        "resetUnknown": "Heure de réinitialisation inconnue",
-        "continuesAt": "Reprise à {{time}}",
-        "autoContinuesAt": "Reprise automatique à {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} n’a plus de quota jusqu’à {{time}}",
         "statusAccountOutOfQuota": "{{account}} n’a plus de quota jusqu’à {{time}}.",
         "unnamedAccountOutOfQuota": "Ce compte n’a plus de quota jusqu’à {{time}}",
         "statusUnnamedAccountOutOfQuota": "Ce compte n’a plus de quota jusqu’à {{time}}.",
-        "canContinueAt": "Reprise possible à {{time}}",
-        "titleWeeklyReached": "Limite hebdomadaire atteinte pour {{agent}}",
-        "titleExtraUsageReached": "Limite d’utilisation supplémentaire atteinte pour {{agent}}",
-        "titleUsageReached": "Limite d’utilisation atteinte pour {{agent}}",
-        "statusHasUsageAuto": "{{agent}} dispose à nouveau de quota. Orca reprendra ce chat à {{time}}.",
         "statusHasUsage": "{{agent}} dispose à nouveau de quota.",
-        "titleHasUsage": "{{agent}} dispose à nouveau de quota",
-        "statusCanContinueNowAuto": "{{agent}} peut reprendre maintenant. Orca reprendra ce chat à {{time}}.",
         "statusCanContinueNow": "{{agent}} peut reprendre maintenant.",
         "titleCanContinueNow": "{{agent}} peut reprendre maintenant",
         "turnOnAutoContinue": "Reprise automatique à la réinitialisation"
@@ -23045,7 +23034,6 @@
         "close": "Fermer",
         "loading": "Chargement…",
         "notRunning": "Connexion lors de votre prochain message",
-        "unsupported": "Mettez Orca à jour sur l’hôte de ce chat pour les gérer ici",
         "readFailed": "Chargement impossible",
         "retry": "Réessayer",
         "empty": "Aucun configuré pour ce chat",
@@ -28610,7 +28598,9 @@
       "updateHost": "Mettez à jour Orca sur {{host}} pour vous connecter aux apps",
       "updateServer": "Mettez à jour Orca sur le serveur pour vous connecter aux apps",
       "updateHostShort": "Mettre à jour Orca sur {{host}}",
-      "updateServerShort": "Mettre à jour Orca sur le serveur"
+      "updateServerShort": "Mettre à jour Orca sur le serveur",
+      "keyMissing": "La clé enregistrée est manquante",
+      "enterKey": "Saisir la clé"
     },
     "handToBot": {
       "cantMove": "{{name}} ne peut pas être placé sous {{bot}} d’ici.",
@@ -31035,6 +31025,7 @@
         "rateLimited": "Trop de tentatives. Attendez une minute, puis réessayez.",
         "slackUnavailable": "Slack n’a pas répondu. Réessayez.",
         "slackRefused": "Slack a refusé de configurer l’app.",
+        "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
