@@ -1,4 +1,5 @@
 import type { ParsedTaskQuery } from '../../work-items/task-query'
+import { canGroupSearchText } from './search-text-grouping'
 import type { GitHubWorkItem } from './work-item-types'
 
 export const VIEWER_PULL_REQUEST_QUERY_REQUIRED_MESSAGE =
@@ -11,9 +12,10 @@ function isViewerLogin(login: string | null | undefined): boolean {
   return login?.trim().toLowerCase() === '@me'
 }
 
-/** A search without repo: qualifiers stays bounded only when it is anchored on the signed-in user. */
+/** A search without repo: qualifiers stays bounded only when it is anchored on the signed-in user
+ *  and its free text groups, so a typed OR cannot split off a branch without the anchor. */
 export function isViewerPullRequestQuery(query: ParsedTaskQuery): boolean {
-  if (query.scope === 'issue') {
+  if (query.scope === 'issue' || !canGroupSearchText(query.freeText)) {
     return false
   }
   const onlyViewerAuthor = query.authors.length === 1 && isViewerLogin(query.authors[0])

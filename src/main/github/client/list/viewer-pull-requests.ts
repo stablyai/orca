@@ -65,12 +65,13 @@ export async function listViewerPullRequests(
       typeof args.limit === 'number' && Number.isSafeInteger(args.limit) && args.limit > 0
         ? Math.min(args.limit, 100)
         : DEFAULT_VIEWER_PR_PAGE_SIZE
+    // Enterprise servers may predate advanced search; the anchored query works in legacy search too.
+    const advanced = usesGraphqlWorkItemSearch(source, options)
     await acquire()
     try {
       const nodes = await searchWorkItemPage({
-        search: `${buildSearchQueryString(null, { ...parsed, scope: 'pr' })} archived:false`,
-        // Enterprise servers may predate advanced search; the anchored query needs no boolean syntax.
-        searchType: usesGraphqlWorkItemSearch(source, options) ? 'ISSUE_ADVANCED' : 'ISSUE',
+        search: `${buildSearchQueryString(null, { ...parsed, scope: 'pr' }, { advanced })} archived:false`,
+        searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
         nodeSelection: VIEWER_PR_NODE_SELECTION,
         limit,
         page: normalizeWorkItemPage(args.page),
