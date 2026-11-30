@@ -110,7 +110,7 @@ export function AgentPickerSearchResults({
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} />
             <span className="min-w-0 flex-1 truncate">
-              {[setup.model.label, effort?.label].filter(Boolean).join(' · ')}
+              {[setup.model.label, setup.model.group, effort?.label].filter(Boolean).join(' · ')}
             </span>
             {setup.entry.defaultSurface === 'chat' && entrySetupLabel(setup.entry) ? (
               <span className="text-xs text-muted-foreground">{entrySetupLabel(setup.entry)}</span>

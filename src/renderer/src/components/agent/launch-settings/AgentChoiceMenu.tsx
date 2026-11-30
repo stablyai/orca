@@ -18,7 +18,10 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useLegacyModelsExpanded } from '../use-legacy-models-expanded'
-import { choiceSections } from '../../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
+import {
+  choiceSectionKey,
+  choiceSections
+} from '../../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
 
 const LEGACY_TOGGLE = '__legacy__'
 
@@ -83,6 +86,8 @@ export function AgentChoiceMenu({
         onSelect={() => onChange(choice.value)}
       >
         <span className="min-w-0 truncate py-0.5">{choice.label}</span>
+        {/* A radio item's name is its own text; the heading beside it is not part of it. */}
+        {grouped && choice.group ? <span className="sr-only">{choice.group}</span> : null}
       </DropdownMenuRadioItem>
     )
     return (
@@ -112,7 +117,7 @@ export function AgentChoiceMenu({
             <DropdownMenuRadioGroup value={value}>
               {grouped
                 ? sections.map((section) => (
-                    <Fragment key={section.heading ?? 'rows'}>
+                    <Fragment key={choiceSectionKey(section)}>
                       {section.heading ? (
                         <DropdownMenuLabel>{section.heading}</DropdownMenuLabel>
                       ) : null}
@@ -175,7 +180,7 @@ export function AgentChoiceMenu({
         <SelectContent>
           {grouped
             ? sections.map((section) => (
-                <SelectGroup key={section.heading ?? 'rows'}>
+                <SelectGroup key={choiceSectionKey(section)}>
                   {section.heading ? <SelectLabel>{section.heading}</SelectLabel> : null}
                   {section.choices.map(selectItem)}
                 </SelectGroup>

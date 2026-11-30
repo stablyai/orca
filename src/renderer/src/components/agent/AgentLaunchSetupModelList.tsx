@@ -2,7 +2,10 @@ import { Check } from 'lucide-react'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
-import { choiceSections } from '../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
+import {
+  choiceSectionKey,
+  choiceSections
+} from '../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import type { AgentLaunchSetupModelRow } from './agent-launch-setup-option-rows'
@@ -90,7 +93,7 @@ export function AgentLaunchSetupModelList({
     <>
       <CommandGroup>{textDefault}</CommandGroup>
       {sections.map((section) => (
-        <CommandGroup key={section.heading ?? 'rows'} heading={section.heading}>
+        <CommandGroup key={choiceSectionKey(section)} heading={section.heading}>
           {section.choices.map(renderRow)}
         </CommandGroup>
       ))}

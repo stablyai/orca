@@ -20,7 +20,10 @@ import {
   nativeChatModelSearchMatcher,
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
-import { choiceSections } from '../../../../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
+import {
+  choiceSectionKey,
+  choiceSections
+} from '../../../../../../../shared/native-chat/input/session-options/native-chat-choice-sections'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionChoiceBody } from './NativeChatSessionOptionChoiceBody'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -159,7 +162,7 @@ export function NativeChatModelCombobox({
             <>
               {updateRows.length > 0 ? <CommandGroup>{updateRows}</CommandGroup> : null}
               {modelSections.map((section) => (
-                <CommandGroup key={section.heading ?? 'rows'} heading={section.heading}>
+                <CommandGroup key={choiceSectionKey(section)} heading={section.heading}>
                   {section.choices.map(renderChoice)}
                 </CommandGroup>
               ))}

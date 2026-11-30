@@ -18,3 +18,8 @@ export function choiceSections<T extends { group?: string }>(
   const headed = sections.filter((section) => section.heading !== undefined).length
   return headed > 1 ? sections : [{ choices: [...choices] }]
 }
+
+/** A list key; a provider may be named anything, including what an unheaded section uses. */
+export function choiceSectionKey(section: ChoiceSection<unknown>): string {
+  return section.heading === undefined ? 'ungrouped' : `provider:${section.heading}`
+}
