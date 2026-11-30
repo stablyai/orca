@@ -9,6 +9,7 @@ import {
 } from '../../../src/shared/mcp-servers/mcp-servers'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import type { Translate } from '../i18n/mobile-i18n'
+import { triggerError } from '../platform/haptics/haptics'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mcpServerTitle } from './mcp-server-words'
@@ -75,6 +76,7 @@ export function useMcpServerActions(args: {
       try {
         return await work(client)
       } catch (error) {
+        triggerError()
         showToast(messageOf(error))
         return null
       }
