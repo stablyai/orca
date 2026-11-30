@@ -14,6 +14,7 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import type { WorktreeJumpPaletteCreateWorktreeInput } from './worktree-jump-palette-create-worktree-input'
 import { lookupGitHubWorkItemForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { queueWorkspaceActivationTerminalFocus } from '@/lib/workspace/activation/workspace-activation-terminal-focus'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useAppStore } from '@/store/index'
@@ -199,10 +200,10 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         matches.find((worktree) => worktree.repoId === state.activeRepoId) ?? matches[0]
       if (activeMatch) {
         const executionHostId = getPaletteWorktreeExecutionHostId(activeMatch)
-        const activation = activateAndRevealWorkspace(
-          activeMatch.id,
-          executionHostId ? { executionHostId } : {}
-        )
+        const activation = activateAndRevealWorkspace(activeMatch.id, {
+          showWorkspaceList: selectActivityInboxEnabled(state),
+          ...(executionHostId ? { executionHostId } : {})
+        })
         if (!activation) {
           return
         }

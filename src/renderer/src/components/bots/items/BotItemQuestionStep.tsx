@@ -1,90 +1,52 @@
-// The waiting ask of several questions, one line at a time: the lines answered so far fold above as
-// "Question → answer" (a held one reopens on click), then the open line with ‹ 2 of 4 › and its quick
-// replies. A quick reply or the comment box's Enter answers the line and the step moves on; answers
-// wait until the last line or "send anyway". The comment box below is the one place to type.
-import { Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react'
-import { Trans } from 'react-i18next'
-import { i18n } from '@/i18n/i18n'
+// The waiting ask of several questions, as steps: each answered or picked line folds to one muted row
+// ("✓ Label: answer", Change on a pick), and only the first open line shows, bold over its reply rows.
+// The answer that fills the last open line posts them all as one comment; Send posts a partial set,
+// lines left open as no answer. A line answered, or sent and on its way, folds the same and stays. The
+// comment box below still types: its Enter holds the words, with their images, files and skills, as
+// the answer of the line its "Replying to" names, like a pick.
+import { LoaderCircle } from 'lucide-react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
   botItemQuestionLine,
-  type BotItemQuestionShape,
-  type BotItemQuickReply
+  type BotItemQuestionShape
 } from '../../../../../shared/bots/bot-item-ask'
+import {
+  botItemHeldAnswerIsReply,
+  type BotItemHeldAnswer
+} from '../../../../../shared/bots/bot-item-held-answers'
 import { BotItemMarkdown } from './BotItemMarkdown'
+import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
+import {
+  BOT_ITEM_OPEN_QUESTION_BLOCK,
+  BOT_ITEM_OPEN_QUESTION_TEXT,
+  BotItemQuickReplyRows
+} from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
-// Half the single-line height: one line reads as a pill, a wrapped label as a rounded rectangle. Any
-// label breaks inside the chip, an unbroken one too.
-export const BOT_ITEM_CHIP =
-  'min-h-8 w-fit max-w-full rounded-[16px] border border-question-option-border px-3.5 py-1.5 text-left text-[13px] leading-[18px] [overflow-wrap:anywhere]'
+/** An answer's Markdown on its line: its first paragraph runs on after the arrow. */
+const ANSWER_MARKDOWN = 'contents text-foreground/72 [&>p:first-child]:inline'
 
-const CHIP_ACTION =
-  'outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50'
-
-/** The recommended reply of an open line: the same pill as its siblings, filled; the one the owner
- *  most likely means. */
-export const BOT_ITEM_CHIP_RECOMMENDED =
-  'border-foreground bg-foreground text-background hover:bg-foreground/90'
-
-/** An open question's words: a title, 14 px semibold, over the Markdown's own 13 px. */
-export const BOT_ITEM_OPEN_QUESTION =
-  'font-semibold [&_p]:font-semibold [&>*]:text-sm [&>*]:leading-5'
-
-/** The picked reply of a line reopened. */
-const CHIP_PICKED = 'flex items-center gap-1.5 border-foreground/28 bg-foreground/8 text-foreground'
-
-/** A chip's tooltip: Recommended on the recommended reply, over the reply's own detail. */
-export function botItemChipTitle(
-  reply: BotItemQuickReply,
-  recommended: string
-): string | undefined {
-  return (
-    [reply.recommended ? recommended : null, reply.detail].filter(Boolean).join('\n') || undefined
-  )
-}
-
-/** A reply's words. The recommended one leads with a star and carries Recommended in its name, filled
- *  or not: reopening an answered line keeps the mark on it. */
-export function BotItemChipWords({ reply }: { reply: BotItemQuickReply }): React.JSX.Element {
-  const t = useTranslate()
-  if (!reply.recommended) {
-    return <>{reply.label}</>
-  }
-  // A text star, not an icon: no line break falls between it and the label's first word.
-  return (
-    <span>
-      <span aria-hidden className="mr-[5px] text-[11px] opacity-80">
-        ★
-      </span>
-      {reply.label}
-      <span className="sr-only">, {t('bots.items.ask.recommended', 'Recommended')}</span>
-    </span>
-  )
-}
-
-/** "Question → answer", muted: an answered line, or one held on this device ("not sent yet") that
- *  reopens on click. */
+/** "Question → answer", muted: an answered line, its own words drawn as a comment is (`markdown`), or
+ *  answers held for an ask the agent no longer waits on ("not sent yet"), which go into the comment
+ *  box on click. */
 export function BotItemAnswerLine({
   question,
   words,
+  markdown,
   onClick
 }: {
   question: string
   words: string
+  markdown?: boolean
   onClick?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const content = (
-    <>
-      {botItemQuestionLine(question)} →{' '}
-      <span className="text-foreground/72 [overflow-wrap:anywhere]">{words}</span>
-      {onClick ? <> · {t('bots.items.ask.notSentYet', 'not sent yet')}</> : null}
-    </>
-  )
   const line = 'block w-full text-left text-[13px] leading-[19px] text-muted-foreground'
+  const lead = `${botItemQuestionLine(question)} → `
+  const answerClass = 'text-foreground/72 [overflow-wrap:anywhere]'
   return onClick ? (
     <button
       type="button"
@@ -94,43 +56,28 @@ export function BotItemAnswerLine({
       )}
       onClick={onClick}
     >
-      {content}
+      {lead}
+      <span className={answerClass}>{words}</span>
+      {' · '}
+      {t('bots.items.ask.notSentYet', 'not sent yet')}
     </button>
   ) : (
-    <p className={cn(line, 'whitespace-pre-line')}>{content}</p>
+    <div className={line}>
+      {lead}
+      {markdown ? (
+        <BotItemMarkdown text={words} className={ANSWER_MARKDOWN} />
+      ) : (
+        <span className={cn(answerClass, 'whitespace-pre-line')}>{words}</span>
+      )}
+    </div>
   )
 }
 
-function StepNav({ steps }: { steps: BotItemQuestionSteps }): React.JSX.Element {
-  const t = useTranslate()
-  const at = steps.lines.indexOf(steps.current)
-  const button =
-    'flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-35'
-  return (
-    <span className="-my-[2.5px] -mr-1 flex shrink-0 items-center whitespace-nowrap text-2xs leading-6 text-muted-foreground tabular-nums">
-      <button
-        type="button"
-        aria-label={t('bots.items.ask.previous', 'Previous question')}
-        className={button}
-        disabled={at <= 0}
-        onClick={() => steps.go(steps.lines[at - 1]!)}
-      >
-        <ChevronLeft className="size-3.5" />
-      </button>
-      <span className="px-0.5">
-        {t('bots.items.ask.step', '{{n}} of {{total}}', { n: at + 1, total: steps.lines.length })}
-      </span>
-      <button
-        type="button"
-        aria-label={t('bots.items.ask.next', 'Next question')}
-        className={button}
-        disabled={at >= steps.lines.length - 1}
-        onClick={() => steps.go(steps.lines[at + 1]!)}
-      >
-        <ChevronRight className="size-3.5" />
-      </button>
-    </span>
-  )
+function focusInView(node: HTMLElement | null | undefined): void {
+  if (node) {
+    node.focus({ preventScroll: true })
+    node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }
 
 export function BotItemQuestionStep({
@@ -140,117 +87,202 @@ export function BotItemQuestionStep({
   actions
 }: {
   shape: BotItemQuestionShape
-  /** Per line, the words a posted comment answered it with. */
+  /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
   steps: BotItemQuestionSteps
   actions: BotItemQuickReplyActions
 }): React.JSX.Element {
   const t = useTranslate()
-  const recommended = t('bots.items.ask.recommended', 'Recommended')
-  const { current } = steps
-  const decision = shape.decisions[current]!
-  const held = steps.held[current] ?? null
-  const typed = held !== null && !decision.replies.some((reply) => reply.label === held)
-  const folded = shape.decisions.flatMap((line, index) => {
-    const words = index === current ? null : (answered[index] ?? steps.held[index])
-    return words ? [{ line, index, words, reopens: !answered[index] }] : []
+  const rows = useRef<HTMLDivElement | null>(null)
+  const sendButton = useRef<HTMLButtonElement | null>(null)
+  // After a pick, focus moves on: to the next open line's first control, else to Send.
+  const moveFocus = useRef(false)
+  // Per line, words typed in Other… and not held yet: kept while another line shows.
+  const [drafts, setDrafts] = useState<Readonly<Record<number, string>>>({})
+  // What waits for a hold of Other… words to show in the picks: Send, or an answer into the box.
+  const afterHold = useRef<
+    { kind: 'send' } | { kind: 'restore'; index: number; pick: BotItemHeldAnswer } | null
+  >(null)
+  // A picked line reopened by Change (the steps keep it); its pick, or a new one, folds it again.
+  const { picks, lines, sending, reopened } = steps
+  const shown =
+    reopened !== null && lines.includes(reopened) ? reopened : lines.find((index) => !picks[index])
+  const draft = shown === undefined ? '' : (drafts[shown] ?? '').trim()
+  useLayoutEffect(() => {
+    if (!moveFocus.current) {
+      return
+    }
+    moveFocus.current = false
+    // A reopened line's own pick first, so Enter keeps it: its reply, or Other… holding its words;
+    // else the line's first control.
+    focusInView(
+      rows.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        (reopened === null ? null : rows.current?.querySelector<HTMLElement>('input')) ??
+        rows.current?.querySelector<HTMLElement>('button, input') ??
+        sendButton.current
+    )
   })
+  const setDraft = (index: number, words: string): void =>
+    setDrafts((previous) => ({ ...previous, [index]: words }))
+  // The line's pick again keeps it and folds the line, as a new pick does.
+  const hold = (index: number, words: string): void => {
+    steps.pick(index, words)
+    setDraft(index, '')
+    moveFocus.current = true
+  }
+  /** The shown line's Other… words, held as its answer before another line shows or Send posts, so
+   *  only the shown line ever has words not held. True when they were. `holdOnly` (Change): held,
+   *  never posted, though they fill the last open line, as the line changed waits for its new answer. */
+  const holdDraft = (holdOnly = false): boolean => {
+    if (shown === undefined || !draft) {
+      return false
+    }
+    setDraft(shown, '')
+    if (botItemHeldAnswerIsReply(picks[shown], draft)) {
+      return false
+    }
+    steps.pick(shown, draft, holdOnly)
+    return true
+  }
+  const change = (index: number, pick: BotItemHeldAnswer): void => {
+    const shownPick = botItemShownAnswer(pick)
+    const reply = shape.decisions[index]!.replies.some((r) =>
+      botItemHeldAnswerIsReply(pick, r.label)
+    )
+    // Typed words with images, files or skills go back into the box, which keeps them all.
+    // So does any answer to a question without replies, whose answer field is the box.
+    if (
+      shape.decisions[index]!.replies.length === 0 ||
+      (!reply && (pick.images.length > 0 || shownPick.files.length > 0 || pick.skills.length > 0))
+    ) {
+      // The shown Other… words are held first; the box takes the answer once that shows, as two
+      // writes in one click would race.
+      if (holdDraft(true)) {
+        afterHold.current = { kind: 'restore', index, pick }
+      } else {
+        ownWords(index, pick)
+      }
+      return
+    }
+    holdDraft(true)
+    if (!reply) {
+      setDraft(index, pick.words)
+    }
+    steps.reopen(index)
+    moveFocus.current = true
+  }
+  const send = (): void => {
+    if (holdDraft()) {
+      // Sent once the hold shows in the picks.
+      afterHold.current = { kind: 'send' }
+      return
+    }
+    steps.send()
+  }
+  const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
+    // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
+    // answer stays held until the box's draft is saved, so a reload can't lose it.
+    if (typeof words !== 'string') {
+      if (actions.restore(words)) {
+        steps.bind(index)
+      }
+      return
+    }
+    steps.bind(index)
+    actions.edit(words)
+  }
+  const runAfterHold = useEffectEvent(() => {
+    const next = afterHold.current
+    afterHold.current = null
+    if (next?.kind === 'send') {
+      steps.send()
+    } else if (next) {
+      ownWords(next.index, next.pick)
+    }
+  })
+  useEffect(() => {
+    if (afterHold.current) {
+      runAfterHold()
+    }
+  }, [steps])
+  const total = shape.decisions.length
+  const count = shape.decisions.filter((_, index) => picks[index] || answered[index]).length
+  const picked = picks.filter(Boolean).length
   return (
     <>
-      {folded.length > 0 ? (
-        <div className="mb-3 flex flex-col gap-1">
-          {folded.map(({ line, index, words, reopens }) => (
-            <BotItemAnswerLine
-              key={line.question}
-              question={line.question}
-              words={words}
-              onClick={reopens ? () => steps.go(index) : undefined}
-            />
-          ))}
-        </div>
-      ) : null}
-      {/* Keyed by the line: each step fades in where the last one was. */}
-      <div
-        key={current}
-        className="duration-[180ms] animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none"
-      >
-        <div className="flex items-start gap-2">
-          <div className={cn('min-w-0 flex-1', BOT_ITEM_OPEN_QUESTION)}>
-            <BotItemMarkdown text={decision.question} />
-          </div>
-          <StepNav steps={steps} />
-        </div>
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {decision.replies.map((reply) => {
-            const picked = held === reply.label
-            // Filled until the owner picks one on this line; then the pick stands out instead.
-            const filled = reply.recommended && held === null
-            return (
-              <button
-                key={reply.label}
-                type="button"
-                title={botItemChipTitle(reply, recommended)}
-                aria-pressed={picked}
-                className={cn(
-                  BOT_ITEM_CHIP,
-                  CHIP_ACTION,
-                  picked ? CHIP_PICKED : filled ? BOT_ITEM_CHIP_RECOMMENDED : 'text-foreground'
-                )}
-                onClick={(event) => {
-                  if (event.altKey || event.shiftKey) {
-                    actions.edit(reply.label)
-                  } else {
-                    steps.answer(current, reply.label)
-                  }
-                }}
-              >
-                {picked ? <Check className="size-3 shrink-0" /> : null}
-                <span className="min-w-0 max-w-full">
-                  <BotItemChipWords reply={reply} />
-                </span>
-              </button>
-            )
-          })}
-          {typed ? (
-            // Words held for this line: back into the box, whose Enter holds them again.
-            <button
-              type="button"
-              className={cn(BOT_ITEM_CHIP, CHIP_ACTION, CHIP_PICKED)}
-              onClick={() => actions.edit(held)}
-            >
-              <Pencil className="size-3 shrink-0" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{held}</span>
-            </button>
-          ) : null}
-        </div>
-      </div>
-      {steps.heldCount > 0 ? (
-        // Answers wait for the last line so the agent wakes once; the link sends them sooner. One
-        // sentence, link included, so translators see it whole.
-        <p className="mt-3 text-[13px] leading-[19px] text-muted-foreground">
-          <Trans
-            i18n={i18n}
-            defaults={t(
-              'bots.items.ask.heldCount',
-              '{{count}} answers not sent yet, <send>send anyway</send>',
-              {
-                count: steps.heldCount,
-                defaultValue_one: '{{count}} answer not sent yet, <send>send anyway</send>'
-              }
+      {shape.decisions.map((decision, index) => {
+        const open = lines.includes(index)
+        const pick = open ? picks[index] : null
+        const words = pick ?? answered[index]
+        if (index === shown || (open && !pick)) {
+          return null
+        }
+        return (
+          // A decision's question is unique within its ask.
+          <div key={decision.question}>
+            {words ? (
+              <BotItemFoldedLine
+                question={decision.question}
+                answer={words}
+                onOpen={pick ? () => change(index, pick) : undefined}
+              />
+            ) : (
+              // Answered by a comment that named no line: the comment shows as itself.
+              <p className="py-1 text-[13px] leading-[19px] text-muted-foreground">
+                {botItemQuestionLine(decision.question)}
+              </p>
             )}
-            components={{
-              send: (
-                <Button
-                  type="button"
-                  variant="link-underlined"
-                  size="inlineInherit"
-                  onClick={steps.sendHeld}
-                />
-              )
+          </div>
+        )
+      })}
+      {shown !== undefined ? (
+        <div className={cn('mt-1.5', BOT_ITEM_OPEN_QUESTION_BLOCK)}>
+          <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
+            <BotItemMarkdown text={shape.decisions[shown]!.question} />
+          </div>
+          <BotItemQuickReplyRows
+            key={shown}
+            rowsRef={rows}
+            question={shape.decisions[shown]!.question}
+            quickReplies={shape.decisions[shown]!.replies}
+            onPick={(reply, edit) =>
+              edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
+            }
+            onOther={(words) => hold(shown, words)}
+            onAnswerInBox={(words) => {
+              steps.bind(shown)
+              setDraft(shown, '')
+              actions.type(words)
             }}
+            current={picks[shown]?.words}
+            other={drafts[shown] ?? ''}
+            onOtherChange={(words) => setDraft(shown, words)}
           />
-        </p>
+        </div>
       ) : null}
+      <div className="mt-2 flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })}
+        </span>
+        <Button
+          ref={sendButton}
+          type="button"
+          size="sm"
+          className="shrink-0"
+          disabled={!sending && picked === 0 && !draft}
+          aria-busy={sending || undefined}
+          onClick={send}
+        >
+          {sending ? (
+            <>
+              <LoaderCircle aria-hidden className="size-3 animate-spin" />
+              {t('bots.items.ask.sending', 'Sending…')}
+            </>
+          ) : (
+            t('bots.items.ask.send', 'Send')
+          )}
+        </Button>
+      </div>
     </>
   )
 }

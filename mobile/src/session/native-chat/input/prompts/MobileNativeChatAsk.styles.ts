@@ -1,11 +1,5 @@
 import { StyleSheet } from 'react-native'
-import {
-  colors,
-  concentricRadius,
-  radii,
-  spacing,
-  typography
-} from '../../../../theme/mobile-theme'
+import { concentricRadius, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 // Footer buttons and the card's inner shapes follow the floating card's curve inward.
@@ -13,7 +7,7 @@ const MIN_TOUCH_TARGET = 44
 export const ASK_CARD_PADDING = spacing.md
 export const ASK_CHOICE_RADIUS = concentricRadius(radii.floating, ASK_CARD_PADDING)
 
-export const mobileNativeChatAskStyles = themedStyleSheet(() => ({
+export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   // Floats like the composer it replaces, with its own edge instead of a full-width rule.
   card: {
     flexShrink: 1,
@@ -67,12 +61,10 @@ export const mobileNativeChatAskStyles = themedStyleSheet(() => ({
     flex: 1,
     marginVertical: 10
   },
+  // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
   other: {
-    marginBottom: spacing.xs
-  },
-  // The last choice row keeps the card's edge where the footer would sit.
-  choiceOnlyEnd: {
-    height: ASK_CARD_PADDING - 6
+    marginBottom: spacing.xs,
+    backgroundColor: colors.translucentFill
   },
   footer: {
     flexDirection: 'row',
@@ -97,6 +89,17 @@ export const mobileNativeChatAskStyles = themedStyleSheet(() => ({
   progress: {
     color: colors.textSecondary,
     fontSize: typography.metaSize
+  },
+  // A failed answer, quiet in the bar rather than a banner over the card.
+  notice: {
+    flexShrink: 1,
+    textAlign: 'center',
+    color: colors.statusRed,
+    fontSize: typography.metaSize
+  },
+  // Stays at the bar's end when nothing sits before it.
+  confirm: {
+    marginLeft: 'auto'
   },
   next: {
     minHeight: MIN_TOUCH_TARGET,

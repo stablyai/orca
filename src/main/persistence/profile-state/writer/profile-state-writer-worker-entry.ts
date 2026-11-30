@@ -1,3 +1,4 @@
+import type Database from '../../../sqlite/sync-database'
 import { parentPort, workerData } from 'node:worker_threads'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { writeVersionedProfileStateExport } from '../legacy-json/profile-state-versioned-export'
@@ -23,10 +24,103 @@ if (!parentPort) {
   throw new Error('Profile state writer requires a worker thread')
 }
 const port = parentPort
+const IDLE_SHRINK_MS = 30_000
+const IDLE_FORGET_DOMAINS_MS = 5 * 60_000
+const IDLE_RECLAIM_MIN_FREE_PAGES = 64
+const IDLE_RECLAIM_PAGES = 256
+const LEGACY_VACUUM_MIN_FREE_PAGES = 1024
+const LEGACY_VACUUM_MAX_LIVE_BYTES = 64 * 1024 * 1024
 let authority: ProfileStateSqliteAuthority | undefined
 let busy = false
 let stopping = false
 let previousId = 0
+let idleTrimTimer: ReturnType<typeof setTimeout> | undefined
+let idleForgetTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearIdleTrim(): void {
+  if (idleTrimTimer !== undefined) {
+    clearTimeout(idleTrimTimer)
+    idleTrimTimer = undefined
+  }
+  if (idleForgetTimer !== undefined) {
+    clearTimeout(idleForgetTimer)
+    idleForgetTimer = undefined
+  }
+}
+
+function scheduleIdleMemoryTrim(): void {
+  idleTrimTimer = setTimeout(() => {
+    idleTrimTimer = undefined
+    if (busy || stopping) {
+      return
+    }
+    const db = authority?.openDatabase
+    if (db && !db.isTransaction) {
+      let moreFree = false
+      try {
+        if (Number(db.pragma('auto_vacuum', { simple: true })) === 2) {
+          const freeBefore = Number(db.pragma('freelist_count', { simple: true }))
+          if (freeBefore >= IDLE_RECLAIM_MIN_FREE_PAGES) {
+            db.exec(`PRAGMA incremental_vacuum(${IDLE_RECLAIM_PAGES})`)
+            const freeAfter = Number(db.pragma('freelist_count', { simple: true }))
+            moreFree = freeAfter >= IDLE_RECLAIM_MIN_FREE_PAGES && freeAfter < freeBefore
+          }
+        }
+      } catch {
+        // Best-effort idle freelist reclamation.
+      }
+      try {
+        db.pragma('shrink_memory')
+      } catch {
+        // Best-effort idle memory release.
+      }
+      if (moreFree && !busy && !stopping && idleTrimTimer === undefined) {
+        scheduleIdleMemoryTrim()
+      }
+    }
+  }, IDLE_SHRINK_MS)
+  idleTrimTimer.unref?.()
+}
+
+function scheduleIdleTrim(): void {
+  clearIdleTrim()
+  if (stopping) {
+    return
+  }
+  scheduleIdleMemoryTrim()
+  idleForgetTimer = setTimeout(() => {
+    idleForgetTimer = undefined
+    if (busy || stopping) {
+      return
+    }
+    forgetCommittedProfileStateDomains()
+  }, IDLE_FORGET_DOMAINS_MS)
+  idleForgetTimer.unref?.()
+}
+
+function compactLegacyProfileStateOnClose(db: Database.Database | undefined): void {
+  if (!db || db.isTransaction) {
+    return
+  }
+  try {
+    if (Number(db.pragma('auto_vacuum', { simple: true })) !== 0) {
+      return
+    }
+    const freePages = Number(db.pragma('freelist_count', { simple: true }))
+    if (freePages < LEGACY_VACUUM_MIN_FREE_PAGES) {
+      return
+    }
+    const pageCount = Number(db.pragma('page_count', { simple: true }))
+    const pageSize = Number(db.pragma('page_size', { simple: true }))
+    if ((pageCount - freePages) * pageSize > LEGACY_VACUUM_MAX_LIVE_BYTES) {
+      return
+    }
+    // One-time atomic conversion of legacy auto_vacuum=NONE files to INCREMENTAL on graceful close.
+    db.exec('PRAGMA auto_vacuum = INCREMENTAL; VACUUM;')
+  } catch {
+    // Best-effort: SQLite rolls back VACUUM on failure without losing data.
+  }
+}
 
 function reply(response: ProfileStateWriterResponse): void {
   port.postMessage(response)
@@ -34,6 +128,7 @@ function reply(response: ProfileStateWriterResponse): void {
 
 function close(): void {
   stopping = true
+  clearIdleTrim()
   try {
     authority?.close()
   } finally {
@@ -64,9 +159,10 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       })
       break
     case 'write-automation':
-      // Session domains written whole here must refresh the writer's committed copy too.
+      // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
         automationRunsAfter: request.runPayloads.map((payload): unknown => JSON.parse(payload)),
+        patches: request.patches,
         patching: profileStateWriterPatching
       })
       break
@@ -86,6 +182,9 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
         ) ?? null
       break
     case 'close':
+      if (request.refreshLegacyDocuments) {
+        compactLegacyProfileStateOnClose(authority.openDatabase)
+      }
       authority.close({ refreshLegacyDocuments: request.refreshLegacyDocuments })
       stopping = true
       break
@@ -120,6 +219,7 @@ async function accept(value: unknown): Promise<void> {
     }
     return
   }
+  clearIdleTrim()
   busy = true
   previousId = value.id
   try {
@@ -133,6 +233,8 @@ async function accept(value: unknown): Promise<void> {
     busy = false
     if (stopping) {
       close()
+    } else {
+      scheduleIdleTrim()
     }
   }
 }
@@ -149,6 +251,7 @@ try {
   authority = new ProfileStateSqliteAuthority(initialization.databasePath, initialization.profileId)
   authority.initializeFromRevision(initialization.revision)
   reply({ id: 0, ok: true, revision: authority.revision })
+  scheduleIdleTrim()
   port.on('message', (value: unknown) => {
     void accept(value)
   })

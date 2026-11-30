@@ -1,3 +1,4 @@
+import type { MenuBarCaptureState } from './watchdog-hang-capture'
 export const HANG_WATCHDOG_HEARTBEAT_INTERVAL_MS = 2_000
 export const HANG_WATCHDOG_TIMEOUT_MS = 45_000
 // Heartbeat age, so main itself was blocked for 6-8 s: a beachball that recovers long before the hang timeout.
@@ -19,7 +20,7 @@ export type HangWatchdogWorkerData = {
 export type MainToHangWatchdogWorkerMessage =
   | { type: 'heartbeat' }
   | { type: 'shutdown' }
-  | { type: 'menu-bar-setting'; enabled: boolean }
+  | { type: 'menu-bar-setting'; state: Partial<MenuBarCaptureState> }
   | { type: 'power-event'; event: HangPowerReceipt['event']; observedAt: number }
 import type { HangPowerReceipt } from './hang-observations'
 
@@ -28,6 +29,8 @@ export type HangWatchdogToMainMessage = {
   tier: 'stall' | 'hang'
   unresponsiveMs: number
   endedAt: number
+  /** The redacted sync call main was inside when the stall was detected. */
+  blockingCall?: string
 }
 
 export function isHangWatchdogWorkerData(value: unknown): value is HangWatchdogWorkerData {

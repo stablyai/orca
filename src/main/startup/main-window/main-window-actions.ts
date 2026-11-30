@@ -5,7 +5,6 @@ import {
   type BrowserWindow,
   type MessageBoxOptions,
   type MessageBoxReturnValue,
-  type Tray,
   type WebContents
 } from 'electron'
 import { isNativeBrowserPopupWindow } from '../../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
@@ -14,12 +13,13 @@ import type { AppMenuQuitHandlers } from '../../menu/app-menu-quit-item'
 import type { createWebContentsTimedFlag } from './web-contents-timed-flag'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { checkForUpdatesFromMenu, isQuittingForUpdate } from '../../updater/updater-service'
+import { isQuittingForUpdate, loadUpdaterService } from '../../updater/updater-service-slot'
 import {
   createSystemTray,
   setMacMenuBarIconVisible,
   type SystemTrayOptions
 } from '../../tray/system-tray'
+import { loadCachedRolloutConfig } from '../../updater/rollout/rollout-flags'
 import { ensureAutoUpdaterConfigured } from '../../updater/lifecycle/main-window-updater'
 import {
   focusExistingMainWindow,
@@ -46,7 +46,6 @@ import {
 } from '../quit/quit-and-stop-all-sessions-prompt'
 import { isHoldingForNewerProtocolDaemon } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
-import { confirmNoDaemonSessionsRemain } from '../../ipc/pty/ipc/pty-management'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import type { DesktopActivationRequest } from '../serve-launch/serve-desktop-activation'
 
@@ -203,6 +202,7 @@ export async function quitAfterRendererStoppedAllSessions(
     return false
   }
   stoppingAllSessionsWebContentsId = null
+  const { confirmNoDaemonSessionsRemain } = await import('../../ipc/pty/ipc/pty-management')
   if (!(await confirmNoDaemonSessionsRemain())) {
     console.warn('[quit] A terminal session is still listed after Kill all; staying open')
     return false
@@ -213,8 +213,12 @@ export async function quitAfterRendererStoppedAllSessions(
 }
 
 export function runUserInitiatedUpdateCheck(options?: UpdateCheckOptions): void {
-  ensureAutoUpdaterConfigured()
-  checkForUpdatesFromMenu(options)
+  void ensureAutoUpdaterConfigured()
+    .then(() => loadUpdaterService())
+    .then((updaterService) => updaterService.checkForUpdatesFromMenu(options))
+    .catch((error: unknown) => {
+      console.warn('[updater] menu update check failed:', error)
+    })
 }
 
 export function getSystemTrayOptions(): SystemTrayOptions | null {
@@ -226,6 +230,7 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
     appIcon: store.getSettings().appIcon,
     isDevInstance: state.devInstanceIdentity?.isDev ?? false,
     devInstanceLabel: state.devInstanceIdentity?.devLabel ?? null,
+    installId: store.getSettings().telemetry?.installId ?? null,
     onOpen: showMainWindowFromTray,
     onOpenSettings: openSettingsFromSystemMenu,
     onCheckForUpdates: () => {
@@ -245,12 +250,14 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
     : { onQuitAndStopAllSessions: quitAndStopAllSessionsFromUserCommand }
 }
 
-export function syncMacMenuBarIcon(showMenuBarIcon: boolean): Tray | null {
-  if (process.platform !== 'darwin' || state.isServeMode) {
-    return null
-  }
-  const options = getSystemTrayOptions()
-  return options ? setMacMenuBarIconVisible(showMenuBarIcon, options) : null
+// Every caller waits for the saved rollout block so the launch's icon owner is decided once, correctly.
+export function syncMacMenuBarIcon(showMenuBarIcon: boolean, onCreated?: () => void): void {
+  void loadCachedRolloutConfig().then(() => {
+    const options = process.platform === 'darwin' && !state.isServeMode && getSystemTrayOptions()
+    if (options && !state.isQuitting) {
+      setMacMenuBarIconVisible(showMenuBarIcon, { ...options, onCreated })
+    }
+  })
 }
 
 export function createSystemTrayDeferred(
@@ -264,9 +271,7 @@ export function createSystemTrayDeferred(
     }
     trayCreated = true
     if (process.platform === 'darwin') {
-      if (syncMacMenuBarIcon(state.store.getSettings().showMenuBarIcon !== false)) {
-        onCreated?.()
-      }
+      syncMacMenuBarIcon(state.store.getSettings().showMenuBarIcon !== false, onCreated)
       return
     }
     const options = getSystemTrayOptions()
