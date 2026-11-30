@@ -2,6 +2,7 @@
 // downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
+export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
 
 export type ProviderRelayCapability =
   | 'providerRelay'

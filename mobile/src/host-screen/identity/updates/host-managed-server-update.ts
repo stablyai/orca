@@ -4,6 +4,7 @@ import {
   type OrcadManagedPastLiveTerminals
 } from '../../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import {
   managedServerStatusRead,
   managedServerUpdate,
@@ -230,9 +231,38 @@ export function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
   )
 }
 
+/**
+ * The computer has no newer build to deploy, yet offers itself an Orca the server is short of: the
+ * server gets that version only once the computer updates. Read from the computer's own offer and
+ * the server's last status, both on this screen.
+ */
+export function managedServerBehindComputer(
+  update: ManagedServerUpdate,
+  computerOffer: string | null
+): boolean {
+  const status = update.status
+  return (
+    computerOffer !== null &&
+    status !== null &&
+    !status.held &&
+    status.availableUpdate === null &&
+    status.activeAppVersion !== null &&
+    !hasReachedAppVersion(status.activeAppVersion, computerOffer)
+  )
+}
+
 /** The keys among these with something to show, joined by newlines: a string, so only a change in
  *  that set re-renders. */
-export function useDueManagedServerUpdateKeys(keys: readonly string[]): string {
-  const due = (): string => keys.filter((key) => managedServerUpdateDue(read(key))).join('\n')
+export function useDueManagedServerUpdateKeys(
+  keys: readonly string[],
+  computerOffer: string | null
+): string {
+  const due = (): string =>
+    keys
+      .filter((key) => {
+        const update = read(key)
+        return managedServerUpdateDue(update) || managedServerBehindComputer(update, computerOffer)
+      })
+      .join('\n')
   return useSyncExternalStore(listeners.subscribe, due, due)
 }

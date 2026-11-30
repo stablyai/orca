@@ -8,6 +8,7 @@ export const CrossStoreParentRefSchema: z.ZodType<CrossStoreParentRef> = lazyZod
   z.object({
     installationId: z.string().min(1),
     workspaceKey: z.string().refine(isWorkspaceKey, 'Invalid parent workspace key'),
-    instanceId: z.string().min(1)
+    instanceId: z.string().min(1),
+    botOwned: z.literal(true).optional()
   })
 )

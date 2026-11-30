@@ -14,6 +14,8 @@ import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
+import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -92,7 +94,7 @@ export type WorkerRequestError = {
   /** The shared failure kind, when the failure was typed. */
   kind?: string
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
-  usageLimit?: { resetsAt?: number; continuesAt?: number; continues?: boolean }
+  usageLimit?: UsageLimitFacts
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */
   heldByWaits?: true
   /** What the coordinator's mail carries about the failed request. */
@@ -116,6 +118,8 @@ export type WorkerTurnStopReportDeps = {
   chatWaitsOnBackground?: (sessionId: string) => boolean
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
+  /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
+  usageLimitStall?: UsageLimitStallTimers
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
@@ -169,13 +173,15 @@ export function sendWorkerReport(
   const dispatchId = workerTurnStopDispatchId(target)
   const subject = stop.approval
     ? 'Worker is waiting for permission'
-    : stop.requestError?.kind === 'usageLimitReached'
-      ? 'Worker hit its usage limit'
-      : stop.startEvidence?.mailNotice
-        ? "Worker's mailbox notice may not have been submitted"
-        : stop.startEvidence?.continuePrompt
-          ? "Worker's continue prompt may not have been submitted"
-          : WORKER_STOP_SUBJECTS[stop.reason]
+    : stop.requestError?.usageLimit?.stalledSince !== undefined
+      ? 'Worker is still on its usage limit'
+      : stop.requestError?.kind === 'usageLimitReached'
+        ? 'Worker hit its usage limit'
+        : stop.startEvidence?.mailNotice
+          ? "Worker's mailbox notice may not have been submitted"
+          : stop.startEvidence?.continuePrompt
+            ? "Worker's continue prompt may not have been submitted"
+            : WORKER_STOP_SUBJECTS[stop.reason]
   const payload = {
     dispatchId,
     handle: stop.from,
@@ -212,6 +218,7 @@ export function sendWorkerReport(
       console.warn('[orchestration] waking for a worker stop report failed', handle, error)
     }
   }
+  deps.usageLimitStall?.reported(dispatchId, sent ? stop.requestError?.facts : undefined)
   return sent
 }
 
