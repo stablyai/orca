@@ -3,8 +3,7 @@ export type TerminalTextLine = { row: number; text: string }
 export type AgentShellCommandLine = { row: number; command: string }
 
 export type AgentShellCommandResponse = {
-  // The user turn the response follows; null when none is in view.
-  boundary: TerminalTextLine | null
+  // Top to bottom; never empty.
   commands: AgentShellCommandLine[]
 }
 
@@ -47,7 +46,7 @@ export function findLatestAgentShellCommandResponse(
       commands.push({ row: lines[index].row, command })
     }
   }
-  return { boundary: boundaryIndex === -1 ? null : lines[boundaryIndex], commands }
+  return { commands }
 }
 
 // Skips what was already inserted: running a command echoes `! cmd` below the response.

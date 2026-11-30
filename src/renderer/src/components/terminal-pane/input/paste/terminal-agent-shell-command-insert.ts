@@ -15,11 +15,11 @@ import {
 
 type Terminal = ManagedPane['terminal']
 
+// Identifies a response by its first command line, which stays with it whether or not its user turn is in view.
 type InsertState = {
-  boundaryText: string | null
   // Why: a marker follows its line when scrollback trims; alternate buffers have none, so the row is kept.
-  boundaryMarker: IMarker | undefined
-  boundaryRow: number | null
+  anchorMarker: IMarker | undefined
+  anchorRow: number
   insertedCommands: Set<string>
 }
 
@@ -104,15 +104,14 @@ function resolveInsertState(
   response: AgentShellCommandResponse
 ): InsertState {
   const previous = insertStateByTerminal.get(terminal)
-  const boundary = response.boundary
   if (previous && isSameResponse(previous, response)) {
     return previous
   }
-  previous?.boundaryMarker?.dispose()
+  previous?.anchorMarker?.dispose()
+  const anchorRow = response.commands[0].row
   const next: InsertState = {
-    boundaryText: boundary?.text ?? null,
-    boundaryMarker: boundary ? markRow(terminal, buffer, boundary.row) : undefined,
-    boundaryRow: boundary?.row ?? null,
+    anchorMarker: markRow(terminal, buffer, anchorRow),
+    anchorRow,
     insertedCommands: new Set()
   }
   insertStateByTerminal.set(terminal, next)
@@ -120,17 +119,11 @@ function resolveInsertState(
 }
 
 function isSameResponse(state: InsertState, response: AgentShellCommandResponse): boolean {
-  const boundary = response.boundary
-  if (!boundary) {
-    return state.boundaryText === null
-  }
-  if (state.boundaryText !== boundary.text) {
+  if (state.anchorMarker?.isDisposed) {
     return false
   }
-  if (state.boundaryMarker) {
-    return !state.boundaryMarker.isDisposed && state.boundaryMarker.line === boundary.row
-  }
-  return state.boundaryRow === boundary.row
+  const anchorRow = state.anchorMarker?.line ?? state.anchorRow
+  return response.commands.some((line) => line.row === anchorRow)
 }
 
 function markRow(terminal: Terminal, buffer: IBuffer, row: number): IMarker | undefined {
