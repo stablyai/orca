@@ -13,9 +13,23 @@ import {
 import {
   clearOrcadUpdateState,
   readOrcadUpdateState,
-  rollbackOrcadPendingUpdate
+  rollbackOrcadPendingUpdate,
+  type OrcadPendingHealthUpdateState
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
+import { isProcessAlive } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import type { ServeReadiness } from '../../server/serve-readiness'
+
+function isOwnedByAnotherLiveSupervisor(
+  state: OrcadPendingHealthUpdateState,
+  supervisorPid: number,
+  checkAlive: (pid: number) => boolean
+): boolean {
+  return (
+    typeof state.attemptPid === 'number' &&
+    state.attemptPid !== supervisorPid &&
+    checkAlive(state.attemptPid)
+  )
+}
 
 export type PendingOrcadUpdateSettlement = {
   outcome: 'none' | 'confirmed' | 'rolled-back'
@@ -68,6 +82,7 @@ export async function settlePendingOrcadUpdateHealth(input: {
   notifyReady?: (version: string, runtimeId: string) => void
   protectedVersions?: () => readonly string[]
   shouldContinueCleanup?: () => boolean
+  supervisorPid?: number
   checkAlive?: (pid: number) => boolean
   runCleanup?: (
     installRoot: string,
@@ -82,12 +97,15 @@ export async function settlePendingOrcadUpdateHealth(input: {
 }): Promise<PendingOrcadUpdateSettlement> {
   const notifyReady = input.notifyReady ?? sendServeReadyMessage
   const runCleanup = input.runCleanup ?? cleanupAfterHealthyOrcadUpdate
+  const supervisorPid = input.supervisorPid ?? process.ppid
+  const checkAlive = input.checkAlive ?? isProcessAlive
   const [state, releaseResolved] = await Promise.all([
     readOrcadUpdateState(input.install.installRoot),
     safeRealpath(input.install.releaseRoot)
   ])
   const targetMatches =
     state?.phase === 'pending-health' &&
+    !isOwnedByAnotherLiveSupervisor(state, supervisorPid, checkAlive) &&
     (await safeRealpath(join(input.install.installRoot, ...state.targetRelease.split('/')))) ===
       releaseResolved
 
@@ -99,13 +117,13 @@ export async function settlePendingOrcadUpdateHealth(input: {
         ? runCleanup(input.install.installRoot, input.appVersion, undefined, {
             protectedVersions: input.protectedVersions,
             shouldContinue: input.shouldContinueCleanup,
-            checkAlive: input.checkAlive
+            checkAlive
           })
         : pruneOrcadReleases(input.install.installRoot, {
             activeVersion: input.appVersion,
             protectedVersions: input.protectedVersions,
             shouldContinue: input.shouldContinueCleanup,
-            checkAlive: input.checkAlive
+            checkAlive
           })
     ).catch((error: unknown) => {
       console.warn('[orcad] background release pruning skipped:', error)
@@ -125,11 +143,15 @@ export async function settlePendingOrcadUpdateHealth(input: {
         input.install.installRoot,
         async () => {
           const latest = await readOrcadUpdateState(input.install.installRoot)
-          if (latest?.phase === 'pending-health' && latest.targetVersion === state.targetVersion) {
+          if (
+            latest?.phase === 'pending-health' &&
+            latest.targetVersion === state.targetVersion &&
+            !isOwnedByAnotherLiveSupervisor(latest, supervisorPid, checkAlive)
+          ) {
             await rollbackOrcadPendingUpdate(input.install.installRoot, latest, verdict.reason)
           }
         },
-        { checkAlive: input.checkAlive }
+        { checkAlive }
       )
     } catch (error) {
       console.error('[orcad] rollback after failed health check encountered an error:', error)
@@ -142,11 +164,15 @@ export async function settlePendingOrcadUpdateHealth(input: {
     input.install.installRoot,
     async () => {
       const latest = await readOrcadUpdateState(input.install.installRoot)
-      if (latest?.phase === 'pending-health' && latest.targetVersion === state.targetVersion) {
+      if (
+        latest?.phase === 'pending-health' &&
+        latest.targetVersion === state.targetVersion &&
+        !isOwnedByAnotherLiveSupervisor(latest, supervisorPid, checkAlive)
+      ) {
         await clearOrcadUpdateState(input.install.installRoot)
       }
     },
-    { checkAlive: input.checkAlive }
+    { checkAlive }
   )
   // Notify before recursive filesystem cleanup so slow disks cannot trigger a false health timeout.
   notifyReady(input.appVersion, input.readiness.runtimeId)
@@ -157,7 +183,7 @@ export async function settlePendingOrcadUpdateHealth(input: {
     {
       protectedVersions: input.protectedVersions,
       shouldContinue: input.shouldContinueCleanup,
-      checkAlive: input.checkAlive
+      checkAlive
     }
   ).catch((error: unknown) => {
     console.warn('[orcad] post-update cleanup skipped:', error)
@@ -167,7 +193,8 @@ export async function settlePendingOrcadUpdateHealth(input: {
 
 /** Read and clear a one-shot rollback error left by a previous failed update attempt. */
 export async function consumePreviousOrcadRollbackStatus(
-  install: OrcadTarballInstall
+  install: OrcadTarballInstall,
+  checkAlive: (pid: number) => boolean = isProcessAlive
 ): Promise<UpdateStatus | null> {
   const state = await readOrcadUpdateState(install.installRoot)
   if (state?.phase !== 'rolled-back') {
@@ -188,6 +215,20 @@ export async function consumePreviousOrcadRollbackStatus(
     retryable: true
   }
   console.error(`[orcad] ${status.message}`)
-  await clearOrcadUpdateState(install.installRoot)
+  // Serialize and re-verify before clearing so a concurrent profile's new pending-health state is never deleted.
+  await withOrcadInstallLock(
+    install.installRoot,
+    async () => {
+      const latest = await readOrcadUpdateState(install.installRoot)
+      if (
+        latest?.phase === 'rolled-back' &&
+        latest.targetVersion === state.targetVersion &&
+        latest.rolledBackAtMs === state.rolledBackAtMs
+      ) {
+        await clearOrcadUpdateState(install.installRoot)
+      }
+    },
+    { checkAlive }
+  ).catch(() => undefined)
   return status
 }

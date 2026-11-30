@@ -41,6 +41,11 @@ export function waitForOrcadChildWithHealthCheck(
     }
 
     const forwardSignal = (signal: NodeJS.Signals): void => {
+      // Cancel the readiness deadline once an operator stop is forwarded so graceful shutdown cannot turn into a false rollback.
+      if (readyTimer) {
+        clearTimeout(readyTimer)
+        readyTimer = null
+      }
       if (process.platform !== 'win32') {
         forwardedSignals.add(signal)
         child.kill(signal)

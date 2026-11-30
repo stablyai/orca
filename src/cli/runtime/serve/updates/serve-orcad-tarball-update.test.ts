@@ -349,15 +349,19 @@ describe('serve-orcad-tarball-update', () => {
 
     const stoppingChild = new FakeHealthChild()
     const onStopFail = vi.fn()
+    vi.useFakeTimers()
     const stopPromise = waitForOrcadChildWithHealthCheck(stoppingChild, {
       targetVersion: '1.4.285',
-      timeoutMs: 5_000,
+      timeoutMs: 30,
       onHealthFailure: onStopFail,
       onInterrupted: () => stopUpdater.releasePendingHealthAttempt(firstAttempt!)
     })
     process.emit('SIGTERM', 'SIGTERM')
     expect(stoppingChild.killedSignals).toContain('SIGTERM')
+    // Graceful shutdown crossing the readiness deadline must still cancel the attempt rather than roll back.
+    await vi.advanceTimersByTimeAsync(100)
     stoppingChild.emit('exit', 0, null)
+    vi.useRealTimers()
     expect(await stopPromise).toBe(0)
     expect(onStopFail).not.toHaveBeenCalled()
     expect(await readOrcadUpdateState(stopRoot)).toMatchObject({

@@ -1,5 +1,5 @@
 import { access, constants } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type {
   RemoteServerUpdateInstallResult,
@@ -9,7 +9,10 @@ import {
   ORCAD_TARBALL_LAUNCHER_REL,
   ORCAD_TARBALL_RELEASES_DIR,
   isOrcadTarballWritable,
+  isSafeOrcadReleaseVersion,
   orcadTarballAssetName,
+  resolveOrcadCurrentReleasePath,
+  safeRealpath,
   switchOrcadCurrentRelease,
   type OrcadTarballInstall
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
@@ -72,7 +75,7 @@ export class OrcadRemoteUpdater {
         : isOrcadTarballWritable(input.install.installRoot),
       input.initialStatus !== undefined
         ? Promise.resolve(input.initialStatus)
-        : consumePreviousOrcadRollbackStatus(input.install)
+        : consumePreviousOrcadRollbackStatus(input.install, input.checkAlive)
     ])
     return new OrcadRemoteUpdater({
       ...input,
@@ -259,18 +262,37 @@ export class OrcadRemoteUpdater {
         async () => {
           await access(join(targetDir, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')), constants.X_OK)
           let previousRelease: string
+          let rollbackFromVersion = this.input.install.version
           if (this.input.install.layout === 'flat') {
             previousRelease =
               this.migratedPreviousRelease ??
               (await migrateFlatOrcadInstallUnlocked(installRoot, this.input.install.version))
             this.migratedPreviousRelease = previousRelease
           } else {
-            previousRelease = `${ORCAD_TARBALL_RELEASES_DIR}/${basename(this.input.install.releaseRoot)}`
+            // Roll back to the installation's latest healthy `current` release rather than an older profile's release.
+            const [liveCurrent, releasesResolved] = await Promise.all([
+              resolveOrcadCurrentReleasePath(installRoot),
+              safeRealpath(join(installRoot, ORCAD_TARBALL_RELEASES_DIR))
+            ])
+            const liveCurrentName =
+              liveCurrent && dirname(liveCurrent) === releasesResolved
+                ? basename(liveCurrent)
+                : null
+            if (
+              liveCurrentName &&
+              isSafeOrcadReleaseVersion(liveCurrentName) &&
+              liveCurrentName !== pending.version
+            ) {
+              previousRelease = `${ORCAD_TARBALL_RELEASES_DIR}/${liveCurrentName}`
+              rollbackFromVersion = liveCurrentName
+            } else {
+              previousRelease = `${ORCAD_TARBALL_RELEASES_DIR}/${basename(this.input.install.releaseRoot)}`
+            }
           }
           await writeOrcadUpdateState(installRoot, {
             schemaVersion: 1,
             phase: 'pending-health',
-            fromVersion: this.input.install.version,
+            fromVersion: rollbackFromVersion,
             targetVersion: pending.version,
             previousRelease,
             targetRelease: pending.releaseRelative,

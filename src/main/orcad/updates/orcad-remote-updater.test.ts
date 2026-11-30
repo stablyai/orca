@@ -25,9 +25,16 @@ import {
   detectOrcadTarballInstall,
   resolveOrcadCurrentReleasePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
-import { acquireOrcadReleaseLease } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-lock'
+import {
+  ORCAD_TARBALL_LOCK_FILE,
+  acquireOrcadReleaseLease,
+  withOrcadInstallLock
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-lock'
 import { cleanupAfterHealthyOrcadUpdate } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
-import { readOrcadUpdateState } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
+import {
+  readOrcadUpdateState,
+  writeOrcadUpdateState
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { OrcadRemoteUpdater } from './orcad-remote-updater'
 import { settlePendingOrcadUpdateHealth } from './orcad-update-health'
@@ -723,5 +730,108 @@ describe('OrcadRemoteUpdater', () => {
     expect(existsSync(join(flatRoot, 'runtimes'))).toBe(false)
     expect(existsSync(join(flatRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))).toBe(true)
     expect(existsSync(join(flatRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))).toBe(true)
+  })
+
+  it('serializes stale-lock eviction, preserves another profile pending-health attempt, and targets live current for rollback', async () => {
+    const root = await makeTempDir('orca-redo-repairs-')
+    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'), '1.4.214')
+    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'), '1.4.285')
+    mkdirSync(join(root, 'bin'), { recursive: true })
+    writeFileSync(
+      join(root, 'bin', 'orca-ide'),
+      '#!/bin/sh\nroot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)\nexec "$root/current/bin/orca-ide" "$@"\n',
+      { mode: 0o755 }
+    )
+    symlinkSync('releases/1.4.285', join(root, ORCAD_TARBALL_CURRENT_LINK))
+
+    // 1. Stale-lock eviction race: 4 contenders evicting dead PID 99999 must never overlap in the critical section.
+    writeFileSync(
+      join(root, ORCAD_TARBALL_LOCK_FILE),
+      JSON.stringify({ pid: 99999, token: 'dead-owner', startedAtMs: 1_700_000_000_000 })
+    )
+    const liveContenders = new Set<number>([71001, 71002, 71003, 71004])
+    let active = 0
+    let maxConcurrent = 0
+    await Promise.all(
+      [...liveContenders].map((pid) =>
+        withOrcadInstallLock(
+          root,
+          async () => {
+            active += 1
+            maxConcurrent = Math.max(maxConcurrent, active)
+            await Promise.resolve()
+            await Promise.resolve()
+            active -= 1
+          },
+          { pid, checkAlive: (p) => liveContenders.has(p) }
+        )
+      )
+    )
+    expect(maxConcurrent).toBe(1)
+
+    // 2. Profile B (still on 1.4.214) installs 1.4.286 while current is already healthy on 1.4.285:
+    //    rollback target must be releases/1.4.285, not 1.4.214.
+    const profileBInstall = (await detectOrcadTarballInstall(
+      join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214')
+    ))!
+    const t286 = await packTestTarball('1.4.286')
+    const url286 = await startReleaseServer({
+      latestTag: 'v1.4.286',
+      sumsText: `${t286.sha256}  ${t286.asset}\n`,
+      archiveAsset: t286.asset,
+      archiveBytes: t286.bytes
+    })
+    const profileBUpdater = await OrcadRemoteUpdater.create({
+      install: profileBInstall,
+      supervised: true,
+      platform: 'linux',
+      arch: 'x64',
+      releaseBaseUrl: url286,
+      restartDelayMs: 5,
+      requestRestart: () => true
+    })
+    await profileBUpdater.check('rt_b')
+    await profileBUpdater.download('rt_b')
+    await profileBUpdater.waitForDownload()
+    await profileBUpdater.install('rt_b')
+    expect(await readOrcadUpdateState(root)).toMatchObject({
+      phase: 'pending-health',
+      fromVersion: '1.4.285',
+      previousRelease: 'releases/1.4.285',
+      targetVersion: '1.4.286',
+      targetRelease: 'releases/1.4.286'
+    })
+
+    // 3. Profile A's supervisor (71001, alive) owns the pending-health attempt; Profile B's child (supervisorPid 71002)
+    //    booting healthy on 1.4.286 must NOT clear Profile A's pending-health state.
+    await writeOrcadUpdateState(root, {
+      schemaVersion: 1,
+      phase: 'pending-health',
+      fromVersion: '1.4.285',
+      targetVersion: '1.4.286',
+      previousRelease: 'releases/1.4.285',
+      targetRelease: 'releases/1.4.286',
+      attempts: 1,
+      attemptPid: 71001,
+      requestedAtMs: 1_700_000_000_000
+    })
+    const next286 = (await detectOrcadTarballInstall(
+      join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286')
+    ))!
+    const nonOwnerSettle = await settlePendingOrcadUpdateHealth({
+      install: next286,
+      readiness: makeReadiness({ healthy: true, runtimeId: 'rt_b_new' }),
+      appVersion: '1.4.286',
+      supervisorPid: 71002,
+      checkAlive: (p) => liveContenders.has(p),
+      requestFailedExit: vi.fn(),
+      notifyReady: vi.fn()
+    })
+    expect(nonOwnerSettle.outcome).toBe('none')
+    await nonOwnerSettle.cleanup
+    expect(await readOrcadUpdateState(root)).toMatchObject({
+      phase: 'pending-health',
+      attemptPid: 71001
+    })
   })
 })

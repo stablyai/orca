@@ -10,6 +10,7 @@ export const ORCAD_TARBALL_LEASES_DIR = '.orcad-leases'
 const DEFAULT_LOCK_TIMEOUT_MS = 30_000
 const LOCK_RETRY_DELAY_MS = 50
 const STALE_UNPARSEABLE_LOCK_MS = 60_000
+const STALE_EVICT_GUARD_MS = 10_000
 
 type InstallLockPayload = {
   pid: number
@@ -82,25 +83,49 @@ async function tryClearStaleLock(
   lockPath: string,
   checkAlive: (pid: number) => boolean
 ): Promise<boolean> {
-  const raw = await readFile(lockPath, 'utf8').catch(() => null)
-  if (raw === null) {
-    return true
+  const evictPath = `${lockPath}.evict`
+  let evictHandle: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    evictHandle = await open(evictPath, 'wx', 0o600)
+  } catch (error) {
+    if (!isErrnoCode(error, 'EEXIST')) {
+      return false
+    }
+    // Recover only if a prior evictor crashed mid-eviction.
+    const guardInfo = await stat(evictPath).catch(() => null)
+    if (guardInfo && Date.now() - guardInfo.mtimeMs >= STALE_EVICT_GUARD_MS) {
+      await rm(evictPath, { force: true }).catch(() => undefined)
+    }
+    return false
   }
-  const owner = parseLockPayload(raw)
-  if (owner) {
-    if (!checkAlive(owner.pid)) {
+  try {
+    await evictHandle.close()
+    evictHandle = null
+    // Re-read inside the eviction guard so a contender never unlinks a fresh owner's lock.
+    const raw = await readFile(lockPath, 'utf8').catch(() => null)
+    if (raw === null) {
+      return true
+    }
+    const owner = parseLockPayload(raw)
+    if (owner) {
+      if (!checkAlive(owner.pid)) {
+        await rm(lockPath, { force: true }).catch(() => undefined)
+        return true
+      }
+      return false
+    }
+    const info = await stat(lockPath).catch(() => null)
+    if (!info || Date.now() - info.mtimeMs >= STALE_UNPARSEABLE_LOCK_MS) {
       await rm(lockPath, { force: true }).catch(() => undefined)
       return true
     }
     return false
+  } finally {
+    if (evictHandle) {
+      await evictHandle.close().catch(() => undefined)
+    }
+    await rm(evictPath, { force: true }).catch(() => undefined)
   }
-  // Treat a corrupt or empty lock file as stale only once it is old enough not to be mid-write.
-  const info = await stat(lockPath).catch(() => null)
-  if (!info || Date.now() - info.mtimeMs >= STALE_UNPARSEABLE_LOCK_MS) {
-    await rm(lockPath, { force: true }).catch(() => undefined)
-    return true
-  }
-  return false
 }
 
 /** Serialize install-root mutations (staging promotion, migration, switch, state updates, pruning) across profiles. */

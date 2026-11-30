@@ -145,6 +145,9 @@ export async function serveWithOrcad(
       ? await tarballUpdate.preparePendingHealthAttempt(() => isSupervisedSpawnHeld())
       : null
   if (await tarballUpdate?.isCurrentSuperseded()) {
+    if (pendingState && tarballUpdate) {
+      await tarballUpdate.releasePendingHealthAttempt(pendingState)
+    }
     return 0
   }
   const pendingUpdateHealth: OrcadPendingUpdateHealthWatch | null =
