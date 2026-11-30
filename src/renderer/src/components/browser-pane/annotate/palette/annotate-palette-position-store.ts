@@ -69,6 +69,7 @@ function writeStoredPosition(position: AnnotatePalettePosition): boolean {
     persistedV2 = true
     return true
   } catch {
+    persistedV2 = false
     // Storage write can fail in restricted environments; still return the position in memory.
     return false
   }
@@ -145,13 +146,4 @@ function subscribe(listener: () => void): () => void {
 /** The saved palette position (x 0.5 = centred, y 0 = top, y 1 = bottom). */
 export function useAnnotatePalettePosition(): AnnotatePalettePosition {
   return useSyncExternalStore(subscribe, getAnnotatePalettePosition, getAnnotatePalettePosition)
-}
-
-function getPopupSide(): 'top' | 'bottom' {
-  return getAnnotatePalettePosition().y >= 0.5 ? 'top' : 'bottom'
-}
-
-/** Palette tooltips and menus open toward the page's middle, so a low palette doesn't push them off the page. */
-export function useAnnotatePalettePopupSide(): 'top' | 'bottom' {
-  return useSyncExternalStore(subscribe, getPopupSide, getPopupSide)
 }

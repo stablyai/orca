@@ -14,6 +14,7 @@ import {
   PALETTE_BOTTOM_INSET_PX,
   PALETTE_EDGE_INSET_PX,
   clampPaletteOffset,
+  paletteCanMoveY,
   paletteMeasuredLayout,
   paletteHintPlacement,
   paletteReanchor,
@@ -151,7 +152,12 @@ export function usePaletteDrag({
     layout !== null && layout.boundsWidth - layout.paletteWidth - PALETTE_EDGE_INSET_PX * 2 > 0
   const canMoveY =
     layout !== null &&
-    layout.boundsHeight - layout.paletteHeight - PALETTE_EDGE_INSET_PX - layout.topMin > 0
+    paletteCanMoveY(
+      layout.boundsHeight,
+      layout.paletteHeight,
+      layout.topMin,
+      layout.bottomClearance ?? 0
+    )
   const canMove = canMoveX || canMoveY
   const shownPosition = layout ? paletteShownPosition(layout) : position
 

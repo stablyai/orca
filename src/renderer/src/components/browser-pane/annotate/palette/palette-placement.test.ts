@@ -240,6 +240,27 @@ describe('annotate palette placement', () => {
       top: 181,
       save: { y: 0.5 }
     })
+
+    // Releasing above the ceiling with bottomClearance > 0 uses the full-height ratio (no mouse-up jump).
+    const aboveCeiling = paletteDragRest(midDrag, { left: null, top: 200 }, 8, 16)
+    expect(aboveCeiling.top).toBe(200)
+    expect(aboveCeiling.save).not.toBeNull()
+    expect(paletteMeasuredLayout(null, sizes, aboveCeiling.save!, 8, 16).top).toBeCloseTo(200, 6)
+    expect(paletteMeasuredLayout(null, sizes, aboveCeiling.save!, 8, 0).top).toBeCloseTo(200, 6)
+
+    // Releasing at the ceiling saves y=1 so the palette returns to bottom when the bubble hides.
+    const atCeiling = paletteDragRest(midDrag, { left: null, top: 500 }, 8, 16)
+    expect(atCeiling).toMatchObject({ top: 338, save: { x: 0.5, y: 1 } })
+
+    // Shown y stays on the full-height domain above the ceiling (no spurious >= 0.5 popupSide flip).
+    const nearMid = paletteMeasuredLayout(null, sizes, { x: 0.5, y: 0.49 }, 8, 16)
+    expect(paletteShownPosition(nearMid).y).toBeCloseTo(0.49, 6)
+    const clampedBottom = paletteMeasuredLayout(null, sizes, { x: 0.5, y: 1 }, 8, 16)
+    expect(paletteShownPosition(clampedBottom).y).toBe(1)
+
+    // When bottom clearance eliminates vertical travel, vertical movement is disabled (keeps saved y).
+    const noRoomDrag = { ...midDrag, boundsHeight: 68, top: 8, saved: { x: 0.5, y: 0.4 } }
+    expect(paletteDragRest(noRoomDrag, { left: 240, top: 20 }, 8, 20).save?.y).toBe(0.4)
   })
 
   it('adds hint and arrow clearance to tooltipOffset only when the hint sits on the tooltip side', () => {

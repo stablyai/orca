@@ -365,7 +365,7 @@ export const narrowWithLinkStatus = defineFixture({
 })
 
 export const withFloatingToggle = defineFixture({
-  width: 420,
+  width: 480,
   interact: settleFit,
   render: () => <PalettePage initialTool="copy" picked showFloatingToggle heightClass="h-56" />
 })

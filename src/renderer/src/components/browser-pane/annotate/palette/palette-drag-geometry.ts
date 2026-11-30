@@ -4,9 +4,11 @@ import {
   PALETTE_BOTTOM_INSET_PX,
   PALETTE_EDGE_INSET_PX,
   clampPaletteOffset,
+  paletteCanMoveY,
   paletteMaxTop,
   paletteOffsetForRatio,
   paletteRatioForOffset,
+  paletteVerticalRatioForTop,
   snapPaletteRatio,
   type PaletteLayout
 } from './palette-placement'
@@ -71,7 +73,7 @@ export function paletteDragRest(
   const { boundsWidth, boundsHeight, paletteWidth, paletteHeight, saved } = start
   const effectiveHeight = boundsHeight - bottomClearance
   const canMoveX = boundsWidth - paletteWidth - PALETTE_EDGE_INSET_PX * 2 > 0
-  const canMoveY = effectiveHeight - paletteHeight - PALETTE_EDGE_INSET_PX - topMin > 0
+  const canMoveY = paletteCanMoveY(boundsHeight, paletteHeight, topMin, bottomClearance)
   const rawLeft = canMoveX ? (released?.left ?? null) : null
   const releasedLeft =
     rawLeft === null ? null : clampPaletteOffset(rawLeft, boundsWidth, paletteWidth)
@@ -105,7 +107,14 @@ export function paletteDragRest(
   const y =
     releasedTop === null
       ? saved.y
-      : paletteRatioForOffset(top, effectiveHeight, paletteHeight, saved.y, topMin)
+      : paletteVerticalRatioForTop(
+          top,
+          boundsHeight,
+          paletteHeight,
+          saved.y,
+          topMin,
+          bottomClearance
+        )
   const moved = releasedLeft !== null || releasedTop !== null
   return { left, top, save: moved ? { x, y } : null, snapped: x !== rawX }
 }

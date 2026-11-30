@@ -15,9 +15,20 @@ function observePaletteEdgeClearance(
   updateBottomInset?: (inset: number) => void
 ): () => void {
   const measure = (): void => {
+    const findBar = bounds.querySelector<HTMLElement>(`[${BROWSER_FIND_BAR_ATTRIBUTE}]`)
+    const visibleBubbles = updateBottomInset
+      ? Array.from(
+          bounds.querySelectorAll<HTMLElement>(`[${BROWSER_LINK_STATUS_VISIBLE_ATTRIBUTE}]`)
+        )
+      : []
+    // Return before any getBoundingClientRect so normal drags never force a layout read per pointermove.
+    if (!findBar && visibleBubbles.length === 0) {
+      updateTop(PALETTE_TOP_PX)
+      updateBottomInset?.(PALETTE_BOTTOM_INSET_PX)
+      return
+    }
     const boundsRect = bounds.getBoundingClientRect()
     const paletteRect = palette.getBoundingClientRect()
-    const findBar = bounds.querySelector<HTMLElement>(`[${BROWSER_FIND_BAR_ATTRIBUTE}]`)
     if (!findBar) {
       updateTop(PALETTE_TOP_PX)
     } else {
@@ -29,9 +40,7 @@ function observePaletteEdgeClearance(
     }
     if (updateBottomInset) {
       let bottomInset = PALETTE_BOTTOM_INSET_PX
-      for (const bubble of bounds.querySelectorAll<HTMLElement>(
-        `[${BROWSER_LINK_STATUS_VISIBLE_ATTRIBUTE}]`
-      )) {
+      for (const bubble of visibleBubbles) {
         const bubbleRect = bubble.getBoundingClientRect()
         if (bubbleRect.width <= 0 || bubbleRect.height <= 0) {
           continue
@@ -50,9 +59,29 @@ function observePaletteEdgeClearance(
   resize.observe(bounds)
   resize.observe(labelProbe)
   resize.observe(palette)
-  const styles = new MutationObserver(measure)
   let observedFind: HTMLElement | null | undefined
   let observedBubbles: HTMLElement[] = []
+  let observingPalette = false
+  const paletteStyles = new MutationObserver(measure)
+  const syncPaletteObserver = (find: HTMLElement | null, bubbles: HTMLElement[]): void => {
+    const needed =
+      find !== null ||
+      (updateBottomInset !== undefined &&
+        bubbles.some((bubble) => bubble.hasAttribute(BROWSER_LINK_STATUS_VISIBLE_ATTRIBUTE)))
+    if (needed === observingPalette) {
+      return
+    }
+    observingPalette = needed
+    if (needed) {
+      paletteStyles.observe(palette, { attributes: true, attributeFilter: ['style'] })
+    } else {
+      paletteStyles.disconnect()
+    }
+  }
+  const styles = new MutationObserver(() => {
+    syncPaletteObserver(observedFind ?? null, observedBubbles)
+    measure()
+  })
   const refresh = (): void => {
     const find = bounds.querySelector<HTMLElement>(`[${BROWSER_FIND_BAR_ATTRIBUTE}]`)
     const bubbles = Array.from(
@@ -71,7 +100,6 @@ function observePaletteEdgeClearance(
       observedFind = find
       observedBubbles = bubbles
       styles.disconnect()
-      styles.observe(palette, { attributes: true, attributeFilter: ['style'] })
       if (find) {
         resize.observe(find)
         styles.observe(find, { attributes: true, attributeFilter: ['style', 'class'] })
@@ -84,6 +112,7 @@ function observePaletteEdgeClearance(
         })
       }
     }
+    syncPaletteObserver(observedFind ?? null, observedBubbles)
     measure()
   }
   refresh()
@@ -102,6 +131,7 @@ function observePaletteEdgeClearance(
     resize.disconnect()
     observer.disconnect()
     styles.disconnect()
+    paletteStyles.disconnect()
   }
 }
 

@@ -75,17 +75,50 @@ export function paletteRatioForOffset(
   return Math.min(1, Math.max(0, (offset - min) / travel))
 }
 
-/** Fractions the palette shows at now; counts from the current top limit and bottom clearance. */
+export function paletteCanMoveY(
+  boundsHeight: number,
+  paletteHeight: number,
+  topMin: number,
+  bottomClearance: number = 0
+): boolean {
+  return (
+    boundsHeight - Math.max(0, bottomClearance) - paletteHeight - PALETTE_EDGE_INSET_PX - topMin > 0
+  )
+}
+
+/**
+ * Inverse of vertical placement: saves `1` only at a bottom-clearance ceiling, preserves `fallback`
+ * when clearance leaves no vertical travel, and otherwise uses full `boundsHeight` so releasing above
+ * the ceiling never jumps on the next layout pass.
+ */
+export function paletteVerticalRatioForTop(
+  top: number,
+  boundsHeight: number,
+  paletteHeight: number,
+  fallback: number,
+  topMin: number,
+  bottomClearance: number = 0
+): number {
+  if (!paletteCanMoveY(boundsHeight, paletteHeight, topMin, bottomClearance)) {
+    return fallback
+  }
+  if (wasClampedAtBottomCeiling(top, boundsHeight, paletteHeight, topMin, bottomClearance)) {
+    return 1
+  }
+  return paletteRatioForOffset(top, boundsHeight, paletteHeight, fallback, topMin)
+}
+
+/** Fractions the palette shows at now, matching vertical clamping against any bottom clearance. */
 export function paletteShownPosition(layout: PaletteLayout): AnnotatePalettePosition {
-  const clearance = layout.bottomClearance ?? 0
   return {
     x: paletteRatioForOffset(layout.left, layout.boundsWidth, layout.paletteWidth, layout.x),
-    y: paletteRatioForOffset(
+    y: paletteVerticalRatioForTop(
       layout.top,
-      layout.boundsHeight - clearance,
+      layout.boundsHeight,
       layout.paletteHeight,
       layout.y,
-      layout.topMin
+      layout.topMin,
+      layout.bottomClearance ?? 0
     )
   }
 }

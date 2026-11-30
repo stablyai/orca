@@ -82,6 +82,20 @@ describe('annotate palette saved position', () => {
     expect(window.localStorage.getItem(ANNOTATE_PALETTE_POSITION_STORAGE_KEY)).toBe(
       JSON.stringify({ x: 0.5, y: 1 })
     )
+
+    // Also retries after persistedV2 was already true and a subsequent setAnnotatePalettePosition write throws.
+    const throwSecond = vi.spyOn(window.localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('quota exceeded')
+    })
+    setAnnotatePalettePosition({ x: 0.3, y: 0.8 })
+    expect(window.localStorage.getItem(ANNOTATE_PALETTE_POSITION_STORAGE_KEY)).toBe(
+      JSON.stringify({ x: 0.5, y: 1 })
+    )
+    throwSecond.mockRestore()
+    setAnnotatePalettePosition({ x: 0.3, y: 0.8 })
+    expect(window.localStorage.getItem(ANNOTATE_PALETTE_POSITION_STORAGE_KEY)).toBe(
+      JSON.stringify({ x: 0.3, y: 0.8 })
+    )
   })
 
   it('falls back to bottom centre for missing, damaged or out-of-range values', () => {
