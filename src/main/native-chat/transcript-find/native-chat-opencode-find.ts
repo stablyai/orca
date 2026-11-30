@@ -111,14 +111,15 @@ export async function findInOpenCodeTranscript(
       pages.push(page.documents)
     }
     if (!page.hasMore) {
-      const documents = pages.toReversed().flat()
-      if ((await databaseVersion(dbPath, signal)) === version) {
-        const index = new NativeChatFindIndex(
-          documents.map((row, sequence) => ({ ...row, sequence, sequenceIndex: 0 })),
-          CACHE_BYTES
-        )
-        remember(source, { path: dbPath, version, query: input.query, index })
+      if ((await databaseVersion(dbPath, signal)) !== version) {
+        return { error: 'Transcript changed while searching' }
       }
+      const documents = pages.toReversed().flat()
+      const index = new NativeChatFindIndex(
+        documents.map((row, sequence) => ({ ...row, sequence, sequenceIndex: 0 })),
+        CACHE_BYTES
+      )
+      remember(source, { path: dbPath, version, query: input.query, index })
       return selectNativeChatFindMatch(documents, input)
     }
     beforeMessageRowId = page.beforeMessageRowId ?? undefined

@@ -222,9 +222,11 @@ export function useNativeChatOlderHistory({
           let newer: readonly NativeChatMessage[] = []
           if (!overlapsLive(base)) {
             const live = liveTailRef.current.list
-            const end = base.at(-1)?.transcriptOrder
+            const heldEnd = base.at(-1)
+            const end = heldEnd?.transcriptOrder
+            const endCursor = cursorOf(heldEnd)
             const start = cursorOf(live[0])
-            if (start === undefined || end === undefined) {
+            if (start === undefined || !heldEnd || end === undefined || endCursor === undefined) {
               return 'superseded'
             }
             // A streaming burst may evict the overlap while older pages are still staged.
@@ -235,7 +237,10 @@ export function useNativeChatOlderHistory({
             try {
               const connecting = await readPages(
                 start,
-                (row) => row.transcriptOrder !== undefined && row.transcriptOrder <= end
+                (row) =>
+                  row.id === heldEnd.id &&
+                  row.transcriptOrder === end &&
+                  cursorOf(row) === endCursor
               )
               if (request.signal.aborted || superseded() || !overlapsLive(live)) {
                 return 'superseded'

@@ -169,6 +169,35 @@ it.each([
   }
 )
 
+it('publishes no history when catch-up cannot prove the held row still joins the live tail', async () => {
+  const { hook, published } = mountTerminal(400, false)
+  wireTerminalReader(async (cursor) => {
+    if (cursor === 400) {
+      hook.result.current.liveTailRef.current.list = Array.from({ length: 300 }, (_, index) =>
+        terminalMessage(701 + index)
+      )
+      return { messages: [terminalMessage(0)], hasMore: false }
+    }
+    expect(cursor).toBe(701)
+    // The replacement at the same position has a different identity.
+    return {
+      messages: [
+        terminalMessage(698),
+        { ...terminalMessage(699), id: 'replacement' },
+        terminalMessage(700)
+      ],
+      hasMore: false
+    }
+  })
+  await act(async () => {
+    expect(
+      await hook.result.current.load({ entryId: 'message-0', signal: new AbortController().signal })
+    ).toBe('failed')
+  })
+  expect(published).not.toHaveBeenCalled()
+  hook.unmount()
+})
+
 function structuredMessage(sequence: number): AgentJournalRenderItem {
   return {
     itemId: `item-${sequence}`,

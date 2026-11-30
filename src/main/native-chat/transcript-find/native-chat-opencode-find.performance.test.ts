@@ -63,3 +63,29 @@ it('opens no reader pages when stepping between two unchanged searches at N and 
     expect(discover).not.toHaveBeenCalled()
   }
 })
+
+it('discards a multi-page result when the source version changes between reads', async () => {
+  let version = 1
+  stat.mockImplementation(async (path) => ({
+    identity: path,
+    size: 1024,
+    mtimeMs: version,
+    ctimeMs: version
+  }))
+  readPage.mockReset()
+  readPage.mockImplementationOnce(async () => ({
+    documents: [{ entryId: 'tail', count: 1 }],
+    beforeMessageRowId: 2,
+    hasMore: true
+  }))
+  readPage.mockImplementationOnce(async () => {
+    version++
+    return { documents: [{ entryId: 'older', count: 1 }], hasMore: false }
+  })
+  const outcome = await findInOpenCodeTranscript({
+    agent: 'opencode',
+    sessionId: 'changed-version',
+    input: { query: 'needle' }
+  })
+  expect(outcome).toEqual({ error: 'Transcript changed while searching' })
+})
