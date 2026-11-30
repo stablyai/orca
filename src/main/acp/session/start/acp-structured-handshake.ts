@@ -34,6 +34,11 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
+import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
+import {
+  acpDeferredPermissionHooks,
+  deferAcpPermissionMode
+} from '../../options/acp-deferred-permission-mode'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
@@ -234,34 +239,15 @@ export async function initializeAcpStructuredSession(
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const mode = spec.permissionModeConfig
-  // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
-  if (mode && acquire.permissionMode !== 'own' && !connection.kept) {
-    // Fail startup rather than silently use a different permission mode.
-    const wanted = acquire.permissionMode ?? 'ask'
-    const requested = child.permissionModes?.[wanted]
-    if (requested === undefined) {
-      throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
-    }
-    const configId = options.modeConfigId()
-    const current = (configOptions: typeof options.configOptions) =>
-      configOptions.find((option) => option.id === configId)?.currentValue
-    // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
-    const enforced =
-      started.kind !== 'new' &&
-      mode.reopenReportsEnforcedMode === true &&
-      current(options.configOptions) === requested
-    if (!enforced) {
-      await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
-        assertStarting()
-        if (current(configOptions) !== requested) {
-          throw new Error('Permission mode could not be confirmed')
-        }
-        options.adoptConfigOptions(configOptions)
-      })
-      assertStarting()
-    }
-  }
+  const deferredPermission = await applyAcpHandshakePermissionMode({
+    child,
+    connection,
+    options,
+    agentName,
+    reopen: started.kind !== 'new',
+    wanted: acquire.permissionMode,
+    assertStarting
+  })
   // A load restores the conversation's own model, so only a new session runs the launch choice.
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
@@ -312,6 +298,9 @@ export async function initializeAcpStructuredSession(
     sessionLost: input.onSessionLost,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
+  if (deferredPermission !== undefined) {
+    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
+  }
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
