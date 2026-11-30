@@ -7,16 +7,21 @@ import { sweepAgentSessionAttachments } from '../../../agent-session-attachments
 import { PNG } from 'pngjs'
 import {
   createQueuedMessageTestRig,
+  type QueuedMessageTestRig,
   QUEUED_RIG_CALLER as CALLER
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
-import { openRigTurnFor } from './structured-agent-session-queued-rig-turn.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { preparePiRpcPrompt, PiRpcPromptError } from '../../../../pi/rpc/prompts/rpc-prompt'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { openTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import {
   installAgentSessionAttachments,
@@ -24,6 +29,11 @@ import {
 } from '../../../../runtime/agent-session/installation/structured-agent-session-attachment-wiring'
 import { structuredAgentSessionAttachmentSweepFacts } from '../../../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import { createStructuredAgentSessionLogger } from '../structured-agent-session-logger'
+import { storedMessageBody } from '../../../agent-session-journal/durable-rows/journal-storage-schema'
+import {
+  strictStorage,
+  storageVerdict
+} from '../../../agent-session-journal/durable-rows/journal-storage-strict'
 
 const fitting = vi.hoisted(() => ({ enabled: false, pasteFolder: '' }))
 vi.mock('../../../paste-files/native-chat-paste-files', () => ({
@@ -41,6 +51,25 @@ vi.mock('../../../../worker-threads/worker-thread-request-queue', () => ({
     }
   }
 }))
+
+async function openRigTurnFor(rig: QueuedMessageTestRig, id: string): Promise<void> {
+  const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+  const turnId = `turn-of-${id}`
+  await journal.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId,
+      startedAt: Date.now(),
+      userItemId: agentJournalSubmissionKey(id),
+      state: 'running'
+    },
+    {
+      fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+}
 
 it('sends an old returned image card through fitting without editing its stored message', async () => {
   fitting.enabled = false
@@ -126,6 +155,82 @@ it('sends an old returned image card through fitting without editing its stored 
     expect(fittedPath).not.toBe(source)
     expect(fittedPath).toMatch(/agent-session-attachments/)
     expect((await readFile(source)).equals(original)).toBe(true)
+  } finally {
+    stopAgentSessionAttachments()
+    await rig.dispose()
+  }
+})
+
+it('reuses a local prepared upload for queue delivery with the original saved shape', async () => {
+  fitting.enabled = false
+  const rig = await createQueuedMessageTestRig({ restartable: true })
+  fitting.pasteFolder = rig.root
+  installAgentSessionAttachments({
+    stateDirectory: rig.root,
+    store: rig.store,
+    journalDatabase: await openTestAgentSessionDatabase(rig.root),
+    logger: createStructuredAgentSessionLogger()
+  })
+  try {
+    const source = join(rig.root, 'original.png')
+    const original = PNG.sync.write(new PNG({ width: 2, height: 2 }))
+    await writeFile(source, original)
+    const store = getAgentSessionAttachmentStore()!
+    const callerKey = CALLER.callerKey
+    const { uploadId } = await store.startUpload({
+      callerKey,
+      sessionId: SESSION,
+      name: 'view.png',
+      byteLength: original.length,
+      preparedForPath: source
+    })
+    await store.appendChunk({
+      callerKey,
+      uploadId,
+      offset: 0,
+      contentBase64: original.toString('base64')
+    })
+    const viewingCopy = await store.commitUpload({ callerKey, uploadId })
+
+    const opener = await rig.workingSend()
+    await rig.settleAccepted(opener, 'opening')
+    await openRigTurnFor(rig, opener)
+    const body: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      blocks: [
+        { type: 'text', text: 'Keep the original screenshot' },
+        { type: 'image-ref', path: source }
+      ]
+    }
+    const id = hostTestOperationId()
+    const fields = { body, delivery: 'queue-if-active' as const }
+    expect(
+      await rig.host.send(CALLER, {
+        ...fields,
+        userSend: true,
+        envelope: rig.envelope(fields, 'agentSession.send', id)
+      })
+    ).toMatchObject({ ok: true })
+    const journal = rig.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    const saved = (await journal.queuedMessages.get(id))?.body
+    expect(saved).toEqual({
+      kind: 'message',
+      role: 'user',
+      blocks: [
+        { type: 'text', text: 'Keep the original screenshot' },
+        { type: 'image-ref', path: source }
+      ]
+    })
+    expect(storageVerdict(strictStorage(storedMessageBody), saved)).toBe('stored')
+
+    expect(await rig.sendNow(id)).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(rig.dispatch.mock.calls.at(-1)?.[0].body.blocks).toEqual([
+        { type: 'text', text: 'Keep the original screenshot' },
+        { type: 'image-ref', path: viewingCopy.path }
+      ])
+    })
   } finally {
     stopAgentSessionAttachments()
     await rig.dispose()

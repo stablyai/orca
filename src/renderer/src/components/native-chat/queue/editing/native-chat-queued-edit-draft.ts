@@ -70,11 +70,7 @@ export function createNativeChatQueuedEditDraft(
   const initial: NativeChatComposerDraft = {
     text,
     document: seedPromptSkillReferences(promptTextContent(text), body.skills),
-    images: kept.map(({ id, block }) => ({
-      id,
-      path: block.path ?? block.url ?? '',
-      ...(block.preparedPath ? { preparedPath: block.preparedPath } : {})
-    }))
+    images: kept.map(({ id, block }) => ({ id, path: block.path ?? block.url ?? '' }))
   }
   openNativeChatEditDraft(scopeKey, initial)
   return {
@@ -101,8 +97,7 @@ export function nativeChatQueuedEditInput(
     (image) =>
       edit.kept.find((entry) => sameQueuedEditImage(entry.image, image))?.block ?? {
         type: 'image-ref' as const,
-        path: image.path,
-        ...(image.preparedPath ? { preparedPath: image.preparedPath } : {})
+        path: image.path
       }
   )
   return {

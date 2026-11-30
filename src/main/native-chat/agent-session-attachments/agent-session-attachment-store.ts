@@ -12,6 +12,7 @@ import {
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { IMAGE_FILE_MIME_TYPES } from '../../../shared/file-preview/image-mime-types'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
@@ -41,6 +42,7 @@ type InFlightUpload = {
   expectedLength: number
   receivedLength: number
   writing: boolean
+  preparedFor?: { sessionId: string; sourcePath: string }
 }
 
 export type AgentSessionAttachmentStoreOptions = {
@@ -59,6 +61,7 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
+  private readonly preparedImages = new BoundedMap<string, string>({ maxEntries: 512 })
 
   constructor(
     readonly rootDir: string,
@@ -69,16 +72,26 @@ export class AgentSessionAttachmentStore {
     return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
+  preparedImagePath(sessionId: string, sourcePath: string): string | undefined {
+    return this.preparedImages.get(`${sessionId}\0${sourcePath}`)
+  }
+
   async startUpload(args: {
     callerKey: string
     sessionId: string
     name: string
     byteLength: number
+    preparedForPath?: string
   }): Promise<{ uploadId: string }> {
     if (!this.options.hasSession(args.sessionId)) {
       throw new Error('This chat is not on this host')
     }
-    return this.stageUpload(args)
+    return this.stageUpload({
+      ...args,
+      preparedFor: args.preparedForPath
+        ? { sessionId: args.sessionId, sourcePath: args.preparedForPath }
+        : undefined
+    })
   }
 
   /** Only after the caller has verified the destination on this host. */
@@ -86,6 +99,7 @@ export class AgentSessionAttachmentStore {
     callerKey: string
     name: string
     byteLength: number
+    preparedFor?: InFlightUpload['preparedFor']
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
     const uploadId = this.uploads.create((id) => ({
@@ -94,7 +108,8 @@ export class AgentSessionAttachmentStore {
       name,
       expectedLength: args.byteLength,
       receivedLength: 0,
-      writing: false
+      writing: false,
+      preparedFor: args.preparedFor
     }))
     const uploadDir = join(this.rootDir, uploadId)
     try {
@@ -154,6 +169,10 @@ export class AgentSessionAttachmentStore {
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
+      if (upload.preparedFor) {
+        const { sessionId, sourcePath } = upload.preparedFor
+        this.preparedImages.set(`${sessionId}\0${sourcePath}`, finalPath)
+      }
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
       await removeQuietly(upload.uploadDir)

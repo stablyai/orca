@@ -2,7 +2,6 @@ export type NativeChatComposerImageAttachment = {
   id: string
   /** Empty while `pending`: the clipboard image has no agent-readable path yet. */
   path: string
-  preparedPath?: string
   connectionId?: string
   /** Show clipboard thumbnails immediately, without waiting for disk/upload completion. */
   previewUrl?: string

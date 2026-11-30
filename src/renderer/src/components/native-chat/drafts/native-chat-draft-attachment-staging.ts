@@ -195,7 +195,18 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       input: T,
       session: { sessionId: string; runtimeEnvironmentId: string | null }
     ): Promise<T> => {
-      if (!files || !session.runtimeEnvironmentId) {
+      if (!files) {
+        return input
+      }
+      if (!session.runtimeEnvironmentId) {
+        const images = input.attachments?.filter(({ path }) => lease.has(path))
+        if (images?.length) {
+          const { prepareNativeChatLocalImage } =
+            await import('../attachments/intake/native-chat-local-image-preparation')
+          for (const { path } of images) {
+            await prepareNativeChatLocalImage(path, session.sessionId, () => lease.has(path))
+          }
+        }
         return input
       }
       const paths = inputPaths(currentFiles(files), input)

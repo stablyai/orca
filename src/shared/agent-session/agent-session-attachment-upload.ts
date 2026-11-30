@@ -14,7 +14,7 @@ export type AgentSessionAttachmentCall = (
 export async function uploadAgentSessionAttachment(
   call: AgentSessionAttachmentCall,
   sessionId: string,
-  file: { name: string; byteLength: number },
+  file: { name: string; byteLength: number; preparedForPath?: string },
   writeBody: (
     appendSlice: (contentBase64: string, offset: number) => Promise<void>
   ) => Promise<void>
@@ -23,7 +23,8 @@ export async function uploadAgentSessionAttachment(
   const { uploadId } = (await call('agentSessionAttachment.uploadStart', {
     ...agentSessionAttachmentUploadDestination(sessionId),
     name: file.name,
-    byteLength: file.byteLength
+    byteLength: file.byteLength,
+    ...(file.preparedForPath ? { preparedForPath: file.preparedForPath } : {})
   })) as AgentSessionAttachmentUploadStartResult
   try {
     await writeBody(async (contentBase64, offset) => {

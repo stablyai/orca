@@ -6,9 +6,12 @@ const reader = vi.hoisted(() => ({
   consumed: vi.fn<(path: string) => Promise<void>>()
 }))
 vi.mock('node:fs/promises', () => ({
+  access: async () => {
+    throw new Error('No prepared copy')
+  },
   stat: async (path: string) => ({
     isFile: () => true,
-    size: path === '/healthy.png' ? 24 : 4 * 1024 * 1024
+    size: path.startsWith('/small') ? 24 : 4 * 1024 * 1024
   })
 }))
 vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
@@ -26,17 +29,25 @@ vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
 vi.mock('../agent-session-attachments/agent-session-attachment-store-registry', () => ({
   getAgentSessionAttachmentStore: () => ({ rootDir: '/copies' })
 }))
+vi.mock('./agent-image-publication', () => ({
+  publishAgentImage: async ({ path }: { path: string }) => path
+}))
+vi.mock('../../worker-threads/worker-thread-request-queue', () => ({
+  WorkerThreadRequestQueue: class {
+    async retired() {}
+    async dispatch(build: (id: number) => { id: number }) {
+      return { id: build(1).id, ok: true, bytes: new Uint8Array([1, 2, 3]) }
+    }
+  }
+}))
 
-it.each([100, 1000])('one blocked read leaves a sibling and %i other sends free', async (count) => {
+it.each([100, 1000])('a draft uses one slot while %i other sends can fit', async (count) => {
   const stalledRead = Promise.withResolvers<void>()
-  const siblingRead = Promise.withResolvers<void>()
   const resume = Promise.withResolvers<void>()
-  reader.consumed.mockImplementation(async (path) => {
-    if (path === '/stalled.png') {
+  reader.consumed.mockReset().mockImplementation(async (path) => {
+    if (path.startsWith('/stalled')) {
       stalledRead.resolve()
       await resume.promise
-    } else {
-      siblingRead.resolve()
     }
   })
   const body: AgentJournalMessageItem = {
@@ -44,17 +55,17 @@ it.each([100, 1000])('one blocked read leaves a sibling and %i other sends free'
     role: 'user',
     blocks: [
       { type: 'image-ref', path: '/stalled.png' },
-      { type: 'image-ref', path: '/healthy.png' }
+      { type: 'image-ref', path: '/stalled-sibling.png' }
     ]
   }
   const controller = new AbortController()
   const preparing = fitAgentMessageImages(body, controller.signal)
   try {
     await stalledRead.promise
-    await siblingRead.promise
     for (let index = 0; index < count; index++) {
-      await expect(fitAgentImagePath('/healthy.png')).resolves.toBe('/healthy.png')
+      await expect(fitAgentImagePath('/healthy.png')).resolves.not.toBe('/healthy.png')
     }
+    expect(reader.consumed).not.toHaveBeenCalledWith('/stalled-sibling.png')
     controller.abort()
     await expect(preparing).rejects.toBe(controller.signal.reason)
   } finally {
@@ -62,26 +73,33 @@ it.each([100, 1000])('one blocked read leaves a sibling and %i other sends free'
   }
 })
 
-it.each([100, 1000])('bounds full buffers across %i attempted preparations', async (count) => {
-  const read = Promise.withResolvers<void>()
-  const resume = Promise.withResolvers<void>()
-  reader.consumed.mockReset().mockImplementation(async () => {
-    if (reader.consumed.mock.calls.length === 2) {
-      read.resolve()
+it.each([100, 1000])(
+  'passes originals through while both buffers hold slow sources (%i sends)',
+  async (count) => {
+    const read = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    reader.consumed.mockReset().mockImplementation(async () => {
+      if (reader.consumed.mock.calls.length === 2) {
+        read.resolve()
+      }
+      await resume.promise
+    })
+    const controller = new AbortController()
+    const blocked = [1, 2].map((id) =>
+      fitAgentImagePath(`/stalled-${id}.png`, controller.signal).catch(() => 'cancelled')
+    )
+    try {
+      await read.promise
+      const paths = Array.from({ length: count }, (_, id) => `/healthy-${id}.png`)
+      await expect(Promise.all(paths.map((path) => fitAgentImagePath(path)))).resolves.toEqual(
+        paths
+      )
+      expect(reader.consumed).toHaveBeenCalledTimes(2)
+    } finally {
+      controller.abort()
+      resume.resolve()
+      await Promise.all(blocked)
     }
-    await resume.promise
-  })
-  const controllers = Array.from({ length: count }, () => new AbortController())
-  const results = controllers.map((controller) =>
-    fitAgentImagePath('/stalled.png', controller.signal).catch(() => 'refused')
-  )
-  try {
-    await read.promise
-    controllers.forEach((controller) => controller.abort())
-  } finally {
-    resume.resolve()
+    await expect(fitAgentImagePath('/small.png')).resolves.toBe('/small.png')
   }
-  await Promise.all(results)
-  expect(reader.consumed).toHaveBeenCalledTimes(2)
-  await expect(fitAgentImagePath('/healthy.png')).resolves.toBe('/healthy.png')
-})
+)

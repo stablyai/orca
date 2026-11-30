@@ -30,7 +30,6 @@ import {
 } from './structured-agent-session-handing-over'
 
 import {
-  AgentImageFitError,
   fitAgentMessageImages,
   readableAgentImagePath
 } from '../../agent-images/agent-image-fit-client'
@@ -75,7 +74,13 @@ export async function beginSubmissionHandover(
   const fitted = new Map<string, string>()
   const claimedImages = new Set<string>()
   const fitImages = async (body: AgentJournalMessageItem, signal?: AbortSignal) => {
-    const deliveredBody = await fitAgentMessageImages(body, signal, fitted, ctx.record()?.provider)
+    const deliveredBody = await fitAgentMessageImages(
+      body,
+      signal,
+      fitted,
+      ctx.record()?.provider,
+      ctx.sessionId
+    )
     if (deliveredBody === body) {
       return body
     }
@@ -95,8 +100,9 @@ export async function beginSubmissionHandover(
             path: readableAgentImagePath(path)
           }))
         })
-      } catch (error) {
-        throw new AgentImageFitError(error instanceof Error ? error.message : String(error))
+      } catch {
+        signal?.throwIfAborted()
+        return body
       }
       paths.forEach((path) => claimedImages.add(path))
     }
@@ -225,19 +231,10 @@ export async function beginSubmissionHandover(
             }
           }
         } catch (error) {
-          outcome =
-            error instanceof AgentImageFitError
-              ? {
-                  state: 'rejected',
-                  ...agentSessionFailureWords(
-                    agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true }),
-                    { ...ctx.failureTextContext, surface: 'rejection' }
-                  )
-                }
-              : {
-                  state: 'unknown',
-                  reason: error instanceof Error ? error.message : String(error)
-                }
+          outcome = {
+            state: 'unknown',
+            reason: error instanceof Error ? error.message : String(error)
+          }
         } finally {
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
           attempt?.end()

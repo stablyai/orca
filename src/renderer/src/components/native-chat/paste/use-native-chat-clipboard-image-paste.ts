@@ -158,15 +158,15 @@ export function useNativeChatClipboardImagePaste({
         if (!stillOwnsPaste()) {
           reason = 'owner-changed'
         } else {
-          let preparedPath: string | undefined
           if (
             owner.kind === 'local' &&
+            !staged &&
             owner.structuredSessionId &&
-            owner.acceptsImages !== false
+            owner.acceptsImages === true
           ) {
             const { prepareNativeChatLocalImage } =
               await import('../attachments/intake/native-chat-local-image-preparation')
-            preparedPath = await prepareNativeChatLocalImage(
+            await prepareNativeChatLocalImage(
               saved.tempPath,
               owner.structuredSessionId,
               stillOwnsPaste
@@ -177,14 +177,13 @@ export function useNativeChatClipboardImagePaste({
           const settle = editInPlace
             ? composer.resolvePendingImageAttachment
             : resolvePendingImageAttachment
-          const options = editInPlace ? undefined : { insertReferences: null }
           if (
             stillOwnsPaste() &&
             settle(
               pendingId,
               saved.tempPath,
               null,
-              preparedPath ? { ...options, preparedPath } : options
+              editInPlace ? undefined : { insertReferences: null }
             )
           ) {
             pendingClipboardImages.delete(pendingId)

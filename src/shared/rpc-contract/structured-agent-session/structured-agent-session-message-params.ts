@@ -25,7 +25,6 @@ export const SendImageRefBlock = lazyZodSchema(() =>
     .object({
       type: z.literal('image-ref'),
       path: z.string().min(1).max(4096).optional(),
-      preparedPath: z.string().min(1).max(4096).optional(),
       url: z.string().min(1).max(4096).optional(),
       alt: z.string().max(MAX_OPTION_LABEL).optional()
     })
@@ -34,7 +33,6 @@ export const SendImageRefBlock = lazyZodSchema(() =>
       (value) => Boolean(value.path) !== Boolean(value.url),
       'Provide exactly one of path/url'
     )
-    .refine((value) => !value.preparedPath || Boolean(value.path), 'Prepared image requires a path')
 )
 
 /** Clients may author only user turns; provider-owned assistant/tool content must never be forged into another client’s timeline. */

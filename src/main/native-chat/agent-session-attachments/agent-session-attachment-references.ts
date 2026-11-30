@@ -66,16 +66,13 @@ function normalizedRoot(root: string, platform: NodeJS.Platform): string {
   return platform === 'win32' ? forward.toLowerCase() : forward
 }
 
-type OriginalAttachmentReference = {
+type AttachmentReference = {
   uploadId: string
   block: ReferenceBlock
   text: string
   rootStart: number
   idEnd: number
-  prepared?: false
 }
-
-type AttachmentReference = OriginalAttachmentReference | { uploadId: string; prepared: true }
 
 /** Match exact decoded store roots; quoting/spaces cannot hide references and Windows accepts either separator. */
 function* attachmentReferences(
@@ -89,13 +86,6 @@ function* attachmentReferences(
     platform === 'win32' ? 'gi' : 'g'
   )
   for (const block of referenceBlocks(body)) {
-    if (block.type === 'image-ref' && block.preparedPath) {
-      const path = block.preparedPath
-      const prepared = parseAgentSessionAttachmentStorePath(root, path)
-      if (prepared) {
-        yield { uploadId: prepared.uploadId, prepared: true }
-      }
-    }
     const text =
       block.type === 'text' ? block.text : block.type === 'image-ref' ? block.path : undefined
     if (!text) {
@@ -122,22 +112,11 @@ export function agentSessionAttachmentReferences(
   body: AgentSessionAttachmentReferrer,
   platform: NodeJS.Platform = process.platform
 ): Set<string> {
-  const { original, prepared } = agentSessionAttachmentReferenceGroups(root, body, platform)
-  return prepared.size === 0 ? original : new Set([...original, ...prepared])
-}
-
-export function agentSessionAttachmentReferenceGroups(
-  root: string,
-  body: AgentSessionAttachmentReferrer,
-  platform: NodeJS.Platform = process.platform
-): { original: Set<string>; prepared: Set<string> } {
-  const original = new Set<string>()
-  const prepared = new Set<string>()
-  for (const reference of attachmentReferences(root, body, platform)) {
-    const group = reference.prepared ? prepared : original
-    group.add(reference.uploadId)
+  const uploadIds = new Set<string>()
+  for (const { uploadId } of attachmentReferences(root, body, platform)) {
+    uploadIds.add(uploadId)
   }
-  return { original, prepared }
+  return uploadIds
 }
 
 /** Claim only the remaining uploads when an older outbox entry refers to files already lost. */
@@ -147,27 +126,20 @@ export function agentSessionAttachmentClaimWithoutUploads(
   excluded: ReadonlySet<string>
 ): AgentJournalMessageItem {
   const kept = new Map<string, string>()
-  for (const reference of attachmentReferences(root, body, process.platform)) {
-    const { uploadId } = reference
+  for (const { uploadId, text, rootStart, idEnd } of attachmentReferences(
+    root,
+    body,
+    process.platform
+  )) {
     if (!excluded.has(uploadId)) {
-      kept.set(
-        uploadId,
-        reference.prepared
-          ? join(root, uploadId)
-          : reference.text.slice(reference.rootStart, reference.idEnd)
-      )
+      kept.set(uploadId, text.slice(rootStart, idEnd))
     }
   }
   return { ...body, blocks: [...kept.values()].map((text) => ({ type: 'text' as const, text })) }
 }
 
 /** An image block is the whole path; a text reference ends at its quote, or at whitespace because only paths without any go unquoted. */
-function referencedFileName({
-  block,
-  text,
-  rootStart,
-  idEnd
-}: OriginalAttachmentReference): string | null {
+function referencedFileName({ block, text, rootStart, idEnd }: AttachmentReference): string | null {
   if (!/[\\/]/.test(text.charAt(idEnd))) {
     return null
   }
@@ -192,7 +164,7 @@ export function agentSessionAttachmentReferenceNames(
 ): AgentSessionExpiredAttachment[] {
   const names = new Map<string, string>()
   for (const reference of attachmentReferences(root, body, platform)) {
-    if (!reference.prepared && !names.has(reference.uploadId)) {
+    if (!names.has(reference.uploadId)) {
       const name = referencedFileName(reference)
       if (name) {
         names.set(reference.uploadId, name)

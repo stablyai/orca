@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { access, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
@@ -22,12 +23,11 @@ import { publishAgentImage } from './agent-image-publication'
 import { agentImageSourceNeedsFitting, readAgentImageSource } from './agent-image-source'
 import type { AgentImageFitRequest, AgentImageFitResponse } from './agent-image-fit-protocol'
 
-export class AgentImageFitError extends Error {}
+class AgentImageFitError extends Error {}
 const bufferedImages = new PrioritySemaphore(2)
 const decoder = new PrioritySemaphore(1)
 const publishing = new Map<string, Promise<void>>()
 const HASH_SLICE_BYTES = 4 * 1024 * 1024
-let attempts = 0
 let queue: WorkerThreadRequestQueue<AgentImageFitRequest, AgentImageFitResponse> | null = null
 
 export function readableAgentImagePath(path: string): string {
@@ -90,10 +90,6 @@ async function decodeAgentImage(buffer: Buffer, signal?: AbortSignal): Promise<U
 
 export async function fitAgentImagePath(path: string, signal?: AbortSignal): Promise<string> {
   signal?.throwIfAborted()
-  if (attempts >= 65) {
-    throw new AgentImageFitError('Too many images are being prepared')
-  }
-  attempts++
   try {
     const readablePath = readableAgentImagePath(path)
     if (!(await agentImageSourceNeedsFitting(readablePath, signal))) {
@@ -103,9 +99,15 @@ export async function fitAgentImagePath(path: string, signal?: AbortSignal): Pro
     if (!outputDirectory) {
       return path
     }
-    const release = await bufferedImages.acquire(0, signal)
+    const release = bufferedImages.tryAcquire()
+    if (!release) {
+      return path
+    }
     try {
       const buffer = await readAgentImageSource(readablePath, signal)
+      if (!buffer) {
+        return path
+      }
       const signature = detectImageFileSignature(buffer)
       if (!signature) {
         return path
@@ -140,11 +142,9 @@ export async function fitAgentImagePath(path: string, signal?: AbortSignal): Pro
     } finally {
       release()
     }
-  } catch (error) {
+  } catch {
     signal?.throwIfAborted()
-    throw new AgentImageFitError(error instanceof Error ? error.message : String(error))
-  } finally {
-    attempts--
+    return path
   }
 }
 
@@ -156,7 +156,8 @@ export async function fitAgentMessageImages(
   body: AgentJournalMessageItem,
   signal?: AbortSignal,
   fitted = new Map<string, string>(),
-  provider?: string
+  provider?: string,
+  sessionId?: string
 ): Promise<AgentJournalMessageItem> {
   if (!agentMessageHasLocalImages(body)) {
     return body
@@ -168,44 +169,28 @@ export async function fitAgentMessageImages(
   ) {
     return body
   }
-  const preparing = new Map<string, Promise<string>>()
   const batch = new AbortController()
   const attachmentSignal = signal ? AbortSignal.any([signal, batch.signal]) : batch.signal
   try {
     const blocks = await waitForPromiseWithSignal(
-      Promise.all(
-        body.blocks.map(async (block) => {
-          if (block.type !== 'image-ref' || !block.path || block.url) {
-            return block
-          }
-          const source = block.path
-          if (block.preparedPath) {
-            const root = getAgentSessionAttachmentStore()?.rootDir
-            const { preparedPath, ...original } = block
-            const stored = root && parseAgentSessionAttachmentStorePath(root, preparedPath)
-            if (root && stored) {
-              const readyPath = join(root, stored.uploadId, stored.name)
-              const file = await lstat(readyPath).catch(() => null)
-              attachmentSignal.throwIfAborted()
-              if (file?.isFile()) {
-                return { ...original, path: readyPath }
-              }
-            }
-          }
-          const cached = fitted.get(source)
-          if (cached !== undefined) {
-            return cached === source ? block : { ...block, path: cached }
-          }
-          let pending = preparing.get(source)
-          if (!pending) {
-            pending = fitAgentImagePath(source, attachmentSignal)
-            preparing.set(source, pending)
-          }
-          const path = await pending
-          fitted.set(source, path)
-          return path === source ? block : { ...block, path }
-        })
-      ),
+      mapWithConcurrency(body.blocks, 1, async (block) => {
+        if (block.type !== 'image-ref' || !block.path || block.url) {
+          return block
+        }
+        const source = block.path
+        const cached = fitted.get(source)
+        if (cached !== undefined) {
+          return cached === source ? block : { ...block, path: cached }
+        }
+        const prepared = sessionId
+          ? getAgentSessionAttachmentStore()?.preparedImagePath(sessionId, source)
+          : undefined
+        const ready = prepared && (await lstat(prepared).catch(() => null))?.isFile()
+        attachmentSignal.throwIfAborted()
+        const path = ready ? prepared : await fitAgentImagePath(source, attachmentSignal)
+        fitted.set(source, path)
+        return path === source ? block : { ...block, path }
+      }),
       signal
     )
     return blocks.some((block, index) => block !== body.blocks[index]) ? { ...body, blocks } : body

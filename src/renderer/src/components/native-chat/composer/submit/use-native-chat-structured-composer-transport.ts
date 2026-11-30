@@ -177,10 +177,9 @@ export function useNativeChatStructuredComposerTransport(args: {
         return sendThroughLaunch(text, requiresSession, () =>
           controller.send(
             text,
-            attachments.map(({ path, preparedPath, connectionId }) => ({
+            attachments.map(({ path, connectionId }) => ({
               path,
               previewUri: path,
-              ...(preparedPath ? { preparedPath } : {}),
               ...(connectionId ? { connectionId } : {})
             })),
             ...request

@@ -16,20 +16,27 @@ export class PrioritySemaphore {
     this.available = concurrency
   }
 
+  tryAcquire(): (() => void) | undefined {
+    if (this.available <= 0) {
+      return undefined
+    }
+    this.available--
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        this.release()
+      }
+    }
+  }
+
   acquire(priority: Priority, signal?: AbortSignal): Promise<() => void> {
     if (signal?.aborted) {
       return Promise.reject(signal.reason)
     }
-    if (this.available > 0) {
-      this.available--
-      let released = false
-      return Promise.resolve(() => {
-        if (released) {
-          return
-        }
-        released = true
-        this.release()
-      })
+    const release = this.tryAcquire()
+    if (release) {
+      return Promise.resolve(release)
     }
 
     return new Promise<() => void>((resolve, reject) => {

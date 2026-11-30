@@ -9,12 +9,13 @@ export function uploadBrowserAgentSessionAttachment(
   call: AgentSessionAttachmentCall,
   sessionId: string,
   name: string,
-  file: Blob
+  file: Blob,
+  preparedForPath?: string
 ) {
   return uploadAgentSessionAttachment(
     call,
     sessionId,
-    { name, byteLength: file.size },
+    { name, byteLength: file.size, preparedForPath },
     async (append) => {
       let offset = 0
       do {

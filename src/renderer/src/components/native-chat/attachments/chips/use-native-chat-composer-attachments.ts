@@ -249,7 +249,7 @@ export function useNativeChatComposerAttachments({
       const scope = nativeChatPendingAttachmentScope(destinationScope(), id)
       return mountedRef.acceptsImages
         ? settlePendingImageReferences(scope, scopeEditor(scope), () =>
-            settleNativeChatPendingAttachment(scope, id, path, connectionId, options?.preparedPath)
+            settleNativeChatPendingAttachment(scope, id, path, connectionId)
           )
         : attachPendingReferences([{ id, path }], options, serverOwned)
     },

@@ -104,7 +104,6 @@ export function structuredAgentSessionMessageSendMutation(
 
 export type StructuredAgentSessionAttachment = {
   path: string
-  preparedPath?: string
   previewUri: string
   /** The SSH connection a remote image lives on; kept by the client, never sent. */
   connectionId?: string
@@ -127,11 +126,7 @@ export function structuredAgentSessionSendBody(
     role: 'user',
     blocks: [
       ...(text.trim().length > 0 ? [{ type: 'text' as const, text: text.trimEnd() }] : []),
-      ...attachments.map(({ path, preparedPath }) => ({
-        type: 'image-ref' as const,
-        path,
-        ...(preparedPath ? { preparedPath } : {})
-      }))
+      ...attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path }))
     ],
     ...(picked.length > 0 ? { skills: picked } : {})
   }

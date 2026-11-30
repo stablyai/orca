@@ -15,6 +15,7 @@ import { fitNativeChatAgentImage } from './native-chat-agent-image-fit'
 
 const HEADER_BYTES = 64 * 1024
 const sourceBuffers = new PrioritySemaphore(2)
+const preparingDrafts = new Set<string>()
 
 type FileInfo = Awaited<ReturnType<typeof window.api.fs.stat>>
 
@@ -24,8 +25,15 @@ export async function prepareNativeChatLocalImage(
   sessionId: string,
   isCurrent: () => boolean,
   knownInfo?: FileInfo
-): Promise<string | undefined> {
-  const release = await sourceBuffers.acquire(0)
+): Promise<void> {
+  if (!isCurrent() || preparingDrafts.has(sessionId)) {
+    return
+  }
+  const release = sourceBuffers.tryAcquire()
+  if (!release) {
+    return
+  }
+  preparingDrafts.add(sessionId)
   try {
     const ensureCurrent = () => {
       if (!isCurrent()) {
@@ -39,7 +47,7 @@ export async function prepareNativeChatLocalImage(
     const info = file ? undefined : (knownInfo ?? (await stat()))
     const size = file?.size ?? info?.size ?? 0
     if (size === 0 || size > AGENT_SESSION_ATTACHMENT_MAX_BYTES || info?.isDirectory) {
-      return undefined
+      return
     }
     const readChunk = (offset: number, length: number) => {
       ensureCurrent()
@@ -54,7 +62,7 @@ export async function prepareNativeChatLocalImage(
           )
       const dimensions = readRasterImageDimensions(header)
       if (dimensions && !agentImageNeedsFitting(size, dimensions)) {
-        return undefined
+        return
       }
     }
     ensureCurrent()
@@ -65,16 +73,16 @@ export async function prepareNativeChatLocalImage(
           { maxBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES }
         )
     if (source.kind !== 'ok') {
-      return undefined
+      return
     }
     ensureCurrent()
     const copy = await fitNativeChatAgentImage(source.bytes)
     if (!copy) {
-      return undefined
+      return
     }
     const extension = copy.type === 'image/jpeg' ? '.jpg' : '.png'
     const name = basename(path).replace(/\.[^.]+$/, '') + extension
-    const stored = await uploadBrowserAgentSessionAttachment(
+    await uploadBrowserAgentSessionAttachment(
       (method, params, abort) => {
         if (!abort) {
           ensureCurrent()
@@ -83,14 +91,13 @@ export async function prepareNativeChatLocalImage(
       },
       sessionId,
       name,
-      copy
+      copy,
+      path
     )
-    ensureCurrent()
-    return stored.path
   } catch {
     // An unavailable browser copy leaves the original eligible for host preparation.
-    return undefined
   } finally {
+    preparingDrafts.delete(sessionId)
     release()
   }
 }

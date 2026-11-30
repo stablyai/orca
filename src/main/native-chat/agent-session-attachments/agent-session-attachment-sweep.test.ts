@@ -132,11 +132,11 @@ async function seedUpload(
   return join(uploadDir, file)
 }
 
-function claim(sessionId: string, path: string, required = true, preparedPath?: string): void {
+function claim(sessionId: string, path: string, required = true): void {
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'image-ref', path, preparedPath }]
+    blocks: [{ type: 'image-ref', path }]
   }
   db.exec('BEGIN')
   try {
@@ -168,18 +168,6 @@ async function remaining(): Promise<string[]> {
 }
 
 describe('sweepAgentSessionAttachments', () => {
-  it('keeps a prepared upload and accepts a source whose prepared upload expired', async () => {
-    const source = join(stateDirectory, 'original.png')
-    const prepared = await seedUpload(SENT, OLD)
-    claim('session-1', source, true, prepared)
-    claim('session-2', source, true, join(store.rootDir, UNSENT, 'gone.png'))
-
-    await sweepAgentSessionAttachments(store, facts(), NOW)
-
-    expect(await remaining()).toEqual([SENT])
-    expect(claimedSessions()).toEqual(['session-1'])
-  })
-
   it('releases the prepared image together with its claimed source upload', async () => {
     const source = await seedUpload(SENT, OLD)
     await writeFile(source, PNG.sync.write(new PNG({ width: 8001, height: 1 })))

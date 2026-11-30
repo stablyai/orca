@@ -130,7 +130,7 @@ export function useNativeChatExternalAttachments({
       ? {
           kind: 'local',
           structuredSessionId: structuredSession.sessionId,
-          ...(structuredSession.acceptsImages === false ? { acceptsImages: false } : {})
+          acceptsImages: structuredSession.acceptsImages
         }
       : owner
   }, [])

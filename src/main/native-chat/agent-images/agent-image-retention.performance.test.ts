@@ -27,6 +27,25 @@ afterEach(async () => {
   }
 })
 
+it('passes a readable original through when the prepared copy cannot be written', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-image-publication-refusal-'))
+  roots.push(root)
+  const storeRoot = join(root, 'blocked-store')
+  await writeFile(storeRoot, 'a file prevents using this path as a store')
+  setAgentSessionAttachmentStore(
+    new AgentSessionAttachmentStore(storeRoot, {
+      hasSession: () => true
+    })
+  )
+  const source = join(root, 'shot.png')
+  const original = PNG.sync.write(new PNG({ width: 8001, height: 1 }))
+  await writeFile(source, original)
+  worker.decode.mockReturnValue(new Uint8Array([1, 2, 3]))
+
+  await expect(fitAgentImagePath(source)).resolves.toBe(source)
+  expect(await readFile(source)).toEqual(original)
+})
+
 it.each([10, 100])('keeps one external copy across %i retry preparations', async (count) => {
   const root = await mkdtemp(join(tmpdir(), 'orca-image-retention-'))
   roots.push(root)

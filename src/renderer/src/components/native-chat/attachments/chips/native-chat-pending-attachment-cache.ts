@@ -190,8 +190,7 @@ export function settleNativeChatPendingAttachment(
   scopeKey: string,
   id: string,
   path: string,
-  connectionId?: string | null,
-  preparedPath?: string
+  connectionId?: string | null
 ): boolean {
   scopeKey = nativeChatPendingAttachmentScope(scopeKey, id)
   const current = nativeChatPendingAttachmentSnapshot(scopeKey)
@@ -199,12 +198,7 @@ export function settleNativeChatPendingAttachment(
   if (index === -1) {
     return false
   }
-  const image = {
-    id,
-    path,
-    ...(connectionId ? { connectionId } : {}),
-    ...(preparedPath ? { preparedPath } : {})
-  }
+  const image = { id, path, ...(connectionId ? { connectionId } : {}) }
   const before = heldAfter(scopeKey, current, index)
   appendToNativeChatComposerDraft(
     scopeKey,

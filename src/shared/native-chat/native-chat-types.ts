@@ -135,7 +135,6 @@ export type NativeChatToolResultBlock = {
 /** Local path or remote URL, exactly one populated; optional alt text. */
 export type NativeChatImageRefBlock = {
   type: 'image-ref'
-  preparedPath?: string
   path?: string
   url?: string
   alt?: string

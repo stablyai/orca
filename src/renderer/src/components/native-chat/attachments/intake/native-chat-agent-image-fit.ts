@@ -1,3 +1,4 @@
+import { encodeCanvasImageBlob } from '@/lib/clipboard/images/image-blob-png'
 import {
   agentImageNeedsFitting,
   encodeAgentImageWithinLimit
@@ -31,33 +32,11 @@ export async function fitNativeChatAgentImage(
       return null
     }
     const mime = signature.extension === 'jpg' ? 'image/jpeg' : 'image/png'
-    const canvas = document.createElement('canvas')
-    try {
-      return await encodeAgentImageWithinLimit(
-        { width: image.naturalWidth, height: image.naturalHeight },
-        ({ width, height }) => {
-          canvas.width = width
-          canvas.height = height
-          const context = canvas.getContext('2d')
-          if (!context) {
-            throw new Error('Could not prepare image')
-          }
-          context.imageSmoothingQuality = 'high'
-          context.drawImage(image, 0, 0, width, height)
-          return new Promise<Blob>((resolve, reject) => {
-            canvas.toBlob(
-              (blob) => (blob ? resolve(blob) : reject(new Error('Could not encode image'))),
-              mime,
-              0.85
-            )
-          })
-        },
-        (blob) => blob.size
-      )
-    } finally {
-      canvas.width = 0
-      canvas.height = 0
-    }
+    return await encodeAgentImageWithinLimit(
+      { width: image.naturalWidth, height: image.naturalHeight },
+      (size) => encodeCanvasImageBlob(image, size, mime, 0.85),
+      (blob) => blob.size
+    )
   } finally {
     URL.revokeObjectURL(url)
   }

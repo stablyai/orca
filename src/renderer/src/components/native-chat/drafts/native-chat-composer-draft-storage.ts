@@ -11,7 +11,6 @@ export type NativeChatComposerDraftImage = {
   id: string
   /** Empty for an image Orca could not keep. */
   path: string
-  preparedPath?: string
   connectionId?: string
   /** Set on an image Orca could not keep: the file name the user must attach again. */
   unavailableName?: string
@@ -121,7 +120,7 @@ function parseImage(value: unknown): NativeChatComposerDraftImage | null {
   if (!isRecord(value)) {
     return null
   }
-  const { id, path, preparedPath, connectionId, unavailableName } = value
+  const { id, path, connectionId, unavailableName } = value
   if (typeof id !== 'string') {
     return null
   }
@@ -131,12 +130,7 @@ function parseImage(value: unknown): NativeChatComposerDraftImage | null {
   if (typeof path !== 'string' || path === '') {
     return null
   }
-  return {
-    id,
-    path,
-    ...(typeof preparedPath === 'string' && preparedPath ? { preparedPath } : {}),
-    ...(typeof connectionId === 'string' ? { connectionId } : {})
-  }
+  return { id, path, ...(typeof connectionId === 'string' ? { connectionId } : {}) }
 }
 
 function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {

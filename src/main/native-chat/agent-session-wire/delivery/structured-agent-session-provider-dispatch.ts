@@ -10,7 +10,6 @@ import {
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { AgentImageFitError } from '../../agent-images/agent-image-fit-client'
 
 /** Adapter throws may be lost replies; never resend. Only explicit rejection proves non-delivery. */
 export async function dispatchSafely(
@@ -55,18 +54,6 @@ export async function dispatchSafely(
     // This signal affects preparation only; its original reason proves no provider write.
     if (isAbortSignalReason(signal, error)) {
       throw new StructuredAgentSessionInputNotAdmitted(cancelledDispatch(queued))
-    }
-    if (error instanceof AgentImageFitError) {
-      return {
-        state: 'rejected',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true }),
-          {
-            ...ctx.failureTextContext,
-            surface: 'rejection'
-          }
-        )
-      }
     }
     if (isAgentSessionOptionRejectedError(error)) {
       return {

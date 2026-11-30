@@ -30,7 +30,6 @@ export function sameNativeChatComposerDraftImages(
       (image, index) =>
         image.id === right[index].id &&
         image.path === right[index].path &&
-        image.preparedPath === right[index].preparedPath &&
         image.connectionId === right[index].connectionId &&
         image.unavailableName === right[index].unavailableName
     )

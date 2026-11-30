@@ -15,7 +15,11 @@ export async function agentImageSourceNeedsFitting(
   path: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const release = await sourceReads.acquire(0, signal)
+  signal?.throwIfAborted()
+  const release = sourceReads.tryAcquire()
+  if (!release) {
+    return false
+  }
   try {
     const info = await stat(path).catch(() => null)
     signal?.throwIfAborted()
@@ -37,8 +41,15 @@ export async function agentImageSourceNeedsFitting(
   }
 }
 
-export async function readAgentImageSource(path: string, signal?: AbortSignal): Promise<Buffer> {
-  const release = await sourceReads.acquire(0, signal)
+export async function readAgentImageSource(
+  path: string,
+  signal?: AbortSignal
+): Promise<Buffer | null> {
+  signal?.throwIfAborted()
+  const release = sourceReads.tryAcquire()
+  if (!release) {
+    return null
+  }
   try {
     const { buffer } = await readNodeFileWithinLimit(path, AGENT_SESSION_ATTACHMENT_MAX_BYTES, {
       regularFileOnly: true,

@@ -61,7 +61,6 @@ const Block = openDiscriminatedUnion(
     z.object({
       type: z.literal('image-ref'),
       path: z.string().optional(),
-      preparedPath: z.string().optional(),
       url: z.string().optional(),
       alt: z.string().optional()
     }),
