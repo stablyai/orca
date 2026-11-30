@@ -92,7 +92,15 @@ export async function reopenKeptCodexState(input: {
     all,
     open?.filter(([threadId]) => threadId !== input.threadId)
   )
-  const settle = all.filter(({ threadId }) => unrebuilt.has(threadId))
+  // A rebuilt helper's import wrote its items; an ended turn's end still closes a command it left
+  // running (an interrupt doesn't end its items), as the snapshot's own settle does.
+  const settle = all.flatMap((turn) =>
+    unrebuilt.has(turn.threadId)
+      ? [turn]
+      : turn.status !== 'inProgress' && turn.items.some((item) => item.status === 'inProgress')
+        ? [{ ...turn, items: [] }]
+        : []
+  )
   return {
     ...kept,
     turns: all,
