@@ -24,7 +24,8 @@ export type CoordinatorChatPermission = {
 
 export async function snapshotCoordinatorChatPermission(
   caller: OrchestrationEntryCaller | undefined,
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  start: { agent?: string; permission?: 'full-access' }
 ): Promise<CoordinatorChatPermission | undefined> {
   const session = sessionCallerOf(caller)
   const host = session && getStructuredAgentSessionHost()
@@ -44,32 +45,51 @@ export async function snapshotCoordinatorChatPermission(
   const { adapter } = host.deps
   const launch = host.reads.childLaunchPermissionMode(sessionId)
   const requiresAcquisition = adapter.permissionModeRequiresAcquisition?.(sessionId, saved)
-  if (saved === 'own') {
-    const pending = requiresAcquisition ?? (launch !== undefined && launch !== 'own')
-    const permission: CoordinatorChatPermission = {
-      agent: record.provider,
-      mode: pending ? 'ask' : saved
-    }
-    return !pending && (await runningTurnActsForOwner(runtime, sessionId))
-      ? { ...permission, ownerTurn: true }
-      : permission
+  const running = saved === 'own' ? launch : (adapter.runningPermissionMode?.(sessionId) ?? launch)
+  const pending =
+    saved === 'own'
+      ? (requiresAcquisition ?? (running !== undefined && running !== saved))
+      : requiresAcquisition === true || (running !== undefined && running !== saved)
+  const permission: CoordinatorChatPermission = {
+    agent: record.provider,
+    mode: pending ? 'ask' : saved
   }
-  const running = adapter.runningPermissionMode?.(sessionId) ?? launch
-  const pending = requiresAcquisition === true || (running !== undefined && running !== saved)
-  return { agent: record.provider, mode: pending ? 'ask' : saved }
+  if (start.permission || (permission.mode === 'own' && start.agent !== record.provider)) {
+    const ownerTurn = await runningTurnActsForOwner(runtime, host, sessionId)
+    if (ownerTurn) {
+      return { ...permission, ownerTurn: true }
+    }
+  }
+  return permission
 }
 
-/** Only the turn running now authorizes: no record, no opening message, or any doubt reads as not the owner. */
+/** Require a live turn and either recorded provenance or a message the host owner typed. */
 async function runningTurnActsForOwner(
   runtime: OrcaRuntimeService,
+  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: OrcaSessionId
 ): Promise<boolean> {
-  if (!readBotConversationActsFor(runtime, canonicalOrcaSessionId(sessionId))) {
-    return false
-  }
   try {
-    const { turn } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
-    return turn.rootItemId !== null && turnActsForOwner(turn)
+    const recorded = readBotConversationActsFor(runtime, canonicalOrcaSessionId(sessionId))
+    const active = (await host.reads.currentWorkAtRest(sessionId))?.activeTurnId()
+    if (!active) {
+      return false
+    }
+    const { turn } = await readBotTurn(
+      runtime,
+      runtime.getOrchestrationDb(),
+      sessionId,
+      undefined,
+      {
+        latestOnly: true
+      }
+    )
+    return (
+      turn.rootItemId !== null &&
+      (recorded !== undefined || turn.typedByOwner === true) &&
+      turnActsForOwner(turn) &&
+      (await host.reads.currentWorkAtRest(sessionId))?.activeTurnId() === active
+    )
   } catch {
     return false
   }

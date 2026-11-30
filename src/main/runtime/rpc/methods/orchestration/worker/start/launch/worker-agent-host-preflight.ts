@@ -8,6 +8,7 @@ import {
   workerAgentNotInstalledMessage
 } from '../../../../../../orchestration/workers/launch/worker-agent-computer-words'
 import { resolveWorkerStartModeOnHost } from '../../../structured-workers/orchestration-worker-start-mode'
+import type { WorkerStartInput } from '../worker-start-input'
 
 export const WORKER_AGENT_UNAVAILABLE = 'worker_agent_unavailable'
 
@@ -46,16 +47,22 @@ export async function preflightWorkerAgentOnHost(args: {
   agent: TuiAgent | undefined
   resolvedWorktree?: { id: string; repoId: string }
   creationTarget?: { repoSelector: string }
-  /** `--terminal` hands the task to an agent already running there. */
-  terminal?: string
+  params?: Pick<WorkerStartInput, 'terminal' | 'permission'>
 }): Promise<WorkerStartModeReceipt> {
-  const { runtime, agent, creationTarget } = args
+  const { runtime, agent, creationTarget, params } = args
   const place = args.resolvedWorktree ? { worktreeId: args.resolvedWorktree.id } : creationTarget
   // The chat check adds "new enough" for chats; a too-old CLI falls back or refuses there.
   const mode = await resolveWorkerStartModeOnHost(runtime, args.mode, place, agent)
+  if (params?.permission && (agent !== 'codex' || mode.mode !== 'structured')) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--permission is available only for local Codex chat workers.',
+      { effectsApplied: false }
+    )
+  }
   const repoSelector = creationTarget?.repoSelector ?? args.resolvedWorktree?.repoId
   // Installed is checked for every mode: a chat check alone never proves the CLI is there.
-  await refuseUninstalledWorkerAgent(runtime, { agent, repoSelector, terminal: args.terminal })
+  await refuseUninstalledWorkerAgent(runtime, { agent, repoSelector, terminal: params?.terminal })
   return mode
 }
 

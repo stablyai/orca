@@ -23,7 +23,10 @@ import type { BotActingTurn } from '../../../../../../bots/bot-request-asker'
 import type * as BotRecipient from '../../messaging/bot-recipient'
 
 // The coordinator's running turn, as Orca's turn reader reports it; null fails the read.
-const runningTurn = vi.hoisted(() => ({ current: null as Partial<BotActingTurn> | null }))
+const runningTurn = vi.hoisted(() => {
+  const state: { current: Partial<BotActingTurn> | null } = { current: null }
+  return state
+})
 vi.mock('../../messaging/bot-recipient', async (importOriginal) => ({
   ...(await importOriginal<typeof BotRecipient>()),
   readBotTurn: async () => {
@@ -61,6 +64,8 @@ type Case = {
   terminalCaller?: boolean
   switchAfterStart?: boolean
   followUp?: boolean
+  retryPermission?: 'allowed' | 'denied'
+  idle?: boolean
   /** The coordinator conversation's acts-for record. */
   actsFor?: BotRequestAsker[]
   /** The coordinator's running turn. */
@@ -142,6 +147,44 @@ it.each<Case>([
     worker: 'codex',
     global: 'full-access',
     turn: OWNER_TURN,
+    expected: 'ask'
+  },
+  {
+    name: 'agent settings for a different agent in a turn typed by the owner',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    turn: { typedByOwner: true },
+    expected: 'full-access'
+  },
+  {
+    name: 'agent settings with a historical owner turn and no active turn',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    turn: OWNER_TURN,
+    idle: true,
+    expected: 'ask'
+  },
+  {
+    name: 'an owner-authorized Codex retry with explicit Full access',
+    saved: 'ask',
+    worker: 'codex',
+    global: 'ask',
+    actsFor: OWNER_RECORD,
+    turn: OWNER_TURN,
+    retryPermission: 'allowed',
+    expected: 'full-access'
+  },
+  {
+    name: 'a teammate requesting Full access for a Codex retry',
+    saved: 'ask',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: OWNER_RECORD,
+    turn: { askers: [person('owner'), person('member')] },
+    retryPermission: 'denied',
     expected: 'ask'
   },
   {
@@ -315,7 +358,10 @@ it.each<Case>([
     create,
     captureAgentStartDestination: () => null,
     publishBackgroundTasks: () => {},
-    reads: { childLaunchPermissionMode: () => scenario.launched },
+    reads: {
+      childLaunchPermissionMode: () => scenario.launched,
+      currentWorkAtRest: async () => ({ activeTurnId: () => (scenario.idle ? null : 'running') })
+    },
     deps: {
       adapter: {
         runningPermissionMode: () => scenario.running,
@@ -343,6 +389,24 @@ it.each<Case>([
     }
     const receipt = await started
     expect(receipt).toMatchObject({ mode: { mode: 'structured' } })
+    if (scenario.retryPermission) {
+      if (!isStartReceipt(receipt)) {
+        throw new Error('Missing the previous worker Dispatch')
+      }
+      const retry = startWorker(
+        {
+          from: ADDRESS,
+          task: receipt.taskId,
+          retryOf: receipt.dispatchId,
+          agent,
+          permission: 'full-access'
+        },
+        { runtime, orchestrationCaller: caller }
+      )
+      await (scenario.retryPermission === 'denied'
+        ? expect(retry).rejects.toMatchObject({ code: 'permission_denied' })
+        : expect(retry).resolves.toMatchObject({ mode: { mode: 'structured' } }))
+    }
     if (scenario.followUp) {
       // The refused create leaves a settled Dispatch without a conversation to reopen.
       if (!isStartReceipt(receipt)) {
@@ -364,7 +428,9 @@ it.each<Case>([
         receipt: { delivery: 'started_fresh', mode: { mode: 'structured' } }
       })
     }
-    expect(create).toHaveBeenCalledTimes(scenario.followUp ? 2 : 1)
+    expect(create).toHaveBeenCalledTimes(
+      scenario.followUp || scenario.retryPermission === 'allowed' ? 2 : 1
+    )
     expect(create.mock.lastCall?.[1].options?.permissionMode).toBe(scenario.expected)
   } finally {
     setStructuredAgentSessionHost(null)

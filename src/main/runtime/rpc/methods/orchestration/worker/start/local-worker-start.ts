@@ -128,7 +128,7 @@ export async function startLocalWorker(args: {
     })
   }
   const decided = lineageModeForResolvedAgent(runtime, args.mode, { ...args, params, agent })
-  const host = { runtime, agent, resolvedWorktree, creationTarget, terminal: params.terminal }
+  const host = { runtime, agent, resolvedWorktree, creationTarget, params }
   let mode = chatWorkerMode(await preflightWorkerAgentOnHost({ ...host, mode: decided }), chat)
 
   const followUp = args.followUp
