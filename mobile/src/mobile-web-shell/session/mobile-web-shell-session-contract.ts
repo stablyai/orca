@@ -123,6 +123,7 @@ export type MobileWebShellSessionEvent =
       readonly type: 'cache-read'
       readonly flow: number
       readonly generation: CachedGeneration | null
+      readonly manifestFirst?: boolean
     }
   | {
       readonly type: 'manifest-read'

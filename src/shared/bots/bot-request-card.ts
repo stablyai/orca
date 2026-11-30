@@ -1,4 +1,4 @@
-// The card a bot request leaves in the owner's own chat with the sending bot: who it went to, as a
+// The card a bot request leaves in the originating chat: who it went to, as a
 // question or a handoff, and how it ended, or why it wasn't sent. Older clients and the phone paint
 // its `text` as a plain line.
 import * as z from 'zod'
@@ -9,6 +9,20 @@ import type {
 } from '../agent-session/journal/agent-session-journal-types'
 
 export const BOT_REQUEST_CARD_PRESENTATION = 'bot-request'
+
+/** How long an ask waits for its result after it is sent; the asked bot often accepts at once and
+ *  reports hours later. */
+export const BOT_ASK_WAIT_HOURS = 24
+
+/** Whether a request card still rereads its outcome: until it has one, and for the wait after it was
+ *  sent, since a result can follow the acceptance. An older answered card stays as it is. */
+export function botRequestCardRereads(
+  settled: boolean,
+  sentAt: number | null,
+  now: number
+): boolean {
+  return !settled || sentAt === null || now - sentAt < BOT_ASK_WAIT_HOURS * 3_600_000
+}
 
 export const BotRequestCardSchema = lazyZodSchema(() =>
   z.object({

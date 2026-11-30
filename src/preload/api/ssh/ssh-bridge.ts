@@ -35,6 +35,9 @@ export const sshApi = {
   removeTarget: (args: { id: string }): Promise<void> =>
     ipcRenderer.invoke('ssh:removeTarget', args),
 
+  checkRemoveTarget: (args: { id: string }): Promise<void> =>
+    ipcRenderer.invoke('ssh:checkRemoveTarget', args),
+
   importConfig: (args?: { reAdopt?: boolean }): Promise<SshConfigImportResult> =>
     ipcRenderer.invoke('ssh:importConfig', args),
 

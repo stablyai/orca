@@ -292,3 +292,24 @@ export const plusMenuNewBotSubmenu = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
 })
+
+const MASCOTS: BotMascotId[] = ['A1', 'B1', 'D1', 'F1', 'H1', 'J1', 'K2', 'M1']
+const MANY_BOTS = Array.from({ length: 24 }, (_, index) =>
+  bot(`many-${index}`, `Bot ${index + 1}`, MASCOTS[index % MASCOTS.length]!, index)
+)
+
+/** 24 folded bots in a narrow sidebar, half needing you: the edges page through the overflow. */
+export const foldedManyNarrowHeader = defineFixture({
+  ...foldedHeader,
+  width: 220,
+  store: {
+    collapsedGroups: new Set(['bots']),
+    folderWorkspaces: HOMES(MANY_BOTS),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      MANY_BOTS.filter((_, index) => index % 2 === 1)
+        .map((owner) => chat(owner, 'waiting'))
+        .map((entry) => [entry.paneKey, entry])
+    )
+  },
+  setup: () => stubBots(MANY_BOTS)
+})

@@ -12,7 +12,7 @@ import {
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { forgetBotToolCredentials } from '../../../bots/bot-tool-credentials'
+import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
 import { isMcpServersFeatureEnabled } from '../../../mcp-servers/mcp-servers-feature'
@@ -67,6 +67,7 @@ export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promi
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
     hostMcpServers: bot.hostMcpServers === true,
+    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
     otherBotFolders: runtime.bots
       .list()
       .filter((other) => other.id !== bot.id && other.agent === agent)
@@ -139,8 +140,12 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
       console.warn("[bots] signing out a deleted bot's tools failed:", error)
     )
   // Whether or not its CLI could run, the bot's token and saved values go with it.
-  botToolRelay.revoke(bot.id)
-  revokeBotToolSignIns(forgetBotToolCredentials(botHomeFolder(bot)))
+  await botToolRelay
+    .revoke(bot.id)
+    .catch((error: unknown) =>
+      console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
+    )
+  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */

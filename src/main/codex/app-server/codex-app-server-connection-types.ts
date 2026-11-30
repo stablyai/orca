@@ -54,6 +54,17 @@ export type CodexAppServerConnection = {
     openWork: () => Record<string, string[][]> | undefined
     /** Reattach only: gives the agent back to the daemon, unread output kept, for a later open. */
     keep?: () => Promise<void>
+    /** The daemon seq of the frame being handled now (read inside a handler); null when unknown. */
+    recordSeq?: () => number | null
+    /** A kept run rebuilt from Codex (a shared server's): history catch-up, then its running state. */
+    rebuilt?: boolean
+    /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
+    replayThrough?: () => number
+    /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
+    launchOutgrown?: (
+      toolsOutdated: boolean,
+      owesWork: () => Promise<boolean>
+    ) => Promise<boolean | 'pending' | undefined>
   }
 }
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'

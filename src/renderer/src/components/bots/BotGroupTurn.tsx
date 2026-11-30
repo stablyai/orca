@@ -175,7 +175,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         turnDiffs: new Map(),
         isWorking: scope.working,
         lifecycleWorking: scope.working,
-        subagentHeads
+        subagentHeads,
+        botAnswers: true
       }),
     [
       scopeMessages,
@@ -288,7 +289,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             }
           />
           {rejection ? (
-            <p role="alert" className="text-sm text-chat-warning">
+            <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
               {rejection}
             </p>
           ) : null}

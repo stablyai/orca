@@ -78,13 +78,13 @@ function AttachmentButton({
   const [open, setOpen] = useState(false)
   const opener = useContext(NativeChatTextAttachmentOpener)
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
-  if (open && !visible) {
-    setOpen(false)
-  }
   const name = chatTextAttachmentName(
     path,
     t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
   )
+  if (open && !visible) {
+    setOpen(false)
+  }
   const previewLabel = t('components.native-chat.attachment.preview', 'Preview attachment')
   return (
     <>

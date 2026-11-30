@@ -1,8 +1,6 @@
-import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import type * as RelayProtocol from '../daemon/protocol/daemon-provider-relay-protocol'
-import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
+import { connectedRelayClient } from './provider-relay-connected-client'
+export { dropListedProviderRelay } from './provider-relay-chat-drop'
 export {
-  dropListedProviderRelay,
   keptProviderRelaySpawnToken,
   keptRunningProviderRelayPid,
   providerRelayKeptFromLastRun,
@@ -21,9 +19,12 @@ import {
   keptProviderRelay,
   listKeptProviderRelays,
   providerRelayMayKeep,
+  unsupportedProviderRelayEnded,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
+export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
 import { providerRelayRoute } from './provider-relay-route'
+import { spendProviderRelayLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import {
   forgetProviderRelayRunPlacement,
@@ -36,7 +37,40 @@ export {
   type ProviderRelayRunLiveness,
   type ProviderRelayRunRecord
 } from './provider-relay-run-liveness'
-export { takeProviderRelayRunPlacement } from './provider-relay-run-placements'
+export {
+  setProviderRelayRunPlacement,
+  takeProviderRelayRunPlacement
+} from './provider-relay-run-placements'
+import {
+  attached,
+  carriedFor,
+  handedBack,
+  policyFor,
+  providerRelayQuitting,
+  reattachedChildren,
+  relayOf,
+  track,
+  detachProviderRelayForQuit
+} from './provider-relay-attached-agents'
+export {
+  beginProviderRelayQuit,
+  detachProviderRelayForQuit,
+  detachProviderRelayToDaemon,
+  hasAttachedProviderRelay,
+  providerRelayDetachesSettled,
+  providerRelayHandedOffAtQuit,
+  providerRelayQuitting,
+  providerRelayReattached,
+  providerRelayRunOutlivesQuit,
+  takeProviderRelayHandedBack,
+  type ProviderRelayOpenWork
+} from './provider-relay-attached-agents'
+export {
+  onProviderRelayQuit,
+  registerPooledProviderRelayChat,
+  trackProviderRelayQuitWork,
+  type PooledProviderRelayChat
+} from './provider-relay-pooled-chats'
 import {
   KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError,
@@ -46,17 +80,20 @@ export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
 export { withProviderRelayRebind } from './provider-relay-kept-rebind'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { RelayedProviderChild } from './relayed-provider-child'
 import { daemonReadsFolder, providerRelaySpawnSpec } from './provider-relay-spawn-request'
 import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import {
+  refuseMovedProviderRelayFront,
+  refuseUnrelayedFront,
+  launchProviderRelayFrontPin,
+  type ProviderRelayFrontPin
+} from './provider-relay-front-pins'
 
 export type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
-
-/** The provider's open work at detach, keyed as its markers key it. */
-export type ProviderRelayOpenWork = Record<string, string[][]>
 
 import type { ProviderRelayLaunch } from './provider-relay-launch'
 export type { ProviderRelayLaunch }
@@ -70,24 +107,8 @@ export type RelayedProviderProcess = {
   keep?: () => Promise<void>
 }
 
-/** Quit waits at most this for detaches before disconnecting; a closing stream detaches anyway. */
-const QUIT_DETACH_WAIT_MS = 5_000
-const CONNECT_TIMEOUT_MS = 1_000
 /** How long one chat's hand-back waits for its paused reader, apart from quit's shared deadline. */
 const KEEP_READER_WAIT_MS = 2_000
-
-/** Every relay this app is attached to, by chat; quit detaches these instead of closing them. */
-const attached = new Map<string, RelayedProviderChild>()
-const markersFor = new WeakMap<RelayedProviderChild, ProviderRelayWorkMarkers>()
-const carriedFor = new WeakMap<RelayedProviderChild, ProviderRelayCarriedWork>()
-/** The listed relay a reattached child came from, re-listed if a quit hands it back. */
-const relayOf = new WeakMap<RelayedProviderChild, KeptProviderRelay>()
-/** Attached children that kept running from before this app started. */
-const reattachedChildren = new WeakSet<RelayedProviderChild>()
-/** Chats whose reattached agent went back to the daemon unopened: its end here (the next one,
- *  once) ends nothing. Any later launch for the chat retires it, so a new agent's end settles. */
-const handedBack = new Set<string>()
-let quitting = false
 let durableFor: ((chatKey: string, force: boolean) => Promise<boolean> | undefined) | null = null
 
 export const providerRelayRouteInstalled = (): boolean => providerRelayRoute() !== null
@@ -97,18 +118,9 @@ export function installProviderRelayDurability(barrier: typeof durableFor): void
   durableFor = barrier
 }
 
-function policyFor(
-  markers: ProviderRelayWorkMarkers,
-  open?: ProviderRelayOpenWork | null
-): RelayProtocol.ProviderRelayDetachPolicy {
-  return {
-    idleStopMs: providerRelayRoute()?.idleStopMs() ?? null,
-    markers: [...markers.markers],
-    ...(markers.requests ? { workRequests: [...markers.requests] } : {}),
-    ...(markers.quiet ? { quiet: [...markers.quiet] } : {}),
-    ...(markers.startApprovals ? { startApprovals: [...markers.startApprovals] } : {}),
-    ...(open ? { open } : {})
-  }
+/** One chat's journal barrier, for an agent that serves several chats and acks for all of them. */
+export function providerRelayChatDurable(chatKey: string, force: boolean): Promise<boolean> {
+  return durableFor?.(chatKey, force) ?? Promise.resolve(true)
 }
 
 /** Lists the daemons' kept relays once per launch (again after a daemon that didn't answer). */
@@ -122,26 +134,30 @@ export function providerRelayMayKeepChat(provider: string, ownerOnLocalHost: boo
   return providerRelayRoute() !== null && providerRelayMayKeep(provider, ownerOnLocalHost)
 }
 
-async function connected(client: DaemonClient | null): Promise<DaemonClient | null> {
-  if (!client) {
-    return null
+/**
+ * A shared agent kept from before this app started, attached once for every chat it serves from
+ * its last acked line. One that can't be attached refuses the launch: it may still run, and a
+ * direct spawn beside it would be a second writer on its chats' threads.
+ */
+async function attachSharedRelay(
+  relay: KeptProviderRelay,
+  launch: ProviderRelayLaunch
+): Promise<RelayedProviderProcess> {
+  const { channel, info } = relay
+  if (!keptProviderRelayAttachable(info) || !(await connectedRelayClient(channel.client))) {
+    throw new KeptProviderRelayUnreachableError(launch.chatKey)
   }
-  try {
-    await client.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
-    return client
-  } catch {
-    return null
+  const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
+  const attach = await child.start(info.ackedSeq).catch(() => null)
+  if (!attach || attach.exit !== null) {
+    channel.release(info.relayId)
+    throw new KeptProviderRelayUnreachableError(launch.chatKey)
   }
-}
-
-function track(chatKey: string, child: RelayedProviderChild, markers: ProviderRelayWorkMarkers) {
-  markersFor.set(child, markers)
-  attached.set(chatKey, child)
-  child.once('exit', () => {
-    if (attached.get(chatKey) === child) {
-      attached.delete(chatKey)
-    }
-  })
+  relayOf.set(child, relay)
+  reattachedChildren.add(child)
+  carriedFor.get(child)?.take(child.attachResult?.openWork)
+  track(launch.chatKey, child, launch.markers)
+  return { managed: relayedManagedProcess(child), child, reattached: true }
 }
 
 function relayedChild(
@@ -158,7 +174,7 @@ function relayedChild(
     pid,
     policy: () => policyFor(launch.markers),
     quitting: providerRelayQuitting,
-    durable: (force) => durableFor?.(launch.chatKey, force) ?? Promise.resolve(true),
+    durable: launch.durable ?? ((force) => providerRelayChatDurable(launch.chatKey, force)),
     ackFloor: carried.withFloor(launch.markers.ackFloor?.()),
     ...(launch.markers.continuation ? { continuation: launch.markers.continuation } : {}),
     ...(passWhileHeld ? { passWhileHeld } : {})
@@ -178,8 +194,8 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     return null
   }
   const { channel, info } = relay
-  let endedSince = false
-  if (keptProviderRelayAttachable(info) && (await connected(channel.client))) {
+  let [endedSince, newerRefused] = [false, false]
+  if (keptProviderRelayAttachable(info) && (await connectedRelayClient(channel.client))) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
     const attach = await child.start(info.ackedSeq).catch(() => null)
     // An agent that ended can't answer the chat's open, unless its integration opens ended ones.
@@ -205,20 +221,24 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
         handedBack.add(launch.chatKey)
       }
       // A reattached agent is relayed before its placement commits: quit hands it back even then.
-      const handOff = () => (quitting ? detachProviderRelayForQuit(launch.chatKey, null) : null)
+      const handOff = () =>
+        providerRelayQuitting() ? detachProviderRelayForQuit(launch.chatKey, null) : null
       const managed = relayedManagedProcess(child, handOff)
       return { managed, child, reattached: true, keep }
     }
     // Nothing takes this attach's held output: it goes, so the channel keeps none of it.
     channel.release(info.relayId)
+    // A newer Orca's daemon that lists the relay but won't attach it needs that Orca.
+    newerRefused = !endedSince && isNewerDaemonRelayClient(channel.client)
   }
   // A failed attach asks the run's daemon start again; only its word (or proof) ends the run.
+  spendProviderRelayLaunchListing(launch.chatKey)
   const verdict =
     info.exit === null && !endedSince
       ? await providerRelayRunGate(launch.chatKey, 'unknown')
       : 'gone'
   if (verdict !== 'gone') {
-    throw new KeptProviderRelayUnreachableError(launch.chatKey)
+    throw new KeptProviderRelayUnreachableError(launch.chatKey, newerRefused && verdict === 'kept')
   }
   forgetKeptProviderRelay(launch.chatKey, relay)
   // A failed attach never drops unread output.
@@ -242,10 +262,26 @@ export async function launchRelayedProviderProcess(
 ): Promise<RelayedProviderProcess | null> {
   handedBack.delete(relay.chatKey)
   forgetProviderRelayRunPlacement(relay.chatKey)
+  if (relay.attach) {
+    return attachSharedRelay(relay.attach, relay)
+  }
+  // This attempt's own pin, by the spawn token its environment carries.
+  const front = launchProviderRelayFrontPin(relay, launch.env)
+  // An agent given a front runs under its daemon start or not at all (the next send goes app-bound).
+  return refuseUnrelayedFront(relay, front, await launchRelayed(launch, relay, front))
+}
+
+async function launchRelayed(
+  launch: ProviderProcessLaunch,
+  relay: ProviderRelayLaunch,
+  front: ProviderRelayFrontPin | null
+): Promise<RelayedProviderProcess | null> {
   const installed = providerRelayRoute()
   if (!installed) {
     return null
   }
+  // An old agent of this chat that this build can't reattach is still ending: never start beside it.
+  await unsupportedProviderRelayEnded(relay.chatKey)
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(relay.chatKey, 'gone')
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
@@ -263,16 +299,27 @@ export async function launchRelayedProviderProcess(
   if (kept || relay.only === 'reattach') {
     return kept
   }
-  const client = await connected(await installed.current().catch(() => null))
+  const client = await connectedRelayClient(await installed.current().catch(() => null))
+  // An agent given one daemon start's tool front never runs under another start.
+  await refuseMovedProviderRelayFront(
+    relay.chatKey,
+    front,
+    client?.getDaemonIdentity()?.launchNonce
+  )
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (!client || !spec || !(await daemonReadsFolder(client, spec.cwd))) {
+  if (
+    !client ||
+    !spec ||
+    !(await daemonReadsFolder(client, spec.cwd, relay.servesManyFolders === true))
+  ) {
     return null
   }
   const channel = providerRelayChannel(client)
   let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
   try {
     const { chatKey, markers, keep } = relay
-    spawned = await channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep)
+    const policy = policyFor(markers)
+    spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
   } catch {
     // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
     return null
@@ -280,6 +327,9 @@ export async function launchRelayedProviderProcess(
   if (!('relayId' in spawned)) {
     return null
   }
+  await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
+    channel.close(spawned.relayId)
+  )
   const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
   try {
     await child.start(0)
@@ -290,87 +340,4 @@ export async function launchRelayedProviderProcess(
   track(relay.chatKey, child, relay.markers)
   noteProviderRelayRunPlacement(relay.chatKey, client, spawned.relayId, spawned.daemonInstance)
   return { managed: relayedManagedProcess(child), child, reattached: false }
-}
-
-/** From here a dropped daemon stream means quit, so relays stop trying to reattach. */
-export function beginProviderRelayQuit(): void {
-  quitting = true
-}
-
-export function providerRelayQuitting(): boolean {
-  return quitting
-}
-
-/**
- * At quit, a relayed run (its connection rides a relay) goes on under its daemon, so the app writes
- * no turn end for it; only a run that started in this app ends with the quit. Every provider reads
- * this with where its run started, not a flag of its own.
- */
-export function providerRelayRunOutlivesQuit(placement: 'direct' | 'relayed'): boolean {
-  return quitting && placement === 'relayed'
-}
-
-/** Resolves when chat shutdown finished its detaches, at once when no chat is relayed. */
-export function providerRelayDetachesSettled(shutdown: Promise<unknown>): Promise<void> {
-  if (attached.size === 0) {
-    return Promise.resolve()
-  }
-  return withTimeout(
-    shutdown.then(
-      () => {},
-      () => {}
-    ),
-    QUIT_DETACH_WAIT_MS,
-    undefined
-  )
-}
-
-/** True once, for the local end of the agent just handed back to the daemon still running. */
-export function takeProviderRelayHandedBack(chatKey: string): boolean {
-  return handedBack.delete(chatKey)
-}
-
-/** The chat's attached agent kept running from before this app started (same writer, same turn). */
-export function providerRelayReattached(chatKey: string): boolean {
-  const child = attached.get(chatKey)
-  return child !== undefined && reattachedChildren.has(child) && child.exited === null
-}
-
-/** True when quit should hand this chat's agent to the daemon rather than stop it. */
-export function hasAttachedProviderRelay(chatKey: string): boolean {
-  const child = attached.get(chatKey)
-  return child !== undefined && child.exited === null && !child.handedOff
-}
-
-/**
- * Hands the chat's agent to the daemon; it keeps working and the next launch reattaches it. Without
- * `open` (a provider that can't say what work is open) the daemon never idle-stops it.
- */
-export async function detachProviderRelayForQuit(
-  chatKey: string,
-  open: ProviderRelayOpenWork | null
-): Promise<boolean> {
-  const child = attached.get(chatKey)
-  const markers = child ? markersFor.get(child) : undefined
-  if (!child || !markers || child.exited !== null) {
-    return false
-  }
-  attached.delete(chatKey)
-  handedOffAtQuit.add(chatKey)
-  // Listed again, as a hand-back is: a reattach this quit abandons still finds its relay.
-  const relay = relayOf.get(child)
-  if (relay) {
-    rememberKeptProviderRelay(chatKey, relay)
-  }
-  // A failed detach request still hands the agent off: the closing stream detaches it daemon-side.
-  await child.detach(policyFor(markers, carriedFor.get(child)?.merge(open) ?? open)).catch(() => {})
-  return true
-}
-
-/** Chats whose agent this quit handed to its daemon; the process ends with the quit. */
-const handedOffAtQuit = new Set<string>()
-
-/** Handed to its daemon during this quit: its session ends without writing a turn end. */
-export function providerRelayHandedOffAtQuit(chatKey: string): boolean {
-  return handedOffAtQuit.has(chatKey)
 }
