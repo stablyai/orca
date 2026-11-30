@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { capturedClipboardImagePng } from './clipboard-native-image'
+import { capturedClipboardImagePng, readPasteImagePng } from './clipboard-native-image'
 
 const createFromBuffer = vi.hoisted(() =>
   vi.fn((_buffer: Buffer): unknown => {
@@ -52,21 +52,42 @@ describe('capturedClipboardImagePng', () => {
     ['non-binary input', 'iVBORw0KGgo=', 'Clipboard image must be binary data'],
     ['an oversized payload', new Uint8Array(18 * 1024 * 1024 + 1), 'Clipboard image is too large'],
     [
-      'a type paste events never carry',
-      new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]),
-      'Clipboard image could not be decoded'
-    ],
-    [
-      'a truncated PNG header',
-      png(ihdr(1, 1), chunk('IEND')).subarray(0, 16),
-      'Clipboard image could not be decoded'
-    ],
-    [
       'a PNG over the pixel cap',
       png(ihdr(10_000, 10_000), chunk('IEND')),
       'Clipboard image is too large'
     ]
   ])('rejects %s before decoding', (_name, input, message) => {
     expect(() => capturedClipboardImagePng(input)).toThrow(message)
+  })
+
+  it.each([
+    ['a type paste events never carry', new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])],
+    ['a truncated PNG header', png(ihdr(1, 1), chunk('IEND')).subarray(0, 16)],
+    ['a PNG with no IEND', png(ihdr(1, 1), chunk('IDAT', [1]))]
+  ])('leaves %s to the clipboard read without decoding it', (_name, input) => {
+    expect(capturedClipboardImagePng(input)).toBeNull()
+  })
+})
+
+describe('readPasteImagePng', () => {
+  it('saves the native clipboard image when the captured PNG is malformed', async () => {
+    const clipboardPng = Buffer.from(png(ihdr(2, 3), chunk('IEND')))
+    const nativePng = Buffer.from('native clipboard png')
+    createFromBuffer.mockReturnValueOnce({
+      isEmpty: () => false,
+      getSize: () => ({ width: 2, height: 3 }),
+      toPNG: () => nativePng
+    })
+    const reader = {
+      availableFormats: async () => ['image/png'],
+      readBuffer: async (format: string) =>
+        format === 'image/png' ? clipboardPng : Buffer.alloc(0),
+      has: async () => false,
+      readHtml: async () => ''
+    }
+    const missingIend = png(ihdr(2, 3), chunk('IDAT', [1, 2, 3]))
+
+    expect(await readPasteImagePng(missingIend, reader)).toBe(nativePng)
+    expect(createFromBuffer).toHaveBeenLastCalledWith(clipboardPng)
   })
 })

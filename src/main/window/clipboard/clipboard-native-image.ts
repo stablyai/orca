@@ -24,7 +24,10 @@ function decodeClipboardImageBuffer(buffer: Buffer): NativeImage {
   return image
 }
 
-/** A paste event's PNG arrives as untrusted IPC data; only a bounded PNG reaches the decoder. */
+/**
+ * A paste event's PNG arrives as untrusted IPC data; only a bounded PNG reaches the decoder.
+ * Null when absent or unusable, so a source app's malformed PNG still pastes from the clipboard.
+ */
 export function capturedClipboardImagePng(bytes: unknown): Buffer | null {
   if (bytes === undefined) {
     return null
@@ -37,7 +40,7 @@ export function capturedClipboardImagePng(bytes: unknown): Buffer | null {
   const png = stripPngMetadata(bytes)
   // Unreadable dimensions could not be bounded before decoding.
   if (!png || !readRasterImageDimensions(png) || decodeClipboardImageBuffer(png).isEmpty()) {
-    throw new Error('Clipboard image could not be decoded')
+    return null
   }
   return png
 }
@@ -69,7 +72,7 @@ export async function readClipboardNativeImage(
 }
 
 /** The clipboard's picture as PNG, or null when it holds none. */
-export async function readClipboardImagePng(reader: ClipboardFormatReader): Promise<Buffer | null> {
+async function readClipboardImagePng(reader: ClipboardFormatReader): Promise<Buffer | null> {
   const source = await readClipboardImageSource(reader)
   if (!source) {
     return null
@@ -84,4 +87,12 @@ export async function readClipboardImagePng(reader: ClipboardFormatReader): Prom
         openFile: (filePath) => open(filePath, 'r')
       })
     : null
+}
+
+/** The paste event's PNG, or the clipboard's when the event carried none or an unusable one. */
+export async function readPasteImagePng(
+  eventImageBytes: unknown,
+  reader: ClipboardFormatReader
+): Promise<Buffer | null> {
+  return capturedClipboardImagePng(eventImageBytes) ?? readClipboardImagePng(reader)
 }

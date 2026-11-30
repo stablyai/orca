@@ -50,11 +50,7 @@ import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachment
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
-import {
-  capturedClipboardImagePng,
-  readClipboardImagePng,
-  readClipboardNativeImage
-} from './clipboard-native-image'
+import { readClipboardNativeImage, readPasteImagePng } from './clipboard-native-image'
 import { clipboardImagePngBytes } from './clipboard-image-png-encode'
 import {
   ClipboardPublisherBusyError,
@@ -190,9 +186,7 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const png =
-        capturedClipboardImagePng(args?.eventImageBytes) ??
-        (await readClipboardImagePng(clipboardFormatSnapshot()))
+      const png = await readPasteImagePng(args?.eventImageBytes, clipboardFormatSnapshot())
       return png ? saveClipboardImageBufferForTarget(png, args, handlerOptions) : null
     }
   )
