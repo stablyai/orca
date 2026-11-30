@@ -17,7 +17,11 @@ export function sampleTree(appPid, daemonPids) {
     for (const child of children.get(row.pid) ?? []) {
       walk(
         child,
-        role === 'main' ? helperRole(child.comm) : role === 'daemon' ? 'daemon-child' : role
+        role === 'main'
+          ? helperRole(`${child.comm} ${child.args}`)
+          : role === 'daemon'
+            ? 'daemon-child'
+            : role
       )
     }
   }

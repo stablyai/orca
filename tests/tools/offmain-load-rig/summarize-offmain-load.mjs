@@ -71,6 +71,89 @@ for (const key of keys) {
 }
 line()
 
+line("## Runtime vs Electron-only, % of the whole main thread's busy time (mean ± sd across runs)")
+line()
+line(
+  'Whole main thread = V8-visible work (CPU profile) + Chromium/Electron native work outside V8. Native comes from `sample` on macOS (the matching `*-native` window) and from main-thread CPU minus V8 busy elsewhere. GC is split by who allocated (sampling heap profile). "Unattributed" is V8 native frames and node internals with no Orca caller.'
+)
+line()
+line(
+  '| profile | window | main busy % of wall | runtime % | Electron-only % (shell JS + Chromium native) | of which Chromium native % | host % | unattributed % |'
+)
+line('|---|---|---|---|---|---|---|---|')
+const NATIVE_PARTNER = {
+  idle: 'idle-native',
+  'idle-profiled': 'idle-native',
+  's10x5-browser': 's10x5-browser-native'
+}
+const nativePct = (profile, run, window) => {
+  const partner = NATIVE_PARTNER[window] ?? 's10x5-native'
+  const rows =
+    groups.get(`${profile}|${partner}`) ??
+    groups.get(`${profile}|s10x5-native`) ??
+    (partner === 'idle-native' ? null : groups.get(`${profile}|s10x5-browser-native`)) ??
+    []
+  const own = rows.find((r) => r.run === run) ?? rows[0]
+  const self = own?.nativeMainThread?.selfSamples
+  if (self) {
+    return ((self['chromium-native'] ?? 0) / own.nativeMainThread.totalSamples) * 100
+  }
+  // No sampler (Windows): main-thread CPU of the probe-free partner minus what V8 saw busy in the probed window.
+  const probeFree = groups
+    .get(`${profile}|${partner === 'idle-native' ? 'idle' : 's10x5-noprobe'}`)
+    ?.find((r) => r.run === run)
+  const probed = groups
+    .get(`${profile}|${partner === 'idle-native' ? 'idle-profiled' : 's10x5'}`)
+    ?.find((r) => r.run === run)
+  if (probeFree?.mainThreadCpuPct == null || !probed?.analysis) {
+    return Number.NaN
+  }
+  return Math.max(0, probeFree.mainThreadCpuPct - probed.analysis.busyPct)
+}
+const wholeSplits = new Map()
+for (const key of keys) {
+  const [profile, window] = key.split('|')
+  if (/native|noprobe|stall|trace|startup|terminal-create/.test(window)) {
+    continue
+  }
+  const rows = groups.get(key).filter((r) => r.analysis)
+  const parts = rows.map((r) => {
+    const a = r.analysis
+    const v8 = a.busyPct
+    const pct = (klass) => ((a.splitPctOfBusy[klass] ?? 0) / 100) * v8
+    const owned = ['runtime', 'shell', 'host'].reduce(
+      (sum, klass) => sum + (a.allocationPct?.[klass] ?? 0),
+      0
+    )
+    const gcShare = (klass) =>
+      owned ? (a.allocationPct[klass] ?? 0) / owned : klass === 'runtime' ? 1 : 0
+    const native = nativePct(profile, r.run, window)
+    const total = v8 - pct('rig') + (Number.isFinite(native) ? native : 0)
+    const runtime = pct('runtime') + pct('gc') * gcShare('runtime')
+    const shellJs = pct('shell') + pct('gc') * gcShare('shell')
+    const host = pct('host') + pct('gc') * gcShare('host')
+    const unattributed = pct('native') + pct('unowned')
+    const share = (value) => (total ? (value / total) * 100 : Number.NaN)
+    return {
+      busy: total,
+      runtime: share(runtime),
+      electron: share(shellJs + (Number.isFinite(native) ? native : 0)),
+      chromium: share(Number.isFinite(native) ? native : 0),
+      host: share(host),
+      unattributed: share(unattributed)
+    }
+  })
+  if (parts.length === 0) {
+    continue
+  }
+  wholeSplits.set(key, parts)
+  const col = (name) => fmt(parts.map((p) => p[name]))
+  line(
+    `| ${profile} | ${window} | ${col('busy')} | ${col('runtime')} | ${col('electron')} | ${col('chromium')} | ${col('host')} | ${col('unattributed')} |`
+  )
+}
+line()
+
 line('## Main busy split, V8-visible work (JS + GC + V8 native), % of busy (mean across runs)')
 line()
 const CLASSES = ['runtime', 'shell', 'host', 'gc', 'native', 'unowned', 'rig', 'injected']

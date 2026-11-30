@@ -36,7 +36,7 @@ export function listProcesses() {
       startedAtMs: row.s
     }))
   }
-  return execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,rss=,time=,comm='], {
+  return execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,rss=,time=,command='], {
     encoding: 'utf8',
     env: { ...process.env, LC_ALL: 'C' }
   })
@@ -49,7 +49,7 @@ export function listProcesses() {
       rssKb: Number(rss),
       cpuMs: cpuTimeMs(time),
       comm,
-      args: '',
+      args: comm,
       startedAtMs: 0
     }))
 }
