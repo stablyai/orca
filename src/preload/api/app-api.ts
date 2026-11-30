@@ -38,6 +38,8 @@ export type AppApi = {
   relaunch: () => Promise<void>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */
   restart: () => Promise<void>
+  /** Ordinary user quit, like the app menu Quit; close guards may cancel it. */
+  quit: () => Promise<void>
   /** Main classifies teardown before Electron emits process-gone events. */
   reload: () => Promise<void>
   stageBeforeUnloadSync: (args: {
@@ -100,4 +102,8 @@ export type PlatformApi = {
 
 export type E2EApi = {
   getConfig: () => E2EConfig
+  menuBar: (command: {
+    operation: 'inspect' | 'invoke' | 'tracking'
+    action?: string
+  }) => Promise<unknown>
 }
