@@ -773,7 +773,8 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
       },
       signal
     )
-    await Promise.resolve()
+    // Drain a full event-loop turn past waitWaking() so eval would have executed if barrier broke.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(events).toEqual(['reopen-start'])
 
     finishReopen()
@@ -831,8 +832,7 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
       expect(dependencies.routeWebContents.navigateGuest).toHaveBeenCalledTimes(1)
     )
     failJoinedReopen()
-    await Promise.resolve()
-    await Promise.resolve()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
 
     expect(executor.hasPage('page-a', 7)).toBe(true)
     expect(renderer.retirePage).not.toHaveBeenCalled()
