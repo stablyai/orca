@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
+import { PushBadgeSync } from './push-badge-sync'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('PushBadgeSync', () => {
+  it('sends one badge per phone token, and moves to the remaining row when the newest goes', async () => {
+    vi.useFakeTimers()
+    const later = Date.now() + 60_000
+    const registration = (registrationId: string, expiresAt: number): MobilePushRegistration => ({
+      registrationId,
+      filter: { badge: true },
+      expiresAt,
+      tokenDigest: 'phone'
+    })
+    let devices = [
+      { deviceId: 'phone-lan', pushRegistration: registration('lan', later) },
+      { deviceId: 'phone-tailscale', pushRegistration: registration('tailscale', later + 1) }
+    ]
+    const sent: string[][] = []
+    const sync = new PushBadgeSync({
+      client: {
+        send: async ({ registrationIds }) => {
+          sent.push([...registrationIds])
+          return {
+            ok: true,
+            results: registrationIds.map((registrationId) => ({
+              registrationId,
+              status: 'queued'
+            }))
+          }
+        }
+      },
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      runtime: { countUnreadWorkspaces: () => 3, onUnreadStateWritten: () => () => {} }
+    })
+
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toEqual([['tailscale']])
+
+    devices = devices.filter((device) => device.deviceId !== 'phone-tailscale')
+    sync.request()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toEqual([['tailscale'], ['lan']])
+    sync.stop()
+  })
+})

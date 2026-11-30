@@ -21,6 +21,7 @@ import {
 } from '../../../mcp-servers/agent-configs/agent-mcp-import'
 import { AgentMcpConfigEditError } from '../../../mcp-servers/agent-configs/agent-mcp-config-removal'
 import { hasMcpAgentProblem } from '../../../mcp-servers/mcp-agent-problems'
+import { thisAppOrcaCliLauncher } from '../../../cli/launchers/this-app-orca-cli-launcher'
 import { terminalMcpAdapterFor } from '../../../mcp-servers/terminal/terminal-mcp-adapters'
 import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { findOwnMcpServer, readMcpAgentFiles } from '../../../mcp-servers/mcp-host-list-file-reads'
@@ -41,11 +42,14 @@ const isLocal = (executionHostId: string | null | undefined): boolean =>
 async function hostListReaches(agents: readonly string[]): Promise<AgentMcpReach> {
   // The consent is read only when a file-based agent is asked about.
   const asksFiles = agents.some((agent) => MCP_FILE_AGENTS.some((fileAgent) => fileAgent === agent))
-  const agentFiles = asksFiles ? await readMcpAgentFiles() : null
+  const hasLauncher = asksFiles
+    ? thisAppOrcaCliLauncher(getAppEnvironment().getPath('userData')) !== null
+    : false
+  const agentFiles = asksFiles && hasLauncher ? await readMcpAgentFiles() : null
   return (agent) => {
     const fileAgent = MCP_FILE_AGENTS.find((candidate) => candidate === agent)
     if (fileAgent) {
-      return agentFiles?.[fileAgent] === true
+      return hasLauncher && agentFiles?.[fileAgent] === true
     }
     return isTuiAgent(agent) && terminalMcpAdapterFor(agent) !== null && !hasMcpAgentProblem(agent)
   }

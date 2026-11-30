@@ -35,6 +35,10 @@ jobs:
           cache-pnpm-store-lookup-only: 'true'
       - name: Verify native cache is usable
         run: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --check-only
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        if: matrix.runner == 'ubuntu-24.04-arm'
+        with:
+          save-cache: 'true'
 
   # node-server's hosted macOS lane needs nothing; this serves hosted macOS PR contracts and updater tests.
   warm-macos-runtime:

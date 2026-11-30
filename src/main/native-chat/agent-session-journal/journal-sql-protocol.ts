@@ -16,6 +16,8 @@ export type JournalSqlRequest = {
     | { type: 'close' }
     /** Mark a chat's already queued writes urgent; no reply. */
     | { type: 'promote'; sessionId: string }
+    /** Compressed tool-output writes, applied on receipt so no later write runs before it; no reply. */
+    | { type: 'stored-output-writes'; enabled: boolean }
 }
 
 /** Where one request's time went inside the writer; `op` is a closed operation-kind word. */

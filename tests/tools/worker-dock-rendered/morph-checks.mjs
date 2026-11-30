@@ -81,7 +81,7 @@ export async function runMorphChecks({ check, scene, assert }) {
     })
   )
 
-  await check('a lone worker opens from its title width, never narrower', () =>
+  await check('a lone worker opens from its folded width, never narrower', () =>
     scene('oneFolded720', {}, async (page) => {
       const folded = await chip(page).boundingBox()
       await toggle(page).focus()

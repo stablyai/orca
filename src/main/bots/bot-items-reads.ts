@@ -50,18 +50,17 @@ export class BotItemsReads extends BotItemsTables {
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
-  /** Up to `limit` distinct items linking any of these refs, by the ref index: enough to tell
-   *  whether any item but one holds them, without reading every link. */
-  itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit: number): string[] {
+  /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
+  itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
     if (refs.length === 0) {
       return []
     }
-    return this.db
-      .prepare(
-        `SELECT DISTINCT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?)) LIMIT ?`
-      )
-      .all(kind, JSON.stringify(refs), limit)
-      .map((row) => String(row.item_uid))
+    const base = `SELECT DISTINCT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
+    const rows =
+      limit === undefined
+        ? this.db.prepare(base).all(kind, JSON.stringify(refs))
+        : this.db.prepare(`${base} LIMIT ?`).all(kind, JSON.stringify(refs), limit)
+    return rows.map((row) => String(row.item_uid))
   }
 
   /** An item and where its work started (its `made` event's `startedIn`), in one call: what a
@@ -86,6 +85,21 @@ export class BotItemsReads extends BotItemsTables {
       .prepare(`SELECT DISTINCT ref FROM item_links WHERE kind = 'dispatch'`)
       .all()
       .map((row) => String(row.ref))
+  }
+
+  /** In progress items that link at least one Dispatch: the only non-waiting items a usage-limit stop can move. */
+  workingDispatchItemUids(): string[] {
+    return this.db
+      .prepare(
+        `SELECT items.uid FROM items
+         WHERE items.status = 'working'
+           AND EXISTS (
+             SELECT 1 FROM item_links
+             WHERE item_links.item_uid = items.uid AND item_links.kind = 'dispatch'
+           )`
+      )
+      .all()
+      .map((row) => String(row.uid))
   }
 
   /** The bot's own items, newest change first, with exact counts per status. */
@@ -133,17 +147,25 @@ export class BotItemsReads extends BotItemsTables {
     return { items, counts }
   }
 
-  /** Every Needs you item's bot, last activity and snooze, so the bot list counts what needs the owner. */
-  needsYou(): { botId: string; lastActivityAt: number; snoozedUntil: number | null }[] {
+  /** Every Needs you item's bot, last activity, snooze and newest event by anyone but the owner, so the
+   *  bot list counts what needs the owner and says whether any of it is new to them. */
+  needsYou(): {
+    botId: string
+    lastActivityAt: number
+    snoozedUntil: number | null
+    othersLastEventId: number
+  }[] {
     return this.db
       .prepare(
-        `SELECT owner_bot_id, last_activity_at, snoozed_until FROM items WHERE status = 'needs_you'`
+        `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
+           WHERE status = 'needs_you'`
       )
       .all()
       .map((row) => ({
         botId: String(row.owner_bot_id),
         lastActivityAt: Number(row.last_activity_at),
-        snoozedUntil: optionalInteger(row, 'snoozed_until')
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        othersLastEventId: Number(row.others_last_event_id)
       }))
   }
 

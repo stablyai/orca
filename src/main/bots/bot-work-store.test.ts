@@ -135,4 +135,56 @@ describe('BotWorkStore', () => {
     expect(store.liveRows()).toHaveLength(3)
     expect(store.liveRows('bot-2')).toHaveLength(1)
   })
+
+  it('matches isOpen and close semantics exactly in isOpenBatch and closeBatch', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bot-work-batch-'))
+    dirs.push(dir)
+    const path = botWorkStoreFile(dir)
+    const store = openStore(path)
+    const first = store.bind(bind({ dispatchId: 'd-1' }))!
+    const second = store.replace(first, bind({ dispatchId: 'd-2' }))!
+    const third = store.bind(
+      bind({ address: { source: 'linear', externalId: 'ENG-2' }, dispatchId: 'd-3' })
+    )!
+
+    // Insert a row with an unknown future source to verify isOpenBatch skips it just like isOpen.
+    const raw = new SyncDatabase(path)
+    raw.exec(
+      `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id,
+         host, created_at) VALUES ('future-row', 'bot-1', 'later-source', 'x', 1, 't', 'd', 'local', 1)`
+    )
+    raw.close()
+
+    expect(store.isOpenBatch([])).toEqual([])
+    expect(store.closeBatch([])).toBe(0)
+
+    const refs = [
+      first,
+      second,
+      { rowId: second.rowId, generation: 99 },
+      third,
+      { rowId: 'missing', generation: 1 },
+      { rowId: 'future-row', generation: 1 }
+    ]
+    expect(store.isOpenBatch(refs)).toEqual(refs.map((ref) => store.isOpen(ref)))
+    expect(store.isOpenBatch(refs)).toEqual([true, true, false, true, false, false])
+
+    // Batch close closes only matching open generations and leaves already-closed/stale untouched.
+    const closedCount = store.closeBatch([
+      { ref: first, reason: 'stopped' },
+      { ref: { rowId: second.rowId, generation: 99 }, reason: 'task_gone' },
+      { ref: third, reason: 'workspace_gone' }
+    ])
+    expect(closedCount).toBe(2)
+    expect(store.isOpenBatch(refs)).toEqual(refs.map((ref) => store.isOpen(ref)))
+    expect(store.isOpenBatch(refs)).toEqual([false, true, false, false, false, false])
+
+    // Re-closing already closed rows is a compare-and-swap no-op.
+    expect(
+      store.closeBatch([
+        { ref: first, reason: 'owner_reset' },
+        { ref: third, reason: 'owner_reset' }
+      ])
+    ).toBe(0)
+  })
 })
