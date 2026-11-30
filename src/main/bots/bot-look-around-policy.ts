@@ -153,7 +153,8 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   if (refused !== undefined) {
     return notARead(`"${refused}" makes "${name}" more than a read`)
   }
-  if (name === 'orca bot chats' && args[0] === 'open') {
+  // The CLI drops flags before it reads the subcommand, so `open` after any flag is still `open`.
+  if (name === 'orca bot chats' && args.includes('open')) {
     return notARead('"orca bot chats open" changes which tabs are open')
   }
   if (program === 'gh' && !ghStaysOnGitHub(args)) {

@@ -13,27 +13,10 @@ import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-
-type RunVerdict = 'live' | 'unverifiable' | 'exited'
-
-// A relay verdict lists the daemon's relays, so each recovering worker asks at most once a minute, and
-// concurrent failures of one worker share one ask. Expired entries go once the map doubles, so it holds
-// only the workers failing within about a minute, at amortized constant cost.
-const RELAY_ASK_INTERVAL_MS = 60_000
-const relayAsks = new Map<string, { at: number; verdict: Promise<RunVerdict> }>()
-let relayAsksPruneAt = 256
-
-function pruneRelayAsks(now: number): void {
-  if (relayAsks.size < relayAsksPruneAt) {
-    return
-  }
-  for (const [sessionId, ask] of relayAsks) {
-    if (now - ask.at >= RELAY_ASK_INTERVAL_MS) {
-      relayAsks.delete(sessionId)
-    }
-  }
-  relayAsksPruneAt = Math.max(256, relayAsks.size * 2)
-}
+import {
+  sharedRelayVerdict,
+  type ChatWorkerRunVerdict as RunVerdict
+} from './chat-worker-relay-verdicts'
 
 /** A refused restart proves nothing until the lease is adjudicated and no owner handoff (a start
  *  proving itself, or recovery of one it could not stop) is under way. */
@@ -64,20 +47,14 @@ async function chatWorkerRunLiveness(sessionId: string): Promise<RunVerdict> {
   if (agentSessionRunPlacement(record)?.kind !== 'relayed') {
     return lease.deathEvidence !== null ? 'exited' : 'unverifiable'
   }
-  const now = Date.now()
-  const asked = relayAsks.get(sessionId)
-  if (asked && now - asked.at < RELAY_ASK_INTERVAL_MS) {
-    return asked.verdict
-  }
-  pruneRelayAsks(now)
-  const verdict = import('../../../../provider-relay/app-provider-relays')
-    .then(({ providerRelayRunLiveness }) => providerRelayRunLiveness(record, { observe: true }))
-    .then((relay): RunVerdict =>
-      relay === 'gone' ? 'exited' : relay === 'kept' ? 'live' : 'unverifiable'
-    )
-    .catch((): RunVerdict => 'unverifiable')
-  relayAsks.set(sessionId, { at: now, verdict })
-  return verdict
+  return sharedRelayVerdict(sessionId, () =>
+    import('../../../../provider-relay/app-provider-relays')
+      .then(({ providerRelayRunLiveness }) => providerRelayRunLiveness(record, { observe: true }))
+      .then((relay): RunVerdict =>
+        relay === 'gone' ? 'exited' : relay === 'kept' ? 'live' : 'unverifiable'
+      )
+      .catch((): RunVerdict => 'unverifiable')
+  )
 }
 
 export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost {
