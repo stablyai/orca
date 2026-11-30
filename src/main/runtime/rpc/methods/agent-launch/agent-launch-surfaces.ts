@@ -205,8 +205,9 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const { runtime } = context
+      const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (freshLaunch && typeof runtime.deliverStartupFollowup === 'function') {
+      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
         return runtime.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },

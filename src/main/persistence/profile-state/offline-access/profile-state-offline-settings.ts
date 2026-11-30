@@ -19,6 +19,11 @@ import { assertProfileStateCanInitialize } from '../recovery/profile-state-recov
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
 import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
+import {
+  NEW_PROFILE_COHORT_SEEDS,
+  newProfileSeededState,
+  seedTelemetryOnlyProfileJson
+} from '../../loading-store/profile-loading/new-profile-cohort-seeds'
 
 export type ProfileStateOfflineLocation = {
   dataFile: string
@@ -89,10 +94,17 @@ export function updateAgentHookSettingsInProfileState(
       nativeChatAutoContinueAfterUsageLimitDefaultedOn: _autoContinueMigrated,
       agentLaunchChoices: _launchChoices,
       artifactSharingEnabled: _artifactSharingEnabled,
+      floatingTerminalEnabled: _floatingTerminalEnabled,
+      floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
       ...settingsDefaults
     } = getDefaultPersistedState(homedir()).settings
+    // Every commit bumps the revision, so revision 0 is a never-written profile; the
+    // expectedRevision fence below rejects a racing first save, whose retry then sees it written.
+    const cohortSeeds =
+      domains.revision === 0 && persistedSettings === undefined ? NEW_PROFILE_COHORT_SEEDS : {}
     const settings = {
       ...settingsDefaults,
+      ...cohortSeeds,
       ...(isRecord(persistedSettings) ? persistedSettings : {}),
       agentStatusHooksEnabled: enabled
     }
@@ -125,7 +137,10 @@ export function updateAgentHookSettingsFromProfileState(
     const migrated = migrateProfileStateToSqlite({
       ...location,
       expectedLegacyJson: rawJson,
-      serializedState: rawJson ?? JSON.stringify(getDefaultPersistedState(homedir()))
+      serializedState:
+        rawJson === undefined
+          ? JSON.stringify(newProfileSeededState())
+          : seedTelemetryOnlyProfileJson(rawJson)
     })
     migrated.authority.close()
   }

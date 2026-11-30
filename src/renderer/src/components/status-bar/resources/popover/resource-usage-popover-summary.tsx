@@ -6,7 +6,7 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { DaemonActionsApi } from '../../../shared/useDaemonActions'
-import { formatMemory } from './resource-usage-metrics'
+import { formatMemory, formatMemoryCompact } from './resource-usage-metrics'
 import type { ResourceOwnerSplit } from './resource-owner-split'
 import { resourceOwnerLabels, type ResourceOwnerKey } from './resource-owner-labels'
 
@@ -129,12 +129,17 @@ export function renderSessionsOnlyErrorBanner(t: Translate = translate): React.J
 }
 
 const OWNER_SWATCH_CLS = {
-  orca: 'bg-chart-2 dark:bg-chart-1',
-  agents: 'bg-chart-5 dark:bg-chart-2',
+  orca: 'bg-blue-500 dark:bg-blue-400',
+  browsers: 'bg-violet-500 dark:bg-violet-400',
+  agents: 'bg-teal-500 dark:bg-teal-400',
   yourProcesses: 'bg-foreground/45'
 } as const
 
-const OWNERS = ['orca', 'agents', 'yourProcesses'] as const
+function visibleOwners(split: ResourceOwnerSplit): readonly ResourceOwnerKey[] {
+  return split.browsers
+    ? (['orca', 'browsers', 'agents', 'yourProcesses'] as const)
+    : (['orca', 'agents', 'yourProcesses'] as const)
+}
 
 function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element {
   return (
@@ -145,25 +150,43 @@ function OwnerSwatch({ owner }: { owner: ResourceOwnerKey }): React.JSX.Element 
   )
 }
 
-/** Each owner's share of their combined memory; shared pages make host-based shares unreliable. */
-function barWidths(split: ResourceOwnerSplit): Record<ResourceOwnerKey, number> {
-  const tracked = split.orca.memory + split.agents.memory + split.yourProcesses.memory
-  const pct = (bytes: number): number => (tracked > 0 ? (bytes / tracked) * 100 : 0)
+function safeBytes(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: number) {
+  const orca = safeBytes(split.orca.memory)
+  const browsers = safeBytes(split.browsers?.memory)
+  const agents = safeBytes(split.agents.memory)
+  const yourProcesses = safeBytes(split.yourProcesses.memory)
+  const trackedBytes = orca + browsers + agents + yourProcesses
+  const hostBytes = safeBytes(hostTotalMemory)
+  // Shared pages can make the tracked sum exceed physical RAM.
+  const scale = Math.max(hostBytes, trackedBytes) || 1
+  const orcaPct = (orca / scale) * 100
+  const browsersPct = Math.min(100 - orcaPct, (browsers / scale) * 100)
+  const agentsPct = Math.min(100 - (orcaPct + browsersPct), (agents / scale) * 100)
+  const otherPct = Math.min(
+    100 - (orcaPct + browsersPct + agentsPct),
+    (yourProcesses / scale) * 100
+  )
   return {
-    orca: pct(split.orca.memory),
-    agents: pct(split.agents.memory),
-    yourProcesses: pct(split.yourProcesses.memory)
+    trackedBytes,
+    hostBytes,
+    widths: { orca: orcaPct, browsers: browsersPct, agents: agentsPct, yourProcesses: otherPct }
   }
 }
 
 export function renderResourceUsageSummary(
   {
     ownerSplit,
+    hostTotalMemory,
     commitBadgeLabel,
     commitToneClass,
     orphanCount
   }: {
     ownerSplit: ResourceOwnerSplit
+    hostTotalMemory?: number
     commitBadgeLabel: string | null
     commitToneClass: string | null
     orphanCount: number
@@ -171,31 +194,42 @@ export function renderResourceUsageSummary(
   t: Translate = translate
 ): React.JSX.Element {
   const labels = resourceOwnerLabels(t)
-  const widths = barWidths(ownerSplit)
+  const owners = visibleOwners(ownerSplit)
+  const { trackedBytes, hostBytes, widths } = getResourceMemoryBar(ownerSplit, hostTotalMemory)
+  const trackedLabel = formatMemoryCompact(trackedBytes)
+  const hostTotalLabel = hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
-    'Committed by Orca, agents and terminals'
+    'Committed by Orca, browser, agents and terminals'
   )
   return (
     <div className="shrink-0 border-b border-border px-3 pt-2 pb-1.5 text-xs tabular-nums">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        {OWNERS.map((owner) => (
-          <span key={owner} className="inline-flex items-baseline gap-1 whitespace-nowrap">
-            <span className="self-center">
-              <OwnerSwatch owner={owner} />
-            </span>
-            <span className="text-muted-foreground">{labels[owner]}</span>
-            <span className="font-medium text-foreground">
-              {formatMemory(ownerSplit[owner].memory)}
-            </span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <span className="min-w-0 font-semibold text-foreground wrap-anywhere">
+          {t('resourceManager.memory', 'Memory')}
+        </span>
+        <span
+          className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground"
+          aria-hidden={hostTotalLabel !== null}
+        >
+          <span className="font-semibold text-foreground">{trackedLabel}</span>
+          {hostTotalLabel ? ` / ${hostTotalLabel}` : null}
+        </span>
+        {hostTotalLabel && (
+          <span className="sr-only">
+            {t(
+              'resourceManager.trackedMemoryOfCapacity',
+              '{{tracked}} tracked out of {{capacity}} physical RAM',
+              { tracked: trackedLabel, capacity: hostTotalLabel }
+            )}
           </span>
-        ))}
+        )}
       </div>
       <div
-        className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-foreground/[0.06]"
+        className="mt-1.5 flex h-[7px] overflow-hidden rounded-full bg-foreground/[0.08]"
         aria-hidden
       >
-        {OWNERS.map((owner) => (
+        {owners.map((owner) => (
           <span
             key={owner}
             className={cn('h-full', OWNER_SWATCH_CLS[owner])}
@@ -203,11 +237,24 @@ export function renderResourceUsageSummary(
           />
         ))}
       </div>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+        {owners.map((owner) => (
+          <span key={owner} className="inline-flex max-w-full items-baseline gap-1">
+            <span className="shrink-0 self-center">
+              <OwnerSwatch owner={owner} />
+            </span>
+            <span className="min-w-0 text-muted-foreground wrap-anywhere">{labels[owner]}</span>
+            <span className="shrink-0 font-medium whitespace-nowrap text-foreground">
+              {formatMemory(ownerSplit[owner]?.memory ?? 0)}
+            </span>
+          </span>
+        ))}
+      </div>
       {(commitBadgeLabel !== null && commitToneClass) || orphanCount > 0 ? (
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-2xs text-muted-foreground">
           {commitBadgeLabel !== null && commitToneClass && (
-            <span className={cn('whitespace-nowrap', commitToneClass)}>
-              {privateLabel} {commitBadgeLabel}
+            <span className={cn('min-w-0 wrap-anywhere', commitToneClass)}>
+              {privateLabel} <span className="whitespace-nowrap">{commitBadgeLabel}</span>
             </span>
           )}
           {orphanCount > 0 && (

@@ -17,9 +17,13 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 
 installWorkerSendLedger('orca-bots-db')
 
+const IDLE_SHRINK_MS = 30_000
+let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
+
 /** A store the worker opened: runs one named call, or answers that it has no such call. */
 type OpenStore = {
   call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
+  shrinkMemory: () => void
   dispose: () => void
 }
 
@@ -28,6 +32,7 @@ function openItems(path: string): OpenStore {
   return {
     call: (op, args) =>
       isBotItemsOp(op) ? { found: true, value: callBotItemsOp(store, op, args) } : { found: false },
+    shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
   }
 }
@@ -37,6 +42,7 @@ function openWork(path: string): OpenStore {
   return {
     call: (op, args) =>
       isBotWorkOp(op) ? { found: true, value: callBotWorkOp(store, op, args) } : { found: false },
+    shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
   }
 }
@@ -48,6 +54,7 @@ const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
   feishu: (path) => {
     const store = new FeishuInbox(path)
     return {
+      shrinkMemory: () => store.shrinkMemory(),
       dispose: () => store.close(),
       call: (op, args) => {
         if (!isFeishuOp(op)) {
@@ -96,8 +103,27 @@ export function handleBotsDbRequest(request: BotsDbWorkerRequest): BotsDbWorkerR
   }
 }
 
+function clearIdleShrink(): void {
+  if (idleShrinkTimer !== undefined) {
+    clearTimeout(idleShrinkTimer)
+    idleShrinkTimer = undefined
+  }
+}
+
+function scheduleIdleShrink(): void {
+  clearIdleShrink()
+  idleShrinkTimer = setTimeout(() => {
+    idleShrinkTimer = undefined
+    for (const store of opened.values()) {
+      store.shrinkMemory()
+    }
+  }, IDLE_SHRINK_MS)
+  idleShrinkTimer.unref?.()
+}
+
 /** Closes every open file; the next request reopens. */
 export function closeBotsDbStores(): void {
+  clearIdleShrink()
   for (const store of opened.values()) {
     store.dispose()
   }
@@ -107,7 +133,9 @@ export function closeBotsDbStores(): void {
 const port = parentPort
 if (port) {
   port.on('message', (request: BotsDbWorkerRequest) => {
+    clearIdleShrink()
     port.postMessage(handleBotsDbRequest(request))
+    scheduleIdleShrink()
   })
   port.on('close', closeBotsDbStores)
 }

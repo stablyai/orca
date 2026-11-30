@@ -48,6 +48,15 @@ export class FeishuInbox {
   close(): void {
     this.db.close()
   }
+  shrinkMemory(): void {
+    if (!this.db.isTransaction) {
+      try {
+        this.db.pragma('shrink_memory')
+      } catch {
+        // Best-effort release of idle SQLite page cache.
+      }
+    }
+  }
   bindings(scope: string): Binding[] {
     return this.db
       .prepare(

@@ -1,4 +1,5 @@
 import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigation-command'
+import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import { useCallback, useRef } from 'react'
@@ -136,6 +137,7 @@ export function useRemoteBrowserPageNavigation({
 
   const stopRemotePage = useCallback(async (): Promise<void> => {
     const target = runtimeTarget()
+    clearRemoteBrowserPendingInitialOpen(browserTab.id)
     if (!target || stagedPage) {
       return
     }
@@ -170,6 +172,7 @@ export function useRemoteBrowserPageNavigation({
     }
   }, [
     abandonRemoteNavigation,
+    browserTab.id,
     closeMissingRemotePage,
     createRemoteOperationToken,
     isCurrentRemoteOperationToken,
