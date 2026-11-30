@@ -1,90 +1,63 @@
 import { extname } from 'node:path'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import {
   isConnectorFileId,
-  isImageFileType,
+  isConnectorFileType,
   isSlackMessageRef
 } from '../../shared/connector-asker-file-validation'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import {
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES
 } from '../../shared/file-content/image-file-signature'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
-
-type ConnectorImageUpload = { path: string; discard?: () => Promise<void> }
-
-export type ConnectorImage = ConnectorImageUpload & { fileId: string; bytes: number }
-
-// Only the attachment sweeper owns overflow. Delivery completion never waits on a filesystem remove.
-const cleanupSlots = new PrioritySemaphore(4)
-const MAX_PENDING_CLEANUPS = 80
-let pendingCleanups = 0
-
-function discardInBackground(discard: () => Promise<void>): void {
-  if (pendingCleanups >= MAX_PENDING_CLEANUPS) {
-    return
-  }
-  pendingCleanups += 1
-  void cleanupSlots.acquire(0).then(async (release) => {
-    try {
-      await discard()
-    } catch {
-      // The existing sweep reclaims an unclaimed upload when removal fails.
-    } finally {
-      pendingCleanups -= 1
-      release()
-    }
-  })
-}
-
-export class StagedConnectorImages {
-  readonly direct: ConnectorImage[]
-  readonly earlier: ConnectorImage[]
-  private retained: readonly ConnectorImage[] = []
-
-  constructor(
-    private readonly images: readonly ConnectorImage[],
-    directCount: number | undefined
-  ) {
-    this.direct = images.slice(0, directCount)
-    this.earlier = directCount === undefined ? [] : images.slice(directCount)
-  }
-
-  retain(images: readonly ConnectorImage[]): void {
-    this.retained = images
-  }
-
-  discardUnused(): void {
-    for (const image of this.images) {
-      if (image.discard && !this.retained.includes(image)) {
-        discardInBackground(image.discard)
-      }
-    }
-  }
-}
-
-export type EarlierImageBudget = {
-  count: number
-  bytes: number
-  fileIds: ReadonlySet<string>
-  maxImageBytes?: number
-}
+import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES } from '../../shared/agent-session/agent-session-attachments'
+import { PI_UNSHRUNK_IMAGE_LIMITS } from '../pi/rpc/prompts/rpc-prompt'
 
 /** The images on a request, saved where a chat's attachments live; each path is one the agent can
  *  read as an image. Never throws: an image that can't be had is left to the agent's own download. */
+export type ConnectorImage = { path: string; fileId: string; bytes: number; earlier: boolean }
+
+export type ReadConnectorImage = (
+  request: {
+    botId: string
+    ref: string
+    fileId: string
+    conversation: { source: string; externalId: string }
+  },
+  signal: AbortSignal
+) => Promise<ConnectorResult<ConnectorActionResponse> | null>
+
+export type ConnectorDeliveryImageReader = {
+  read: ReadConnectorImage
+  signal: AbortSignal
+}
+
+export type ConnectorImagePreparation = ConnectorDeliveryImageReader & { msLeft: () => number }
+
+export type EarlierImageSpace = {
+  count: number
+  bytes: number
+  positions: ReadonlyMap<string, number>
+}
+
 export type AskerImages = (request: {
   botId: string
   conversation: { source: string; externalId: string }
-  asker: ConnectorAsker
+  asker?: ConnectorAsker
+  /** Follow-up messages carried in the same turn; their images share the turn's cap and budget. */
+  later?: readonly { asker?: ConnectorAsker }[]
+  /** The chat's agent, so auto-attached images stay within its own inline image limits. */
+  agent?: string
   signal: AbortSignal
-  earlierBudget?: (
+  preparation?: ConnectorImagePreparation
+  directOnly?: boolean
+  earlierSpace?: (
     direct: readonly ConnectorImage[],
     signal: AbortSignal
-  ) => Promise<EarlierImageBudget>
+  ) => Promise<EarlierImageSpace>
 }) => Promise<ConnectorImage[]>
 
 export const MAX_ASKER_IMAGES = 4
@@ -99,43 +72,60 @@ const FILE_LINE = /^\[(?:image|file): .+, file [A-Za-z0-9]{1,64}\]$|^\[file Slac
 /** The ids of the images a request lists, in order, up to the most a turn takes. Only the lines at
  *  its very end are a list: the same words typed higher up are the person's own. */
 export function askerImageIds(text: string): string[] {
+  const lines = text.trimEnd().split('\n')
   const ids: string[] = []
-  const trimmed = text.trimEnd()
-  let end = trimmed.length
-  while (end > 0) {
-    const start = trimmed.lastIndexOf('\n', end - 1)
-    const line = trimmed.slice(start + 1, end)
-    if (!FILE_LINE.test(line)) {
-      break
-    }
-    const id = IMAGE_LINE.exec(line)?.[1]
+  for (let index = lines.length - 1; index >= 0 && FILE_LINE.test(lines[index]!); index -= 1) {
+    const id = IMAGE_LINE.exec(lines[index]!)?.[1]
     if (id) {
-      ids.push(id)
+      ids.unshift(id)
     }
-    end = start
   }
-  return [...new Set(ids.toReversed())].slice(0, MAX_ASKER_IMAGES)
+  return [...new Set(ids)].slice(0, MAX_ASKER_IMAGES)
 }
 
-type ImageTarget = { ref: string; fileId: string }
+type ImageRequest = { ref: string; fileId: string; earlier: boolean }
 
-function* earlierImageTargets(asker: ConnectorAsker): Generator<ImageTarget> {
-  const messages = asker.earlierOwn?.messages ?? []
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]!
-    if (!message.messageRef || !isSlackMessageRef(message.messageRef)) {
+function* earlierImageRequests(asker: ConnectorAsker | undefined): Generator<ImageRequest> {
+  const messages = asker?.earlierOwn?.messages ?? []
+  for (const { messageRef, files } of messages.toReversed()) {
+    if (!messageRef || !isSlackMessageRef(messageRef)) {
       continue
     }
-    for (const file of message.files ?? []) {
-      if (isConnectorFileId(file.id) && isImageFileType(file.type)) {
-        yield { ref: message.messageRef, fileId: file.id }
+    for (const { id, type } of files ?? []) {
+      if (isConnectorFileId(id) && isConnectorFileType(type) && /^image\//i.test(type)) {
+        yield { ref: messageRef, fileId: id, earlier: true }
       }
     }
   }
 }
 
 export function hasEarlierImages(source: string, asker: ConnectorAsker | undefined): boolean {
-  return source === 'slack' && asker !== undefined && !earlierImageTargets(asker).next().done
+  return source === 'slack' && !earlierImageRequests(asker).next().done
+}
+
+function* imageRequests(
+  source: string,
+  asker: ConnectorAsker | undefined,
+  later: readonly { asker?: ConnectorAsker }[],
+  directOnly: boolean
+): Generator<ImageRequest> {
+  for (const from of [asker, ...later.map((next) => next.asker)]) {
+    if (from?.messageRef) {
+      for (const fileId of askerImageIds(from.text)) {
+        yield { ref: from.messageRef, fileId, earlier: false }
+      }
+    }
+  }
+  // The cloud never batches a bare mention as a follow-up (connectorDeliveryUnits).
+  if (source === 'slack' && !directOnly) {
+    yield* earlierImageRequests(asker)
+  }
+}
+
+/** The extension of the image these bytes are, or null when they are not one a turn can show. */
+export function imageExtension(bytes: Uint8Array): string | null {
+  const signature = detectImageFileSignature(bytes)
+  return signature ? `.${signature.extension}` : null
 }
 
 type Download = { name?: unknown; size?: unknown; url?: unknown; ticket?: unknown }
@@ -146,9 +136,9 @@ const isDownload = (value: unknown): value is Download =>
 async function imageBytes(
   download: Download,
   request: typeof fetch,
-  signal: AbortSignal,
-  maxBytes: number
-): Promise<{ bytes: Buffer; extension: string } | null> {
+  maxBytes: number,
+  signal: AbortSignal
+): Promise<Buffer | null> {
   if (typeof download.url !== 'string' || typeof download.ticket !== 'string') {
     return null
   }
@@ -168,144 +158,169 @@ async function imageBytes(
   }
   const chunks: Uint8Array[] = []
   const prefix = Buffer.alloc(IMAGE_SIGNATURE_BYTES)
-  let extension: string | null = null
   let size = 0
   for await (const chunk of response.body) {
     if (size < IMAGE_SIGNATURE_BYTES) {
       prefix.set(chunk.subarray(0, IMAGE_SIGNATURE_BYTES - size), size)
+      if (size + chunk.length >= IMAGE_SIGNATURE_BYTES && !imageExtension(prefix)) {
+        return null
+      }
     }
     size += chunk.length
     // A file that says no size, or lies about it, still stops here.
     if (size > maxBytes) {
       return null
     }
-    if (extension === null && size >= IMAGE_SIGNATURE_BYTES) {
-      extension = detectImageFileSignature(prefix)?.extension ?? null
-      if (extension === null) {
-        return null
-      }
-    }
     chunks.push(chunk)
   }
-  extension ??= detectImageFileSignature(prefix.subarray(0, size))?.extension ?? null
-  return extension ? { bytes: Buffer.concat(chunks, size), extension: `.${extension}` } : null
+  return imageExtension(prefix.subarray(0, size)) ? Buffer.concat(chunks, size) : null
+}
+
+// A call that may not heed the signal still ends with it: the delivery never waits past its budget.
+function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = (): void => reject(new Error('out of time'))
+    if (signal.aborted) {
+      stop()
+      return
+    }
+    signal.addEventListener('abort', stop, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
+/** Fetches a bot delivery's head and carried follow-up images; returns empty when unavailable. */
+export async function fetchAskerImages(
+  askerImages: AskerImages | undefined,
+  chat: { bot?: { botId: string }; agent: string },
+  conversation: { source: string; externalId: string },
+  message: { asker?: ConnectorAsker; later?: readonly { asker?: ConnectorAsker }[] },
+  signal: AbortSignal,
+  options: Pick<Parameters<AskerImages>[0], 'preparation' | 'directOnly' | 'earlierSpace'> = {}
+): Promise<ConnectorImage[]> {
+  if (!chat.bot || !askerImages || (!message.asker && !message.later?.length)) {
+    return []
+  }
+  return await askerImages({
+    botId: chat.bot.botId,
+    conversation,
+    asker: message.asker,
+    later: message.later,
+    agent: chat.agent,
+    signal,
+    ...options
+  }).catch(() => [])
 }
 
 /** Fetches a request's images through Orca Cloud, as the bot's own `read --download` would. */
-export type ReadConnectorImage = (
-  request: {
-    botId: string
-    ref: string
-    fileId: string
-    conversation: { source: string; externalId: string }
-  },
-  signal: AbortSignal
-) => Promise<ConnectorResult<ConnectorActionResponse> | null>
-
 export function connectorAskerImages(deps: {
-  /** Binds the reads in one delivery to the poll connection that supplied it. */
-  reader: () => ReadConnectorImage | null
-  store: (
-    name: string,
-    bytes: Buffer,
-    slackFileId: string | undefined,
-    signal: AbortSignal
-  ) => Promise<ConnectorImageUpload>
+  /** A read of one file on the request's message, answered with where to stream it from. */
+  read: ReadConnectorImage
+  store: (name: string, bytes: Buffer) => Promise<string>
   fetch?: typeof fetch
   budgetMs?: number
 }): AskerImages {
-  // Permits belong to the underlying work, including an abandoned write.
-  const files = new PrioritySemaphore(MAX_ASKER_IMAGES)
-  return async ({ botId, conversation, asker, signal, earlierBudget }) => {
-    const current = asker.messageRef ? askerImageIds(asker.text) : []
-    const earlier = hasEarlierImages(conversation.source, asker)
-    if (current.length === 0 && !earlier) {
+  const staging = new PrioritySemaphore(MAX_ASKER_IMAGES)
+  return async ({
+    botId,
+    conversation,
+    asker,
+    later = [],
+    agent,
+    signal,
+    preparation,
+    directOnly = false,
+    earlierSpace
+  }) => {
+    const requests = imageRequests(conversation.source, asker, later, directOnly)
+    const first = requests.next()
+    if (first.done) {
       return []
     }
-    const read = deps.reader()
-    if (!read) {
+    // Supported Pi before 1.5.1 enforces tighter unshrunk image limits; exceeding them rejects the whole turn.
+    const maxImageBytes =
+      agent === 'pi'
+        ? Math.min(MAX_ASKER_IMAGE_BYTES, PI_UNSHRUNK_IMAGE_LIMITS.image)
+        : MAX_ASKER_IMAGE_BYTES
+    let remainingTotalBytes =
+      agent === 'pi' ? PI_UNSHRUNK_IMAGE_LIMITS.total : AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
+    const budgetMs = Math.min(
+      deps.budgetMs ?? ASKER_IMAGES_BUDGET_MS,
+      preparation?.msLeft() ?? Infinity
+    )
+    if (budgetMs < 1) {
       return []
     }
     const bounded = AbortSignal.any([
       signal,
-      AbortSignal.timeout(deps.budgetMs ?? ASKER_IMAGES_BUDGET_MS)
+      ...(preparation ? [preparation.signal] : []),
+      AbortSignal.timeout(Math.floor(budgetMs))
     ])
     const images: ConnectorImage[] = []
     const seen = new Set<string>()
-    const stage = async ({ ref, fileId }: ImageTarget, maxBytes: number): Promise<number> => {
-      const work = async (): Promise<ConnectorImage | null> => {
-        const release = await files.acquire(0, bounded)
-        try {
-          bounded.throwIfAborted()
-          const answer = await read({ botId, ref, fileId, conversation }, bounded)
-          bounded.throwIfAborted()
-          const download = answer?.ok && answer.value.ok ? answer.value.result.download : undefined
-          if (!isDownload(download)) {
-            return null
-          }
-          const image = await imageBytes(download, deps.fetch ?? fetch, bounded, maxBytes)
-          if (!image || bounded.aborted) {
-            return null
-          }
-          const { bytes, extension } = image
-          const named = typeof download.name === 'string' ? download.name : fileId
-          const base = named.slice(0, named.length - extname(named).length) || fileId
-          const upload = await deps.store(
-            `${base}${extension}`,
-            bytes,
-            conversation.source === 'slack' ? fileId : undefined,
-            bounded
-          )
-          if (bounded.aborted) {
-            await upload.discard?.()
-            return null
-          }
-          return { ...upload, fileId, bytes: bytes.byteLength }
-        } finally {
-          release()
-        }
-      }
-      const staging = work()
-      const image = await waitForPromiseWithSignal(staging, bounded).catch(() => {
-        void staging.then((late) => late?.discard?.()).catch(() => {})
-        return null
-      })
-      if (!image) {
-        return 0
-      }
-      images.push(image)
-      return image.bytes
-    }
-    for (const fileId of current) {
-      if (bounded.aborted || seen.has(fileId)) {
+    let reserved: EarlierImageSpace | undefined
+    let attempts = 0
+    for (let next = first; !next.done && attempts < MAX_ASKER_IMAGES; next = requests.next()) {
+      const { ref, fileId, earlier } = next.value
+      if (seen.has(fileId) || bounded.aborted) {
         continue
       }
       seen.add(fileId)
-      await stage({ ref: asker.messageRef!, fileId }, MAX_ASKER_IMAGE_BYTES)
-    }
-    if (earlier && !bounded.aborted && seen.size < MAX_ASKER_IMAGES) {
-      let budget: EarlierImageBudget | undefined
-      try {
-        budget =
-          earlierBudget && (await waitForPromiseWithSignal(earlierBudget(images, bounded), bounded))
-      } catch {
-        return images
-      }
-      let slots = Math.min(budget?.count ?? MAX_ASKER_IMAGES, MAX_ASKER_IMAGES - seen.size)
-      let bytes = budget?.bytes ?? MAX_ASKER_IMAGES * MAX_ASKER_IMAGE_BYTES
-      for (const target of earlierImageTargets(asker)) {
-        if (slots <= 0 || bytes <= 0 || bounded.aborted) {
+      if (earlier && earlierSpace && !reserved) {
+        try {
+          reserved = await within(earlierSpace(images, bounded), bounded)
+        } catch {
           break
         }
-        if (seen.has(target.fileId) || budget?.fileIds.has(target.fileId)) {
-          continue
+        remainingTotalBytes -= reserved.bytes
+      }
+      if (earlier && reserved?.positions.has(fileId)) {
+        continue
+      }
+      if (earlier && reserved && images.length >= reserved.count) {
+        break
+      }
+      const limit = Math.min(maxImageBytes, remainingTotalBytes)
+      if (limit <= 0) {
+        break
+      }
+      attempts += 1
+      try {
+        const stage = async (): Promise<ConnectorImage | null> => {
+          // The permit belongs to the underlying work, even if the delivery's wait ends first.
+          const release = preparation ? await staging.acquire(0, bounded) : undefined
+          try {
+            bounded.throwIfAborted()
+            const read = preparation?.read ?? deps.read
+            const answer = await read({ botId, ref, fileId, conversation }, bounded)
+            const told = answer?.ok && answer.value.ok ? answer.value.result.download : undefined
+            const download = isDownload(told) ? told : undefined
+            bounded.throwIfAborted()
+            const bytes =
+              download && (await imageBytes(download, deps.fetch ?? fetch, limit, bounded))
+            const extension = bytes && imageExtension(bytes)
+            if (!bytes || !extension) {
+              return null
+            }
+            bounded.throwIfAborted()
+            const named = typeof download?.name === 'string' ? download.name : fileId
+            const base = named.slice(0, named.length - extname(named).length) || fileId
+            const path = await deps.store(`${base}${extension}`, bytes)
+            return { path, fileId, bytes: bytes.byteLength, earlier }
+          } finally {
+            release?.()
+          }
         }
-        seen.add(target.fileId)
-        slots -= 1
-        bytes -= await stage(
-          target,
-          Math.min(budget?.maxImageBytes ?? MAX_ASKER_IMAGE_BYTES, bytes)
-        )
+        const image = await within(stage(), bounded)
+        if (image) {
+          images.push(image)
+          remainingTotalBytes -= image.bytes
+        }
+      } catch {
+        // Out of time, or the cloud or the disk refused: the turn goes on with what it has.
+        if (bounded.aborted) {
+          break
+        }
       }
     }
     return images

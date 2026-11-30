@@ -6,10 +6,11 @@ import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-b
 
 /**
  * A row-count page of tool output can reach hundreds of MB, which main decodes on its shared heap;
- * rows past this much JSON go to the next page, far below the reader reply limit. A lone larger
- * row still goes alone, so the visit always advances; one past the reply limit goes shortened.
+ * rows past this much JSON go to the next page, staying below the 4 MiB truncated worker-send
+ * threshold. A lone larger row still goes alone, so the visit always advances; one past the reply
+ * limit goes shortened.
  */
-export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 8 * 2 ** 20
+export const ITEMS_BY_KIND_PAGE_JSON_BUDGET = 2 * 2 ** 20
 
 /** A row's decoded JSON length, and its item, decoded only once the row fits the page. */
 export type ItemsByKindRowRead = { bytes: number; item: () => AgentJournalRenderItem }
@@ -39,6 +40,20 @@ export function budgetItemsByKindPage(
     items.push(item())
   }
   return { items, nextOrdinal }
+}
+
+/** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
+ *  running, walking the unsettled-row index rather than every row of the kind. */
+export function itemsByKindHeadersSql(running: boolean): string {
+  return running
+    ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
+      WHERE session_id=? AND epoch=? AND hidden=0
+        AND (lifecycle_state IN ('running','pending') OR live_work=1)
+        AND lifecycle_state='running' AND kind=? AND ordinal>?
+      ORDER BY ordinal LIMIT ?`
+    : `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
+      ORDER BY ordinal LIMIT ?`
 }
 
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */

@@ -16,7 +16,6 @@ type Submission = {
   bytes: number
   accepted: boolean
   retries: number
-  stopped?: true
   /** Retain sign-in refusal until resubmission. */
   signInRefusal?: string
 }
@@ -87,7 +86,7 @@ function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome
 export class PiRpcPromptDelivery {
   private readonly acknowledgements: Submission[] = []
   private readonly waiting: Submission[] = []
-  private readonly retries = new Map<ReturnType<typeof setTimeout>, Submission>()
+  private readonly retries = new Set<ReturnType<typeof setTimeout>>()
   private readonly pending = new Set<Submission>()
   private heldBytes = 0
   private ended = false
@@ -100,8 +99,7 @@ export class PiRpcPromptDelivery {
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: () => Promise<void>,
-    signal?: AbortSignal
+    before?: () => Promise<void>
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
       throw new Error('Pi prompt queue unavailable')
@@ -122,34 +120,20 @@ export class PiRpcPromptDelivery {
     const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0 }
     this.pending.add(submission)
     this.heldBytes += bytes
-    let sending = false
     try {
       await before?.()
-      if (submission.stopped || signal?.aborted) {
-        this.remove(submission)
-        return piRejection(agentSessionFailureFact('cancelled', { neverReachedAgent: true }))
-      }
       if (this.ended) {
         throw new Error('Pi ended before writing the prompt')
       }
       this.deps.beforeWrite?.()
       this.acknowledgements.push(submission)
       this.waiting.push(submission)
-      sending = true
       await this.deps.send(frame)
       return { state: 'admitted' }
     } catch {
       this.remove(submission)
       this.deps.refused?.()
-      if (sending) {
-        return { state: 'unknown', reason: 'Pi prompt write did not settle' }
-      }
-      const kind = signal?.aborted
-        ? 'cancelled'
-        : this.ended
-          ? 'providerExited'
-          : 'providerRejected'
-      return piRejection(agentSessionFailureFact(kind, { neverReachedAgent: true }))
+      return { state: 'unknown', reason: 'Pi prompt write did not settle' }
     }
   }
 
@@ -173,7 +157,6 @@ export class PiRpcPromptDelivery {
       const fact = piRpcFailureFact(error, 'providerRejected')
       if (
         !submission.accepted &&
-        !submission.stopped &&
         error.startsWith(MISSING_KEY_PREFIX) &&
         submission.retries++ < 8
       ) {
@@ -199,7 +182,7 @@ export class PiRpcPromptDelivery {
             )
         }, 250)
         timer.unref()
-        this.retries.set(timer, submission)
+        this.retries.add(timer)
         return
       }
       this.remove(submission)
@@ -224,26 +207,9 @@ export class PiRpcPromptDelivery {
     this.finishIfConsumed(submission)
   }
 
-  stop(): void {
-    for (const submission of this.pending) {
-      if (!submission.accepted) {
-        submission.stopped = true
-      }
-    }
-    for (const [timer, submission] of this.retries) {
-      clearTimeout(timer)
-      this.remove(submission)
-      this.deps.settled(
-        submission.id,
-        piRejection(agentSessionFailureFact('cancelled', { neverReachedAgent: true }))
-      )
-    }
-    this.retries.clear()
-  }
-
   end(): void {
     this.ended = true
-    for (const timer of this.retries.keys()) {
+    for (const timer of this.retries) {
       clearTimeout(timer)
     }
     this.retries.clear()

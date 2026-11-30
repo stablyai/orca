@@ -26,6 +26,7 @@ import { ConnectorOutboxSender } from './connector-outbox'
 import { ConnectorEventRequests } from './connector-event-requests'
 import { ConnectorClientSnapshots, type ConnectorClientHello } from './connector-snapshot-trace'
 import { ConnectorWakePolls } from './connector-wake-channel'
+import { pollImageReader } from './connector-image-reader'
 
 // The cloud forgets a machine's running workers once it has been silent 15 minutes (its last-seen is
 // a minute coarse); back from a silence near that, a fresh hello's snapshot restates them.
@@ -87,6 +88,7 @@ export class ConnectorPollClient {
       helloRev,
       random: this.random,
       signal: this.stopped.signal,
+      imageReader: () => pollImageReader(this.features, this.transport, this.stopped.signal),
       outbox: () => options.events.replyAccount(),
       onUnblocked: () => this.wake.requestPoll()
     })

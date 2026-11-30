@@ -9,8 +9,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import {
   dispatchDelivery,
   recordedDeliveryResult,
-  type DispatchedDelivery,
-  type DispatchMachine
+  type DispatchedDelivery
 } from './connector-deliveries'
 import { connectorDeliveryUnits, dispatchBatch } from './connector-delivery-batches'
 import type { ConnectorMachine } from './connector-machine'
@@ -25,13 +24,12 @@ const MAX_ACKS_PER_REQUEST = 100
 export class ConnectorDeliveryAcks {
   private readonly acks: ConnectorOutbox<ConnectorAck>
   private readonly sender: ConnectorOutboxSender<ConnectorAck>
-  private readonly machine: DispatchMachine
   // Received in this process and not yet confirmed done.
   private readonly active = new Set<string>()
   // Of those, the ones confirmed only by done (a trigger, a pull request event): never `received`, so
   // a quit before done leaves the cloud to resend them rather than reconcile them as unknown.
   private readonly onlyDone = new Set<string>()
-  // Admitted through the reply outbox and not yet settled: `received` waits for the admission commit.
+  // Pickup waits for a committed admission or the outcome of a replay.
   private readonly unadmitted = new Set<string>()
 
   constructor(
@@ -43,6 +41,7 @@ export class ConnectorDeliveryAcks {
       helloRev: () => number | null
       random: () => number
       signal: AbortSignal
+      imageReader?: () => ConnectorDeliveryImageReader | undefined
       /** The account whose reply outbox admits deliveries, while the hello's answer lists
        *  replies.outbox; null otherwise (they go the legacy way). */
       outbox?: () => string | null
@@ -51,7 +50,6 @@ export class ConnectorDeliveryAcks {
       onUnblocked?: () => void
     }
   ) {
-    this.machine = { ...deps.machine, deliverySignal: deps.signal }
     this.acks = new ConnectorOutbox<ConnectorAck>({
       headSize: () => MAX_ACKS_PER_REQUEST,
       onAccepted: (sent) => {
@@ -89,7 +87,7 @@ export class ConnectorDeliveryAcks {
     msLeft: (expiresAt: number) => number,
     outbox: string | null = this.outbox()
   ): void {
-    const { seam, host } = this.deps
+    const { seam, host, machine } = this.deps
     const held = (delivery: { deliveryId: string; conversation: ConnectorConversation }) =>
       this.active.has(delivery.deliveryId) ||
       seam.receipts.known(delivery.conversation, delivery.deliveryId)
@@ -105,10 +103,11 @@ export class ConnectorDeliveryAcks {
       for (const dispatched of dispatchBatch(
         seam,
         host,
-        this.machine,
+        machine,
         unit.batch,
         msLeft,
-        outbox
+        outbox,
+        this.deps.imageReader?.()
       )) {
         this.track(dispatched)
       }
@@ -128,8 +127,18 @@ export class ConnectorDeliveryAcks {
       }
       return
     }
-    const { seam, host } = this.deps
-    const dispatched = dispatchDelivery(seam, host, this.machine, raw, msLeft, [], outbox)
+    const { seam, host, machine } = this.deps
+    const dispatched = dispatchDelivery(
+      seam,
+      host,
+      machine,
+      raw,
+      msLeft,
+      [],
+      outbox,
+      undefined,
+      this.deps.imageReader?.()
+    )
     if (dispatched) {
       this.track(dispatched)
     }
@@ -139,22 +148,20 @@ export class ConnectorDeliveryAcks {
     return this.deps.outbox?.() ?? null
   }
 
-  private track({ deliveryId, received, done, viaOutbox, preparation }: DispatchedDelivery): void {
+  private track({ deliveryId, received, done, waitForAdmission }: DispatchedDelivery): void {
     this.active.add(deliveryId)
     if (!received) {
       this.onlyDone.add(deliveryId)
-    } else if (viaOutbox || preparation) {
-      // Keep the cloud's lease until admission, so it can resend work interrupted during preparation.
+    } else if (waitForAdmission) {
+      // Leave the delivery leased until we can confirm the machine took it.
       this.unadmitted.add(deliveryId)
     } else {
       this.push({ deliveryId, step: 'received' })
     }
     void done.then((result) => {
-      // Only a committed admission is received; a refusal before the journal is done alone. Both
-      // go in one push, so no request carries the received without its done.
+      // Muted or refused deliveries settle with done alone. A confirmed pickup goes with done.
       const unadmitted = this.unadmitted.delete(deliveryId)
-      const admitted = unadmitted && result.outcome === 'accepted'
-      // Refused before its admission: confirmed by done alone, like onlyDone.
+      const admitted = unadmitted && result.outcome === 'accepted' && !result.muted
       if (unadmitted && !admitted) {
         this.onlyDone.add(deliveryId)
       }
@@ -194,3 +201,4 @@ export class ConnectorDeliveryAcks {
     this.sender.flush()
   }
 }
+import type { ConnectorDeliveryImageReader } from '../external-conversations/connector-asker-images'

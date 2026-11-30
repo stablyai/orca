@@ -10,6 +10,7 @@ import type {
   ConnectorAsker,
   ConnectorFailure
 } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorImagePreparation } from './connector-asker-images'
 
 export type ConversationKey = { source: ConnectorSource; externalId: string }
 
@@ -95,8 +96,7 @@ export type ConnectorRefusal = (typeof CONNECTOR_REFUSALS)[number]
 
 /** accepted confirms the chat took the message, not that the agent acted on it. */
 export type Delivery =
-  | { outcome: 'accepted' }
-  | { outcome: 'expired' }
+  | { outcome: 'accepted'; inTurn?: true; muted?: true }
   | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure }
   | {
       outcome: 'unknown'
@@ -109,6 +109,7 @@ export type Delivery =
 export type ConnectorMessage = {
   text: string
   asker?: ConnectorAsker
+  imagePreparation?: ConnectorImagePreparation
   note?: string
   memorySource?: string
   /** When it was sent and how long it waited for this machine, from a cloud that says. */
@@ -131,7 +132,7 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply'
+  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'imagePreparation'
 > & {
   agent: string
   target: ExternalConversationBot

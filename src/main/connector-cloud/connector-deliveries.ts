@@ -1,4 +1,3 @@
-// Each cloud delivery mapped onto the existing connector seam call.
 import {
   CONNECTOR_CLIENT_LIMITS,
   ConnectorDelivery,
@@ -7,30 +6,30 @@ import {
   type ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
 import { connectorThreadNote } from '../../shared/connector-asker-prompt'
-import { deliveryNote, sentTiming } from './connector-delivery-prompt'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
 import type { ConnectorMachine } from './connector-machine'
-import { withoutAutomations } from './connector-thread-mute'
+import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
-import type { TurnAutomations } from './connector-turn-automations'
-import { hasEarlierImages } from '../external-conversations/connector-asker-images'
-import { DeliveryPreparation } from '../external-conversations/external-conversation-delivery-receipts'
+import { recordedInTurn } from './connector-delivery-automations'
+import { deliveryNote, sentTiming } from './connector-delivery-note'
+import {
+  hasEarlierImages,
+  type ConnectorDeliveryImageReader
+} from '../external-conversations/connector-asker-images'
 
 export type DispatchedDelivery = {
   deliveryId: string
-  /** False when only done is sent: refused without calling the seam, or a trigger. */
   received: boolean
   done: Promise<ConnectorDeliveryResult>
-  /** Admitted through the reply outbox: `received` follows its admission. */
-  viaOutbox?: true
-  preparation?: DeliveryPreparation
+  /** Confirm pickup only after the delivery's admission is known. */
+  waitForAdmission?: true
+  preparingImages?: true
   /** Held by a thread's mute: whether it went on carrying its batch's later sends, once decided. */
   carriedLater?: Promise<boolean>
 }
 
-/** A thrown seam call (e.g. a conversation that no longer exists) is a refusal, not a lost delivery. */
 function settle(call: () => Promise<ConnectorDeliveryResult>): Promise<ConnectorDeliveryResult> {
   let running: Promise<ConnectorDeliveryResult>
   try {
@@ -44,7 +43,6 @@ function settle(call: () => Promise<ConnectorDeliveryResult>): Promise<Connector
   }))
 }
 
-/** The receipt of a delivery an earlier process received; one still running can fail, and is then unknown. */
 export async function recordedDeliveryResult(
   seam: ExternalConversationSeam,
   conversation: ConnectorConversation,
@@ -62,19 +60,16 @@ export async function recordedDeliveryResult(
 export type DispatchMachine = Pick<
   ConnectorMachine,
   'runTrigger' | 'webhookNotice' | 'turnAutomations' | 'prEvent' | 'threadMute'
-> & { deliverySignal?: AbortSignal }
+>
 export type RequestDelivery = Extract<ConnectorDelivery, { kind: 'start' | 'send' }>
 export type SendDelivery = Extract<ConnectorDelivery, { kind: 'send' }>
 export type ThreadDelivery = Exclude<
   ConnectorDelivery,
   { kind: 'trigger' | 'webhook_notice' | 'pr_event' }
 >
+const requestText = (delivery: RequestDelivery) =>
+  delivery.kind === 'start' ? delivery.prompt : delivery.text
 
-/**
- * Calls the seam synchronously, so its receipt exists before `received` is sent.
- * `msLeft` is what remains of the delivery's deadline, measured from when the poll was answered.
- * `later`: sends of the same conversation and person that waited behind it, run in its turn.
- */
 export function dispatchDelivery(
   seam: ExternalConversationSeam,
   host: ExternalConversationHost,
@@ -82,11 +77,9 @@ export function dispatchDelivery(
   raw: unknown,
   msLeft: (expiresAt: number) => number,
   later: readonly SendDelivery[] = [],
-  // The account whose reply outbox admits a start or send; null for the legacy way.
   outboxAccount: string | null = null,
-  // A later send of a batch a thread's mute holds: whether an earlier one carried it.
   carriedBefore?: Promise<boolean>,
-  preparing?: DeliveryPreparation
+  imageReader?: ConnectorDeliveryImageReader
 ): DispatchedDelivery | null {
   const parsed = ConnectorDelivery.safeParse(raw)
   if (!parsed.success) {
@@ -119,8 +112,6 @@ export function dispatchDelivery(
         ? { outcome: 'accepted' }
         : { outcome: 'refused', reason: 'automation_not_listening' }
     )
-    // Confirmed only by its done: until then the cloud resends it, and the run's event key keeps
-    // a resend from running twice.
     return { deliveryId, received: false, done }
   }
   if (delivery.kind === 'webhook_notice') {
@@ -140,55 +131,63 @@ export function dispatchDelivery(
     if (!hold) {
       return refuse(deliveryId, { outcome: 'unsupported' })
     }
-    // Done once it is held on disk for its batch, so the next event on the pull request comes.
     const done = settle(async () => {
       await hold(delivery)
       return { outcome: 'accepted' }
     })
     return { deliveryId, received: false, done }
   }
-  const preparation =
-    preparing ??
-    ((delivery.kind === 'start' || delivery.kind === 'send') &&
-    hasEarlierImages(delivery.conversation.source, delivery.asker)
-      ? new DeliveryPreparation(machine.deliverySignal, () => msLeft(delivery.expiresAt))
-      : undefined)
-  // A send this machine already took replays its receipt, never decided again: one the thread's
-  // mute held replays as it was, with no turn and so no automations run in one.
-  const heldByMute =
-    delivery.kind === 'send'
-      ? seam.receipts.heldByMute(delivery.conversation, deliveryId, [delivery.text])
-      : null
-  if (heldByMute) {
-    const done = settle(async () => withoutAutomations(delivery, await heldByMute))
-    return { deliveryId, received: false, done }
+  const startTarget = delivery.kind === 'start' ? placeLaunchTarget(delivery.placeId) : null
+  if (delivery.kind === 'start' && !startTarget) {
+    return refuse(deliveryId, { outcome: 'unsupported' })
   }
-  if (delivery.kind === 'send' && !seam.receipts.known(delivery.conversation, deliveryId)) {
-    // Before the seam: a muted thread's reply never reaches the agent. Done alone, so its batch's
-    // later sends go on their own.
+  const imagePreparation =
+    imageReader &&
+    (delivery.kind === 'start' || delivery.kind === 'send') &&
+    !(delivery.kind === 'send' && delivery.resume) &&
+    hasEarlierImages(delivery.conversation.source, delivery.asker)
+      ? { ...imageReader, msLeft: () => msLeft(delivery.expiresAt) }
+      : undefined
+  if (delivery.kind === 'send') {
+    const heldByMute = seam.receipts.heldByMute(delivery.conversation, deliveryId, [delivery.text])
+    if (heldByMute) {
+      const done = settle(async () => mutedDeliveryResult(delivery, await heldByMute))
+      return { deliveryId, received: false, done }
+    }
+  }
+  const knownRequest =
+    (delivery.kind === 'start' || delivery.kind === 'send') &&
+    seam.receipts.known(delivery.conversation, deliveryId)
+  if ((delivery.kind === 'start' || delivery.kind === 'send') && !knownRequest) {
     const record = (handled: () => Promise<Delivery>) =>
-      seam.receipts.run(
-        delivery.conversation,
-        deliveryId,
-        'connector.mute',
-        [delivery.text],
-        handled
-      )
+      delivery.kind === 'start'
+        ? seam.receipts.run(
+            delivery.conversation,
+            deliveryId,
+            'connector.start',
+            [delivery.agent, startTarget, delivery.prompt],
+            async () => mutedDeliveryResult(delivery, await handled())
+          )
+        : seam.receipts.run(
+            delivery.conversation,
+            deliveryId,
+            'connector.mute',
+            [requestText(delivery)],
+            async () => mutedDeliveryResult(delivery, await handled())
+          )
     const muted = machine.threadMute?.(delivery, record, carriedBefore)
     if (muted) {
-      // Held until decided; one that then goes on carries its batch's later sends, as it would have.
       const alone = { ...machine, threadMute: undefined }
       let carried = (_carries: boolean): void => {}
       const carriedLater = new Promise<boolean>((resolve) => (carried = resolve))
       const done = settle(async (): Promise<ConnectorDeliveryResult> => {
         try {
           const result = await muted.decided
-          // Carried in an earlier send's turn, whose outcome its batch reports for it.
           if (result === 'carried') {
             return { outcome: 'accepted' }
           }
           if (result !== 'send') {
-            return withoutAutomations(delivery, result)
+            return result
           }
           const sent = dispatchDelivery(
             seam,
@@ -199,7 +198,7 @@ export function dispatchDelivery(
             later,
             outboxAccount,
             undefined,
-            preparation
+            imageReader
           )
           carried(sent?.received === true)
           return sent ? await sent.done : { outcome: 'unsupported' }
@@ -212,30 +211,28 @@ export function dispatchDelivery(
         received: false,
         done,
         carriedLater,
-        ...(preparation ? { preparation } : {})
+        ...(imagePreparation ? { preparingImages: true as const } : {})
       }
     }
   }
-  // Every other kind belongs to a thread.
   const key = delivery.conversation
+  const prepareAutomations = (request: RequestDelivery) =>
+    request.automations?.length || laterAutomations.length
+      ? (machine.turnAutomations?.([...(request.automations ?? []), ...laterAutomations]) ?? null)
+      : null
   let done: Promise<ConnectorDeliveryResult>
   switch (delivery.kind) {
     case 'start': {
-      // Only a bot's home takes a start.
-      const target = placeLaunchTarget(delivery.placeId)
-      if (!target) {
-        return refuse(deliveryId, { outcome: 'unsupported' })
-      }
+      const target = startTarget!
       const { agent, prompt, asker } = delivery
-      const inTurn =
-        machine.turnAutomations?.([...(delivery.automations ?? []), ...laterAutomations]) ?? null
-      // Only a chat's first message: a running chat already has what it was given of its thread.
+      const inTurn = knownRequest ? null : prepareAutomations(delivery)
       const thread = asker ? connectorThreadNote(key.source, asker) : null
       const input = {
         agent,
         target,
         prompt,
         ...(asker ? { asker } : {}),
+        ...(imagePreparation ? { imagePreparation } : {}),
         ...deliveryNote(delivery, inTurn, thread),
         ...sentTiming(delivery, msLeft),
         ...together,
@@ -244,18 +241,19 @@ export function dispatchDelivery(
       done = recordedInTurn(
         seam,
         key,
-        inTurn,
-        settle(async () => (await seam.start(host, key, deliveryId, input, preparation)).initial)
+        settle(async () => (await seam.start(host, key, deliveryId, input)).initial),
+        // An admitted receipt may have committed before the automation history was recorded.
+        () => (knownRequest ? prepareAutomations(delivery) : inTurn)
       )
       break
     }
     case 'send': {
-      const inTurn =
-        machine.turnAutomations?.([...(delivery.automations ?? []), ...laterAutomations]) ?? null
+      const inTurn = knownRequest ? null : prepareAutomations(delivery)
       const { text, asker } = delivery
       const message = {
         text,
         ...(asker ? { asker } : {}),
+        ...(imagePreparation ? { imagePreparation } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
         ...deliveryNote(delivery, inTurn),
         ...sentTiming(delivery, msLeft),
@@ -265,8 +263,8 @@ export function dispatchDelivery(
       done = recordedInTurn(
         seam,
         key,
-        inTurn,
-        settle(() => seam.send(host, key, deliveryId, message, preparation))
+        settle(() => seam.send(host, key, deliveryId, message)),
+        () => (knownRequest ? prepareAutomations(delivery) : inTurn)
       )
       break
     }
@@ -284,38 +282,18 @@ export function dispatchDelivery(
       done = settle(() => seam.cancel(host, key, deliveryId, delivery.turnId))
       break
   }
+  const waitForAdmission =
+    imagePreparation ||
+    (outboxAccount && (delivery.kind === 'start' || delivery.kind === 'send')) ||
+    // A saved start can replay a muted outcome even when the reply outbox is off.
+    (delivery.kind === 'start' && knownRequest)
   return {
     deliveryId,
     received: true,
     done,
-    ...(preparation ? { preparation } : {}),
-    ...(outboxAccount && (delivery.kind === 'start' || delivery.kind === 'send')
-      ? { viaOutbox: true as const }
-      : {})
+    ...(imagePreparation ? { preparingImages: true as const } : {}),
+    ...(waitForAdmission ? { waitForAdmission: true as const } : {})
   }
-}
-
-/**
- * Once the turn took the message, its automations' runs are recorded as handled there, and the cloud
- * is told so; any other outcome leaves the cloud to start them on their own.
- */
-async function recordedInTurn(
-  seam: ExternalConversationSeam,
-  key: ConnectorConversation,
-  inTurn: TurnAutomations | null,
-  done: Promise<ConnectorDeliveryResult>
-): Promise<ConnectorDeliveryResult> {
-  const result = await done
-  if (!inTurn || result.outcome !== 'accepted') {
-    return result
-  }
-  try {
-    await inTurn.record(seam.linkedChat(key))
-  } catch (error) {
-    console.warn('[connectors] could not record the automations a turn ran', error)
-    return result
-  }
-  return { ...result, inTurn: true }
 }
 
 export function refuse(deliveryId: string, result: ConnectorDeliveryResult): DispatchedDelivery {

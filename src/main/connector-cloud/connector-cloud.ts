@@ -1,5 +1,4 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
-import { connectorBotListFacts } from './connector-cloud-bot-facts'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
 import type { ConnectorCloudStatus } from '../../shared/bots/connector-cloud-status'
@@ -9,15 +8,9 @@ import {
   type ConnectorResult
 } from './connector-cloud-request'
 import { ConnectorPollClient } from './connector-poll-client'
-import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
-import {
-  ConnectorAccountTransport,
-  type ConnectorCallOptions,
-  type ConnectorTokenMint
-} from './connector-transport'
+import { ConnectorAccountTransport, type ConnectorCallOptions } from './connector-transport'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { ConnectorReach } from './connector-reach'
-import type { ConnectorReplyJournal } from './connector-reply-outbox'
 import { connectorRefResolver, type ConnectorRefResolver } from './connector-ref-resolution'
 import { postConnectorOutboxReply } from './connector-replies'
 import type {
@@ -28,24 +21,8 @@ import type {
 // Past this, a held call goes ahead without the hello and gets the cloud's own refusal.
 const HOLD_HELLO_WAIT_MS = 10_000
 
-export type ConnectorCloudOptions = {
-  userDataPath: string
-  origin: string
-  machine: ConnectorMachine
-  /** The signed-in Orca account, or null while signed out. */
-  account: () => string | null
-  /** Quitting or relaunching into another profile: nothing new starts, as for the relay. */
-  isFenced: () => boolean
-  /** Mints connector tokens for one account and no other. */
-  mintFor: (account: string) => ConnectorTokenMint
-  /** `status()` may have changed. */
-  onStatusChanged?: () => void
-  /** The signed-in account is another one, or none: setups in flight belong to the old one. */
-  onAccountSwitched?: () => void
-  fetchImpl?: typeof globalThis.fetch
-  /** The journal's reply outbox (design item 125); null while no journal is open. */
-  replyJournal?: () => ConnectorReplyJournal | null
-}
+export type { ConnectorCloudOptions } from './connector-cloud-options'
+import type { ConnectorCloudOptions } from './connector-cloud-options'
 
 export class ConnectorCloud {
   private connected = false
@@ -149,13 +126,35 @@ export class ConnectorCloud {
     return connectorStopNeedsSignIn(this.clientStop)
   }
 
-  botListFacts() {
-    return connectorBotListFacts(
-      this.cloudFeatures(),
-      this.status(),
-      this.needsSignIn(),
+  /** What `bots.list` says of this connection. */
+  botListFacts(): {
+    threadReplies: boolean
+    githubEvents2: boolean
+    githubWorkflows: boolean
+    githubCiFinished: boolean
+    connectorStatus: ConnectorCloudStatus
+    connectorMessage?: string
+    connectorNeedsSignIn?: true
+  } {
+    const connectorStatus = this.status()
+    const features = this.cloudFeatures()
+    const needsSignIn = this.needsSignIn() || connectorStatus === 'needs-sign-in'
+    return {
+      threadReplies: this.takesThreadReplies(),
+      // Whether it sends GitHub's newer events and label=, so trigger-options offers only those it does.
+      githubEvents2: features?.has('triggers.github2' satisfies ConnectorCloudFeature) === true,
+      // Whether it sends github.workflow_finished, so trigger-options offers it only where it does.
+      githubWorkflows: features?.has('triggers.workflows' satisfies ConnectorCloudFeature) === true,
+      // Whether it sends github.ci_finished, so trigger-options and watch-pr use it only where it does.
+      githubCiFinished:
+        features?.has('triggers.ci_finished' satisfies ConnectorCloudFeature) === true,
+      connectorStatus,
+      ...((connectorStatus === 'refused' || connectorStatus === 'needs-sign-in') &&
       this.reach.refusal
-    )
+        ? { connectorMessage: this.reach.refusal }
+        : {}),
+      ...(needsSignIn ? { connectorNeedsSignIn: true } : {})
+    }
   }
 
   /**
@@ -214,23 +213,6 @@ export class ConnectorCloud {
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const account = this.activeAccount()
     return account ? await this.transportFor(account).call(path, body, schema, options) : SIGNED_OUT
-  }
-
-  /** A file batch belongs to the poll client that gave it work. Fence retries on account changes. */
-  fileActionTransport(): ConnectorTransport | null {
-    const client = this.client
-    const account = this.knownAccount()
-    if (!client?.cloudFeatures?.has('files.direct') || !account) {
-      return null
-    }
-    const transport = this.transportFor(account)
-    const current = () => this.client === client && this.knownAccount() === account
-    return {
-      call: async (...args) => {
-        const result = current() ? await transport.call(...args) : SIGNED_OUT
-        return current() ? result : SIGNED_OUT
-      }
-    }
   }
 
   private activeAccount(): string | null {

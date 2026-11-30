@@ -7,10 +7,12 @@ import { MUTATION_RECEIPT_MAX_ROWS } from '../runtime/orchestration/db/mutation-
 import {
   CONNECTOR_CANCEL_RECEIPT_RESERVE,
   CONNECTOR_PENDING_RECEIPT_LIMIT,
-  DeliveryPreparation,
   DeliveryReceipts
 } from './external-conversation-delivery-receipts'
 import type { ConversationKey, Delivery } from './external-conversation-types'
+import { connectorAskerImages, type ConnectorImagePreparation } from './connector-asker-images'
+import { runConnectorRequest } from './connector-image-preparation'
+import { ConversationChain } from './external-conversation-chain'
 
 const KEY: ConversationKey = { source: 'slack', externalId: 'thread' }
 const ORDINARY = {
@@ -32,6 +34,88 @@ function fileDb(): { path: string; db: OrchestrationDb } {
 afterEach(() => {
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('leaves no receipt when the polling connection retires during the earlier upload read', async () => {
+  const { path, db } = fileDb()
+  const stopped = new AbortController()
+  const entered = Promise.withResolvers<void>()
+  const response = Promise.withResolvers<null>()
+  const askerImages = connectorAskerImages({
+    read: async () => null,
+    store: async () => {
+      throw new Error('there is no image to store')
+    }
+  })
+  const run = (
+    receipts: DeliveryReceipts,
+    read: ConnectorImagePreparation['read'],
+    signal: AbortSignal
+  ) =>
+    runConnectorRequest({
+      host: {},
+      chain: new ConversationChain(new AbortController().signal),
+      receipts,
+      askerImages,
+      key: KEY,
+      deliveryId: 'bare-mention',
+      method: 'connector.start',
+      payload: ['<@UBOT>'],
+      message: {
+        text: '<@UBOT>',
+        imagePreparation: { read, signal, msLeft: () => 10_000 },
+        asker: {
+          userId: 'U1',
+          role: 'owner',
+          place: { kind: 'public_channel', id: 'C1' },
+          context: [],
+          text: '<@UBOT>',
+          earlierOwn: {
+            messages: [
+              {
+                text: '',
+                at: 1,
+                messageRef: 'slack:T1:C1:1.0:1.1',
+                files: [{ id: 'FUPLOAD', name: 'image.png', type: 'image/png' }]
+              }
+            ]
+          }
+        }
+      },
+      destination: () => ({ agent: 'claude', bot: { botId: 'bot-1' } }),
+      deliver: async () => ({ outcome: 'accepted' })
+    })
+  const before = run(
+    new DeliveryReceipts(() => db),
+    async () => {
+      entered.resolve()
+      return await response.promise
+    },
+    stopped.signal
+  )
+  await entered.promise
+  try {
+    const reopened = new OrchestrationDb(path)
+    try {
+      const recovered = new DeliveryReceipts(() => reopened)
+      await expect(recovered.recorded(KEY, 'bare-mention')).resolves.toBeNull()
+      stopped.abort()
+      await expect(before).resolves.toEqual({ outcome: 'refused', reason: 'connectors_disabled' })
+      await expect(run(recovered, async () => null, new AbortController().signal)).resolves.toEqual(
+        {
+          outcome: 'accepted'
+        }
+      )
+      await expect(recovered.recorded(KEY, 'bare-mention')).resolves.toEqual({
+        outcome: 'accepted'
+      })
+    } finally {
+      reopened.close()
+    }
+  } finally {
+    response.resolve(null)
+    db.close()
   }
 })
 
@@ -123,48 +207,6 @@ describe('DeliveryReceipts ledger capacity', () => {
 })
 
 describe('DeliveryReceipts.recorded', () => {
-  it('recovers a prepared batch from the journal outcome of its last admission attempt', async () => {
-    const { path, db } = fileDb()
-    const before = new DeliveryReceipts(() => db)
-    const stalled = new DeliveryPreparation()
-    const superseded = new DeliveryPreparation()
-    const sent = new DeliveryPreparation()
-    for (const [id, phase] of [
-      ['stalled', stalled],
-      ['superseded', superseded],
-      ['sent', sent]
-    ] as const) {
-      const head = before.run(KEY, id, 'connector.start', ['hi'], never, phase)
-      void before.carried(KEY, `${id}-later`, 'and this', head, phase)
-    }
-    superseded.attempting('session', 'refused-operation')
-    sent.attempting('session', 'accepted-operation')
-    db.close()
-
-    const reopened = new OrchestrationDb(path)
-    const after = new DeliveryReceipts(
-      () => reopened,
-      async ({ operationId }) =>
-        operationId === 'refused-operation' ? null : { outcome: 'accepted' }
-    )
-    let executed = 0
-    const execute = async (): Promise<Delivery> => {
-      executed += 1
-      return { outcome: 'accepted' }
-    }
-    for (const id of ['stalled', 'superseded', 'sent']) {
-      await expect(after.run(KEY, id, 'connector.start', ['hi'], execute)).resolves.toEqual({
-        outcome: 'accepted'
-      })
-      await expect(
-        after.run(KEY, `${id}-later`, 'connector.send', ['and this'], execute)
-      ).resolves.toEqual({ outcome: 'accepted' })
-    }
-    expect(executed).toBe(4)
-    expect(reopened.countPendingMutationReceipts(['connector:slack'])).toBe(0)
-    reopened.close()
-  })
-
   it('replays a result, reads an interrupted delivery as unknown, and runs nothing', async () => {
     const { path, db } = fileDb()
     const receipts = new DeliveryReceipts(() => db)

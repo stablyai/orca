@@ -44,6 +44,12 @@ import { buildWorkflowSettingsSections } from './settings-navigation-workflow-se
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
+import {
+  getOptInOnlyExperimentVisibility,
+  type OptInOnlyExperimentVisibility
+} from '../advanced/experimental-search'
+import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
@@ -67,7 +73,11 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled = !isWebClient,
     mobileEmulatorCreationEnabled = !isWebClient,
     showWorkspaceCardLayout = true,
+    floatingWorkspaceInSettings = false,
+    floatingWorkspaceShortcutsActive = false,
     isDev = import.meta.env.DEV,
+    showAgentDashboardExperiment = false,
+    showTerminalAttentionExperiment = false,
     isLinearConnected = false,
     mcpServersAvailable = false,
     repos,
@@ -86,7 +96,11 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled?: boolean
     mobileEmulatorCreationEnabled?: boolean
     showWorkspaceCardLayout?: boolean
+    floatingWorkspaceInSettings?: boolean
+    floatingWorkspaceShortcutsActive?: boolean
     isDev?: boolean
+    showAgentDashboardExperiment?: boolean
+    showTerminalAttentionExperiment?: boolean
     isLinearConnected?: boolean
     mcpServersAvailable?: boolean
     projectGroups?: readonly ProjectGroupSettingsEntry[]
@@ -125,7 +139,13 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
+    floatingWorkspaceInSettings,
+    floatingWorkspaceShortcutsActive,
     isDev,
+    optInOnlyExperiments: {
+      agentDashboard: showAgentDashboardExperiment,
+      terminalAttention: showTerminalAttentionExperiment
+    },
     isLinearConnected,
     mcpServersAvailable,
     repos,
@@ -148,12 +168,14 @@ export function buildSettingsNavigationMetadata(
   ]
 }
 
-/** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't. */
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
+/** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't.
+ *  `optInOnlyExperimentRows`: the Settings page's per-visit rows; elsewhere the live settings decide. */
 export function useSettingsNavigationMetadata(
   pickedHost?: RuntimeClientTarget,
-  enabled = true
+  enabled = true,
+  optInOnlyExperimentRows?: OptInOnlyExperimentVisibility
 ): SettingsNavSection[] {
   const t = useTranslate()
   // The locale subscription must also invalidate the memo or labels retain the previous language.
@@ -164,6 +186,7 @@ export function useSettingsNavigationMetadata(
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStore((state) => state.settings)
+  const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
       const policy = getClientCreationActionPolicy(state, state.activeWorktreeId, statuses)
@@ -173,6 +196,8 @@ export function useSettingsNavigationMetadata(
       ] as const
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
+  const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
+  const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
   const isMac = isMacUserAgent()
@@ -227,7 +252,11 @@ export function useSettingsNavigationMetadata(
               managedBrowserCreationEnabled,
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
+              floatingWorkspaceInSettings,
+              floatingWorkspaceShortcutsActive,
               isDev: import.meta.env.DEV,
+              showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
+              showTerminalAttentionExperiment: optInOnlyExperiments.terminalAttention,
               isLinearConnected,
               mcpServersAvailable,
               repos,
@@ -254,6 +283,10 @@ export function useSettingsNavigationMetadata(
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
+      floatingWorkspaceInSettings,
+      floatingWorkspaceShortcutsActive,
+      optInOnlyExperiments.agentDashboard,
+      optInOnlyExperiments.terminalAttention,
       isLinearConnected,
       mcpServersAvailable,
       repos,
