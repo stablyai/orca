@@ -192,15 +192,16 @@ describe('a wait in the thread queue that a Stop lands on while it runs', () => 
 })
 
 describe('a bot set to answer its threads only when mentioned', () => {
-  const ACCEPTED = { outcome: 'accepted' }
+  // A silenced reply is taken without a turn, as a left thread's is.
+  const MUTED = { outcome: 'accepted', muted: true }
 
   // Every thread of its takes replies as a left one does, and a mention changes nothing kept.
   it('takes a mention and its follow-ups as one turn, and nothing else', async () => {
     const { state, turns, batch, settled } = harness({ mentionsOnly: true })
-    expect(await settled(batch(send('fyi, the build is green')))).toEqual([ACCEPTED])
+    expect(await settled(batch(send('fyi, the build is green')))).toEqual([MUTED])
     expect(turns).toEqual([])
     await settled(batch(send('ok, look', { mentioned: true }), send('at the last run')))
-    expect(await settled(batch(send('thanks')))).toEqual([ACCEPTED])
+    expect(await settled(batch(send('thanks')))).toEqual([MUTED])
     await settled(batch(send('hi', { bareMention: true })))
     expect(turns).toEqual([
       { text: 'ok, look', later: 1 },
@@ -238,7 +239,7 @@ describe('a bot set to answer its threads only when mentioned', () => {
       }
     ]
     expect(await settled(batch(send('deploy done', { automations })))).toEqual([
-      { ...ACCEPTED, inTurn: true }
+      { ...MUTED, inTurn: true }
     ])
     expect(turns).toEqual([])
   })
@@ -246,7 +247,7 @@ describe('a bot set to answer its threads only when mentioned', () => {
   // Another person's reply in the poll that starts the thread has no link to read its bot from yet.
   it('decides a reply to a thread not linked yet once it is', async () => {
     const quiet = harness({ mentionsOnly: true, linked: false })
-    expect(await quiet.settled(quiet.batch(send('nice')))).toEqual([ACCEPTED])
+    expect(await quiet.settled(quiet.batch(send('nice')))).toEqual([MUTED])
     expect(quiet.turns).toEqual([])
     // With no such bot here it goes on at once, as it always has.
     const always = harness({ linked: false })
@@ -266,11 +267,11 @@ describe('a bot set to answer its threads only when mentioned', () => {
   it('keeps a thread it left muted until a person mentions it', async () => {
     const { state, turns, batch, settled } = harness({ mentionsOnly: true, muted: true })
     const app = { ...send('ping').asker, app: true }
-    expect(await settled(batch(send('ping', { asker: app, mentioned: true })))).toEqual([ACCEPTED])
+    expect(await settled(batch(send('ping', { asker: app, mentioned: true })))).toEqual([MUTED])
     expect(state.muted).toBe(true)
     await settled(batch(send('come back', { mentioned: true })))
     expect(state.muted).toBe(false)
-    expect(await settled(batch(send('thanks')))).toEqual([ACCEPTED])
+    expect(await settled(batch(send('thanks')))).toEqual([MUTED])
     expect(turns).toEqual([{ text: 'come back', later: 0 }])
   })
 })

@@ -189,11 +189,12 @@ async function decideNow(
   return applied ? await applied.decided : 'send'
 }
 
-/** What a send to a linked thread does: the thread's own mute decides first, then its bot's setting. */
+/** What a request to a linked thread does: the thread's own mute decides first, then its bot's
+ *  setting. */
 function linkedStep(
   deps: ThreadMuteDeps,
   thread: { botId: string; muted: boolean },
-  delivery: SendDelivery
+  delivery: RequestDelivery
 ): ThreadMuteStep {
   if (thread.muted && mutes(deps, delivery)) {
     return threadMuteStep(true, delivery)
@@ -201,13 +202,19 @@ function linkedStep(
   return unmentioned(deps, thread.botId, delivery) ? 'silence' : 'send'
 }
 
-/** Whether the bot's setting silences the send: the bot answers its threads only when @mentioned and
+/** Whether the bot's setting silences the request: the bot answers its threads only when @mentioned and
  *  this reply doesn't mention it. Nothing is kept, so the next reply without a mention is silenced
  *  too. Any mention the cloud marks goes on, an app's or another bot's included: the setting only
  *  narrows what the bot would have answered. A cloud known not to mark mentions lets every reply on. */
-function unmentioned(deps: ThreadMuteDeps, botId: string | null, delivery: SendDelivery): boolean {
+function unmentioned(
+  deps: ThreadMuteDeps,
+  botId: string | null,
+  delivery: RequestDelivery
+): boolean {
   return (
-    !delivery.resume &&
+    !('resume' in delivery && delivery.resume) &&
+    // A legacy start never said whether it was an explicit mention, so it keeps its admission.
+    (delivery.kind !== 'start' || delivery.mentioned !== undefined) &&
     !delivery.mentioned &&
     !delivery.bareMention &&
     deps.mentionsKnown?.() !== false &&
