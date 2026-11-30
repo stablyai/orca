@@ -22,7 +22,9 @@ export type WorkerModelWaitNotice = {
    *  can show anything. */
   lastSeen?: string
   waitedMs?: number
-  /** The worker's last tool call returned at this time and nothing came since: a stall. */
+  /** The worker's last tool call finished and nothing came since: a stall. */
+  afterTool?: boolean
+  /** When that tool call returned, when known. */
   toolReturnedAt?: number
 }
 
@@ -48,7 +50,8 @@ export function reportWorkerModelWait(
     return false
   }
   const id = stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
-  const stalled = notice.kind === 'waiting' && notice.toolReturnedAt !== undefined
+  const stalled =
+    notice.kind === 'waiting' && (notice.afterTool === true || notice.toolReturnedAt !== undefined)
   const subject =
     notice.kind === 'retrying'
       ? 'Worker is retrying the model API'
@@ -121,10 +124,14 @@ function describeModelWait(
     return `Worker ${notice.from} is retrying a model API error on task ${task}.${seen} It is still working; nothing was stopped.`
   }
   const minutes = Math.round((notice.waitedMs ?? WORKER_MODEL_WAIT_MS) / 60_000)
-  if (notice.toolReturnedAt !== undefined) {
-    const at = new Date(notice.toolReturnedAt).toISOString()
+  if (notice.afterTool || notice.toolReturnedAt !== undefined) {
+    // A watch begun after an Orca restart knows the call finished, not when.
+    const since =
+      notice.toolReturnedAt !== undefined
+        ? `for ${minutes} min after its last tool call on task ${task}, which returned at ${new Date(notice.toolReturnedAt).toISOString()}`
+        : `for at least ${minutes} min after its last tool call on task ${task}`
     const { dispatchId, taskId } = ids
-    return `Worker ${notice.from} has produced nothing for ${minutes} min after its last tool call on task ${task}, which returned at ${at}: likely a stuck provider stream.${seen} It is still running; nothing was stopped or restarted. Nudge it with your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject "<topic>" --body "<guidance>"\` (mail reaches it when its turn ends, so a stream that never ends won't see it), stop it with \`orchestration worker-stop --dispatch ${dispatchId}\`, or stop it and retry the task on another agent with \`orchestration worker-start --task ${taskId} --retry-of ${dispatchId} --agent <other>\`.`
+    return `Worker ${notice.from} has produced nothing ${since}: likely a stuck provider stream.${seen} It is still running; nothing was stopped or restarted. Stop it with your Orca CLI's \`orchestration worker-stop --dispatch ${dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${taskId} --retry-of ${dispatchId} --agent <other>\`. If you think it is only slow, nudge it with \`orchestration send --to dispatch:${dispatchId} --subject "<topic>" --body "<guidance>"\`; mail reaches it only when its turn ends.`
   }
   // Inferred from silence, so it names no cause.
   return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. It may be waiting on a slow reply, stuck on a tool, or the machine may be busy.${seen} It is still running; nothing was stopped.`

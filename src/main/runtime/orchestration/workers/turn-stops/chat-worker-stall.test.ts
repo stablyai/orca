@@ -36,6 +36,8 @@ function chatWorker() {
   const journal: ChatModelWaitJournal = {
     observe: (_sessionId, listener) => {
       feed.onItems = listener
+      // As the host does: a subscription opens with a reset of what it already holds.
+      listener(null)
       return () => {}
     },
     item: async (_sessionId, itemId) => rows.get(itemId) ?? null,
@@ -43,13 +45,15 @@ function chatWorker() {
   }
   let sequence = 0
   const write = async (itemId: string, body: AgentJournalItemBody) => {
+    // As the journal does: a revision keeps the row's place and first-seen time.
+    const earlier = rows.get(itemId)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
     rows.set(itemId, {
       itemId,
       body,
-      revision: 1,
-      sequence: ++sequence,
-      observedAt: Date.now()
+      revision: (earlier?.revision ?? 0) + 1,
+      sequence: earlier?.sequence ?? ++sequence,
+      observedAt: earlier?.observedAt ?? Date.now()
     } as AgentJournalRenderItem)
     feed.onItems?.([itemId])
     await vi.advanceTimersByTimeAsync(0)
@@ -137,7 +141,9 @@ it('does not tell the same stall again after an app restart', async () => {
   openDispatch(worker.db, worker.run.id)
   const before = worker.watch()
   before.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
   await worker.write('tool-1', toolCall('completed'))
+  // A context-usage revision of the turn row, after the tool.
   await worker.write('turn-1', turnRow)
   await vi.advanceTimersByTimeAsync(12 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
@@ -157,19 +163,43 @@ it('does not tell the same stall again after an app restart', async () => {
   worker.db.close()
 })
 
-it('times a stall that spans a restart from its tool call, not from the restart', async () => {
+it('tells a stall that spans a restart within ten minutes of the restart, once', async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
   const before = worker.watch()
   before.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
   await worker.write('tool-1', toolCall('completed'))
   await vi.advanceTimersByTimeAsync(9 * MINUTE)
   before.dispose()
 
   const after = worker.watch()
   after.observe(SESSION, 'working')
-  await vi.advanceTimersByTimeAsync(2 * MINUTE)
-  expect(worker.mail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  const [stall, ...rest] = worker.mail()
+  expect(rest).toEqual([])
+  expect(JSON.parse(stall.payload ?? '{}')).toMatchObject({ modelWait: 'stalled' })
+  expect(stall.body).toContain('for at least 10 min after its last tool call')
+  after.dispose()
+  worker.db.close()
+})
+
+it('starts no restarted stall from a tool call whose turn has ended', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-1', toolCall('completed'))
+  await worker.write('turn-1', { kind: 'turn', turnId: 'turn-1', state: 'interrupted' })
+  before.dispose()
+
+  // A later turn starts working before it writes any row of its own.
+  const after = worker.watch()
+  after.observe(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(30 * MINUTE)
+  const stalls = worker.mail().filter((m) => m.subject === 'Worker looks stuck after a tool call')
+  expect(stalls).toEqual([])
   after.dispose()
   worker.db.close()
 })
@@ -180,6 +210,7 @@ it('starts no restarted stall while a parallel root tool still runs', async () =
   const before = worker.watch()
   before.observe(SESSION, 'working')
   // Two calls in parallel: the second finishes first, the first is still running.
+  await worker.write('turn-1', turnRow)
   await worker.write('tool-a', toolCall('running'))
   await worker.write('tool-b', toolCall('running'))
   await worker.write('tool-b', toolCall('completed'))

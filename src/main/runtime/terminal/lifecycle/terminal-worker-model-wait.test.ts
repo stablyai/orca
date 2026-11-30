@@ -10,7 +10,10 @@ import '../../orchestration/db/attempt-outcome-projection'
 import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
 import { stopReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { parseRelayedMessage } from '../../orchestration/legacy-remote-home/federation-sync-message'
-import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
+import type {
+  TerminalModelWait,
+  TranscriptToolReturn
+} from '../../../agent-hooks/server/server-model-wait'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
 const HANDLE = 'term_worker'
@@ -275,7 +278,7 @@ describe('a terminal Codex worker waiting on its model', () => {
 
   /** Hooks quiet since the tool's PostToolUse; a restarted app's stretch starts later, at its hydration. */
   function codexStretch(transcriptPath: string, since: number): TerminalModelWait {
-    let read: number | null | undefined
+    let read: TranscriptToolReturn | undefined
     return {
       agent: 'codex',
       since,
@@ -291,38 +294,60 @@ describe('a terminal Codex worker waiting on its model', () => {
     }
   }
 
-  it('tells the Run once that it looks stuck after its tool call, and not again after a restart', async () => {
+  /** One timer firing: the screen looks, then the rollout. True keeps the stopwatch running. */
+  async function look(
+    watcher: RuntimeTerminalWorkerModelWait,
+    wait: TerminalModelWait
+  ): Promise<boolean> {
+    const observed = watcher.observeWorkerModelWait(PANE, wait)
+    await vi.advanceTimersByTimeAsync(LOOKS_MS)
+    return observed
+  }
+
+  const stuck = () => [
+    item(12 * MINUTE + 2_000, { type: 'custom_tool_call', call_id: 'call_a' }),
+    item(12 * MINUTE, { type: 'custom_tool_call_output', call_id: 'call_a' })
+  ]
+
+  it('tells the Run once that it looks stuck after its tool call, then retires, and not again after a restart', async () => {
     db = new OrchestrationDb(':memory:')
     const { runId, dispatchId } = localRoute(db)
-    const path = rollout([
-      item(12 * MINUTE + 2_000, { type: 'custom_tool_call', call_id: 'call_a' }),
-      item(12 * MINUTE, { type: 'custom_tool_call_output', call_id: 'call_a' })
-    ])
-    const watcher = observer(db, [])
-    const stretch = codexStretch(path, Date.now() - 12 * MINUTE)
-    expect(await watcher.observeWorkerModelWait(PANE, stretch)).toBe(true)
+    const path = rollout(stuck())
+    const watcher = observer(db, ['• Working (12m 01s • esc to interrupt)'])
+    // Told: the stretch retires, so nothing keeps waking or rereading for it.
+    expect(await look(watcher, codexStretch(path, Date.now() - 12 * MINUTE))).toBe(false)
     const mail = db.getUnreadRunMailbox(runId, 100, ['escalation'])
     expect(mail).toHaveLength(1)
     expect(JSON.parse(mail[0].payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
-    expect(mail[0].body).toContain('has produced nothing for 12 min after its last tool call')
+    expect(mail[0].body).toContain('min after its last tool call')
 
     // After a restart the pane's stretch starts again, but the rollout names the same tool return.
     vi.advanceTimersByTime(30 * MINUTE)
-    await watcher.observeWorkerModelWait(PANE, codexStretch(path, Date.now() - 10 * MINUTE))
+    await look(watcher, codexStretch(path, Date.now() - 10 * MINUTE))
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
   })
 
-  it('sends nothing while a call it made is still running, or before the quiet runs out', async () => {
+  it('sends nothing while a reply streams on screen, a call it made still runs, or the return is recent', async () => {
     db = new OrchestrationDb(':memory:')
     const { runId } = localRoute(db)
+    let line = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only the fields set here.
+    const streaming = Object.assign(Object.create(RuntimeTerminalWorkerModelWait.prototype), {
+      ...observer(db, []),
+      readLiveTerminalScreenLines: () => ['• Working (12m • esc to interrupt)', `word ${++line}`]
+    }) as RuntimeTerminalWorkerModelWait
+    expect(await look(streaming, codexStretch(rollout(stuck()), Date.now() - 12 * MINUTE))).toBe(
+      true
+    )
+    const watcher = observer(db, [])
     const running = rollout([
       item(40 * MINUTE, { type: 'custom_tool_call_output', call_id: 'call_a' }),
       item(39 * MINUTE, { type: 'custom_tool_call', call_id: 'call_b' })
     ])
-    const watcher = observer(db, [])
-    await watcher.observeWorkerModelWait(PANE, codexStretch(running, Date.now() - 39 * MINUTE))
-    const fresh = rollout([item(MINUTE, { type: 'custom_tool_call_output', call_id: 'call_c' })])
-    await watcher.observeWorkerModelWait(PANE, codexStretch(fresh, Date.now() - 10 * MINUTE))
+    await look(watcher, codexStretch(running, Date.now() - 39 * MINUTE))
+    // A failed call sends no PostToolUse: its output can come well after the stopwatch started.
+    const recent = rollout([item(MINUTE, { type: 'custom_tool_call_output', call_id: 'call_c' })])
+    await look(watcher, codexStretch(recent, Date.now() - 10 * MINUTE))
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
   })
 })

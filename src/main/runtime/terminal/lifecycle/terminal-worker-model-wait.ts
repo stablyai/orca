@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { RuntimePtyExitWorkerObservation } from './pty-exit-worker-observation'
 import type { TerminalModelWait } from '../../../agent-hooks/server/server-model-wait'
 import {
@@ -6,6 +7,7 @@ import {
   claudeToolRunsOnScreen,
   claudeTurnDoneOnScreen
 } from '../wait/claude-model-wait-screen'
+import { codexReplyScreen } from '../wait/codex-model-wait-screen'
 import { readClaudeToolReturnWithoutRequest } from '../../../claude/transcripts/claude-tool-return-without-request'
 import { codexToolReturnWithoutReply } from '../../../codex/history/rollouts/codex-tool-return-without-reply'
 import {
@@ -17,10 +19,12 @@ import type { WorkerTurnStopDispatch } from '../../orchestration/workers/turn-st
 // Claude draws a streaming reply a line at a time: a slow stream (rig: about 3 tokens a second)
 // drew no new line within 4 s, so the second look waits long enough for one.
 const SCREEN_RECHECK_MS = 20_000
-const CODEX_OUTPUT_AFTER_HOOK_MS = 60_000
+const CODEX_QUIET_MS = WORKER_MODEL_WAIT_MS - 60_000
+// A command's whole output can sit in one rollout row; the row before it must still be in view.
+const CODEX_TAIL_BYTES = 2 * 1024 * 1024
 
-/** A terminal worker whose hooks went quiet in model time: Claude's screen, or Codex's rollout, says
- *  whether a reply is still arriving. True keeps the stopwatch running. */
+/** A terminal worker whose hooks went quiet in model time: its screen says whether a reply is still
+ *  arriving, and its transcript whether it stopped after a tool. True keeps the stopwatch running. */
 export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorkerObservation {
   async observeWorkerModelWait(paneKey: string, wait: TerminalModelWait): Promise<boolean> {
     const handle = this.getTerminalHandleForPaneKey(paneKey)
@@ -28,14 +32,16 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (!handle || !ptyId || !this.modelWaitTarget(handle, paneKey)) {
       return false
     }
-    if (wait.agent === 'codex') {
-      // Codex writes no item while a reply streams, so only a tool's output left last says stuck.
-      const toolReturnedAt = await toolReturnWithoutRequest(wait, [])
-      if (toolReturnedAt !== null && wait.stillWaiting()) {
-        this.reportTerminalModelWait(handle, paneKey, wait, toolReturnedAt)
-      }
+    const codex = wait.agent === 'codex'
+    // Codex reports only a stall after a tool, and a told stall retires its stretch. While its
+    // rollout is unchanged since a read found none, there is nothing to look at again.
+    const stamp = codex ? await rolloutStamp(wait.transcriptPath) : undefined
+    if (codex && stamp !== undefined && wait.toolReturn()?.stamp === stamp) {
       return true
     }
+    const replyScreen = codex ? codexReplyScreen : claudeReplyScreen
+    const grew = (before: readonly string[], later: readonly string[]) =>
+      replyScreen(before) !== replyScreen(later)
     // Streaming only if both looks saw the reply grow: one redraw (Claude restarting a stalled
     // request redraws its status) changes the screen once, a reply keeps changing it.
     const looks: (readonly string[] | null)[] = [this.readLiveTerminalScreenLines(ptyId)]
@@ -47,6 +53,9 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     // An unreadable screen (a pending hydration) proves nothing either way: look again next time.
     if (!first || !middle || !after || (grew(first, middle) && grew(middle, after))) {
       return true
+    }
+    if (codex) {
+      return this.observeCodexModelWait(handle, paneKey, wait, stamp)
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
     // Claude shows as done waits on nothing.
@@ -65,21 +74,52 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     return true
   }
 
+  /** Codex writes no item while a reply streams, so only a tool's output left last says stuck. */
+  private async observeCodexModelWait(
+    handle: string,
+    paneKey: string,
+    wait: TerminalModelWait,
+    stamp: string | undefined
+  ): Promise<boolean> {
+    if (!wait.stillWaiting() || !wait.transcriptPath) {
+      return true
+    }
+    const at = await readClaudeToolReturnWithoutRequest({
+      transcriptPath: wait.transcriptPath,
+      quietMs: 0,
+      stillWanted: wait.stillWaiting,
+      parse: codexToolReturnWithoutReply,
+      tailBytes: CODEX_TAIL_BYTES
+    })
+    // A call with no PostToolUse (it failed) can return well after the hook that started the
+    // stopwatch: a return still too recent is looked at again next time, not kept as none.
+    // The allowance: Codex writes a tool's output just after its PostToolUse hook.
+    if (!wait.stillWaiting() || (at !== null && Date.now() - at < CODEX_QUIET_MS)) {
+      return true
+    }
+    if (at === null) {
+      wait.setToolReturn({ at, ...(stamp ? { stamp } : {}) })
+      return true
+    }
+    // Told: the stretch retires. A failed write tries again next look.
+    return !this.reportTerminalModelWait(handle, paneKey, wait, at)
+  }
+
   private reportTerminalModelWait(
     handle: string,
     paneKey: string,
     wait: TerminalModelWait,
     toolReturnedAt: number | null
-  ): void {
+  ): boolean {
     // Re-read: the Dispatch may have settled while the screen and transcript were read.
     const db = this._orchestrationDb
     const target = this.modelWaitTarget(handle, paneKey)
     if (!db || !target) {
-      return
+      return false
     }
     // No screen text goes into the mail: any line picked from it can be the worker's own output.
     // A stall is keyed on its tool's return, which the transcript keeps across a restart.
-    reportWorkerModelWait(
+    return reportWorkerModelWait(
       db,
       target,
       {
@@ -114,28 +154,31 @@ async function toolReturnWithoutRequest(
   wait: TerminalModelWait,
   screen: readonly string[]
 ): Promise<number | null> {
-  const known = wait.agent === 'codex' ? undefined : wait.toolReturn()
+  const known = wait.toolReturn()
   if (known !== undefined) {
-    return known
+    return known.at
   }
   if (!wait.transcriptPath || claudeCompactingOnScreen(screen)) {
     return null
   }
-  const codex = wait.agent === 'codex'
   const at = await readClaudeToolReturnWithoutRequest({
     transcriptPath: wait.transcriptPath,
-    // Codex writes a tool's output just after its PostToolUse hook started the stopwatch.
-    quietMs: codex ? WORKER_MODEL_WAIT_MS - CODEX_OUTPUT_AFTER_HOOK_MS : WORKER_MODEL_WAIT_MS,
-    stillWanted: wait.stillWaiting,
-    ...(codex ? { parse: codexToolReturnWithoutReply } : {})
+    quietMs: WORKER_MODEL_WAIT_MS,
+    stillWanted: wait.stillWaiting
   })
-  // Codex is read on every look: a reply its hooks don't report may have come since.
-  if (!codex) {
-    wait.setToolReturn(at)
-  }
+  wait.setToolReturn({ at })
   return at
 }
 
-function grew(before: readonly string[], after: readonly string[]): boolean {
-  return claudeReplyScreen(before) !== claudeReplyScreen(after)
+/** The rollout's size and change time; undefined when it can't be read. */
+async function rolloutStamp(path: string | undefined): Promise<string | undefined> {
+  if (!path) {
+    return undefined
+  }
+  try {
+    const { size, mtimeMs } = await stat(path)
+    return `${size}:${mtimeMs}`
+  } catch {
+    return undefined
+  }
 }

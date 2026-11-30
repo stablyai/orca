@@ -7,7 +7,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { seedTool } from './chat-worker-stall-seed'
+import { journalRowAfter, seedTool } from './chat-worker-stall-seed'
 import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS,
@@ -68,8 +68,9 @@ type Watch = {
   reading: Map<string, boolean>
   lastRetry?: string
   retried: boolean
-  /** The root tool call that finished with nothing since: its journal id keys the stall. */
-  tool?: { itemId: string; at: number }
+  /** The newest-created root tool call finished with nothing since; its journal id keys the stall.
+   *  `at` is when it was seen finishing, unknown for one read at a restart. */
+  tool?: { row: AgentJournalRenderItem; at?: number }
   /** A change was seen since the watch began: the newest row read at start is older news. */
   changed: boolean
   /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
@@ -155,16 +156,14 @@ export class ChatWorkerModelWait {
       .tail(sessionId)
       .then((rows) => {
         const item = seedTool(rows)
+        // The stopwatch still runs from this watch's start: a row doesn't say when it was revised.
         if (
           item &&
           !watch.changed &&
           this.watches.get(sessionId) === watch &&
           watch.generation === generation
         ) {
-          this.classify(sessionId, watch, item, Math.min(item.observedAt, watch.activityAt))
-          // The stopwatch runs from the tool's return, not from this watch's start.
-          watch.cancelTimer()
-          this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - (this.now() - watch.activityAt))
+          watch.tool = { row: item }
         }
       })
       .catch((error: unknown) => {
@@ -173,7 +172,8 @@ export class ChatWorkerModelWait {
   }
 
   private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
-    watch.changed = true
+    // A subscription opens with a reset of what it holds; only a commit is news after the seed's read.
+    watch.changed ||= itemIds !== null
     if (!itemIds) {
       watch.generation += 1
       watch.paused.clear()
@@ -226,12 +226,8 @@ export class ChatWorkerModelWait {
       })
   }
 
-  private classify(
-    sessionId: string,
-    watch: Watch,
-    item: AgentJournalRenderItem,
-    at = this.now()
-  ): void {
+  private classify(sessionId: string, watch: Watch, item: AgentJournalRenderItem): void {
+    const at = this.now()
     const { body, itemId } = item
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
@@ -247,7 +243,9 @@ export class ChatWorkerModelWait {
     watch.lastRetry = undefined
     const output = body.kind !== 'turn' && body.kind !== 'status'
     if (body.kind === 'tool-call' && isRootAgentJournalItem(item) && body.state !== 'running') {
-      watch.tool = { itemId, at }
+      // Parallel calls finish in any order: the newest-created one keys the stall, as at a restart.
+      const { tool } = watch
+      watch.tool = { row: !tool || journalRowAfter(item, tool.row) ? item : tool.row, at }
     } else if (output) {
       watch.tool = undefined
     }
@@ -296,9 +294,11 @@ export class ChatWorkerModelWait {
     this.report(sessionId, {
       kind: 'waiting',
       // A journal id outlives the app: after a restart the same stall is the same mail.
-      stretchKey: tool ? `tool:${tool.itemId}` : `${watch.turnKey}:${watch.activityAt}`,
-      waitedMs: waited,
-      ...(tool ? { toolReturnedAt: tool.at } : {}),
+      stretchKey: tool ? `tool:${tool.row.itemId}` : `${watch.turnKey}:${watch.activityAt}`,
+      // A context-usage row after the tool moves the stopwatch, not the stall's start.
+      waitedMs: tool?.at !== undefined ? this.now() - tool.at : waited,
+      ...(tool ? { afterTool: true } : {}),
+      ...(tool?.at !== undefined ? { toolReturnedAt: tool.at } : {}),
       ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {})
     })
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)

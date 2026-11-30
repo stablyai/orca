@@ -39,22 +39,6 @@ it('finds the tool return a stuck stream left last, and nothing once the model w
       rollout(...STALLED, row('2026-11-28T12:57:00Z', 'event_msg', { type: 'task_complete' }))
     )
   ).toBe(null)
-  // A tail that starts after a call it can't see: that call may still be running.
-  expect(
-    codexToolReturnWithoutReply(
-      rollout('{"timestamp":"2026-11-28T12:56:2', output('2026-11-28T12:56:26.229Z', 'call_a'))
-    )
-  ).toBe(null)
-  // The whole file, from its first row, needs no reply item before the call.
-  expect(
-    codexToolReturnWithoutReply(
-      rollout(
-        row('2026-11-28T12:56:00Z', 'session_meta', { id: 'thread' }),
-        call('2026-11-28T12:56:22.525Z', 'call_a'),
-        output('2026-11-28T12:56:26.229Z', 'call_a')
-      )
-    )
-  ).toBe(Date.parse('2026-11-28T12:56:26.229Z'))
   // A row still being written proves nothing.
   expect(codexToolReturnWithoutReply(`${rollout(...STALLED)}{"timestamp":"2026`)).toBe(null)
 })
@@ -70,4 +54,28 @@ it('waits for every parallel call to return before calling it a stall', () => {
   expect(
     codexToolReturnWithoutReply(rollout(...parallel, output('2026-11-28T12:00:09Z', 'call_b')))
   ).toBe(Date.parse('2026-11-28T12:00:09Z'))
+})
+
+it('keeps an earlier call open across a model message, and counts a call with no output row as returned', () => {
+  // Call A (no hooks) runs on; the model comments, calls B, and B returns: A is still running.
+  const commentary = row('2026-11-28T12:00:03Z', 'response_item', { type: 'message', role: 'assistant' })
+  expect(
+    codexToolReturnWithoutReply(
+      rollout(
+        call('2026-11-28T12:00:01Z', 'call_a'),
+        commentary,
+        call('2026-11-28T12:00:04Z', 'call_b'),
+        output('2026-11-28T12:00:05Z', 'call_b')
+      )
+    )
+  ).toBe(null)
+  // A web search is one finished item, with no output row of its own.
+  expect(
+    codexToolReturnWithoutReply(
+      rollout(
+        reasoning('2026-11-28T12:00:00Z'),
+        row('2026-11-28T12:00:02Z', 'response_item', { type: 'web_search_call', status: 'completed' })
+      )
+    )
+  ).toBe(Date.parse('2026-11-28T12:00:02Z'))
 })

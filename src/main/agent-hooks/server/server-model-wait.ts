@@ -23,9 +23,12 @@ export type TerminalModelWait = {
   transcriptPath?: string
   /** What this stretch's transcript read found (undefined before one): a repeat look needs no read,
    *  and its notice keeps the same key. */
-  toolReturn: () => number | null | undefined
-  setToolReturn: (at: number | null) => void
+  toolReturn: () => TranscriptToolReturn | undefined
+  setToolReturn: (read: TranscriptToolReturn) => void
 }
+
+/** `stamp`: the transcript's size and change time when read, so an unchanged one isn't read again. */
+export type TranscriptToolReturn = { at: number | null; stamp?: string }
 
 type ModelWaitAgent = 'claude' | 'codex'
 
@@ -40,7 +43,7 @@ type PaneModelWait = {
   session?: string
   transcriptPath?: string
   /** The stretch (its `since`) whose transcript was read, and what the read found. */
-  transcriptRead?: { since: number; toolReturnedAt: number | null }
+  transcriptRead?: { since: number; read: TranscriptToolReturn }
 }
 
 // Interrupt: the only hook an Esc-cancelled Codex turn fires.
@@ -232,8 +235,8 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       this.modelWaits.delete(paneKey)
       return
     }
-    // Codex sends PostToolUse for each call it reports: an open one is tool time.
-    if (wait.tools.size > 0 && (this.batchingPanes.has(paneKey) || wait.agent === 'codex')) {
+    // Codex's PostToolUse comes only for a call that succeeded: its rollout says what is open.
+    if (wait.tools.size > 0 && this.batchingPanes.has(paneKey)) {
       rearm(TERMINAL_MODEL_WAIT_MS)
       return
     }
@@ -251,9 +254,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
           toolReturn: () =>
-            wait.transcriptRead?.since === since ? wait.transcriptRead.toolReturnedAt : undefined,
-          setToolReturn: (toolReturnedAt) => {
-            wait.transcriptRead = { since, toolReturnedAt }
+            wait.transcriptRead?.since === since ? wait.transcriptRead.read : undefined,
+          setToolReturn: (read) => {
+            wait.transcriptRead = { since, read }
           }
         }).catch(() => false)
       : false

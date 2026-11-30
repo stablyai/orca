@@ -1,13 +1,13 @@
 /** Whether a Codex rollout shows a turn stuck after a tool returned. Codex writes each model item
  *  (reasoning, a message, a tool call) once it ends, so a reply streaming or stuck after a tool
- *  leaves the tool's output as the last item; the caller's quiet time tells the two apart. */
+ *  leaves the tool's output as the last item; the caller's screen and quiet time tell the two apart.
+ *  Codex's PostToolUse hook comes only for a call that succeeded, so open calls are read from here. */
 
-const CALLS = new Set(['function_call', 'custom_tool_call', 'local_shell_call'])
 // A new, finished or aborted turn: no tool return is pending a reply.
 const TURN_EVENTS = new Set(['task_started', 'task_complete', 'turn_aborted'])
 
-/** When the newest tool output was written, if every call before it returned and nothing followed.
- *  A tail that starts mid-file must show where the batch began: a call made before it may still run. */
+/** When the newest tool output was written, if no call the tail shows is still open and nothing
+ *  followed. A call with no output row of its own (a web search) is its own return. */
 export function codexToolReturnWithoutReply(rollout: string): number | null {
   // A row still being appended may be the reply this would say never came.
   if (!rollout.endsWith('\n')) {
@@ -15,8 +15,6 @@ export function codexToolReturnWithoutReply(rollout: string): number | null {
   }
   const open = new Set<string>()
   let returnedAt: number | null = null
-  // The file's start, or a model item or turn edge, after which every open call is in view.
-  let anchored = false
   for (const [index, line] of rollout.split('\n').entries()) {
     if (line.trim() === '') {
       continue
@@ -29,40 +27,33 @@ export function codexToolReturnWithoutReply(rollout: string): number | null {
       }
       continue
     }
-    anchored ||= row.type === 'session_meta'
     const payload = isRecord(row.payload) ? row.payload : null
-    const kind = payload?.type
+    const kind = typeof payload?.type === 'string' ? payload.type : ''
     const callId = typeof payload?.call_id === 'string' ? payload.call_id : undefined
-    if (row.type === 'response_item' && typeof kind === 'string' && CALLS.has(kind)) {
+    const at = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
+    if (row.type === 'event_msg' && TURN_EVENTS.has(kind)) {
       returnedAt = null
-      if (callId) {
-        open.add(callId)
-      }
-    } else if (
-      row.type === 'response_item' &&
-      typeof kind === 'string' &&
-      kind.endsWith('_call_output')
-    ) {
+      open.clear()
+    } else if (row.type === 'compacted') {
+      returnedAt = null
+    } else if (row.type === 'response_item' && kind.endsWith('_call_output')) {
       if (callId) {
         open.delete(callId)
       }
-      const at = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
       returnedAt = Number.isFinite(at) ? at : null
-    } else if (
-      row.type === 'response_item' ||
-      row.type === 'compacted' ||
-      isTurnEvent(row.type, kind)
-    ) {
+    } else if (row.type === 'response_item' && kind.endsWith('_call')) {
+      if (callId) {
+        open.add(callId)
+        returnedAt = null
+      } else {
+        returnedAt = Number.isFinite(at) ? at : null
+      }
+    } else if (row.type === 'response_item') {
+      // The model wrote something after the tool: not stuck there. Earlier calls may still run.
       returnedAt = null
-      open.clear()
-      anchored = true
     }
   }
-  return anchored && open.size === 0 ? returnedAt : null
-}
-
-function isTurnEvent(type: unknown, kind: unknown): boolean {
-  return type === 'event_msg' && typeof kind === 'string' && TURN_EVENTS.has(kind)
+  return open.size === 0 ? returnedAt : null
 }
 
 function parseRow(line: string): Record<string, unknown> | null {

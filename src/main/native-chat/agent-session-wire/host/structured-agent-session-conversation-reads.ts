@@ -92,7 +92,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (
         await readAgentSessionHistoryFrame(
           await journalOf(sessionId),
-          { sessionId, direction: 'tail', limit: 8 },
+          { sessionId, direction: 'tail', limit: 32 },
           { scope: 'own-agent' }
         )
       ).result.page.items,
