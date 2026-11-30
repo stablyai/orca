@@ -51,6 +51,7 @@ function bot(memory: string) {
   let failing = 0
   const fs = {
     readText: async (path: string) => files.get(path) ?? null,
+    fileMissing: async (path: string) => !files.has(path),
     replaceText: async (path: string, expected: string, text: string) => {
       beforeReplace()
       if (failing > 0) {

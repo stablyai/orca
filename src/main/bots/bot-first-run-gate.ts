@@ -18,10 +18,10 @@ export function createBotFirstRunGate(deps: {
 }): BotFirstRunGate {
   const ended = new Set<string>()
   const write = (botId: string, sessionId: string): void => {
-    ended.add(botId)
     if (!deps.inFirstRun(botId, sessionId)) {
       return
     }
+    ended.add(botId)
     void deps.endFirstRun(botId).catch((error: unknown) => {
       console.warn("[bots] ending a bot's first run failed", botId, error)
     })

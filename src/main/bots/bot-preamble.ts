@@ -178,7 +178,7 @@ export type BotHomeFiles = {
 }
 
 export async function readBotHomeFiles(
-  fs: Pick<BotHomeFilesystem, 'readText'> & Partial<Pick<BotHomeFilesystem, 'statFile'>>,
+  fs: Pick<BotHomeFilesystem, 'readText'> & Partial<Pick<BotHomeFilesystem, 'fileMissing'>>,
   folder: string
 ): Promise<BotHomeFiles> {
   const soulPath = join(folder, 'SOUL.md')
@@ -186,10 +186,7 @@ export async function readBotHomeFiles(
     fs.readText(soulPath),
     fs.readText(join(folder, 'MEMORY.md'))
   ])
-  // A file that could not be read may be gone or unreadable; only a missing one is a change. A host
-  // that cannot say whether the file is there is taken to have lost it.
-  const stat = (await fs.statFile?.(soulPath)) ?? null
-  const soulGone = soul === null && stat === null
+  const soulGone = soul === null && (await fs.fileMissing?.(soulPath)) === true
   return { soul, memory, soulGone }
 }
 

@@ -29,16 +29,12 @@ function harness(
     files.set(SOUL, now ?? '')
   }
   const fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
-    Partial<Pick<BotHomeFilesystem, 'statFile'>> = {
+    Partial<Pick<BotHomeFilesystem, 'statFile' | 'fileMissing'>> = {
     readText: async (path) => files.get(path) ?? null,
     replaceText: async () => false,
     writeText: async () => true,
-    statFile: async (path) =>
-      path === SOUL && state === 'unreadable'
-        ? { size: 82, mtimeMs: 0 }
-        : files.has(path)
-          ? { size: 0, mtimeMs: 0 }
-          : null
+    fileMissing: async () => state === 'gone',
+    statFile: async (path) => (files.has(path) ? { size: 0, mtimeMs: 0 } : null)
   }
   const endedOutside: string[] = []
   const firstRun: BotFirstRun = {

@@ -24,6 +24,8 @@ export type BotHomeFilesystem = {
   listNames(path: string): Promise<string[]>
   /** A file's size and last change; null when it is missing or unreadable. */
   statFile(path: string): Promise<{ size: number; mtimeMs: number } | null>
+  /** True only when the file is known not to exist. */
+  fileMissing?(path: string): Promise<boolean>
   writeBytes(path: string, bytes: Uint8Array): Promise<void>
   /** Replaces the file whole or not at all: a crash mid-write leaves the old one. */
   replaceBytes(path: string, bytes: Uint8Array): Promise<void>
@@ -45,6 +47,11 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
     stat(path).then(
       ({ size, mtimeMs }) => ({ size, mtimeMs }),
       () => null
+    ),
+  fileMissing: (path) =>
+    stat(path).then(
+      () => false,
+      (error: unknown) => errnoCodeOrUnknown(error) === 'ENOENT'
     ),
   writeBytes: (path, bytes) => writeFile(path, bytes),
   replaceBytes: (path, bytes) => writeFileDurable(durableWriteTempPath(path), path, bytes),

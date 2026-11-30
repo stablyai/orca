@@ -47,7 +47,7 @@ export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
-    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
+    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory' | 'fileMissing'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
   firstRun: BotFirstRun = NO_BOT_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */

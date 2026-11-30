@@ -32,6 +32,20 @@ describe("a bot's first run gate", () => {
     expect(writes).toEqual(['bot-1', 'bot-1'])
   })
 
+  it('does not end first run when a different session ends', () => {
+    const writes: string[] = []
+    const gate = createBotFirstRunGate({
+      rules: RULES,
+      inFirstRun: (_botId, sessionId) => sessionId === 'chat',
+      endFirstRun: async (botId) => {
+        writes.push(botId)
+      }
+    })
+    gate.ended('bot-1', 'thread')
+    expect(gate.rules('bot-1', 'chat')).toBe(RULES)
+    expect(writes).toEqual([])
+  })
+
   it('writes the end once when the store takes it', () => {
     let firstRun = true
     const writes: string[] = []
