@@ -28,7 +28,7 @@ import { queuedMessagesPublishedBytesRefusal } from './structured-agent-session-
 // Save compares body fingerprints without changing card identity/order; edit leases block automatic delivery.
 
 /** Editing sends nothing and needs no send admission; compare-and-set handles same-ID retries. */
-export function updateQueuedStructuredAgentMessage(
+export async function updateQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: QueuedMessageUpdate & {
@@ -42,6 +42,34 @@ export function updateQueuedStructuredAgentMessage(
   // Host-resolved attribution/typist stamps are not the client's edit: kept out of the operation's fingerprint.
   const { envelope, queuedImageCards, typedBy, itemOwner, resolveLegacyItemOwner, ...fields } =
     params
+  const baseUpdate = {
+    ...fields,
+    ...(typedBy ? { typedBy } : {}),
+    ...(itemOwner ? { itemOwner } : {})
+  }
+  // Resolve legacy owner outside session serialization so a cold lookup never blocks sends or queue mutations.
+  let preResolvedFromJson: string | null = null
+  let preResolvedOwner: BotItemOwner | null = null
+  if (!itemOwner && resolveLegacyItemOwner) {
+    const preExisting = await Promise.resolve(
+      context.sessions.get(envelope.sessionId)?.journal.queuedMessages.get(fields.messageId)
+    ).catch(() => null)
+    if (
+      preExisting &&
+      !preExisting.body.itemOwner &&
+      isBotItemMailSource(preExisting.body.from) &&
+      !botItemMailOwner(preExisting.body.from) &&
+      queuedMessageUpdateDecision(
+        preExisting,
+        envelope.sessionId,
+        baseUpdate,
+        queuedImageCards !== false
+      ).status === 'ready'
+    ) {
+      preResolvedFromJson = JSON.stringify(preExisting.body.from)
+      preResolvedOwner = await resolveLegacyItemOwner(preExisting.body.from).catch(() => null)
+    }
+  }
   const plan: MutationPlan<AgentSessionQueuedMessageUpdateResult> = {
     method: 'agentSession.queuedMessageUpdate',
     fields,
@@ -49,11 +77,6 @@ export function updateQueuedStructuredAgentMessage(
     run: async (ctx) => {
       const queued = ctx.journal.queuedMessages
       const existing = await Promise.resolve(queued.get(fields.messageId))
-      const baseUpdate = {
-        ...fields,
-        ...(typedBy ? { typedBy } : {}),
-        ...(itemOwner ? { itemOwner } : {})
-      }
       let decision = queuedMessageUpdateDecision(
         existing,
         ctx.sessionId,
@@ -66,16 +89,20 @@ export function updateQueuedStructuredAgentMessage(
       if (decision.status !== 'ready') {
         return { ok: true, value: decision }
       }
-      // Recover legacy owner only after editability, change, and CAS fingerprint checks pass.
-      const recoveredOwner =
+      // Use the pre-resolved owner when the card's source matches; only fall back if the session opened cold.
+      const needsLegacyOwner =
         !itemOwner &&
-        existing &&
+        existing !== null &&
         !existing.body.itemOwner &&
         isBotItemMailSource(existing.body.from) &&
-        !botItemMailOwner(existing.body.from) &&
-        resolveLegacyItemOwner
-          ? await resolveLegacyItemOwner(existing.body.from).catch(() => null)
-          : null
+        !botItemMailOwner(existing.body.from)
+      const recoveredOwner = needsLegacyOwner
+        ? preResolvedFromJson !== null && preResolvedFromJson === JSON.stringify(existing.body.from)
+          ? preResolvedOwner
+          : resolveLegacyItemOwner
+            ? await resolveLegacyItemOwner(existing.body.from).catch(() => null)
+            : null
+        : null
       const update = recoveredOwner ? { ...baseUpdate, itemOwner: recoveredOwner } : baseUpdate
       if (recoveredOwner) {
         decision = { ...decision, body: { ...decision.body, itemOwner: recoveredOwner } }

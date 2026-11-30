@@ -182,14 +182,6 @@ export function removeJournalQueueOwnerCards(
   }
 }
 
-export function invalidateJournalQueueOwnerBytes(
-  db: Database.Database,
-  sessionId: string,
-  epoch: string
-): void {
-  queueOwnerBytesByDb.get(db)?.delete(queueOwnerScopeKey(sessionId, epoch))
-}
-
 export function invalidateAllJournalQueueOwnerBytes(db: Database.Database): void {
   queueOwnerBytesByDb.delete(db)
 }
