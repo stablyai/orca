@@ -71,8 +71,9 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
         )
       : t('components.native-chat.usageLimitActions.statusUnknown', 'Reset time unknown.')
   }
-  // In ready, never assert an inaccurate clock time; only announce Cancel in More while actionable.
-  const canAnnounceCancel = auto?.kind === 'scheduled' && input.actionable !== false
+  // In ready, never assert an inaccurate clock time; only announce Cancel in More while enabled.
+  const canAnnounceCancel =
+    auto?.kind === 'scheduled' && !auto.cancelDisabled && input.actionable !== false
   if (phase === 'ready' && input.usageAgain) {
     return canAnnounceCancel
       ? t(

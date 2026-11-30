@@ -1,13 +1,12 @@
 import {
-  createContext,
-  useContext,
   useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  type ReactNode,
+  type RefObject
 } from 'react'
-import type { ReactNode } from 'react'
 import { useAppStore } from '@/store/index'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
@@ -31,17 +30,13 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { NativeChatDock } from '@/components/native-chat/pane/dock/NativeChatDock'
 import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
 import { useStructuredUsageLimitDockBinding } from './native-chat-usage-limit-dock-focus'
-import type { RefObject } from 'react'
+import {
+  UsageLimitActionsContext,
+  useNativeChatUsageLimitActions,
+  type UsageLimitActions
+} from './native-chat-usage-limit-actions-context'
 
-export type UsageLimitActions = {
-  account: ReactNode
-  handOff?: () => void
-  disabled: boolean
-  /** Hand off is gathering the chat's context. */
-  preparing: boolean
-}
-/** Exported for fixtures and tests; the provider below is the only production writer. */
-export const UsageLimitActionsContext = createContext<UsageLimitActions | null>(null)
+export { UsageLimitActionsContext, useNativeChatUsageLimitActions, type UsageLimitActions }
 
 export function NativeChatUsageLimitActionsProvider({
   pane,
@@ -320,9 +315,4 @@ export function NativeChatUsageLimitActionsProvider({
       ) : null}
     </UsageLimitActionsContext.Provider>
   )
-}
-
-/** The account switcher and Hand off a usage-limit row offers; null outside a structured chat. */
-export function useNativeChatUsageLimitActions(): UsageLimitActions | null {
-  return useContext(UsageLimitActionsContext)
 }

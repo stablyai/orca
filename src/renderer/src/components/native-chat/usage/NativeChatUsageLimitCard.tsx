@@ -18,7 +18,7 @@ import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-sess
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
 import { NativeChatInterruptedContinueButton } from './NativeChatInterruptedContinue'
-import { useNativeChatUsageLimitActions } from './NativeChatUsageLimitActions'
+import { useNativeChatUsageLimitActions } from './native-chat-usage-limit-actions-context'
 import {
   openUsageLimitContinueSetting,
   type NativeChatUsageLimitAutoContinueState
@@ -119,20 +119,22 @@ export function NativeChatUsageLimitCard({
   const view = useNativeChatOrcaStopView()
   const actions = useNativeChatUsageLimitActions()
   const limit = failure.kind === 'usageLimitReached' ? failure.usageLimit : undefined
+  const auto = view.usageLimitAutoContinue ?? null
+  const scheduled: ScheduledAutoContinue | null = auto?.kind === 'scheduled' ? auto : null
   // When Continue applies: the provider's reset, or earlier once the chat moved accounts.
   const manualAt = validResetAt(view.usageLimitContinueAt ?? limit?.resetsAt) ?? undefined
   const passed = useUsageLimitContinueClock(manualAt)
   // Continue can apply before the provider's reset (an account switch); only the reset itself
-  // says the agent has usage again. Its own wake runs only when it is a different moment.
+  // says the agent has usage again. Also wake on local day/zone changes for schedule-only cards.
   const resetAt = validResetAt(limit?.resetsAt) ?? undefined
   const resetIsManual = resetAt === manualAt
-  const resetPassedAlone = useUsageLimitContinueClock(resetIsManual ? undefined : resetAt)
-  const usageAgain = resetIsManual ? passed : resetPassedAlone
-  const auto = view.usageLimitAutoContinue ?? null
+  const secondaryWakeAt =
+    manualAt === undefined ? scheduled?.resetsAt : resetIsManual ? undefined : resetAt
+  const resetPassedAlone = useUsageLimitContinueClock(secondaryWakeAt)
+  const usageAgain = resetIsManual ? passed : resetAt !== undefined && resetPassedAlone
   // This machine's setting configures only its own chats: a remote host offers just a published
   // schedule to cancel, and a local host without the feature offers nothing.
   const localSetting = !view.remoteHost && view.usageLimitAutoContinueUnavailable !== true
-  const scheduled: ScheduledAutoContinue | null = auto?.kind === 'scheduled' ? auto : null
   const clockAuto: NativeChatUsageLimitAutoContinueState | null = view.remoteHost
     ? scheduled
     : localSetting
