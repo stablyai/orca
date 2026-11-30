@@ -56,6 +56,7 @@ export function MobileHomeBotsBottomBar(props: {
   return (
     <>
       <BottomSearchBar
+        grouped
         value={props.query}
         onChangeText={props.onQueryChange}
         placeholder={t('home.bots.search', 'Search bots')}

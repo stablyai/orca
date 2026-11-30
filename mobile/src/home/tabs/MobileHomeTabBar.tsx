@@ -137,7 +137,7 @@ function TabBadge({ count }: { count: number }) {
       <NavBarBadge
         count={shown ? count : lastCount}
         color={colors.agentQuestion}
-        ringColor={colors.bgBase}
+        ringColor={colors.groupedPage}
         style={styles.badge}
       />
     </Animated.View>
@@ -149,7 +149,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     paddingTop: 6,
     paddingHorizontal: spacing.xs,
-    backgroundColor: colors.bgBase,
+    backgroundColor: colors.groupedPage,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle
   },
