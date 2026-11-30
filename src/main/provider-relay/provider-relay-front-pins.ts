@@ -104,10 +104,15 @@ const asPin = (pin: Pin | undefined): ProviderRelayFrontPin | null =>
  * itself; a reattach-only probe (which never spawns) only reads it.
  */
 export function launchProviderRelayFrontPin(
-  launch: ProviderRelayFrontLaunch,
-  only: 'spawn' | 'reattach' | undefined
+  relay: {
+    chatKey: string
+    only?: 'spawn' | 'reattach'
+    inheritedEnv?: Readonly<Record<string, string | undefined>>
+  },
+  env: Readonly<Record<string, string | undefined>> | undefined
 ): ProviderRelayFrontPin | null {
-  const key = keyOf(launch)
+  const { chatKey, only } = relay
+  const key = keyOf({ chatKey, spawnToken: providerRelayFrontSpawnToken(env, relay.inheritedEnv) })
   const pinned = asPin(pins.get(key))
   if (only !== 'reattach') {
     pins.delete(key)

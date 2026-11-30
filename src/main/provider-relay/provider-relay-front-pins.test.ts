@@ -18,9 +18,10 @@ it('keeps each overlapping launch of one chat on its own front and grants', () =
   pinProviderRelayFront(second, 'daemon-b')
   // The first launch ends (failed or superseded) after the second resolved its tools.
   expect(takeProviderRelayFrontPin(first)).toBe('daemon-a')
-  expect(launchProviderRelayFrontPin(second, 'spawn')).toEqual({
+  const env = { ORCA_AGENT_SESSION_SPAWN_TOKEN: 'spawn-2' }
+  expect(launchProviderRelayFrontPin({ chatKey: 'chat', only: 'spawn' }, env)).toEqual({
     daemonInstance: 'daemon-b',
     kept: { grants: [grant('bot-2')] }
   })
-  expect(launchProviderRelayFrontPin(second, 'spawn')).toBeNull()
+  expect(launchProviderRelayFrontPin({ chatKey: 'chat', only: 'spawn' }, env)).toBeNull()
 })

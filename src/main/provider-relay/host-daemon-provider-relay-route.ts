@@ -1,11 +1,13 @@
 import type { Bot } from '../../shared/bot-types'
 import { nativeChatIdleStopMs } from '../../shared/native-chat/settings/native-chat-idle-stop'
 import { configureKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { installProviderRelayRoute } from './provider-relay-route'
 
 type DaemonRelayClients = {
-  state: typeof import('../daemon/providers/lifecycle/daemon-provider-state')
-  newer: typeof import('../daemon/providers/routing/daemon-newer-protocol-relay-clients')
+  current: () => DaemonClient | null
+  all: () => DaemonClient[]
+  newerUnreachable: (instance: string) => boolean
 }
 
 /**
@@ -31,17 +33,24 @@ export function installHostDaemonProviderRelayRoute(host: {
     loading ??= Promise.all([
       import('../daemon/providers/lifecycle/daemon-provider-state'),
       import('../daemon/providers/routing/daemon-newer-protocol-relay-clients')
-    ]).then(([state, newer]) => (loaded = { state, newer }))
+    ]).then(
+      ([state, newer]) =>
+        (loaded = {
+          current: state.getProviderRelayHostClient,
+          all: state.getProviderRelayHostClients,
+          newerUnreachable: newer.newerDaemonUnreachable
+        })
+    )
     await host.daemonReady().catch(() => {})
     return loading
   }
   installProviderRelayRoute({
-    current: async () => (await ready()).state.getProviderRelayHostClient(),
-    all: async () => (await ready()).state.getProviderRelayHostClients(),
+    current: async () => (await ready()).current(),
+    all: async () => (await ready()).all(),
     appVersion: host.appVersion,
     idleStopMs: () => nativeChatIdleStopMs(host.settings()),
     // Asked only about a daemon start `all` listed, so the modules are loaded by then.
-    heldByNewerOrca: (instance) => loaded?.newer.newerDaemonUnreachable(instance) ?? false
+    heldByNewerOrca: (instance) => loaded?.newerUnreachable(instance) ?? false
   })
   configureKeptToolGrants({ bots: host.bots })
 }

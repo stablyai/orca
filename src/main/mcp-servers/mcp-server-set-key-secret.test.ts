@@ -26,10 +26,9 @@ function routeTo(daemonStart: { launchNonce: string; token: string } | null): vo
     dirs.push(dir)
     const tokenPath = join(dir, 'daemon.token')
     writeFileSync(tokenPath, daemonStart.token, { mode: 0o600 })
-    client = {
-      tokenPath,
-      getDaemonIdentity: () => ({ pid: 1, startedAtMs: 1, launchNonce: daemonStart.launchNonce })
-    } as unknown as DaemonClient
+    const identity = { pid: 1, startedAtMs: 1, launchNonce: daemonStart.launchNonce }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the key reads only these two members of a client
+    client = { tokenPath, getDaemonIdentity: () => identity } as unknown as DaemonClient
   }
   installProviderRelayRoute({
     current: async () => client,

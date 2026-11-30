@@ -8,13 +8,12 @@ import {
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
 import { providerRelayRoute } from '../provider-relay/provider-relay-route'
-import { readDaemonClientToken } from '../daemon/transport/client/daemon-client-token'
 
 const SECRET_FILE = 'mcp-server-set-key.sealed'
 const SECRET_HEX = /^[0-9a-f]{64}$/
 const DAEMON_START_KEY_INFO = 'orca mcp-server-set-key v1'
 
-let secret: Promise<Buffer> | null = null
+let secret: Promise<Buffer | null> | null = null
 let runOnly: Buffer | null = null
 let daemonStartKeys = new Map<string, Buffer>()
 
@@ -28,8 +27,8 @@ let daemonStartKeys = new Map<string, Buffer>()
  * a kept agent's next launch then reads as changed and gets a fresh agent, which is safe.
  */
 export function mcpServerSetKeySecret(): Promise<Buffer> {
-  secret ??= loadSecret().catch(() => null)
-  return secret.then((kept) => kept ?? daemonStartSecret())
+  const kept = (secret ??= loadSecret().catch(() => null))
+  return kept.then((sealed) => sealed ?? daemonStartSecret())
 }
 
 async function daemonStartSecret(): Promise<Buffer> {
@@ -43,7 +42,7 @@ async function daemonStartSecret(): Promise<Buffer> {
       return known
     }
     try {
-      const token = readDaemonClientToken(client.tokenPath)
+      const token = (await readFile(client.tokenPath, 'utf8')).trim()
       if (token) {
         const key = Buffer.from(hkdfSync('sha256', token, nonce, DAEMON_START_KEY_INFO, 32))
         daemonStartKeys.set(nonce, key)

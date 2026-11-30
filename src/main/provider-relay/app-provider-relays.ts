@@ -57,7 +57,6 @@ import {
   refuseMovedProviderRelayFront,
   refuseUnrelayedFront,
   launchProviderRelayFrontPin,
-  providerRelayFrontSpawnToken,
   type ProviderRelayFrontPin
 } from './provider-relay-front-pins'
 
@@ -223,14 +222,8 @@ export async function launchRelayedProviderProcess(
 ): Promise<RelayedProviderProcess | null> {
   handedBack.delete(relay.chatKey)
   forgetProviderRelayRunPlacement(relay.chatKey)
-  // The pin this launch attempt's tools were given, by its spawn token, never a later attempt's.
-  const front = launchProviderRelayFrontPin(
-    {
-      chatKey: relay.chatKey,
-      spawnToken: providerRelayFrontSpawnToken(launch.env, relay.inheritedEnv)
-    },
-    relay.only
-  )
+  // This attempt's own pin, by the spawn token its environment carries.
+  const front = launchProviderRelayFrontPin(relay, launch.env)
   // An agent given a front runs under its daemon start or not at all (the next send goes app-bound).
   return refuseUnrelayedFront(relay, front, await launchRelayed(launch, relay, front))
 }
