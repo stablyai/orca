@@ -3,6 +3,7 @@ import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/s
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import {
   browserUnavailableError,
+  runtimeBrowserUnavailableCause,
   setRuntimeBrowserCommandsFactory
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
@@ -10,7 +11,7 @@ import {
   type OrcadBrowserProvider,
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
-import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
+import { orcadAgentBrowserBinaryPresent } from './orcad-agent-browser-binary'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
 import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
 
@@ -26,9 +27,9 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
   let provider: OrcadBrowserProvider | null = null
   let startupError: unknown
   let stopping: Promise<void> | undefined
-  const driverPath = options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary
+  const resolve = () => resolveOrcadBrowserProvider({ ...options, signal: controller.signal })
   // No driver at startup: one installed later (a desktop topping up this slot) is picked up
-  // without restarting the server, by one resolve at a time.
+  // without restarting the server, by one look (and resolve) at a time.
   let driverMissing = false
   let recheckedAt = 0
   let retry: Promise<void> | null = null
@@ -41,25 +42,24 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       return
     }
     recheckedAt = now
-    if (!driverPath()) {
-      return
-    }
-    driverMissing = false
-    retry = resolveOrcadBrowserProvider({ ...options, signal: controller.signal })
-      .then(
-        async (resolved) => {
-          if (controller.signal.aborted) {
-            await resolved?.stop()
-          } else {
-            provider = resolved
-          }
-        },
-        (error: unknown) => {
-          if (!controller.signal.aborted) {
-            console.warn('[orcad] Browser startup failed:', error)
-          }
+    retry = orcadAgentBrowserBinaryPresent()
+      .then(async (present) => {
+        if (!present || controller.signal.aborted) {
+          return
         }
-      )
+        driverMissing = false
+        const resolved = await resolve()
+        if (controller.signal.aborted) {
+          await resolved?.stop()
+        } else {
+          provider = resolved
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          console.warn('[orcad] Browser startup failed:', error)
+        }
+      })
       .finally(() => {
         retry = null
       })
@@ -101,12 +101,15 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
     }
   )
   const ready = Promise.resolve()
-    .then(() => resolveOrcadBrowserProvider({ ...options, signal: controller.signal }))
+    .then(resolve)
     .then(
       // The factory still serves desktop-hosted pages when no engine provider resolves.
       (resolved) => {
         provider = resolved
-        driverMissing = resolved === null && !controller.signal.aborted && !driverPath()
+        driverMissing =
+          resolved === null &&
+          !controller.signal.aborted &&
+          runtimeBrowserUnavailableCause().reason === 'driver_missing'
       },
       (error: unknown) => {
         startupError = error
