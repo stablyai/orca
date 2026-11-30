@@ -138,9 +138,9 @@ it('materializes sleepingAgentSessionsByPaneKey once per eviction frame across R
         enumerations += 1
         return Reflect.ownKeys(target)
       },
-      get(target, prop, receiver) {
+      get(target, prop) {
         entryReads += 1
-        return Reflect.get(target, prop, receiver)
+        return typeof prop === 'string' ? target[prop] : undefined
       }
     })
     useAppStore.setState({ sleepingAgentSessionsByPaneKey: trackedRecovery })
