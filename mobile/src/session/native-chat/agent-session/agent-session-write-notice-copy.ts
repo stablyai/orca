@@ -30,17 +30,13 @@ export function agentSessionWriteNoticeNeedsHostUpdate(
 function writeNoticeSentences(
   t: Translate,
   hostUpdate: string | undefined
-): Record<AgentSessionWriteNoticeSentence, () => string> {
+): (sentence: AgentSessionWriteNoticeSentence) => string {
   const sentences = baseWriteNoticeSentences(t)
-  if (!hostUpdate) {
-    return sentences
+  const update = hostUpdate ? `${hostUpdate}${sentenceStop(hostUpdate)}` : null
+  return (sentence) => {
+    const named = HOST_UPDATE_SENTENCES[sentence]
+    return update && named ? named(t, update) : sentences[sentence]()
   }
-  const update = `${hostUpdate}${sentenceStop(hostUpdate)}`
-  const named = { ...sentences }
-  for (const [sentence, words] of Object.entries(HOST_UPDATE_SENTENCES)) {
-    named[sentence as AgentSessionWriteNoticeSentence] = () => words(t, update)
-  }
-  return named
 }
 
 function baseWriteNoticeSentences(
@@ -261,7 +257,7 @@ export function mobileAgentSessionWriteNoticeText(
   return joinSentences(
     parts.map((part) =>
       typeof part === 'string'
-        ? sentences[part]()
+        ? sentences(part)
         : 'text' in part
           ? part.text
           : 'expiredAttachmentNames' in part
