@@ -199,8 +199,9 @@ export function NativeChatStructuredSessionStatus(props: {
     }
   })
   // A cached detail can lag its identity: its reason, and Clear with it, belong only to the
-  // settlement that detail came with.
-  const workerOpen = useLatestHandler((row: WorkerDockRowView) => {
+  // settlement that detail came with. A held press keeps an older row, so read the live one.
+  const workerOpen = useLatestHandler((pressed: WorkerDockRowView) => {
+    const row = controlledWorkerRows.get(pressed.id) ?? pressed
     const current = feed.rows.get(row.id)?.settlement === row.settlement
     openWorkerDockRow(
       current ? row : { ...row, reason: null },
