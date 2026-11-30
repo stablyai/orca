@@ -163,6 +163,25 @@ export function setJournalQueueOwnerBytes(
   return entry
 }
 
+export function removeJournalQueueOwnerCards(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string,
+  messageIds: readonly string[]
+): void {
+  const scope = queueOwnerBytesByDb.get(db)?.get(queueOwnerScopeKey(sessionId, epoch))
+  if (!scope) {
+    return
+  }
+  for (const messageId of messageIds) {
+    const prevBytes = scope.byId.get(messageId)
+    if (prevBytes !== undefined) {
+      scope.byId.delete(messageId)
+      scope.totalBytes = Math.max(0, scope.totalBytes - prevBytes)
+    }
+  }
+}
+
 export function invalidateJournalQueueOwnerBytes(
   db: Database.Database,
   sessionId: string,

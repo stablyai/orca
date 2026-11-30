@@ -56,6 +56,9 @@ async function coalesceWeakProjection<T extends object>(
   compute: (signal: AbortSignal) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
+  if (signal?.aborted) {
+    return key
+  }
   let entry = map.get(key)
   if (!entry || entry.botsList !== botsList || entry.abort.signal.aborted) {
     const abort = new AbortController()
@@ -74,14 +77,24 @@ async function coalesceWeakProjection<T extends object>(
     entry = created
   }
   entry.waiters++
-  try {
-    const settled = signal ? await awaitWithAbort(entry.promise, signal) : await entry.promise
-    return settled ?? key
-  } finally {
+  let released = false
+  const releaseWaiter = () => {
+    if (released) {
+      return
+    }
+    released = true
     entry.waiters = Math.max(0, entry.waiters - 1)
     if (entry.waiters === 0) {
       entry.abort.abort()
     }
+  }
+  signal?.addEventListener('abort', releaseWaiter, { once: true })
+  try {
+    const settled = signal ? await awaitWithAbort(entry.promise, signal) : await entry.promise
+    return settled ?? key
+  } finally {
+    signal?.removeEventListener('abort', releaseWaiter)
+    releaseWaiter()
   }
 }
 

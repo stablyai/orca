@@ -12,8 +12,8 @@ import type { JournalItemRow } from './durable-rows/journal-row-schema'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import { journalDispatchRowApplies } from './projection/journal-dispatch-settlement'
 import {
-  invalidateJournalQueueOwnerBytes,
-  readJournalDomainQueueRow
+  readJournalDomainQueueRow,
+  removeJournalQueueOwnerCards
 } from './journal-domain-queue-rows'
 import type { JournalDomainSubmissionStoredFacts } from './journal-domain-submission-records'
 import {
@@ -142,14 +142,11 @@ export function spendJournalSqlCommandCards(
     RETURNING message_id, revision, state, position, payload_json`)
     .all(...prefix, JSON.stringify(itemIds))
     .map((row) => readJournalDomainQueueRow(target.sessionId, row).card)
-  if (cards.length > 0) {
-    invalidateJournalQueueOwnerBytes(db, target.sessionId, target.epoch)
+  const withdrawnIds = cards.map((card) => card.messageId)
+  if (withdrawnIds.length > 0) {
+    removeJournalQueueOwnerCards(db, target.sessionId, target.epoch, withdrawnIds)
   }
-  return retireJournalDomainEditHolds(
-    db,
-    target,
-    cards.map((card) => card.messageId)
-  )
+  return retireJournalDomainEditHolds(db, target, withdrawnIds)
     ? { cards, editDeadline: journalDomainEditLeaseDeadline(db, target, savedAt) }
     : { cards }
 }
