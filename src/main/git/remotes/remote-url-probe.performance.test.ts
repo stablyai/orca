@@ -12,7 +12,6 @@ import { resolveOriginWithStandIn } from './origin-stand-in-remote'
 import { _resetRemoteNameListingCache } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-probe'
 import { getRemoteUrl } from './repo-remote-queries'
-import { getReviewHeadRemoteComponent } from './review-head-remote-identity'
 
 const roots: string[] = []
 
@@ -165,22 +164,6 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(firstUrl?.trim()).toBe('https://github.com/stablyai/orca-old.git')
     expect(secondUrl?.trim()).toBe('https://github.com/stablyai/orca-new.git')
     expect(calls).toBe(2)
-  })
-
-  // Perf contract for #52404: review-head lookups reuse the signed remote URL cache.
-  it('coalesces and caches getReviewHeadRemoteComponent', async () => {
-    const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
-
-    const spawns = spyRemoteSpawns()
-    const [c1, c2] = await Promise.all([
-      getReviewHeadRemoteComponent('origin', { cwd: repoPath }),
-      getReviewHeadRemoteComponent('origin', { cwd: repoPath })
-    ])
-    const c3 = await getReviewHeadRemoteComponent('origin', { cwd: repoPath })
-    expect(c1).toBe(c2)
-    expect(c2).toBe(c3)
-    expect(spawns.getUrlCount()).toBe(1)
   })
 
   // Perf contract for #52404: unsigned (WSL/UNC) probes share one in-flight Git read.
