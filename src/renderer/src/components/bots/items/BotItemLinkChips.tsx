@@ -2,7 +2,7 @@
 // owner reads and answers lower down. Each chip opens its link as its row in the full list would; the
 // chips with no room go behind "+N", whose popover lists every link as full rows.
 import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -37,6 +37,7 @@ import {
 } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
 import { ItemAutomationChip } from './ItemAutomationChip'
+import { useChipsThatFit } from './use-bot-item-chips-that-fit'
 
 export function BotItemLinkChips({
   bot,
@@ -140,51 +141,6 @@ function LinkChips({
       ) : null}
     </div>
   )
-}
-
-/** How many chips, from the first, sit wholly inside the list's box; null until measured. Read on mount
- *  and when the list or a chip changes size, never on scroll; a clipped chip has nothing to read later
- *  but its own box. */
-export function useChipsThatFit(
-  list: React.RefObject<HTMLUListElement | null>,
-  rows: readonly BotItemLinkRow[]
-): number | null {
-  const count = rows.length
-  // A new set of chips is new elements to watch; a chip that only changes its text keeps its element.
-  const keys = rows.map((row) => row.key).join('\n')
-  // A count measured for other chips, or in a collapsed list, says nothing about these.
-  const [fit, setFit] = useState<{ keys: string; shown: number } | null>(null)
-  useLayoutEffect(() => {
-    const root = list.current
-    if (!root) {
-      return
-    }
-    const measure = (): void => {
-      const height = root.clientHeight
-      if (height === 0) {
-        setFit(null)
-        return
-      }
-      const chips = Array.from(root.children).filter(
-        (chip): chip is HTMLElement => chip instanceof HTMLElement
-      )
-      const firstClipped = chips.findIndex(
-        (chip) => chip.offsetTop + chip.offsetHeight > height + 0.5
-      )
-      setFit({ keys, shown: firstClipped === -1 ? chips.length : firstClipped })
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(root)
-    for (const chip of Array.from(root.children)) {
-      observer.observe(chip)
-    }
-    return () => observer.disconnect()
-  }, [list, keys])
-  return fit?.keys === keys ? Math.min(fit.shown, count) : null
 }
 
 /** A worker, as its row in the full list offers it: open on click, its details card on hover or

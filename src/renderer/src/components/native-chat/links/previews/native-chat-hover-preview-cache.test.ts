@@ -26,3 +26,14 @@ it('publishes recovered and refreshed previews only to observers of the same key
   await cache.load('pr', async () => 'merged')
   expect(seen).toEqual(['open', 'merged'])
 })
+
+it('keeps a later subscriber when an earlier unsubscribe runs twice', async () => {
+  const cache = createHoverPreviewCache<string>({ freshMs: 60_000, maxEntries: 4 })
+  const first = cache.subscribe('pr', () => {})
+  first()
+  const seen: string[] = []
+  cache.subscribe('pr', () => seen.push('later'))
+  first()
+  await cache.load('pr', async () => 'merged')
+  expect(seen).toEqual(['later'])
+})

@@ -74,10 +74,14 @@ export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotIt
         checkedAt: read.at
       }
     : row
-  // A PR neither cache has read yet takes its state from the link card's lookup, read once on screen.
-  const unknown = live.type === 'pr' && live.state === null
-  const state = useGitHubLinkPeekPrState(unknown ? live.url : null, unknown && visible)
-  return state ? { ...live, state } : live
+  // A PR that may still change is read once on screen through the link card's lookup. Its answer
+  // fills a state neither cache has read; merged can't change, so it also beats open or draft.
+  const asks = live.type === 'pr' && live.state !== 'merged' && live.state !== 'closed'
+  const state = useGitHubLinkPeekPrState(asks ? live.url : null, asks && visible)
+  if (state && live.state === null) {
+    return { ...live, state }
+  }
+  return state === 'merged' ? { ...live, state, checks: null } : live
 }
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */

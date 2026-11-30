@@ -38,6 +38,7 @@ import {
 import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
+import { loadBackgroundGitHubPreview } from './github-background-preview-admission'
 
 const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
@@ -137,7 +138,7 @@ function useGitHubPeekLookup(
 }
 
 /** A PR link's state as the card's shared cache knows it; `load` reads it once if the cache has
- *  no fresh answer, so a chip needs no hover to show its state. */
+ *  no fresh answer, so a chip needs no hover to show its state. Same-key reads share one request. */
 export function useGitHubLinkPeekPrState(
   href: string | null,
   load: boolean
@@ -150,9 +151,14 @@ export function useGitHubLinkPeekPrState(
     return item?.type === 'pr' ? item.state : null
   })
   useEffect(() => {
-    if (lookup && load) {
-      lookup.load().catch(() => null)
+    if (!lookup || !load) {
+      return
     }
+    // Two keys read at a time; a chip that leaves the screen first drops its place in line. An open
+    // answer is not polled: a hover, or the chip showing again after a minute, reads it again.
+    const controller = new AbortController()
+    loadBackgroundGitHubPreview(lookup.load, controller.signal).catch(() => null)
+    return () => controller.abort()
   }, [lookup, load])
   return state
 }

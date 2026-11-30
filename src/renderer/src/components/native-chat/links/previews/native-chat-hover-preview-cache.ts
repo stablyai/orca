@@ -51,8 +51,12 @@ export function createHoverPreviewCache<T>({
       subscribers.add(listener)
       listeners.set(key, subscribers)
       return () => {
-        subscribers.delete(listener)
-        if (subscribers.size === 0) {
+        // A repeat call, or one after the set was replaced, leaves the key's live set alone.
+        if (
+          subscribers.delete(listener) &&
+          subscribers.size === 0 &&
+          listeners.get(key) === subscribers
+        ) {
           listeners.delete(key)
         }
       }
