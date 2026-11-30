@@ -24,18 +24,18 @@ export function googleChoiceLogos(choices: readonly GoogleServiceChoice[]): stri
   return choices.flatMap((choice) => LOGOS[choice])
 }
 
-// Overlapping tiles like the folded Bots header faces; the ring cuts each from the one under it.
+// Bare logos, slightly overlapped: a disc or ring would draw the page color around them on cards.
 export function GoogleLogoStack({ logos }: { logos: readonly string[] }): React.JSX.Element {
   return (
-    <span className="isolate flex shrink-0 items-center -space-x-2">
+    <span className="isolate flex shrink-0 items-center -space-x-0.5">
       {logos.map((logo, index) => (
-        <span
+        <img
           key={logo}
-          className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-muted ring-2 ring-background"
+          src={logo}
+          alt=""
+          className="relative size-4 shrink-0"
           style={{ zIndex: logos.length - index }}
-        >
-          <img src={logo} alt="" className="size-3.5" />
-        </span>
+        />
       ))}
     </span>
   )
@@ -43,7 +43,7 @@ export function GoogleLogoStack({ logos }: { logos: readonly string[] }): React.
 
 function ChoiceLogos({ choice }: { choice: GoogleServiceChoice }): React.JSX.Element {
   return (
-    <span className="flex w-14 shrink-0">
+    <span className="flex w-11 shrink-0">
       <GoogleLogoStack logos={LOGOS[choice]} />
     </span>
   )
