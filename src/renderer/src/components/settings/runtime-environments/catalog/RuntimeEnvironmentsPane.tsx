@@ -118,7 +118,7 @@ export function RuntimeEnvironmentsPane({
 
   const environmentIdsKey = environments.map((environment) => environment.id).join('\n')
   useEffect(() => {
-    void refreshRemoteServerUpdates()
+    void refreshRemoteServerUpdates(undefined, { joinInFlight: true })
   }, [environmentIdsKey, refreshRemoteServerUpdates])
   useEffect(() => {
     if (

@@ -25,6 +25,10 @@ import {
   isRemoteServerUpdateActionable,
   isRemoteServerUpdateWithdrawn
 } from './remote-server-update-eligibility'
+import {
+  createRemoteServerUpdateRefreshQueue,
+  type RemoteServerUpdateRefreshMode
+} from './remote-server-update-refresh-queue'
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
@@ -36,7 +40,10 @@ export type RemoteServerUpdatesSlice = {
   remoteServerUpdateDialogOpen: boolean
   remoteServerUpdatesLastCheckedAt: number | null
   setRemoteServerUpdateDialogOpen: (open: boolean) => void
-  refreshRemoteServerUpdates: (options?: UpdateCheckOptions) => Promise<void>
+  refreshRemoteServerUpdates: (
+    options?: UpdateCheckOptions,
+    mode?: RemoteServerUpdateRefreshMode
+  ) => Promise<void>
   startRemoteServerUpdates: (environmentIds?: readonly string[]) => Promise<void>
 }
 
@@ -138,11 +145,6 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     })
   }
 
-  let refreshInFlight: Promise<void> | null = null
-  let refreshActive = false
-  let refreshQueued = false
-  let queuedOptions: UpdateCheckOptions | undefined
-
   const runRefreshPass = async (checkOptions: UpdateCheckOptions | undefined): Promise<void> => {
     watchRuntimeChanges()
     set({
@@ -184,6 +186,13 @@ export const createRemoteServerUpdatesSlice: StateCreator<
     set({ remoteServerUpdatesLastCheckedAt: Date.now() })
   }
 
+  const refreshQueue = createRemoteServerUpdateRefreshQueue({
+    isBatchRunning: () => get().remoteServerUpdatesRunning,
+    isChecking: () => get().remoteServerUpdatesChecking,
+    runPass: runRefreshPass,
+    onIdle: () => set({ remoteServerUpdatesChecking: false })
+  })
+
   return {
     remoteServerUpdates: new Map(),
     remoteServerUpdateCheckOptions: null,
@@ -198,61 +207,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
         ...(open ? {} : { remoteServerUpdateCheckOptions: null })
       }),
 
-    refreshRemoteServerUpdates: async (options) => {
-      if (get().remoteServerUpdatesRunning) {
-        return
-      }
-      if (refreshActive) {
-        // Queue at most one follow-up pass so a post-update refresh is not dropped while checking.
-        refreshQueued = true
-        queuedOptions = options ?? queuedOptions
-        return refreshInFlight ?? Promise.resolve()
-      }
-      if (get().remoteServerUpdatesChecking) {
-        return
-      }
-      refreshActive = true
-      const run = (async () => {
-        let nextOptions = options
-        let lastError: unknown
-        let hasError = false
-        try {
-          for (;;) {
-            const checkOptions = nextOptions
-              ? {
-                  includePrerelease: Boolean(nextOptions.includePrerelease),
-                  includePerfPrerelease: Boolean(nextOptions.includePerfPrerelease)
-                }
-              : undefined
-            try {
-              await runRefreshPass(checkOptions)
-              hasError = false
-              lastError = undefined
-            } catch (error) {
-              hasError = true
-              lastError = error
-            }
-            if (!refreshQueued || get().remoteServerUpdatesRunning) {
-              break
-            }
-            refreshQueued = false
-            nextOptions = queuedOptions
-            queuedOptions = undefined
-          }
-        } finally {
-          refreshActive = false
-          refreshInFlight = null
-          refreshQueued = false
-          queuedOptions = undefined
-          set({ remoteServerUpdatesChecking: false })
-        }
-        if (hasError) {
-          throw lastError
-        }
-      })()
-      refreshInFlight = run
-      return run
-    },
+    refreshRemoteServerUpdates: (options, mode) => refreshQueue.request(options, mode),
 
     startRemoteServerUpdates: async (environmentIds) => {
       if (get().remoteServerUpdatesRunning) {
@@ -312,6 +267,7 @@ export const createRemoteServerUpdatesSlice: StateCreator<
         )
       } finally {
         set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
+        refreshQueue.drainAfterBatch()
       }
     }
   }

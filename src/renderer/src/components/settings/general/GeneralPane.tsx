@@ -91,7 +91,7 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   useEffect(() => {
     if (showAbout && !remoteUpdatesRequested.current) {
       remoteUpdatesRequested.current = true
-      void refreshRemoteUpdates()
+      void refreshRemoteUpdates(undefined, { joinInFlight: true })
     }
   }, [showAbout, refreshRemoteUpdates])
   return <GeneralPaneView key={props.subPage ?? 'root'} {...props} query={query} />
