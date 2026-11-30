@@ -8,7 +8,10 @@ import {
   type BotOfferAnswerUpdate
 } from '../../../../shared/bots/bot-offer-answers'
 import { runtimeHostStatusFailure } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useNativeChatOffer } from './NativeChatOfferActions'
 import {
   NativeChatBotKickoffContext,
@@ -23,9 +26,21 @@ const host = vi.hoisted(
     lose: boolean
     /** What the server answers instead of a reply, once it took the answer. */
     failure: RuntimeRpcCallError | null
+    /** Why the answer never reached the server, or the server refused it before telling the agent. */
+    refusal: Error | null
     refusedClaims: number
     toasts: number
-  } => ({ answers: [], told: [], lose: false, failure: null, refusedClaims: 0, toasts: 0 })
+    toast: string
+  } => ({
+    answers: [],
+    told: [],
+    lose: false,
+    failure: null,
+    refusal: null,
+    refusedClaims: 0,
+    toasts: 0,
+    toast: ''
+  })
 )
 vi.mock('@/lib/bot-catalog', () => ({
   useCardBot: () => ({
@@ -43,6 +58,9 @@ vi.mock('@/lib/bot-catalog', () => ({
 }))
 vi.mock('@/lib/bot-hosts', () => ({
   callBotRpc: async (_ref: unknown, _method: string, params: { text: string }) => {
+    if (host.refusal) {
+      throw host.refusal
+    }
     host.told.push(params.text)
     if (host.failure) {
       throw host.failure
@@ -62,8 +80,9 @@ vi.mock('@/lib/bot-hosts', () => ({
 vi.mock('../bots/bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('sonner', () => ({
   toast: {
-    error: () => {
+    error: (message: string) => {
       host.toasts++
+      host.toast = message
     }
   }
 }))
@@ -85,8 +104,10 @@ afterEach(() => {
   host.told = []
   host.lose = false
   host.failure = null
+  host.refusal = null
   host.refusedClaims = 0
   host.toasts = 0
+  host.toast = ''
 })
 
 function press(): void {
@@ -117,19 +138,26 @@ it('tells the agent once when the connection drops with an error it does not nam
   host.failure = failure('runtime_error', 'read ECONNRESET')
   press()
   await vi.waitFor(() => expect(host.toasts).toBe(1))
+  // The card stays answered, so it says the bot may have it rather than try again.
+  expect(host.toast).toBe("Couldn't confirm the bot got this, but it may already have it.")
   host.failure = null
   press()
   await vi.waitFor(() => expect(host.refusedClaims).toBe(1))
   expect(host.told).toHaveLength(1)
 })
 
-it('lets the card be pressed again when the server refused before telling the agent', async () => {
-  host.failure = failure('invalid_argument', "That chat isn't one of this bot's.")
+it.each([
+  ['refused the answer', failure('invalid_argument', "That chat isn't one of this bot's.")],
+  ['has bots turned off', failure('bots_disabled', 'Bots are turned off on this computer.')],
+  ['changed before sending', new RuntimeConnectionChangedBeforeSendError('Connection changed.')]
+])('lets the card be pressed again when the server %s', async (_case, refusal) => {
+  host.refusal = refusal
   press()
   await vi.waitFor(() => expect(host.answers).toEqual([{ cardId: 'card' }]))
-  host.failure = null
+  expect(host.toast).not.toMatch(/may already have it/)
+  host.refusal = null
   press()
-  await vi.waitFor(() => expect(host.told).toHaveLength(2))
+  await vi.waitFor(() => expect(host.told).toHaveLength(1))
   expect(host.refusedClaims).toBe(0)
 })
 

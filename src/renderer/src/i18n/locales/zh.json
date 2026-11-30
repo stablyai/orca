@@ -21773,7 +21773,8 @@
       "offerCard": {
         "notNow": "暂不",
         "dismiss": "忽略",
-        "notSent": "无法发送给 bot。请重试"
+        "notSent": "无法发送给 bot。请重试",
+        "maybeSent": "无法确认 bot 是否已收到，但它可能已经收到了。"
       },
       "tidyUp": {
         "tidiedMemory": "已整理记忆",

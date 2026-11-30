@@ -22721,7 +22721,8 @@
       "offerCard": {
         "notNow": "Şimdi değil",
         "dismiss": "Kapat",
-        "notSent": "Bota gönderilemedi. Yeniden deneyin."
+        "notSent": "Bota gönderilemedi. Yeniden deneyin.",
+        "maybeSent": "Botun bunu aldığı doğrulanamadı, ama zaten almış olabilir."
       },
       "tidyUp": {
         "tidiedMemory": "Bellek düzenlendi",

@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import {
   answerBotOffer,
   answerBotOfferAgain,
@@ -22,7 +23,13 @@ import { NativeChatCardActions } from './NativeChatCardFrame'
 import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 
 // The host refuses these before it tells the bot; any other failure may have reached it.
-const REFUSED_BEFORE_SEND = new Set(['invalid_argument', 'forbidden', 'method_not_found'])
+const REFUSED_BEFORE_SEND = new Set([
+  'invalid_argument',
+  'forbidden',
+  'method_not_found',
+  BOTS_DISABLED_CODE,
+  'runtime_environment_changed'
+])
 
 function mayHaveReachedHost(error: unknown): boolean {
   if (error instanceof RuntimeConnectionChangedBeforeSendError) {
@@ -57,9 +64,18 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     tell: () => Promise<boolean>,
     again = false
   ): Promise<void> => {
+    // The card stays answered after a send that may have reached the bot, so it can't say try again.
+    let kept = false
     const ops = {
       update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
-      send: tell,
+      send: async () => {
+        try {
+          return await tell()
+        } catch (error) {
+          kept = mayHaveReachedHost(error)
+          throw error
+        }
+      },
       deliveryUnknown: mayHaveReachedHost
     }
     const outcome = await (
@@ -67,7 +83,14 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
         ? answerBotOfferAgain({ cardId, sent: update.sent }, answer?.sent, ops)
         : answerBotOffer(update, ops)
     ).catch((error: unknown) => {
-      toast.error(botErrorMessage(error))
+      toast.error(
+        kept
+          ? t(
+              'components.native-chat.offerCard.maybeSent',
+              "Couldn't confirm the bot got this, but it may already have it."
+            )
+          : botErrorMessage(error)
+      )
       return null
     })
     if (outcome === 'refused') {
