@@ -10,6 +10,7 @@ import {
   markBrowserClientPageFreed,
   noteBrowserClientPageMounted
 } from './browser-client-page-freed-pages'
+import { preserveBrowserGuestRequestedDocument } from '../metadata/browser-guest-metadata-cache'
 
 type PageKey = Pick<
   BrowserClientPageRendererRequest['page'],
@@ -71,18 +72,30 @@ export function wakeBrowserClientPage(
   onUnavailable: () => void
 ): () => void {
   let active = true
+  let wakeSettled = false
   const stop = (): void => {
     active = false
     mountedListeners.delete(listener)
   }
+  const completeMount = (preserveRequestedDocument: boolean): void => {
+    stop()
+    if (preserveRequestedDocument) {
+      const webview = activeRendererPageRegistry?.findAttachedWebview?.(page.browserPageId)
+      if (webview) {
+        preserveBrowserGuestRequestedDocument(webview)
+      }
+    }
+    onMounted()
+  }
   const listener = (mounted: PageKey): void => {
+    // Wait for wakeClientPage to resolve so main finishes registration, binding, and reopen first.
     if (
       active &&
+      wakeSettled &&
       mounted.browserPageId === page.browserPageId &&
       mounted.pageHostGeneration === page.pageHostGeneration
     ) {
-      stop()
-      onMounted()
+      completeMount(false)
     }
   }
   mountedListeners.add(listener)
@@ -92,13 +105,12 @@ export function wakeBrowserClientPage(
   )
     .catch(() => false)
     .then((woken) => {
-      if (!active || woken) {
+      if (!active) {
         return
       }
-      // An agent command may have remade it before the pane looked; a later mount still attaches.
+      wakeSettled = true
       if (activeRendererPageRegistry?.hasAttachedPage?.(page)) {
-        stop()
-        onMounted()
+        completeMount(woken)
       } else {
         onUnavailable()
       }

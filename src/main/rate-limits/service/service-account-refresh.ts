@@ -1,4 +1,3 @@
-import { consumeCodexRateLimitResetCredit } from '../providers/codex/codex-fetcher'
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
 import { hasUsageWindows } from './service-result-policy'
 import {
@@ -106,14 +105,6 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     })
   }
 
-  invalidateAntigravityCredentialState(): void {
-    this.antigravityFetchGeneration += 1
-    this.updateState({
-      ...this.state,
-      antigravity: null
-    })
-  }
-
   invalidateMiniMaxCredentialState(): void {
     this.minimaxFetchGeneration += 1
     // Clear before an old-cookie fetch can return.
@@ -193,6 +184,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       throw new Error(missingWslCodexHome.error ?? 'Codex home unavailable')
     }
     try {
+      const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
         idempotencyKey: options.idempotencyKey
