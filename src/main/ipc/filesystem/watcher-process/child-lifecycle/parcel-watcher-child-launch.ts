@@ -1,6 +1,6 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
@@ -8,7 +8,10 @@ import {
   removeWatcherCanaryDirectory
 } from './parcel-watcher-canary-directory'
 import { reserveWatcherChild, WatcherChildCapacityError } from './parcel-watcher-child-registry'
-import { registerWatcherChildPhysicalExit } from './parcel-watcher-child-termination'
+import {
+  registerWatcherChildPhysicalExit,
+  wasWatcherChildSignalled
+} from './parcel-watcher-child-termination'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 
 export type LaunchedWatcherChild = {
@@ -84,6 +87,9 @@ export function launchWatcherChild(
     throw new WatcherChildCapacityError()
   }
   const sidecarPath = resolveRustSidecarPath(allowRustSidecar)
+  if (sidecarPath && currentCanaryDir) {
+    void rm(currentCanaryDir, { recursive: true, force: true }).catch(() => undefined)
+  }
   const canaryDir = sidecarPath ? null : (currentCanaryDir ?? createWatcherCanaryDirectory())
   let child: ChildProcess
   try {
@@ -120,7 +126,6 @@ export function launchWatcherChild(
     console.error('[parcel-watcher-process]', String(chunk).trimEnd())
   })
   let stdoutLines: ReturnType<typeof createInterface> | null = null
-  let sidecarConfirmedHealthy = !sidecarPath
   if (sidecarPath && child.stdout) {
     stdoutLines = createInterface({ input: child.stdout, crlfDelay: Infinity })
     stdoutLines.on('line', (line) => {
@@ -129,11 +134,7 @@ export function launchWatcherChild(
       }
       try {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orca-sidecar emits the exact WatcherToHostMessage NDJSON schema.
-        const parsed = JSON.parse(line) as WatcherToHostMessage
-        if (parsed.op === 'delivery-health' && parsed.state === 'healthy') {
-          sidecarConfirmedHealthy = true
-        }
-        onMessage(child, parsed)
+        onMessage(child, JSON.parse(line) as WatcherToHostMessage)
       } catch {
         // Ignore partial or malformed lines; exit handler recovers if sidecar dies.
       }
@@ -156,7 +157,7 @@ export function launchWatcherChild(
   // Recover at disconnect, before a concurrent subscribe can replace the child and lose old roots.
   child.on('disconnect', () => onGone(child))
   child.on('error', () => {
-    if (sidecarPath && !sidecarConfirmedHealthy) {
+    if (sidecarPath) {
       rustSidecarDisabledAfterFailure = true
     }
     onGone(child)
@@ -164,7 +165,9 @@ export function launchWatcherChild(
   // Spawn failure can emit close without exit; release its physical-process reservation.
   child.once('close', finalizePhysicalExit)
   child.on('exit', (code, signal) => {
-    if (sidecarPath && !sidecarConfirmedHealthy && code !== 0) {
+    // Any unexpected post-boot crash (not host-signalled teardown) falls back to Node on retry
+    // before the supervisor's 3-crash fuse can degrade watching to polling.
+    if (sidecarPath && !wasWatcherChildSignalled(child) && (code !== 0 || signal !== null)) {
       rustSidecarDisabledAfterFailure = true
     }
     finalizePhysicalExit()

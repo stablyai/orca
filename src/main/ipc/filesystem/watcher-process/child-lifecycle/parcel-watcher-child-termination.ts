@@ -11,6 +11,10 @@ export const WATCHER_PROCESS_HARD_KILL_DELAY_MS = 5_000
 const physicalExitPromises = new WeakMap<ChildProcess, Promise<void>>()
 const signalledChildren = new WeakSet<ChildProcess>()
 
+export function wasWatcherChildSignalled(child: ChildProcess): boolean {
+  return signalledChildren.has(child)
+}
+
 /** Sends the graceful signal once; a later awaited termination only escalates and waits. */
 export function signalWatcherChild(child: ChildProcess): void {
   signalledChildren.add(child)
