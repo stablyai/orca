@@ -117,7 +117,7 @@ export function CrewAgentIcons({
   return (
     <span className="inline-flex shrink-0 items-center gap-1">
       {look.worker ? (
-        <StatusIndicator status={look.status} />
+        <StatusIndicator status={look.status} showTooltip={look.status !== 'done'} />
       ) : (
         <AgentStateDot state={look.dotState} size="sm" />
       )}

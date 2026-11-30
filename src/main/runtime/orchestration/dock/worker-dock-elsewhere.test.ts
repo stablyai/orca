@@ -435,11 +435,13 @@ describe('aging and recovery of other chats’ workers', () => {
     expect([...(readWorkerDockElsewhereActivity(db, A, B)?.keys() ?? [])]).toEqual([first])
   })
 
-  it('counts a ready worker whose activity was never read (as its own island does)', () => {
+  it('keeps a ready worker with no activity out of the running count', () => {
     handoff(address(A), address(B))
     const worker = workerBy(B)
     settle(worker, 'ready', 2 * DAY)
-    expect(rows()).toEqual([[B, 1]])
+    const snapshot = read()
+    expect(rows(snapshot)).toEqual([])
+    expect(snapshot.hasUnverifiedElsewhere).toBe(true)
   })
 
   it('keeps presence open when an older client reads the full roster after a current read', () => {

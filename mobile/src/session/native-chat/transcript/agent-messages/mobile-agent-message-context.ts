@@ -1,3 +1,4 @@
+import { sessionWorkerAddressedActivity } from '../../../../../../src/shared/orchestration-session-workers'
 import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
@@ -96,12 +97,25 @@ export function createMobileAgentMessageSource() {
           : tab?.type === 'agent-session'
             ? tab.chatStatus
             : undefined
+      const activity =
+        tab?.type === 'terminal'
+          ? sessionWorkerAddressedActivity(tab.agentStatus?.orchestration)
+          : tab?.type === 'agent-session'
+            ? tab.chatStatus
+            : undefined
       const next = facts
         ? agentMessageSenderView(
             senderSession(sender) &&
               status &&
               !(tab?.type === 'terminal' && tab.agentStatus?.restoredUnconfirmed)
-              ? { agentType: facts.agentType, dot: agentDotState(status, now) }
+              ? {
+                  agentType: facts.agentType,
+                  dot: agentDotState(status, now),
+                  ...(activity?.workerDispatchId && {
+                    workerDispatchId: activity.workerDispatchId
+                  }),
+                  ...(activity?.workerPendingQuestion && { workerPendingQuestion: true as const })
+                }
               : undefined,
             saved ?? facts.agentType
           )
@@ -113,7 +127,9 @@ export function createMobileAgentMessageSource() {
         previous &&
         previous.agentType === next.agentType &&
         previous.dot === next.dot &&
-        previous.progress === next.progress
+        previous.progress === next.progress &&
+        previous.workerDispatchId === next.workerDispatchId &&
+        previous.workerPendingQuestion === next.workerPendingQuestion
       ) {
         return previous
       }

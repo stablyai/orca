@@ -1,3 +1,4 @@
+import { sessionWorkerAddressedActivity } from '../../../../shared/orchestration-session-workers'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -31,6 +32,7 @@ export function withStructuredChatStatus(
     state: row.state,
     ...(row.workingMode ? { workingMode: row.workingMode } : {}),
     ...agentVerdictFields(row),
+    ...sessionWorkerAddressedActivity(row.orchestration),
     updatedAt: row.receivedAt,
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     ...(row.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {})

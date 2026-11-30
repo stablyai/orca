@@ -2,6 +2,7 @@ import type {
   AgentMessageSender,
   AgentMessageSource
 } from '../../journal/agent-session-message-source'
+import type { SessionWorkerAddressedActivity } from '../../../orchestration-session-workers'
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
@@ -22,25 +23,24 @@ export type AgentMessageHeading =
   | 'coordinator'
   | 'worker'
   | 'generic'
-export type AgentMessageSenderView = Readonly<{
-  agentType?: AgentStatusEntry['agentType']
-  progress?: number
-  /** The live status row's Dispatch, when the host can identify it. */
-  workerDispatchId?: string
-  workerPendingQuestion?: boolean
-  dot?:
-    | 'working'
-    | 'monitoring'
-    | 'blocked'
-    | 'waiting'
-    | 'interrupted'
-    | 'failed'
-    | 'done'
-    | 'idle'
-    | 'unverifiable'
-    | 'unconfirmed'
-    | 'permission'
-}>
+export type AgentMessageSenderView = Readonly<
+  {
+    agentType?: AgentStatusEntry['agentType']
+    progress?: number
+    dot?:
+      | 'working'
+      | 'monitoring'
+      | 'blocked'
+      | 'waiting'
+      | 'interrupted'
+      | 'failed'
+      | 'done'
+      | 'idle'
+      | 'unverifiable'
+      | 'unconfirmed'
+      | 'permission'
+  } & SessionWorkerAddressedActivity
+>
 
 /** Takes the message's creation flags and text together, and requires them, so no caller can show a
  *  creation card as a plain message, a handoff as a started worker, or a handoff with no task as work handed over. */

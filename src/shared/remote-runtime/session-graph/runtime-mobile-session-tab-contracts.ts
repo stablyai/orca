@@ -1,3 +1,4 @@
+import type { SessionWorkerAddressedActivity } from '../../orchestration-session-workers'
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
 import type {
   BrowserCertificateFailure,
@@ -167,7 +168,8 @@ export type RuntimeMobileSessionAgentTabStatus = Pick<
   | 'updatedAt'
   | 'evidenceObservedAt'
   | 'structuredHostOwned'
->
+> &
+  SessionWorkerAddressedActivity
 
 export type RuntimeMobileSessionSnapshotTab =
   | RuntimeMobileSessionTerminalTab

@@ -27,7 +27,6 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       key={worker.dispatchId}
       dispatchId={worker.dispatchId}
       title={worker.title}
-      dot={null}
       running={sessionWorkerIsRunning(worker)}
       origin={origin}
       coordinator={chatName}

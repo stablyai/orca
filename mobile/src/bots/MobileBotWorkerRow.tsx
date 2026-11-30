@@ -39,7 +39,7 @@ function WorkerIcon({ worker }: { worker: BotChatTreeWorker }) {
         <AgentStateDot state={botChatTreeWorkerIsWorking(worker) ? 'working' : 'done'} decorative />
       )
     case 'asking-bot':
-      return <AgentStateDot state="idle" decorative />
+      return <AgentStateDot state="done" decorative />
     case 'unreachable':
       return <AgentStateDot state="unverifiable" decorative />
     case 'needs-you':
@@ -76,6 +76,7 @@ export function MobileBotWorkerRow({
   const counting = botChatTreeWorkerIsWorking(worker)
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
+  const idle = worker.state === 'running' && !counting
   const value =
     worker.state === 'needs-you'
       ? t('bots.chats.needsYou', 'Needs you')
@@ -83,9 +84,11 @@ export function MobileBotWorkerRow({
         ? t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })
         : worker.state === 'unreachable'
           ? t('bots.chats.statusUnknown', 'Status unknown')
-          : end === undefined
-            ? undefined
-            : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))
+          : idle
+            ? t('bots.row.idle', 'Idle')
+            : end === undefined
+              ? undefined
+              : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))
   const note =
     worker.note === 'handed-over'
       ? t('bots.chats.handedOver', 'Handed over')
@@ -98,11 +101,7 @@ export function MobileBotWorkerRow({
   const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
   const resolvedSubtitle = subtitle ?? (line2 || undefined)
   const rawStateWord =
-    stateLabel !== undefined
-      ? stateLabel
-      : worker.idle
-        ? t('bots.row.idle', 'Idle')
-        : botWorkerStateWord(worker.state, t)
+    stateLabel !== undefined ? stateLabel : idle ? null : botWorkerStateWord(worker.state, t)
   // Avoid repeating the state word when the subtitle or value already displays it verbatim.
   const stateWord =
     rawStateWord && rawStateWord !== resolvedSubtitle && rawStateWord !== value

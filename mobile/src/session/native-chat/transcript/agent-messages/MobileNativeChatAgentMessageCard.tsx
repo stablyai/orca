@@ -1,5 +1,8 @@
 import { agentMessageWorkerEvidence } from '../../../../../../src/shared/agent-session/view/messages/agent-message-dispatch'
-import { sessionWorkerIsWorking } from '../../../../../../src/shared/orchestration-session-workers'
+import {
+  sessionWorkerAgentState,
+  sessionWorkerIsWorking
+} from '../../../../../../src/shared/orchestration-session-workers'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -146,7 +149,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
   const workerBadge = worker
     ? sessionWorkerIsWorking(worker)
       ? 'working'
-      : worker.activity === 'done'
+      : sessionWorkerAgentState(worker) === 'done' && worker.state === 'working'
         ? 'idle'
         : null
     : null
@@ -178,7 +181,15 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
       icon={<SenderMark agentType={view.agentType} />}
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
       workerBadge={waiting ? null : workerBadge}
-      badge={!waiting && !worker && view.dot === 'working' ? 'running' : null}
+      badge={
+        !waiting &&
+        !worker &&
+        !view.workerDispatchId &&
+        !message.agentStartDispatchId &&
+        view.dot === 'working'
+          ? 'running'
+          : null
+      }
       label={`${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${
         items.length > 0
           ? ` ${t('chat.agentMessage.row.forItems', 'for')} ${items.map((item) => item.title).join(', ')}`

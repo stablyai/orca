@@ -254,7 +254,7 @@ describe('counted workers an Other chats row leaves out or wakes for', () => {
     island.stop()
   })
 
-  it('re-reads when a counted worker’s aging time moves with no state change', async () => {
+  it('keeps an exited worker out when its recorded time changes', async () => {
     handoff(address(A), address(B))
     db.db.prepare('UPDATE worker_dock_delegations SET last_at = ?').run(Date.now() - 3 * DAY)
     const worker = readyWorker(B, 'structworker_aged', 2 * DAY + 60_000, 2 * DAY)
@@ -262,13 +262,13 @@ describe('counted workers an Other chats row leaves out or wakes for', () => {
     await microtasks()
     const island = openIsland()
     expect(rows(island.latest())).toEqual([])
-    // A deleted report moves its change time forward: the worker is young again.
+    // A newer record time cannot make an exited worker active.
     db.db
       .prepare('UPDATE worker_dock_facts SET changed_at = ? WHERE dispatch_id = ?')
       .run(Date.now(), worker)
     db.crewChanges.notify(new Set(['status']))
     await microtasks()
-    expect(rows(island.latest())).toEqual([[B, 1]])
+    expect(rows(island.latest())).toEqual([])
     island.stop()
   })
 

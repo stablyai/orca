@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { Button } from '@/components/ui/button'
 import { ActivityRowButton } from './ActivityRowButton'
@@ -23,7 +21,6 @@ import { useAppStore } from '@/store'
 import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   sessionWorkerIsRunning,
-  sessionWorkerLiveEvidence,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
@@ -32,8 +29,6 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 export type WorkerActivityRowProps = {
   dispatchId: string
   title: string
-  /** Drawn only without a host record; a recorded worker draws Crew's look from its record. */
-  dot: AgentDotState | null
   running: boolean
   /** What started it, as a sentence ("Started by your chat"). */
   origin?: string
@@ -136,17 +131,10 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             icon={
               props.icon ? (
                 props.icon
-              ) : look?.asksCoordinator ? (
-                // The question glyph, quiet: its coordinator owes the answer, not you.
-                <AgentQuestionIcon className="size-3 text-muted-foreground" />
               ) : look ? (
                 <StatusIndicator
                   status={look.status}
                   showTooltip={worker?.state !== 'working' || look.status !== 'done'}
-                />
-              ) : props.dot ? (
-                <StatusIndicator
-                  status={sessionWorkerLook(sessionWorkerLiveEvidence(props.dot)).status}
                 />
               ) : null
             }

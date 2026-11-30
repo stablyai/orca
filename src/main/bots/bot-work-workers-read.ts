@@ -4,7 +4,10 @@ import {
   batchReadDispatchWorkerRows,
   batchResolveWorkerLineages
 } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
-import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
+import {
+  sessionWorkerAgentState,
+  sessionWorkerIsWorking
+} from '../../shared/orchestration-session-workers'
 import { readServerOwnedWorker } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
@@ -61,6 +64,7 @@ export async function readWorkers(
       continue
     }
     const read = reads.get(latest.id)
+    const activity = read?.state === 'working' ? sessionWorkerAgentState(read) : null
     const durable = prefetched.workerDispatches.get(latest.id)
     const federated = prefetched.federatedDispatches.get(latest.id)
     workers.set(dispatchId, {
@@ -70,6 +74,7 @@ export async function readWorkers(
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
       idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,
+      ...(activity === 'waiting' || activity === 'blocked' ? { needsYou: true as const } : {}),
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),

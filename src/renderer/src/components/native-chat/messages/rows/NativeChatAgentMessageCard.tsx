@@ -132,13 +132,19 @@ export function NativeChatAgentMessageCard({
           target={target}
         />
       }
-      statusBadge={workerStatus}
+      statusBadge={workerStatus === 'failed' ? undefined : workerStatus}
       statusBadgeLabel={
         workerEvidence?.state === 'working' && workerStatus === 'done'
           ? t('bots.activity.idle', 'Idle')
           : undefined
       }
-      badge={!workerStatus && !dispatchId && view.dot === 'working' ? 'running' : null}
+      badge={
+        workerStatus === 'failed'
+          ? 'failed'
+          : !workerStatus && !dispatchId && !view.workerDispatchId && view.dot === 'working'
+            ? 'running'
+            : null
+      }
       kind={kindWord(heading, t)}
       lead={words}
       spokenNames={`${label}${shown.length + more > 1 ? ` +${shown.length + more - 1}` : ''}${items.length > 0 ? ` ${forItems} ${items.map((item) => item.title).join(', ')}` : ''}`}

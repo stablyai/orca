@@ -40,10 +40,7 @@ export function WorkerStateIcon({
     case 'needs-you':
       return <span className="block size-[7px] rounded-full bg-agent-question" />
     case 'asking-bot':
-      // Still and dashed, so it never reads as a chat waiting on you.
-      return (
-        <span className="block size-2.5 rounded-full border-[1.5px] border-dashed border-agent-working opacity-85" />
-      )
+      return <StatusIndicator status="done" showTooltip={false} />
     case 'unreachable':
       return <AgentStateDot state="unverifiable" size="md" title={null} />
     case 'done':
@@ -198,7 +195,6 @@ export function BotChatTreeWorkerRow({
     <WorkerActivityRow
       dispatchId={dispatchId ?? ''}
       title={worker.title}
-      dot={null}
       running={running}
       chat={chat}
       coordinator={bot.name}
@@ -209,15 +205,7 @@ export function BotChatTreeWorkerRow({
       agent={worker.agent}
       summary={worker.summary}
       nested={{ settled: !running }}
-      icon={
-        stop ? (
-          <UsageLimitStopMark stop={stop} />
-        ) : worker.waitsOnBackground ? (
-          <AgentStateDot state="monitoring" size="md" title={null} />
-        ) : (
-          <WorkerStateIcon worker={worker} />
-        )
-      }
+      icon={stop ? <UsageLimitStopMark stop={stop} /> : <WorkerStateIcon worker={worker} />}
       meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}
       detail={
         showChat ? (

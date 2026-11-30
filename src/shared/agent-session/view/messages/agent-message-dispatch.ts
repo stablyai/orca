@@ -129,15 +129,16 @@ export function agentMessageWorkerEvidence(
   dispatchId: string | undefined,
   view: AgentMessageSenderView
 ): SessionWorkerActivityFacts | undefined {
-  if (dispatchId && view.workerDispatchId && dispatchId !== view.workerDispatchId) {
+  const address = sender?.party.address
+  const expectedId =
+    dispatchId ??
+    (address?.startsWith(DISPATCH_ADDRESS) ? address.slice(DISPATCH_ADDRESS.length) : undefined)
+  if (expectedId && view.workerDispatchId && expectedId !== view.workerDispatchId) {
     return undefined
   }
   return view.dot &&
     view.dot !== 'failed' &&
-    (dispatchId ||
-      view.workerDispatchId ||
-      sender?.relation === 'worker' ||
-      sender?.party.address.startsWith(DISPATCH_ADDRESS))
+    (expectedId || view.workerDispatchId || sender?.relation === 'worker')
     ? sessionWorkerLiveEvidence(view.dot, view.workerPendingQuestion)
     : undefined
 }

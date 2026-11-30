@@ -1,4 +1,5 @@
 import type { AgentDotState } from './agent-dot-state'
+import type { AgentStatusOrchestrationContext } from './agent-status/contracts/agent-status-types'
 import type { OrchestrationFleetAttention } from './orchestration/fleet/orchestration-fleet-attention'
 
 // The orchestration workers a native chat started, as its composer tray and side panel draw them.
@@ -138,6 +139,24 @@ export function sessionWorkerHasPendingQuestion(
     attention?.categories.some((category) => category === 'input' || category === 'approval') ??
     false
   )
+}
+
+export type SessionWorkerAddressedActivity = {
+  workerDispatchId?: string
+  workerPendingQuestion?: true
+}
+
+export function sessionWorkerAddressedActivity(
+  orchestration: AgentStatusOrchestrationContext | undefined
+): SessionWorkerAddressedActivity | undefined {
+  if (orchestration) {
+    return {
+      workerDispatchId: orchestration.dispatchId,
+      ...(sessionWorkerHasPendingQuestion(orchestration.attention) && {
+        workerPendingQuestion: true as const
+      })
+    }
+  }
 }
 
 /** Other chats and older hosts can supply the sender's live evidence without a Dispatch record. */

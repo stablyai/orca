@@ -1,10 +1,7 @@
 // A chat's Other chats rows: work running in chats it handed work to by mail. Read-only summaries
 // per owning chat; Stop, Clear and approvals stay with the chat that started the workers.
 import type { OrchestrationDb } from '../db/orchestration-db'
-import {
-  WORKER_DOCK_UNVERIFIED_READY_MS,
-  type WorkerDockElsewhereEntry
-} from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockElsewhereEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import { readAgentSessionRecordStore } from '../addressing/session-lineage/structured-session-lineage'
 import { workerDockSourceSessions } from './worker-dock-source'
 import type { WorkerDockActivity } from './worker-dock-activity'
@@ -139,7 +136,7 @@ export function readWorkerDockElsewhere(
   const newestAt = typeof newest?.at === 'number' ? newest.at : null
   const watchUntil = newestAt === null ? null : newestAt + WORKER_DOCK_RELATION_WINDOW_MS
   const relations = watchUntil !== null && watchUntil > now
-  let nextExpiry = relations ? (watchUntil ?? undefined) : undefined
+  const nextExpiry = relations ? (watchUntil ?? undefined) : undefined
   let hasUnverifiedElsewhere = false
   const ready = new Map<string, string[]>()
   const groups = new Map<string, { lastAt: number; ids: Set<string> }>()
@@ -150,19 +147,10 @@ export function readWorkerDockElsewhere(
       ready.set(row.source, ids)
       const activity = readWorkerDockElsewhereActivity(db, source, row.source)
       const live = activity?.get(row.dispatchId)
-      // Its pane says its turn is done: not counted as running, but its pane stays watched, so a
-      // new turn shows it again.
-      if (live?.state === 'idle') {
+      // The pane stays watched while the worker is idle or its activity is unknown.
+      if (live?.state !== 'running') {
         hasUnverifiedElsewhere = true
         continue
-      }
-      if (workerDockReadyUnverified(activity, live)) {
-        const expires = (row.changedAt ?? 0) + WORKER_DOCK_UNVERIFIED_READY_MS
-        if (expires <= now) {
-          hasUnverifiedElsewhere = true
-          continue
-        }
-        nextExpiry = Math.min(nextExpiry ?? expires, expires)
       }
     }
     const group = groups.get(row.source) ?? { lastAt: row.lastAt, ids: new Set<string>() }

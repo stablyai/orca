@@ -3,7 +3,7 @@ import { useAppStateView } from '@/store/retained-views/app-state-view'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readingAgentSenders } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import type { AppState } from '@/store/types'
-import { sessionWorkerHasPendingQuestion } from '../../../../../../shared/orchestration-session-workers'
+import { sessionWorkerAddressedActivity } from '../../../../../../shared/orchestration-session-workers'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import {
@@ -54,17 +54,11 @@ export function readAgentMessageSenderRow(
   let view = senderViews.get(row)
   if (!view) {
     const { presentation, dotStateOverride } = resolveRowProgramStatus(row)
-    const orchestration = row.entry.orchestration
     view = {
       agentType: row.agentType,
       dot: dotStateOverride ?? agentRowDisplayDotState(row),
       progress: presentation.progress,
-      ...(orchestration && {
-        workerDispatchId: orchestration.dispatchId,
-        ...(sessionWorkerHasPendingQuestion(orchestration.attention) && {
-          workerPendingQuestion: true
-        })
-      })
+      ...sessionWorkerAddressedActivity(row.entry.orchestration)
     }
     senderViews.set(row, view)
   }

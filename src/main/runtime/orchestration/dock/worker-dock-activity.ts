@@ -95,6 +95,7 @@ export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: numbe
       row.structuredHost,
       statusFresh(row, now),
       Boolean(agentBackgroundWait(row)),
+      row.orchestration?.dispatchId,
       sessionWorkerHasPendingQuestion(row.orchestration?.attention)
     ])
   )
