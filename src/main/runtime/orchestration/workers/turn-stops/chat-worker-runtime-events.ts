@@ -14,55 +14,69 @@ import { readStructuredAgentSessionRecord } from '../../terminal-authority/struc
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 
-// A relay verdict lists the daemon's relays, so a worker failing over and over asks at most once a minute.
-const RELAY_ASK_INTERVAL_MS = 60_000
-const relayAsks = new Map<string, { at: number; verdict: 'live' | 'unverifiable' | 'exited' }>()
+type RunVerdict = 'live' | 'unverifiable' | 'exited'
 
-/** A refused restart proves nothing until the lease is adjudicated, holds no process this host has not
- *  proven gone, and no owner handoff (a start proving itself, or recovery of one it could not stop) is under way. */
+// A relay verdict lists the daemon's relays, so each recovering worker asks at most once a minute, and
+// concurrent failures of one worker share one ask. Expired entries go once the map doubles, so it holds
+// only the workers failing within about a minute, at amortized constant cost.
+const RELAY_ASK_INTERVAL_MS = 60_000
+const relayAsks = new Map<string, { at: number; verdict: Promise<RunVerdict> }>()
+let relayAsksPruneAt = 256
+
+function pruneRelayAsks(now: number): void {
+  if (relayAsks.size < relayAsksPruneAt) {
+    return
+  }
+  for (const [sessionId, ask] of relayAsks) {
+    if (now - ask.at >= RELAY_ASK_INTERVAL_MS) {
+      relayAsks.delete(sessionId)
+    }
+  }
+  relayAsksPruneAt = Math.max(256, relayAsks.size * 2)
+}
+
+/** A refused restart proves nothing until the lease is adjudicated and no owner handoff (a start
+ *  proving itself, or recovery of one it could not stop) is under way. */
 function chatWorkerLeaseSettled(sessionId: string): boolean {
   const lease = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.lease
   return (
     lease !== undefined &&
     !lease.unreconciled &&
     lease.claimStatus !== 'conflicted' &&
-    lease.handoffStage === null &&
-    (lease.ownerProcess === null || lease.deathEvidence !== null)
+    lease.handoffStage === null
   )
 }
 
-/** Never starts or asks an agent. `exited` only when nothing runs it here (no attached agent, no
- *  start under way, its lease settled as this host's) and its last run either ran in the app or its
- *  relay is proven gone. The failure's own delivery just listed the relays, so this ask is usually
- *  served from that listing's cache. */
-async function chatWorkerRunLiveness(
-  sessionId: string
-): Promise<'live' | 'unverifiable' | 'exited'> {
+/** Never starts or asks an agent. `exited` only on positive proof: nothing runs it here (no attached
+ *  agent, no start under way), and either the host recorded its last owner's death or its relay is
+ *  proven gone. A released owner with no death evidence (recovery that couldn't prove it gone) is
+ *  unverifiable. */
+async function chatWorkerRunLiveness(sessionId: string): Promise<RunVerdict> {
   const host = getStructuredAgentSessionHost()
   const record = readStructuredAgentSessionRecord(sessionId)
-  if (!host || !record || !chatWorkerLeaseSettled(sessionId)) {
+  const lease = host?.deps.store.getRecord(sessionId)?.lease
+  if (!host || !record || !lease || !chatWorkerLeaseSettled(sessionId)) {
     return 'unverifiable'
   }
   if (host.agentRunning(sessionId)) {
     return 'live'
   }
-  // A run with no recorded placement ran in the app, as one before relays did, and ended with it.
   if (agentSessionRunPlacement(record)?.kind !== 'relayed') {
-    return 'exited'
+    return lease.deathEvidence !== null ? 'exited' : 'unverifiable'
   }
+  const now = Date.now()
   const asked = relayAsks.get(sessionId)
-  if (asked && Date.now() - asked.at < RELAY_ASK_INTERVAL_MS) {
+  if (asked && now - asked.at < RELAY_ASK_INTERVAL_MS) {
     return asked.verdict
   }
-  const { providerRelayRunLiveness } =
-    await import('../../../../provider-relay/app-provider-relays')
-  const relay = await providerRelayRunLiveness(record, { observe: true })
-  const verdict = relay === 'gone' ? 'exited' : relay === 'kept' ? 'live' : 'unverifiable'
-  relayAsks.delete(sessionId)
-  relayAsks.set(sessionId, { at: Date.now(), verdict })
-  if (relayAsks.size > 256) {
-    relayAsks.delete(relayAsks.keys().next().value ?? '')
-  }
+  pruneRelayAsks(now)
+  const verdict = import('../../../../provider-relay/app-provider-relays')
+    .then(({ providerRelayRunLiveness }) => providerRelayRunLiveness(record, { observe: true }))
+    .then((relay): RunVerdict =>
+      relay === 'gone' ? 'exited' : relay === 'kept' ? 'live' : 'unverifiable'
+    )
+    .catch((): RunVerdict => 'unverifiable')
+  relayAsks.set(sessionId, { at: now, verdict })
   return verdict
 }
 
