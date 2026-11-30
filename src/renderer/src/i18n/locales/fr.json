@@ -29532,7 +29532,8 @@
       "generic": "Une erreur s’est produite. Réessayez.",
       "avatarHomeUnreadable": "Impossible de lire l’image enregistrée. Choisissez-la à nouveau.",
       "folderNotOwned": "Impossible de vérifier le dossier de ce bot.",
-      "avatarInvalid": "Impossible d’utiliser cette image. Choisissez une image PNG ou JPG."
+      "avatarInvalid": "Impossible d’utiliser cette image. Choisissez une image PNG ou JPG.",
+      "avatarTooBusy": "Cette image est trop détaillée pour être envoyée. Essayez-en une plus simple."
     },
     "automations": {
       "paused": "En pause",

@@ -28697,7 +28697,8 @@
       "generic": "出了點問題。請重試。",
       "avatarHomeUnreadable": "無法讀取已儲存的圖片。請重新選擇。",
       "folderNotOwned": "無法驗證此機器人的資料夾。",
-      "avatarInvalid": "無法使用該圖片。請選擇 PNG 或 JPG 圖片。"
+      "avatarInvalid": "無法使用該圖片。請選擇 PNG 或 JPG 圖片。",
+      "avatarTooBusy": "該圖片細節過多，無法傳送。請改用較簡單的圖片。"
     },
     "slack": {
       "setup": {
