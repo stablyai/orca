@@ -7899,6 +7899,7 @@
       "signInMissing": "{{agent}} oturum açmamış",
       "signInHeld": "{{agent}} tarafından tutulur",
       "wontStart": "Başlamaz",
+      "keyMissing": "Kayıtlı anahtar eksik",
       "unconfirmed": "Onaylanmadı",
       "checkAgain": "Yeniden kontrol et",
       "uses": "Kullanır",

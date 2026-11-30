@@ -28348,7 +28348,9 @@
       "updateHost": "앱에 로그인하려면 {{host}}의 Orca를 업데이트하세요",
       "updateServer": "앱에 로그인하려면 서버의 Orca를 업데이트하세요",
       "updateHostShort": "{{host}}의 Orca 업데이트",
-      "updateServerShort": "서버의 Orca 업데이트"
+      "updateServerShort": "서버의 Orca 업데이트",
+      "keyMissing": "저장된 키가 없습니다",
+      "enterKey": "키 입력"
     },
     "handToBot": {
       "cantMove": "여기서는 {{name}}을(를) {{bot}} 아래로 옮길 수 없습니다.",

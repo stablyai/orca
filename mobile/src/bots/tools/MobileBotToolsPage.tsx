@@ -278,6 +278,7 @@ export function ToolRow(props: {
   const t = useMobileTranslation()
   const { tool, problem } = props
   const face = botToolSignInFace(tool, problem, false, undefined)
+  const keyMissingLine = tool.keyMissing ? t('bots.tools.keyMissing', 'Saved key is missing') : null
   const signInLine = face === 'signed-in' ? null : botToolSignInLine(face, t, props.hostName)
   const signIn = botToolSignInActionLabel(face, t) !== null
   const trouble =
@@ -290,9 +291,9 @@ export function ToolRow(props: {
   return (
     <ListRow
       title={name}
-      subtitle={signInLine ?? trouble ?? props.line ?? botToolSubtitle(tool)}
+      subtitle={keyMissingLine ?? signInLine ?? trouble ?? props.line ?? botToolSubtitle(tool)}
       subtitleColor={
-        signInLine
+        keyMissingLine || signInLine
           ? colors.agentQuestion
           : problem?.kind === 'failed'
             ? colors.statusRed

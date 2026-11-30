@@ -8012,6 +8012,7 @@
       "signInMissing": "{{agent}}이(가) 로그인되지 않음",
       "signInHeld": "{{agent}}이(가) 관리",
       "wontStart": "시작되지 않음",
+      "keyMissing": "저장된 키가 없습니다",
       "unconfirmed": "확인되지 않음",
       "checkAgain": "다시 확인",
       "uses": "사용",

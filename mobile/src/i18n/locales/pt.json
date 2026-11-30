@@ -7271,6 +7271,7 @@
       "signInMissing": "{{agent}} não está conectado",
       "signInHeld": "Gerenciado por {{agent}}",
       "wontStart": "Não inicia",
+      "keyMissing": "A chave salva está faltando",
       "unconfirmed": "Não confirmado",
       "checkAgain": "Verificar novamente",
       "uses": "Usa",

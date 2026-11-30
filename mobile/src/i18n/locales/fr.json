@@ -7271,6 +7271,7 @@
       "signInMissing": "{{agent}} n’est pas connecté",
       "signInHeld": "Gérée par {{agent}}",
       "wontStart": "Ne démarre pas",
+      "keyMissing": "La clé enregistrée est manquante",
       "unconfirmed": "Non confirmé",
       "checkAgain": "Revérifier",
       "uses": "Utilise",

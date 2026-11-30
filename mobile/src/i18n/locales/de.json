@@ -7097,6 +7097,7 @@
       "signInMissing": "{{agent}} ist nicht angemeldet",
       "signInHeld": "Von {{agent}} verwaltet",
       "wontStart": "Startet nicht",
+      "keyMissing": "Gespeicherter Schlüssel fehlt",
       "unconfirmed": "Nicht bestätigt",
       "checkAgain": "Erneut prüfen",
       "uses": "Nutzt",

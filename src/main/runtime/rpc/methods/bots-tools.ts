@@ -12,7 +12,7 @@ import {
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { forgetBotToolCredentials } from '../../../bots/bot-tool-credentials'
+import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
 import { isMcpServersFeatureEnabled } from '../../../mcp-servers/mcp-servers-feature'
@@ -145,7 +145,7 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
     .catch((error: unknown) =>
       console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
     )
-  revokeBotToolSignIns(forgetBotToolCredentials(botHomeFolder(bot)))
+  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */

@@ -7643,6 +7643,7 @@
       "signInMissing": "{{agent}} не выполнил вход",
       "signInHeld": "Хранится у {{agent}}",
       "wontStart": "Не запускается",
+      "keyMissing": "Сохранённый ключ отсутствует",
       "unconfirmed": "Не подтверждено",
       "checkAgain": "Проверить снова",
       "uses": "Использует",

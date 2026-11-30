@@ -28841,7 +28841,9 @@
       "updateHost": "Actualiza Orca en {{host}} para iniciar sesión en apps",
       "updateServer": "Actualiza Orca en el servidor para iniciar sesión en apps",
       "updateHostShort": "Actualiza Orca en {{host}}",
-      "updateServerShort": "Actualiza Orca en el servidor"
+      "updateServerShort": "Actualiza Orca en el servidor",
+      "keyMissing": "Falta la clave guardada",
+      "enterKey": "Introducir clave"
     },
     "handToBot": {
       "cantMove": "{{name}} no puede pasar a {{bot}} desde aquí.",
