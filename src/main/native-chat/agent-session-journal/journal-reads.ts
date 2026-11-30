@@ -34,9 +34,9 @@ import type {
   JournalRestartProgress
 } from './journal-lifecycle-reads'
 
-/** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
+/** Which visible items a visit decodes. Omit kinds to visit all visible items in bounded pages. */
 export type JournalItemFilter = {
-  kinds: readonly AgentJournalItemBody['kind'][]
+  kinds?: readonly AgentJournalItemBody['kind'][]
 }
 
 export type JournalNamedTurn = {

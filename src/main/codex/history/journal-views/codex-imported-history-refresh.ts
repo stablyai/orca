@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   AGENT_SESSION_FOUNDING_FENCE,
@@ -6,6 +7,9 @@ import {
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
 import { usableJournalHistoryOrigin } from '../../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import { decodeJsonlReplacementItems } from '../../../native-chat/agent-session-journal/history-import/journal-jsonl-import'
@@ -66,14 +70,31 @@ export async function refreshImportedCodexHistory(
   if (items.length === 0) {
     throw new Error('The current Codex history could not be read.')
   }
-  const previous: string[] = []
-  await reads.visitItems({ kinds: ['message'] }, (itemId) => previous.push(itemId))
-  const current = items
-    .filter(({ body }) => body.kind === 'message')
-    .map(({ identity }) => agentJournalItemKey(identity))
+  const currentIds = items.map(({ identity }) => agentJournalItemKey(identity))
+  const currentById = new Map(items.map((item, index) => [currentIds[index]!, item]))
+  const previous: Pick<AgentJournalRenderItem, 'itemId' | 'sequence' | 'sequenceIndex'>[] = []
+  let sameContent = true
+  await reads.visitItems({}, (itemId, sequence, body, attribution, item) => {
+    if (!sameContent) {
+      return
+    }
+    const current = currentById.get(itemId)
+    sameContent =
+      current !== undefined &&
+      isDeepStrictEqual(body, current.body) &&
+      (current.observedAt === undefined || current.observedAt === item.observedAt) &&
+      (current.turnScope === undefined ||
+        isDeepStrictEqual(attribution.turnScope, current.turnScope)) &&
+      isDeepStrictEqual(agentJournalLinkageFields(attribution), agentJournalLinkageFields(current))
+    previous.push({ itemId, sequence, sequenceIndex: item.sequenceIndex })
+  })
+  // The visit pages by storage ordinal, which can differ from the journal's display order.
   if (
-    previous.length === current.length &&
-    previous.every((item, index) => item === current[index])
+    sameContent &&
+    previous.length === currentIds.length &&
+    previous
+      .sort(compareAgentJournalItems)
+      .every(({ itemId }, index) => itemId === currentIds[index])
   ) {
     return
   }
