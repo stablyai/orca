@@ -28,6 +28,8 @@ export type JournalSqlTiming = {
   runMs: number
   batch: number
   walFrames: number
+  /** WAL frames the drain's transaction appended, shared by every write in its batch. */
+  addedFrames: number
 }
 
 export type JournalSqlResponse =
