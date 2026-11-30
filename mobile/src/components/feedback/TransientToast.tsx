@@ -7,6 +7,14 @@ import { useThemedStyles } from '../../theme/themed-styles'
 /** One thing to do about the message, such as Restart, beside it in the toast. */
 export type TransientToastAction = { label: string; onPress: () => void }
 
+/** A toast's words and its one action, if any: the shape every toast takes, e.g. the shared update line. */
+export type ToastContent = { message: string; action?: TransientToastAction | null }
+
+/** A toast given as words alone or with its action. */
+export function toastContent(toast: string | ToastContent): ToastContent {
+  return typeof toast === 'string' ? { message: toast } : toast
+}
+
 /** A message that shows for three seconds (five with an action), for surfaces that cover the session's own toast. */
 export function useTransientToast() {
   const [message, setMessage] = useState<string | null>(null)
@@ -27,7 +35,13 @@ export function useTransientToast() {
       next ? 5_000 : 3_000
     )
   }, [])
-  const showToast = useCallback((text: string) => show(text), [show])
+  const showToast = useCallback(
+    (toast: string | ToastContent) => {
+      const { message: text, action: next } = toastContent(toast)
+      show(text, next ?? undefined)
+    },
+    [show]
+  )
   return { message, action, showToast, showActionToast: show }
 }
 
@@ -68,23 +82,40 @@ export function TransientToast({
 }
 
 function AnimatedToast({
-  message,
+  toast: { message, action },
   animatedStyle
 }: {
-  message: string
+  toast: ToastContent
   animatedStyle: ComponentProps<typeof Animated.View>['style']
 }) {
   const styles = useThemedStyles(transientToastStylesSheet)
   return (
-    <Animated.View pointerEvents="none" style={[styles.toast, animatedStyle]}>
-      <Text style={styles.toastText}>{message}</Text>
+    <Animated.View
+      pointerEvents={action ? 'box-none' : 'none'}
+      style={[styles.toast, animatedStyle]}
+    >
+      {action ? (
+        <View style={[styles.toastText, styles.withAction]}>
+          <Text style={styles.message}>{message}</Text>
+          <Pressable
+            onPress={action.onPress}
+            hitSlop={12}
+            accessibilityRole="button"
+            style={({ pressed }) => pressed && styles.actionPressed}
+          >
+            <Text style={styles.action}>{action.label}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Text style={styles.toastText}>{message}</Text>
+      )}
     </Animated.View>
   )
 }
 
 export function renderAnimatedToast(
-  message: string | null,
+  toast: string | ToastContent | null,
   animatedStyle: ComponentProps<typeof Animated.View>['style']
 ) {
-  return message ? <AnimatedToast message={message} animatedStyle={animatedStyle} /> : null
+  return toast ? <AnimatedToast toast={toastContent(toast)} animatedStyle={animatedStyle} /> : null
 }
