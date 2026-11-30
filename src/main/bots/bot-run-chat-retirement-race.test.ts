@@ -13,8 +13,8 @@ import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-sess
 import { sessionAwaitsMail } from '../runtime/orchestration/db/bot-requests/bot-request-sender-pending'
 import { runChatQueueAtRest } from './bot-run-chat-queued-hold'
 
-it.each(['Run mail', 'an open item'])(
-  'keeps a chat open when %s commits during retirement',
+it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
+  'keeps a chat open with %s',
   async (work) => {
     const rig = await openAuthorityRuntime(
       await authorityProfile([], { records: [B], visible: [] })
@@ -57,6 +57,25 @@ it.each(['Run mail', 'an open item'])(
       coordinatorOrcaSessionId: testOrcaSessionId(B)
     })
     const items = rig.runtime.botItems.store(false)
+    if (work === 'mail owed by a closed item') {
+      const { uid } = await items.add(
+        {
+          ownerBotId: bot.id,
+          chatId: B,
+          source: { kind: 'chat', title: null },
+          title: 'A completed follow-up',
+          status: 'working',
+          links: []
+        },
+        { kind: 'bot', botId: bot.id, chatId: B }
+      )
+      await items.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' })
+      expect(await items.chatOwnsOpenItem(bot.id, B)).toBe(false)
+      expect((await items.owedMail(0)).mails).toMatchObject([
+        { ownerBotId: bot.id, chatId: B, changes: [{ item: { uid, status: 'done' } }] }
+      ])
+      expect(sessionAwaitsMail(db, [B])).toBe(false)
+    }
     const closer = startBotRunChatCloser(rig.runtime, rig.profile)
     rig.runtime.botRunChatCloser = closer
     expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
@@ -85,6 +104,13 @@ it.each(['Run mail', 'an open item'])(
     clock.mockReturnValue(at + 25 * 60 * 60 * 1000)
     const sweep = closer.sweep()
     try {
+      if (work === 'mail owed by a closed item') {
+        pass.resolve()
+        await sweep
+        expect(rig.store.isSessionInBackground(B)).toBe(true)
+        expect(closer.nextSweepAt()).toBeUndefined()
+        return
+      }
       await Promise.race([
         entered.promise,
         sweep.then(() => {
