@@ -21,6 +21,7 @@ import {
 } from './NativeChatReasoningDisclosure'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useCollapsedReasoningSavesOnly } from './use-collapsed-reasoning-saves-only'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
 function statusLabel(
@@ -59,6 +60,11 @@ export function NativeChatTurnActivityLine({
   const labelId = useId()
   // The body unmounts when collapsed; this line outlives it, so its reveal resumes on reopening.
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
+  useCollapsedReasoningSavesOnly(
+    context?.heldTextSession,
+    disclosureKey,
+    reasoning !== null && !open
+  )
 
   return (
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>

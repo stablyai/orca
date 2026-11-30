@@ -13,10 +13,13 @@ import {
 } from './NativeChatReasoningDisclosure'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { useContext } from 'react'
 import {
+  NativeChatHeldTextSessionContext,
   NativeChatReplyRevealsContext,
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
+import { useCollapsedReasoningSavesOnly } from './use-collapsed-reasoning-saves-only'
 
 function translatedHeadline(
   headline: NativeChatReasoningHeadline,
@@ -51,6 +54,12 @@ export function NativeChatReasoningRow({
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
+  const heldTextSession = useContext(NativeChatHeldTextSessionContext)
+  useCollapsedReasoningSavesOnly(
+    heldTextSession,
+    disclosureKey,
+    !disclosure.open && turnIsWorking && message.state !== 'completed'
+  )
   if (!markdown.trim()) {
     return null
   }

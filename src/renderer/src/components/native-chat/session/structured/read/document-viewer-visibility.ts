@@ -120,6 +120,17 @@ export function documentRowShowsSavesOnly(sessionId: string, rowKey: string): ()
   return countRow(savesOnlyRows, sessionId, rowKey)
 }
 
+/** A collapsed streaming thought draws no text, so it holds its chat to saves like a saves-only
+ *  reply; expanding releases it and the host sends the tail. */
+export function documentRowCollapsed(sessionId: string, rowKey: string): () => void {
+  const releaseStreams = documentRowStreams(sessionId, rowKey)
+  const releaseSavesOnly = documentRowShowsSavesOnly(sessionId, rowKey)
+  return () => {
+    releaseSavesOnly()
+    releaseStreams()
+  }
+}
+
 export function documentShowsSavesOnly(sessionId: string): boolean {
   const savesOnly = savesOnlyRows.get(sessionId)
   if (!savesOnly || savesOnly.size === 0) {
