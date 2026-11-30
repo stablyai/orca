@@ -112,6 +112,18 @@ function bounded(value: unknown, fallback: number, min: number, max: number): nu
 }
 
 /** Fills defaults and clamps every field; safe for any persisted or wire value. */
+/** The sanitized `perforce` slice of a settings:set partial; empty when the partial has none. */
+export function perforceSettingsUpdate(
+  updates: PerforceGlobalSettings,
+  current: PerforceGlobalSettings
+): PerforceGlobalSettings {
+  if (!('perforce' in updates)) {
+    return {}
+  }
+  // Why merge: settings:set takes a partial, and normalizing it alone resets every omitted field.
+  return { perforce: normalizePerforceSettings({ ...current.perforce, ...updates.perforce }) }
+}
+
 export function normalizePerforceSettings(value: unknown): PerforceSettings {
   const raw: Record<string, unknown> =
     typeof value === 'object' && value !== null ? { ...value } : {}
