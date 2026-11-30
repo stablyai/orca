@@ -588,9 +588,11 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
     await h.drain(mailbox)
 
-    expect(h.sends).toHaveLength(1)
-    expect(h.sends[0]!.sessionId).toBe(SESSION_B)
-    expectPointerSend(h.sends[0]!, message.id, 'secret-whole-body-payload')
+    // A owned it while it was in doubt, so A is pointed at it once; then B, after the handover.
+    expect(h.sends.map((send) => send.sessionId)).toEqual([SESSION_A, SESSION_B])
+    for (const send of h.sends) {
+      expectPointerSend(send, message.id, 'secret-whole-body-payload')
+    }
     expect(readWholeOfferOpId(db2, message.id)).toBe(inflightOpId)
   })
 
