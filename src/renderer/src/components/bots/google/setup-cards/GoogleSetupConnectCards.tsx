@@ -42,7 +42,7 @@ export function GoogleSetupConnectCard({
   newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const signIn = useGoogleSignIn(botTarget(bot), bot)
+  const signIn = useGoogleSignIn(botTarget(bot), bot, `setup-connect:${run.id}`)
   const host = useBotHostLabel(bot.hostId)
   // The account just signed in: the card then lists the accounts the bot may use, that one ticked.
   const [signedIn, setSignedIn] = useState<string | null>(null)
@@ -117,7 +117,7 @@ export function GoogleSetupConnectCard({
             />
           </div>
         ) : picking && signedIn ? (
-          <GoogleSetupAccountsStep bot={bot} added={signedIn} />
+          <GoogleSetupAccountsStep bot={bot} added={signedIn} runId={run.id} />
         ) : stuck ? (
           <GoogleSetupBlockerPanel bot={bot} run={run} blocker={stuck} signIn={signIn} />
         ) : open ? (
@@ -146,10 +146,12 @@ export function GoogleSetupConnectCard({
 /** The sign-in's last step: which accounts the bot may use, then Add tells the bot it's done. */
 function GoogleSetupAccountsStep({
   bot,
-  added
+  added,
+  runId
 }: {
   bot: GoogleAccountChoiceBot
   added: string
+  runId: string
 }): React.JSX.Element {
   const t = useTranslate()
   const choice = useGoogleAccountChoice(bot, added)
@@ -166,7 +168,12 @@ function GoogleSetupAccountsStep({
         {t('bots.google.picker.caption', 'Accounts {{bot}} can use', { bot: bot.name })}
       </p>
       <div className="-mx-2 mt-1">
-        <GoogleAccountPicker bot={bot} chosen={choice.chosen} onChosenChange={choice.setChosen} />
+        <GoogleAccountPicker
+          bot={bot}
+          chosen={choice.chosen}
+          onChosenChange={choice.setChosen}
+          signInMemoryKey={`picker:${runId}`}
+        />
       </div>
       <Button
         size="xs"
@@ -192,7 +199,7 @@ export function GoogleSetupConnectedCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useGoogleHost(botTarget(bot))
-  const signIn = useGoogleSignIn(botTarget(bot), bot)
+  const signIn = useGoogleSignIn(botTarget(bot), bot, `setup-ready:${run.id}`)
   const google = host.status === 'ready' ? host.google : null
   const account =
     google?.accounts.find((entry) => entry.email === run.account) ?? google?.accounts[0] ?? null

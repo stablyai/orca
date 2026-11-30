@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import type {
   GoogleAccountView,
   GoogleSignInAsk,
@@ -15,12 +15,56 @@ export type GoogleSignInState =
   | { kind: 'waiting'; prompt: GoogleSignInPrompt | null; way?: GoogleSignInWay }
   | { kind: 'failed'; error: string }
 
+const IDLE: GoogleSignInState = { kind: 'idle' }
+
+type SignInSlot = {
+  state: GoogleSignInState
+  // Whether the module's running sign-in is this slot's, so cancel never stops another surface's.
+  waiting: boolean
+  // A cancelled run's rejection is what the person asked for, not a failure to show.
+  runs: number
+  listeners: Set<() => void>
+}
+
+function newSlot(): SignInSlot {
+  return { state: IDLE, waiting: false, runs: 0, listeners: new Set() }
+}
+
+// A chat card's slot outlives its row, which virtualization remounts on scroll; idle slots are dropped.
+const keptSlots = new Map<string, SignInSlot>()
+const KEPT_SETTLED_SLOTS = 16
+
+function keptSlot(key: string): SignInSlot {
+  let slot = keptSlots.get(key)
+  if (!slot) {
+    slot = newSlot()
+    keptSlots.set(key, slot)
+  }
+  return slot
+}
+
+function showIn(slot: SignInSlot, key: string | undefined, next: GoogleSignInState): void {
+  slot.waiting = next.kind === 'waiting'
+  slot.state = next
+  if (key !== undefined && next.kind === 'idle' && keptSlots.get(key) === slot) {
+    keptSlots.delete(key)
+  } else if (key !== undefined && next.kind === 'failed') {
+    const settled = [...keptSlots].filter(([, other]) => !other.waiting)
+    for (const [oldKey] of settled.slice(0, Math.max(0, settled.length - KEPT_SETTLED_SLOTS))) {
+      keptSlots.delete(oldKey)
+    }
+  }
+  slot.listeners.forEach((listener) => listener())
+}
+
 /** One Connect Google at a time from this surface: its state, and a cancel that stops it on the host
  *  (only while it's waiting) and clears it. */
 export function useGoogleSignIn(
   target: RuntimeClientTarget,
   /** The bot it signs in for, so a server's page opens in that bot's workspace. */
-  bot?: BotRef
+  bot?: BotRef,
+  /** A card in a chat row: a running sign-in stays shown, and cancellable, when the row remounts. */
+  memoryKey?: string
 ): {
   state: GoogleSignInState
   connect: (
@@ -30,16 +74,16 @@ export function useGoogleSignIn(
   ) => Promise<GoogleAccountView | null>
   cancel: () => void
 } {
-  const [state, setState] = useState<GoogleSignInState>({ kind: 'idle' })
-  // Whether the module's running sign-in is this hook's, so cancel never stops another surface's.
-  const waiting = useRef(false)
-  const show = (next: GoogleSignInState): void => {
-    waiting.current = next.kind === 'waiting'
-    // Unguarded by mount: a chat hidden in Activity keeps its state and must still see the result.
-    setState(next)
-  }
-  // A cancelled run's rejection is what the person asked for, not a failure to show.
-  const runs = useRef(0)
+  const [ownSlot] = useState(newSlot)
+  const slot = memoryKey === undefined ? ownSlot : keptSlot(memoryKey)
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      slot.listeners.add(listener)
+      return () => slot.listeners.delete(listener)
+    },
+    [slot]
+  )
+  const state = useSyncExternalStore(subscribe, () => slot.state)
   const connect = useCallback(
     async (
       services: readonly GoogleServiceChoice[],
@@ -47,10 +91,11 @@ export function useGoogleSignIn(
       options?: Pick<GoogleSignInAsk, 'currentApp'>
     ) => {
       // One run per surface: a second press would orphan the first's Cancel.
-      if (waiting.current) {
+      if (slot.waiting) {
         return null
       }
-      const run = ++runs.current
+      const run = ++slot.runs
+      const show = (next: GoogleSignInState): void => showIn(slot, memoryKey, next)
       show({ kind: 'waiting', prompt: null })
       try {
         const connected = await connectGoogle(
@@ -62,32 +107,32 @@ export function useGoogleSignIn(
             ...(bot ? { bot } : {})
           },
           (prompt, way) => {
-            if (runs.current === run) {
+            if (slot.runs === run) {
               show({ kind: 'waiting', prompt, way })
             }
           }
         )
-        if (runs.current !== run) {
+        if (slot.runs !== run) {
           // Cancelled meanwhile: what it signed in isn't this surface's to act on.
           return null
         }
-        show({ kind: 'idle' })
+        show(IDLE)
         return connected
       } catch (error) {
-        if (runs.current === run) {
+        if (slot.runs === run) {
           show({ kind: 'failed', error: error instanceof Error ? error.message : String(error) })
         }
         return null
       }
     },
-    [target, bot]
+    [target, bot, slot, memoryKey]
   )
   const cancel = useCallback(() => {
-    runs.current += 1
-    if (waiting.current) {
+    slot.runs += 1
+    if (slot.waiting) {
       void cancelGoogleSignIn()
     }
-    show({ kind: 'idle' })
-  }, [])
+    showIn(slot, memoryKey, IDLE)
+  }, [slot, memoryKey])
   return { state, connect, cancel }
 }

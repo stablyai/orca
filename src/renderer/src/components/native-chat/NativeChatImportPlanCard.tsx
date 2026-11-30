@@ -32,7 +32,7 @@ function groupTitle(group: BotImportPlanGroup, app: string): string {
 const GROUP_ORDER: BotImportPlanGroup[] = ['comes', 'changed', 'already', 'stays']
 
 // A virtualized row remounts on scroll; unsent choices are kept for the newest few plans.
-const KEPT_PLAN_CHOICES = 4
+const KEPT_PLAN_CHOICES = 64
 const keptUnticked = new Map<string, ReadonlySet<number>>()
 
 function keepUnticked(key: string, unticked: ReadonlySet<number>): void {

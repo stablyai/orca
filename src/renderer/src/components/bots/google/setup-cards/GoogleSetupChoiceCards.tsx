@@ -218,7 +218,9 @@ export function GoogleSetupServicesCard({
   const { reopened, reopen, busy, answer } = useAnswer(bot, 'services')
   const answered = googleSetupAnsweredServices(run)
   const locked = googleSetupChoiceLocked(run, answered !== null, reopened)
-  const [picked, setPicked] = useState<GoogleServiceChoice[]>(answered ?? ['gmail'])
+  // Untouched, it follows the host's latest answer.
+  const [touched, setPicked] = useState<GoogleServiceChoice[] | null>(null)
+  const picked = touched ?? answered ?? ['gmail']
   const shown = locked && answered ? answered : picked
   return (
     <div>
