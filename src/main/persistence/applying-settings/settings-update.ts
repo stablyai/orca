@@ -31,11 +31,7 @@ import { normalizePRBotAuthorOverrides } from '../../../shared/source-control/re
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import { normalizeWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import {
-  addMobilePairingCustomAddress,
-  normalizeMobilePairingCustomAddress,
-  normalizeMobilePairingCustomAddresses
-} from '../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+import * as pairingAddresses from '../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '../../../shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
 import { normalizeSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
@@ -237,14 +233,12 @@ export function updateSettings(
     sanitizedUpdates.machineName = normalizeMachineName(updates.machineName)
   }
   if ('mobilePairingCustomAddress' in updates) {
-    sanitizedUpdates.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
-      updates.mobilePairingCustomAddress
-    )
+    sanitizedUpdates.mobilePairingCustomAddress =
+      pairingAddresses.normalizeMobilePairingCustomAddress(updates.mobilePairingCustomAddress)
   }
   if ('mobilePairingCustomAddresses' in updates) {
-    sanitizedUpdates.mobilePairingCustomAddresses = normalizeMobilePairingCustomAddresses(
-      updates.mobilePairingCustomAddresses
-    )
+    sanitizedUpdates.mobilePairingCustomAddresses =
+      pairingAddresses.normalizeMobilePairingCustomAddresses(updates.mobilePairingCustomAddresses)
   }
   if (
     'mobilePairingCustomAddress' in sanitizedUpdates ||
@@ -255,12 +249,13 @@ export function updateSettings(
         ? sanitizedUpdates.mobilePairingCustomAddress
         : operations.state.settings.mobilePairingCustomAddress
     if (mobilePairingCustomAddress) {
-      sanitizedUpdates.mobilePairingCustomAddresses = addMobilePairingCustomAddress(
-        sanitizedUpdates.mobilePairingCustomAddresses ??
-          operations.state.settings.mobilePairingCustomAddresses ??
-          [],
-        mobilePairingCustomAddress
-      )
+      sanitizedUpdates.mobilePairingCustomAddresses =
+        pairingAddresses.addMobilePairingCustomAddress(
+          sanitizedUpdates.mobilePairingCustomAddresses ??
+            operations.state.settings.mobilePairingCustomAddresses ??
+            [],
+          mobilePairingCustomAddress
+        )
     }
   }
   const historyWithPreviousLayout = buildWorkspaceDirHistoryForUpdate(

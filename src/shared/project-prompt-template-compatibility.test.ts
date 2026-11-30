@@ -155,14 +155,21 @@ describe('project prompt template catalog refresh', () => {
 
   it('uses only the applied host response when merging a template update or reset', () => {
     const previous = project({ linkedWorkItemPromptTemplate: '{url} /old' })
-    const result = mergeUpdatedProjectCompatibilityProject(previous, project(), {
-      linkedWorkItemPromptTemplate: '{url} /ignored'
-    })
+    const repos = getReposById([repo()])
+    const result = mergeUpdatedProjectCompatibilityProject(
+      previous,
+      project(),
+      { linkedWorkItemPromptTemplate: '{url} /ignored' },
+      repos
+    )
     expect(result.linkedWorkItemPromptTemplate).toBeUndefined()
     expect(
-      mergeUpdatedProjectCompatibilityProject(previous, project(), {
-        linkedWorkItemPromptTemplate: null
-      }).linkedWorkItemPromptTemplate
+      mergeUpdatedProjectCompatibilityProject(
+        previous,
+        project(),
+        { linkedWorkItemPromptTemplate: null },
+        repos
+      ).linkedWorkItemPromptTemplate
     ).toBeUndefined()
   })
 })
