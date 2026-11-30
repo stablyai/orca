@@ -5,6 +5,7 @@ import {
   type HostOwnedSettings
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
+import { TERMINAL_THEME_CATALOG } from '../../../../../../shared/terminal-themes/terminal-theme-catalog'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
@@ -155,18 +156,28 @@ export function ServerTerminalThemeSection({
         'Choose the terminal theme used in dark mode.'
       )
 
-  const previewSettings: GlobalSettings | null = values
-    ? {
-        ...settings,
-        terminalThemeDark: values.terminalThemeDark,
-        terminalThemeLight: values.terminalThemeLight,
-        terminalUseSeparateLightTheme: values.terminalUseSeparateLightTheme,
-        terminalCustomThemes: [],
-        terminalPluginPalettes: [],
-        terminalColorOverrides: undefined,
-        terminalColorOverridesLight: undefined
-      }
-    : null
+  const effectivePreviewThemeName = values
+    ? isLightTarget && values.terminalUseSeparateLightTheme
+      ? values.terminalThemeLight || DEFAULT_TERMINAL_THEME_LIGHT
+      : values.terminalThemeDark || DEFAULT_TERMINAL_THEME_DARK
+    : ''
+  // Skip previewing custom, plugin, or newer-host IDs we cannot resolve locally instead of showing a substituted default palette.
+  const previewSettings: GlobalSettings | null =
+    values && Object.hasOwn(TERMINAL_THEME_CATALOG, effectivePreviewThemeName)
+      ? {
+          ...settings,
+          terminalThemeDark: values.terminalThemeDark,
+          terminalThemeLight: values.terminalThemeLight,
+          terminalUseSeparateLightTheme: values.terminalUseSeparateLightTheme,
+          terminalCustomThemes: [],
+          terminalPluginPalettes: [],
+          terminalColorOverrides: undefined,
+          terminalColorOverridesLight: undefined,
+          terminalBackgroundOpacity: undefined,
+          terminalCursorOpacity: undefined,
+          terminalMinimumContrastRatio: undefined
+        }
+      : null
 
   return (
     <SettingsGroupSubsection title={title} description={description}>

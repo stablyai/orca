@@ -295,6 +295,14 @@ export function TerminalAppearanceSection({
         )
       ) : null}
 
+      {onServer && showAdvancedDisclosure
+        ? renderPreviewAdvancedContent(
+            settings.theme === 'light' || (settings.theme === 'system' && !systemPrefersDark)
+              ? 'light'
+              : 'dark'
+          )
+        : null}
+
       {showDesktopThemeImports ? (
         <ClaudeCodeThemeSyncSetting settings={settings} updateSettings={updateSettings} />
       ) : null}

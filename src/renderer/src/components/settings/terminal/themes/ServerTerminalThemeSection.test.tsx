@@ -16,16 +16,25 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
 }))
 
-// xterm DOM rendering is unrelated to host routing; expose the resolved theme slot instead.
+// xterm DOM rendering is unrelated to host routing; expose the resolved theme slot and opacity overrides instead.
 vi.mock('../appearance/TerminalSettingsPreview', () => ({
   TerminalSettingsPreview: ({
     settings,
     modeOverride
   }: {
-    settings: { terminalThemeDark: string; terminalThemeLight: string }
+    settings: {
+      terminalThemeDark: string
+      terminalThemeLight: string
+      terminalBackgroundOpacity?: number
+      terminalCursorOpacity?: number
+    }
     modeOverride?: 'dark' | 'light'
   }) => (
-    <div data-testid="terminal-preview">
+    <div
+      data-testid="terminal-preview"
+      data-bg-opacity={String(settings.terminalBackgroundOpacity)}
+      data-cursor-opacity={String(settings.terminalCursorOpacity)}
+    >
       {modeOverride === 'light' ? settings.terminalThemeLight : settings.terminalThemeDark}
     </div>
   )
@@ -98,7 +107,9 @@ describe('TerminalAppearanceSection remote host scoping', () => {
     const localSettings = {
       ...getDefaultSettings('/Users/test'),
       terminalThemeDark: 'Nord',
-      terminalThemeLight: 'Builtin Tango Light'
+      terminalThemeLight: 'Builtin Tango Light',
+      terminalBackgroundOpacity: 0.5,
+      terminalCursorOpacity: 0.4
     }
     const updateLocalSettings = vi.fn()
     callRuntimeRpcMock.mockImplementation(
@@ -106,7 +117,7 @@ describe('TerminalAppearanceSection remote host scoping', () => {
         if (method === 'settings.get') {
           return {
             settings: {
-              terminalThemeDark: 'TokyoNight',
+              terminalThemeDark: 'Tokyo Night',
               terminalThemeLight: 'Solarized Light',
               terminalUseSeparateLightTheme: true
             }
@@ -115,7 +126,7 @@ describe('TerminalAppearanceSection remote host scoping', () => {
         if (method === 'settings.update') {
           return {
             settings: {
-              terminalThemeDark: params?.terminalThemeDark ?? 'TokyoNight',
+              terminalThemeDark: params?.terminalThemeDark ?? 'Tokyo Night',
               terminalThemeLight: params?.terminalThemeLight ?? 'Solarized Light',
               terminalUseSeparateLightTheme: params?.terminalUseSeparateLightTheme ?? true
             }
@@ -142,9 +153,12 @@ describe('TerminalAppearanceSection remote host scoping', () => {
 
     const picker = await screen.findByRole('combobox', { name: 'Dark theme' })
     await waitFor(() => {
-      expect(picker.textContent).toContain('TokyoNight')
+      expect(picker.textContent).toContain('Tokyo Night')
     })
-    expect(screen.getByTestId('terminal-preview').textContent).toBe('TokyoNight')
+    const preview = screen.getByTestId('terminal-preview')
+    expect(preview.textContent).toBe('Tokyo Night')
+    expect(preview.getAttribute('data-bg-opacity')).toBe('undefined')
+    expect(preview.getAttribute('data-cursor-opacity')).toBe('undefined')
 
     fireEvent.click(picker)
     const draculaOption = await screen.findByRole('option', { name: 'Dracula' })
@@ -223,6 +237,7 @@ describe('TerminalAppearanceSection remote host scoping', () => {
     await waitFor(() => {
       expect(picker.textContent).toContain('plugin:acme.themes:future-night')
     })
+    expect(screen.queryByTestId('terminal-preview')).toBeNull()
   })
 
   it('shows load error and retry when the remote host is unreachable', async () => {

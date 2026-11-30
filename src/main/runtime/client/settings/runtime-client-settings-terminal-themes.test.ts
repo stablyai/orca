@@ -11,6 +11,11 @@ import { lookupTerminalTheme } from '../../../../shared/terminal-themes/terminal
 import { hostMobileTerminalTheme } from '../../session-lifecycle/projection/host-mobile-terminal-theme'
 import { RuntimeClientSettingsController } from './runtime-client-settings'
 
+// Keep settings.update tests off the real ~/.claude directory on CI runners with claude on PATH.
+vi.mock('../../../claude/agent-view/agent-view-service', () => ({
+  getClaudeAgentViewService: () => ({ reconcile: vi.fn().mockResolvedValue(undefined) })
+}))
+
 function createHeadlessSettingsHarness() {
   let stored: GlobalSettings = getDefaultSettings('/home/user')
   const listeners = new Set<(updates: Partial<GlobalSettings>, settings: GlobalSettings) => void>()
