@@ -36,6 +36,8 @@ export type LspSessionConfig = {
 
 const INITIALIZE_TIMEOUT_MS = 120_000 // Why: ruby-lsp installs its composed bundle on first start.
 const SHUTDOWN_GRACE_MS = 2_000
+// Why: quit runs under a teardown deadline, so a forced dispose waits only briefly for `exit`.
+const FORCE_EXIT_GRACE_MS = 500
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -136,11 +138,12 @@ export class LspSession {
         await withTimeout(this.router.request('shutdown', null), SHUTDOWN_GRACE_MS).catch(
           () => undefined
         )
-        this.router.notify('exit', null)
       }
+      // Why: a wrapper such as `docker run` only stops its container if the server exits on its own.
+      this.router.notify('exit', null)
       const exitedInTime = await withTimeout(
         this.exitedPromise,
-        options.force ? 0 : SHUTDOWN_GRACE_MS
+        options.force ? FORCE_EXIT_GRACE_MS : SHUTDOWN_GRACE_MS
       ).then(
         () => true,
         () => false
