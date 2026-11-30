@@ -57,6 +57,7 @@ type RailStore = ReturnType<typeof createRailStore>
 
 const SideRailContext = createContext<{
   strip: SideRailStrip | null
+  available: boolean
   directionPadAvailable: boolean
   store: RailStore
 } | null>(null)
@@ -83,9 +84,10 @@ export function SideRailProvider({ children }: { children: ReactNode }) {
   // Keyboard clipping changes what fits now, not this device's shortcut defaults.
   const directionPadAvailable =
     hasFoldDivision === true || hasTerminalDirectionPadSpace(unoccludedStrip)
+  const available = unoccludedStrip !== null
   const value = useMemo(
-    () => ({ strip, directionPadAvailable, store }),
-    [strip, directionPadAvailable, store]
+    () => ({ strip, available, directionPadAvailable, store }),
+    [strip, available, directionPadAvailable, store]
   )
   return (
     <SideRailContext.Provider value={value}>
@@ -125,6 +127,10 @@ export function useSideRailStrip(): SideRailStrip | null {
 
 export function useSideRailDirectionPadAvailable(): boolean {
   return useContext(SideRailContext)?.directionPadAvailable ?? false
+}
+
+export function useSideRailAvailable(): boolean {
+  return useContext(SideRailContext)?.available ?? false
 }
 
 /** Draws `node` in the side strip while this screen is mounted; null draws nothing. */

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useFocusEffect } from 'expo-router'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
-import { useSideRailContent, useSideRailStrip } from '../layout/side-rail'
+import { useSideRailAvailable, useSideRailContent, useSideRailStrip } from '../layout/side-rail'
 import type { BridgeSideStripFree } from '../mobile-web-shell/bridge/page-geometry/bridge-side-strip-cover'
 import { RailUsageStack, ShellHostRail } from './RailUsageStack'
 import type { RailBotsSource } from './rail-bot-targets'
@@ -60,6 +60,7 @@ export function useShellPageUsageRail(args: {
 } {
   const { sessionId } = args
   const focused = useScreenFocused()
+  const railAvailable = useSideRailAvailable()
   const hasStrip = useSideRailStrip() !== null
   const [reportEpoch, setReportEpoch] = useState(0)
   const [documentWasOpen, setDocumentWasOpen] = useState(args.documentOpen)
@@ -86,14 +87,15 @@ export function useShellPageUsageRail(args: {
     keyRailClaimed: args.keyRailClaimed
   })
   const ringsDuringChats = useRailRingsDuringChats()
-  const active = focused && args.shown && hasStrip
-  const railRoom: 'whole' | BridgeSideStripFree | null = !active
-    ? null
-    : room.kind === 'whole'
-      ? 'whole'
-      : room.kind === 'span' && ringsDuringChats
-        ? { top: room.top, bottom: room.bottom }
-        : null
+  const active = focused && args.shown && railAvailable
+  const railRoom: 'whole' | BridgeSideStripFree | null =
+    !active || !hasStrip
+      ? null
+      : room.kind === 'whole'
+        ? 'whole'
+        : room.kind === 'span' && ringsDuringChats
+          ? { top: room.top, bottom: room.bottom }
+          : null
   return {
     rail: active ? <ShellHostRail hostId={args.hostId} room={railRoom} /> : null,
     recordLocation: (href) => {

@@ -50,25 +50,25 @@ const FOCUS_ROW_MARGIN = 13
 /** The rings in a rail of their own (a tablet's), sized for its larger screen. */
 export const STANDALONE_RING_DIAMETER = 60
 
+type RailOverlayState = {
+  itemsOpen: boolean
+  selected: string | null
+  shown: string | null
+}
+
 type RailOverlayStore = {
   subscribe: (listener: () => void) => () => void
-  getVersion: () => number
-  getItemsOpen: () => boolean
+  getSnapshot: () => RailOverlayState
   setItemsOpen: (open: boolean) => void
-  getSelected: () => string | null
   setSelected: (provider: string | null) => void
-  getShown: () => string | null
   openProvider: (provider: string) => void
 }
 
 function createRailOverlayStore(): RailOverlayStore {
-  let version = 0
-  let itemsOpen = false
-  let selected: string | null = null
-  let shown: string | null = null
+  let state: RailOverlayState = { itemsOpen: false, selected: null, shown: null }
   const listeners = new Set<() => void>()
-  const emit = (): void => {
-    version += 1
+  const publish = (next: RailOverlayState): void => {
+    state = next
     for (const listener of listeners) {
       listener()
     }
@@ -80,38 +80,29 @@ function createRailOverlayStore(): RailOverlayStore {
         listeners.delete(listener)
       }
     },
-    getVersion: () => version,
-    getItemsOpen: () => itemsOpen,
-    setItemsOpen: (open) => {
-      if (open !== itemsOpen) {
-        itemsOpen = open
-        emit()
+    getSnapshot: () => state,
+    setItemsOpen: (itemsOpen) => {
+      if (itemsOpen !== state.itemsOpen) {
+        publish({ ...state, itemsOpen })
       }
     },
-    getSelected: () => selected,
-    setSelected: (provider) => {
-      if (provider !== selected) {
-        selected = provider
-        emit()
+    setSelected: (selected) => {
+      if (selected !== state.selected) {
+        publish({ ...state, selected })
       }
     },
-    getShown: () => shown,
-    openProvider: (provider) => {
-      shown = provider
-      selected = provider
-      emit()
-    }
+    openProvider: (provider) => publish({ ...state, shown: provider, selected: provider })
   }
 }
 
 const noopSubscribe = (): (() => void) => () => undefined
-const zeroVersion = (): number => 0
+const noOverlay = (): null => null
 
-function useRailOverlayVersion(store: RailOverlayStore | null): void {
-  useSyncExternalStore(
+function useRailOverlay(store: RailOverlayStore | null): RailOverlayState | null {
+  return useSyncExternalStore(
     store?.subscribe ?? noopSubscribe,
-    store?.getVersion ?? zeroVersion,
-    store?.getVersion ?? zeroVersion
+    store?.getSnapshot ?? noOverlay,
+    store?.getSnapshot ?? noOverlay
   )
 }
 
@@ -125,16 +116,16 @@ function RailOverlaySheets({
   bots: RailBotsSource | null
   store: RailOverlayStore
 }): React.JSX.Element {
-  useRailOverlayVersion(store)
+  const overlay = useRailOverlay(store)
   const usages = listRailUsage(snapshot)
-  const shown = store.getShown()
+  const shown = overlay?.shown
   const sheetUsage = usages.find((usage) => usage.provider === shown) ?? usages[0] ?? null
   return (
     <>
       {sheetUsage ? (
         <BottomDrawerModalHost>
           <ComposerUsageSheet
-            visible={store.getSelected() !== null}
+            visible={overlay?.selected != null}
             onClose={() => store.setSelected(null)}
             usage={sheetUsage}
             snapshot={snapshot}
@@ -144,7 +135,7 @@ function RailOverlaySheets({
       ) : null}
       {bots ? (
         <RailBotItemsSheet
-          visible={store.getItemsOpen()}
+          visible={overlay?.itemsOpen === true}
           onClose={() => store.setItemsOpen(false)}
           bots={bots}
         />
@@ -260,10 +251,10 @@ export function RailUsageStack({
   // Kept after close so the sheet slides out still showing what it showed.
   const [localShown, setLocalShown] = useState<string | null>(null)
   const [localItemsOpen, setLocalItemsOpen] = useState(false)
-  useRailOverlayVersion(overlay)
-  const selected = overlay ? overlay.getSelected() : localSelected
-  const shown = overlay ? overlay.getShown() : localShown
-  const itemsOpen = overlay ? overlay.getItemsOpen() : localItemsOpen
+  const overlayState = useRailOverlay(overlay)
+  const selected = overlayState ? overlayState.selected : localSelected
+  const shown = overlayState ? overlayState.shown : localShown
+  const itemsOpen = overlayState ? overlayState.itemsOpen : localItemsOpen
   const setSelected = overlay ? overlay.setSelected : setLocalSelected
   const setItemsOpen = overlay ? overlay.setItemsOpen : setLocalItemsOpen
   const strip = useSideRailStrip()
