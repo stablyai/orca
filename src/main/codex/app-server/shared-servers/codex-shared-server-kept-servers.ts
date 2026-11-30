@@ -116,9 +116,7 @@ export class CodexKeptServers {
     return handing
   }
 
-  /** A relayed server's chat runs there too, under its own tag; any other run ends with this app.
-   *  A kept run reattached here stays placed here even when this launch's run ends with the app,
-   *  so a crash before it ends still finds it. */
+  /** A relayed server's chat runs there too, under its own tag; any other run ends with this app. */
   placeRun(sessionId: string, server: CodexSharedServer, lease: CodexSharedServerLease) {
     let placement = this.placements.get(server)
     if (!placement && server.relay) {
@@ -129,7 +127,7 @@ export class CodexKeptServers {
         this.byRelay.set(placement.relayId, server)
       }
     }
-    if (placement && server.relay && (lease.keepable || lease.restored)) {
+    if (placement && server.relay && lease.keepable) {
       const startedAt = server.keep.serverStartTimeMs
       setProviderRelayRunPlacement(sessionId, {
         ...placement,

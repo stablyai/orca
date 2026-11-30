@@ -95,8 +95,8 @@ export class CodexSharedServerPool {
     for (const stale of this.unproven) {
       this.stop(stale)
     }
-    // A kept run is reattached where it runs even when this launch's tools end with the app (its
-    // thread is open there); only a new server is chosen by keepability.
+    // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
+    // end with the app (its thread is open there); only a new server is chosen by keepability.
     const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
     const kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
     const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
@@ -113,7 +113,7 @@ export class CodexSharedServerPool {
       options.sessionId,
       spec.chatEnv,
       kept && run ? run.workload : null,
-      keepable
+      keepable || kept !== null
     )
     server.leases.add(lease)
     server.keep.endedChats.delete(options.sessionId)
