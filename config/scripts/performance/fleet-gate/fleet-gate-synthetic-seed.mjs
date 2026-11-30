@@ -14,13 +14,17 @@ function git(cwd, args) {
 
 /** One small repo with linked worktrees plus plain folders; paths stay fixed so every seed built on it stays valid. */
 /** `lock` guards a corpus shared between gates; a caller that owns its corpus alone may pass its own. */
-export function ensureFleetCorpus(corpusDir, lock = lockCacheEntry) {
+export function ensureFleetCorpus(
+  corpusDir,
+  lock = lockCacheEntry,
+  worktrees = SEED_SHAPE.worktrees
+) {
   const marker = path.join(corpusDir, '.fleet-corpus-ready')
   fs.mkdirSync(path.dirname(corpusDir), { recursive: true })
   const unlock = lock(corpusDir)
   try {
     if (!fs.existsSync(marker)) {
-      buildCorpus(corpusDir, marker)
+      buildCorpus(corpusDir, marker, worktrees)
     }
   } finally {
     unlock()
@@ -28,7 +32,7 @@ export function ensureFleetCorpus(corpusDir, lock = lockCacheEntry) {
   return corpusDir
 }
 
-function buildCorpus(corpusDir, marker) {
+function buildCorpus(corpusDir, marker, worktrees) {
   fs.rmSync(corpusDir, { recursive: true, force: true })
   const repo = path.join(corpusDir, 'fleet-repo')
   fs.mkdirSync(path.join(repo, 'src'), { recursive: true })
@@ -41,7 +45,7 @@ function buildCorpus(corpusDir, marker) {
   fs.writeFileSync(path.join(repo, 'README.md'), '# fleet repo\n')
   git(repo, ['add', '-A'])
   git(repo, ['commit', '-q', '-m', 'init'])
-  for (let index = 1; index <= SEED_SHAPE.worktrees; index += 1) {
+  for (let index = 1; index <= worktrees; index += 1) {
     const name = `wt-${String(index).padStart(4, '0')}`
     git(repo, ['worktree', 'add', '-q', '-b', name, path.join(corpusDir, 'wt', name), 'main'])
   }
@@ -97,7 +101,7 @@ export function completedOnboardingProfile() {
 
 async function addWorkspaces(page, corpusDir, shape) {
   return page.evaluate(
-    async ({ repoPath, folderRoot, folders, worktrees }) => {
+    async ({ repoPath, folderRoot, folders }) => {
       const store = window.__store
       const added = await window.api.repos.add({ path: repoPath, kind: 'git' })
       if ('error' in added) {
@@ -108,8 +112,6 @@ async function addWorkspaces(page, corpusDir, shape) {
       const imported = (store.getState().detectedWorktreesByRepo[added.repo.id]?.worktrees ?? [])
         .filter((worktree) => !worktree.selectedCheckout)
         .map((worktree) => worktree.path)
-        .sort()
-        .slice(0, worktrees)
       await store.getState().updateRepo(added.repo.id, {
         externalWorktreeVisibility: 'show',
         importedExternalWorktreePaths: imported,
@@ -129,8 +131,7 @@ async function addWorkspaces(page, corpusDir, shape) {
     {
       repoPath: path.join(corpusDir, 'fleet-repo'),
       folderRoot: path.join(corpusDir, 'folders'),
-      folders: shape.folders,
-      worktrees: shape.worktrees
+      folders: shape.folders
     }
   )
 }
@@ -248,7 +249,8 @@ export async function buildSyntheticFleetSeed({
   shape = SEED_SHAPE,
   corpusLock = lockCacheEntry
 }) {
-  ensureFleetCorpus(corpusDir, corpusLock)
+  // Every linked worktree of the corpus repo becomes a workspace, so a smaller shape needs its own corpus.
+  ensureFleetCorpus(corpusDir, corpusLock, shape.worktrees)
   fs.rmSync(workDir, { recursive: true, force: true })
   fs.mkdirSync(workDir, { recursive: true })
   fs.writeFileSync(

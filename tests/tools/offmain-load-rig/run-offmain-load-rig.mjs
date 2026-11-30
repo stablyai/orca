@@ -31,7 +31,7 @@ import {
 } from './rig-workloads.mjs'
 
 const PROFILES = {
-  small: { worktrees: 100, folders: 0, chats: 0, terminals: 0 },
+  small: { worktrees: 60, folders: 0, chats: 0, terminals: 0 },
   p300: { worktrees: 280, folders: 20, chats: 280, terminals: 30 },
   p1900: SEED_SHAPE
 }
@@ -94,9 +94,12 @@ async function ensureSeed(args, pidLog) {
   await buildSyntheticFleetSeed({
     seedDir,
     workDir: path.join(args.workRoot, 'seed-work', args.profile),
-    corpusDir:
-      process.env.ORCA_OFFMAIN_RIG_CORPUS ??
-      path.join(os.homedir(), '.cache', 'orca-fleet-gate', 'corpus'),
+    // Every linked worktree of a corpus is a workspace, so each size gets its own corpus.
+    corpusDir: `${process.env.ORCA_OFFMAIN_RIG_CORPUS ?? path.join(os.homedir(), '.cache', 'orca-fleet-gate', 'corpus')}${
+      PROFILES[args.profile].worktrees === SEED_SHAPE.worktrees
+        ? ''
+        : `-${PROFILES[args.profile].worktrees}`
+    }`,
     builtBy: sha,
     shape: PROFILES[args.profile],
     // The gate's corpus lock reads ps; on Windows the rig's corpus sits in its own scratch folder.
@@ -141,7 +144,7 @@ class RigRun {
     this.pidLog = path.join(args.workRoot, 'pids.ndjson')
     this.resultsPath = path.join(args.workRoot, 'results.ndjson')
     this.baselineWindows = onScreenWindows()
-    this.stormOffset = 1
+    this.stormOffset = 0
     this.rig = null
   }
 
@@ -313,9 +316,16 @@ class RigRun {
     this.checkScreen(window)
   }
 
+  /** First workspace for the next load; wraps so a small profile reuses workspaces (the focused one, index 0, never). */
+  nextOffset(count) {
+    const span = PROFILES[this.args.profile].worktrees - 1 - count
+    const offset = 1 + (this.stormOffset % Math.max(1, span))
+    this.stormOffset += count
+    return offset
+  }
+
   async storms(terminals, chats, seconds) {
-    const offset = this.stormOffset
-    this.stormOffset += terminals + chats
+    const offset = this.nextOffset(terminals + chats)
     const [term, chat] = await Promise.all([
       startTerminalStorms(this.rig.page, {
         count: terminals,
@@ -497,8 +507,7 @@ class RigRun {
         }
       }
       if (args.profile === 'small' && want('terminal-create')) {
-        const offset = this.stormOffset
-        this.stormOffset += 10
+        const offset = this.nextOffset(10)
         await this.measure('terminal-create', {
           durationMs: 2_000,
           type: false,
