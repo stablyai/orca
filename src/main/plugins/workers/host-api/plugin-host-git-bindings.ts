@@ -95,15 +95,6 @@ function gitHostDeps(ctx: PluginHostMethodContext): PluginGitHostDeps {
   }
 }
 
-/**
- * The workspace and repository one call names, with the repository path joined onto the scan's
- * root-relative form. A repository that is not the root itself is addressed by its own path,
- * which is what the runtime git methods take as the worktree selector's `id:` path.
- */
-function repoSelector(repo: string): Record<string, unknown> {
-  return repo === '' ? {} : { repoPath: repo }
-}
-
 export const PLUGIN_GIT_HOST_HANDLERS = {
   'git.workspaceRepos': bind(api['git.workspaceRepos'], async ({ workspaceId }, ctx) => {
     const answer = scanAnswer(
@@ -124,7 +115,6 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         repo: params.repo,
         method: 'git.history',
         params: {
-          ...repoSelector(params.repo),
           limit: params.limit,
           ...(params.baseRef ? { baseRef: params.baseRef } : {}),
           ...(params.refs ? { refs: params.refs } : {}),
@@ -151,7 +141,6 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         workspaceId: params.workspaceId,
         repo: params.repo,
         method: 'git.refs',
-        params: repoSelector(params.repo),
         ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
       })
     )
@@ -171,7 +160,6 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         workspaceId: params.workspaceId,
         repo: params.repo,
         method: 'git.status',
-        params: repoSelector(params.repo),
         ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
       })
     )
@@ -202,7 +190,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         workspaceId: params.workspaceId,
         repo: params.repo,
         method: 'git.commitCompare',
-        params: { ...repoSelector(params.repo), commitId: params.sha },
+        params: { commitId: params.sha },
         ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
       })
     )
@@ -226,8 +214,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
               repo: params.repo,
               method: 'git.diff',
               params: {
-                ...repoSelector(params.repo),
-                filePath: requireDiffPath(params.path),
+                      filePath: requireDiffPath(params.path),
                 staged: params.staged === true,
                 compareAgainstHead: true
               },
@@ -240,8 +227,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
               repo: params.repo,
               method: 'git.commitDiff',
               params: {
-                ...repoSelector(params.repo),
-                commitOid: params.target,
+                      commitOid: params.target,
                 filePath: requireDiffPath(params.path)
               },
               ...(signal ? { signal } : {})

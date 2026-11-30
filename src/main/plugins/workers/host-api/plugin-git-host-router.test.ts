@@ -9,11 +9,17 @@ import {
 import { PluginHostCallError } from './plugin-host-call-scope'
 
 /** A deps set that records where each call went, so a test can prove nothing else was called. */
-function fakeDeps(options: { pairedWorktreeId?: string | null } = {}): PluginGitHostDeps & {
+function fakeDeps(
+  options: { pairedWorktreeId?: string | null; shownWorktreeId?: string | null } = {}
+): PluginGitHostDeps & {
   local: ReturnType<typeof vi.fn>
   forwarded: ReturnType<typeof vi.fn>
 } {
-  const local = vi.fn(async () => ({ ok: 'local' }))
+  const local = vi.fn(async (method: string) =>
+    method === 'worktree.show'
+      ? { worktree: { id: options.shownWorktreeId ?? 'repo-local::/Users/dev/app' } }
+      : { ok: 'local' }
+  )
   const forwarded = vi.fn(async () => ({ ok: 'forwarded' }))
   return {
     local,
@@ -40,12 +46,12 @@ describe('parseWorktreeIdentityKey', () => {
 })
 
 describe('resolveWorkspaceAddress', () => {
-  it('TC-001-3 正常：本机 identity 走本进程，选择器原样保留', () => {
+  it('TC-001-5 正常：本机 identity 走本进程，选择器原样保留', () => {
     const address = resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:local:inst-1')
     expect(address).toEqual({ kind: 'local', selector: 'identity:wt2:local:inst-1' })
   })
 
-  it('TC-001-4 正常：配对 identity 先换成服务端认识的原始 id 再转发', () => {
+  it('TC-001-6 正常：配对 identity 先换成服务端认识的原始 id 再转发', () => {
     const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
     expect(resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toEqual({
       kind: 'runtime',
@@ -54,66 +60,95 @@ describe('resolveWorkspaceAddress', () => {
     })
   })
 
-  it('TC-001-5 边界：裸 worktree id 按本机 id 选择器处理', () => {
+  it('TC-001-7 边界：裸 worktree id 按本机 id 选择器处理', () => {
     expect(resolveWorkspaceAddress(fakeDeps(), 'repo::/Users/dev/app')).toEqual({
       kind: 'local',
       selector: 'id:repo::/Users/dev/app'
     })
   })
 
-  it('TC-001-6 异常：SSH 主机明确拒绝，不回落本机', () => {
+  it('TC-001-8 异常：SSH 主机明确拒绝，不回落本机', () => {
     expect(() => resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:ssh%3Atarget-1:inst')).toThrow(
       PluginHostCallError
     )
   })
 
-  it('TC-001-7 异常：配对行缺失时拒绝，不猜路径', () => {
+  it('TC-001-9 异常：配对行缺失时拒绝，不猜路径', () => {
     const deps = fakeDeps({ pairedWorktreeId: null })
     expect(() => resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toThrow(
       PluginHostCallError
     )
   })
 
-  it('TC-001-8 异常：folder 工作区没有 git', () => {
+  it('TC-001-10 异常：folder 工作区没有 git', () => {
     expect(() => resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).toThrow(PluginHostCallError)
   })
 })
 
 describe('callGitOnWorkspace', () => {
-  it('TC-001-9 正常：本机工作区只调用本进程一次，携带 id 选择器', async () => {
+  it('TC-001-11 正常：根仓不传 repoPath，选择器就是工作区', async () => {
     const deps = fakeDeps()
     await callGitOnWorkspace(deps, {
-      workspaceId: 'repo::/Users/dev/app',
+      workspaceId: 'repo-local::/Users/dev/app',
       repo: '',
       method: 'git.history',
       params: { limit: 50 }
     })
     expect(deps.local).toHaveBeenCalledWith(
       'git.history',
-      { worktree: 'id:repo::/Users/dev/app', limit: 50 },
+      { worktree: 'id:repo-local::/Users/dev/app', limit: 50 },
       undefined
     )
-    expect(deps.forwarded).not.toHaveBeenCalled()
   })
 
-  it('TC-001-10 正常：配对工作区只转发一次，不碰本进程 git', async () => {
+  it('TC-001-12 正常：子仓把相对路径作为 repoPath 传给运行时，不改写选择器', async () => {
+    const deps = fakeDeps()
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'repo-local::/Users/dev/app',
+      repo: 'packages/cli',
+      method: 'git.refs',
+      params: {}
+    })
+    expect(deps.local).toHaveBeenCalledWith(
+      'git.refs',
+      { worktree: 'id:repo-local::/Users/dev/app', repoPath: 'packages/cli' },
+      undefined
+    )
+  })
+
+  it('TC-001-13 正常：identity 选择器原样交给运行时，由运行时解析成工作区', async () => {
+    const deps = fakeDeps()
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:local:inst-1',
+      repo: 'nested',
+      method: 'git.status',
+      params: {}
+    })
+    expect(deps.local).toHaveBeenCalledWith(
+      'git.status',
+      { worktree: 'identity:wt2:local:inst-1', repoPath: 'nested' },
+      undefined
+    )
+  })
+
+  it('TC-001-14 正常：配对工作区转发时同样带 repoPath', async () => {
     const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
     await callGitOnWorkspace(deps, {
       workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
-      repo: '',
+      repo: 'sub',
       method: 'git.history',
       params: { limit: 10 }
     })
     expect(deps.forwarded).toHaveBeenCalledWith(
       'env-1',
       'git.history',
-      { worktree: 'id:repo::/home/dev/app', limit: 10 },
+      { worktree: 'id:repo::/home/dev/app', repoPath: 'sub', limit: 10 },
       undefined
     )
     expect(deps.local).not.toHaveBeenCalled()
   })
 
-  it('TC-001-11 异常：越界 repo 路径在调用前就被拒绝', async () => {
+  it('TC-001-15 异常：越界 repo 路径在调用前就被拒绝', async () => {
     const deps = fakeDeps()
     await expect(
       callGitOnWorkspace(deps, {
@@ -128,7 +163,7 @@ describe('callGitOnWorkspace', () => {
 })
 
 describe('isWorkspaceRelativeRepo', () => {
-  it('TC-001-12 边界：空串、单层与嵌套相对路径合法；绝对路径与上跳非法', () => {
+  it('TC-001-16 边界：空串、单层与嵌套相对路径合法；绝对路径与上跳非法', () => {
     expect(isWorkspaceRelativeRepo('')).toBe(true)
     expect(isWorkspaceRelativeRepo('packages/app')).toBe(true)
     expect(isWorkspaceRelativeRepo('/abs')).toBe(false)

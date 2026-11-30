@@ -44,7 +44,8 @@ export const GIT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitRefs,
-    handler: async (params, { runtime }) => runtime.getRuntimeGitRefs(params.worktree, params.query)
+    handler: async (params, { runtime }) =>
+      runtime.getRuntimeGitRefs(params.worktree, params.query, params.repoPath)
   }),
   defineMethod({
     name: 'git.history',
@@ -60,7 +61,7 @@ export const GIT_METHODS = [
         refs: params.refs,
         historyToken: params.historyToken,
         skip: params.skip
-      })
+      }, params.repoPath)
   }),
   defineMethod({
     name: 'git.mutationInFlight',
@@ -145,7 +146,7 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitCommitCompare,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId)
+      runtime.getRuntimeGitCommitCompare(params.worktree, params.commitId, params.repoPath)
   }),
   defineMethod({
     name: 'git.upstreamStatus',

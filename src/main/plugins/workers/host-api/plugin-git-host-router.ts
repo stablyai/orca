@@ -132,7 +132,10 @@ export async function callGitOnWorkspace(
     throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
   }
   const address = resolveWorkspaceAddress(deps, input.workspaceId)
-  const params = { worktree: address.selector, ...input.params }
+  // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
+  // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
+  const repoParams = input.repo === '' ? {} : { repoPath: input.repo }
+  const params = { worktree: address.selector, ...repoParams, ...input.params }
   if (address.kind === 'local') {
     return deps.callLocal(input.method, params, input.signal)
   }
