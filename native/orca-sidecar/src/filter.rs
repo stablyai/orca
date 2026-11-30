@@ -17,6 +17,7 @@ impl WatchFilter {
         let canonical_root = std::fs::canonicalize(&root).unwrap_or(root);
         let shallow = opts.mode.as_deref() == Some("shallow");
         let ignore_names = opts.ignore.iter().cloned().collect();
+        #[allow(unused_mut)]
         let mut ignore_paths: Vec<PathBuf> = opts
             .ignore_paths
             .iter()

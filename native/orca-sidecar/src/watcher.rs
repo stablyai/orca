@@ -149,6 +149,7 @@ fn start_subscription(
                 if !cb_filter.should_emit(path) {
                     continue;
                 }
+                #[allow(unused_mut)]
                 let Some(mut kind) =
                     normalize_event_kind(&event.kind, path, idx, event.paths.len())
                 else {
