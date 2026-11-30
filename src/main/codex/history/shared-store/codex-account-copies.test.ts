@@ -468,6 +468,33 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(readKeptCopies(home).differs).toEqual({ 'new/a.jsonl': 'key-a' })
   })
 
+  it('puts back a copy whose original changed while they were compared', () => {
+    const copy = put(join(trashDir(), 'sessions.orca-profile-merge', REL), LINE_1)
+    put(storeFile(), LINE_1)
+    lstatHook.beforeRead = () => {
+      lstatHook.beforeRead = undefined
+      appendFileSync(storeFile(), LINE_2)
+    }
+
+    const { passed, tally } = compareTrashedCopies(
+      home,
+      store,
+      [
+        {
+          trashed: copy,
+          from: `sessions.orca-profile-merge/${REL}`,
+          original: storeFile(),
+          size: LINE_1.length
+        }
+      ],
+      Infinity
+    )
+
+    expect(passed).toEqual([])
+    expect(tally.changed).toBe(1)
+    expect(readFileSync(conflictCopy(), 'utf8')).toBe(LINE_1)
+  })
+
   it('puts back a copy written to since it was listed, unread', () => {
     const copy = put(join(trashDir(), 'sessions.orca-profile-merge', REL), LINE_1 + LINE_2)
     put(storeFile(), LINE_1 + LINE_2)
@@ -495,6 +522,59 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(read.bytes).toBe(0)
     expect(readFileSync(conflictCopy(), 'utf8')).toBe(LINE_1 + LINE_2)
   })
+
+  it('keeps a copy whose original sits behind a folder link, even on the same volume', () => {
+    const elsewhere = join(root, 'elsewhere')
+    put(join(elsewhere, basename(REL)), LINE_1)
+    mkdirSync(dirname(dirname(storeFile())), { recursive: true })
+    symlinkSync(elsewhere, dirname(storeFile()))
+    put(conflictCopy(), LINE_1)
+
+    const { candidates, tally } = listCodexAccountCopies({
+      accountHome: home,
+      storeHome: store,
+      managedAccountsRoot: join(root, 'codex-accounts'),
+      maxBytes: 4 * 1024 ** 3,
+      launchBytes: 4 * 1024 ** 3,
+      oversizedTurn: false,
+      deadline: Infinity
+    })
+
+    expect(candidates).toEqual([])
+    expect(tally.stuckVolumeType).toBe(1)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'forgets a remembered oversized copy that is gone, even when the walk is cut short',
+    () => {
+      put(storeFile(), LINE_1)
+      put(conflictCopy(), LINE_1)
+      // A folder that can't be listed leaves the walk partial, so its old notes are kept.
+      const locked = join(home, 'sessions.orca-profile-merge', '2025')
+      mkdirSync(locked, { recursive: true })
+      chmodSync(locked, 0o000)
+      writeKeptCopies(home, {
+        differs: {},
+        oversized: [`sessions.orca-profile-merge/${otherThread(7)}`]
+      })
+
+      try {
+        listCodexAccountCopies({
+          accountHome: home,
+          storeHome: store,
+          managedAccountsRoot: join(root, 'codex-accounts'),
+          maxBytes: 4 * 1024 ** 3,
+          launchBytes: 4 * 1024 ** 3,
+          oversizedTurn: true,
+          deadline: Infinity
+        })
+      } finally {
+        chmodSync(locked, 0o755)
+      }
+
+      expect(readKeptCopies(home).oversized).toEqual([])
+    }
+  )
 
   it('offers the oversized turn to the next home when the first remembers no such pair', async () => {
     const second = join(root, 'codex-accounts', 'acct-2', 'home')
