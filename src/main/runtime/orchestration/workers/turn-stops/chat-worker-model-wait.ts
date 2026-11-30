@@ -205,6 +205,7 @@ export class ChatWorkerModelWait {
         at,
         ...(scope?.kind === 'turn' ? { turn: scope.turnItemId } : {})
       }
+      this.readStartTurn(sessionId, watch)
     }
     // Output after the tool, and a turn's end, are past it.
     if (output || (body.kind === 'turn' && body.state !== 'running')) {
@@ -305,8 +306,8 @@ export class ChatWorkerModelWait {
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
 
-  /** Whether the turn a finished tool ran in began before the watch: read once, only when a
-   *  stall needs its label, so most watches never read it. */
+  /** Whether the turn a finished tool ran in began before the watch: read once, when a root tool
+   *  first finishes, so a watch that never sees one never reads it. */
   private readStartTurn(sessionId: string, watch: Watch): void {
     if (!watch.tool || watch.blindTurn !== undefined || watch.turnRead) {
       return
@@ -325,13 +326,6 @@ export class ChatWorkerModelWait {
         // Unknown: only a turn this watch saw begin can have its quiet told as a stall.
         watch.blindTurn = BLIND_UNKNOWN
         console.warn('[orchestration] reading a chat model-wait start failed', sessionId, error)
-      })
-      .finally(() => {
-        // A notice waiting on it goes now rather than at its next recheck.
-        if (this.watches.get(sessionId) === watch && watch.settle?.activityAt === watch.activityAt) {
-          watch.cancelTimer()
-          this.arm(sessionId, watch, 0)
-        }
       })
   }
 
