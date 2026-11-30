@@ -6883,7 +6883,9 @@
           "inputLabel": "필터 또는 경로",
           "fileHint": "파일은 프로젝트로 열 수 없습니다",
           "invalidPathRepeatedSeparators": "잘못된 경로: 구분자가 반복됨",
-          "invalidPathControlCharacters": "잘못된 경로: 제어 문자는 사용할 수 없음"
+          "invalidPathControlCharacters": "잘못된 경로: 제어 문자는 사용할 수 없음",
+          "parentFolder": "상위 폴더",
+          "homeFolder": "홈 폴더"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "워크스페이스 절전",
@@ -8539,7 +8541,8 @@
           "b4e9d3f2a1c5": "{{value1}}에서 {{value0}}개의 쿠키를 {{value2}}(으)로 가져왔습니다.",
           "c5a273a809": "{{value0}}에서",
           "80bffd32bf": "쿠키 가져오기",
-          "bd7d68f138": "파일에서…"
+          "bd7d68f138": "파일에서…",
+          "removeProfile": "프로필 삭제"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "쿠키 가져오기가 적합하지 않은 경우 컴퓨터 사용은 로컬 앱을 제어할 수 있으며 해당되는 경우 기존 로그인 브라우저 세션을 사용할 수 있습니다. Orca Computer Use 스킬을 설치하세요. macOS에도 개인정보 보호 권한이 필요합니다.",
@@ -14488,7 +14491,8 @@
             "selectedCount_one": "{{count}}개 선택됨",
             "selectedCount_other": "{{count}}개 선택됨",
             "stageCount": "스테이징 ({{count}})",
-            "unstageCount": "언스테이징 ({{count}})"
+            "unstageCount": "언스테이징 ({{count}})",
+            "clearSelection": "선택 해제"
           },
           "ChecksPanel": {
             "2ef90c9819": "실패한 체크에 대한 AI 에이전트를 시작했습니다.",

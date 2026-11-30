@@ -6787,7 +6787,9 @@
           "inputLabel": "フィルターまたはパス",
           "fileHint": "ファイルはプロジェクトとして開けません",
           "invalidPathRepeatedSeparators": "無効なパス: 区切り文字が連続しています",
-          "invalidPathControlCharacters": "無効なパス: 制御文字は使用できません"
+          "invalidPathControlCharacters": "無効なパス: 制御文字は使用できません",
+          "parentFolder": "親フォルダー",
+          "homeFolder": "ホームフォルダー"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Sleep Workspace",
@@ -8418,7 +8420,8 @@
           "b4e9d3f2a1c5": "{{value1}} から {{value0}} 件の Cookie を {{value2}} にインポートしました。",
           "c5a273a809": "{{value0}} から",
           "80bffd32bf": "Cookie のインポート",
-          "bd7d68f138": "ファイルから…"
+          "bd7d68f138": "ファイルから…",
+          "removeProfile": "プロファイルを削除"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Cookie のインポートが適切でない場合、コンピュータ操作はローカルアプリを制御し、該当する場合は既存のログインブラウザセッションを使用することがあります。Orca Computer Use スキルをインストールします。 macOS ではプライバシー許可も必要です。",
@@ -14362,7 +14365,8 @@
           "BulkActionBar": {
             "selectedCount_other": "{{count}} 件選択中",
             "stageCount": "ステージ ({{count}})",
-            "unstageCount": "アンステージ ({{count}})"
+            "unstageCount": "アンステージ ({{count}})",
+            "clearSelection": "選択を解除"
           },
           "ChecksPanel": {
             "2ef90c9819": "失敗したチェックに対して AI Agent を開始しました。",
