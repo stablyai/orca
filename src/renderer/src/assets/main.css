@@ -18,6 +18,24 @@
   font-style: normal;
   font-display: swap;
 }
+/* Geist has no Arabic-script glyphs: Vazirmatn (OFL, fonts/Vazirmatn-OFL.txt) draws Persian and
+   Arabic inside every Geist stack, user fonts included, while Latin keeps Geist. */
+@font-face {
+  font-family: 'Geist';
+  src: url('./fonts/Vazirmatn-NL-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('./fonts/Vazirmatn-NL-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF;
+}
 
 @font-face {
   font-family: 'Orca Nerd Font Symbols';
@@ -264,7 +282,7 @@
   --font-sans: var(--app-font-family);
   --font-mono:
     'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
-    monospace;
+    Vazirmatn, monospace;
   --radius: 0.625rem;
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;
@@ -1040,11 +1058,39 @@ body[data-modal-overlay-open]
   );
 }
 
+/* An item reading against its list's direction has no list padding on its marker side. */
+:is(ul, ol)[dir='rtl'] > li[dir='ltr']:not([data-checked], .task-list-item),
+:is(ul, ol)[dir='ltr'] > li[dir='rtl']:not([data-checked], .task-list-item) {
+  margin-inline-start: 1.5em;
+}
+
 @layer base {
   *,
   *::before,
   *::after {
     @apply border-border outline-ring/50;
+  }
+
+  /* Code reads left to right and keeps its punctuation in place inside right-to-left prose. */
+  :where(pre) {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  /* Embedding, not isolation: adjacent left-to-right pieces split by formatting, such as
+     `**pnpm** install`, then stay one run instead of being reordered inside right-to-left text. */
+  :where(code, kbd, samp) {
+    direction: ltr;
+    unicode-bidi: embed;
+  }
+
+  :where(a[dir], [data-bidi-run]) {
+    unicode-bidi: embed;
+  }
+
+  /* Text blocks given a direction from their own words align to its start, over an inherited left. */
+  :where(p, li, h1, h2, h3, h4, h5, h6, blockquote, th, td, dt, dd, summary, .comment-md-p)[dir] {
+    text-align: start;
   }
 
   body {

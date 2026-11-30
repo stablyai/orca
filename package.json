@@ -333,6 +333,7 @@
     "graphql": "16.14.2",
     "happy-dom": "^21.0.4",
     "hast-util-from-html-isomorphic": "2.0.0",
+    "hast-util-to-html": "9.0.6",
     "hast-util-to-jsx-runtime": "2.3.7",
     "hast-util-to-text": "4.0.3",
     "highlight.js": "11.11.1",

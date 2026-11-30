@@ -521,6 +521,9 @@ importers:
       hast-util-from-html-isomorphic:
         specifier: 2.0.0
         version: 2.0.0
+      hast-util-to-html:
+        specifier: 9.0.6
+        version: 9.0.6
       hast-util-to-jsx-runtime:
         specifier: 2.3.7
         version: 2.3.7(supports-color@7.2.0)

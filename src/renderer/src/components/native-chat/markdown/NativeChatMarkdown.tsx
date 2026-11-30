@@ -127,15 +127,23 @@ function containsImage(children: ReactNode): boolean {
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
-  p: ({ children }) => <p className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
-  ul: ({ children }) => <ul className="my-2.5 ml-5 list-disc space-y-0.75">{children}</ul>,
-  ol: ({ children, start }) => (
-    <ol start={start} className="my-2.5 ml-5 list-decimal space-y-0.75">
+  p: ({ children, dir }) => (
+    <p dir={dir} className="my-2.5 first:mt-0 last:mb-0">
+      {children}
+    </p>
+  ),
+  ul: ({ children, dir }) => (
+    <ul dir={dir} className="my-2.5 ms-5 list-disc space-y-0.75">
+      {children}
+    </ul>
+  ),
+  ol: ({ children, start, dir }) => (
+    <ol start={start} dir={dir} className="my-2.5 ms-5 list-decimal space-y-0.75">
       {children}
     </ol>
   ),
-  li: ({ children, value }) => (
-    <li value={value} className="[&>input]:pointer-events-none">
+  li: ({ children, value, dir }) => (
+    <li value={value} dir={dir} className="[&>input]:pointer-events-none">
       {children}
     </li>
   )
@@ -171,7 +179,9 @@ function createNativeChatImageExtension(
             {typeof Anchor === 'function' ? (
               <Anchor {...props}>{children}</Anchor>
             ) : (
-              <a href={props.href}>{children}</a>
+              <a href={props.href} dir={props.dir}>
+                {children}
+              </a>
             )}
           </NativeChatLinkPeek>
         )

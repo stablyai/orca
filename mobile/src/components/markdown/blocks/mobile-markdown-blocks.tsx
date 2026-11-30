@@ -188,7 +188,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
                   rowIndex === 0 ? styles.tableHeader : null,
                   scaledMarkdownText(styles.tableCell, ctx.textScale, ctx.lineSpacing),
                   ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
-                  { width, textAlign: node.align?.[cellIndex] ?? 'left' }
+                  { width, textAlign: node.align?.[cellIndex] ?? 'auto' }
                 ]}
               >
                 {renderInline(cells[cellIndex]?.children ?? [], cellCtx)}
