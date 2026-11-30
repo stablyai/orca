@@ -29,7 +29,10 @@ export function TerminalAgentEndedOverlay({
   const agent = formatAgentTypeLabel(endedAgent.agent)
   const canResume = endedAgent.sessionId !== null && isResumableTuiAgent(endedAgent.agent)
   const restart = (mode: PaneAgentRestartMode): void => {
-    void onRestartAgent(mode).then((result) => setRefusal(result.ok ? null : result.reason))
+    void onRestartAgent(mode).then(
+      (result) => setRefusal(result.ok ? null : result.reason),
+      () => setRefusal('failed')
+    )
   }
   const resumeLabel = t('terminal.agentExit.resumePreviousChat', 'Resume previous chat')
   const freshLabel = t('terminal.agentExit.startNewSession', 'Start new session')
