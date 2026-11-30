@@ -12,8 +12,7 @@ import type {
 } from './watch-contract'
 import { startWatchHostActivity, type WatchHostActivity } from './watch-host-activity'
 import { agentPromptRespond } from './watch-agent-prompt-operations'
-import { createWatchGatewayController, type WatchGatewayController } from './watch-gateway'
-import type { WatchGatewayHandlers } from './watch-gateway'
+import { createWatchGatewayController, type WatchGatewayHandlers } from './watch-gateway'
 import {
   assembleWatchSources,
   readWatchPrompts,
@@ -54,7 +53,7 @@ export function startWatchGateway(options: {
   const activity = new Map<string, WatchHostActivity>()
   const usage = new Map<string, WatchUsage[]>()
   const stops = new Map<string, () => void>()
-  let controller: WatchGatewayController
+  let controller: ReturnType<typeof createWatchGatewayController>
 
   function sources() {
     const entries = [...activity.values()]
