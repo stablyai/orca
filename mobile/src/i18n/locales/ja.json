@@ -78,6 +78,7 @@
       "noSessions": "Agent セッションはありません",
       "placeholder": "セッションを検索、repo:、path:",
       "project": "プロジェクト",
+      "refreshSessions": "Agent セッションを更新",
       "resumeFailed": "セッションの再開に失敗しました。",
       "sessionQueued": "Agent セッションをキューに追加しました。",
       "skipped_one": "{{count}} 件のトランスクリプトをスキップしました",

@@ -78,6 +78,7 @@
       "noSessions": "에이전트 세션 없음",
       "placeholder": "세션 검색, repo:, path:",
       "project": "프로젝트",
+      "refreshSessions": "에이전트 세션 새로고침",
       "resumeFailed": "세션을 재개하지 못했습니다.",
       "sessionQueued": "에이전트 세션이 대기열에 추가되었습니다.",
       "skipped_one": "대화 기록 {{count}}개 건너뜀",

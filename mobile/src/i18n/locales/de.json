@@ -78,6 +78,7 @@
       "noSessions": "Keine Agentensitzungen",
       "placeholder": "Sitzungen suchen, repo:, path:",
       "project": "Projekt",
+      "refreshSessions": "Agentensitzungen aktualisieren",
       "resumeFailed": "Sitzung konnte nicht fortgesetzt werden.",
       "sessionQueued": "Agentensitzung eingereiht.",
       "skipped_one": "{{count}} Transkript übersprungen",

@@ -73,6 +73,7 @@
       "noSessions": "Nenhuma sessão de agente",
       "placeholder": "Buscar sessões, repo:, path:",
       "project": "Projeto",
+      "refreshSessions": "Atualizar sessões de agente",
       "resumeFailed": "Falha ao retomar a sessão.",
       "sessionQueued": "Sessão do agente adicionada à fila.",
       "skipped_many": "{{count}} transcrições ignoradas",
