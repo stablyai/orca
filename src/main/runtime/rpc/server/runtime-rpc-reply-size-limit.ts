@@ -61,15 +61,16 @@ function stripOptionalOwnerFromItems(items: unknown): boolean {
   return changed
 }
 
-/** Measure exact UTF-8 bytes of flat `marker...}` JSON objects (plus leading comma) up to `targetBytes`. */
-function measureMarkerObjectBytes(text: string, marker: string, targetBytes: number): number {
+/** Measure exact UTF-8 bytes of `marker...}` JSON objects (plus leading comma) up to `targetBytes`, starting from `firstStart`. */
+function measureMarkerObjectBytes(
+  text: string,
+  marker: string,
+  targetBytes: number,
+  firstStart: number
+): number {
   let saved = 0
-  let pos = 0
-  while (saved < targetBytes) {
-    const start = text.indexOf(marker, pos)
-    if (start === -1) {
-      break
-    }
+  let start = firstStart
+  while (saved < targetBytes && start !== -1) {
     let i = start + marker.length
     let inString = false
     let depth = 1
@@ -95,7 +96,10 @@ function measureMarkerObjectBytes(text: string, marker: string, targetBytes: num
     if (depth === 0) {
       saved += Buffer.byteLength(text.slice(start, i), 'utf8') + 1
     }
-    pos = i
+    if (saved >= targetBytes) {
+      break
+    }
+    start = text.indexOf(marker, i)
   }
   return saved
 }
@@ -105,21 +109,30 @@ function trimOptionalItemOwnerFromOversizeReply(
   response: string,
   minBytesToSave: number
 ): string | null {
-  const hasItemOwner = response.includes('"itemOwner":{')
-  const hasNoteOwner = response.includes('"kind":"bot-item-note"') && response.includes('"owner":{')
-  if (!hasItemOwner && !hasNoteOwner) {
+  const firstItemOwner = response.indexOf('"itemOwner":{')
+  let itemBytes = 0
+  if (minBytesToSave > 0 && firstItemOwner !== -1) {
+    itemBytes = measureMarkerObjectBytes(response, '"itemOwner":{', minBytesToSave, firstItemOwner)
+  }
+  const needMore = minBytesToSave === 0 ? firstItemOwner === -1 : itemBytes < minBytesToSave
+  let firstNoteOwner = -1
+  let noteBytes = 0
+  if (needMore && response.includes('"kind":"bot-item-note"')) {
+    firstNoteOwner = response.indexOf('"owner":{')
+    if (minBytesToSave > 0 && firstNoteOwner !== -1) {
+      noteBytes = measureMarkerObjectBytes(
+        response,
+        '"owner":{',
+        minBytesToSave - itemBytes,
+        firstNoteOwner
+      )
+    }
+  }
+  if (firstItemOwner === -1 && firstNoteOwner === -1) {
     return null
   }
-  if (minBytesToSave > 0) {
-    const itemBytes = hasItemOwner
-      ? measureMarkerObjectBytes(response, '"itemOwner":{', minBytesToSave)
-      : 0
-    const remaining = minBytesToSave - itemBytes
-    const noteBytes =
-      remaining > 0 && hasNoteOwner ? measureMarkerObjectBytes(response, '"owner":{', remaining) : 0
-    if (itemBytes + noteBytes < minBytesToSave) {
-      return null
-    }
+  if (minBytesToSave > 0 && itemBytes + noteBytes < minBytesToSave) {
+    return null
   }
   let parsed: unknown
   try {

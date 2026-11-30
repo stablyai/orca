@@ -2,7 +2,10 @@ import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
-import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
+import {
+  closeAttributionOrchestrationReader,
+  closeOrchestrationReader
+} from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
@@ -94,8 +97,10 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
+    this.orchestrationDbClosedForQuit = true
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
+      await closeAttributionOrchestrationReader()
       return { kind: 'none' }
     }
     const filename = this.orchestrationDbPath()
@@ -103,7 +108,10 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       await import('./maintenance/orchestration-db-incremental-conversion')
     const liveBytes = legacyLiveBytes(db.db)
     if (liveBytes === null) {
-      const reclaimed = await this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit()
+      const [reclaimed] = await Promise.all([
+        this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit(),
+        closeAttributionOrchestrationReader()
+      ])
       return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
     }
     if (
@@ -111,6 +119,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       !this.orchestrationDbConversionAllowed ||
       !(await mayConvertAtQuit(filename, liveBytes))
     ) {
+      await closeAttributionOrchestrationReader()
       return { kind: 'none' }
     }
     return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {

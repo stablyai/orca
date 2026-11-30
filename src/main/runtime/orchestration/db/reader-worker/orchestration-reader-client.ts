@@ -145,6 +145,15 @@ export function attributionOrchestrationReader(): OrchestrationReaderClient {
   return attributionReader
 }
 
+/** Close only the dedicated attribution reader on clean host stop so it never outlives shutdown. */
+export async function closeAttributionOrchestrationReader(): Promise<void> {
+  const client = attributionReader
+  attributionReader = null
+  if (client) {
+    await client.close().catch(() => {})
+  }
+}
+
 /** At quit, before the file is replaced: idle connections would otherwise keep it open. */
 export async function closeOrchestrationReader(): Promise<void> {
   const clients = [shared, attributionReader]
