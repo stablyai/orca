@@ -47,11 +47,16 @@ function seedItemMail(path: string): void {
         chatId: B,
         source: { kind: 'automation', title: null },
         title: 'Check the published result',
-        status: 'done',
+        status: 'working',
         links: []
       },
       { kind: 'bot', botId: 'seeded-bot', chatId: B }
     )
+    const closed = items.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' })
+    const closedEvent = closed.items[0]?.eventId
+    if (closedEvent !== undefined && closedEvent !== null) {
+      items.markMailSent([closedEvent])
+    }
     items.ownerComment(uid, 'Keep the result in this chat', { kind: 'owner' })
   } finally {
     items.dispose()

@@ -334,6 +334,7 @@ it.each(['commit', 'rollback'] as const)(
         ).toEqual({ reopened: true, chatId: B })
       } else {
         expect(rig.store.isSessionInBackground(B)).toBe(true)
+        expect(runChatClosePublicationClaimed(B)).toBe(false)
       }
       await vi.waitFor(() => expect(provider.dispatch).toHaveBeenCalledTimes(1), { timeout: 7000 })
       const input = provider.dispatch.mock.calls[0]![0]

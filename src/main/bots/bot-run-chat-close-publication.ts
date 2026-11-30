@@ -4,7 +4,6 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
-  lineageLiveSession,
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -18,6 +17,11 @@ import {
 } from '../runtime/agent-session/agent-session-publication-fence'
 import { installRunChatCloseWriteNotice } from '../runtime/orchestration/db/bot-requests/run-chat-close-write-notice'
 import { deliverReopenedChatMail } from '../runtime/orchestration/mailbox/notifications/reopened-chat-mail'
+
+function continuesHere(rootId: string, sessionId: string): boolean {
+  const lineage = resolveLineageRunningSession(readAgentSessionRecordStore(), rootId)
+  return lineage.kind === 'here' && lineage.sessionId === sessionId
+}
 
 export async function closeRunChat(
   runtime: OrcaRuntimeService,
@@ -42,7 +46,7 @@ export async function closeRunChat(
   const current = () =>
     host === getStructuredAgentSessionHost() &&
     db === runtime.getExistingOrchestrationDb() &&
-    lineageLiveSession(host.deps.store, rootId)?.sessionId === sessionId &&
+    continuesHere(rootId, sessionId) &&
     sends() === startingCount &&
     hasCompatibleWriters()
   const outcome = await closeBotSession(runtime, sessionId, {
@@ -83,7 +87,12 @@ export async function closeRunChat(
             const openInJournal =
               !!sessionTabs &&
               (sessionTabs.tabIdFor(id) !== undefined || sessionTabs.isInBackground(id))
-            rolledBack = openInJournal && current() && !authority.deps.store.isSessionTabRetired(id)
+            rolledBack =
+              openInJournal &&
+              host === getStructuredAgentSessionHost() &&
+              db === runtime.getExistingOrchestrationDb() &&
+              continuesHere(rootId, id) &&
+              !authority.deps.store.isSessionTabRetired(id)
             unconfirmed = !rolledBack
           } catch {
             // Hold until authority changes when the writer and reader cannot establish the outcome.
