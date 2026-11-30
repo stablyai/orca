@@ -14,7 +14,7 @@ import {
   type CoalescedBatchState
 } from './bot-item-owner-batch-queue'
 
-const ITEM_OWNER_READ_TIMEOUT_MS = 250
+const ITEM_OWNER_READ_TIMEOUT_MS = 50
 const MAX_LEGACY_ITEM_UIDS = 200
 const MAX_CACHED_ITEM_OWNERS = 20_000
 const MAX_REMEMBERED_MAIL_OWNERS = 2_000

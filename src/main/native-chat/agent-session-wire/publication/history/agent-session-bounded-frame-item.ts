@@ -37,7 +37,7 @@ function oversizedFrameItem(item: AgentJournalRenderItem): AgentJournalRenderIte
 // Revision objects are immutable, so readers/subscribers may reuse the bounded form.
 const bounded = new WeakMap<AgentJournalRenderItem, HistoryItemForm>()
 
-function stripOptionalRowOwner(item: AgentJournalRenderItem): AgentJournalRenderItem {
+export function stripOptionalRowOwner(item: AgentJournalRenderItem): AgentJournalRenderItem {
   if (item.body.kind === 'bot-item-note' && item.body.owner !== undefined) {
     const { owner: _owner, ...rest } = item.body
     return { ...item, body: rest }

@@ -3,7 +3,11 @@ import type { AgentJournalCursor } from '../../../../../shared/agent-session/jou
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import { boundedFrameItem, BOUNDED_FRAME_ROW_BYTES } from './agent-session-bounded-frame-item'
+import {
+  boundedFrameItem,
+  BOUNDED_FRAME_ROW_BYTES,
+  stripOptionalRowOwner
+} from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
 import { emptyAgentSessionBatch } from '../subscribers/agent-session-empty-batch'
 import {
@@ -224,9 +228,12 @@ export function boundProjectedSubscribeEvent(
     const candidate = rows.changed
       ? { ...projected, batch: { ...projected.batch, items: [...rows.items] } }
       : projected
-    // Drop optional owner metadata if it would push a previously single-frame batch over 576 KiB and force a split.
+    if (jsonBytes(candidate.batch) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
+      markBoundedBatchFits(candidate.batch)
+      return candidate
+    }
     if (
-      jsonBytes(candidate.batch) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES &&
+      fittingBatches.has(original.batch) ||
       jsonBytes(original.batch) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES
     ) {
       return original
@@ -260,6 +267,15 @@ export function boundedFrames(
     !fittingBatches.has(event.batch) &&
     jsonBytes(event.batch) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES
   ) {
+    // Drop optional stored/projected owner metadata before splitting a batch across multiple mobile frames.
+    const strippedItems = event.batch.items.map(stripOptionalRowOwner)
+    if (strippedItems.some((item, index) => item !== event.batch.items[index])) {
+      const strippedBatch = { ...event.batch, items: strippedItems }
+      if (jsonBytes(strippedBatch) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
+        markBoundedBatchFits(strippedBatch)
+        return boundedFrames({ ...event, batch: strippedBatch }, side, previousCursor)
+      }
+    }
     const split = <T>(values: T[], first: boolean): T[] => {
       const middle = Math.ceil(values.length / 2)
       return first ? values.slice(0, middle) : values.slice(middle)

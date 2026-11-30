@@ -21,7 +21,7 @@ import { singleOwnerBotIdForUids } from './bot-item-owner-store-lookup'
 const MAIL_READ_CHUNK_SIZE = 200
 const MAX_CACHED_MAIL_UIDS = 20_000
 const MAX_CACHED_SESSIONS = 2_000
-const MAIL_READ_TIMEOUT_MS = 250
+const MAIL_READ_TIMEOUT_MS = 50
 
 export type BotItemOwnerMailDbKey = {
   getMessageById: (id: string) => unknown
