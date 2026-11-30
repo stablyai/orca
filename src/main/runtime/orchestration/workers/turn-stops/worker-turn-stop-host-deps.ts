@@ -1,5 +1,8 @@
 import { backgroundWaitReportDeps } from './worker-background-wait-rows'
-import { usageLimitStallTimers } from './chat-worker-usage-limit-stall'
+import {
+  ChatWorkerUsageLimitStalls,
+  type UsageLimitStallTimers
+} from './chat-worker-usage-limit-stall'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 /** The report deps this host adds: background waits read from its status rows, and its timers for
@@ -11,4 +14,29 @@ export function hostWorkerTurnStopDeps(
   'chatWaitsOnBackground' | 'backgroundStopRequestedSince' | 'usageLimitStall'
 > {
   return { ...backgroundWaitReportDeps(), usageLimitStall: usageLimitStallTimers(deps) }
+}
+
+function unrefTimer(run: () => unknown, delayMs: number): { cancel: () => void } {
+  const timer = setTimeout(run, delayMs)
+  timer.unref?.()
+  return { cancel: () => clearTimeout(timer) }
+}
+
+/** This process's stall timers; `deps` is read once, at the first arm. */
+export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
+  const startedAt = Date.now()
+  let stalls: ChatWorkerUsageLimitStalls | undefined
+  const get = () =>
+    (stalls ??= new ChatWorkerUsageLimitStalls({
+      ...deps(),
+      setTimer: unrefTimer,
+      now: Date.now,
+      startedAt
+    }))
+  return {
+    arm: (dispatchId) => get().arm(dispatchId),
+    release: (dispatchId) => stalls?.release(dispatchId),
+    retire: (dispatchId) => stalls?.retire(dispatchId),
+    dispose: () => stalls?.dispose()
+  }
 }

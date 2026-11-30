@@ -24,6 +24,7 @@ export const USAGE_LIMIT_STALL_STARTUP_DEFER_MS = 10 * 60_000
 const MAX_PROMISES = 8
 /** How soon a startup deferral, or a reminder that could not be stored, is tried again. */
 const STARTUP_RECHECK_MS = 60_000
+const MAX_RETRY_MS = 60 * 60_000
 // setTimeout's ceiling; a later deadline re-arms when it fires.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -190,22 +191,28 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       return
     }
     queueMicrotask(() => {
-      const db = this.deps.getDb()
-      for (const id of dispatchId === null ? [...this.armed.keys()] : [dispatchId]) {
-        if (!db || !isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id)) {
-          this.release(id)
+      try {
+        const db = this.deps.getDb()
+        for (const id of dispatchId === null ? [...this.armed.keys()] : [dispatchId]) {
+          if (!db || !isOpen(db.getDispatchContextById(id)) || db.isWorkerStopRequested(id)) {
+            this.release(id)
+          }
         }
+      } catch (error) {
+        // A database closed meanwhile has no worker left to remind about.
+        this.dispose()
+        console.warn('[orchestration] retiring usage-limit stalls failed', error)
       }
     })
   }
 
-  private schedule(dispatchId: string, report: string, at: number): void {
+  private schedule(dispatchId: string, report: string, at: number, failures = 0): void {
     const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - this.deps.now()))
-    const timer = this.deps.setTimer(() => this.fire(dispatchId, report), delay)
+    const timer = this.deps.setTimer(() => this.fire(dispatchId, report, failures), delay)
     this.armed.set(dispatchId, { report, cancel: timer.cancel })
   }
 
-  private async fire(dispatchId: string, report: string): Promise<void> {
+  private async fire(dispatchId: string, report: string, failures: number): Promise<void> {
     this.armed.delete(dispatchId)
     try {
       const before = this.read(dispatchId, report)
@@ -224,6 +231,11 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       const stall = this.read(dispatchId, report)
       const db = this.deps.getDb()
       if (!stall || !db) {
+        return
+      }
+      // A repeat limit replaced the held turn meanwhile: its schedule is the one to read.
+      if (stall.turn?.turnItemId !== before.turn?.turnItemId) {
+        this.schedule(dispatchId, report, now)
         return
       }
       const later = laterContinue(current, now)
@@ -247,8 +259,9 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
           : undefined
       const outlook = { later, remindAt, cancelled: current?.cancelled, unconfirmed }
       if (!sendUsageLimitStall(db, stall, outlook, this.deps)) {
-        // Not stored (a full disk, a busy database): the wake is still owed, so try again.
-        this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS)
+        // Not stored (a full disk, a busy database): still owed, so try again, backing off.
+        const backoff = Math.min(MAX_RETRY_MS, STARTUP_RECHECK_MS * 2 ** failures)
+        this.schedule(dispatchId, report, now + backoff, failures + 1)
         return
       }
       // A reminder that set its next reminder is itself a promise: its deadline is armed now.
@@ -271,29 +284,4 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
 function laterContinue(current: ChatWorkerUsageLimit | null, now: number): number | undefined {
   const at = current?.continues ? current.continuesAt : undefined
   return at !== undefined && at > now ? at : undefined
-}
-
-function unrefTimer(run: () => unknown, delayMs: number): { cancel: () => void } {
-  const timer = setTimeout(run, delayMs)
-  timer.unref?.()
-  return { cancel: () => clearTimeout(timer) }
-}
-
-/** This process's stall timers; `deps` is read once, at the first arm. */
-export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
-  const startedAt = Date.now()
-  let stalls: ChatWorkerUsageLimitStalls | undefined
-  const get = () =>
-    (stalls ??= new ChatWorkerUsageLimitStalls({
-      ...deps(),
-      setTimer: unrefTimer,
-      now: Date.now,
-      startedAt
-    }))
-  return {
-    arm: (dispatchId) => get().arm(dispatchId),
-    release: (dispatchId) => stalls?.release(dispatchId),
-    retire: (dispatchId) => stalls?.retire(dispatchId),
-    dispose: () => stalls?.dispose()
-  }
 }
