@@ -2,11 +2,12 @@ import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
 
+/** A null repository searches every repository the account can see. */
 export function buildSearchQueryString(
-  ownerRepo: { owner: string; repo: string },
+  ownerRepo: { owner: string; repo: string } | null,
   query: ParsedTaskQuery
 ): string {
-  const parts: string[] = [`repo:${ownerRepo.owner}/${ownerRepo.repo}`]
+  const parts: string[] = ownerRepo ? [`repo:${ownerRepo.owner}/${ownerRepo.repo}`] : []
   if (query.scope === 'pr') {
     parts.push('is:pull-request')
   } else if (query.scope === 'issue') {

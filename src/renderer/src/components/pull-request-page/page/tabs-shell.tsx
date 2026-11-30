@@ -7,6 +7,7 @@ import {
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
+import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import type {
   GitHubAssignableUser,
   GitHubPRFile
@@ -215,6 +216,16 @@ export function PullRequestPageTabs({
         <TabsContent value="files" className="mt-0 h-full min-h-0 overflow-hidden">
           {loading && files.length === 0 ? (
             <PRFilesLoading />
+          ) : files.length === 0 &&
+            !effectiveRepoId &&
+            !canUseGitHubRepoContext(repoPath, sourceContext) ? (
+            // Why: file diffs read through a project; a pull request outside every project has none to read.
+            <div className="px-6 py-10 text-center text-[12px] text-muted-foreground">
+              {t(
+                'auto.components.PullRequestPage.filesNeedLocalRepo',
+                'Add this repository as a project to read its changed files.'
+              )}
+            </div>
           ) : filesUnavailable && files.length === 0 ? (
             // Why: fetch failed (rate limit/auth/unresolved remote); offer retry instead of implying the PR is empty.
             <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">

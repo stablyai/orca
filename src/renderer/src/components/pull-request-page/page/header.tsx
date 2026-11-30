@@ -45,7 +45,8 @@ export function PullRequestPageHeader({
   Icon,
   stateActions,
   onOpenOrUsePR,
-  onUseWorkItem
+  onUseWorkItem,
+  canStartWorkspace
 }: {
   workItem: GitHubWorkItem
   displayWorkItem: GitHubWorkItem | null
@@ -59,6 +60,8 @@ export function PullRequestPageHeader({
   stateActions: PullRequestStateActions
   onOpenOrUsePR: () => void
   onUseWorkItem: () => void
+  /** A pull request outside every project has no repository to start a workspace in. */
+  canStartWorkspace: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -141,6 +144,7 @@ export function PullRequestPageHeader({
           variant="outline"
           size="toolbar"
           className="@max-lg:hidden"
+          disabled={!canStartWorkspace}
           onClick={onOpenOrUsePR}
           aria-label={workspaceActionLabel}
         >
@@ -155,6 +159,7 @@ export function PullRequestPageHeader({
               variant="ghost"
               size="icon-toolbar"
               className="hidden @max-lg:inline-flex"
+              disabled={!canStartWorkspace}
               onClick={onOpenOrUsePR}
               aria-label={workspaceActionLabel}
             >

@@ -61,7 +61,20 @@ export function useGitHubItemTargetIdentity({
     [workItem, repository]
   )
   const operationScope = bindingKey ?? owner.scope
+  // A pull request outside every project (All of GitHub) is read by slug on the runtime that found it.
+  const slugOnly = !!workItem && !effectiveRepoId && !canUseDetailsRepoContext && !!repository
   const detailsCacheKey = useMemo(() => {
+    if (slugOnly && workItem && repository) {
+      return getWorkItemDetailsCacheKey({
+        repoPath: '',
+        repoId: '',
+        issueSourcePreference: undefined,
+        sourceCacheScope: JSON.stringify(['slug', workItem.repoHostId ?? 'local']),
+        type: workItem.type,
+        number: workItem.number,
+        ownerRepo: repository
+      })
+    }
     if (!workItem || !effectiveRepoId || !canUseDetailsRepoContext) {
       return null
     }
@@ -80,6 +93,7 @@ export function useGitHubItemTargetIdentity({
       bindingKey
     })
   }, [
+    slugOnly,
     canUseDetailsRepoContext,
     repoPath,
     effectiveRepoId,
@@ -94,6 +108,7 @@ export function useGitHubItemTargetIdentity({
   return {
     resource,
     detailsCacheKey,
+    slugOnly,
     canUseDetailsRepoContext,
     operationTarget: owner.target,
     expectedGhAccount: owner.expectedGhAccount

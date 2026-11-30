@@ -267,6 +267,7 @@ function PullRequestPageItem({
         stateActions={stateActions}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
+        canStartWorkspace={Boolean(effectiveRepoId)}
       />
 
       {(canUseDetailsRepoContext || projectOrigin) && (

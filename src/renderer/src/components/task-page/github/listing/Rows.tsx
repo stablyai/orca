@@ -44,10 +44,22 @@ import {
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import { TaskPageGitHubRowOpenInBrowserButton } from './RowOpenInBrowserButton'
 export function TaskPageGitHubRows({
-  model
+  model,
+  items,
+  hidden,
+  loadChecks,
+  showRepositorySlug = false
 }: {
   model: TaskPageComposerActionsModel
+  items: readonly GitHubWorkItem[]
+  /** Skeletons or a notice stand in for the rows. */
+  hidden: boolean
+  loadChecks: (item: GitHubWorkItem) => void
+  /** All of GitHub rows name their repository; rows outside a project cannot start a workspace. */
+  showRepositorySlug?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -57,19 +69,16 @@ export function TaskPageGitHubRows({
     selectedRepos,
     openGitHubDetailPage,
     githubWorkItemMutation,
-    filteredWorkItems,
-    showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
-    ensurePRChecksLoaded,
     handleUseWorkItem,
     handleOpenOrUseGitHubWorkItem
   } = model
   return (
     <div className="divide-y divide-border/40">
-      {!showGitHubTaskSkeletons &&
-        filteredWorkItems.map((item) => {
-          const itemRepo = getWorkItemRepo(repos, item) ?? null
+      {!hidden &&
+        items.map((item) => {
+          const itemRepo = item.repoId ? (getWorkItemRepo(repos, item) ?? null) : null
           const attachedWorkspace = findGithubWorkItemWorkspaceAttachment(
             allWorktrees,
             item.repoId,
@@ -123,7 +132,7 @@ export function TaskPageGitHubRows({
             // Why: clickable div not a <button> — it nests buttons, and button-in-button is invalid HTML that breaks hydration.
             <div
               // Scope React keys by repo, host and item because twins and shared upstreams repeat item IDs.
-              key={`${item.repoId}:${item.repoHostId ?? ''}:${item.id}`}
+              key={`${item.repoId}:${item.repoHostId ?? ''}:${item.id}:${item.url}`}
               role="button"
               tabIndex={0}
               onClick={() => openGitHubDetailPage(item)}
@@ -161,7 +170,11 @@ export function TaskPageGitHubRows({
                       className="shrink-0 px-1.5 py-0"
                     />
                   ) : null}
-                  {selectedRepos.length > 1 && itemRepo ? (
+                  {showRepositorySlug && item.prRepo ? (
+                    <span className="shrink-0 truncate text-[11px] text-muted-foreground">
+                      {item.prRepo.owner}/{item.prRepo.repo}
+                    </span>
+                  ) : selectedRepos.length > 1 && itemRepo ? (
                     // Why: disambiguate rows in the merged multi-repo list; a single-repo view doesn't need it.
                     <RepoBadgeLabel
                       name={itemRepo.displayName}
@@ -175,7 +188,7 @@ export function TaskPageGitHubRows({
                   <span>
                     {item.author ?? t('auto.components.TaskPage.6430594b18', 'unknown author')}
                   </span>
-                  {selectedRepos.length === 1 && itemRepo ? (
+                  {!showRepositorySlug && selectedRepos.length === 1 && itemRepo ? (
                     <span>{itemRepo.displayName}</span>
                   ) : null}
                   {item.type === 'pr' && item.state === 'draft' ? (
@@ -233,7 +246,7 @@ export function TaskPageGitHubRows({
                     <PRChecksCell
                       item={item}
                       onOpen={() => openGitHubDetailPage(item, 'checks')}
-                      onLoadChecks={() => ensurePRChecksLoaded(item)}
+                      onLoadChecks={() => loadChecks(item)}
                     />
                   </div>
 
@@ -269,7 +282,9 @@ export function TaskPageGitHubRows({
               </Tooltip>
 
               <div className="flex items-center justify-start gap-1 lg:justify-end">
-                {item.type === 'pr' ? (
+                {showRepositorySlug && !itemRepo ? (
+                  <TaskPageGitHubRowOpenInBrowserButton url={item.url} />
+                ) : item.type === 'pr' ? (
                   <DropdownMenu modal={false}>
                     <ButtonGroup>
                       <Button

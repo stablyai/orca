@@ -17,6 +17,9 @@ import type {
 import type { GitHubTaskRecordCache } from '@/store/github/task-records/task-record-cache'
 import type { TaskBinding } from '@/store/github/task-records/task-record-model'
 import { lookupGitHubWorkItemDetailsForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
+import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { projectViewErrorMessage } from '@/components/github-project/auth-errors/project-view-error-copy'
 import {
   type WorkItemDetailsCacheEntry,
   WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE,
@@ -79,6 +82,36 @@ export async function loadOrdinaryWorkItemDetails(
   return result && binding
     ? withWorkItemDetailsItem(result, cache.acceptSearch([{ ...item, ...result.item }], binding)[0])
     : result
+}
+
+/** A pull request outside every project: the Projects view's slug read, on the runtime whose search found it. */
+export async function loadWorkItemDetailsBySlug(
+  item: GitHubWorkItem,
+  resource: GitHubWorkItemTarget
+): Promise<GitHubWorkItemDetails> {
+  const { owner, repo, host } = resource.repository
+  const result = await gitHubSlugApiForTarget(
+    ipcOrRuntimeTargetForHostId(item.repoHostId) ?? { kind: 'local' }
+  ).projectWorkItemDetailsBySlug({
+    owner,
+    repo,
+    ...(host ? { host } : {}),
+    number: resource.number,
+    type: resource.type,
+    // Opening an item is a click.
+    wakeWslDistro: true
+  })
+  if (!result.ok) {
+    throw new Error(projectViewErrorMessage(result.error))
+  }
+  // The slug read names the node id and no repository; keep the row's identity.
+  return withWorkItemDetailsItem(result.details, {
+    ...item,
+    ...result.details.item,
+    id: item.id,
+    repoId: item.repoId,
+    ...(resource.type === 'pr' ? { prRepo: resource.repository } : {})
+  })
 }
 
 type FetchAcceptance = {
