@@ -163,7 +163,8 @@ export async function grantRemoteFilePreview(
 async function handleRemotePreviewRequest(
   request: Request,
   token: string,
-  grant: PreviewGrant
+  grant: PreviewGrant,
+  expectedRevision: string | undefined
 ): Promise<Response> {
   // Electron's request.signal may never abort; close() also cancels the in-flight chunk.
   const controller = new AbortController()
@@ -188,7 +189,7 @@ async function handleRemotePreviewRequest(
         read((remote) => readRemotePreviewChunk(remote, offset, length, controller.signal)).catch(
           (error) => {
             if (!controller.signal.aborted) {
-              clearMintedPreviewRevision(grant)
+              clearMintedPreviewRevision(grant, expectedRevision)
             }
             throw error
           }
@@ -201,7 +202,7 @@ async function handleRemotePreviewRequest(
   } catch (error) {
     request.signal.removeEventListener('abort', forwardAbort)
     if (!controller.signal.aborted) {
-      clearMintedPreviewRevision(grant)
+      clearMintedPreviewRevision(grant, expectedRevision)
     }
     if (error instanceof RemotePreviewPairingChangedError) {
       revokeGrant(token)
@@ -222,9 +223,10 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405 })
   }
+  const expectedRevision = url.searchParams.get('revision') ?? grant.minted?.revision
   const { target, store, mimeType } = grant
   if ('remote' in target) {
-    return handleRemotePreviewRequest(request, token, grant)
+    return handleRemotePreviewRequest(request, token, grant, expectedRevision)
   }
   try {
     // This process cannot serve SSH filesystems.
@@ -248,7 +250,7 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
           return buffer.subarray(0, bytesRead)
         } catch (error) {
           if (!request.signal.aborted) {
-            clearMintedPreviewRevision(grant)
+            clearMintedPreviewRevision(grant, expectedRevision)
           }
           throw error
         }
@@ -257,7 +259,7 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
     })
   } catch {
     if (!request.signal.aborted) {
-      clearMintedPreviewRevision(grant)
+      clearMintedPreviewRevision(grant, expectedRevision)
     }
     return new Response(null, { status: 404 })
   }

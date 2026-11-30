@@ -116,9 +116,14 @@ export function mintPreviewUrl(
   }
 }
 
-/** Clears the cached revision after a failed read so the next reload mints a fresh URL to retry. */
-export function clearMintedPreviewRevision(grant: PreviewGrant): void {
-  grant.minted = undefined
+/** Clears the cached revision after a failed read only if the grant still holds that revision. */
+export function clearMintedPreviewRevision(
+  grant: PreviewGrant,
+  revision: string | undefined
+): void {
+  if (revision !== undefined && grant.minted?.revision === revision) {
+    grant.minted = undefined
+  }
 }
 
 export function revokeGrant(token: string): void {
@@ -166,7 +171,7 @@ export function remotePreviewVersion(grant: PreviewGrant): Promise<RemotePreview
 export function previewGrantForSender(
   url: string,
   senderId: number
-): { token: string; grant: PreviewGrant } | null {
+): { token: string; grant: PreviewGrant; revision: string | null } | null {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -178,7 +183,9 @@ export function previewGrantForSender(
       ? parsed.pathname.slice(1)
       : ''
   const grant = grants.get(token)
-  return grant && grant.senderId === senderId ? { token, grant } : null
+  return grant && grant.senderId === senderId
+    ? { token, grant, revision: parsed.searchParams.get('revision') }
+    : null
 }
 
 function currentRemote(grant: PreviewGrant): RemoteFilePreviewAddress {
