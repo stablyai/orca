@@ -859,3 +859,26 @@ it('reads a diff in their workspace over the view, as their devices read the Hom
   })
   expect(JSON.stringify(device)).toContain('after')
 })
+
+it('answers this computer’s own facts on a view as the window’s own runtime does, and nothing else of the owner’s', async () => {
+  const r = await rig()
+  const view = openView(r)
+  // A teammate's device is refused these; the window reads them whatever workspace it shows.
+  for (const method of ['settings.get', 'ui.get', 'host.pwsh.isAvailable']) {
+    const answer = await view.call(method)
+    expect(answer, `${method} ${JSON.stringify(answer)}`).toMatchObject({ ok: true })
+  }
+  // Anything else stays as their device's: the owner's browser profiles stay out of reach over the view.
+  expect(await view.call('browser.profileList')).toMatchObject({
+    ok: false,
+    error: { code: 'forbidden' }
+  })
+  // A stream their device has no use of stays open and quiet, so nothing retries it.
+  const completions = await view.subscribe('agentSession.subscribeTurnCompletions', {
+    includePrompts: true
+  })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(completions.frames).toEqual([])
+  expect(completions.closed()).toBe(false)
+  completions.handle.unsubscribe()
+})

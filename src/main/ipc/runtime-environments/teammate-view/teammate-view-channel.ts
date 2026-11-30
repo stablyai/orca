@@ -22,6 +22,8 @@ import type { RpcResponse } from '../../../runtime/rpc/core'
 import type { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { mapRuntimeError } from '../../../runtime/rpc/responses/rpc-response'
+import { DESKTOP_RPC_CALLER } from '../../../runtime/rpc/callers/rpc-caller-identity'
+import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../runtime-client/desktop-renderer-runtime-capabilities'
 import { viewCallParamsToHome } from './teammate-view-call-fingerprint'
 import { RuntimeBinaryMessageRouter } from '../../../runtime/rpc/server/runtime-binary-message-router'
 import { fingerprintAuthenticatedPairingCredential } from '../../../runtime/rpc/server/pairing/device-principal'
@@ -37,6 +39,23 @@ export type TeammateViewHost = {
   >
   dispatcher: Pick<RpcDispatcher, 'dispatch' | 'dispatchStreamingObjects'>
 }
+
+// This computer's own facts, which the window reads whatever workspace it shows. A teammate's scope
+// refuses them, so a view answers them as the window's own runtime does.
+const THIS_COMPUTERS_OWN = new Set([
+  'host.wsl.isAvailable',
+  'host.wsl.listDistros',
+  'host.pwsh.isAvailable',
+  'host.gitBash.isAvailable',
+  'settings.get',
+  'settings.getTerminalQuickCommands',
+  'ui.get',
+  'accounts.subscribe',
+  'orchestration.sessionWorkers'
+])
+// Streams a teammate's device has no use of: this window's own stream of this computer already
+// carries them (turn completions alert once, from there).
+const NOTHING_FOR_A_DEVICE = new Set(['agentSession.subscribeTurnCompletions'])
 
 type OpenStream = { key: PersonWorkspaceKey; deviceId: string; end: () => void }
 
@@ -96,6 +115,28 @@ export function refusal(id: string): RuntimeRpcResponse<unknown> {
   )
 }
 
+/** As the window's own runtime calls are made, for this computer's own facts. */
+function windowOptions(connectionId: string): RpcDispatchStreamingOptions {
+  return {
+    clientId: 'desktop-renderer',
+    caller: DESKTOP_RPC_CALLER,
+    clientKind: 'runtime',
+    connectionId,
+    clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+  }
+}
+
+function callOptions(
+  view: ViewCall,
+  method: string,
+  connectionId: string,
+  extraCapabilities: readonly string[] = []
+): RpcDispatchStreamingOptions {
+  return THIS_COMPUTERS_OWN.has(method)
+    ? windowOptions(connectionId)
+    : deviceOptions(view, connectionId, extraCapabilities)
+}
+
 function deviceOptions(
   { caller }: ViewCall,
   connectionId: string,
@@ -146,7 +187,7 @@ export async function answerTeammateViewCall(
       method: args.method,
       params: viewCallParamsToHome(args.method, args.params, view.key)
     },
-    deviceOptions(view, view.caller.pairedDeviceId)
+    callOptions(view, args.method, view.caller.pairedDeviceId)
   )
   return toWindow(view, args.method, response)
 }
@@ -191,7 +232,7 @@ export function openTeammateViewStream(
   }
   // Its own connection, as a stream on its own binary channel is: its cleanups end it alone.
   const connectionId = `${view.caller.pairedDeviceId}#${request.id}`
-  const options = deviceOptions(view, connectionId, request.clientCapabilities)
+  const options = callOptions(view, request.method, connectionId, request.clientCapabilities)
   const router = new RuntimeBinaryMessageRouter()
   const controller = new AbortController()
   let closed = false
@@ -214,6 +255,14 @@ export function openTeammateViewStream(
   }
   const stream: OpenStream = { key: view.key, deviceId: view.caller.pairedDeviceId, end }
   openStreams.add(stream)
+  if (NOTHING_FOR_A_DEVICE.has(request.method)) {
+    // Open and quiet, as a stream with nothing to say: no refusal for its owner to retry.
+    return {
+      sendBinary: () => false,
+      sendRequest: () => Promise.reject(new Error('unknown_tab_list_person')),
+      close: release
+    }
+  }
   // Streaming outlives setup; an end, an error, its close, or the share ends it.
   void view.current.dispatcher.dispatchStreamingObjects(
     {
