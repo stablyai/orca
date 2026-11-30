@@ -52,7 +52,9 @@ const historyParams = lazyZodSchema(() =>
     baseRef: z.string().max(1024).optional(),
     /** `all`, `head`, or the refs to walk; absent walks every ref. */
     refs: z.string().max(4096).optional(),
-    skip: skip.optional()
+    skip: skip.optional(),
+    /** Read each commit's diff stat; the host pays one diff per commit. */
+    includeStatistics: z.boolean().optional()
   })
 )
 const historyResult = lazyZodSchema(() =>
@@ -66,7 +68,15 @@ const historyResult = lazyZodSchema(() =>
         /** Epoch milliseconds of the commit, as the host's history rows carry it. */
         timestamp: z.number().finite().nullable(),
         subject: z.string().max(4096),
-        refs: z.array(z.string().max(1024)).max(256)
+        refs: z.array(z.string().max(1024)).max(256),
+        /** Diff stat; null when not requested or Git reports none (merge, empty commit). */
+        statistics: z
+          .object({
+            files: z.number().int().nonnegative(),
+            insertions: z.number().int().nonnegative(),
+            deletions: z.number().int().nonnegative()
+          })
+          .nullable()
       })
     ),
     hasMore: z.boolean()
@@ -175,6 +185,7 @@ export const PLUGIN_GIT_API = {
   'git.history': spec({
     summary: 'Reads one page of a repository commit history on the host that owns the workspace.',
     since: 11,
+    paramsSince: { includeStatistics: 12 },
     scope: 'any-workspace',
     capability: 'workspace:read',
     mutation: false,
