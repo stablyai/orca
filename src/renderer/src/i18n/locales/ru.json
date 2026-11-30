@@ -4813,6 +4813,7 @@
         "9abc59f814": "Доступно обновление",
         "aad383aecc": "Описание выпуска",
         "b1d867f4fb": "Во время обновления сессии терминала не прервутся.",
+        "2d6c3703a9": "Сеансы терминала и большинство чатов не прервутся во время обновления.",
         "09a55c39b5": "Установка…",
         "ea2a41adbe": "Установлена последняя версия.",
         "ba5ffc949c": "Проверка обновлений…",
@@ -21605,7 +21606,15 @@
         "ownershipUnknownShort": "Ещё не готов.",
         "notAttachedShort": "Не переподключился.",
         "dispatchRejectedShort": "Агент отказался продолжить.",
-        "unsupportedShort": "Orca не может его возобновить."
+        "unsupportedShort": "Orca не может его возобновить.",
+        "mayStillRunShort": "Его агент, возможно, ещё работает.",
+        "notSignedInShort": "Вход не выполнен.",
+        "notInstalledShort": "Агент не установлен.",
+        "conversationGoneShort": "Сохранённый разговор пропал.",
+        "otherAccountShort": "Разговор находится в другой учётной записи.",
+        "folderGoneShort": "Папка пропала.",
+        "startFailedShort": "Агент не запустился.",
+        "commandNotRunnableShort": "Его команда из настроек не запустила агента."
       },
       "task-page": {
         "checksPill": {
@@ -22175,6 +22184,8 @@
         "orcaStopUpdate": "Во время ответа Orca на {{machine}} перезапустилась для обновления.",
         "orcaStopQuit": "Во время ответа Orca на {{machine}} была закрыта.",
         "orcaStopCrash": "Во время ответа Orca на {{machine}} неожиданно завершилась.",
+        "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
         "orcaStopRemote": "Во время ответа Orca на {{machine}} остановилась.",
         "orcaStopCanContinue": "Вы можете продолжить этот разговор.",
         "orcaStopUnnamedServer": "удалённом сервере",
