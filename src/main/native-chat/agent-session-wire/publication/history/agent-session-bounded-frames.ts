@@ -1,6 +1,5 @@
 import { withForkMarker, type ForkMarker } from './agent-session-fork-marker'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { boundedFrameItem } from './agent-session-bounded-frame-item'
@@ -154,17 +153,31 @@ export function markBoundedBatchFits<T extends object>(batch: T): T {
   return batch
 }
 
-/** Reserve for the outer JSON-RPC subscription envelope around a bounded snapshot/reset frame. */
-const BOUNDED_SNAPSHOT_ENVELOPE_RESERVE_BYTES = 16 * 1024
+/** Max added bytes for projected legacy owner metadata inside the 64 KiB non-row reserve (after 8 KiB latestTurn + 2 KiB activity + 16 KiB envelope). */
+const BOUNDED_SNAPSHOT_PROJECTION_DELTA_BYTES = 32 * 1024
 
-/** True when a projected snapshot/reset frame still fits inside the mobile bridge frame ceiling. */
-export function fitsBoundedSnapshotEvent(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>
+/** True when projected metadata added to a bounded snapshot/reset fits within the reserve without re-serializing unchanged rows. */
+export function fitsBoundedSnapshotProjection(
+  original: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>,
+  projected: Extract<AgentSessionSubscribeEvent, { type: 'snapshot' | 'reset' }>
 ): boolean {
-  return (
-    jsonBytes(boundedHistoryFrame(event)) <=
-    MOBILE_BRIDGE_MAX_FRAME_BYTES - BOUNDED_SNAPSHOT_ENVELOPE_RESERVE_BYTES
-  )
+  const before = original.page.items
+  const after = projected.page.items
+  let addedBytes = 0
+  for (let i = 0; i < after.length; i++) {
+    const nextItem = after[i]
+    if (!nextItem || nextItem === before[i]) {
+      continue
+    }
+    addedBytes +=
+      nextItem.body.kind === 'bot-item-note' && nextItem.body.owner !== undefined
+        ? jsonBytes({ owner: nextItem.body.owner }) + 2
+        : jsonBytes(nextItem)
+    if (addedBytes > BOUNDED_SNAPSHOT_PROJECTION_DELTA_BYTES) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Send history first, then side lists; reuse empty history batches for the first list. */

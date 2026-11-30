@@ -79,50 +79,47 @@ function parseBotItemsPayload(payload: string | null | undefined): readonly unkn
   return Array.isArray(parsed.botItems) ? parsed.botItems : null
 }
 
-/** Deduplicated item UIDs stored in an Orca-authored item-mail JSON payload. */
-export function botItemMailPayloadUids(payload: string | null | undefined): string[] {
-  const items = parseBotItemsPayload(payload)
-  if (!items) {
-    return []
-  }
-  const uids = new Set<string>()
-  for (const entry of items) {
-    if (
-      entry &&
-      typeof entry === 'object' &&
-      'uid' in entry &&
-      typeof entry.uid === 'string' &&
-      entry.uid.length > 0
-    ) {
-      uids.add(entry.uid)
-    }
-  }
-  return [...uids]
-}
-
-/** Single owning bot ID embedded in an Orca-authored item-mail payload when every item agrees. */
-export function botItemMailPayloadOwnerBotId(payload: string | null | undefined): string | null {
+/** Single-pass decode of Orca-authored item-mail JSON payload into ownerBotId (if uniform) and deduplicated UIDs. */
+export function parseBotItemMailMeta(payload: string | null | undefined): {
+  ownerBotId: string | null
+  uids: string[]
+} {
   const items = parseBotItemsPayload(payload)
   if (!items || items.length === 0) {
-    return null
+    return { ownerBotId: null, uids: [] }
   }
+  const uids = new Set<string>()
   let ownerBotId: string | null = null
+  let ownerUniform = true
   for (const entry of items) {
-    if (
-      !entry ||
-      typeof entry !== 'object' ||
-      !('ownerBotId' in entry) ||
-      typeof entry.ownerBotId !== 'string' ||
-      entry.ownerBotId.trim().length === 0
-    ) {
-      return null
+    if (!entry || typeof entry !== 'object') {
+      ownerUniform = false
+      continue
     }
-    const id = entry.ownerBotId.trim()
-    if (ownerBotId === null) {
-      ownerBotId = id
-    } else if (ownerBotId !== id) {
-      return null
+    if ('uid' in entry && typeof entry.uid === 'string' && entry.uid.length > 0) {
+      uids.add(entry.uid)
+    }
+    if (ownerUniform) {
+      if (
+        'ownerBotId' in entry &&
+        typeof entry.ownerBotId === 'string' &&
+        entry.ownerBotId.trim().length > 0
+      ) {
+        const id = entry.ownerBotId.trim()
+        if (ownerBotId === null) {
+          ownerBotId = id
+        } else if (ownerBotId !== id) {
+          ownerUniform = false
+        }
+      } else {
+        ownerUniform = false
+      }
     }
   }
-  return ownerBotId
+  return { ownerBotId: ownerUniform ? ownerBotId : null, uids: [...uids] }
+}
+
+/** Deduplicated item UIDs stored in an Orca-authored item-mail JSON payload. */
+export function botItemMailPayloadUids(payload: string | null | undefined): string[] {
+  return parseBotItemMailMeta(payload).uids
 }
