@@ -109,8 +109,8 @@ const statusResult = lazyZodSchema(() =>
     entries: z.array(
       z.object({
         path: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH),
-        /** The change letter Git reports for this row (`M`, `A`, `D`, `?`, ...). */
-        status: z.string().max(8),
+        /** The host's file-status word: modified, added, deleted, renamed, untracked or copied. */
+        status: z.string().max(16),
         /** `staged`, `unstaged` or `untracked`. */
         area: z.string().max(32),
         oldPath: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH).nullable(),
