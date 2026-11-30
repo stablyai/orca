@@ -126,6 +126,20 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'item', 'unlink'],
+    hidden: true,
+    summary: 'Remove workers, PRs, URLs or files from an item',
+    usage: 'orca bot item unlink <id> <ref>... [--json]',
+    allowedFlags: [...WRITE_FLAGS, 'id', 'ref'],
+    repeatableFlags: ['ref'],
+    positionalArgs: ['id', 'ref'],
+    variadicPositional: true,
+    notes: [
+      ...ITEM_NOTES,
+      'Use the same ref that was linked. This removes the item link, not a running worker. The item owner can remove any link; another bot can remove only links its bot added.'
+    ]
+  },
+  {
     path: ['bot', 'item', 'list'],
     hidden: true,
     summary: "List a bot's items, newest change first",

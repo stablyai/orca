@@ -5,6 +5,7 @@ import {
   BotItemsComment,
   BotItemsDone,
   BotItemsLink,
+  BotItemsUnlink,
   BotItemsSet
 } from '../../../../shared/rpc-contract/bots-items-params'
 
@@ -201,6 +202,19 @@ const LINK = defineMethod({
   }
 })
 
+const UNLINK = defineMethod({
+  name: 'bots.items.unlink',
+  permission: 'workspace',
+  params: BotItemsUnlink,
+  handler: async (params, context) => {
+    const writer = writerOf(params, context)
+    const store = context.runtime.botItems.store()
+    const item = await resolveItem(store, params.item)
+    const outcome = await store.unlink(item.uid, params.refs.map(parseItemLink), writer.actor)
+    return writeResult(context, outcome, writer)
+  }
+})
+
 /** Each linked automation's name and triggers, kept on the item for when it is gone. */
 function linkedAutomationFacts(
   runtime: { showAutomation: (id: string) => Pick<Automation, 'id' | 'name' | 'on'> },
@@ -232,4 +246,4 @@ function startersOf(
   )
 }
 
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
+export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK, UNLINK]

@@ -30907,7 +30907,8 @@
         "snoozedBare": "snoozed this",
         "unsnoozed": "unsnoozed this",
         "snoozeEnded": "Back from snooze early",
-        "waitingOn": "Waiting on"
+        "waitingOn": "Waiting on",
+        "unlinked": "removed {{links}}"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
@@ -30948,10 +30949,14 @@
           "commented": "{{chat}} commented on {{items}}",
           "updated": "{{chat}} updated {{items}}",
           "linkedMany": "{{chat}} linked {{count}} links to {{items}}",
-          "linked": "{{chat}} linked {{link}} to {{items}}"
+          "linked": "{{chat}} linked {{link}} to {{items}}",
+          "unlinkedMany": "{{chat}} removed {{count}} links from {{items}}",
+          "unlinked": "{{chat}} removed {{link}} from {{items}}"
         },
         "anotherChat": "Another chat",
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "unlinkedMany": "Removed {{count}} links from {{items}}",
+        "unlinked": "Removed {{link}} from {{items}}"
       },
       "chatFallback": "Chat",
       "comment": {

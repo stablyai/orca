@@ -25,6 +25,7 @@ export const BOT_ITEMS_OPS = [
   'comment',
   'close',
   'link',
+  'unlink',
   'linkStartedWorker',
   'usageLimitWait',
   'waitEnded',

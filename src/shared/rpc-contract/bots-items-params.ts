@@ -107,6 +107,16 @@ export const BotItemsLink = lazyZodSchema(() =>
   })
 )
 
+export const BotItemsUnlink = lazyZodSchema(() =>
+  z.object({
+    ...Caller,
+    item: Item,
+    refs: z
+      .array(z.string())
+      .min(1, 'Name what to unlink: dispatch:<id>, pr:<owner/repo#n>, a URL or a path')
+  })
+)
+
 export const BotItemsList = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,

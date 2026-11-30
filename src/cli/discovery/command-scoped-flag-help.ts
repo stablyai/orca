@@ -27,6 +27,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     ref: '--ref <ref>            A worker, PR, URL or file to link',
     'allow-other-bot-item': '--allow-other-bot-item Link your work to another bot’s item'
   },
+  'bot item unlink': { ref: '--ref <ref>            A worker, PR, URL or file to remove' },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'orchestration worker-start': {
     'allow-other-bot-item': "--allow-other-bot-item Track this worker on another bot's item"

@@ -180,6 +180,12 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(ctx.flags.has('allow-other-bot-item') ? { allowOtherBotItem: true } : {})
     })
   },
+  'bot item unlink': async (ctx) => {
+    await write(ctx, 'bots.items.unlink', {
+      item: itemId(ctx.flags),
+      refs: getRepeatedStringFlag(ctx.flags, 'ref')
+    })
+  },
   'bot item list': async ({ flags, client, json }) => {
     const selector = getOptionalStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

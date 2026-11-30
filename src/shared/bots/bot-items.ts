@@ -180,6 +180,7 @@ export const BOT_ITEM_EVENT_KINDS = [
   'status',
   'commented',
   'linked',
+  'unlinked',
   'snoozed',
   'unsnoozed',
   /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
