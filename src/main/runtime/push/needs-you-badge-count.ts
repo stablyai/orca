@@ -28,7 +28,7 @@ export type NeedsYouBadgeSource = {
 
 export type NeedsYouBadgeCount = {
   count: number
-  expiredWaitingPanes?: ReadonlySet<string>
+  unverifiedWaitingPanes?: ReadonlySet<string>
   /** Milliseconds until a counted agent/item decays or a snoozed item returns. */
   nextExpiryMs?: number
 }
@@ -42,15 +42,17 @@ function isOwnHostConnection(connectionId: string | null): boolean {
 
 export async function countNeedsYouForBadge(
   source: NeedsYouBadgeSource,
-  now = Date.now()
+  clock = Date.now
 ): Promise<NeedsYouBadgeCount> {
+  const startedAt = clock()
   const [botCounts, accessResult] = await Promise.all([
-    source.botItems?.needsYouCounts(now),
+    source.botItems?.needsYouCounts(startedAt),
     source.botAccessWatch?.list()
   ])
   if (botCounts === null || accessResult?.ok === false) {
     throw new Error('Needs You badge sources are temporarily unavailable')
   }
+  const now = clock()
 
   let nextExpiryMs: number | undefined
   const trackExpiry = (ms: number) => {
@@ -72,7 +74,7 @@ export async function countNeedsYouForBadge(
   }
 
   let agentCount = 0
-  let expiredWaitingPanes: Set<string> | undefined
+  let unverifiedWaitingPanes: Set<string> | undefined
   for (const row of latestByPane.values()) {
     if (row.state !== 'waiting' && row.state !== 'blocked') {
       continue
@@ -85,10 +87,8 @@ export async function countNeedsYouForBadge(
       structuredHostOwned
     }
     if (!isAgentStatusFresh(freshness, now, AGENT_STATUS_STALE_AFTER_MS)) {
-      if (!row.restoredUnconfirmed) {
-        expiredWaitingPanes ??= new Set()
-        expiredWaitingPanes.add(row.paneKey)
-      }
+      unverifiedWaitingPanes ??= new Set()
+      unverifiedWaitingPanes.add(row.paneKey)
       continue
     }
     agentCount++
@@ -107,7 +107,7 @@ export async function countNeedsYouForBadge(
       }
     }
     if (botCounts.staleInMs !== undefined) {
-      trackExpiry(botCounts.staleInMs)
+      trackExpiry(Math.max(1, botCounts.staleInMs - (now - startedAt)))
     }
   }
 
@@ -115,7 +115,7 @@ export async function countNeedsYouForBadge(
 
   return {
     count: agentCount + botItemCount + accessCount,
-    ...(expiredWaitingPanes ? { expiredWaitingPanes } : {}),
+    ...(unverifiedWaitingPanes ? { unverifiedWaitingPanes } : {}),
     ...(nextExpiryMs !== undefined ? { nextExpiryMs } : {})
   }
 }
@@ -123,12 +123,12 @@ export async function countNeedsYouForBadge(
 export function subscribeNeedsYouBadgeChanges(
   source: NeedsYouBadgeSource,
   onChange: () => void,
-  isExpiredWaitingPane: (paneKey: string) => boolean
+  isUnverifiedWaitingPane: (paneKey: string) => boolean
 ): () => void {
   const unsubTransitions = source.agentTransitions?.subscribe((change) => {
     if (
       change.kind !== 'observed' ||
-      (change.phase === 'needs-you' && isExpiredWaitingPane(change.paneKey))
+      (change.phase === 'needs-you' && isUnverifiedWaitingPane(change.paneKey))
     ) {
       onChange()
     }
