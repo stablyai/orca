@@ -8,7 +8,7 @@ import { registerPty } from '../../../memory/pty-registry'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
   codexReattachedHomeRouteField,
-  recordCodexPaneAccountForSpawn
+  recordCodexPaneAccountForSpawnAsync
 } from '../host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
@@ -46,7 +46,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     daemon: state.isDaemonHostSpawn,
     reattach: result.isReattach ?? false
   })
-  recordCodexPaneAccountForSpawn({
+  void recordCodexPaneAccountForSpawnAsync({
     ptyId: result.id,
     isDaemonHostSpawn: state.isDaemonHostSpawn,
     isReattach: result.isReattach === true,

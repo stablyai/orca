@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   existsSync,
@@ -39,7 +40,10 @@ import {
 import { OpenCodeDirGcLifecycle } from './overlay-dir-gc-lifecycle'
 
 import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
-import { writeOpenCodePluginConfig } from './opencode-plugin-config-writer'
+import {
+  writeOpenCodePluginConfig,
+  writeOpenCodePluginConfigAsync
+} from './opencode-plugin-config-writer'
 
 type OpenCodeHookVariant = {
   pluginFileName: string
@@ -184,6 +188,85 @@ export class OpenCodeHookService {
       }
       console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
     }
+  }
+
+  async refreshLegacySharedPluginAsync(): Promise<void> {
+    if (this.tuiOnlyDirectory) {
+      return
+    }
+    const pluginsDir = join(this.getSharedConfigDir(), 'plugins')
+    const pluginPath = join(pluginsDir, this.pluginFileName)
+    let installed: string
+    try {
+      installed = await readFile(pluginPath, 'utf8')
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return
+      }
+      console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
+      return
+    }
+    try {
+      const source = this.pluginSource()
+      writeLegacyOpenCodePluginWithAclRetry(
+        join(pluginsDir, openCodeTuiPluginDirName(this.pluginFileName), 'tui.js'),
+        () => this.writeTuiPlugin(pluginsDir, source)
+      )
+      if (installed !== source) {
+        writeLegacyOpenCodePluginWithAclRetry(pluginPath, () =>
+          writeCanonicalOpenCodePluginAtomically(pluginPath, source)
+        )
+      }
+    } catch (error) {
+      console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
+    }
+  }
+
+  private readonly canonicalDirsPreparedThisProcess = new Set<string>()
+
+  async buildPtyEnvAsync(
+    ptyId: string,
+    existingConfigDir?: string | undefined,
+    defaultConfigDir?: string
+  ): Promise<Record<string, string>> {
+    if (!isUsableId(ptyId)) {
+      return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
+    }
+    void this.refreshLegacySharedPluginAsync()
+    const managedConfigDir = this.getSharedConfigDir()
+    if (!existingConfigDir || existingConfigDir === managedConfigDir) {
+      const targetDir = defaultConfigDir ?? resolveOpenCodeConfigDirectory()
+      const pluginPath = join(targetDir, 'plugins', this.pluginFileName)
+      if (this.canonicalDirsPreparedThisProcess.has(targetDir)) {
+        return {}
+      }
+      const existing = await readFile(pluginPath, 'utf8').catch(() => null)
+      if (existing === this.pluginSource()) {
+        this.canonicalDirsPreparedThisProcess.add(targetDir)
+        return {}
+      }
+      try {
+        await writeOpenCodePluginConfigAsync({
+          configDir: targetDir,
+          pluginFileName: this.pluginFileName,
+          getSource: () => this.pluginSource(),
+          installsTuiPlugin: this.installsTuiPlugin,
+          tuiOnlyDirectory: this.tuiOnlyDirectory
+        })
+        this.canonicalDirsPreparedThisProcess.add(targetDir)
+      } catch {
+        // Best-effort plugin installation.
+      }
+      return {}
+    }
+    const exists = await access(existingConfigDir).then(
+      () => true,
+      () => false
+    )
+    if (!exists && !this.tuiOnlyDirectory) {
+      return { OPENCODE_CONFIG_DIR: existingConfigDir }
+    }
+    return this.buildPtyEnv(ptyId, existingConfigDir, defaultConfigDir)
   }
 
   // Refresh existing installs at startup so OpenCode 2 reloads upgrades before the next pane opens.

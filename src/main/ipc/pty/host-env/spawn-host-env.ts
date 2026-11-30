@@ -19,7 +19,7 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { buildPtyHostEnv } from './assembly'
+import { buildPtyHostEnv, warmPtyHostEnvStartupCache } from './assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -253,6 +253,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null)
     ])
+    await warmPtyHostEnvStartupCache(env, args.shellOverride)
     buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,

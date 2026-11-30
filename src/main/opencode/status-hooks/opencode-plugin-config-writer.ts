@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmod, lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import {
   isInstalledOpenCodePluginCurrent,
   isOverlayOpenCodePluginCurrent
@@ -9,6 +11,7 @@ import {
   writeOverlayOpenCodePluginAtomically
 } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
+  openCodeTuiPluginDirName,
   writeOpenCodeTuiPlugin,
   writeOpenCodeTuiPluginDirectory
 } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
@@ -54,4 +57,77 @@ export function writeOpenCodePluginConfig(options: {
       : writeCanonicalOpenCodePluginAtomically
     write(pluginPath, source)
   }
+}
+
+async function resolveCanonicalPluginWritePathAsync(pluginPath: string): Promise<string> {
+  try {
+    const info = await lstat(pluginPath)
+    if (!info.isSymbolicLink()) {
+      return pluginPath
+    }
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return pluginPath
+    }
+    throw error
+  }
+  try {
+    return await realpath(pluginPath)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return pluginPath
+    }
+    throw error
+  }
+}
+
+async function writeAtomicFileAsync(targetPath: string, content: string): Promise<void> {
+  const dir = dirname(targetPath)
+  await mkdir(dir, { recursive: true })
+  let existingMode: number | undefined
+  try {
+    existingMode = (await stat(targetPath)).mode & 0o777
+  } catch {}
+  const tmpPath = join(dir, `.${basename(targetPath)}.${process.pid}.${randomUUID()}.tmp`)
+  try {
+    await writeFile(tmpPath, content, { encoding: 'utf8', mode: existingMode })
+    if (existingMode !== undefined) {
+      await chmod(tmpPath, existingMode)
+    }
+    await rename(tmpPath, targetPath)
+  } catch (error) {
+    await unlink(tmpPath).catch(() => {})
+    throw error
+  }
+}
+
+async function writeCanonicalIfStaleAsync(pluginPath: string, source: string): Promise<void> {
+  const existing = await readFile(pluginPath, 'utf8').catch(() => null)
+  if (existing === source) {
+    return
+  }
+  const target = await resolveCanonicalPluginWritePathAsync(pluginPath)
+  await writeAtomicFileAsync(target, source)
+}
+
+export async function writeOpenCodePluginConfigAsync(options: {
+  configDir: string
+  pluginFileName: string
+  getSource: () => string
+  installsTuiPlugin: boolean
+  tuiOnlyDirectory: string | undefined
+}): Promise<void> {
+  const pluginsDir = join(options.configDir, 'plugins')
+  await mkdir(pluginsDir, { recursive: true })
+  const source = options.getSource()
+  if (options.tuiOnlyDirectory) {
+    const entry = join(pluginsDir, options.tuiOnlyDirectory, 'tui.js')
+    await writeCanonicalIfStaleAsync(entry, source)
+    return
+  }
+  if (options.installsTuiPlugin) {
+    const entry = join(pluginsDir, openCodeTuiPluginDirName(options.pluginFileName), 'tui.js')
+    await writeCanonicalIfStaleAsync(entry, source)
+  }
+  await writeCanonicalIfStaleAsync(join(pluginsDir, options.pluginFileName), source)
 }

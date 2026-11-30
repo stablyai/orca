@@ -7,8 +7,10 @@ import {
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   forgetCodexPaneAccount,
+  forgetCodexPaneAccountAsync,
   getCodexPaneAccount,
-  recordCodexPaneAccount
+  recordCodexPaneAccount,
+  recordCodexPaneAccountAsync
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { resolveCodexPaneLaunchAccount } from '../../../codex/configuration/homes/codex-pane-launch-account'
@@ -224,6 +226,33 @@ export function recordCodexPaneAccountForSpawn(args: {
     return
   }
   recordCodexPaneAccount(args.ptyId, record)
+}
+
+export function recordCodexPaneAccountForSpawnAsync(args: {
+  ptyId: string | undefined
+  isDaemonHostSpawn: boolean
+  isReattach: boolean
+  pinnedByResume: boolean
+  launchCodexHomePath: string | null
+  target: CodexAccountSelectionTarget
+  settings: GlobalSettings | undefined
+}): Promise<void> {
+  if (!args.ptyId || !args.isDaemonHostSpawn || args.isReattach) {
+    return Promise.resolve()
+  }
+  const record = args.settings
+    ? resolveCodexPaneLaunchAccount({
+        pinnedByResume: args.pinnedByResume,
+        launchCodexHomePath: args.launchCodexHomePath,
+        systemCodexHomePath: getSystemCodexHomePath(),
+        settings: args.settings,
+        target: args.target
+      })
+    : null
+  if (!record) {
+    return forgetCodexPaneAccountAsync(args.ptyId)
+  }
+  return recordCodexPaneAccountAsync(args.ptyId, record)
 }
 
 export function snapshotCodexPaneHomeRoutes(

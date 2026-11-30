@@ -35,8 +35,8 @@ export function captureOpenCodeSourceConfig(
     }
   }
   // A daemon or sibling shell can retain a retired path that main no longer sees.
-  openCodeHookService.refreshLegacySharedPlugin()
-  openCode2HookService.refreshLegacySharedPlugin()
+  void openCodeHookService.refreshLegacySharedPluginAsync()
+  void openCode2HookService.refreshLegacySharedPluginAsync()
   const directory = resolveOpenCodeSourceConfigDir(env, inheritedEnv)
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }
@@ -87,7 +87,11 @@ export function applyOpenCodeStatusPluginEnv(
       ...executionEnv,
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
-    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir))
+    if (!config.directory) {
+      void service.buildPtyEnvAsync(id, config.directory, defaultConfigDir)
+    } else {
+      Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir))
+    }
   }
   if (env.OPENCODE_CONFIG_DIR) {
     // Shell startup can re-export the default; preserve this pane's overlay and original source.

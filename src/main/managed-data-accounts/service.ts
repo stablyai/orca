@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -50,18 +51,21 @@ export class ManagedDataAccountService {
       (contents) => stateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
-    if (existsSync(root)) {
-      for (const provider of ['opencode', 'devin'] as const) {
-        void this.mutate(async () => {
-          const registered = new Set(this.list(provider).accounts.map((account) => account.id))
-          await this.profileRemoval.retry(provider, registered)
-        }).catch(() => {
-          console.warn(
-            '[managed-data-accounts] Could not read accounts for private directory cleanup.'
-          )
-        })
-      }
-    }
+    void access(root).then(
+      () => {
+        for (const provider of ['opencode', 'devin'] as const) {
+          void this.mutate(async () => {
+            const registered = new Set(this.list(provider).accounts.map((account) => account.id))
+            await this.profileRemoval.retry(provider, registered)
+          }).catch(() => {
+            console.warn(
+              '[managed-data-accounts] Could not read accounts for private directory cleanup.'
+            )
+          })
+        }
+      },
+      () => {}
+    )
   }
 
   list(provider: ManagedDataAccountProvider): ManagedDataAccountsState {

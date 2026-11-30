@@ -23,6 +23,7 @@ import {
   newTerminalHistoryMeta,
   readTerminalHistoryMetaFromDir,
   stampTerminalHistoryResizeModelAsync,
+  updateTerminalHistoryMeta,
   updateTerminalHistoryMetaAsync,
   writeTerminalHistoryMetaAsync,
   type SessionMeta
@@ -321,7 +322,10 @@ export class HistoryManager {
     // Mark orderly teardown clean so ended sessions cannot trigger cold restore.
     for (const [sessionId, writer] of openWriters) {
       try {
-        updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode: null })
+        await updateTerminalHistoryMetaAsync(writer.dir, {
+          endedAt: new Date().toISOString(),
+          exitCode: null
+        })
       } catch {
         this.disabledSessions.add(sessionId)
       }

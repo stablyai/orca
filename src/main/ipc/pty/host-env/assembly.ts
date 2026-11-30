@@ -36,8 +36,23 @@ import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
 import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
+import { readSessionShellStartupEnvVarAsync } from '../../../pty/shell-startup/shell-startup-env'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
+
+/** Warm shell-startup env cache asynchronously so buildPtyHostEnv hits memory instead of sync fs. */
+export async function warmPtyHostEnvStartupCache(
+  baseEnv: Record<string, string>,
+  shellPath?: string
+): Promise<void> {
+  await Promise.all([
+    readSessionShellStartupEnvVarAsync('XDG_CONFIG_HOME', baseEnv, shellPath),
+    readSessionShellStartupEnvVarAsync('PI_CODING_AGENT_DIR', baseEnv, shellPath),
+    readSessionShellStartupEnvVarAsync('OMP_CODING_AGENT_DIR', baseEnv, shellPath),
+    readSessionShellStartupEnvVarAsync('OPENCODE_CONFIG_DIR', baseEnv, shellPath),
+    readSessionShellStartupEnvVarAsync('MIMOCODE_CONFIG_DIR', baseEnv, shellPath)
+  ])
+}
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
