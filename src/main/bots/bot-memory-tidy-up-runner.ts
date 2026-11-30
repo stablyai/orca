@@ -36,8 +36,9 @@ import { memoryFitsOps } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
-import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
+import { BotTidyUpSlots, refuseWhileHostShutsDown, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
+import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 import { type TidyUpFailed as Failed, tidyUpReply } from './bot-memory-tidy-up-reply'
@@ -132,12 +133,8 @@ export class BotTidyUpRunner {
     }
     this.checkedAbandoned = true
     const cutOff = { error: TIDY_UP_FAILURES.unfinished, alerted: false }
-    for (const bot of bots) {
-      for (const run of tidyUpState(this.deps.store.get(bot.id)).runs) {
-        if (run.endedAt === undefined && !this.ownSessions.has(run.sessionId)) {
-          this.change(bot.id, (state) => endTidyUp(state, run.sessionId, now, cutOff))
-        }
-      }
+    for (const { botId, sessionId } of abandonedTidyUps(bots, this.deps.store, this.ownSessions)) {
+      this.change(botId, (state) => endTidyUp(state, sessionId, now, cutOff))
     }
   }
 
@@ -256,6 +253,8 @@ export class BotTidyUpRunner {
           setup: () => this.deps.watchTurns(),
           start: async () => {
             await gate.beforeFirstMessage()
+            // Setup awaited since the last check: a host shutting down now gets no session.
+            refuseWhileHostShutsDown()
             const send = await this.deps.sessions.startConversation(current, {
               sessionId,
               text: format.prompt,
@@ -285,6 +284,8 @@ export class BotTidyUpRunner {
         ended = outcome.opsFailed
           ? { error: outcome.opsFailed, alerted: false }
           : { through: readAt }
+        // Applied, so the run can start nothing more: its slot goes before the row read.
+        releaseSlot?.()
         // Its own row, read now: a summary without it only loses its Undo link.
         historyRows = await this.deps.memory.history(bot.id).catch(() => [])
       }

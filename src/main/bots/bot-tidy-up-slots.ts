@@ -3,6 +3,13 @@ import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
+/** A host shutting down, desktop or headless, starts no tidy-up session: teardown already ran. */
+export function refuseWhileHostShutsDown(): void {
+  if (isHostShuttingDown()) {
+    throw new Error('the host is shutting down')
+  }
+}
+
 /** Tidy-ups running at once across bots. */
 export const TIDY_UP_CONCURRENCY = 2
 
@@ -64,7 +71,7 @@ export class BotTidyUpSlots {
       // run stops, so no run sets up a chat session the teardown already stopped.
       if (isHostShuttingDown()) {
         release()
-        throw new Error('the host is shutting down')
+        refuseWhileHostShutsDown()
       }
       return release
     } finally {
