@@ -31729,6 +31729,13 @@
     "invalid": "That SSH link isn’t valid.",
     "notFound": "No SSH host named {{alias}}",
     "notFoundDetail": "It isn’t in ~/.ssh/config, or it was removed from Orca. Removed hosts can be restored in SSH settings.",
-    "openSettings": "Open SSH settings"
+    "openSettings": "Open SSH settings",
+    "folder": "Folder",
+    "descriptionWithFolder": "A link asked Orca to connect to this SSH host and open a folder on it. Only connect if you opened the link.",
+    "openTitle": "Open a folder on {{alias}}?",
+    "openDescription": "A link asked Orca to add this folder on an SSH host as a project. Only open it if you opened the link.",
+    "open": "Open",
+    "noServer": "Orca can’t open {{path}} on {{alias}}",
+    "noServerDetail": "Projects on an SSH host live in its Orca server, which isn’t running there."
   }
 }

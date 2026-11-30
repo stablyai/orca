@@ -8,12 +8,14 @@ import {
   useSshConnectLinkStore,
   type SshConnectLinkRequest
 } from './ssh-connect-link-open'
+import { openSshLinkedFolder } from './ssh-connect-link-folder-open'
 
 function SshConnectLinkDetails({ request }: { request: SshConnectLinkRequest }): React.JSX.Element {
   const t = useTranslate()
   const rows = [
     { label: t('sshConnectLink.host', 'Host'), value: request.alias },
-    { label: t('sshConnectLink.address', 'Address'), value: request.endpoint }
+    { label: t('sshConnectLink.address', 'Address'), value: request.endpoint },
+    ...(request.path ? [{ label: t('sshConnectLink.folder', 'Folder'), value: request.path }] : [])
   ]
   return (
     <dl className="space-y-1.5 rounded-md border border-border px-3 py-2.5">
@@ -27,7 +29,52 @@ function SshConnectLinkDetails({ request }: { request: SshConnectLinkRequest }):
   )
 }
 
-/** Asks before a linked host connects: a new host key is trusted on first use, so the link alone never connects. */
+function promptCopy(request: SshConnectLinkRequest): {
+  title: string
+  description: string
+  confirmLabel: string
+} {
+  if (!request.connect) {
+    return {
+      title: translate('sshConnectLink.openTitle', 'Open a folder on {{alias}}?', {
+        alias: request.alias
+      }),
+      description: translate(
+        'sshConnectLink.openDescription',
+        'A link asked Orca to add this folder on an SSH host as a project. Only open it if you opened the link.'
+      ),
+      confirmLabel: translate('sshConnectLink.open', 'Open')
+    }
+  }
+  return {
+    title: translate('sshConnectLink.title', 'Connect to {{alias}}?', { alias: request.alias }),
+    description: request.path
+      ? translate(
+          'sshConnectLink.descriptionWithFolder',
+          'A link asked Orca to connect to this SSH host and open a folder on it. Only connect if you opened the link.'
+        )
+      : translate(
+          'sshConnectLink.description',
+          'A link asked Orca to connect to this SSH host. Only connect if you opened the link.'
+        ),
+    confirmLabel: translate('sshConnectLink.connect', 'Connect')
+  }
+}
+
+async function runSshConnectLink(request: SshConnectLinkRequest): Promise<void> {
+  if (request.connect) {
+    await connectSshTargetFromStatusMenu(request.targetId)
+  }
+  if (request.path) {
+    await openSshLinkedFolder({
+      alias: request.alias,
+      targetId: request.targetId,
+      path: request.path
+    })
+  }
+}
+
+/** Asks before a link connects a host (its new key is trusted on first use) or adds a project; the link alone does neither. */
 export function SshConnectLinkPromptHost(): null {
   const request = useSshConnectLinkStore((state) => state.request)
   const confirm = useConfirmationDialog()
@@ -38,13 +85,8 @@ export function SshConnectLinkPromptHost(): null {
     const controller = new AbortController()
     void confirm({
       surface: 'security',
-      title: translate('sshConnectLink.title', 'Connect to {{alias}}?', { alias: request.alias }),
-      description: translate(
-        'sshConnectLink.description',
-        'A link asked Orca to connect to this SSH host. Only connect if you opened the link.'
-      ),
+      ...promptCopy(request),
       details: <SshConnectLinkDetails request={request} />,
-      confirmLabel: translate('sshConnectLink.connect', 'Connect'),
       signal: controller.signal
     }).then((confirmed) => {
       if (controller.signal.aborted) {
@@ -52,7 +94,9 @@ export function SshConnectLinkPromptHost(): null {
       }
       closeSshConnectLink(request)
       if (confirmed) {
-        void connectSshTargetFromStatusMenu(request.targetId)
+        void runSshConnectLink(request).catch((error: unknown) =>
+          console.error('Failed to open the SSH link:', error)
+        )
       }
     })
     return () => controller.abort()

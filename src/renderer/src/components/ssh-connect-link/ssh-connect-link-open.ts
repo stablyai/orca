@@ -7,9 +7,19 @@ import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-pa
 import { parseSshConnectLink } from '../../../../shared/remote-runtime/ssh/ssh-connect-link'
 import { normalizeSshConfigAlias } from '../../../../shared/remote-runtime/ssh/ssh-config-alias'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { findSshLinkedFolderProject } from './ssh-connect-link-folder-project'
+import { revealSshLinkedFolderProject } from './ssh-connect-link-folder-open'
 
-/** A linked host waiting for the user's Connect; nothing connects before it. */
-export type SshConnectLinkRequest = { alias: string; targetId: string; endpoint: string }
+/** A linked host waiting for the user's yes; nothing connects or adds a project before it. */
+export type SshConnectLinkRequest = {
+  alias: string
+  targetId: string
+  endpoint: string
+  /** False when the host is up already and only the folder is new to it. */
+  connect: boolean
+  /** The folder to open on the host once it is connected. */
+  path?: string
+}
 
 export const useSshConnectLinkStore = create<{ request: SshConnectLinkRequest | null }>()(() => ({
   request: null
@@ -28,7 +38,7 @@ function openSshSettings(): void {
   store.openSettingsPage()
 }
 
-/** An `orca://ssh/connect?alias=…` link: finds the host and asks before connecting; never connects itself. */
+/** An `orca://ssh/connect?alias=…[&path=…]` link: asks before it connects or adds; only opens a known project unasked. */
 export function openSshConnectLink(raw: string): void {
   void requestSshConnect(raw).catch((error: unknown) =>
     console.error('Failed to open the SSH link:', error)
@@ -66,11 +76,20 @@ async function requestSshConnect(raw: string): Promise<void> {
     )
     return
   }
-  const status = useAppStore.getState().sshConnectionStates.get(target.id)?.status
-  // Connected or connecting already: nothing new to trust.
-  if (status && !canConnectSshStatus(status)) {
+  const store = useAppStore.getState()
+  const state = store.sshConnectionStates.get(target.id)
+  if (link.path) {
+    // Like a link to a known plugin catalog: going back to a project needs no new trust.
+    const known = findSshLinkedFolderProject({ path: link.path, state, repos: store.repos })
+    if (known) {
+      await revealSshLinkedFolderProject(known.repo, known.environmentId)
+      return
+    }
+  } else if (state?.status && !canConnectSshStatus(state.status)) {
+    // Connected or connecting already: nothing new to trust.
     return
   }
+  const connect = !state?.status || canConnectSshStatus(state.status)
   // Show where connect goes: config hosts follow `ssh -G`, manual ones keep their saved address.
   const resolved =
     target.source === 'manual'
@@ -79,9 +98,16 @@ async function requestSshConnect(raw: string): Promise<void> {
   const endpoint = resolved
     ? `${resolved.hostname}:${resolved.port}`
     : `${target.host}:${target.port}`
-  if (useSshConnectLinkStore.getState().request?.targetId !== target.id) {
+  const current = useSshConnectLinkStore.getState().request
+  if (current?.targetId !== target.id || current.path !== link.path) {
     useSshConnectLinkStore.setState({
-      request: { alias: link.alias, targetId: target.id, endpoint }
+      request: {
+        alias: link.alias,
+        targetId: target.id,
+        endpoint,
+        connect,
+        ...(link.path ? { path: link.path } : {})
+      }
     })
   }
 }

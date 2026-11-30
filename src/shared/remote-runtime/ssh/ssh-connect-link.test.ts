@@ -21,4 +21,27 @@ describe('parseSshConnectLink', () => {
     expect(parseSshConnectLink('orca://plugins/connect?alias=box')).toBeNull()
     expect(parseSshConnectLink('https://ssh/connect?alias=box')).toBeNull()
   })
+
+  it('accepts one absolute folder, never a relative path, a dot segment or a second path', () => {
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/data/home')).toEqual({
+      alias: 'box',
+      path: '/data/home'
+    })
+    expect(parseSshConnectLink('orca://ssh/connect?path=%2Fdata%2Fmy%20app%2F&alias=box')).toEqual({
+      alias: 'box',
+      path: '/data/my app'
+    })
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=data/home')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=~/data')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/data/../etc')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/data/%2E%2E/etc')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/data/./home')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/data//home')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/data%0A/home')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/data%5Chome')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=')).toBeNull()
+    expect(parseSshConnectLink(`orca://ssh/connect?alias=box&path=/${'a'.repeat(512)}`)).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=box&path=/a&path=/b')).toBeNull()
+    expect(parseSshConnectLink('orca://ssh/connect?alias=-oProxyCommand=x&path=/data')).toBeNull()
+  })
 })
