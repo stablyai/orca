@@ -186,14 +186,15 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     expectedOwner?: AutomationOwnerPrecondition
   ): Promise<AutomationRun> {
     return this.automation.withExternalProbePriority(async () => {
+      // Loaded first, so nothing awaits between the owner check and the write.
+      const { cancelAutomationRun } =
+        await import('../../../automations/run-history/automation-run-cancel')
       const service = this.automation.service
       if (!service) {
         throw new Error('runtime_unavailable')
       }
       // A cancel starts nothing, so a run whose host was removed can still be cancelled.
       this.automation.assertOwner(id, expectedOwner, 'mutate')
-      const { cancelAutomationRun } =
-        await import('../../../automations/run-history/automation-run-cancel')
       return cancelAutomationRun(service, this.automation.listRuns(id), runId)
     })
   }

@@ -18,10 +18,17 @@ import { agentSessionRunPlacement } from '../../../../../shared/agent-session/li
 const RELAY_ASK_INTERVAL_MS = 60_000
 const relayAsks = new Map<string, { at: number; verdict: 'live' | 'unverifiable' | 'exited' }>()
 
-/** Until its lease is adjudicated, or while another owner claims it, a refused restart proves nothing. */
+/** A refused restart proves nothing until the lease is adjudicated, holds no process this host has not
+ *  proven gone, and no owner handoff (a start proving itself, or recovery of one it could not stop) is under way. */
 function chatWorkerLeaseSettled(sessionId: string): boolean {
   const lease = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.lease
-  return lease !== undefined && !lease.unreconciled && lease.claimStatus !== 'conflicted'
+  return (
+    lease !== undefined &&
+    !lease.unreconciled &&
+    lease.claimStatus !== 'conflicted' &&
+    lease.handoffStage === null &&
+    (lease.ownerProcess === null || lease.deathEvidence !== null)
+  )
 }
 
 /** Never starts or asks an agent. `exited` only when nothing runs it here (no attached agent, no
