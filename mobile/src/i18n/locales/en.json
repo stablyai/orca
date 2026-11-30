@@ -889,7 +889,20 @@
       "emptyTitle": "No usage yet",
       "pairComputer": "Pair a computer to see agent account usage.",
       "addAccountsOnComputer": "Add accounts in Orca on your computer, in Settings → Accounts.",
-      "openComputerAccountsHint": "Opens this computer’s accounts"
+      "openComputerAccountsHint": "Opens this computer’s accounts",
+      "system": {
+        "title": "System",
+        "uptime": "Up {{time}}",
+        "cpu": "CPU",
+        "cores": "{{cores}} cores",
+        "memory": "Memory",
+        "ofTotal": "{{used}} of {{total}}",
+        "disk": "Disk",
+        "free": "{{free}} free of {{total}}",
+        "battery": "Battery",
+        "pluggedIn": "Plugged in",
+        "onBattery": "On battery"
+      }
     },
     "activeAgents": {
       "heading": "Active",

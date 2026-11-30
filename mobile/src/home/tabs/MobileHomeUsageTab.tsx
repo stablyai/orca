@@ -35,6 +35,7 @@ import { MobileHomeStats } from '../MobileHomeStats'
 import { HOME_EASE_OUT } from './home-tabs'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
 import { MobileHomeHostPill, useHomeTabHost } from './MobileHomeHostPill'
+import { MobileHomeSystemStats } from './MobileHomeSystemStats'
 import { MobileHomeTabHeader, MobileHomeTabHeaderButton } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
@@ -49,6 +50,8 @@ export function MobileHomeUsageTab(props: {
   accountsByHost: Record<string, AccountsSnapshot>
   stats: HomeStatsSummary | null
   bottomInset: number
+  /** Visible and focused: gates the live system poll. */
+  active: boolean
   onOpenAccounts: (hostId: string) => void
 }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
@@ -121,6 +124,9 @@ export function MobileHomeUsageTab(props: {
             message={t('home.usage.pairComputer', 'Pair a computer to see agent account usage.')}
           />
         )}
+        {host && connected ? (
+          <MobileHomeSystemStats key={host.id} client={client} active={props.active} />
+        ) : null}
       </ScrollView>
     </View>
   )

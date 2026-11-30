@@ -305,6 +305,7 @@ export function useMobileHomeData() {
     hostCatalog,
     hostCatalogLoaded,
     hostConnections,
+    homeFocused,
     hostsConnecting,
     needsYouByHost,
     refreshAgents,
