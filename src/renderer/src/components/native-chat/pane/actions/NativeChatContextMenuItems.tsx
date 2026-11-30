@@ -1,4 +1,14 @@
-import { Copy, ExternalLink, FileText, Globe, Quote, Search, Trash2, Undo2 } from 'lucide-react'
+import {
+  Copy,
+  ExternalLink,
+  FileText,
+  GitFork,
+  Globe,
+  Quote,
+  Search,
+  Trash2,
+  Undo2
+} from 'lucide-react'
 import {
   useNativeChatRewindConfirm,
   useNativeChatSlackMirrorContext
@@ -9,7 +19,10 @@ import { useAppStore } from '@/store'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
-import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
+import type {
+  NativeChatContextMenuTarget,
+  NativeChatSelectionSideChat
+} from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 
 function copyText(text: string): void {
@@ -21,10 +34,14 @@ function copyText(text: string): void {
 export function NativeChatContextMenuTargetItems({
   target,
   onQuote,
+  sideChat,
+  onAskInSideChat,
   rewind
 }: {
   target: NativeChatContextMenuTarget
   onQuote: (text: string) => void
+  sideChat: NativeChatSelectionSideChat | undefined
+  onAskInSideChat: (text: string) => void
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
@@ -37,6 +54,18 @@ export function NativeChatContextMenuTargetItems({
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />
           {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+        </DropdownMenuItem>
+      ) : null}
+      {quoteText && sideChat ? (
+        <DropdownMenuItem
+          disabled={sideChat.blockedReason !== null}
+          onSelect={() => onAskInSideChat(quoteText)}
+        >
+          <GitFork />
+          <MenuItemLabelWithReason
+            label={t('components.native-chat.sideChat.askSelection', 'Ask in side chat')}
+            reason={sideChat.blockedReason}
+          />
         </DropdownMenuItem>
       ) : null}
       {linkRows.map((action) =>
@@ -109,17 +138,32 @@ function NativeChatRewindMenuItem({
       onSelect={() => void rewind.request(itemId, confirm)}
     >
       <Undo2 />
-      <span className="grid min-w-0 flex-1">
-        {t('components.native-chat.rewind.action', 'Rewind to here')}
-        {/* A disabled row cannot show the button's tooltip, so its reason sits under the label,
-            wrapping to the other rows' width (contain-inline-size) instead of widening the menu. */}
-        {rewind.disabledReason ? (
-          <span className="text-xs whitespace-normal text-muted-foreground contain-inline-size">
-            {rewind.disabledReason}
-          </span>
-        ) : null}
-      </span>
+      <MenuItemLabelWithReason
+        label={t('components.native-chat.rewind.action', 'Rewind to here')}
+        reason={rewind.disabledReason}
+      />
     </DropdownMenuItem>
+  )
+}
+
+function MenuItemLabelWithReason({
+  label,
+  reason
+}: {
+  label: string
+  reason: string | null | undefined
+}): React.JSX.Element {
+  return (
+    <span className="grid min-w-0 flex-1">
+      {label}
+      {/* A disabled row cannot show the button's tooltip, so its reason sits under the label,
+          wrapping to the other rows' width (contain-inline-size) instead of widening the menu. */}
+      {reason ? (
+        <span className="text-xs whitespace-normal text-muted-foreground contain-inline-size">
+          {reason}
+        </span>
+      ) : null}
+    </span>
   )
 }
 

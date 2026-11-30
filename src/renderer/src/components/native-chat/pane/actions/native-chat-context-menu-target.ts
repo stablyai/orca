@@ -16,6 +16,14 @@ export type NativeChatContextMenuTarget = {
   slackPostedItemId: string | null
 }
 
+/** Present only where a selection can open a side chat (`/btw`); presence is the capability. */
+export type NativeChatSelectionSideChat = {
+  /** Forks beside the chat with the quoted selection waiting, unsent, in the fork's composer. */
+  ask: (selection: string) => void
+  /** Why no side chat can open now; null when one can. */
+  blockedReason: string | null
+}
+
 export const noNativeChatContextMenuTarget: NativeChatContextMenuTarget = {
   quoteText: null,
   link: null,

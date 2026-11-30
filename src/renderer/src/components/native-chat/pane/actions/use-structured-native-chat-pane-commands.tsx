@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { toast } from 'sonner'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveStructuredSessionOrcaSessionId } from '../../../../runtime/native-chat/orchestration/structured-session-orca-session-id'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -11,6 +12,8 @@ import type { NativeChatSurfaceMenu } from '../../use-native-chat-surface'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
+import { formatNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 /** A structured chat's own menu rows and split target, for its chat surface. */
 export function useStructuredNativeChatPaneCommands({
@@ -19,7 +22,8 @@ export function useStructuredNativeChatPaneCommands({
   ownerWorktreeId,
   composerRef,
   sessionContext,
-  rewind
+  rewind,
+  sideChat
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
   handOff: NativeChatHandOff
@@ -27,6 +31,7 @@ export function useStructuredNativeChatPaneCommands({
   ownerWorktreeId: string | null
   composerRef: React.RefObject<NativeChatComposerHandle | null>
   rewind?: NativeChatSurfaceMenu['rewind']
+  sideChat?: NativeChatSideChat
 }): { menu: NativeChatSurfaceMenu; onSplit: (shortcut: NativeChatPaneShortcut) => boolean } {
   const { tabId, groupId, isVisible, sessionId, target } = pane
   const terminalPaneActions = pane.contextMenuActions
@@ -55,6 +60,16 @@ export function useStructuredNativeChatPaneCommands({
   )
   const menu: NativeChatSurfaceMenu = {
     rewind,
+    sideChat: sideChat && {
+      blockedReason: sideChat.notReadyReason,
+      ask: (selection) => {
+        void sideChat.open({ draft: formatNativeChatQuote(selection) }).then((result) => {
+          if ('refused' in result) {
+            toast.error(result.refused)
+          }
+        })
+      }
+    },
     // A chat in a terminal pane already hands off through that pane's own menu row.
     handOffDisabled: handOff.preparing || handOff.dialog !== null,
     onHandOff: terminalPaneActions === undefined && handOff.available ? handOff.open : undefined,

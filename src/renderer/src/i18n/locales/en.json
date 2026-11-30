@@ -22883,6 +22883,7 @@
       "splitDown": "Split Down",
       "sideChat": {
         "description": "Ask a side question in a fork beside this chat",
+        "askSelection": "Ask in side chat",
         "argumentHint": "<question>",
         "pill": "Side chat",
         "placeholder": "Ask a side question",
