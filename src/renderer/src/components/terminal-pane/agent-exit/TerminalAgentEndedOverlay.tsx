@@ -21,7 +21,7 @@ export function TerminalAgentEndedOverlay({
 }: {
   endedAgent: TerminalEndedAgent
   exitCode: number
-  onRestartAgent: (mode: PaneAgentRestartMode) => PaneAgentRestartResult
+  onRestartAgent: (mode: PaneAgentRestartMode) => Promise<PaneAgentRestartResult>
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -29,8 +29,7 @@ export function TerminalAgentEndedOverlay({
   const agent = formatAgentTypeLabel(endedAgent.agent)
   const canResume = endedAgent.sessionId !== null && isResumableTuiAgent(endedAgent.agent)
   const restart = (mode: PaneAgentRestartMode): void => {
-    const result = onRestartAgent(mode)
-    setRefusal(result.ok ? null : result.reason)
+    void onRestartAgent(mode).then((result) => setRefusal(result.ok ? null : result.reason))
   }
   const resumeLabel = t('terminal.agentExit.resumePreviousChat', 'Resume previous chat')
   const freshLabel = t('terminal.agentExit.startNewSession', 'Start new session')

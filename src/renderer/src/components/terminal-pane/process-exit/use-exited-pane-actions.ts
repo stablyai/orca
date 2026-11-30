@@ -43,12 +43,15 @@ export function useExitedPaneActions({
 
   // The pane's terminal ended under its agent: start that agent again in it, resumed or fresh.
   const handleRestartExitedPaneAgent = useCallback(
-    (processExit: PaneProcessExit, mode: PaneAgentRestartMode): PaneAgentRestartResult => {
+    async (
+      processExit: PaneProcessExit,
+      mode: PaneAgentRestartMode
+    ): Promise<PaneAgentRestartResult> => {
       const ended = processExit.endedAgent
       if (!ended) {
         return { ok: false, reason: 'no_launch_command' }
       }
-      const result = restartPaneAgent({
+      const result = await restartPaneAgent({
         paneKey: ended.paneKey,
         mode,
         agent: ended.agent,
