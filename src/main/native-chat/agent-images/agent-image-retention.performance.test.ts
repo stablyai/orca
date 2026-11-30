@@ -1,3 +1,4 @@
+import type * as FileSystem from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, truncate, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -15,8 +16,8 @@ const lookup = vi.hoisted(() => ({
   fitted: vi.fn<(path: string) => Promise<unknown>>(),
   rename: vi.fn<(from: string, to: string) => Promise<unknown>>()
 }))
-vi.mock(import('node:fs/promises'), async (importOriginal) => {
-  const fs = await importOriginal()
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FileSystem>()
   const lstat = async (...args: Parameters<typeof fs.lstat>) => {
     const path = String(args[0])
     if (path.includes('/fitted-') || path.includes('\\fitted-')) {
