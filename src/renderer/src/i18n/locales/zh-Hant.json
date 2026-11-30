@@ -31150,6 +31150,12 @@
     },
     "errors": {
       "loadPullRequest": "無法載入部分 PR 資料。"
+    },
+    "readFailed": {
+      "retry": "重試",
+      "comments": "無法載入留言。",
+      "reviewComments": "無法載入行內留言。",
+      "files": "無法載入已變更的檔案。"
     }
   }
 }

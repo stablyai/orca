@@ -32073,6 +32073,12 @@
     },
     "errors": {
       "loadPullRequest": "No se pudieron cargar algunos datos de la pull request."
+    },
+    "readFailed": {
+      "retry": "Reintentar",
+      "comments": "No se pudieron cargar los comentarios.",
+      "reviewComments": "No se pudieron cargar los comentarios de línea.",
+      "files": "No se pudieron cargar los archivos modificados."
     }
   }
 }

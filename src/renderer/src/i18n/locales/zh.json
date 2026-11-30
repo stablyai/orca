@@ -31784,6 +31784,12 @@
     },
     "errors": {
       "loadPullRequest": "无法加载部分拉取请求数据。"
+    },
+    "readFailed": {
+      "retry": "重试",
+      "comments": "无法加载评论。",
+      "reviewComments": "无法加载行内评论。",
+      "files": "无法加载已更改的文件。"
     }
   }
 }

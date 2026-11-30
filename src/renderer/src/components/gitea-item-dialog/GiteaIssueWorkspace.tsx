@@ -67,6 +67,8 @@ export function GiteaIssueWorkspace({
   const t = useTranslate()
   const [detail, setDetail] = useState<GiteaIssue | null>(null)
   const [comments, setComments] = useState<GiteaComment[]>([])
+  // A failed comments read shows Retry instead of "No comments yet."
+  const [commentsFailed, setCommentsFailed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [commentDraft, setCommentDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -92,6 +94,7 @@ export function GiteaIssueWorkspace({
     const listArgs = scoped(scope, {})
     setDetail(null)
     setComments([])
+    setCommentsFailed(false)
     setCommentDraft('')
     setRepoLabels([])
     setRepoAssignees([])
@@ -118,6 +121,7 @@ export function GiteaIssueWorkspace({
         if (commentsResult.status === 'fulfilled') {
           setComments(commentsResult.value)
         }
+        setCommentsFailed(commentsResult.status === 'rejected')
         if (labelsResult.status === 'fulfilled') {
           setRepoLabels(labelsResult.value)
         }
@@ -190,6 +194,26 @@ export function GiteaIssueWorkspace({
     [item, refreshDetail, scope]
   )
 
+  const applyComments = useCallback((value: GiteaComment[]) => {
+    setComments(value)
+    setCommentsFailed(false)
+  }, [])
+
+  const retryComments = useCallback((): void => {
+    if (!scope || !item) {
+      return
+    }
+    const requestId = requestRef.current
+    const apply = newestReadOnly(commentReadRef, (value: GiteaComment[]) => {
+      if (requestId === requestRef.current) {
+        applyComments(value)
+      }
+    })
+    void giteaApiFor(scope)
+      .issueComments(scoped(scope, { number: item.number }))
+      .then(apply, () => undefined)
+  }, [applyComments, item, scope])
+
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     if (!scope || !item || submitting) {
       return
@@ -207,7 +231,7 @@ export function GiteaIssueWorkspace({
       setCommentDraft('')
       refreshAfterGiteaWrite(
         () => giteaApiFor(scope).issueComments(scoped(scope, { number: item.number })),
-        newestReadOnly(commentReadRef, setComments),
+        newestReadOnly(commentReadRef, applyComments),
         translate(
           'auto.components.GiteaIssueWorkspace.commentRefreshFailed',
           'Comment added. Refresh to see it.'
@@ -215,7 +239,7 @@ export function GiteaIssueWorkspace({
       )
     }
     setSubmitting(false)
-  }, [commentDraft, item, scope, submitting])
+  }, [applyComments, commentDraft, item, scope, submitting])
 
   const title = detail?.title ?? item?.title ?? ''
   const body = detail?.body
@@ -361,7 +385,10 @@ export function GiteaIssueWorkspace({
                 editable={detail !== null}
                 onSave={handleSaveBody}
               />
-              <GiteaIssueComments comments={comments} />
+              <GiteaIssueComments
+                comments={comments}
+                onRetryFailedRead={commentsFailed ? retryComments : undefined}
+              />
             </div>
 
             <div className="flex-none border-t border-border/50 bg-background px-3 py-3">

@@ -33389,6 +33389,12 @@
     },
     "errors": {
       "loadPullRequest": "Some pull request data could not be loaded."
+    },
+    "readFailed": {
+      "retry": "Retry",
+      "comments": "Couldn't load comments.",
+      "reviewComments": "Couldn't load line comments.",
+      "files": "Couldn't load changed files."
     }
   }
 }

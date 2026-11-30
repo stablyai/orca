@@ -31927,6 +31927,12 @@
     },
     "errors": {
       "loadPullRequest": "일부 풀 리퀘스트 데이터를 불러오지 못했습니다."
+    },
+    "readFailed": {
+      "retry": "다시 시도",
+      "comments": "댓글을 불러오지 못했습니다.",
+      "reviewComments": "줄 댓글을 불러오지 못했습니다.",
+      "files": "변경된 파일을 불러오지 못했습니다."
     }
   }
 }
