@@ -1,7 +1,11 @@
 import type { AgentJournalTypedBy } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessageUpdateResult } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  agentSessionMessagePayload,
+  agentSessionSendBodyFingerprint
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-mutation-fingerprint'
 import {
   queuedMessageWithEdit,
   type QueuedMessageEdit
@@ -50,7 +54,17 @@ export function queuedMessageUpdateDecision(
   if (row.fingerprint === fingerprint) {
     return { status: 'unchanged', messageId, fingerprint }
   }
-  if (row.fingerprint !== input.expectedBodyFingerprint) {
+  const matchesExpected =
+    row.fingerprint === input.expectedBodyFingerprint ||
+    (row.body.itemOwner !== undefined &&
+      structuredAgentSessionPayloadFingerprint({
+        method: 'agentSession.send',
+        sessionId,
+        fields: {
+          body: { ...agentSessionMessagePayload(row.body), itemOwner: row.body.itemOwner }
+        }
+      }) === input.expectedBodyFingerprint)
+  if (!matchesExpected) {
     return { status: 'changed', messageId }
   }
   const preservedItemOwner =

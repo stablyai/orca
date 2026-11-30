@@ -460,7 +460,7 @@ describe('bot item owner codecs and projections', () => {
       type: 'reset',
       sessionId: 'sess-1',
       fence: 1,
-      reason: 'cursor_stale',
+      reset: 'journal_gap',
       page: makeHistoryPage([makeItemNote('item-coalesce', 'owner')])
     }
     const pendingCoalesced = Promise.all([
@@ -605,7 +605,7 @@ describe('bot item owner codecs and projections', () => {
       type: 'reset',
       sessionId: 'sess-flaky',
       fence: 1,
-      reason: 'cursor_stale',
+      reset: 'journal_gap',
       page: makeHistoryPage([makeItemNote('item-flaky', 'owner')])
     }
     const firstTry = await projectBotItemOwnerSubscribeEvent(flakyEvent, flakyDeps)
@@ -640,7 +640,7 @@ describe('bot item owner codecs and projections', () => {
         type: 'reset',
         sessionId: 'sess-slow',
         fence: 1,
-        reason: 'cursor_stale',
+        reset: 'journal_gap',
         page: makeHistoryPage([makeItemNote('item-slow', 'owner')])
       },
       slowDeps,

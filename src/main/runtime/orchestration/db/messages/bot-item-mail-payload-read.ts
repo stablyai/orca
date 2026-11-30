@@ -16,10 +16,20 @@ export function readBotItemMailPayloads(
   const placeholders = messageIds.map(() => '?').join(', ')
   const rows = connection.db
     .prepare(`SELECT id, from_handle, payload FROM messages WHERE id IN (${placeholders})`)
-    .all(...messageIds) as { id: string; from_handle: string; payload: string | null }[]
+    .all(...messageIds)
   const result: Record<string, BotItemMailPayloadRow> = {}
   for (const row of rows) {
-    result[row.id] = { from_handle: row.from_handle, payload: row.payload }
+    if (
+      row &&
+      typeof row === 'object' &&
+      'id' in row &&
+      'from_handle' in row &&
+      typeof row.id === 'string' &&
+      typeof row.from_handle === 'string'
+    ) {
+      const payload = 'payload' in row && typeof row.payload === 'string' ? row.payload : null
+      result[row.id] = { from_handle: row.from_handle, payload }
+    }
   }
   return result
 }

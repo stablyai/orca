@@ -82,16 +82,17 @@ export function singleOwnerForUids(
   return botId ? (catalog.get(botId) ?? null) : null
 }
 
-/** Bounded timeout + abort-aware store open and coalesced owner lookup; never admits work after expiry/abort. */
+/** Bounded single-deadline + abort-aware store open and coalesced owner lookup; never admits work after expiry/abort. */
 export async function readOwnerByUid(
   existingStore: () => Promise<OwnerLookupStore | null>,
   uids: readonly string[],
   callerSignal?: AbortSignal,
   timeoutMs = ITEM_OWNER_READ_TIMEOUT_MS
 ): Promise<Map<string, string | null> | null> {
-  if (uids.length === 0 || callerSignal?.aborted) {
+  if (uids.length === 0 || callerSignal?.aborted || timeoutMs <= 0) {
     return null
   }
+  const deadline = Date.now() + timeoutMs
   const openAbort = new AbortController()
   const onCallerAbort = () => openAbort.abort()
   callerSignal?.addEventListener('abort', onCallerAbort, { once: true })
@@ -105,7 +106,8 @@ export async function readOwnerByUid(
     clearTimeout(openTimer)
     callerSignal?.removeEventListener('abort', onCallerAbort)
   }
-  if (!store || callerSignal?.aborted || openAbort.signal.aborted) {
+  const remainingMs = deadline - Date.now()
+  if (!store || callerSignal?.aborted || openAbort.signal.aborted || remainingMs <= 0) {
     return null
   }
   return readCoalescedBatches(
@@ -122,7 +124,7 @@ export async function readOwnerByUid(
     {
       maxBatchSize: MAX_LEGACY_ITEM_UIDS,
       maxCache: MAX_CACHED_ITEM_OWNERS,
-      timeoutMs,
+      timeoutMs: remainingMs,
       signal: callerSignal
     }
   )

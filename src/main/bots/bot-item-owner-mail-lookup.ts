@@ -38,29 +38,40 @@ export type BotItemOwnerMailReader = {
 export type BotItemOwnerProjectionDeps = {
   existingStore: () => Promise<Pick<BotItemsRemote, 'ownerBotIds'> | null>
   bots: () => readonly Pick<Bot, 'id' | 'name'>[]
+  /** Already-open orchestration DB for display projections; never synchronously opens on cold chat-open. */
   getOrchestrationDb: () => BotItemOwnerMailReader | null
+  /** Optional DB getter for explicit user-initiated edits that may open an existing orchestration DB. */
+  getEditOrchestrationDb?: () => BotItemOwnerMailReader | null
+}
+
+function safeMailReader(
+  readDb: () => ReturnType<OrcaRuntimeService['getOpenOrchestrationDb']>
+): BotItemOwnerMailReader | null {
+  try {
+    const db = readDb()
+    return db
+      ? {
+          key: db,
+          readMessages: (messageIds) =>
+            orchestrationReader().read(db, 'botItemMailPayloads', { messageIds })
+        }
+      : null
+  } catch {
+    return null
+  }
 }
 
 export function botItemOwnerDepsForRuntime(
-  runtime: Pick<OrcaRuntimeService, 'botItems' | 'bots' | 'getExistingOrchestrationDb'>
+  runtime: Pick<
+    OrcaRuntimeService,
+    'botItems' | 'bots' | 'getOpenOrchestrationDb' | 'getExistingOrchestrationDb'
+  >
 ): BotItemOwnerProjectionDeps {
   return {
     existingStore: () => runtime.botItems.existingStore(),
     bots: () => runtime.bots.list(),
-    getOrchestrationDb: () => {
-      try {
-        const db = runtime.getExistingOrchestrationDb()
-        return db
-          ? {
-              key: db,
-              readMessages: (messageIds) =>
-                orchestrationReader().read(db, 'botItemMailPayloads', { messageIds })
-            }
-          : null
-      } catch {
-        return null
-      }
-    }
+    getOrchestrationDb: () => safeMailReader(() => runtime.getOpenOrchestrationDb()),
+    getEditOrchestrationDb: () => safeMailReader(() => runtime.getExistingOrchestrationDb())
   }
 }
 

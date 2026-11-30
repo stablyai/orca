@@ -35,8 +35,8 @@ import {
 
 export { botItemOwnerDepsForRuntime, type BotItemOwnerMailReader, type BotItemOwnerProjectionDeps }
 
-/** Explicit human edits strip `from` on save, so allow cold reader/worker startup before giving up. */
-const LEGACY_EDIT_OWNER_TIMEOUT_MS = 10_000
+/** Single total deadline across mail read + store open + owner read for explicit legacy edits. */
+const LEGACY_EDIT_OWNER_TIMEOUT_MS = 2_000
 
 function resolveSingleOwner(
   uids: readonly string[],
@@ -79,12 +79,9 @@ export async function resolveLegacyItemMailOwner(
   if (!ids) {
     return null
   }
-  const mailUids = await resolveMailUidsChunked(
-    deps.getOrchestrationDb(),
-    ids,
-    undefined,
-    LEGACY_EDIT_OWNER_TIMEOUT_MS
-  )
+  const deadline = Date.now() + LEGACY_EDIT_OWNER_TIMEOUT_MS
+  const db = (deps.getEditOrchestrationDb ?? deps.getOrchestrationDb)()
+  const mailUids = await resolveMailUidsChunked(db, ids, undefined, LEGACY_EDIT_OWNER_TIMEOUT_MS)
   const uids: string[] = []
   for (const id of ids) {
     const found = mailUids.get(id)
@@ -93,10 +90,14 @@ export async function resolveLegacyItemMailOwner(
     }
     uids.push(...found)
   }
+  const remainingMs = deadline - Date.now()
+  if (remainingMs <= 0) {
+    return null
+  }
   const uniqueUids = [...new Set(uids)]
   return resolveSingleOwner(
     uniqueUids,
-    await readOwnerByUid(deps.existingStore, uniqueUids, undefined, LEGACY_EDIT_OWNER_TIMEOUT_MS),
+    await readOwnerByUid(deps.existingStore, uniqueUids, undefined, remainingMs),
     deps.bots
   )
 }
@@ -220,7 +221,7 @@ export async function projectBotItemOwnerHistory(
     : new Map<string, string | null>()
   const noteBotIds = legacyNotes
     ? finalizeNoteOwnerBotIds(result.page.items, ownerByUid)
-    : new Map<object, string | null>()
+    : new Map<AgentJournalRenderItem['body'], string | null>()
   const catalog = resolveCatalogOwners(deps.bots, [...cardBotIds.values(), ...noteBotIds.values()])
   if (catalog.size === 0) {
     return result
@@ -310,7 +311,11 @@ export async function projectBotItemOwnerSubscribeEvent(
   if (!nextItems) {
     return event
   }
-  return event.type === 'batch'
-    ? { ...event, batch: { ...event.batch, items: nextItems } }
-    : { ...event, page: { ...event.page, items: nextItems } }
+  if (event.type === 'batch') {
+    return { ...event, batch: { ...event.batch, items: nextItems } }
+  }
+  if (event.type === 'snapshot' || event.type === 'reset') {
+    return { ...event, page: { ...event.page, items: nextItems } }
+  }
+  return event
 }

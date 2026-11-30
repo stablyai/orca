@@ -76,6 +76,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return this._orchestrationDb
   }
 
+  /** The database only if already open in this runtime; never performs synchronous open or disk I/O. */
+  getOpenOrchestrationDb(): OrchestrationDb | null {
+    return this.orchestrationDbClosedForQuit ? null : (this._orchestrationDb ?? null)
+  }
+
   /** The database, opened only if it already exists: a profile without one has no mail to redrive. */
   getExistingOrchestrationDb(): OrchestrationDb | null {
     if (this.orchestrationDbClosedForQuit) {
