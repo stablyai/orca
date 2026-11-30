@@ -201,10 +201,6 @@ const SHOWN_TAIL_ATTEMPTS = 3
 /** Viewers saying they are shown or hidden. A viewer that becomes shown is sent the newest live
  *  text once, in its own delivery order, after any catch-up already queued ahead of it. */
 export class LiveTextViewerShows {
-  /** Shown viewers whose tail every attempt found behind; the next catch-up sends it after itself. */
-  private readonly owed = new WeakSet<Subscriber>()
-  private readonly owedQueued = new WeakSet<Subscriber>()
-
   constructor(
     private readonly deps: {
       isActive: (subscriber: Subscriber) => boolean
@@ -227,7 +223,6 @@ export class LiveTextViewerShows {
     }
     if (subscriber.liveTextShown !== shown) {
       subscriber.liveTextShown = shown
-      this.owed.delete(subscriber)
       noteLiveTextReadersChanged(this.deps.session(subscriber.sessionId))
       if (shown) {
         this.sendTail(subscriber, SHOWN_TAIL_ATTEMPTS)
@@ -242,36 +237,11 @@ export class LiveTextViewerShows {
         return
       }
       // Behind a save, the catch-up already queued for it runs first, then this tries again.
-      if (!subscriberAtHead(subscriber, journal)) {
-        if (attempts > 1) {
-          this.sendTail(subscriber, attempts - 1)
-        } else {
-          // Out of attempts while commits keep landing: owed, so a paused thought is not left stale.
-          this.owed.add(subscriber)
-        }
+      if (!subscriberAtHead(subscriber, journal) && attempts > 1) {
+        this.sendTail(subscriber, attempts - 1)
         return
       }
-      this.owed.delete(subscriber)
       await this.deps.sendTail(subscriber, journal)
-    })
-  }
-
-  /** Called as a catch-up is queued: a tail still owed follows it, one at a time. */
-  followCatchUp(subscriber: Subscriber): void {
-    if (!this.owed.has(subscriber) || this.owedQueued.has(subscriber)) {
-      return
-    }
-    this.owedQueued.add(subscriber)
-    this.deps.enqueue(subscriber, async () => {
-      this.owedQueued.delete(subscriber)
-      const journal = this.deps.journal(subscriber.sessionId)
-      if (!journal || !this.owed.has(subscriber) || !shownViewer(subscriber)) {
-        return
-      }
-      if (subscriberAtHead(subscriber, journal) && this.deps.isActive(subscriber)) {
-        this.owed.delete(subscriber)
-        await this.deps.sendTail(subscriber, journal)
-      }
     })
   }
 }
