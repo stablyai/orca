@@ -44,7 +44,6 @@ function getManifestAssetNames(
     path?: unknown
   } | null
 ): string[] {
-
   const names = new Set<string>()
   for (const file of Array.isArray(parsed?.files) ? parsed.files : []) {
     const value = typeof file.url === 'string' ? file.url : file.path

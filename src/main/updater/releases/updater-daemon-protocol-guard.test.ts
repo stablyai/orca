@@ -47,7 +47,9 @@ function serveReleases(releases: Release[], manifestName: string, latestStable: 
           .join('')}</feed>`
       )
     }
-    const release = releases.find(({ tag }) => url === `${RELEASES}/download/${tag}/${manifestName}`)
+    const release = releases.find(
+      ({ tag }) => url === `${RELEASES}/download/${tag}/${manifestName}`
+    )
     if (release) {
       manifestUrls.push(url)
       return respond(200, manifestYaml(release.tag.slice(1), release.protocol))

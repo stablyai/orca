@@ -35,6 +35,8 @@ export function updateInfoDaemonProtocolError(info: { version: string }): string
 }
 
 export function holdForDaemonProtocol(tag: string, currentVersion: string): 'not-available' {
-  console.info(`[updater] release ${tag} held: older daemon protocol than current=${currentVersion}`)
+  console.info(
+    `[updater] release ${tag} held: older daemon protocol than current=${currentVersion}`
+  )
   return 'not-available'
 }

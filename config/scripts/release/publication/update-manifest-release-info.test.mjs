@@ -22,7 +22,12 @@ const workDir = mkdtempSync(join(tmpdir(), 'orca-update-manifest-'))
 afterAll(() => rmSync(workDir, { recursive: true, force: true }))
 
 const LEGS = [
-  { platform: Platform.MAC, arch: Arch.arm64, file: 'Orca-1.0.0-arm64-mac.zip', yml: 'latest-mac.yml' },
+  {
+    platform: Platform.MAC,
+    arch: Arch.arm64,
+    file: 'Orca-1.0.0-arm64-mac.zip',
+    yml: 'latest-mac.yml'
+  },
   { platform: Platform.WINDOWS, arch: Arch.x64, file: 'orca-windows-setup.exe', yml: 'latest.yml' },
   {
     platform: Platform.WINDOWS,
@@ -31,7 +36,12 @@ const LEGS = [
     yml: 'latest-arm64.yml',
     channel: 'latest-arm64'
   },
-  { platform: Platform.LINUX, arch: Arch.x64, file: 'orca-linux.AppImage', yml: 'latest-linux.yml' },
+  {
+    platform: Platform.LINUX,
+    arch: Arch.x64,
+    file: 'orca-linux.AppImage',
+    yml: 'latest-linux.yml'
+  },
   {
     platform: Platform.LINUX,
     arch: Arch.arm64,
@@ -42,28 +52,31 @@ const LEGS = [
 
 // The updater refuses older-protocol releases only if every built manifest says which protocol it ships.
 describe('built update manifests', () => {
-  it.each(LEGS)('$yml carries the daemon protocol', async ({ platform, arch, file, yml, channel }) => {
-    const outDir = mkdtempSync(join(workDir, 'leg-'))
-    const artifact = join(outDir, file)
-    writeFileSync(artifact, 'installer')
-    const packager = {
-      platform,
-      appInfo: { version: '1.0.0' },
-      platformSpecificBuildOptions: {},
-      config: builderConfig,
-      info: { metadata: {} },
-      getResource: async () => null,
-      emitArtifactCreated: async () => {}
-    }
-    const publish = { ...builderConfig.publish, ...(channel ? { channel } : {}) }
-    const tasks = await createUpdateInfoTasks(
-      { packager, file: artifact, arch, target: { outDir } },
-      [publish]
-    )
-    await writeUpdateInfoFiles(tasks, packager)
+  it.each(LEGS)(
+    '$yml carries the daemon protocol',
+    async ({ platform, arch, file, yml, channel }) => {
+      const outDir = mkdtempSync(join(workDir, 'leg-'))
+      const artifact = join(outDir, file)
+      writeFileSync(artifact, 'installer')
+      const packager = {
+        platform,
+        appInfo: { version: '1.0.0' },
+        platformSpecificBuildOptions: {},
+        config: builderConfig,
+        info: { metadata: {} },
+        getResource: async () => null,
+        emitArtifactCreated: async () => {}
+      }
+      const publish = { ...builderConfig.publish, ...(channel ? { channel } : {}) }
+      const tasks = await createUpdateInfoTasks(
+        { packager, file: artifact, arch, target: { outDir } },
+        [publish]
+      )
+      await writeUpdateInfoFiles(tasks, packager)
 
-    expect(readdirSync(outDir).filter((name) => name.endsWith('.yml'))).toEqual([yml])
-    const manifest = parse(readFileSync(join(outDir, yml), 'utf8'))
-    expect(readManifestDaemonProtocolVersion(manifest)).toBe(PROTOCOL_VERSION)
-  })
+      expect(readdirSync(outDir).filter((name) => name.endsWith('.yml'))).toEqual([yml])
+      const manifest = parse(readFileSync(join(outDir, yml), 'utf8'))
+      expect(readManifestDaemonProtocolVersion(manifest)).toBe(PROTOCOL_VERSION)
+    }
+  )
 })
