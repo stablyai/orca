@@ -23,25 +23,14 @@ import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/se
 import {
   collectRendererTabIdentityKeys,
   extractTitlePublisherSurfaceIds,
-  indexPublishedSnapshotsByWorktree,
-  type AcceptedMobileSnapshotBase,
-  type MobileSessionReconciledFrame
+  indexPublishedSnapshotsByWorktree
 } from './mobile-session-reconciliation-batch'
 import {
+  applyPrecomputedMobileSessionFrame,
   MOBILE_RECONCILIATION_WORKER_MIN_BATCH,
-  reconcileMobileSessionBatchOffMain
+  prepareEligibleMobileSessionBatchOffMain,
+  type PrecomputedMobileSessionBatch
 } from './mobile-session-reconciliation-worker-client'
-
-export type PrecomputedMobileSessionBatch = {
-  byFrame: Map<
-    RuntimeMobileSessionTabsPublication,
-    {
-      item: MobileSessionReconciledFrame
-      capturedAccepted: unknown
-    }
-  >
-  includeTitlePublisher: boolean
-}
 
 export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWithWriteOrchestrationPointerPty {
   storeMobileSessionSnapshot(
@@ -128,57 +117,17 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     ) {
       return null
     }
-    const eligibleFrames: RuntimeMobileSessionTabsPublication[] = []
-    const acceptedByWorktree: Record<string, AcceptedMobileSnapshotBase> = {}
-    const capturedAccepted = new Map<RuntimeMobileSessionTabsPublication, unknown>()
-    for (const frame of snapshots) {
-      if (
-        this.removedMobileSessionWorktreeIds.has(frame.worktree) ||
-        this.mobileSessionTabsByWorktree.has(frame.worktree)
-      ) {
-        continue
-      }
-      if (
-        frame.tabs.some((tab) => tab.type === 'terminal') &&
-        this.hasHostAuthoritativeTerminalMembershipForWorktree(frame.worktree)
-      ) {
-        continue
-      }
-      eligibleFrames.push(frame)
-      const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(frame.worktree)
-      capturedAccepted.set(frame, accepted)
-      if (accepted) {
-        acceptedByWorktree[frame.worktree] = {
-          publicationEpoch: accepted.publicationEpoch,
-          rendererVersion: accepted.rendererVersion,
-          ...(accepted.worktreeInstanceId !== undefined
-            ? { worktreeInstanceId: accepted.worktreeInstanceId }
-            : {}),
-          ...(accepted.browserPageInventory !== undefined
-            ? { browserPageInventory: accepted.browserPageInventory }
-            : {})
-        }
-      }
-    }
-    if (eligibleFrames.length < MOBILE_RECONCILIATION_WORKER_MIN_BATCH) {
-      return null
-    }
-    const includeTitlePublisher = typeof rendererGeneration === 'string'
-    const result = await reconcileMobileSessionBatchOffMain({
-      frames: eligibleFrames,
-      acceptedByWorktree,
-      includeTitlePublisher,
-      ...(publishedSnapshots && publishedSnapshots !== snapshots ? { publishedSnapshots } : {})
+    return prepareEligibleMobileSessionBatchOffMain({
+      snapshots,
+      publishedSnapshots,
+      includeTitlePublisher: typeof rendererGeneration === 'string',
+      isRemovedWorktree: (worktreeId) => this.removedMobileSessionWorktreeIds.has(worktreeId),
+      getExistingSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+      getAcceptedSnapshot: (worktreeId) =>
+        this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId),
+      hasHostAuthoritativeTerminalMembership: (worktreeId) =>
+        this.hasHostAuthoritativeTerminalMembershipForWorktree(worktreeId)
     })
-    const byFrame: PrecomputedMobileSessionBatch['byFrame'] = new Map()
-    for (let index = 0; index < eligibleFrames.length; index++) {
-      const frame = eligibleFrames[index]!
-      byFrame.set(frame, {
-        item: result.items[index]!,
-        capturedAccepted: capturedAccepted.get(frame)
-      })
-    }
-    return { byFrame, includeTitlePublisher }
   }
 
   // Returns the worktrees whose stored snapshot object changed during this
@@ -305,6 +254,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       this.hasAuthoritativeWindow() &&
       !this.nativeChatDraftResolutions.hasPending()
     const structuredChatHost = canApplyPrecomputed ? getStructuredAgentSessionHost() : null
+    const precomputedChangedResolved = new Set<string>()
     let publishedByWorktree: Map<string, RuntimeMobileSessionTabsPublication> | undefined
     for (const frame of acceptedSnapshots) {
       nextWorktrees.add(frame.worktree)
@@ -312,44 +262,26 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       // Order renderer frames by their own accepted pair; main-local version bumps must not reject newer renderer revisions.
       const accepted = this.acceptedRendererMobileSnapshotByWorktree.get(frame.worktree)
       const pre = canApplyPrecomputed ? precomputed.byFrame.get(frame) : undefined
-      if (pre && existing === undefined && accepted === pre.capturedAccepted) {
-        if (pre.item.status === 'skip') {
-          continue
-        }
-        if (pre.item.status === 'resync') {
-          resyncWorktreeIds.add(frame.worktree)
-          this.acceptedRendererMobileSnapshotByWorktree.delete(frame.worktree)
-          continue
-        }
-        const stamped = pre.item.unchangedFromFrame ? frame : pre.item.snapshot!
-        const chatReconciled = structuredChatHost
-          ? reconcileChatTabIdentities(stamped, undefined)
-          : stamped
-        if (chatReconciled !== stamped) {
-          this.storeMobileSessionSnapshot(frame.worktree, chatReconciled)
-        } else {
-          this.mobileSessionTabsByWorktree.setWithPtyIds(frame.worktree, stamped, pre.item.ptyIds)
-        }
-        this.acceptedRendererMobileSnapshotByWorktree.set(frame.worktree, {
-          publicationEpoch: stamped.publicationEpoch,
-          rendererVersion: frame.snapshotVersion,
-          rendererTabCount: pre.item.rendererTabCount,
-          rendererTabIdentityKeys: new Set(pre.item.rendererTabIdentityKeys),
-          ...(stamped.worktreeInstanceId !== undefined
-            ? { worktreeInstanceId: stamped.worktreeInstanceId }
-            : {}),
-          ...(stamped.browserPageInventory !== undefined
-            ? { browserPageInventory: stamped.browserPageInventory }
-            : {}),
-          ...(includeTitlePublisher
-            ? {
-                titlePublisher: {
-                  windowId: this.authoritativeWindowId!,
-                  rendererGeneration: rendererGeneration!,
-                  surfaceIds: new Set(pre.item.titlePublisherSurfaceIds ?? [])
-                }
-              }
-            : {})
+      if (pre && existing === pre.capturedExisting && accepted === pre.capturedAccepted) {
+        applyPrecomputedMobileSessionFrame({
+          frame,
+          existing,
+          item: pre.item,
+          includeTitlePublisher,
+          authoritativeWindowId: this.authoritativeWindowId,
+          rendererGeneration,
+          reconcileChat: structuredChatHost ? reconcileChatTabIdentities : (snapshot) => snapshot,
+          storeReconciledChatSnapshot: (worktree, snapshot) =>
+            this.storeMobileSessionSnapshot(worktree, snapshot),
+          setWithPtyIds: (worktree, snapshot, ptyIds) =>
+            this.mobileSessionTabsByWorktree.setWithPtyIds(worktree, snapshot, ptyIds),
+          setAccepted: (worktree, entry) =>
+            this.acceptedRendererMobileSnapshotByWorktree.set(worktree, entry),
+          deleteAccepted: (worktree) =>
+            this.acceptedRendererMobileSnapshotByWorktree.delete(worktree),
+          resyncWorktreeIds,
+          changedWorktreeIds,
+          precomputedChangedResolved
         })
         continue
       }
@@ -452,6 +384,9 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       }
     } else {
       for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
+        if (precomputedChangedResolved.has(worktreeId)) {
+          continue
+        }
         const previous = before.get(worktreeId)
         if (
           previous !== snapshot &&
