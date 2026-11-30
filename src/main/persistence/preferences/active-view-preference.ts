@@ -48,7 +48,9 @@ export class ActiveViewPreference {
     const storedActiveView = readActiveView(this.file)
     const fallbackActiveView = isTopLevelView(legacyActiveView) ? legacyActiveView : 'terminal'
     this.activeView = storedActiveView ?? fallbackActiveView
-    this.persistedActiveView = storedActiveView
+    // Avoid writing the default view to disk on unrelated flushes before set() is ever called.
+    this.persistedActiveView =
+      storedActiveView ?? (fallbackActiveView === 'terminal' ? 'terminal' : null)
   }
 
   get(): TopLevelView {
