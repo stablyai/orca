@@ -24,11 +24,15 @@ function oneLine(text: string | null | undefined): string {
 // A worktree agent row or a session tab's AgentStatusEntry, which leaves these optional.
 type AgentPreviewSource = Pick<RuntimeWorktreeAgentRow, 'prompt'> & {
   lastAssistantMessage?: string | null
+  lastAssistantMessagePreview?: string | null
   toolName?: string | null
   toolInput?: string | null
 }
 
 function lastMessage(agent: AgentPreviewSource): string {
+  if (typeof agent.lastAssistantMessagePreview === 'string') {
+    return agent.lastAssistantMessagePreview
+  }
   const message = agent.lastAssistantMessage
   return message ? oneLine(withoutNativeChatVisualDirectiveLines(message)) : ''
 }

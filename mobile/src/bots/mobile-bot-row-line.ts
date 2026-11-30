@@ -36,7 +36,8 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
       agentType: row.agentType ?? undefined,
       toolName: row.toolName ?? undefined,
       toolInput: row.toolInput ?? undefined,
-      lastAssistantMessage: row.lastAssistantMessage ?? undefined
+      lastAssistantMessage: row.lastAssistantMessage ?? undefined,
+      lastAssistantMessagePreview: row.lastAssistantMessagePreview ?? undefined
     }
     return compactAgentStatusLine({
       entry,

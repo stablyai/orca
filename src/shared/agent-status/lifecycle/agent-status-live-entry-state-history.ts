@@ -39,7 +39,8 @@ export function resolveAgentStatusLiveEntryStateHistory(
       history = history.slice(history.length - AGENT_STATE_HISTORY_MAX)
     }
     if (existing.state === 'done') {
-      lastCompletedAssistantMessage = existing.lastAssistantMessage
+      lastCompletedAssistantMessage =
+        existing.lastAssistantMessagePreview ?? existing.lastAssistantMessage
     }
   }
   return {

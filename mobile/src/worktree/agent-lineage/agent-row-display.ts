@@ -79,7 +79,10 @@ export function agentDisplayForkedLead(
 // Match desktop's compact row: name then message, else message → prompt → state; Stop leads while ending the turn.
 export function agentDisplayLabel(row: RuntimeWorktreeAgentRow, now: number, t: Translate): string {
   const name = row.conversationName?.trim()
-  const message = row.lastAssistantMessage?.trim()
+  const message =
+    typeof row.lastAssistantMessagePreview === 'string'
+      ? row.lastAssistantMessagePreview
+      : row.lastAssistantMessage?.trim()
   if (row.state === 'working' && row.mainAgent?.stopping === true) {
     const stopping = t('worktree.agentRowDisplay.stopping', 'Stopping…')
     return name ? `${stopping} · ${name}` : stopping

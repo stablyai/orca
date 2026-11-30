@@ -11,6 +11,7 @@ import {
 } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
+  normalizeAssistantMessagePreview,
   normalizeOptionalField,
   normalizePromptField
 } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
@@ -28,6 +29,7 @@ export type JournalRequestStatus = {
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
   lastAssistantMessage?: string
+  lastAssistantMessagePreview?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
 }
@@ -136,11 +138,15 @@ export function readJournalSqlRequestStatus(
     }
   }
   const lastAssistantMessage = normalizeOptionalField(assistant, AGENT_STATUS_MAX_FIELD_LENGTH)
+  const lastAssistantMessagePreview = lastAssistantMessage
+    ? normalizeAssistantMessagePreview(assistant)
+    : undefined
   return {
     hasRequest: true,
     latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
+    ...(lastAssistantMessagePreview !== undefined ? { lastAssistantMessagePreview } : {}),
     ...(quietAnswer ? { quietAnswer: true as const } : {})
   }
 }

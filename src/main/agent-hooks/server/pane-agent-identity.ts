@@ -1,6 +1,7 @@
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { promoteSavedLiveResumeRecord } from '../../../shared/agent-session/lifecycle/resume/promote-saved-live-resume-record'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { normalizeAssistantMessagePreview } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { agentMainAgentVerdict } from '../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
 export type PaneAgentIdentity = {
@@ -80,7 +81,14 @@ export function paneAgentIdentity(args: {
       ...(saved.mainAgent ? { mainAgent: saved.mainAgent } : {}),
       prompt: saved.prompt,
       agentType: saved.agent,
-      ...(saved.lastAssistantMessage ? { lastAssistantMessage: saved.lastAssistantMessage } : {})
+      ...(saved.lastAssistantMessage
+        ? {
+            lastAssistantMessage: saved.lastAssistantMessage,
+            lastAssistantMessagePreview: normalizeAssistantMessagePreview(
+              saved.lastAssistantMessage
+            )
+          }
+        : {})
     },
     // The promotion restamps its clock; the exit must postdate the record as saved.
     ended: endedSince(args, saved.updatedAt)

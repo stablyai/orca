@@ -1,5 +1,5 @@
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { markdownPreviewText } from '../../../shared/markdown/markdown-plain-line'
 
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
@@ -49,8 +49,10 @@ export function normalizePreviewText(value: string, role?: string): string | nul
   )
 }
 
-function previewSource(text: string, dropVisualLines: boolean): string {
-  return dropVisualLines ? withoutNativeChatVisualDirectiveLines(text) : text
+function previewSource(text: string, stripAssistantMarkdown: boolean): string {
+  return stripAssistantMarkdown
+    ? markdownPreviewText(text, { maxLength: SESSION_PREVIEW_TEXT_LIMIT })
+    : text
 }
 
 function normalizeContentText(

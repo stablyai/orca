@@ -1,6 +1,7 @@
 // Every host's group list as a hook, apart from bot-group-catalog so tab bars can read it without the store.
 import { useSyncExternalStore } from 'react'
 import type { BotGroup } from '../../../shared/bots/bot-group'
+import { markdownPreviewText } from '../../../shared/markdown/markdown-plain-line'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -44,7 +45,16 @@ async function readBotHostGroups(hostId: ExecutionHostId): Promise<void> {
     'bots.groups.list'
   )
   if (revision === requests.get(hostId)) {
-    publishBotGroups(result.groups, hostId)
+    publishBotGroups(
+      result.groups.map((group) => {
+        if (!group.latest) {
+          return group
+        }
+        const text = markdownPreviewText(group.latest.text, { maxLength: 500 })
+        return text === group.latest.text ? group : { ...group, latest: { ...group.latest, text } }
+      }),
+      hostId
+    )
   }
 }
 

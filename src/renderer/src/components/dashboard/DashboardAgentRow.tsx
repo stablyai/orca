@@ -180,6 +180,9 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const lastAssistantMessage = agent.childRow
     ? agentChildRowMessageLine(agent.childRow, t)
     : (agent.entry.lastAssistantMessage?.trim() ?? '')
+  const lastAssistantMessagePreview = agent.childRow
+    ? lastAssistantMessage
+    : (agent.entry.lastAssistantMessagePreview ?? lastAssistantMessage)
   const isInterrupted = agentVerdictDisplayMark(agent.entry) === 'interrupted'
   const lineage = agent.lineage
   const isLineageChild = lineage?.depth === 1
@@ -396,6 +399,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         isInterrupted={isInterrupted}
         stoppedByUser={agentMainAgentVerdict(agent.entry) === 'cancellation'}
         lastAssistantMessage={lastAssistantMessage}
+        previewTitle={lastAssistantMessagePreview}
       />
     </div>
   )

@@ -53,6 +53,8 @@ export type RuntimeWorktreeAgentRow = {
   /** `conversationName` names a forked native chat, drawn after the fork mark. Old hosts omit it. */
   conversationForked?: true
   lastAssistantMessage: string | null
+  /** Precomputed one-line plain-text preview of lastAssistantMessage; old hosts omit it. */
+  lastAssistantMessagePreview?: string | null
   toolName: string | null
   toolInput: string | null
   interrupted: boolean

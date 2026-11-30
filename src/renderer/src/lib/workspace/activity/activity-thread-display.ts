@@ -190,6 +190,7 @@ export function getActivityThreadStatusPreview(
     | 'toolName'
     | 'toolInput'
     | 'lastAssistantMessage'
+    | 'lastAssistantMessagePreview'
     | 'lastCompletedAssistantMessage'
     | 'interrupted'
     | 'mainAgent'
@@ -206,7 +207,12 @@ export function getActivityThreadStatusPreview(
   if (toolPreview) {
     return toolPreview
   }
-  const assistant = usefulAssistantReply(entry.lastAssistantMessage ?? '', entry)
+  const assistant = usefulAssistantReply(
+    entry.lastAssistantMessagePreview !== undefined
+      ? entry.lastAssistantMessagePreview
+      : (entry.lastAssistantMessage ?? ''),
+    entry
+  )
   if (assistant) {
     return assistant
   }
@@ -225,6 +231,7 @@ export function resolveActivityThreadStatusPreview(
     | 'toolName'
     | 'toolInput'
     | 'lastAssistantMessage'
+    | 'lastAssistantMessagePreview'
     | 'lastCompletedAssistantMessage'
     | 'interrupted'
     | 'mainAgent'

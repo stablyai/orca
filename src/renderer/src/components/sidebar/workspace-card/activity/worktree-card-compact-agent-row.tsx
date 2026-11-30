@@ -152,7 +152,10 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
   // and the hold is never one commit behind the message it replaces.
   const turn = agent.entry.stateStartedAt
-  const currentMessage = agent.entry.lastAssistantMessage?.trim() ?? ''
+  const currentMessage =
+    agent.entry.lastAssistantMessagePreview !== undefined
+      ? agent.entry.lastAssistantMessagePreview
+      : (agent.entry.lastAssistantMessage?.trim() ?? '')
   const turnHoldable = agent.state === 'working' && turn > 0
   const [held, setHeld] = useState<{ turn: number; message: string } | null>(null)
   if (turnHoldable && currentMessage) {

@@ -3,6 +3,7 @@
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
+import { markdownPreviewText } from '../../markdown/markdown-plain-line'
 
 /** Maximum character length for the prompt field. Truncated on parse. */
 export const AGENT_STATUS_MAX_FIELD_LENGTH = 200
@@ -264,6 +265,23 @@ export function normalizeOptionalField(value: unknown, maxLength: number): strin
   }
   const normalized = normalizeField(value, maxLength)
   return normalized.length > 0 ? normalized : undefined
+}
+
+/** Precompute a one-line plain-text preview from assistant prose on ingest; returns '' for visual-only replies. */
+export function normalizeAssistantMessagePreview(
+  message: string | undefined,
+  isToolOutput = false
+): string | undefined {
+  if (!message) {
+    return undefined
+  }
+  const preview = markdownPreviewText(message, {
+    isToolOutput,
+    maxLength: AGENT_STATUS_MAX_FIELD_LENGTH
+  })
+  return preview.length > 0
+    ? truncatePreservingSurrogates(preview, AGENT_STATUS_MAX_FIELD_LENGTH)
+    : ''
 }
 
 export function normalizeOptionalMultilineField(

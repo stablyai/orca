@@ -210,6 +210,9 @@ export function buildAgentStatusLiveEntry(
     toolInput: payload.toolInput,
     interactivePrompt: payload.interactivePrompt,
     lastAssistantMessage: payload.lastAssistantMessage,
+    ...(payload.lastAssistantMessagePreview !== undefined
+      ? { lastAssistantMessagePreview: payload.lastAssistantMessagePreview }
+      : {}),
     lastAssistantMessageIsToolOutput: payload.lastAssistantMessageIsToolOutput,
     ...(lastCompletedAssistantMessage ? { lastCompletedAssistantMessage } : {}),
     orchestration,

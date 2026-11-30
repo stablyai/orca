@@ -1,20 +1,25 @@
 import {
-  BotGroupLatestSchema,
   BotGroupSchema,
   BotGroupMessageSchema,
   LegacyBotGroupSchema,
   type LegacyBotGroup
 } from '../../shared/bots/bot-group-schema'
 import type Database from '../sqlite/sync-database'
-import { botGroupRoom } from '../../shared/bots/bot-group'
-import type {
-  BotGroup,
-  BotGroupLatest,
-  BotGroupMember,
-  BotGroupMessage,
-  BotGroupTurn
+import {
+  botGroupRoom,
+  type BotGroup,
+  type BotGroupLatest,
+  type BotGroupMember,
+  type BotGroupMessage,
+  type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import { createBotGroupTables, withoutClearedRoster } from './bot-group-store-tables'
+import {
+  botGroupLatestPreviewText,
+  createBotGroupTables,
+  withBotGroupSidebarRow,
+  withoutClearedRoster,
+  type BotGroupLatestOrder
+} from './bot-group-store-tables'
 
 // The row's sequence is the message order; the record keeps everything else.
 const MessageRecordSchema = BotGroupMessageSchema.omit({ sequence: true })
@@ -45,17 +50,7 @@ export class BotGroupStore {
         .all()
         .map((row) => [String(row.group_id), row])
     )
-    return this.list().map((group) => {
-      const row = rows.get(group.id)
-      const latest = row?.latest
-        ? BotGroupLatestSchema.safeParse(JSON.parse(String(row.latest)))
-        : null
-      return {
-        ...group,
-        ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
-        ...(latest?.success ? { latest: latest.data } : {})
-      }
-    })
+    return this.list().map((group) => withBotGroupSidebarRow(group, rows.get(group.id)))
   }
 
   // Kept beside the record, so a membership edit that writes the record back keeps them.
@@ -83,7 +78,7 @@ export class BotGroupStore {
    * that can tie. Its text is one short line: the row shows only the start.
    */
   setLatest(groupId: string, latest: BotGroupLatest, order: BotGroupLatestOrder): boolean {
-    const text = latest.text.replace(/\s+/g, ' ').trim().slice(0, 500)
+    const text = botGroupLatestPreviewText(latest.text)
     // The order rides in the stored JSON; the listing's schema parse drops it.
     const sequence = 'post' in order ? order.post : order.after
     const tie = 'post' in order ? -1 : order.reply
@@ -355,6 +350,3 @@ export class BotGroupStore {
     }
   }
 }
-
-/** Where a latest post sits in the room: a post's own sequence, or a reply's place after one. */
-export type BotGroupLatestOrder = { post: number } | { after: number; reply: number }

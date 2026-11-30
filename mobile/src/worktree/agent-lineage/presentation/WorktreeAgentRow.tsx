@@ -57,9 +57,9 @@ function WorktreeAgentRowComponent({
   // Visuals render only in transcript; row keeps surrounding prose and treats visual-only reply as empty.
   const reply = agent.lastAssistantMessage
   const label = agentDisplayLabel(
-    reply
-      ? { ...agent, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(reply) }
-      : agent,
+    typeof agent.lastAssistantMessagePreview === 'string' || !reply
+      ? agent
+      : { ...agent, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(reply) },
     now,
     t
   )

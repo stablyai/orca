@@ -147,6 +147,10 @@ export function buildMirroredAgentStatusPatch(
             lastAssistantMessage:
               (hostIdentityPredatesCurrentTurn ? undefined : entry.lastAssistantMessage) ??
               existing.lastAssistantMessage,
+            lastAssistantMessagePreview:
+              hostIdentityPredatesCurrentTurn || entry.lastAssistantMessage === undefined
+                ? existing.lastAssistantMessagePreview
+                : entry.lastAssistantMessagePreview,
             lastAssistantMessageIsToolOutput:
               hostIdentityPredatesCurrentTurn || entry.lastAssistantMessage === undefined
                 ? existing.lastAssistantMessageIsToolOutput

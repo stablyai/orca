@@ -63,6 +63,7 @@ export function agentStatusEntryEqual(
     a.toolInput === b.toolInput &&
     a.interactivePrompt === b.interactivePrompt &&
     a.lastAssistantMessage === b.lastAssistantMessage &&
+    a.lastAssistantMessagePreview === b.lastAssistantMessagePreview &&
     a.lastAssistantMessageIsToolOutput === b.lastAssistantMessageIsToolOutput &&
     a.interrupted === b.interrupted &&
     mainAgentStatusEqual(a.mainAgent, b.mainAgent) &&

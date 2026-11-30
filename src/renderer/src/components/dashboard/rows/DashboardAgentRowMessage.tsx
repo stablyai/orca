@@ -13,13 +13,15 @@ type DashboardAgentRowMessageProps = {
   /** Whether that request was the user's Stop; a newer send replacing the turn names no one. */
   stoppedByUser: boolean
   lastAssistantMessage: string
+  previewTitle?: string
 }
 
 export function DashboardAgentRowMessage({
   expanded,
   isInterrupted,
   stoppedByUser,
-  lastAssistantMessage
+  lastAssistantMessage,
+  previewTitle
 }: DashboardAgentRowMessageProps): React.JSX.Element | null {
   const t = useTranslate()
   // Warm the sidebar’s only boot-visible markdown chunk on mount rather than waiting for text.
@@ -60,7 +62,7 @@ export function DashboardAgentRowMessage({
             !expanded &&
               'truncate whitespace-nowrap [&_*]:inline [&_*]:!whitespace-nowrap [&_*]:!m-0 [&_*]:!p-0 [&_ul]:list-none [&_ol]:list-none [&_br]:hidden'
           )}
-          title={!expanded ? lastAssistantMessage : undefined}
+          title={!expanded ? (previewTitle ?? lastAssistantMessage) : undefined}
         />
       ) : null}
     </div>

@@ -1,8 +1,29 @@
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
 import { isAiVaultTitleAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { normalizeAssistantMessagePreview } from '../../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { AgentStatusProjection } from '../projection/agent-status-projection'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+
+function withLastAssistantMessagePreview(
+  entry: AgentStatusEntry,
+  prior?: AgentStatusEntry
+): AgentStatusEntry {
+  if (entry.lastAssistantMessagePreview !== undefined || !entry.lastAssistantMessage) {
+    return entry
+  }
+  const preview =
+    prior &&
+    prior.lastAssistantMessage === entry.lastAssistantMessage &&
+    prior.lastAssistantMessageIsToolOutput === entry.lastAssistantMessageIsToolOutput &&
+    prior.lastAssistantMessagePreview !== undefined
+      ? prior.lastAssistantMessagePreview
+      : normalizeAssistantMessagePreview(
+          entry.lastAssistantMessage,
+          entry.lastAssistantMessageIsToolOutput === true
+        )
+  return preview !== undefined ? { ...entry, lastAssistantMessagePreview: preview } : entry
+}
 
 export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 
@@ -66,8 +87,9 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     draft.titleRevision = this.titleRevision
     draft.sessionRevision = this.sessionRevision
     draft.pending ??= new Map()
-    for (const [key, value] of replacements) {
+    for (const [key, rawValue] of replacements) {
       const prior = draft.get(key)
+      const value = rawValue ? withLastAssistantMessagePreview(rawValue, prior) : null
       if (prior === (value ?? undefined)) {
         continue
       }
@@ -269,9 +291,11 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
 export function acceptedAgentStatuses(
   rows: Iterable<readonly [string, AgentStatusEntry]> = []
 ): AcceptedAgentStatuses {
-  const accepted = new Map(rows)
+  const accepted = new Map<string, AgentStatusEntry>()
   let sleepingCount = 0
-  for (const row of accepted.values()) {
+  for (const [key, rawRow] of rows) {
+    const row = withLastAssistantMessagePreview(rawRow)
+    accepted.set(key, row)
     if (row.paneSleep) {
       sleepingCount++
     }

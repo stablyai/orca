@@ -22,6 +22,7 @@ import {
 } from '../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
 import { childWorkBackgroundCommands } from '../../../shared/agent-status/lifecycle/agent-background-wait'
+import { normalizeAssistantMessagePreview } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { AgentHookServerIngestTerminal } from './server-ingest-terminal'
 
 export abstract class AgentHookServerIngestStructured extends AgentHookServerIngestTerminal {
@@ -117,6 +118,15 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
     }
     const snapshot = this.canonicalStatusStore.getRevision()
     const observedAt = Math.max(Date.now(), priorStatus?.receivedAt ?? 0)
+    const lastAssistantMessagePreview =
+      summary.lastAssistantMessagePreview !== undefined
+        ? summary.lastAssistantMessagePreview
+        : summary.lastAssistantMessage
+          ? priorStatus?.lastAssistantMessage === summary.lastAssistantMessage &&
+            priorStatus.lastAssistantMessagePreview !== undefined
+            ? priorStatus.lastAssistantMessagePreview
+            : normalizeAssistantMessagePreview(summary.lastAssistantMessage)
+          : undefined
     const status: AgentStatusIpcPayload = {
       paneKey,
       tabId,
@@ -140,6 +150,7 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
       ...(summary.lastAssistantMessage
         ? { lastAssistantMessage: summary.lastAssistantMessage }
         : {}),
+      ...(lastAssistantMessagePreview !== undefined ? { lastAssistantMessagePreview } : {}),
       receivedAt: observedAt,
       // Child-held work needs a live observation clock; the stopped main-agent journal would make it expire.
       evidenceObservedAt: isAgentStatusHeldOpenByChildWork({ state, mainAgent })

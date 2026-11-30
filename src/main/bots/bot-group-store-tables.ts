@@ -1,5 +1,36 @@
 import type Database from '../sqlite/sync-database'
-import type { BotGroup } from '../../shared/bots/bot-group'
+import type { BotGroup, BotGroupLatest } from '../../shared/bots/bot-group'
+import { BotGroupLatestSchema } from '../../shared/bots/bot-group-schema'
+import { markdownPreviewText } from '../../shared/markdown/markdown-plain-line'
+
+/** Where a latest post sits in the room: a post's own sequence, or a reply's place after one. */
+export type BotGroupLatestOrder = { post: number } | { after: number; reply: number }
+
+export function botGroupLatestPreviewText(text: string): string {
+  return markdownPreviewText(text, { maxLength: 500 }).slice(0, 500)
+}
+
+export function parseBotGroupLatest(raw: unknown): BotGroupLatest | undefined {
+  if (!raw) {
+    return undefined
+  }
+  const latest = BotGroupLatestSchema.safeParse(JSON.parse(String(raw)))
+  return latest.success
+    ? { ...latest.data, text: botGroupLatestPreviewText(latest.data.text) }
+    : undefined
+}
+
+export function withBotGroupSidebarRow(
+  group: BotGroup,
+  row: Record<string, unknown> | undefined
+): BotGroup {
+  const latest = parseBotGroupLatest(row?.latest)
+  return {
+    ...group,
+    ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
+    ...(latest ? { latest } : {})
+  }
+}
 
 // The group store's tables, and what keeps their records whole across builds.
 

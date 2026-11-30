@@ -63,7 +63,10 @@ export function completedTurnFields(
   status: AgentStatusEntry
 ): Pick<
   AgentStatusEntry,
-  'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput' | 'interrupted'
+  | 'lastAssistantMessage'
+  | 'lastAssistantMessagePreview'
+  | 'lastAssistantMessageIsToolOutput'
+  | 'interrupted'
 > {
   if (status.state !== 'done') {
     return {}
@@ -72,6 +75,9 @@ export function completedTurnFields(
     ...(status.lastAssistantMessage
       ? {
           lastAssistantMessage: status.lastAssistantMessage,
+          ...(status.lastAssistantMessagePreview !== undefined
+            ? { lastAssistantMessagePreview: status.lastAssistantMessagePreview }
+            : {}),
           ...(status.lastAssistantMessageIsToolOutput != null
             ? { lastAssistantMessageIsToolOutput: status.lastAssistantMessageIsToolOutput }
             : {})
