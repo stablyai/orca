@@ -43,6 +43,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     getActiveWorktreeConnectionId,
     refreshCanPaste,
     activeSessionTab,
+    activeSessionTabIdRef,
     agentSessionHostSupport,
     hostId,
     terminalsLoaded
@@ -85,12 +86,14 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
   const structuredNativeChat = activeSessionTab?.type === 'agent-session'
   const nativeChatSessionId = resolveMobileNativeChatSessionId(activeSessionTab)
   // Terminal attachments paste immediately; native chat defers composer chips until submit.
-  const { attachImage, isAttaching, nativeChatImages, nativeChatFiles } =
+  const { attachImage, isAttaching, isAttachmentBusy, nativeChatImages, nativeChatFiles } =
     useMobileSessionImageAttachments({
       client,
       agent,
       activeHandle,
       activeHandleRef,
+      activeTabId: activeSessionTab?.id ?? null,
+      activeTabIdRef: activeSessionTabIdRef,
       canSend,
       connState,
       deviceTokenRef,
@@ -164,6 +167,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     flushPendingLiveInputBeforeAttachmentSend,
     attachImage,
     isAttaching,
+    isAttachmentBusy,
     nativeChatImages,
     nativeChatStructuredComposer
   }

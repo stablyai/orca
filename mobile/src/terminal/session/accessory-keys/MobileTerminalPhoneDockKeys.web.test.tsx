@@ -15,7 +15,8 @@ import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
 vi.mock('../../../i18n/use-mobile-translation', () => ({
-  useMobileTranslation: () => (_key: string, fallback: string) => fallback
+  useMobileTranslation: () => (_key: string, fallback: string, args?: Record<string, string>) =>
+    fallback.replace(/{{(\w+)}}/g, (match, name) => args?.[name] ?? match)
 }))
 vi.mock('lucide-react-native', () => {
   const Icon = () => null
@@ -63,6 +64,7 @@ type DockFields = Pick<
   | 'activeHandleRef'
   | 'insets'
   | 'isAttaching'
+  | 'isAttachmentBusy'
   | 'terminalModes'
   | 'visibleBuiltInAccessoryKeys'
   | 'attachImage'
@@ -135,9 +137,11 @@ function renderDock(
     activeHandleRef: { current: 'term-1' },
     insets: { top: 0, right: 0, bottom: 0, left: 0 },
     isAttaching: false,
+    isAttachmentBusy: false,
     terminalModes: new Map(),
     visibleBuiltInAccessoryKeys: options.visible ?? TERMINAL_ACCESSORY_KEY_DEFINITIONS,
-    attachImage: vi.fn<DockFields['attachImage']>(async () => {
+    attachImage: vi.fn<DockFields['attachImage']>(async (_source, beforePick) => {
+      beforePick?.()
       events.push('picker')
     }),
     toggleDisplayMode: vi.fn<DockFields['toggleDisplayMode']>(async () => {})
@@ -344,7 +348,7 @@ it('shows the other built-in keys as the key settings show and order them, the n
   const keys = [...dock().querySelectorAll('[aria-label]')].map((node) =>
     node.getAttribute('aria-label')
   )
-  expect(keys).not.toContain('Shift Tab')
+  expect(keys.filter((label) => label === 'Shift Tab')).toHaveLength(1)
   expect(keys.indexOf('Space')).toBeLessThan(keys.indexOf('Forward delete'))
   expect(keys.indexOf('Arrow Right')).toBeLessThan(keys.indexOf('Space'))
   // The ⋯ sheet's own row always showed these, so they stay.
@@ -387,8 +391,8 @@ it('sends the open keys’ ⌫ once for a keyboard press', () => {
 
 it('says which Ctrl or Alt is held for one key and which is locked', () => {
   renderDock({ modifiers: { ctrl: 'once', alt: 'locked', shift: 'off' } })
-  expect(key('Control', dock()).getAttribute('aria-valuetext')).toBe('For the next key')
-  expect(key('Alt', dock()).getAttribute('aria-valuetext')).toBe('Locked')
+  expect(key('Control, For the next key', dock())).toBeTruthy()
+  expect(key('Alt, Locked', dock())).toBeTruthy()
 })
 
 it('latches Ctrl and Alt from the open keys', () => {
@@ -429,7 +433,7 @@ it('opens no picker for a terminal that is no longer the active one', () => {
   const { fields, onCollapseDock } = renderDock()
   fields.activeHandleRef.current = 'term-2'
   assistiveClick(key('Photo'))
-  expect(onCollapseDock).toHaveBeenCalledTimes(1)
+  expect(onCollapseDock).not.toHaveBeenCalled()
   expect(fields.attachImage).not.toHaveBeenCalled()
 })
 
@@ -489,7 +493,7 @@ it('cancels a press when the finger scrolls the keys, sending nothing', () => {
 it('cancels a held arrow when the keys scroll under the finger, sending nothing more', () => {
   const { sent, fields } = renderDock()
   const target = key('Arrow Left', dock())
-  const scroller = dock().firstElementChild
+  const scroller = dock().lastElementChild
   if (!(scroller instanceof HTMLElement)) {
     throw new Error('no scroller in the open keys')
   }

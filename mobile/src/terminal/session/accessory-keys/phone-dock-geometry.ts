@@ -1,11 +1,28 @@
 import { spacing } from '../../../theme/mobile-theme'
 import type { TerminalKeyboardAvoidanceMetrics } from '../../webview/terminal-webview-contract'
-import { PHONE_BAR_KEY_SIZE, PHONE_DOCK_PADDING } from './terminal-dock-styles'
+import {
+  PHONE_BAR_GAP,
+  PHONE_BAR_KEY_SIZE,
+  PHONE_BAR_PADDING,
+  PHONE_DOCK_BORDER_WIDTH,
+  PHONE_DOCK_PADDING,
+  PHONE_DOCK_SHORTCUT_HEADING_GAP,
+  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT
+} from './terminal-dock-styles'
 
 /** The open keys' tallest height; past it they scroll. */
 export const PHONE_DOCK_MAX_HEIGHT = 445
-/** One real row of 48 pt keys with the dock's padding: less than this isn't worth opening. */
-export const PHONE_DOCK_MIN_HEIGHT = PHONE_BAR_KEY_SIZE + 2 * PHONE_DOCK_PADDING
+// Three pinned rows plus the heading, well edge and padding. Keep one key's height to scroll the rest.
+export const PHONE_DOCK_MIN_HEIGHT =
+  PHONE_DOCK_BORDER_WIDTH +
+  2 * PHONE_DOCK_PADDING +
+  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT +
+  PHONE_DOCK_SHORTCUT_HEADING_GAP +
+  4 * PHONE_BAR_KEY_SIZE +
+  2 * PHONE_BAR_GAP
+// Even without Delete, the five primary controls need more width than the shortcut grid.
+export const PHONE_DOCK_MIN_WIDTH =
+  5 * PHONE_BAR_KEY_SIZE + 4 * PHONE_BAR_GAP + 2 * PHONE_BAR_PADDING
 // The terminal keeps at least this many rows of output in view above the open keys.
 const KEPT_TERMINAL_ROWS = 3
 // A terminal that hasn't reported its row pitch yet: about one row of 13 pt mono.
@@ -14,7 +31,7 @@ const FALLBACK_ROW_PITCH = 18
 /**
  * How tall the open keys may be: what the terminal has above the keyboard (the dock's own row and
  * field sit below the terminal's frame, and the keyboard lift already excludes the bottom safe
- * area), less a few rows of output, capped. Null when not even one row of keys fits.
+ * area), less a few rows of output, capped. Null unless the pinned grid and scroll viewport fit.
  */
 export function phoneDockHeight({
   terminalHeight,

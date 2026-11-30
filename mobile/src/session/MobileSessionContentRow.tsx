@@ -40,6 +40,7 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
+  const [terminalHeight, setTerminalHeight] = useState(0)
   // A leftward swipe across a chat, a note or a terminal opens the tabs sidebar (a terminal decides
   // its own touches and hands the swipe over). A browser tab's page and diffs take their own swipes.
   const swipeOpensSidebar = useSidebarContentSwipe(
@@ -93,10 +94,17 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent controller={controller} />
+            <MobileSessionActiveContent
+              controller={controller}
+              onTerminalHeightChange={setTerminalHeight}
+            />
           </MobileSessionDockOverlapContext.Provider>
           {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-          <MobileSessionCommandDock controller={controller} onOverlapChange={setDockOverlap} />
+          <MobileSessionCommandDock
+            controller={controller}
+            terminalHeight={terminalHeight}
+            onOverlapChange={setDockOverlap}
+          />
         </MobileDictationLiveContext.Provider>
       </View>
       {canDockPanel && activePanel !== null && (

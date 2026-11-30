@@ -11,6 +11,10 @@ export const PHONE_BAR_KEY_PADDING = spacing.sm
 export const PHONE_BAR_PADDING = spacing.sm
 export const PHONE_BAR_GAP = KEY_GAP
 export const PHONE_DOCK_PADDING = spacing.sm
+export const PHONE_DOCK_SHORTCUT_COLUMNS = 3
+export const PHONE_DOCK_SHORTCUT_HEADING_HEIGHT = 20
+export const PHONE_DOCK_SHORTCUT_HEADING_GAP = spacing.xs
+export const PHONE_DOCK_BORDER_WIDTH = 1
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -220,11 +224,24 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   disabled: {
     opacity: feedback.disabledOpacity
   },
-  // The keys More opens under the phone bar: a well on the dock's panel that scrolls inside itself.
   phoneDock: {
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: PHONE_DOCK_BORDER_WIDTH,
     borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.bgBase
+  },
+  phoneDockShortcuts: {
+    padding: PHONE_DOCK_PADDING,
+    flexShrink: 0
+  },
+  phoneDockShortcutHeading: {
+    height: PHONE_DOCK_SHORTCUT_HEADING_HEIGHT,
+    lineHeight: PHONE_DOCK_SHORTCUT_HEADING_HEIGHT,
+    includeFontPadding: false,
+    marginBottom: PHONE_DOCK_SHORTCUT_HEADING_GAP
+  },
+  phoneDockShortcutKey: {
+    height: PHONE_BAR_KEY_SIZE,
+    paddingHorizontal: spacing.xs
   },
   phoneDockContent: {
     gap: spacing.md,
@@ -246,7 +263,9 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
     height: 'auto',
     minHeight: PHONE_BAR_KEY_SIZE,
     minWidth: PHONE_BAR_KEY_SIZE,
-    paddingVertical: spacing.xs
+    paddingVertical: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.inputBorder
   },
   phoneDockKeyText: {
     textAlign: 'center'

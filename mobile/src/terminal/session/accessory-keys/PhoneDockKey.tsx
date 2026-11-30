@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Pressable, Text, type PressableProps } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Pressable, Text, View, type PressableProps } from 'react-native'
 import { Check, type LucideIcon } from 'lucide-react-native'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -26,6 +26,23 @@ export function PhoneDockKey({ style, onFocus, onBlur, ...props }: PressableProp
         focused && styles.phoneDockKeyFocused
       ]}
     />
+  )
+}
+
+export function PhoneDockShortcutGrid({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useThemedStyles(terminalDockStylesSheet)
+  return (
+    <View style={styles.phoneDockShortcuts}>
+      <Text
+        style={[styles.phoneDockHeading, styles.phoneDockShortcutHeading]}
+        allowFontScaling={false}
+        numberOfLines={1}
+        accessibilityRole="header"
+      >
+        {title}
+      </Text>
+      <View style={styles.phoneDockGrid}>{children}</View>
+    </View>
   )
 }
 

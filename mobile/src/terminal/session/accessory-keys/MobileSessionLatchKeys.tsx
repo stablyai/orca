@@ -60,8 +60,8 @@ export function MobileSessionLatchKeys({
         key={id}
         style={({ pressed }) => [
           styles.key,
-          keyStyle,
           styles.keyLatch,
+          keyStyle,
           latch === 'once' && styles.keyLatched,
           latch === 'locked' && styles.keyLocked,
           pressed && styles.keyPressed,
@@ -72,9 +72,16 @@ export function MobileSessionLatchKeys({
         onPressIn={onPressIn}
         onPress={(event) => onPress(id, event)}
         accessibilityRole="button"
-        accessibilityLabel={names[id]}
+        accessibilityLabel={
+          keyStyle && latch !== 'off'
+            ? t('session.accessoryKeys.latchWithState', '{{key}}, {{state}}', {
+                key: names[id],
+                state: states[latch]
+              })
+            : names[id]
+        }
         accessibilityState={{ selected: latch !== 'off' }}
-        aria-valuetext={latch === 'off' ? undefined : states[latch]}
+        aria-valuetext={!keyStyle && latch !== 'off' ? states[latch] : undefined}
       >
         <Text style={[styles.keyText, latch === 'locked' && styles.keyTextLocked]}>{label}</Text>
         {keyStyle && latch === 'locked' ? (

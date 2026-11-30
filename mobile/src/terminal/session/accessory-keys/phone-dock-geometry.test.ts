@@ -7,7 +7,16 @@ import {
 } from './phone-dock-geometry'
 
 // The styles module builds themed sheets with react-native; the geometry needs only its sizes.
-vi.mock('./terminal-dock-styles', () => ({ PHONE_BAR_KEY_SIZE: 48, PHONE_DOCK_PADDING: 8 }))
+vi.mock('./terminal-dock-styles', () => ({
+  PHONE_BAR_GAP: 8,
+  PHONE_BAR_KEY_SIZE: 48,
+  PHONE_BAR_PADDING: 8,
+  PHONE_DOCK_BORDER_WIDTH: 1,
+  PHONE_DOCK_PADDING: 8,
+  PHONE_DOCK_SHORTCUT_COLUMNS: 3,
+  PHONE_DOCK_SHORTCUT_HEADING_GAP: 4,
+  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT: 20
+}))
 vi.mock('../../../theme/mobile-theme', () => ({ spacing: { sm: 8 } }))
 
 const metrics = (rows: number, rowPitch?: number) => ({
@@ -28,16 +37,15 @@ it('caps the open keys and keeps three rows of terminal above them', () => {
 })
 
 it('counts the keyboard once, from its lift over the dock', () => {
-  // A 320×568 phone with the keyboard up: about 380 pt of terminal, 216 pt of keyboard.
-  expect(
-    phoneDockHeight({ terminalHeight: 380, keyboardLift: 216, metrics: metrics(21, 18) })
-  ).toBe(380 - 216 - 54)
+  // The full grid and scroll viewport still fit with a shorter keyboard.
+  expect(phoneDockHeight({ terminalHeight: 380, keyboardLift: 76, metrics: metrics(21, 18) })).toBe(
+    250
+  )
 })
 
-it('has no room when not even one 48 pt row fits', () => {
-  // Landscape with the keyboard up.
+it('has no room when only some rows fit and opens at the full threshold', () => {
   expect(
-    phoneDockHeight({ terminalHeight: 200, keyboardLift: 150, metrics: metrics(11, 18) })
+    phoneDockHeight({ terminalHeight: 380, keyboardLift: 216, metrics: metrics(11, 18) })
   ).toBeNull()
   expect(
     phoneDockHeight({
@@ -52,7 +60,7 @@ it('has no room when not even one 48 pt row fits', () => {
       keyboardLift: 0,
       metrics: metrics(5, 18)
     })
-  ).toBe(PHONE_DOCK_MIN_HEIGHT)
+  ).toBe(249)
 })
 
 it('works from the row count, or a default pitch, before the terminal reports one', () => {

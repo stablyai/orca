@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -20,6 +20,9 @@ type UseMobileImageAttachmentArgs = {
   readonly agent?: string | null
   readonly client: RpcClient | null
   readonly activeHandle: string | null
+  readonly activeHandleRef: CurrentRef<string | null>
+  readonly activeTabId: string | null
+  readonly activeTabIdRef: CurrentRef<string | null>
   readonly canSend: boolean
   readonly connState: ConnectionState
   readonly deviceTokenRef: CurrentRef<string | null>
@@ -31,7 +34,8 @@ type UseMobileImageAttachmentArgs = {
 }
 
 type MobileImageAttachment = {
-  readonly attachImage: (source: MobileImageSource) => Promise<void>
+  readonly attachImage: (source: MobileImageSource, beforePick?: () => void) => Promise<void>
+  readonly isAttachmentBusy: boolean
   // Show upload progress after picker completion so the host transfer cannot look like a no-op.
   readonly isAttaching: boolean
 }
@@ -44,6 +48,9 @@ export function useMobileImageAttachment({
   client,
   agent,
   activeHandle,
+  activeHandleRef,
+  activeTabId,
+  activeTabIdRef,
   canSend,
   connState,
   deviceTokenRef,
@@ -53,14 +60,37 @@ export function useMobileImageAttachment({
   onError,
   beforeTerminalSend
 }: UseMobileImageAttachmentArgs): MobileImageAttachment {
-  const [isAttaching, setIsAttaching] = useState(false)
+  const [phase, setPhase] = useState<'picking' | 'uploading' | null>(null)
+  const inFlight = useRef(false)
+  const scope = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      scope.current += 1
+    },
+    [activeHandle, activeTabId, client]
+  )
   const picker = useMediaPicker()
   const attachImage = useCallback(
-    async (source: MobileImageSource): Promise<void> => {
-      if (!client || !activeHandle || !canSend) {
+    async (source: MobileImageSource, beforePick?: () => void): Promise<void> => {
+      const origin = scope.current
+      const isCurrent = () =>
+        scope.current === origin &&
+        activeHandleRef.current === activeHandle &&
+        activeTabIdRef.current === activeTabId
+      if (inFlight.current || !client || !activeHandle || !canSend || !isCurrent()) {
         return
       }
+      inFlight.current = true
+      setPhase('picking')
       try {
+        if (beforePick) {
+          beforePick()
+          // Let the inline dock leave the tree and return focus before the shell opens a chooser.
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+          if (!isCurrent()) {
+            return
+          }
+        }
         const sent = await attachMobileImageToTerminal(source, {
           client,
           agent,
@@ -68,14 +98,18 @@ export function useMobileImageAttachment({
           deviceToken: deviceTokenRef.current,
           getConnectionId: getActiveWorktreeConnectionId,
           pickImage: picker.pickImage,
-          onUploadStart: () => setIsAttaching(true),
+          onUploadStart: () => setPhase('uploading'),
           fitImage: fitMobileAgentImage,
-          beforeTerminalSend
+          beforeTerminalSend,
+          isCurrent
         })
-        if (sent) {
+        if (sent && isCurrent()) {
           onSuccess()
         }
       } catch (error) {
+        if (!isCurrent()) {
+          return
+        }
         onError()
         if (connState !== 'connected') {
           showToast(
@@ -100,11 +134,15 @@ export function useMobileImageAttachment({
         }
         showToast(translate('session.useImageAttachment.attachFailed', 'Attach failed'), 1500)
       } finally {
-        setIsAttaching(false)
+        inFlight.current = false
+        setPhase(null)
       }
     },
     [
       activeHandle,
+      activeHandleRef,
+      activeTabId,
+      activeTabIdRef,
       agent,
       beforeTerminalSend,
       canSend,
@@ -119,5 +157,5 @@ export function useMobileImageAttachment({
     ]
   )
 
-  return { attachImage, isAttaching }
+  return { attachImage, isAttachmentBusy: phase !== null, isAttaching: phase === 'uploading' }
 }

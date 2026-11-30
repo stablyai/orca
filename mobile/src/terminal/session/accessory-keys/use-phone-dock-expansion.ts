@@ -1,87 +1,117 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { useBackClaim } from '../../../navigation/use-back-claim'
+import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { sessionCommandDockShown } from '../../../session/mobile-session-command-dock-shown'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
-import { phoneDockHeight } from './phone-dock-geometry'
+import { PHONE_DOCK_MIN_WIDTH, phoneDockHeight } from './phone-dock-geometry'
 
-type Open = { readonly handle: string | null; readonly awaitingKeyboard: boolean }
+// Let the shell report the keyboard's dismissal, then expire the tap if it never does.
+const KEYBOARD_DISMISS_TIMEOUT_MS = 750
+type MoreRequest = { scope: string; mode: 'inline' | 'await-keyboard' | 'sheet' }
 
-export type PhoneDockExpansion = {
-  /** The open keys' height, or null while they're closed. */
-  readonly height: number | null
-  readonly toggle: () => void
-  readonly collapse: () => void
-}
-
-/**
- * The phone bar's More opens the rest of the keys under the bar, in the dock, without covering
- * the field. They stay open while keys are sent, for the terminal they were opened on, and close
- * for anything that takes the terminal away: another tab, a selection, a custom-key dialog, a
- * window that moves the keys to a rail or a tablet row, leaving the screen, or Back. Opening reads
- * the geometry once; it never refits or resubscribes the terminal.
- */
 export function usePhoneDockExpansion({
   controller,
   enabled,
-  keyboardLift,
-  openSheet
+  terminalHeight,
+  width,
+  keyboardLift
 }: {
   controller: MobileSessionController
-  /** The phone's fixed bar with no rail beside it. */
   enabled: boolean
+  terminalHeight: number
+  width: number
   keyboardLift: number
-  /** Where there's no room even with the keyboard down: the ⋯ sheet, as before. */
-  openSheet: () => void
-}): PhoneDockExpansion {
-  const [open, setOpen] = useState<Open | null>(null)
-  const { activeHandle } = controller
+}) {
+  const executionHost = useWorkspaceExecutionHost()
+  const [routeFocused, setRouteFocused] = useState(false)
+  const [request, setRequest] = useState<MoreRequest | null>(null)
+  const collapse = useCallback(() => setRequest(null), [])
+  const cancelAwait = useCallback(() => {
+    setRequest((current) => (current?.mode === 'await-keyboard' ? null : current))
+  }, [])
+  useFocusEffect(
+    useCallback(() => {
+      setRouteFocused(true)
+      return () => {
+        setRouteFocused(false)
+        collapse()
+      }
+    }, [collapse])
+  )
+
+  const { activeHandle, activeSessionTab, hostId, worktreeId } = controller
+  const scope = JSON.stringify([
+    hostId,
+    executionHost,
+    worktreeId,
+    activeSessionTab?.id,
+    activeHandle
+  ])
+  const eligible =
+    enabled &&
+    routeFocused &&
+    activeHandle !== null &&
+    activeSessionTab?.type === 'terminal' &&
+    sessionCommandDockShown(controller) &&
+    !controller.selectModeActive &&
+    !controller.showCustomKeyModal &&
+    controller.deleteKeyTarget === null
   const heightAbove = (lift: number) =>
-    phoneDockHeight({
-      terminalHeight: controller.terminalFrameRef.current?.height ?? 0,
-      keyboardLift: lift,
-      metrics: activeHandle ? controller.terminalKeyboardMetrics.get(activeHandle) : undefined
-    })
+    width < PHONE_DOCK_MIN_WIDTH
+      ? null
+      : phoneDockHeight({
+          terminalHeight,
+          keyboardLift: lift,
+          metrics: activeHandle ? controller.terminalKeyboardMetrics.get(activeHandle) : undefined
+        })
   const fitted = heightAbove(keyboardLift)
-  if (open) {
-    const takenAway =
-      !enabled ||
-      open.handle !== activeHandle ||
-      !sessionCommandDockShown(controller) ||
-      controller.selectModeActive ||
-      controller.showCustomKeyModal ||
-      controller.deleteKeyTarget !== null
-    if (takenAway || (!open.awaitingKeyboard && fitted === null)) {
-      setOpen(null)
-    } else if (open.awaitingKeyboard && keyboardLift === 0) {
-      // The keyboard More put away has gone: open now if that left room, else close above.
-      setOpen({ handle: open.handle, awaitingKeyboard: false })
-    }
+  const current = eligible && request?.scope === scope ? request : null
+  if (request && (!current || (current.mode === 'inline' && fitted === null))) {
+    setRequest(null)
+  } else if (current?.mode === 'await-keyboard' && keyboardLift === 0) {
+    setRequest(fitted === null ? null : { scope, mode: 'inline' })
   }
-  const height = open && !open.awaitingKeyboard ? fitted : null
-  const collapse = useCallback(() => setOpen(null), [])
-  // Leaving the screen closes them, so they never come back open behind a later visit.
-  useFocusEffect(useCallback(() => collapse, [collapse]))
+
+  useEffect(() => {
+    if (current?.mode === 'await-keyboard') {
+      const timer = setTimeout(cancelAwait, KEYBOARD_DISMISS_TIMEOUT_MS)
+      return () => clearTimeout(timer)
+    }
+    return undefined
+  }, [current, cancelAwait])
+
+  const height = current?.mode === 'inline' ? fitted : null
   useBackClaim(
-    open
-      ? () => {
+    height === null
+      ? null
+      : () => {
           collapse()
           return true
         }
-      : null
   )
+
   const toggle = () => {
-    if (open) {
+    if (!eligible) {
+      return
+    }
+    if (current) {
       collapse()
     } else if (fitted !== null) {
-      setOpen({ handle: activeHandle, awaitingKeyboard: false })
+      setRequest({ scope, mode: 'inline' })
     } else if (keyboardLift > 0 && heightAbove(0) !== null) {
-      // Too short with the keyboard up: put it away, then open once it has gone.
+      setRequest({ scope, mode: 'await-keyboard' })
       controller.dismissSoftwareKeyboard()
-      setOpen({ handle: activeHandle, awaitingKeyboard: true })
     } else {
-      openSheet()
+      setRequest({ scope, mode: 'sheet' })
     }
   }
-  return { height, toggle, collapse }
+  return {
+    height,
+    toggle,
+    collapse,
+    cancelAwait,
+    sheetScope: eligible ? scope : null,
+    sheetVisible: current?.mode === 'sheet'
+  }
 }

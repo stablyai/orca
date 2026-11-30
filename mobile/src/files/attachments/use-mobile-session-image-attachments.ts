@@ -23,6 +23,8 @@ type Args = {
   readonly client: RpcClient | null
   readonly activeHandle: string | null
   readonly activeHandleRef: CurrentRef<string | null>
+  readonly activeTabId: string | null
+  readonly activeTabIdRef: CurrentRef<string | null>
   readonly canSend: boolean
   readonly connState: ConnectionState
   readonly deviceTokenRef: CurrentRef<string | null>
@@ -57,6 +59,8 @@ export function useMobileSessionImageAttachments({
   agent,
   activeHandle,
   activeHandleRef,
+  activeTabId,
+  activeTabIdRef,
   canSend,
   connState,
   deviceTokenRef,
@@ -74,15 +78,19 @@ export function useMobileSessionImageAttachments({
   onSuccess,
   onError
 }: Args): {
-  attachImage: (source: MobileImageSource) => Promise<void>
+  attachImage: (source: MobileImageSource, beforePick?: () => void) => Promise<void>
+  isAttachmentBusy: boolean
   isAttaching: boolean
   nativeChatImages: MobileNativeChatImageAttachments
   nativeChatFiles: MobileNativeChatFileAttachments
 } {
-  const { attachImage, isAttaching } = useMobileImageAttachment({
+  const terminalAttachments = useMobileImageAttachment({
     client,
     agent,
     activeHandle,
+    activeHandleRef,
+    activeTabId,
+    activeTabIdRef,
     canSend,
     connState,
     deviceTokenRef,
@@ -120,5 +128,5 @@ export function useMobileSessionImageAttachments({
     onAttachSuccess: onSuccess,
     onError
   })
-  return { attachImage, isAttaching, nativeChatImages, nativeChatFiles }
+  return { ...terminalAttachments, nativeChatImages, nativeChatFiles }
 }

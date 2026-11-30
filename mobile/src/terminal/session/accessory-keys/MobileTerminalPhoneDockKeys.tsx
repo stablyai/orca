@@ -15,6 +15,7 @@ import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-p
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../../../theme/mobile-theme'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type {
   AgentSmartKey,
@@ -29,7 +30,6 @@ import {
   terminalAccessoryKeyAccessibilityLabel,
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
-import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout'
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
@@ -37,26 +37,23 @@ import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { phoneDockColumns } from './phone-dock-geometry'
 import type { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import type { useKeyboardHoldRelease } from './use-keyboard-hold-release'
-import { PHONE_BAR_GAP, PHONE_DOCK_PADDING, terminalDockStylesSheet } from './terminal-dock-styles'
+import {
+  PHONE_BAR_GAP,
+  PHONE_DOCK_PADDING,
+  PHONE_DOCK_SHORTCUT_COLUMNS,
+  terminalDockStylesSheet
+} from './terminal-dock-styles'
 import { useTerminalKeyRowTouch, type KeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneDockKeyPresses } from './use-phone-dock-key-presses'
-import { PhoneDockAction, PhoneDockKey } from './PhoneDockKey'
+import { PhoneDockAction, PhoneDockKey, PhoneDockShortcutGrid } from './PhoneDockKey'
+import {
+  PHONE_DOCK_SHORTCUTS,
+  phoneDockShortcutLabel,
+  sendPhoneDockShortcut
+} from './phone-dock-shortcuts'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
-// The approved order: interrupt, end of input and suspend first, then search and line editing.
-const CHORDS = [
-  'ctrlC',
-  'ctrlD',
-  'ctrlZ',
-  'ctrlR',
-  'ctrlA',
-  'ctrlE',
-  'ctrlW',
-  'ctrlU',
-  'ctrlL'
-].map(builtIn)
-const CTRL_PREFIX = 'Ctrl+'
 const BACKSPACE_KEY = builtIn('backspace')
 const LEADING_EDIT_KEYS = ['escape', 'tab'].map(builtIn)
 // As the ⋯ sheet's own row: Esc, Tab, Ctrl, Alt and the arrows always show (the bar has ↑ ↓ ⌫ and
@@ -64,7 +61,7 @@ const LEADING_EDIT_KEYS = ['escape', 'tab'].map(builtIn)
 const ALWAYS_SHOWN_IDS: ReadonlySet<string> = new Set([
   ...TERMINAL_RAIL_KEY_IDS,
   'enter',
-  ...CHORDS.map((key) => key.id)
+  ...PHONE_DOCK_SHORTCUTS.map((key) => key.id)
 ])
 const SPECIAL_EDIT_IDS = ['home', 'end', 'pageUp', 'pageDown', 'insert']
 const FUNCTION_IDS = Array.from({ length: 12 }, (_, index) => `f${index + 1}`)
@@ -76,9 +73,7 @@ type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']
  * Everything More opens under the phone bar: Ctrl shortcuts, the rest of the keys, function keys,
  * the user's own keys and the terminal's actions. They scroll inside a fixed height, keep the
  * keyboard up, and stay open while keys are sent; pickers and dialogs close them first. Every
- * key is 48 pt; grids drop columns at a narrow width or large text instead of shrinking labels.
- * The Ctrl shortcuts are always all nine here, whatever the key settings show or hide; the other
- * built-in keys follow the settings as the ⋯ sheet does.
+ * key is at least 48 pt. The nine shortcuts are pinned above the scrolling keys and actions.
  */
 export function MobileTerminalPhoneDockKeys({
   controller,
@@ -121,6 +116,7 @@ export function MobileTerminalPhoneDockKeys({
     dockKeys,
     insets,
     isAttaching,
+    isAttachmentBusy,
     terminalModes,
     visibleBuiltInAccessoryKeys,
     prepareAccessoryPress,
@@ -233,18 +229,27 @@ export function MobileTerminalPhoneDockKeys({
     )
   // A shortcut sends its own bytes and uses up a held Ctrl or Alt rather than adding it; a locked
   // one stays on.
-  const chordKey = (key: TerminalAccessoryKey, width: number) =>
+  const chordWidth = Math.floor(
+    (gridWidth - PHONE_BAR_GAP * (PHONE_DOCK_SHORTCUT_COLUMNS - 1)) / PHONE_DOCK_SHORTCUT_COLUMNS
+  )
+  // Six monospace characters, allowing 0.64 em each and room for borders and padding.
+  const chordFontSize = Math.min(
+    typography.titleSize,
+    typography.bodySize * screen.fontScale,
+    Math.floor((chordWidth - 2 * (spacing.xs + 1)) / (6 * 0.64))
+  )
+  const chordKey = (key: TerminalAccessoryKey) =>
     onceKey(
       key.id,
-      width,
-      () => {
-        dockKeys.takeModifiers()
-        void prepareAccessoryPress(createTerminalLiveAccessoryInput(key)).tap()
-      },
+      chordWidth,
+      () => sendPhoneDockShortcut(key, controller),
       {
-        accessibilityLabel: `${t('session.accessoryKeys.control', 'Control')} ${key.label.slice(CTRL_PREFIX.length)}`
+        style: (state) => [...keyStyle(chordWidth)(state), styles.phoneDockShortcutKey],
+        accessibilityLabel: phoneDockShortcutLabel(key, t)
       },
-      label(key.label)
+      <Text allowFontScaling={false} style={[styles.keyText, { fontSize: chordFontSize }]}>
+        {key.label}
+      </Text>
     )
   // Pickers and dialogs open with these closed, so nothing stacks under them.
   const closeThen = (action: () => void) => {
@@ -267,12 +272,15 @@ export function MobileTerminalPhoneDockKeys({
       <View style={styles.phoneDockGrid}>{children}</View>
     </View>
   )
-  const chordWidth = keyWidth(3, CTRL_PREFIX.length + 1)
   const editWidth = keyWidth(4, 5)
   const functionWidth = keyWidth(4, 3)
   const actionWidth = keyWidth(3, 16)
   const desktopWidth = !isTerminalPhoneDisplayMode(activeHandle, terminalModes)
   const smartKeys = touch.shown
+  const editingKeys = visibleBuiltInAccessoryKeys.filter((key) => !ALWAYS_SHOWN_IDS.has(key.id))
+  if (!editingKeys.some((key) => key.id === 'shiftTab')) {
+    editingKeys.unshift(builtIn('shiftTab'))
+  }
   return (
     <View
       ref={setRegion}
@@ -281,16 +289,13 @@ export function MobileTerminalPhoneDockKeys({
       accessibilityLabel={t('session.terminalMoreKeys.title', 'More keys')}
       {...touch.rowTouchHandlers}
     >
+      <PhoneDockShortcutGrid title={t('session.terminalMoreKeys.shortcuts', 'Shortcuts')}>
+        {PHONE_DOCK_SHORTCUTS.map(chordKey)}
+      </PhoneDockShortcutGrid>
       <ScrollView
         ref={scrollRef}
         style={styles.keyScroll}
-        contentContainerStyle={[
-          styles.phoneDockContent,
-          {
-            paddingLeft: PHONE_DOCK_PADDING + insets.left,
-            paddingRight: PHONE_DOCK_PADDING + insets.right
-          }
-        ]}
+        contentContainerStyle={styles.phoneDockContent}
         // Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106).
         keyboardShouldPersistTaps="always"
         onScroll={touch.onScroll}
@@ -307,10 +312,6 @@ export function MobileTerminalPhoneDockKeys({
             onPress={(key, event) => touch.fire(`smart:${key.id}`, event, () => sendSmartKey(key))}
           />
         ) : null}
-        {section(
-          t('session.terminalMoreKeys.shortcuts', 'Shortcuts'),
-          CHORDS.map((key) => chordKey(key, chordWidth))
-        )}
         {section(t('session.terminalMoreKeys.keys', 'Keys'), [
           ...LEADING_EDIT_KEYS.map((key) => dockKey(key, editWidth)),
           <MobileSessionLatchKeys
@@ -326,9 +327,7 @@ export function MobileTerminalPhoneDockKeys({
           />,
           dockKey(builtIn('arrowLeft'), editWidth),
           dockKey(builtIn('arrowRight'), editWidth),
-          ...visibleBuiltInAccessoryKeys
-            .filter((key) => !ALWAYS_SHOWN_IDS.has(key.id))
-            .map((key) => dockKey(key, editWidth)),
+          ...editingKeys.map((key) => dockKey(key, editWidth)),
           ...specialKeys.edit.map((key) => dockKey(key, editWidth)),
           showDelete ? dockKey(BACKSPACE_KEY, editWidth) : null
         ])}
@@ -389,13 +388,13 @@ export function MobileTerminalPhoneDockKeys({
             id="photo"
             Icon={Image}
             width={actionWidth}
-            disabled={!canSend || isAttaching}
+            disabled={!canSend || isAttachmentBusy}
             text={
               isAttaching
                 ? t('session.terminalLiveInputStatus.uploading', 'Uploading…')
                 : t('session.terminalMoreKeys.photo', 'Photo')
             }
-            onPress={() => closeThen(forThisTerminal(() => void controller.attachImage('library')))}
+            onPress={forThisTerminal(() => void controller.attachImage('library', onCollapse))}
           />,
           <PhoneDockAction
             key="file"
@@ -403,9 +402,9 @@ export function MobileTerminalPhoneDockKeys({
             id="file"
             Icon={Paperclip}
             width={actionWidth}
-            disabled={!canSend || isAttaching}
+            disabled={!canSend || isAttachmentBusy}
             text={t('session.terminalMoreKeys.file', 'File')}
-            onPress={() => closeThen(forThisTerminal(() => void controller.attachImage('files')))}
+            onPress={forThisTerminal(() => void controller.attachImage('files', onCollapse))}
           />,
           // A setting, not a place: it switches where it is and the keys stay open.
           <PhoneDockAction

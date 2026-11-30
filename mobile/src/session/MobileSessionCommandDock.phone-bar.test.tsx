@@ -13,9 +13,18 @@ const rail = vi.hoisted(() => ({ openMoreKeys: vi.fn() }))
 // The session route's Back and blur, as the dock registers them.
 type Route = { back: (() => boolean) | null; focusEffects: (() => void | (() => void))[] }
 const route = vi.hoisted((): Route => ({ back: null, focusEffects: [] }))
-vi.mock('expo-router', () => ({
-  useFocusEffect: (effect: () => void | (() => void)) => route.focusEffects.push(effect)
-}))
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      useEffect(() => {
+        const cleanup = effect()
+        route.focusEffects.push(() => cleanup)
+        return cleanup
+      }, [effect])
+    }
+  }
+})
 vi.mock('../navigation/use-back-claim', () => ({
   useBackClaim: (claim: (() => boolean) | null) => {
     route.back = claim
@@ -54,8 +63,14 @@ vi.mock('../components/composer-input/composer-input-styles', () => ({
 }))
 vi.mock('../terminal/session/accessory-keys/terminal-dock-styles', () => ({
   terminalDockStylesSheet: {},
+  PHONE_BAR_GAP: 8,
   PHONE_BAR_KEY_SIZE: 48,
-  PHONE_DOCK_PADDING: 8
+  PHONE_BAR_PADDING: 8,
+  PHONE_DOCK_BORDER_WIDTH: 1,
+  PHONE_DOCK_PADDING: 8,
+  PHONE_DOCK_SHORTCUT_COLUMNS: 3,
+  PHONE_DOCK_SHORTCUT_HEADING_GAP: 4,
+  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT: 20
 }))
 vi.mock('../components/composer-input/TextField', () => ({ TextField: 'TextField' }))
 vi.mock('../terminal/session/input-controls/MobileTerminalLiveInputStatus', () => ({
@@ -110,7 +125,10 @@ type DockFields = Pick<
   | 'canSend'
   | 'dictation'
   | 'activeHandle'
-  | 'terminalFrameRef'
+  | 'activeSessionTab'
+  | 'hostId'
+  | 'worktreeId'
+  | 'isAttachmentBusy'
   | 'terminalKeyboardMetrics'
   | 'selectModeActive'
   | 'showCustomKeyModal'
@@ -127,7 +145,16 @@ const fields: DockFields = {
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   canSend: true,
   activeHandle: 'term-1',
-  terminalFrameRef: { current: { width: 375, height: 500 } },
+  activeSessionTab: {
+    type: 'terminal',
+    id: 'tab-1',
+    title: 'Terminal',
+    isActive: true,
+    terminal: 'term-1'
+  },
+  hostId: 'host-1',
+  worktreeId: 'worktree-1',
+  isAttachmentBusy: false,
   terminalKeyboardMetrics: new Map([
     ['term-1', { cursorY: 0, contentBottomRow: 0, rows: 25, altScreen: false, rowPitch: 20 }]
   ]),
@@ -171,7 +198,7 @@ afterEach(() => {
 })
 
 function renderDock(inApp: boolean) {
-  const dock = createElement(MobileSessionCommandDock, { controller })
+  const dock = createElement(MobileSessionCommandDock, { controller, terminalHeight: 500 })
   const client = createBridgeRpcClient({ send: () => {}, onMessage: () => () => {} })
   act(() => {
     tree = create(inApp ? <RpcClientProvider client={client}>{dock}</RpcClientProvider> : dock)
@@ -209,19 +236,20 @@ it('keeps the scrolling row for a page with no app bridge', () => {
 })
 
 // The installed app's dock on a phone, with its open keys driven through the bar's More.
-function renderPhoneDock(overrides: Partial<DockFields> = {}) {
+function renderPhoneDock(overrides: Partial<DockFields> = {}, terminalHeight = 500) {
   const client = createBridgeRpcClient({ send: () => {}, onMessage: () => () => {} })
   const overlaps: number[] = []
-  const element = (next: Partial<DockFields>) => (
+  const element = (next: Partial<DockFields>, height: number) => (
     <RpcClientProvider client={client}>
       <MobileSessionCommandDock
         controller={asController(next)}
+        terminalHeight={height}
         onOverlapChange={(overlap) => overlaps.push(overlap)}
       />
     </RpcClientProvider>
   )
   act(() => {
-    tree = create(element(overrides))
+    tree = create(element(overrides, terminalHeight))
   })
   const bar = () => tree!.root.find((node) => isHost(node, 'Keys'))
   return {
@@ -232,12 +260,15 @@ function renderPhoneDock(overrides: Partial<DockFields> = {}) {
       return Object.assign({}, ...dock.props.style.flat()).marginTop
     },
     more: () => act(() => bar().props.onMoreKeys()),
-    update: (next: Partial<DockFields> = {}) => act(() => tree!.update(element(next)))
+    sheetVisible: (): boolean =>
+      tree!.root.findAll((node) => isHost(node, 'Sheet'))[0]?.props.visible ?? false,
+    update: (next: Partial<DockFields> = {}, height = terminalHeight) =>
+      act(() => tree!.update(element(next, height)))
   }
 }
 
 it('opens the keys under the bar at their cap, taking no room from the terminal above', () => {
-  const dock = renderPhoneDock({ terminalFrameRef: { current: { width: 375, height: 700 } } })
+  const dock = renderPhoneDock({}, 700)
   expect(dock.dockHeight()).toBeNull()
   dock.more()
   // 700 pt of terminal less three 20 pt rows is past the 445 pt cap.
@@ -251,29 +282,31 @@ it('opens the keys under the bar at their cap, taking no room from the terminal 
 })
 
 it('keeps three terminal rows above the keyboard and the open keys', () => {
-  screen.keyboardLift = 300
+  screen.keyboardLift = 190
   const dock = renderPhoneDock()
   dock.more()
-  expect(dock.dockHeight()).toBe(500 - 300 - 3 * 20)
+  expect(dock.dockHeight()).toBe(500 - 190 - 3 * 20)
   expect(fields.dismissSoftwareKeyboard).not.toHaveBeenCalled()
 })
 
-it('puts the keyboard away when not one row fits above it, then opens once it has gone', () => {
-  screen.keyboardLift = 400
+it('puts the keyboard away when only part of the grid fits, then opens once it has gone', () => {
+  screen.keyboardLift = 270
   const dock = renderPhoneDock()
   dock.more()
   expect(fields.dismissSoftwareKeyboard).toHaveBeenCalledTimes(1)
   expect(dock.dockHeight()).toBeNull()
+  expect(route.back).toBeNull()
   screen.keyboardLift = 0
   dock.update()
   expect(dock.dockHeight()).toBe(500 - 3 * 20)
 })
 
 it('offers the sheet where there is no room even with the keyboard down', () => {
-  const dock = renderPhoneDock({ terminalFrameRef: { current: { width: 375, height: 100 } } })
+  const dock = renderPhoneDock({}, 230)
   dock.more()
   expect(dock.dockHeight()).toBeNull()
-  expect(rail.openMoreKeys).toHaveBeenCalledTimes(1)
+  expect(dock.sheetVisible()).toBe(true)
+  expect(rail.openMoreKeys).not.toHaveBeenCalled()
 })
 
 it('closes when the keyboard later leaves less than one row, and stays closed', () => {
