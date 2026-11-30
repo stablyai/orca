@@ -93,6 +93,7 @@ function* siblingAsks(
         AND br.created_at >= datetime(?4)
       ORDER BY m.created_at DESC, m.sequence DESC LIMIT 1`
   )
+  const requestById = db.db.prepare('SELECT purpose, record FROM bot_requests WHERE message_id = ?')
   const read = (
     from: string,
     to: string,
@@ -121,8 +122,8 @@ function* siblingAsks(
   }
   while (cursors.length > 0) {
     const cursor = cursors.sort(newestFirst).shift()!
-    const request = db.getBotRequest(cursor.id)
-    if (request) {
+    const request = requestById.get(cursor.id)
+    if (typeof request?.purpose === 'string' && typeof request.record === 'string') {
       yield { id: cursor.id, purpose: request.purpose, record: request.record }
     }
     const after = read(cursor.from, cursor.to, cursor.createdAt, cursor.sequence)

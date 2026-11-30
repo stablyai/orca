@@ -6,8 +6,11 @@ const ASKER = '11111111-1111-4111-8111-111111111111'
 const ASKED = '22222222-2222-4222-8222-222222222222'
 const CREATED_AT = '2026-11-30 07:00:00'
 
-// #52986: a status checks the exact direct mailbox pair and reads only its newest eligible ask.
-it.each([100, 1000])('seeks one direct ask with %i retained Runs and older direct asks', async (n) => {
+// #52986: retained Runs do not increase the work of seeking or continuing through direct asks.
+it.each([
+  [100, 101],
+  [1000, 1001]
+])('bounds the direct lookup with %i retained Runs and closed-item asks', async (n, continuations) => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-30T08:00:00Z'))
   const db = new OrchestrationDb(':memory:')
@@ -22,49 +25,60 @@ it.each([100, 1000])('seeks one direct ask with %i retained Runs and older direc
     )
     const request = db.db.prepare(
       `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at)
-       VALUES (?, ?, 'ranger', 'ranger', 'question', 0, '{}', ?)`
+       VALUES (?, ?, 'ranger', 'ranger', 'question', 0, ?, ?)`
     )
     const from = `orca_session_id:${ASKER}`
     const to = `orca_session_id:${ASKED}`
-    const addAsk = (id: string, runId: string, address: string) => {
+    const addAsk = (id: string, runId: string, address: string, record = '{}') => {
       message.run(id, runId, from, address, CREATED_AT)
-      request.run(id, id, CREATED_AT)
+      request.run(id, id, record, CREATED_AT)
     }
     run.run('run_direct', 'Direct messages')
+    addAsk('msg_older', 'run_direct', to)
     for (let i = 0; i < n; i += 1) {
       const id = `run_old_${i}`
       run.run(id, 'Retained Run')
       remember.run(id, to)
       addAsk(`msg_run_${i}`, id, `run:${id}`)
-      addAsk(`msg_direct_${i}`, 'run_direct', to)
+      addAsk(`msg_direct_${i}`, 'run_direct', to, '{"item":"closed-item"}')
     }
     addAsk('msg_newest', 'run_direct', to)
 
     const prepare = db.db.prepare.bind(db.db)
-    const statements = vi.spyOn(db.db, 'prepare').mockImplementation((sql) => {
-      const statement = prepare(sql)
-      vi.spyOn(statement, 'get')
-      vi.spyOn(statement, 'all')
-      return statement
-    })
-    await expect(
-      assertNoWaitingAsk(
-        db,
-        { get: async () => null },
-        { id: 'ranger', name: 'Ranger', sessionId: ASKER },
-        'ranger',
-        ASKED,
-        null
-      )
-    ).rejects.toThrow('reply --id msg_newest')
-
-    expect(statements.mock.calls).toHaveLength(2)
-    const [[lookup]] = statements.mock.calls
-    const [seek, result] = statements.mock.results
-    for (const { value: statement } of [seek, result]) {
-      expect(statement.all).not.toHaveBeenCalled()
-      expect(statement.get).toHaveBeenCalledTimes(1)
+    const check = async (id: string, seeks: number, itemReads: number) => {
+      const getItem = vi.fn(async () => null)
+      const statements = vi.spyOn(db.db, 'prepare').mockImplementation((sql) => {
+        const statement = prepare(sql)
+        vi.spyOn(statement, 'get')
+        vi.spyOn(statement, 'all')
+        return statement
+      })
+      try {
+        await expect(
+          assertNoWaitingAsk(
+            db,
+            { get: getItem },
+            { id: 'ranger', name: 'Ranger', sessionId: ASKER },
+            'ranger',
+            ASKED,
+            null
+          )
+        ).rejects.toThrow(`reply --id ${id}`)
+        expect(getItem).toHaveBeenCalledTimes(itemReads)
+        expect(statements.mock.calls).toHaveLength(2)
+        for (const { value: statement } of statements.mock.results) {
+          expect(statement.all).not.toHaveBeenCalled()
+          expect(statement.get).toHaveBeenCalledTimes(seeks)
+        }
+        return statements.mock.calls[0][0]
+      } finally {
+        vi.restoreAllMocks()
+      }
     }
+    const lookup = await check('msg_newest', 1, 0)
+    prepare("DELETE FROM messages WHERE id = 'msg_newest'").run()
+    await check('msg_older', continuations, 1)
+
     const plan = prepare(`EXPLAIN QUERY PLAN ${lookup}`)
       .all('ranger', from, to, CREATED_AT, '9999-12-31 23:59:59', Number.MAX_SAFE_INTEGER)
       .map((row) => String(row.detail))
