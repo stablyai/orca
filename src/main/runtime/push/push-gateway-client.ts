@@ -19,6 +19,7 @@ import {
   type PushGatewayResult
 } from './push-gateway-response'
 import { PushGatewaySession } from './push-gateway-session'
+import type { NotificationReplyTarget } from '../../../shared/notifications/notification-reply'
 
 const RegisterResponseSchema = lazyZodSchema(() =>
   z.object({ registrationId: z.string().min(1).max(512) })
@@ -55,8 +56,9 @@ export type PushSendNotification = {
   worktreeId?: string
   paneKey?: string
   executionHost?: `runtime:${string}`
-  category?: typeof MOBILE_PUSH_PROMPT_CATEGORY
+  category?: typeof MOBILE_PUSH_PROMPT_CATEGORY | 'orca.reply'
   prompt?: MobilePushPrompt
+  replyTarget?: NotificationReplyTarget
 }
 
 type PushGatewayClientOptions = {
@@ -126,8 +128,15 @@ export class PushGatewayClient {
     return response.response.ok || response.response.status === 404
   }
 
-  /** Unauthenticated. A 404 or any error is "this gateway does not advertise prompt categories". */
-  async readPromptCategory(): Promise<boolean> {
+  readPromptCategory(): Promise<boolean> {
+    return this.readCategoryCapability('promptCategory')
+  }
+
+  readReplyCategory(): Promise<boolean> {
+    return this.readCategoryCapability('replyCategory')
+  }
+
+  private async readCategoryCapability(key: 'promptCategory' | 'replyCategory'): Promise<boolean> {
     try {
       const response = await this.fetchImpl(`${this.origin}/v1/capabilities`, {
         method: 'GET',
@@ -142,8 +151,8 @@ export class PushGatewayClient {
       return (
         typeof body === 'object' &&
         body !== null &&
-        'promptCategory' in body &&
-        body.promptCategory === true
+        key in body &&
+        (body as Record<string, unknown>)[key] === true
       )
     } catch {
       return false

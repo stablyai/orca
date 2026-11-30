@@ -12,15 +12,9 @@ export type PushOrcaData = {
   notificationEpoch: string
   source: string
   agentState: string | null
-  category?: 'orca.prompt'
-  prompt?: {
-    promptId: string
-    options: {
-      optionId: string
-      label: string
-      role: 'approve' | 'approve-always' | 'deny' | 'other'
-    }[]
-  }
+  category?: PushNotification['category']
+  prompt?: PushNotification['prompt']
+  replyTarget?: PushNotification['replyTarget']
 }
 
 export type PushDelivery = {
@@ -67,7 +61,8 @@ export function buildPushDelivery(input: {
         ? {}
         : {
             ...(notification.category ? { category: notification.category } : {}),
-            ...(notification.prompt ? { prompt: notification.prompt } : {})
+            ...(notification.prompt ? { prompt: notification.prompt } : {}),
+            ...(notification.replyTarget ? { replyTarget: notification.replyTarget } : {})
           }),
       hostFingerprint,
       ...(notification.paneKey === undefined ? {} : { paneKey: notification.paneKey }),
