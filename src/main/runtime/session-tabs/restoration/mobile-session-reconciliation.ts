@@ -201,6 +201,19 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       // Clear accepted pairs before republish or the still-retained accept gate rejects its frame.
       this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
     }
+    const includeTitlePublisher =
+      this.authoritativeWindowId !== null &&
+      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+      typeof rendererGeneration === 'string'
+    let publishedByWorktree: Map<string, RuntimeMobileSessionTabsPublication> | undefined
+    if (includeTitlePublisher && publishedSnapshots?.length) {
+      publishedByWorktree = new Map()
+      for (const published of publishedSnapshots) {
+        if (!publishedByWorktree.has(published.worktree)) {
+          publishedByWorktree.set(published.worktree, published)
+        }
+      }
+    }
     for (const frame of acceptedSnapshots) {
       nextWorktrees.add(frame.worktree)
       const existing = this.mobileSessionTabsByWorktree.get(frame.worktree)
@@ -241,63 +254,74 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
           ? nextSnapshot
           : { ...nextSnapshot, snapshotVersion: storedVersion }
       )
+      const rendererTabIdentityKeys = new Set<string>()
+      for (const tab of fencedSnapshot.tabs) {
+        for (const key of getMobileSessionSnapshotTabIdentityKeys(tab)) {
+          rendererTabIdentityKeys.add(key)
+        }
+      }
+      let titlePublisher:
+        | { windowId: number; rendererGeneration: string; surfaceIds: Set<string> }
+        | undefined
+      if (includeTitlePublisher) {
+        const surfaceIds = new Set<string>()
+        const publishedTabs = publishedByWorktree?.get(snapshot.worktree)?.tabs
+        if (publishedTabs) {
+          for (const tab of publishedTabs) {
+            if (tab.type === 'terminal' && tab.resolvesSessionTitle) {
+              surfaceIds.add(tab.id)
+            }
+          }
+        }
+        titlePublisher = {
+          windowId: this.authoritativeWindowId!,
+          rendererGeneration: rendererGeneration!,
+          // Main's merge can add rows the window never published or resolved.
+          surfaceIds
+        }
+      }
       this.acceptedRendererMobileSnapshotByWorktree.set(snapshot.worktree, {
         publicationEpoch: snapshot.publicationEpoch,
         rendererVersion: snapshot.snapshotVersion,
         rendererTabCount: fencedSnapshot.tabs.length,
-        rendererTabIdentityKeys: new Set(
-          fencedSnapshot.tabs.flatMap((tab) => getMobileSessionSnapshotTabIdentityKeys(tab))
-        ),
+        rendererTabIdentityKeys,
         ...(snapshot.worktreeInstanceId !== undefined
           ? { worktreeInstanceId: snapshot.worktreeInstanceId }
           : {}),
         ...(snapshot.browserPageInventory !== undefined
           ? { browserPageInventory: snapshot.browserPageInventory }
           : {}),
-        ...(this.authoritativeWindowId !== null &&
-        this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-        typeof rendererGeneration === 'string'
-          ? {
-              titlePublisher: {
-                windowId: this.authoritativeWindowId,
-                rendererGeneration,
-                // Main's merge can add rows the window never published or resolved.
-                surfaceIds: new Set(
-                  publishedSnapshots
-                    ?.find((published) => published.worktree === snapshot.worktree)
-                    ?.tabs.flatMap((tab) =>
-                      tab.type === 'terminal' && tab.resolvesSessionTitle ? [tab.id] : []
-                    ) ?? []
-                )
-              }
-            }
-          : {})
+        ...(titlePublisher ? { titlePublisher } : {})
       })
     }
-    for (const [worktreeId, existing] of Array.from(this.mobileSessionTabsByWorktree)) {
+    const absentWorktrees: [string, RuntimeMobileSessionTabsSnapshot][] = []
+    for (const [worktreeId, existing] of this.mobileSessionTabsByWorktree) {
       if (!nextWorktrees.has(worktreeId)) {
-        const preserved = this.buildPreservedHeadlessMobileSessionSnapshot(existing)
-        if (preserved) {
-          // Equal publisher epoch and identical retained tab objects mean no content change; keep the entry to avoid no-op fanout.
-          const preservedIsNoOp =
-            preserved.publicationEpoch === existing.publicationEpoch &&
-            preserved.tabs.length === existing.tabs.length &&
-            preserved.tabs.every((tab, index) => tab === existing.tabs[index]) &&
-            headlessMobileSnapshotContentUnchanged(existing, preserved)
-          if (!preservedIsNoOp) {
-            this.storeMobileSessionSnapshot(worktreeId, preserved)
-          }
-          // Preserved entries are no longer renderer publications; the next renderer frame must re-merge even with a reused pair.
-          this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
-          nextWorktrees.add(worktreeId)
-        } else {
-          this.mobileSessionTabsByWorktree.delete(worktreeId)
-          this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
-          this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
-          // Cancel pending notices so an old snapshot cannot follow the removal frame.
-          this.cancelScheduledMobileSessionTabsChanged(worktreeId)
-          this.notifyMobileSessionTabsRemoved(worktreeId)
+        absentWorktrees.push([worktreeId, existing])
+      }
+    }
+    for (const [worktreeId, existing] of absentWorktrees) {
+      const preserved = this.buildPreservedHeadlessMobileSessionSnapshot(existing)
+      if (preserved) {
+        // Equal publisher epoch and identical retained tab objects mean no content change; keep the entry to avoid no-op fanout.
+        const preservedIsNoOp =
+          preserved.publicationEpoch === existing.publicationEpoch &&
+          preserved.tabs.length === existing.tabs.length &&
+          preserved.tabs.every((tab, index) => tab === existing.tabs[index]) &&
+          headlessMobileSnapshotContentUnchanged(existing, preserved)
+        if (!preservedIsNoOp) {
+          this.storeMobileSessionSnapshot(worktreeId, preserved)
         }
+        // Preserved entries are no longer renderer publications; the next renderer frame must re-merge even with a reused pair.
+        this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
+        nextWorktrees.add(worktreeId)
+      } else {
+        this.mobileSessionTabsByWorktree.delete(worktreeId)
+        this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
+        this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
+        // Cancel pending notices so an old snapshot cannot follow the removal frame.
+        this.cancelScheduledMobileSessionTabsChanged(worktreeId)
+        this.notifyMobileSessionTabsRemoved(worktreeId)
       }
     }
     for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
