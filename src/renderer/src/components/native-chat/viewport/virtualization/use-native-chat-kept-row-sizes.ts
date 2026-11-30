@@ -31,6 +31,21 @@ export function useNativeChatKeptRowSizesState(
   return { kept, keepRows: keptRows.write, initialMeasurementsCache }
 }
 
+function resetVirtualizerKeptRowSizes(
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  kept: KeptRowSizes | undefined
+): void {
+  virtualizer.itemSizeCache.clear()
+  virtualizer.measurementsCache = kept?.rows.slice() ?? []
+  if (kept) {
+    for (const row of kept.rows) {
+      virtualizer.itemSizeCache.set(row.key, row.size)
+    }
+  } else {
+    virtualizer.measure()
+  }
+}
+
 /**
  * Syncs kept row heights with the virtualizer on slot swaps and saves visible measured rows on leave.
  * Drops kept heights before first paint if width or mounted rows changed.
@@ -53,15 +68,7 @@ export function useNativeChatKeptRowSizesEffects({
     const swapped = lastKeptKeyRef.current !== transcriptKey
     lastKeptKeyRef.current = transcriptKey
     if (swapped) {
-      virtualizer.itemSizeCache.clear()
-      virtualizer.measurementsCache = kept?.rows.slice() ?? []
-      if (kept) {
-        for (const row of kept.rows) {
-          virtualizer.itemSizeCache.set(row.key, row.size)
-        }
-      } else {
-        virtualizer.measure()
-      }
+      resetVirtualizerKeptRowSizes(virtualizer, kept)
     }
     if (!kept) {
       return
