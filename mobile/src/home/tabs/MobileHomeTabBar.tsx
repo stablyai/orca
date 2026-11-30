@@ -1,5 +1,11 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import Animated, { FadeIn, FadeOut, withTiming } from 'react-native-reanimated'
+import { useEffect, useState } from 'react'
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming
+} from 'react-native-reanimated'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -81,7 +87,7 @@ function TabButton(props: {
     >
       <View style={styles.icon}>
         <Icon size={24} color={tint} active={props.selected} />
-        {props.badge > 0 ? <TabBadge count={props.badge} /> : null}
+        <TabBadge count={props.badge} />
       </View>
       <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
         {props.label}
@@ -94,35 +100,42 @@ const BADGE_IN_MS = 150
 const BADGE_OUT_MS = 120
 const BADGE_FROM_SCALE = 0.9
 
-// Grows from 0.9 as it fades in; no overshoot, since nothing the user did threw it.
-function badgeEntering() {
-  'worklet'
-  const timing = { duration: BADGE_IN_MS, easing: HOME_EASE_OUT }
-  return {
-    initialValues: { opacity: 0, transform: [{ scale: BADGE_FROM_SCALE }] },
-    animations: {
-      opacity: withTiming(1, timing),
-      transform: [{ scale: withTiming(1, timing) }]
-    }
-  }
-}
-const BADGE_ENTERING_REDUCED = FadeIn.duration(BADGE_IN_MS).easing(HOME_EASE_OUT)
-const BADGE_EXITING = FadeOut.duration(BADGE_OUT_MS).easing(HOME_EASE_OUT)
-
-/** Needs-you count on a tab: it arrives once and stays still while the count changes. */
+/**
+ * Needs-you count on a tab: it fades in growing from 0.9, fades out when the count reaches 0, and
+ * stays still while the count changes. Shared values, not layout animations: the tab bar hides with
+ * display none under the keyboard, which a layout animation would read as an unmount and a remount.
+ */
 function TabBadge({ count }: { count: number }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  // Reduce Motion keeps the fade and drops the growth.
   const reduceMotion = useReduceMotion()
+  const shown = count > 0
+  // The count it fades out with once it reaches 0.
+  const [lastCount, setLastCount] = useState(count)
+  if (shown && count !== lastCount) {
+    setLastCount(count)
+  }
+  const progress = useSharedValue(0)
+  useEffect(() => {
+    progress.set(
+      withTiming(shown ? 1 : 0, {
+        duration: shown ? BADGE_IN_MS : BADGE_OUT_MS,
+        easing: HOME_EASE_OUT,
+        reduceMotion: ReduceMotion.Never
+      })
+    )
+  }, [progress, shown])
+  const style = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+    transform: [
+      { scale: reduceMotion ? 1 : BADGE_FROM_SCALE + (1 - BADGE_FROM_SCALE) * progress.get() }
+    ]
+  }))
   return (
-    <Animated.View
-      style={styles.badgeAnchor}
-      pointerEvents="none"
-      entering={reduceMotion ? BADGE_ENTERING_REDUCED : badgeEntering}
-      exiting={BADGE_EXITING}
-    >
+    <Animated.View style={[styles.badgeAnchor, style]} pointerEvents="none">
       <NavBarBadge
-        count={count}
+        count={shown ? count : lastCount}
         color={colors.agentQuestion}
         ringColor={colors.bgBase}
         style={styles.badge}

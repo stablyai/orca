@@ -59,8 +59,9 @@ export function useHomeTabComputer(props: {
   }
 }
 
-// Pads the 16 pt line to a 44 pt target without moving the title above it.
-const LINE_HIT_SLOP = { top: 14, bottom: 14, left: spacing.sm, right: spacing.sm } as const
+// Grows the 16 pt line into PageTitle's own room around it: the 3 pt gap above (never into the
+// title) and its 12 pt bottom padding, so the target is 31 pt without moving anything.
+const LINE_HIT_SLOP = { top: 3, bottom: spacing.md, left: spacing.sm, right: spacing.sm } as const
 
 /** The page title's line under a tab's name, as a computer page's status line: dot, name, and a chevron to choose. */
 export function MobileHomeTabComputerLine({ computer }: { computer: HomeTabComputer }) {

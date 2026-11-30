@@ -243,6 +243,7 @@ export function MobileHomeScreen() {
                     onPastePairingCode={pastePairingCode}
                     onOpenTasks={openTasks}
                     onOpenSettings={openSettings}
+                    active={id === tab}
                   />
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
