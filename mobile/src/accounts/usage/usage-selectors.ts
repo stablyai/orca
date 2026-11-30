@@ -1,7 +1,7 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
 import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
-import { CLAUDE_HOST_SYSTEM_DEFAULT_USAGE_ID } from '../../../../src/shared/agent-accounts/claude/claude-system-default-usage'
+import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
@@ -90,23 +90,25 @@ export function getAccountUsageReadings(
 }
 
 /** System default's reading from the slot it names; the loading flag is the live one while it is
- *  selected, else the one the host sets on its reserved entry (Claude). */
+ *  selected, else the one the host sets on its reserved entry. */
 export function getSystemDefaultProviderUsage(
   snapshot: AccountsSnapshot,
   provider: ProviderKey,
   activeAccountId: string | null,
-  readingFor: AccountUsageReadings
+  readingFor: AccountUsageReadings = getAccountUsageReadings(snapshot, provider)
 ): { limits: ProviderRateLimits | null; isFetching: boolean } {
   const limits = readingFor(null)
   if (activeAccountId === null) {
     const fetching = getActiveProviderRateLimits(snapshot, provider)?.status === 'fetching'
     return { limits, isFetching: fetching }
   }
+  // A Codex target in WSL selects that distro's own login, which the host keeps no reading for.
+  const usageId = hostSystemDefaultUsageId(
+    provider,
+    provider === 'codex' ? snapshot.rateLimits.codexTarget : undefined
+  )
   // A host re-reading an unselected login flags the entry, not the reading's status.
-  const entry =
-    provider === 'claude'
-      ? getInactiveProviderUsage(snapshot, provider, CLAUDE_HOST_SYSTEM_DEFAULT_USAGE_ID)
-      : null
+  const entry = usageId ? getInactiveProviderUsage(snapshot, provider, usageId) : null
   return { limits, isFetching: entry?.isFetching === true }
 }
 
@@ -142,7 +144,8 @@ export function getWindowResetLabel(window: RateLimitWindow | null, now: number)
 export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRateLimits[] {
   const providers: ProviderRateLimits[] = []
   for (const [slot, value] of Object.entries(snapshot.rateLimits)) {
-    if (slot === 'claude' || slot === 'codex') {
+    // Older hosts still publish Antigravity usage, which Orca no longer shows.
+    if (slot === 'claude' || slot === 'codex' || slot === 'antigravity') {
       continue
     }
     const parsed = ProviderRateLimitsSchema.safeParse(value)

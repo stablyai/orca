@@ -3,18 +3,22 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import {
+  getWorkspaceAttachments,
+  hasWorkspaceAttachments
+} from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { translate } from '@/i18n/i18n'
-import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
 import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { useAppStore } from '@/store'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -62,7 +66,11 @@ export function useWorktreeCardSecondaryDetails({
   const metaReview = showPR ? hoverReview : null
   const metaAutomationProvenance = showAutomation ? worktree.automationProvenance : null
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
-  const metaBot = useWorktreeBot(worktree, showBot && settings?.botsEnabled !== false)
+  const botsEnabled = useAppStore(selectBotsEnabled)
+  const metaBot = useWorktreeBot(
+    worktree,
+    showBot && botsEnabled && settings?.botsEnabled !== false
+  )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
   const inlineAgentRows = useWorktreeAgentRows(
@@ -120,19 +128,7 @@ export function useWorktreeCardSecondaryDetails({
     [hoverReview, openTaskPage, repo]
   )
   const openLinkedUrlInBrowser = useCallback(
-    (url: string): void => {
-      void openWorkspaceBrowserTab({
-        workspaceId: worktree.id,
-        url,
-        intent: { kind: 'url' }
-      }).catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : translate('auto.lib.workspace.browser.tab.open.urlFailed', 'Unable to open URL.')
-        )
-      })
-    },
+    (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
   const handleOpenIssueInBrowser = openLinkedUrlInBrowser
@@ -220,7 +216,7 @@ export function useWorktreeCardSecondaryDetails({
   // The experimental card draws the PR in its status lane; Classic lists it with the other details.
   const reviewInStatusLane = newCardStyle
   const hasDetails =
-    getWorkspaceAttachments(worktree).length > 0 ||
+    hasWorkspaceAttachments(worktree) ||
     hasWorktreeCardDetails({
       issue: metaIssue,
       linearIssue: metaLinearIssue,

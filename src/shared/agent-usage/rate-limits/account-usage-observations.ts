@@ -1,5 +1,5 @@
 import type { UsageReadingAccount } from './rate-limit-types'
-import { CLAUDE_HOST_SYSTEM_DEFAULT_USAGE_ID } from '../../agent-accounts/claude/claude-system-default-usage'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-default-usage'
 
 type StampedReading = {
   session: unknown
@@ -83,10 +83,10 @@ export function indexAccountUsageObservations<T extends StampedReading>(
   add(active)
   for (const entry of inactive ?? []) {
     // System default has no saved id, so the host caches its reading under a reserved key.
-    add(
-      entry.rateLimits,
-      entry.accountId === CLAUDE_HOST_SYSTEM_DEFAULT_USAGE_ID ? null : entry.accountId
-    )
+    const isHostSystemDefault =
+      entry.accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS.claude ||
+      entry.accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS.codex
+    add(entry.rateLimits, isHostSystemDefault ? null : entry.accountId)
   }
   return readings
 }

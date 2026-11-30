@@ -27,6 +27,10 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../sidebar-list/feed/sidebar-inputs
 import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../worktree/metadata/workspace-unread-raise-capability'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../google/google-connect-types'
 import {
+  ITEM_WAIT_ENDED_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../bot-runtime-capabilities'
+import {
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   compressedFramesDisabled
 } from './e2ee/paired-e2ee-compressed-frame'
@@ -55,6 +59,10 @@ export function remoteRuntimeClientCapabilities(
       REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,
       TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
       TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
+      // Reads Waiting items; without it the host shows them as In progress.
+      BOTS_ITEM_WAITING_CAPABILITY,
+      // Draws items' wait_ended events; without it the host leaves them out.
+      ITEM_WAIT_ENDED_CAPABILITY,
       // Switch point: every desktop socket, browser hosting's included, leaves the unread flag to
       // a host that raises it.
       ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? [WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY] : []),

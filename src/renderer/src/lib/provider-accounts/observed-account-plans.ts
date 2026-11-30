@@ -15,7 +15,8 @@ export function getObservedAccountPlan(
   accountId: string,
   slot: AccountSlot
 ): string | null {
-  return formatPlanLabel(getObservedAccountUsage(observations, { accountId, ...slot })?.planType)
+  const reading = getObservedAccountUsage(observations, { accountId, ...slot })
+  return formatPlanLabel(reading?.planType, reading?.provider)
 }
 
 /** A saved label like "Personal (Plus)" may already name a plan; never add a second, different one. */

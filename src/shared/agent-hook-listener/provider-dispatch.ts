@@ -13,16 +13,17 @@ import type { ExtractedPromptText } from './prompt-fields'
 import { isNewTurnEvent } from './provider-event-routing'
 import { readLastUserPromptFromTranscript } from './transcript-lines'
 import { readJcodeTurnPrompt } from './providers/jcode/jcode-turn-prompt'
+import type { AntigravityTranscriptOrigin } from './pane-provider-session'
 import { normalizeAntigravityEvent } from './providers/antigravity/antigravity-events'
 import { normalizeAmpEvent } from './providers/amp/amp-events'
 import { normalizeClaudeEvent } from './providers/claude/claude-events'
 import { normalizeCodexEvent } from './providers/codex/codex-events'
 import { codexHookEventForEndedTurn } from './providers/codex/codex-ended-turn-event'
 import { codexHookEventForEphemeralThread } from './providers/codex/codex-ephemeral-threads'
-import { normalizeGeminiEvent } from './providers/gemini/gemini-events'
 import { normalizeOpenCodeFamilyEvent } from './providers/opencode-family/opencode-family-events'
 import { normalizeCursorEvent } from './providers/cursor/cursor-events'
 import { normalizePiCompatibleEvent } from './providers/pi-family/pi-family-events'
+import { restatePiFamilyEventName } from './providers/pi-family/pi-subagent-start-event'
 import { normalizeDroidEvent } from './providers/droid/droid-events'
 import { normalizeCommandCodeEvent } from './providers/command-code/command-code-events'
 import { normalizeGrokEvent } from './providers/grok/grok-events'
@@ -41,7 +42,7 @@ export type ProviderDispatchResult = {
   resolvedPromptText: string
   promptInteractionKey?: string
   hasTranscriptPromptEvidence: boolean
-  /** The event the payload was normalized as, which a provider may restate (Codex ended turns). */
+  /** The event the payload was normalized as, which a provider may restate (Codex ended turns, Pi subagent starts). */
   eventName: unknown
   hostTurnSignals: Pick<AgentHookEventPayload, 'stopHookActive' | 'nativeTurnKey'>
   /** Full reply text this hook carried, outside the cached tool snapshot; refreshes carry none. */
@@ -61,6 +62,8 @@ export function normalizeProviderEvent(input: {
   previousOpenCodeMainAgent?: AgentMainAgentStatus
   /** A new Claude prompt_id opened the turn on this event. */
   opensTurn?: boolean
+  /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
+  antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
@@ -68,7 +71,7 @@ export function normalizeProviderEvent(input: {
     source === 'codex'
       ? codexHookEventForEphemeralThread(state, paneKey, input.eventName, hookPayload)
       : undefined
-  const eventName =
+  let eventName =
     source !== 'codex'
       ? input.eventName
       : codexEventName === undefined
@@ -111,9 +114,6 @@ export function normalizeProviderEvent(input: {
         input.eventName
       )
       break
-    case 'gemini':
-      payload = normalizeGeminiEvent(state, eventName, promptText, paneKey, hookPayload)
-      break
     case 'antigravity':
       if (isNewTurnEvent('antigravity', eventName)) {
         resolvedPromptText =
@@ -123,7 +123,14 @@ export function normalizeProviderEvent(input: {
           ) ||
           ''
       }
-      payload = normalizeAntigravityEvent(state, eventName, promptText, paneKey, hookPayload)
+      payload = normalizeAntigravityEvent(
+        state,
+        eventName,
+        promptText,
+        paneKey,
+        hookPayload,
+        input.antigravityTranscriptOrigin
+      )
       break
     case 'amp':
       payload = normalizeAmpEvent(state, eventName, promptText, paneKey, hookPayload)
@@ -161,6 +168,7 @@ export function normalizeProviderEvent(input: {
         paneKey,
         hookPayload
       )
+      eventName = restatePiFamilyEventName(eventName, hookPayload)
       break
     case 'droid':
       payload = normalizeDroidEvent(state, eventName, promptText, paneKey, hookPayload)

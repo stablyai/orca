@@ -1,7 +1,8 @@
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage, botFailureOutdatedPeer } from './bot-failure-message'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
-import { LayoutAnimation, Pressable, ScrollView, Text, View } from 'react-native'
+import { LayoutAnimation, Pressable, Text, View } from 'react-native'
 import { Users } from 'lucide-react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -15,7 +16,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
 import { useBotPurposes } from './use-bot-purposes'
-import { groupStyles as styles } from './mobile-bot-group-styles'
+import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
   botGroupMissing,
@@ -23,9 +24,9 @@ import {
   botGroupPickOrder,
   botGroupUnchanged
 } from '../../../src/shared/bots/bot-group-pick'
-import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
+import { useThemedStyles } from '../theme/themed-styles'
 
 // The desktop dialog's pop: faces spring in and out as members change.
 const POP = LayoutAnimation.create(
@@ -51,7 +52,8 @@ export function MobileBotGroupMembers({
   onClose: () => void
   onSaved: (group: BotGroup) => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(groupStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const reduced = useReducedMotionEnabled()
   // In pick order: the picture and the suggested name follow it.
@@ -61,6 +63,7 @@ export function MobileBotGroupMembers({
   const [name, setName] = useState(group?.name ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
   const purposes = useBotPurposes(client)
   const savedIds = group?.members.map((member) => member.botId) ?? []
   const picked = botGroupPickOrder(savedIds, selected).flatMap(
@@ -122,6 +125,7 @@ export function MobileBotGroupMembers({
       onSaved(result.group)
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))
+      setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }
   }
@@ -135,7 +139,6 @@ export function MobileBotGroupMembers({
       }}
     >
       <SheetHeader
-        titleAboveActions
         title={
           group
             ? t('bots.groups.manageMembers', 'Manage members')
@@ -188,7 +191,7 @@ export function MobileBotGroupMembers({
           </Pressable>
         ) : null}
       </View>
-      <ScrollView style={styles.members}>
+      <View style={styles.members}>
         <ListGroup>
           {bots.map((bot) => (
             <ListRow
@@ -202,25 +205,29 @@ export function MobileBotGroupMembers({
               onPress={() => toggle(bot.id)}
             />
           ))}
-          {remote.map((bot) => (
-            <ListRow
-              key={`${bot.environmentId}:${bot.botId}`}
-              title={bot.name}
-              leading={<MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={28} />}
-              subtitle={bot.computer}
-              selected
-            />
-          ))}
         </ListGroup>
-      </ScrollView>
+      </View>
       {remote.length > 0 ? (
-        <Text style={styles.notice}>
-          {t(
-            'bots.groups.remoteOnComputer',
-            'Add or remove bots from other computers in Orca on {{host}}.',
-            { host: hostName }
-          )}
-        </Text>
+        // Kept as they are, so in a group of their own with no checks: none can be picked or dropped here.
+        <View style={styles.members}>
+          <ListGroup>
+            {remote.map((bot) => (
+              <ListRow
+                key={`${bot.environmentId}:${bot.botId}`}
+                title={bot.name}
+                leading={<MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={28} />}
+                subtitle={bot.computer}
+              />
+            ))}
+          </ListGroup>
+          <Text style={[styles.label, styles.footer]}>
+            {t(
+              'bots.groups.remoteOnComputer',
+              'Add or remove bots from other computers in Orca on {{host}}.',
+              { host: hostName }
+            )}
+          </Text>
+        </View>
       ) : null}
       {missing ? <Text style={styles.notice}>{missing}</Text> : null}
       {defaultId && !selected.includes(defaultId) ? (
@@ -232,7 +239,20 @@ export function MobileBotGroupMembers({
           )}
         </Text>
       ) : null}
-      {error ? <Text style={styles.notice}>{error}</Text> : null}
+      {outdatedPeer ? (
+        <ListGroup>
+          <HostUpdateNotice
+            variant="row"
+            serverName={outdatedPeer}
+            feature={t(
+              'bots.groups.peerNeedsNewerOrca',
+              'Adding its bots to a group needs a newer version.'
+            )}
+          />
+        </ListGroup>
+      ) : error ? (
+        <Text style={styles.notice}>{error}</Text>
+      ) : null}
     </BottomDrawer>
   )
 }

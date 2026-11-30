@@ -55,6 +55,7 @@ import {
   withPlacement,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
 type HostLaunchContext = RpcContext & {
   agentLaunchPolicy?: { onSurfacePublished?: (surface: AgentLaunchResult) => void }
@@ -66,7 +67,7 @@ async function runAgentLaunch(
   view: AgentLaunchView,
   replaySafe?: ReplaySafeLaunch
 ): Promise<AgentLaunchResult> {
-  const callerNavigationId = agentLaunchCallerNavigationId(intent.target, context)
+  const callerNavigationId = agentLaunchCallerNavigationId(context)
   const result = await executeAgentLaunch({
     runtime: context.runtime,
     intent,
@@ -75,7 +76,8 @@ async function runAgentLaunch(
       context,
       replaySafe?.attachOperationId,
       replaySafe?.callerKey,
-      callerNavigationId !== null,
+      // Worktree creation keeps host-wide chat activation, so a windowless host's other clients open the new worktree on the chat.
+      callerNavigationId !== null && intent.target.kind !== 'create-worktree',
       replaySafe?.terminalSpawn,
       view
     ),
@@ -95,8 +97,7 @@ async function runAgentLaunch(
   return withPlacement(result, view)
 }
 
-/** Legacy unnamed launches retain the 60-second create dedupe cache (repo/mutation id, no caller partition).
- * Named operations bypass it: durable admission alone decides execution, including existing-workspace launches. */
+/** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
 function runLegacyAgentLaunch(
   params: AgentLaunchParams,
   context: HostLaunchContext
@@ -114,10 +115,12 @@ function runLegacyAgentLaunch(
       }
     )
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
-    const { repo, repoHostId } = params.target.create
+    const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
-      repoHostId ? { repo, repoHostId } : repo,
-      `agent.launch:${params.target.create.clientMutationId}`,
+      legacyAgentLaunchCreateDedupeOptions(
+        { ...params, target: createTarget },
+        context.pairedDeviceId
+      ),
       execute
     )
   }

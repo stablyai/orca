@@ -9,7 +9,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runt
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { claudeUsageUnavailable, makeClaudeUsageResult } from './claude-usage-result'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { CLAUDE_HOST_SYSTEM_DEFAULT_USAGE_ID } from '../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
 
 /** Derive host account folders from account ids, never stored paths. */
 export type InactiveClaudeAccount = {
@@ -42,7 +42,7 @@ function withAttemptedAccount(
       ? { accountId: account.id, runtime: 'wsl' as const, wslDistro: account.wslDistro ?? null }
       : {
           // The reserved key is System default's, which has no saved id.
-          accountId: account.id === CLAUDE_HOST_SYSTEM_DEFAULT_USAGE_ID ? null : account.id,
+          accountId: account.id === HOST_SYSTEM_DEFAULT_USAGE_IDS.claude ? null : account.id,
           runtime: 'host' as const,
           wslDistro: null
         }
@@ -91,7 +91,12 @@ function readLogin(
   if (shared) {
     return shared
   }
-  const read = fetchActiveClaudeRateLimits({ signal: options.signal, authPreparation })
+  const read = fetchActiveClaudeRateLimits({
+    signal: options.signal,
+    authPreparation,
+    networkProxySettings: options.networkProxySettings,
+    rejectedTokensByHome: options.rejectedTokensByHome
+  })
   options.readsByHome?.set(authPreparation.configDir, read)
   return read
 }
