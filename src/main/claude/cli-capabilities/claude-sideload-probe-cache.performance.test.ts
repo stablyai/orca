@@ -194,3 +194,99 @@ it.each([10, 100])(
     expect(liveRuns).toBe(1)
   }
 )
+
+it.each([100, 1000])(
+  'caches a missing CLI across %i sequential launches and recovers after the retry window',
+  async (count) => {
+    let time = 0
+    const flags = support(() => time)
+    let lookups = 0
+    const launch = { command: 'claude', cwd: '/project', env: { CLAUDE_CONFIG_DIR: '/missing' } }
+    for (let index = 0; index < count; index++) {
+      await flags.probeSideload?.(launch, async () => {
+        lookups++
+        return { code: null, stdout: '', stderr: '', retryAfterMs: 30_000 }
+      })
+    }
+    expect(lookups).toBe(1)
+    time += 30_000
+    await flags.probeSideload?.(launch, async () => {
+      lookups++
+      return { code: 1, stdout: '', stderr: 'unrelated failure' }
+    })
+    expect(lookups).toBe(2)
+  }
+)
+
+it.each([100, 1000])(
+  'truly removes and settles %i invalidated queued checks before active slots free while keeping active slots charged',
+  async (count) => {
+    const flags = support()
+    const gate = Promise.withResolvers<void>()
+    let generation = 0
+    let staleRuns = 0
+    let liveRuns = 0
+    let settledStale = 0
+    const active = ['/active/a', '/active/b'].map((account) =>
+      flags.probeSideload!(
+        { command: '/bin/claude', cwd: '/project', env: { CLAUDE_CONFIG_DIR: account } },
+        async () => {
+          await gate.promise
+          return { code: 1, stdout: '', stderr: 'unrelated failure' }
+        }
+      )
+    )
+    const stalePromises: Promise<unknown>[] = []
+    for (let index = 0; index < count; index++) {
+      if (index % 30 === 0) {
+        generation++
+      }
+      const mine = generation
+      stalePromises.push(
+        flags.probeSideload!(
+          {
+            command: '/bin/claude',
+            cwd: '/project',
+            env: { CLAUDE_CONFIG_DIR: `/stale/${index}` }
+          },
+          async () => {
+            staleRuns++
+            return { code: 1, stdout: '', stderr: '' }
+          },
+          () => mine === generation
+        ).then(() => {
+          settledStale++
+        })
+      )
+    }
+    generation++
+    // Admitting a live successor after invalidation must retire all prior queued entries immediately.
+    const live = flags.probeSideload!(
+      { command: '/bin/claude', cwd: '/project', env: { CLAUDE_CONFIG_DIR: '/live' } },
+      async () => {
+        liveRuns++
+        return { code: 1, stdout: '', stderr: 'unrelated failure' }
+      },
+      () => true
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(settledStale).toBe(count)
+    // Active slots remain charged until gate resolves: 2 active + 1 live queued + 29 more = 32 max.
+    let extraLiveRuns = 0
+    const burst = Array.from({ length: 35 }, (_, index) =>
+      flags.probeSideload!(
+        { command: '/bin/claude', cwd: '/project', env: { CLAUDE_CONFIG_DIR: `/burst/${index}` } },
+        async () => {
+          extraLiveRuns++
+          return { code: 1, stdout: '', stderr: 'unrelated failure' }
+        },
+        () => true
+      )
+    )
+    gate.resolve()
+    await Promise.all([...active, ...stalePromises, live, ...burst])
+    expect(staleRuns).toBe(0)
+    expect(liveRuns).toBe(1)
+    expect(extraLiveRuns).toBe(29)
+  }
+)

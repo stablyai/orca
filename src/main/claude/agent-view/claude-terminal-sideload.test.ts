@@ -39,11 +39,16 @@ function fixture(stderr = refusal, now = () => performance.now()) {
   return { support, deps, run }
 }
 
-function input(account = '/account/locked') {
+function input(account = '/account/locked'): {
+  command: string
+  cwd: string
+  shell: 'posix'
+  env: Record<string, string>
+} {
   return {
     command: 'claude --resume session',
     cwd: '/project',
-    shell: 'posix' as const,
+    shell: 'posix',
     env: {
       CLAUDE_CONFIG_DIR: account,
       CLAUDE_CODE_PLUGIN_DIRS: '/orca/plugin',
@@ -158,13 +163,14 @@ describe('terminal Claude under managed sideload policy', () => {
   })
 })
 
-it('checks the sequenced child under the login-shell config folder', async () => {
+it('never probes a setup-sequenced launch before setup finishes, but still omits a remembered refusal', async () => {
   const { deps, support, run } = fixture()
   const launch = {
     command: `bash -lc 'eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'`,
     cwd: '/project',
     shell: 'posix' as const,
     env: {
+      PATH: '/project/bin:/bin',
       ORCA_SEQUENCED_STARTUP_COMMAND: 'claude --resume session',
       ORCA_CLAUDE_CONFIG_DIR: '/account/login-shell',
       ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
@@ -172,8 +178,12 @@ it('checks the sequenced child under the login-shell config folder', async () =>
     }
   }
   await prewarmClaudeTerminalSideload(launch, deps)
+  expect(run).not.toHaveBeenCalled()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: { CLAUDE_CONFIG_DIR: '/account/login-shell' } },
+    new Error(refusal)
+  )
   prepareClaudeTerminalSideload(launch, support)
-  expect(run.mock.calls[0][0]).toMatchObject({ env: { CLAUDE_CONFIG_DIR: '/account/login-shell' } })
   expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
 })
 
@@ -191,12 +201,17 @@ it('suppresses remembered plugin injection for wrapped and compound commands', (
   }
 })
 
-it('can prepare an account after execution was skipped because the CLI was unavailable', async () => {
-  const { deps, support } = fixture()
+it('caches a missing CLI briefly and recovers after the retry window once installed', async () => {
+  let time = 0
+  const { deps, support } = fixture(refusal, () => time)
   let command: string | null = null
-  const probe = { ...deps, resolveCommandOnLocalPath: async () => command }
+  const resolveCommandOnLocalPath = vi.fn(async () => command)
+  const probe = { ...deps, resolveCommandOnLocalPath }
   await prewarmClaudeTerminalSideload(input(), probe)
+  await prewarmClaudeTerminalSideload(input(), probe)
+  expect(resolveCommandOnLocalPath).toHaveBeenCalledTimes(1)
   command = '/bin/claude'
+  time += 30_000
   const launch = input()
   await prewarmClaudeTerminalSideload(launch, probe)
   prepareClaudeTerminalSideload(launch, support)
@@ -421,7 +436,7 @@ it('uses the authenticated daemon account rather than the app or installation ma
     ...input('/account/open'),
     inheritedAccountEnv: { CLAUDE_CONFIG_DIR: '/account/open' }
   }
-  delete (launch.env as Record<string, string>).CLAUDE_CONFIG_DIR
+  delete launch.env.CLAUDE_CONFIG_DIR
   launch.env.ORCA_CLAUDE_CONFIG_DIR = '/account/locked'
   vi.stubEnv('CLAUDE_CONFIG_DIR', '/account/locked')
   try {
@@ -442,7 +457,7 @@ it('uses the login-shell folder when the daemon inherited the same value as the 
     new Error(refusal)
   )
   const launch = { ...input(), inheritedAccountEnv: {} }
-  delete (launch.env as Record<string, string>).CLAUDE_CONFIG_DIR
+  delete launch.env.CLAUDE_CONFIG_DIR
   vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
   try {
     prepareClaudeTerminalSideload(launch, support)
@@ -459,10 +474,61 @@ it('does not use another process account when an older daemon has no snapshot', 
     new Error(refusal)
   )
   const launch = { ...input(), inheritedAccountEnv: null }
-  delete (launch.env as Record<string, string>).CLAUDE_CONFIG_DIR
+  delete launch.env.CLAUDE_CONFIG_DIR
   prepareClaudeTerminalSideload(launch, support)
   expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
   launch.command = 'CLAUDE_CONFIG_DIR=/account/locked claude'
   prepareClaudeTerminalSideload(launch, support)
   expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
+})
+
+it('also drops Orca status-hook plugin env when sideloading is refused while keeping user plugins', () => {
+  const { support } = fixture()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: input().env },
+    new Error(refusal)
+  )
+  const launch = input()
+  launch.env.ORCA_CLAUDE_HOOK_PLUGIN_DIR = '/orca/hooks-plugin'
+  launch.env.CLAUDE_CODE_PLUGIN_DIRS = ['/user/plugin', '/orca/plugin', '/orca/hooks-plugin'].join(
+    delimiter
+  )
+  prepareClaudeTerminalSideload(launch, support)
+  expect(launch.env.ORCA_CLAUDE_HOOK_PLUGIN_DIR).toBeUndefined()
+  expect(launch.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('/user/plugin')
+})
+
+it('skips running Claude if the config folder is removed during async PATH resolution', async () => {
+  const { deps, run } = fixture()
+  let exists = true
+  const resolveCommandOnLocalPath = vi.fn(async () => {
+    exists = false
+    return '/bin/claude'
+  })
+  const folderExists = vi.fn(async () => exists)
+  await prewarmClaudeTerminalSideload(input(), {
+    ...deps,
+    resolveCommandOnLocalPath,
+    folderExists
+  })
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('skips running Claude if invalidated while the final async folder check is pending', async () => {
+  const { deps, run } = fixture()
+  let current = true
+  let checks = 0
+  const folderExists = vi.fn(async () => {
+    checks++
+    if (checks === 2) {
+      current = false
+    }
+    return true
+  })
+  await prewarmClaudeTerminalSideload(
+    { ...input(), isCurrent: () => current },
+    { ...deps, folderExists }
+  )
+  expect(checks).toBe(2)
+  expect(run).not.toHaveBeenCalled()
 })

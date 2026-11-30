@@ -1,10 +1,11 @@
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import type { ClaudeAccountLaunch } from './claude-account-refusals'
 import type {
   ClaudeCliFlagFact,
   ClaudeCliFlagSupport,
   ClaudeCliLaunch
 } from './claude-cli-flag-support'
 
+const MAX_CONCURRENT = 2
 const MAX_CONFIGS = 32
 // Completed facts are tiny; keep many so folder churn never re-runs settled checks.
 const MAX_CHECKED = 256
@@ -14,21 +15,36 @@ const TIMED_OUT_RETRY_MS = 30_000
 const STARTS_PER_WINDOW = 64
 const START_WINDOW_MS = 30_000
 
+type ProbeRunner = Parameters<NonNullable<ClaudeCliFlagSupport['probeSideload']>>[1]
+
+type QueuedProbe = {
+  account: string
+  launch: ClaudeCliLaunch
+  run: ProbeRunner
+  isCurrent?: () => boolean
+  resolve: (fact: ClaudeCliFlagFact) => void
+}
+
 export function createClaudeSideloadProbe(deps: {
-  accountKey: (launch: ClaudeCliLaunch) => string
-  refused: (launch: ClaudeCliLaunch) => boolean
+  accountKey: (launch: ClaudeAccountLaunch) => string
+  refused: (launch: ClaudeAccountLaunch) => boolean
   remember: (launch: ClaudeCliLaunch, error: Error) => Promise<void>
   /** Clears a remembered plugin refusal once a probe proves the policy allows it again. */
   forget: (launch: ClaudeCliLaunch) => void
   now: () => number
   /** Facts are re-checked after this, matching how long a refusal is trusted. */
   ttlMs: number
-}): NonNullable<ClaudeCliFlagSupport['probeSideload']> {
+}): {
+  probe: NonNullable<ClaudeCliFlagSupport['probeSideload']>
+  isFresh: NonNullable<ClaudeCliFlagSupport['sideloadProbeFresh']>
+} {
   const checked = new Map<string, { fact: ClaudeCliFlagFact; expiresAt: number }>()
-  const running = new Map<string, Promise<ClaudeCliFlagFact>>()
-  const slots = new PrioritySemaphore(2)
+  // Single owner of concurrency and waiting probes: active stays charged until settled; queued is FIFO.
+  const active = new Map<string, Promise<void>>()
+  const queued = new Map<string, QueuedProbe>()
   // An attempt's slot lasts until 30 s after it finishes, since its process may start late (cold WSL).
   const starts: { at: number; done: boolean }[] = []
+
   const recentStarts = (): number => {
     const cutoff = deps.now() - START_WINDOW_MS
     for (let index = starts.length - 1; index >= 0; index--) {
@@ -38,49 +54,54 @@ export function createClaudeSideloadProbe(deps: {
     }
     return starts.length
   }
-  return async (launch, run) => {
-    if (deps.refused(launch)) {
-      return 'unsupported'
+
+  // Truly remove and settle invalidated or already-refused queued items so no stale waiters accumulate.
+  const pruneInvalidated = (): void => {
+    for (const [key, item] of queued) {
+      if (item.isCurrent?.() === false) {
+        queued.delete(key)
+        item.resolve('unknown')
+      } else if (deps.refused(item.launch)) {
+        queued.delete(key)
+        item.resolve('unsupported')
+      }
     }
-    const account = deps.accountKey(launch)
-    const known = checked.get(account)
-    if (known && deps.now() < known.expiresAt) {
-      return known.fact
-    }
-    // Launches never wait on the check; the running one updates the cache for later launches.
-    if (running.has(account)) {
-      return 'unknown'
-    }
-    // Background preparation is optional; a later launch can retry admission after this burst.
-    if (running.size >= MAX_CONFIGS || recentStarts() + running.size >= STARTS_PER_WINDOW) {
-      return 'unknown'
-    }
-    const pending = (async (): Promise<ClaudeCliFlagFact> => {
-      const release = await slots.acquire(0)
+  }
+
+  const startItem = (item: QueuedProbe): void => {
+    const runPromise = (async (): Promise<void> => {
       const mine: { at: number; done: boolean }[] = []
       const start = (): boolean => {
         if (recentStarts() >= STARTS_PER_WINDOW) {
           return false
         }
-        const entry = { at: deps.now(), done: false }
-        starts.push(entry)
-        mine.push(entry)
+        const stamp = { at: deps.now(), done: false }
+        starts.push(stamp)
+        mine.push(stamp)
         return true
       }
       let fact: ClaudeCliFlagFact = 'unknown'
       let checkedAccount = false
       let trustMs = deps.ttlMs
       try {
-        if (deps.refused(launch)) {
-          fact = 'unsupported'
-          return fact
+        if (item.isCurrent?.() === false) {
+          return
         }
-        const result = await run(start)
+        if (deps.refused(item.launch)) {
+          fact = 'unsupported'
+          return
+        }
+        const result = await item.run(start)
+        if (result.retryAfterMs !== undefined) {
+          checkedAccount = true
+          trustMs = Math.min(result.retryAfterMs, deps.ttlMs)
+          return
+        }
         checkedAccount = !result.skipped
         trustMs = result.timedOut ? Math.min(TIMED_OUT_RETRY_MS, deps.ttlMs) : deps.ttlMs
-        if (!result.timedOut) {
-          await deps.remember(launch, new Error(`${result.stderr}\n${result.stdout}`))
-          if (deps.refused(launch)) {
+        if (!result.timedOut && !result.skipped) {
+          await deps.remember(item.launch, new Error(`${result.stderr}\n${result.stdout}`))
+          if (deps.refused(item.launch)) {
             fact = 'unsupported'
           } else if (
             result.code !== 0 &&
@@ -89,22 +110,20 @@ export function createClaudeSideloadProbe(deps: {
             )
           ) {
             fact = 'supported'
-            deps.forget(launch)
+            deps.forget(item.launch)
           }
         }
-        return fact
       } catch {
-        return fact
+        fact = 'unknown'
       } finally {
-        release()
-        running.delete(account)
-        for (const entry of mine) {
-          entry.at = deps.now()
-          entry.done = true
+        active.delete(item.account)
+        for (const stamp of mine) {
+          stamp.at = deps.now()
+          stamp.done = true
         }
         if (checkedAccount) {
-          checked.delete(account)
-          checked.set(account, { fact, expiresAt: deps.now() + trustMs })
+          checked.delete(item.account)
+          checked.set(item.account, { fact, expiresAt: deps.now() + trustMs })
           for (const stale of checked.keys()) {
             if (checked.size <= MAX_CHECKED) {
               break
@@ -112,9 +131,77 @@ export function createClaudeSideloadProbe(deps: {
             checked.delete(stale)
           }
         }
+        item.resolve(fact)
+        consume()
       }
     })()
-    running.set(account, pending)
-    return pending
+    active.set(item.account, runPromise)
   }
+
+  const consume = (): void => {
+    while (active.size < MAX_CONCURRENT && queued.size > 0) {
+      const next = queued.entries().next().value
+      if (!next) {
+        break
+      }
+      const [key, item] = next
+      queued.delete(key)
+      if (item.isCurrent?.() === false) {
+        item.resolve('unknown')
+        continue
+      }
+      if (deps.refused(item.launch)) {
+        item.resolve('unsupported')
+        continue
+      }
+      startItem(item)
+    }
+  }
+
+  const isFresh: NonNullable<ClaudeCliFlagSupport['sideloadProbeFresh']> = (launch) => {
+    if (deps.refused(launch)) {
+      return true
+    }
+    const account = deps.accountKey(launch)
+    const known = checked.get(account)
+    if (known && deps.now() < known.expiresAt) {
+      return true
+    }
+    pruneInvalidated()
+    return active.has(account) || queued.has(account)
+  }
+
+  const probe: NonNullable<ClaudeCliFlagSupport['probeSideload']> = async (
+    launch,
+    run,
+    isCurrent
+  ) => {
+    if (isCurrent?.() === false) {
+      return 'unknown'
+    }
+    if (deps.refused(launch)) {
+      return 'unsupported'
+    }
+    const account = deps.accountKey(launch)
+    const known = checked.get(account)
+    if (known && deps.now() < known.expiresAt) {
+      return known.fact
+    }
+    pruneInvalidated()
+    // Launches never wait on the check; the active or queued one updates the cache for later launches.
+    if (active.has(account) || queued.has(account)) {
+      return 'unknown'
+    }
+    const admitted = active.size + queued.size
+    // Background preparation is optional; a later launch can retry admission after this burst.
+    if (admitted >= MAX_CONFIGS || recentStarts() + admitted >= STARTS_PER_WINDOW) {
+      return 'unknown'
+    }
+    return new Promise<ClaudeCliFlagFact>((resolve) => {
+      queued.set(account, { account, launch, run, isCurrent, resolve })
+      consume()
+    })
+  }
+
+  return { probe, isFresh }
 }

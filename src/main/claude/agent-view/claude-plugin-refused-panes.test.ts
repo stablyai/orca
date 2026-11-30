@@ -56,4 +56,21 @@ describe('claudePluginMissingReason', () => {
       expect(claudePluginMissingReason('tab-2:leaf-1', remote, 'wsl:Ubuntu', support)).toBe(null)
     })
   })
+
+  it('stays indeterminate for a restored pane before the current process learns a refusal', () => {
+    const freshSupport = createClaudeCliFlagSupport({
+      probe: async () => '2.1.325',
+      keyOf: async (command, cwd) => `${command}:${cwd}`,
+      budgetMs: 1000,
+      now: () => 0
+    })
+    expect(
+      claudePluginMissingReason(
+        'tab-restored:leaf-1',
+        '/accounts/work/projects/-project/session.jsonl',
+        undefined,
+        freshSupport
+      )
+    ).toBe(null)
+  })
 })

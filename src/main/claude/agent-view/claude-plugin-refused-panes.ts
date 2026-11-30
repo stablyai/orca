@@ -22,9 +22,9 @@ export function markClaudePluginRefusedPane(paneKey: string | undefined, refused
   }
 }
 
-/** `policy` only when the session's own host and config folder are known to refuse the plugin; `omitted`
- *  when the pane's launch left it out but this session's folder isn't proven refused. `hostKey` is `null` for
- *  SSH panes, whose launches never leave the plugin out. The folder check also survives an Orca restart. */
+/** `policy` only when the session's own host and config folder are currently known to refuse the plugin
+ *  in this process (including reattached panes once that folder's refusal is known); `omitted` when this
+ *  process's launch left it out for the pane; `null` when SSH or unprovable. */
 export function claudePluginMissingReason(
   paneKey: string,
   transcriptPath: string | undefined,
