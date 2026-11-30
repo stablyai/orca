@@ -9,21 +9,20 @@ import {
   shouldDescendAntigravityBrainDirectory
 } from './session-scanner-antigravity-paths'
 import { discoverFiles } from '../../discovery/session-scanner-discovery'
+import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
 import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
 
-export function antigravityDiscoveries(
+export function antigravityBrainRootDirs(
   options: AiVaultScanOptions,
-  wslHomeDirs: readonly string[],
-  limit: number,
-  issues: AiVaultScanIssue[]
-): Promise<SessionFileDiscovery>[] {
+  wslHomeDirs: readonly string[]
+): string[] {
   const origins =
     options.includeAntigravityIdeSessions === true
       ? ANTIGRAVITY_HISTORY_ROOTS
       : (['antigravity-cli'] as const)
   const home = options.antigravityAppHome ?? homedir()
-  const rootDirs = [
+  return [
     options.antigravityBrainDir ?? join(home, '.gemini', 'antigravity-cli', 'brain'),
     ...(options.includeAntigravityIdeSessions === true &&
     (!options.antigravityBrainDir || options.antigravityAppHome)
@@ -39,6 +38,22 @@ export function antigravityDiscoveries(
       origins.map((origin) => join(homeDir, '.gemini', origin, 'brain'))
     )
   ]
+}
+
+export const ANTIGRAVITY_SESSION_SOURCE: AiVaultAgentSource = {
+  rootDirs: antigravityBrainRootDirs,
+  extensions: ['.jsonl'],
+  filePredicate: isAntigravityTranscriptPath,
+  directoryPredicate: shouldDescendAntigravityBrainDirectory
+}
+
+export function antigravityDiscoveries(
+  options: AiVaultScanOptions,
+  wslHomeDirs: readonly string[],
+  limit: number,
+  issues: AiVaultScanIssue[]
+): Promise<SessionFileDiscovery>[] {
+  const rootDirs = antigravityBrainRootDirs(options, wslHomeDirs)
   return rootDirs.map((rootDir) => {
     const antigravityArtifactPaths = new Map<string, string>()
     return discoverFiles({
@@ -46,9 +61,9 @@ export function antigravityDiscoveries(
       limit,
       agent: 'antigravity',
       issues,
-      extensions: ['.jsonl'],
-      filePredicate: isAntigravityTranscriptPath,
-      directoryPredicate: shouldDescendAntigravityBrainDirectory,
+      extensions: [...ANTIGRAVITY_SESSION_SOURCE.extensions],
+      filePredicate: ANTIGRAVITY_SESSION_SOURCE.filePredicate,
+      directoryPredicate: ANTIGRAVITY_SESSION_SOURCE.directoryPredicate,
       onDirectoryEntries: (dirPath, entries) =>
         recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries),
       keepScopeFiles: scopeWalksAgentFiles('antigravity', options.scopePaths),

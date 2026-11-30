@@ -59,9 +59,14 @@ const tooltipContentVariants = cva('z-[90] rounded-md text-xs', {
       'tab-preview': ['pointer-events-none', TAB_PREVIEW_CLASSES],
       // Why: a preview with its own controls takes the pointer; pair it with hoverable content.
       'tab-preview-interactive': TAB_PREVIEW_CLASSES
+    },
+    wrap: {
+      default: '',
+      // Why: balanced lines in a capped box leave it part-empty; normal wrap fills each line.
+      normal: 'text-wrap'
     }
   },
-  defaultVariants: { variant: 'default' }
+  defaultVariants: { variant: 'default', wrap: 'default' }
 })
 
 function TooltipContent({
@@ -70,6 +75,7 @@ function TooltipContent({
   showArrow = true,
   portalContainer,
   variant,
+  wrap,
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content> &
@@ -86,7 +92,7 @@ function TooltipContent({
           data-slot="tooltip-content"
           sideOffset={sideOffset}
           // Tooltip portals must layer above the menus/popovers that trigger them.
-          className={cn(tooltipContentVariants({ variant }), className)}
+          className={cn(tooltipContentVariants({ variant, wrap }), className)}
           {...props}
         >
           {children}

@@ -12,6 +12,8 @@ const EVENT_PIECE_CHARS = 1024 * 1024
 /** A paused relay asks its client again after this, backing off to the max until it resumes. */
 export const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
+/** A client that leaves one seq unanswered this many times stops being asked until a resume. */
+const RELAY_ACK_UNCHANGED_ASKS = 6
 
 /** A piece never ends between the halves of a surrogate pair, so each piece encodes as UTF-8. */
 function pieceEnd(line: string, offset: number): number {
@@ -53,6 +55,10 @@ export class ProviderRelayAttachment {
   }
 
   private nudge: ReturnType<typeof setTimeout> | null = null
+  /** The seq last asked while paused, and how many times in a row. */
+  private asked: { seq: number; times: number } | null = null
+  /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
+  private onDrain: (() => void) | null = null
 
   release(): void {
     if (this.released) {
@@ -135,27 +141,54 @@ export class ProviderRelayAttachment {
    */
   whilePaused(paused: boolean, askedSeq: () => number | null, delayMs = RELAY_ACK_NUDGE_MS): void {
     if (!paused || this.released) {
+      this.asked = null
       if (this.nudge) {
         clearTimeout(this.nudge)
         this.nudge = null
       }
+      if (this.onDrain) {
+        this.stream.socket.off('drain', this.onDrain)
+        this.onDrain = null
+      }
       return
     }
-    if (this.nudge) {
+    // Nothing to ask (a replay still reading its spool; its end arms this again), or one seq asked
+    // enough times: no timer runs until the relay resumes or has something new to ask.
+    const pending = askedSeq()
+    if (this.nudge || this.onDrain || pending === null || this.askedOut(pending)) {
       return
     }
     this.nudge = setTimeout(() => {
       this.nudge = null
+      const next = Math.min(delayMs * 2, RELAY_ACK_NUDGE_MAX_MS)
+      // A client that isn't reading gets no asks and no polling: its stream's drain asks again.
+      if (this.stream.socket.writableNeedDrain === true) {
+        this.onDrain = () => {
+          this.onDrain = null
+          const seq = askedSeq()
+          if (seq !== null) {
+            this.askForAck(seq)
+          }
+          this.whilePaused(true, askedSeq, RELAY_ACK_NUDGE_MAX_MS)
+        }
+        this.stream.socket.once('drain', this.onDrain)
+        return
+      }
       const seq = askedSeq()
       if (seq !== null) {
         this.askForAck(seq)
       }
-      this.whilePaused(true, askedSeq, Math.min(delayMs * 2, RELAY_ACK_NUDGE_MAX_MS))
+      this.whilePaused(true, askedSeq, next)
     }, delayMs)
     this.nudge.unref?.()
   }
 
+  private askedOut(seq: number): boolean {
+    return this.asked?.seq === seq && this.asked.times >= RELAY_ACK_UNCHANGED_ASKS
+  }
+
   askForAck(seq: number): void {
+    this.asked = this.asked?.seq === seq ? { seq, times: this.asked.times + 1 } : { seq, times: 1 }
     this.send({ type: 'event', event: 'relayAckWanted', sessionId: this.relayId, payload: { seq } })
   }
 

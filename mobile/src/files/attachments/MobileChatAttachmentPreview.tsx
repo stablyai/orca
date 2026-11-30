@@ -1,6 +1,10 @@
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { createMobileChatAttachmentReader } from './mobile-chat-attachment-read'
+import {
+  createMobileChatAttachmentReader,
+  TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+} from './mobile-chat-attachment-read'
 import { useMemo, useState, useEffect, useCallback } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
@@ -118,7 +122,19 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
               'Full Copy and Save for this attachment will be available in a phone update.'
             )}
       </Text>
-      {error ? (
+      {error === TEXT_ATTACHMENT_HOST_UPDATE_ERROR ? (
+        // Announced as the error line was, so a screen reader hears why the attachment stayed empty.
+        <View accessibilityRole="alert">
+          <HostUpdateNotice
+            variant="row"
+            hostId={params.hostId}
+            feature={t(
+              'chat.textAttachmentPreview.hostUpdateFeature',
+              'Text attachments need a newer version.'
+            )}
+          />
+        </View>
+      ) : error ? (
         <Text accessibilityRole="alert" style={styles.errorText}>
           {formatAttachmentPreviewError(error, t)}
         </Text>
@@ -147,11 +163,6 @@ function formatAttachmentPreviewError(message: string, t: Translate): string {
       )
     case 'Unable to open attachment. Try again.':
       return t('chat.textAttachmentPreview.openFailed', 'Unable to open attachment. Try again.')
-    case 'This host cannot open text attachments yet. Update Orca on that host, then retry.':
-      return t(
-        'chat.textAttachmentPreview.hostUpdate',
-        'This host cannot open text attachments yet. Update Orca on that host, then retry.'
-      )
     case 'This file is too large to copy. Save it instead.':
       return t(
         'chat.textAttachmentPreview.copyTooLarge',

@@ -108,6 +108,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
           availability={tab.triage.availability}
           success={notice.success}
           error={notice.error}
+          hostUpdate={notice.hostUpdate}
           warning={notice.warning}
           undeliveredPrompt={notice.undeliveredPrompt}
           opens={notice.opens}
