@@ -5,6 +5,8 @@ export const SEND_QUEUED_CARD_SQL = `(CASE WHEN json_valid(payload_json) THEN js
 /** A visible row a send can sit on (its prompt, the provider's copy, its turn): never a tool call
  *  or diff, which a long turn holds thousands of. */
 export const SEND_PLACE_ROW_SQL = `hidden=0 AND (kind IS NULL OR kind NOT IN ('tool-call','diff'))`
+/** Visible rows that can contribute to a conversation outline; skips tool-call and diff overflow rows. */
+export const OUTLINE_SOURCE_ROW_SQL = `${SEND_PLACE_ROW_SQL} AND outline_source_json IS NOT NULL`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
 
@@ -18,7 +20,9 @@ CREATE INDEX IF NOT EXISTS journal_submission_answered_turn
 CREATE INDEX IF NOT EXISTS journal_submission_provider_item
   ON journal_submission_attempts(session_id, epoch, provider_item_id) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_items_send_place
-  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};`
+  ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};
+CREATE INDEX IF NOT EXISTS journal_items_outline_source
+  ON journal_items(session_id, epoch, sequence, sequence_index, ordinal) WHERE ${OUTLINE_SOURCE_ROW_SQL};`
 
 // Same terms: deleting a chat finds its one tab without scanning every tab.
 const AGENT_SESSION_TAB_LOOKUP_INDEX = `

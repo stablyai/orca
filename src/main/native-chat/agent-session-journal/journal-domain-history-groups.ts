@@ -31,7 +31,8 @@ export function formJournalDomainHistoryGroups(
   head: JournalDomainHistoryHead,
   groups: readonly JournalDomainHistoryHeader[][],
   reader: HistoryReaderForm,
-  forms: Map<string, HistoryItemForm>
+  forms: Map<string, HistoryItemForm>,
+  maxItemBytes = reader.budgetBytes
 ): { groups: AgentJournalRenderItem[][]; submissions: AgentJournalSubmission[] } {
   const kept: AgentJournalRenderItem[][] = []
   const submissions: AgentJournalSubmission[] = []
@@ -92,7 +93,7 @@ export function formJournalDomainHistoryGroups(
       break
     }
     kept.push(
-      formed.map(({ item }) => (bytes > reader.budgetBytes ? oversizedHistoryItem(item) : item))
+      formed.map(({ item }) => (bytes > maxItemBytes ? oversizedHistoryItem(item) : item))
     )
     submissions.push(...sends)
     total += bytes

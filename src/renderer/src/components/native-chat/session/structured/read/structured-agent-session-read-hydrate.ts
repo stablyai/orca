@@ -1,7 +1,7 @@
 import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
-  AGENT_SESSION_HISTORY_MAX_LIMIT,
+  AGENT_SESSION_INITIAL_HISTORY_LIMIT,
   type AgentSessionHistoryResult
 } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -11,8 +11,6 @@ import {
 } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
-import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
 
 function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
@@ -38,7 +36,7 @@ export function createStructuredAgentSessionReadHydrate({
     const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
       target,
       'agentSession.history',
-      { sessionId, direction: 'tail', limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
+      { sessionId, direction: 'tail', limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT }
     )
     if (shouldStop()) {
       return
@@ -67,14 +65,13 @@ export function createStructuredAgentSessionReadHydrate({
     if (shouldStop()) {
       return
     }
-    let restored = getState().items.filter(countsTowardInitialHistory).length
-    let anchorSlides = 0
-    while (getState().hasOlder && restored < NATIVE_CHAT_INITIAL_LIMIT) {
+    // Load at most one extra page only when the tail held only provider-frame status rows; older turns page on scroll.
+    const restored = getState().items.filter(countsTowardInitialHistory).length
+    if (restored === 0 && getState().hasOlder) {
       const oldest = oldestStructuredAgentSessionCursor(getState())
       if (!oldest || shouldStop()) {
-        break
+        return
       }
-      const missing = NATIVE_CHAT_INITIAL_LIMIT - restored
       const older = await callStructuredAgentSession<AgentSessionHistoryResult>(
         target,
         'agentSession.history',
@@ -82,31 +79,18 @@ export function createStructuredAgentSessionReadHydrate({
           sessionId,
           direction: 'before',
           cursor: oldest,
-          limit: Math.min(AGENT_SESSION_HISTORY_MAX_LIMIT, missing)
+          limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
         }
       )
-      if (shouldStop()) {
+      if (
+        shouldStop() ||
+        !older.ok ||
+        older.page.window.oldest?.sequence === oldest.sequence ||
+        oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence
+      ) {
         return
-      }
-      if (!older.ok || older.page.window.oldest?.sequence === oldest.sequence) {
-        break
-      }
-      if (shouldStop()) {
-        return
-      }
-      // Bound re-anchoring when head trimming makes older pages discontiguous.
-      if (oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence) {
-        anchorSlides += 1
-        if (anchorSlides >= OLDER_PAGE_ANCHOR_ATTEMPTS) {
-          break
-        }
-        continue
       }
       apply({ type: 'older-page', requestedCursor: oldest, page: older.page })
-      if (shouldStop()) {
-        return
-      }
-      restored = getState().items.filter(countsTowardInitialHistory).length
     }
   }
 }

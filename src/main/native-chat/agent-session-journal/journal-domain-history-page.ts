@@ -17,6 +17,7 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
+  INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   oversizedHistoryItem,
   resolveHistoryLimit,
   type HistoryReader,
@@ -261,11 +262,24 @@ function historyPage(
       ...sourceWindow({ before: boundary + 1, from: boundary })
     ]
   }
+  const pageBudgetBytes =
+    request.direction === 'tail' || request.direction === 'hydrate'
+      ? Math.min(reader.budgetBytes, INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES)
+      : reader.budgetBytes
+  const pageReader: HistoryReaderForm =
+    pageBudgetBytes === reader.budgetBytes ? reader : { ...reader, budgetBytes: pageBudgetBytes }
   const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources)
   const forms = new Map<string, HistoryItemForm>()
   const admitted = request.reader?.queuedImages
     ? { groups: [...journalDomainSequenceGroups(window)], oversized: false }
-    : admitJournalDomainHistoryGroups(window, reader.budgetBytes, db, head, forms)
+    : admitJournalDomainHistoryGroups(
+        window,
+        pageReader.budgetBytes,
+        db,
+        head,
+        forms,
+        reader.budgetBytes
+      )
   const { groups, submissions } = admitted.oversized
     ? {
         groups: [
@@ -279,7 +293,7 @@ function historyPage(
           admitted.groups[0]!.map((header) => header.itemId)
         )
       }
-    : formJournalDomainHistoryGroups(db, head, admitted.groups, reader, forms)
+    : formJournalDomainHistoryGroups(db, head, admitted.groups, pageReader, forms, reader.budgetBytes)
   const items = groups.toReversed().flat()
   const oldest = items[0]?.sequence ?? end
   const turn = latestTurnItem(db, head)

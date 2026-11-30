@@ -12,6 +12,33 @@ import { selectStructuredRailOutline } from './structured-agent-session-rail-out
 
 export const RAIL_OUTLINE_READ_RETRIES = 3
 export const RAIL_OUTLINE_READ_RETRY_BASE_MS = 2_000
+/** Defer cold outline reads past initial chat paint so opening a huge chat never blocks on rail history. */
+const RAIL_OUTLINE_DEFER_MS = 250
+const MAX_CACHED_RAIL_OUTLINES = 32
+
+const cachedRailOutlines = new Map<string, AgentSessionConversationOutline>()
+
+function readCachedRailOutline(key: string): AgentSessionConversationOutline | null {
+  const cached = cachedRailOutlines.get(key)
+  if (!cached) {
+    return null
+  }
+  // Refresh LRU order on hit.
+  cachedRailOutlines.delete(key)
+  cachedRailOutlines.set(key, cached)
+  return cached
+}
+
+function rememberRailOutline(key: string, outline: AgentSessionConversationOutline): void {
+  cachedRailOutlines.delete(key)
+  cachedRailOutlines.set(key, outline)
+  if (cachedRailOutlines.size > MAX_CACHED_RAIL_OUTLINES) {
+    const oldest = cachedRailOutlines.keys().next().value
+    if (oldest !== undefined) {
+      cachedRailOutlines.delete(oldest)
+    }
+  }
+}
 
 export function useStructuredAgentSessionRailOutline({
   sessionId,
@@ -27,15 +54,28 @@ export function useStructuredAgentSessionRailOutline({
   contextFloor?: AgentJournalCursor
   enabled: boolean
 }): readonly NativeChatRailOutlineEntry[] | null {
-  const [outline, setOutline] = useState<AgentSessionConversationOutline | null>(null)
-  const current = outline?.sessionId === sessionId ? outline : null
+  const hostKey = target.kind === 'environment' ? target.environmentId : 'local'
+  const cacheKey = state.epoch !== null ? `${hostKey}:${sessionId}:${state.epoch}` : null
+  const [stored, setStored] = useState<{
+    key: string
+    outline: AgentSessionConversationOutline
+  } | null>(() => {
+    const cached = cacheKey !== null ? readCachedRailOutline(cacheKey) : null
+    return cached && cacheKey !== null ? { key: cacheKey, outline: cached } : null
+  })
+  const current =
+    stored && stored.key === cacheKey
+      ? stored.outline
+      : cacheKey !== null
+        ? readCachedRailOutline(cacheKey)
+        : null
   const view = selectStructuredRailOutline(current, {
     epoch: state.epoch,
     oldestLoadedSequence: state.items[0]?.sequence ?? null,
     hasOlder: state.hasOlder,
     contextFloor: agentSessionContextFloorSequence(contextFloor, state.epoch)
   })
-  const requestKey = enabled && view.kind === 'stale' ? `${sessionId}:${state.epoch}` : null
+  const requestKey = enabled && view.kind === 'stale' ? cacheKey : null
   const [retry, setRetry] = useState<{ key: string | null; attempt: number }>({
     key: null,
     attempt: 0
@@ -48,23 +88,30 @@ export function useStructuredAgentSessionRailOutline({
     }
     let cancelled = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
-    void readStructuredAgentSessionConversationOutline(target, sessionId).then(
-      (result) => {
-        if (!cancelled && result) {
-          setOutline(result)
-        }
-      },
-      () => {
-        if (!cancelled && attempt < RAIL_OUTLINE_READ_RETRIES) {
-          retryTimer = setTimeout(
-            () => setRetry({ key: requestKey, attempt: attempt + 1 }),
-            RAIL_OUTLINE_READ_RETRY_BASE_MS * 2 ** attempt
-          )
-        }
+    const deferTimer = setTimeout(() => {
+      if (cancelled) {
+        return
       }
-    )
+      void readStructuredAgentSessionConversationOutline(target, sessionId).then(
+        (result) => {
+          if (!cancelled && result) {
+            rememberRailOutline(requestKey, result)
+            setStored({ key: requestKey, outline: result })
+          }
+        },
+        () => {
+          if (!cancelled && attempt < RAIL_OUTLINE_READ_RETRIES) {
+            retryTimer = setTimeout(
+              () => setRetry({ key: requestKey, attempt: attempt + 1 }),
+              RAIL_OUTLINE_READ_RETRY_BASE_MS * 2 ** attempt
+            )
+          }
+        }
+      )
+    }, RAIL_OUTLINE_DEFER_MS)
     return () => {
       cancelled = true
+      clearTimeout(deferTimer)
       clearTimeout(retryTimer)
     }
   }, [attempt, requestKey, sessionId, target])
