@@ -1,12 +1,11 @@
 import { app } from 'electron'
-import {
-  fetchLatestStableReleaseTag,
-  fetchNewerReleaseTagsWithReadiness
-} from './updater-prerelease-feed'
+import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
+import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
+import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
 import { toDelayedUpdate } from './updater-release-delay'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import { isMissingUpdateManifestFailure } from './updater-fallback'
+import { createPrereleaseFallbackContext, isMissingUpdateManifestFailure } from './updater-fallback'
 import { releaseSelectionPolicy } from './updater-release-policy'
 import { ReleaseFeedPreflightError, type CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
@@ -156,18 +155,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     const fallbackTag = includePrerelease ? (releaseTagsResult.tags[1] ?? null) : null
     this.pendingPrereleaseFallback =
       includePrerelease && newerTag && fallbackTag
-        ? {
-            primaryTag: newerTag,
-            fallbackTag,
-            userInitiated: false,
-            suppressedPrimaryPromiseFailureKey: null,
-            suppressedPrimaryEventFailure: null,
-            suppressedFallbackPromiseFailureKey: null,
-            suppressedFallbackEventFailureKey: null,
-            fallbackResultHandled: false,
-            fallbackCheckingForUpdateSeen: false,
-            retryLaunched: false
-          }
+        ? createPrereleaseFallbackContext(newerTag, fallbackTag)
         : null
     if (newerTag) {
       this.clearPublishingWindowLastGoodCheck()
@@ -204,10 +192,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     this.clearPublishingWindowLastGoodCheck()
     if (releaseTagsResult.state === 'no-newer' && releaseTagsResult.daemonProtocolHeldTag) {
       // The stable fallback would pin the same older-protocol release.
-      console.info(
-        `[updater] release ${releaseTagsResult.daemonProtocolHeldTag} held: older daemon protocol than current=${currentVersion}`
-      )
-      return 'not-available'
+      return holdForDaemonProtocol(releaseTagsResult.daemonProtocolHeldTag, currentVersion)
     }
     if (
       releaseTagsResult.state === 'unavailable' &&
@@ -246,10 +231,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       return 'not-available'
     }
     if (daemonProtocolHeldTag) {
-      console.info(
-        `[updater] stable fallback ${daemonProtocolHeldTag} held: older daemon protocol than current=${currentVersion}`
-      )
-      return 'not-available'
+      return holdForDaemonProtocol(daemonProtocolHeldTag, currentVersion)
     }
     if (stableTag && releaseDelay && !releaseDelay.isTagOldEnough(stableTag)) {
       console.info(`[updater] stable fallback ${stableTag} held by ${delayDays}-day update delay`)

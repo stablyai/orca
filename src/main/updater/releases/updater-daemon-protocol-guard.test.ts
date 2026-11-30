@@ -101,8 +101,8 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
         manifest,
         'v1.4.281'
       )
-      const { fetchNewerReleaseTagsWithReadiness, fetchLatestStableReleaseTag } =
-        await import('./updater-prerelease-feed')
+      const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
+      const { fetchLatestStableReleaseTag } = await import('./updater-latest-stable-release')
 
       for (const includePrerelease of [false, true]) {
         await expect(
@@ -130,8 +130,8 @@ describe.each(LEGS)('daemon protocol guard on $platform $arch', ({ platform, arc
       manifest,
       'v1.4.282'
     )
-    const { fetchNewerReleaseTagsWithReadiness, fetchLatestStableReleaseTag } =
-      await import('./updater-prerelease-feed')
+    const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
+    const { fetchLatestStableReleaseTag } = await import('./updater-latest-stable-release')
 
     await expect(
       fetchNewerReleaseTagsWithReadiness(HOURLY, 2, {

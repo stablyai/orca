@@ -1,12 +1,8 @@
 import { net } from 'electron'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import {
-  FETCH_TIMEOUT_MS,
-  getPlatformManifestStatus,
-  requestReleaseHead
-} from './updater-release-readiness'
+import { FETCH_TIMEOUT_MS, getPlatformManifestStatus } from './updater-release-readiness'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
-import { isDaemonProtocolDowngrade } from '../../../shared/updater/daemon-protocol-downgrade'
+import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
 import {
   applyReleaseDelay,
@@ -75,50 +71,6 @@ async function fetchReleaseFeedTags(): Promise<ReleaseFeedTag[] | null> {
     return tags
   } catch {
     return null
-  }
-}
-
-export type LatestStableReleaseTagResult = {
-  tag: string | null
-  /** The latest stable tag, held because it would downgrade the daemon protocol. */
-  daemonProtocolHeldTag?: string
-}
-
-export async function fetchLatestStableReleaseTag(
-  currentVersion: string,
-  runningDaemonProtocolVersion: number = PROTOCOL_VERSION
-): Promise<LatestStableReleaseTagResult> {
-  try {
-    // Resolve only the release-page redirect; installer redirects continue on to signed storage URLs.
-    const latestUrl = 'https://github.com/stablyai/orca/releases/latest'
-    const response = await requestReleaseHead(latestUrl)
-    if (!response?.redirectUrl || response.statusCode < 300 || response.statusCode >= 400) {
-      return { tag: null }
-    }
-    const target = new URL(response.redirectUrl, latestUrl)
-    const match = target.pathname.match(/^\/stablyai\/orca\/releases\/tag\/([^/]+)$/)
-    if (target.origin !== 'https://github.com' || !match) {
-      return { tag: null }
-    }
-    const tag = decodeURIComponent(match[1])
-    const version = normalizeTagToVersion(tag)
-    if (!isValidVersion(version) || isPrereleaseVersion(version)) {
-      return { tag: null }
-    }
-    const manifest = await getPlatformManifestStatus(tag)
-    if (manifest.readiness !== 'ready') {
-      return { tag: null }
-    }
-    return isDaemonProtocolDowngrade({
-      runningVersion: currentVersion,
-      runningProtocol: runningDaemonProtocolVersion,
-      targetVersion: version,
-      targetProtocol: manifest.daemonProtocolVersion
-    })
-      ? { tag: null, daemonProtocolHeldTag: tag }
-      : { tag }
-  } catch {
-    return { tag: null }
   }
 }
 
@@ -316,20 +268,13 @@ async function resolveNewerReleaseTags(
   const probed = await Promise.all(
     probeCandidates.map(async ({ tag, version }) => {
       const manifest = await getPlatformManifestStatus(tag)
-      const daemonProtocolHeld =
-        manifest.readiness === 'ready' &&
-        isDaemonProtocolDowngrade({
-          runningVersion: currentVersion,
-          runningProtocol,
-          targetVersion: version,
-          targetProtocol: manifest.daemonProtocolVersion
-        })
-      return { tag, version, readiness: manifest.readiness, daemonProtocolHeld }
+      const held = isHeldForDaemonProtocol(currentVersion, runningProtocol, version, manifest)
+      return { tag, version, readiness: manifest.readiness, held }
     })
   )
   // Held releases are skipped outright so they never become the offer, fallback, or last-good feed.
-  const manifestResults = probed.filter(({ daemonProtocolHeld }) => !daemonProtocolHeld)
-  const daemonProtocolHeldTag = probed.find(({ daemonProtocolHeld }) => daemonProtocolHeld)?.tag
+  const manifestResults = probed.filter(({ held }) => !held)
+  const daemonProtocolHeldTag = probed.find(({ held }) => held)?.tag
   if (
     daemonProtocolHeldTag &&
     !manifestResults.some(({ version }) => compareVersions(version, currentVersion) > 0)

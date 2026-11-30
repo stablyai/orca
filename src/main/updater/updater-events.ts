@@ -5,11 +5,7 @@ import {
   resetMacInstallState
 } from './mac-install/updater-mac-install'
 import { compareVersions } from './releases/updater-fallback'
-import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
-import {
-  daemonProtocolDowngradeError,
-  readManifestDaemonProtocolVersion
-} from '../../shared/updater/daemon-protocol-downgrade'
+import { updateInfoDaemonProtocolError } from './releases/updater-daemon-protocol-hold'
 import { fetchChangelog } from './releases/updater-changelog'
 import { getUnsupportedSystemUpdate } from './releases/updater-system-requirement'
 import type { UpdaterHandlerContext } from './updater-handler-context'
@@ -110,14 +106,7 @@ export function registerAutoUpdaterHandlers({
     setUserInitiatedCheck(false)
 
     // Local builds check live daemon protocols before their feed starts.
-    const daemonProtocolError = isLocalBuildCheck()
-      ? null
-      : daemonProtocolDowngradeError({
-          runningVersion: app.getVersion(),
-          runningProtocol: PROTOCOL_VERSION,
-          targetVersion: info.version,
-          targetProtocol: readManifestDaemonProtocolVersion(info)
-        })
+    const daemonProtocolError = isLocalBuildCheck() ? null : updateInfoDaemonProtocolError(info)
     if (daemonProtocolError && isPinnedBuildCheck()) {
       clearAvailableUpdateContext()
       sendErrorStatus(daemonProtocolError, true)
