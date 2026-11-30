@@ -28,7 +28,8 @@ export function syncSlashMenu(
   root: HTMLDivElement | null,
   setSlashMenu: React.Dispatch<React.SetStateAction<SlashMenuState | null>>
 ): void {
-  if (!root || editor.view.composing || !editor.isEditable) {
+  // Stays open while an IME composes; the composing text is already in the doc.
+  if (!root || !editor.isEditable) {
     setSlashMenu(null)
     return
   }

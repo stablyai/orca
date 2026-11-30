@@ -148,7 +148,7 @@ export function startParkedTerminalByteWatcher(
         .setRuntimePaneTitle(tabId, paneId, title, { alsoTabTitle: drivesTabTitle })
     },
     onBell: (): void => {
-      useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey })
+      useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey, workspaceOwner })
       // Why: agents emit BEL in the same burst as working→idle, so delay only the OS notification to let the richer completion notification win.
       pendingBellNotification = true
       if (!hasPendingAgentTaskCompleteNotification()) {
