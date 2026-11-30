@@ -1508,6 +1508,7 @@
       "openInSession": "Oturumda Aç",
       "reviewNote": "İnceleme notu",
       "sendNotes": "Notları Gönder",
+      "sendNotesLabel": "Notları ajana gönder",
       "sendUnsentNotes": "Gönderilmemiş Notları Gönder",
       "statusUnreadable": "Bu sunucunun durumu okunamadı. Yeniden deneniyor…",
       "terminal": "Terminal",
@@ -1565,7 +1566,8 @@
       "deletedLine": "Silinen satır",
       "deletedLineNumber": "Silinen satır: {{number}}",
       "editNoteOnLine": "{{number}}. satırdaki notu düzenle",
-      "selectLine": "{{number}}. satırı seç"
+      "selectLine": "{{number}}. satırı seç",
+      "fileLine": "Satır {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Yeniden sıralamak için sürükle",
@@ -2391,10 +2393,13 @@
       "notUtf8": "Bu dosya UTF-8 metni olmadığı için buradan kaydedilemez",
       "cannotOverwrite": "Diskteki dosya artık burada düzenlenemiyor",
       "tooLargeToSave": "Telefonunuzdan kaydedilemeyecek kadar büyük",
-      "title": "Önizleme"
+      "title": "Önizleme",
+      "fileActions": "Diğer dosya işlemleri"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "Önizleme kısaltıldı. Dosya boyutu: {{size}}."
+      "truncatedNote": "Önizleme kısaltıldı. Dosya boyutu: {{size}}.",
+      "lineNotLoaded": "{{line}}. satır yüklenen bölümde değil. Son kısım gösteriliyor.",
+      "linePastEnd": "{{line}}. satır dosyanın sonundan sonra. Son kısım gösteriliyor."
     },
     "markdownPreviewImage": {
       "expandFallback": "Görseli genişlet",
@@ -2415,6 +2420,9 @@
       "discard": "Vazgeç",
       "restore": "Geri yükle",
       "unsavedFrom": "Kaydedilmemiş düzenlemeler ({{time}})"
+    },
+    "filePreviewActions": {
+      "openInSession": "Oturumda Aç"
     }
   },
   "home": {

@@ -1554,6 +1554,7 @@
       "openInSession": "Abrir en sesión",
       "reviewNote": "Nota de revisión",
       "sendNotes": "Enviar notas",
+      "sendNotesLabel": "Enviar notas al agente",
       "viewedFiles_many": "{{count}} archivos vistos",
       "viewedFiles_one": "{{count}} archivo visto",
       "viewedFiles_other": "{{count}} archivos vistos",
@@ -1615,7 +1616,8 @@
       "deletedLine": "Línea eliminada",
       "deletedLineNumber": "Línea {{number}} eliminada",
       "editNoteOnLine": "Editar la nota en la línea {{number}}",
-      "selectLine": "Seleccionar línea {{number}}"
+      "selectLine": "Seleccionar línea {{number}}",
+      "fileLine": "Línea {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Arrastrar para reordenar",
@@ -2455,10 +2457,13 @@
       "notUtf8": "Este archivo no es texto UTF-8, así que no se puede guardar aquí",
       "cannotOverwrite": "El archivo del disco ya no se puede editar aquí",
       "tooLargeToSave": "Demasiado grande para guardarlo desde tu teléfono",
-      "title": "Vista previa"
+      "title": "Vista previa",
+      "fileActions": "Más acciones de archivo"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "Vista previa truncada. Tamaño del archivo: {{size}}."
+      "truncatedNote": "Vista previa truncada. Tamaño del archivo: {{size}}.",
+      "lineNotLoaded": "La línea {{line}} no está en la parte cargada. Se muestra el final.",
+      "linePastEnd": "La línea {{line}} está después del final del archivo. Se muestra el final."
     },
     "markdownPreviewImage": {
       "expandFallback": "Ampliar imagen",
@@ -2479,6 +2484,9 @@
       "discard": "Descartar",
       "restore": "Restaurar",
       "unsavedFrom": "Cambios sin guardar ({{time}})"
+    },
+    "filePreviewActions": {
+      "openInSession": "Abrir en sesión"
     }
   },
   "home": {

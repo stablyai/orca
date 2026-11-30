@@ -1504,6 +1504,7 @@
       "openInSession": "在工作階段中開啟",
       "reviewNote": "審查備註",
       "sendNotes": "傳送備註",
+      "sendNotesLabel": "將備註傳送給代理程式",
       "viewedFiles_one": "已檢視 {{count}} 個檔案",
       "viewedFiles_other": "已檢視 {{count}} 個檔案",
       "notes_one": "{{count}} 則備註",
@@ -1561,7 +1562,8 @@
       "deletedLine": "刪除行",
       "deletedLineNumber": "刪除的第 {{number}} 行",
       "editNoteOnLine": "編輯第 {{number}} 行的備註",
-      "selectLine": "選取第 {{number}} 行"
+      "selectLine": "選取第 {{number}} 行",
+      "fileLine": "第 {{number}} 行，{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "拖曳以調整順序",
@@ -2386,10 +2388,13 @@
       "notUtf8": "此檔案不是 UTF-8 文字，因此無法在這裡儲存",
       "cannotOverwrite": "磁碟上的檔案已無法在這裡編輯",
       "tooLargeToSave": "檔案過大，無法從手機儲存",
-      "title": "預覽"
+      "title": "預覽",
+      "fileActions": "更多檔案動作"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。"
+      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。",
+      "lineNotLoaded": "第 {{line}} 行不在已載入的部分。顯示結尾。",
+      "linePastEnd": "第 {{line}} 行超出檔案結尾。顯示結尾。"
     },
     "markdownPreviewImage": {
       "expandFallback": "放大圖片",
@@ -2410,6 +2415,9 @@
       "discard": "放棄",
       "restore": "還原",
       "unsavedFrom": "{{time}} 的未儲存編輯"
+    },
+    "filePreviewActions": {
+      "openInSession": "在工作階段中開啟"
     }
   },
   "home": {

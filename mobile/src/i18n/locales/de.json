@@ -1508,6 +1508,7 @@
       "openInSession": "In Sitzung öffnen",
       "reviewNote": "Review-Notiz",
       "sendNotes": "Notizen senden",
+      "sendNotesLabel": "Notizen an den Agenten senden",
       "viewedFiles_one": "{{count}} Datei angesehen",
       "viewedFiles_other": "{{count}} Dateien angesehen",
       "notes_one": "{{count}} Notiz",
@@ -1565,7 +1566,8 @@
       "deletedLine": "Gelöschte Zeile",
       "deletedLineNumber": "Gelöschte Zeile {{number}}",
       "editNoteOnLine": "Notiz zu Zeile {{number}} bearbeiten",
-      "selectLine": "Zeile {{number}} auswählen"
+      "selectLine": "Zeile {{number}} auswählen",
+      "fileLine": "Zeile {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Zum Neuordnen ziehen",
@@ -2391,10 +2393,13 @@
       "notUtf8": "Diese Datei ist kein UTF-8-Text und kann daher hier nicht gespeichert werden",
       "cannotOverwrite": "Die Datei auf dem Datenträger kann hier nicht mehr bearbeitet werden",
       "tooLargeToSave": "Zu groß zum Speichern vom Smartphone aus",
-      "title": "Vorschau"
+      "title": "Vorschau",
+      "fileActions": "Weitere Dateiaktionen"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}."
+      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}.",
+      "lineNotLoaded": "Zeile {{line}} ist nicht im geladenen Teil. Das Ende wird angezeigt.",
+      "linePastEnd": "Zeile {{line}} liegt hinter dem Dateiende. Das Ende wird angezeigt."
     },
     "markdownPreviewImage": {
       "expandFallback": "Bild vergrößern",
@@ -2415,6 +2420,9 @@
       "discard": "Verwerfen",
       "restore": "Wiederherstellen",
       "unsavedFrom": "Nicht gespeicherte Änderungen von {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "In Sitzung öffnen"
     }
   },
   "home": {

@@ -122,11 +122,11 @@ export function mobileDiffReviewPositionLabel(
     item.area === 'untracked'
       ? t('components.diffReviewFileSummary.untracked', 'Untracked')
       : item.scope === 'commit'
-        ? t('session.diffReviewScreenModel.commit', 'Commit')
+        ? t('sourceControl.commitDetail.title', 'Commit')
         : mobileReviewScopeLabel(item, t)
-  const where = t('session.diffReviewScreenModel.position', '{{position}} of {{count}}', {
-    position,
-    count
+  const where = t('chat.ask.previewPosition', '{{current}} of {{total}}', {
+    current: position,
+    total: count
   })
   return { folder, detail: `${area} · ${where}` }
 }

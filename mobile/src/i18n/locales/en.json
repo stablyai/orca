@@ -1399,6 +1399,7 @@
       "fileNote": "File note",
       "reviewNote": "Review note",
       "deleteNote": "Delete note",
+      "sendNotesLabel": "Send notes to agent",
       "viewedFiles_one": "{{count}} file viewed",
       "viewedFiles_other": "{{count}} files viewed",
       "notes_one": "{{count}} note",
@@ -2347,10 +2348,6 @@
       "editorLabel": "{{title}} editor"
     },
     "filePreviewActions": {
-      "copyFailed": "Couldn't copy",
-      "copyPath": "Copy path",
-      "pathCopied": "Path copied",
-      "share": "Share",
       "openInSession": "Open in session"
     },
     "filePreviewScreen": {
@@ -2383,7 +2380,9 @@
       "tooLargeToSave": "Too large to save from your phone"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "Preview truncated. File size: {{size}}."
+      "truncatedNote": "Preview truncated. File size: {{size}}.",
+      "lineNotLoaded": "Line {{line}} isn't in the loaded part. Showing the end.",
+      "linePastEnd": "Line {{line}} is past the end of the file. Showing the end."
     },
     "markdownPreviewImage": {
       "loadFailed": "Unable to load image",
@@ -2823,8 +2822,6 @@
       "inCommit": "In this commit"
     },
     "diffReviewScreenModel": {
-      "commit": "Commit",
-      "position": "{{position}} of {{count}}",
       "branch": "Branch",
       "staged": "Staged",
       "unstaged": "Unstaged",

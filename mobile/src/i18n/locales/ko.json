@@ -1504,6 +1504,7 @@
       "openInSession": "세션에서 열기",
       "reviewNote": "리뷰 메모",
       "sendNotes": "메모 보내기",
+      "sendNotesLabel": "에이전트에 메모 보내기",
       "viewedFiles_one": "파일 {{count}}개 확인함",
       "viewedFiles_other": "파일 {{count}}개 확인함",
       "notes_one": "메모 {{count}}개",
@@ -1561,7 +1562,8 @@
       "deletedLine": "삭제된 줄",
       "deletedLineNumber": "삭제된 {{number}}번 줄",
       "editNoteOnLine": "{{number}}번 줄의 메모 편집",
-      "selectLine": "{{number}}번 줄 선택"
+      "selectLine": "{{number}}번 줄 선택",
+      "fileLine": "{{number}}번째 줄, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "드래그하여 순서 변경",
@@ -2386,10 +2388,13 @@
       "notUtf8": "이 파일은 UTF-8 텍스트가 아니어서 여기에서 저장할 수 없습니다",
       "cannotOverwrite": "디스크에 있는 파일을 더 이상 여기에서 편집할 수 없습니다",
       "tooLargeToSave": "너무 커서 휴대폰에서 저장할 수 없습니다",
-      "title": "미리보기"
+      "title": "미리보기",
+      "fileActions": "추가 파일 작업"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "미리보기가 일부만 표시됩니다. 파일 크기: {{size}}."
+      "truncatedNote": "미리보기가 일부만 표시됩니다. 파일 크기: {{size}}.",
+      "lineNotLoaded": "{{line}}번째 줄은 불러온 부분에 없습니다. 끝부분을 표시합니다.",
+      "linePastEnd": "{{line}}번째 줄은 파일 끝을 넘어갑니다. 끝부분을 표시합니다."
     },
     "markdownPreviewImage": {
       "expandFallback": "이미지 확대",
@@ -2410,6 +2415,9 @@
       "discard": "버리기",
       "restore": "복원",
       "unsavedFrom": "{{time}}의 저장되지 않은 편집"
+    },
+    "filePreviewActions": {
+      "openInSession": "세션에서 열기"
     }
   },
   "home": {

@@ -1504,6 +1504,7 @@
       "openInSession": "セッションで開く",
       "reviewNote": "レビューメモ",
       "sendNotes": "メモを送信",
+      "sendNotesLabel": "Agent にメモを送信",
       "viewedFiles_one": "閲覧済みのファイル {{count}} 件",
       "viewedFiles_other": "閲覧済みのファイル {{count}} 件",
       "notes_one": "メモ {{count}} 件",
@@ -1561,7 +1562,8 @@
       "deletedLine": "削除された行",
       "deletedLineNumber": "削除された行（{{number}} 行目）",
       "editNoteOnLine": "{{number}} 行目のメモを編集",
-      "selectLine": "{{number}} 行目を選択"
+      "selectLine": "{{number}} 行目を選択",
+      "fileLine": "{{number}} 行目、{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "ドラッグして並べ替え",
@@ -2386,10 +2388,13 @@
       "notUtf8": "このファイルは UTF-8 テキストではないため、ここでは保存できません",
       "cannotOverwrite": "ディスク上のファイルは、ここでは編集できなくなりました",
       "tooLargeToSave": "大きすぎるため、スマートフォンからは保存できません",
-      "title": "プレビュー"
+      "title": "プレビュー",
+      "fileActions": "その他のファイル操作"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "プレビューは一部省略されています。ファイルサイズ: {{size}}。"
+      "truncatedNote": "プレビューは一部省略されています。ファイルサイズ: {{size}}。",
+      "lineNotLoaded": "{{line}} 行目は読み込まれた範囲にありません。末尾を表示しています。",
+      "linePastEnd": "{{line}} 行目はファイルの末尾より後です。末尾を表示しています。"
     },
     "markdownPreviewImage": {
       "expandFallback": "画像を拡大",
@@ -2410,6 +2415,9 @@
       "discard": "破棄",
       "restore": "復元",
       "unsavedFrom": "{{time}} の未保存の編集"
+    },
+    "filePreviewActions": {
+      "openInSession": "セッションで開く"
     }
   },
   "home": {

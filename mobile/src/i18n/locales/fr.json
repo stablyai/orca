@@ -1554,6 +1554,7 @@
       "openInSession": "Ouvrir dans une session",
       "reviewNote": "Note de revue",
       "sendNotes": "Envoyer les notes",
+      "sendNotesLabel": "Envoyer les notes à l'agent",
       "viewedFiles_many": "{{count}} fichiers consultés",
       "viewedFiles_one": "{{count}} fichier consulté",
       "viewedFiles_other": "{{count}} fichiers consultés",
@@ -1615,7 +1616,8 @@
       "deletedLine": "Ligne supprimée",
       "deletedLineNumber": "Ligne {{number}} supprimée",
       "editNoteOnLine": "Modifier la note à la ligne {{number}}",
-      "selectLine": "Sélectionner la ligne {{number}}"
+      "selectLine": "Sélectionner la ligne {{number}}",
+      "fileLine": "Ligne {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Faire glisser pour réordonner",
@@ -2455,10 +2457,13 @@
       "notUtf8": "Ce fichier n'est pas du texte UTF-8, il ne peut donc pas être enregistré ici",
       "cannotOverwrite": "Le fichier sur le disque ne peut plus être modifié ici",
       "tooLargeToSave": "Trop volumineux pour être enregistré depuis votre téléphone",
-      "title": "Aperçu"
+      "title": "Aperçu",
+      "fileActions": "Autres actions sur le fichier"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "Aperçu tronqué. Taille du fichier : {{size}}."
+      "truncatedNote": "Aperçu tronqué. Taille du fichier : {{size}}.",
+      "lineNotLoaded": "La ligne {{line}} ne fait pas partie de ce qui est chargé. Affichage de la fin.",
+      "linePastEnd": "La ligne {{line}} est au-delà de la fin du fichier. Affichage de la fin."
     },
     "markdownPreviewImage": {
       "expandFallback": "Développer l'image",
@@ -2479,6 +2484,9 @@
       "discard": "Abandonner",
       "restore": "Restaurer",
       "unsavedFrom": "Modifications non enregistrées de {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "Ouvrir dans une session"
     }
   },
   "home": {

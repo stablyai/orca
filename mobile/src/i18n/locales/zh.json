@@ -1504,6 +1504,7 @@
       "openInSession": "在会话中打开",
       "reviewNote": "评审备注",
       "sendNotes": "发送备注",
+      "sendNotesLabel": "向智能体发送备注",
       "viewedFiles_one": "已查看 {{count}} 个文件",
       "viewedFiles_other": "已查看 {{count}} 个文件",
       "notes_one": "{{count}} 条备注",
@@ -1561,7 +1562,8 @@
       "deletedLine": "已删除行",
       "deletedLineNumber": "第 {{number}} 行（已删除）",
       "editNoteOnLine": "编辑第 {{number}} 行的备注",
-      "selectLine": "选择第 {{number}} 行"
+      "selectLine": "选择第 {{number}} 行",
+      "fileLine": "第 {{number}} 行，{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "拖动以调整顺序",
@@ -2387,10 +2389,13 @@
       "notUtf8": "此文件不是 UTF-8 文本，无法在这里保存",
       "cannotOverwrite": "磁盘上的文件已无法在这里编辑",
       "tooLargeToSave": "文件过大，无法从手机保存",
-      "title": "预览"
+      "title": "预览",
+      "fileActions": "更多文件操作"
     },
     "filePreviewSourceText": {
-      "truncatedNote": "预览已截断。文件大小：{{size}}"
+      "truncatedNote": "预览已截断。文件大小：{{size}}",
+      "lineNotLoaded": "第 {{line}} 行不在已加载的部分。显示末尾。",
+      "linePastEnd": "第 {{line}} 行超出文件末尾。显示末尾。"
     },
     "markdownPreviewImage": {
       "expandFallback": "放大图片",
@@ -2411,6 +2416,9 @@
       "discard": "放弃",
       "restore": "恢复",
       "unsavedFrom": "{{time}} 的未保存编辑"
+    },
+    "filePreviewActions": {
+      "openInSession": "在会话中打开"
     }
   },
   "home": {
