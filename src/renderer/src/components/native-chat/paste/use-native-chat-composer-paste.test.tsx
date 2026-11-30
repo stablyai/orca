@@ -135,6 +135,59 @@ function holdTestImage() {
   return holdBrowserAttachmentFiles([new File(['image'], 'paste.png', { type: 'image/png' })])[0]
 }
 
+it('keeps the pasted image when the clipboard changes during the attachment handshake', async () => {
+  const scope = 'agent-session:captured-paste'
+  const owner = {
+    kind: 'runtime-session' as const,
+    environmentId: 'paired',
+    pairingRevision: 1,
+    sessionId: 'captured-paste'
+  }
+  publishPairedChat(owner.sessionId)
+  const composer = mountComposer(scope, owner)
+  const handshake = Promise.withResolvers<void>()
+  const originalBytes = new Uint8Array([
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82
+  ])
+  let clipboardBytes: Uint8Array | undefined = originalBytes
+  let savedImageBytes: number[] | undefined
+  vi.stubGlobal('api', {
+    ui: {
+      saveClipboardImageAsTempFile: async (args?: { eventImageBytes?: Uint8Array }) => {
+        const bytes = args?.eventImageBytes ?? clipboardBytes
+        if (!bytes) {
+          return null
+        }
+        savedImageBytes = Array.from(bytes)
+        return '/paired/attachments/captured.png'
+      }
+    },
+    runtimeEnvironments: {
+      call: async () => {
+        await handshake.promise
+        return {
+          ok: true,
+          result: { capabilities: ['agent-session.attachments.v1'], runtimeId: 'paired-runtime' }
+        }
+      }
+    }
+  })
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File([originalBytes], 'paste.png', { type: 'image/png' }))
+  await act(async () => {
+    composer.result.current.handlePaste(
+      new ClipboardEvent('paste', { clipboardData, cancelable: true })
+    )
+  })
+  clipboardBytes = undefined
+  await act(async () => handshake.resolve())
+
+  expect(readNativeChatComposerDraft(scope).images.map(({ path }) => path)).toEqual([
+    '/paired/attachments/captured.png'
+  ])
+  expect(savedImageBytes).toEqual(Array.from(originalBytes))
+})
+
 it('keeps a saved paste through a disabled composer and its first session handoff', async () => {
   const source = 'pending-worktree-creation:paste-test'
   const destination = 'agent-session:paste-test'

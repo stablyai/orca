@@ -4,6 +4,7 @@ import { setNativeChatPasteFailure } from '../composer/controls/native-chat-comp
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =
   | Extract<NativeChatAttachmentOwner, { kind: 'local' | 'runtime-session' }>
@@ -82,11 +83,19 @@ export async function saveNativeChatClipboardImage(
       return { status: 'failed' }
     }
     report.ready?.()
-    // Electron IPC cannot clone a Blob; desktop reads the native clipboard instead.
-    const eventImage = isWebClientLocation() ? report.eventImage : undefined
-    const tempPath = await window.api.ui.saveClipboardImageAsTempFile(
-      eventImage ? { ...target.args, eventImage } : target.args
-    )
+    const eventImage = report.eventImage
+    if (eventImage) {
+      assertClipboardImageByteLengthWithinLimit(eventImage.size)
+    }
+    const eventImageArgs = eventImage
+      ? isWebClientLocation()
+        ? { eventImage }
+        : { eventImageBytes: new Uint8Array(await eventImage.arrayBuffer()) }
+      : {}
+    const tempPath = await window.api.ui.saveClipboardImageAsTempFile({
+      ...target.args,
+      ...eventImageArgs
+    })
     return tempPath ? { status: 'saved', tempPath } : { status: 'empty' }
   } catch (error) {
     // Report failed saves; silent SSH disconnects would look like a broken paste.

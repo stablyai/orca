@@ -24,6 +24,7 @@ export type SaveClipboardImageAsTempFileArgs = {
   forNativeChatDraft?: boolean
   /** With forNativeChatDraft, sends claim local structured-chat pastes from the chat attachment store. */
   forStructuredChat?: boolean
+  eventImageBytes?: Uint8Array
 }
 
 // The path is typed into terminals, so keep no character a shell would expand.
