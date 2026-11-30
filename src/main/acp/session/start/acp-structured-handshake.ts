@@ -62,7 +62,7 @@ export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
-  const { spec } = launch
+  const { resume, spec } = launch
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const assertStarting = () => assertAcpStartingSession(child, input.abandoned)
@@ -100,7 +100,6 @@ export async function initializeAcpStructuredSession(
     authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
     resumePreference: spec.resumePreference
   }
-  const resume = launch.resume
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
@@ -264,7 +263,6 @@ export async function initializeAcpStructuredSession(
       assertStarting()
     }
   }
-  // A load restores the conversation's own model, so only a new session runs the launch choice.
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
@@ -277,11 +275,12 @@ export async function initializeAcpStructuredSession(
     observedAt: now(),
     ...takeover
   }
+  const reading = liveLane
   const unbind = acquire.events?.bindReadingControl?.({
     pauseReading: () => connection.pauseReading(),
     resumeReading: () => {
       connection.resumeReading()
-      liveLane.retry()
+      reading.retry()
     }
   })
   if (unbind) {
