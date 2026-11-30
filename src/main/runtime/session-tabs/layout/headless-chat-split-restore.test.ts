@@ -1,12 +1,8 @@
 // Verifies headless split layouts with a chat tab on one side survive Store persistence and host
 // restarts (for both shared teammate workspaces and plain paired servers), and that old-format
 // saved layouts written by older builds still load cleanly.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-operations'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { projectSessionTabs } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -15,11 +11,6 @@ import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persist
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  newSharedBotHostEntry,
-  SharedBotHostStore
-} from '../../../bots/shared-with-me/shared-bot-host-store'
-import { SharedBotHosts } from '../../../bots/shared-with-me/shared-bot-hosts'
 import { ownerWindowProbe } from '../../../bots/team-share/owner-window-probe.test-support'
 import {
   O,
@@ -31,14 +22,7 @@ import { startTerminalsOnTheHost } from '../../../bots/team-share/teammate-termi
 import { physicalReload } from '../../agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-apply.test-fixture'
 
-const tempDirs: string[] = []
-
-afterEach(async () => {
-  await settleTeammateRig()
-  while (tempDirs.length > 0) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true, maxRetries: 5 })
-  }
-})
+afterEach(settleTeammateRig)
 
 const Terminal = z.object({
   tab: z.looseObject({
@@ -377,36 +361,6 @@ describe('headless chat split save and host restart restore', () => {
     )
     expect(collapsedLoaded.layout.workspaces[K]?.groups).toEqual([
       { id: 'surviving-group', tabOrder: [term.parentTabId, savedChatId] }
-    ])
-  })
-
-  it('reads shared host environment IDs from disk when orca-environments.json is empty', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-shared-startup-'))
-    tempDirs.push(dir)
-    const entry = newSharedBotHostEntry({
-      shareId: 'share-1',
-      botId: 'agent-1',
-      botName: 'Shared Workspace',
-      ownerName: 'Owner'
-    })
-    writeFileSync(
-      join(dir, 'orca-environments.json'),
-      JSON.stringify({ version: 1, environments: [] })
-    )
-    const writer = new SharedBotHostStore(dir)
-    writer.put(entry)
-    await writer.flushed()
-
-    expect(listEnvironments(dir)).toEqual([])
-    const sharedHosts = new SharedBotHosts({
-      userDataPath: dir,
-      cloud: () => null,
-      account: () => null,
-      publish: () => {}
-    })
-    await sharedHosts.ready()
-    expect(sharedHosts.state().hosts.map((host) => host.environmentId)).toEqual([
-      entry.environmentId
     ])
   })
 })

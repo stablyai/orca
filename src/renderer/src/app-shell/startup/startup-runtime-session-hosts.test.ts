@@ -289,32 +289,7 @@ describe('listRuntimeSessionHostsForStartup', () => {
     })
   })
 
-  it('preserves owner local workspace and paired-server startup restore behavior alongside shared hosts', async () => {
-    vi.stubGlobal('window', {
-      api: {
-        runtimeEnvironments: {
-          list: async () => [pairedEnvironment(PAIRED_ENV_ID, 'ssh-target-1')]
-        },
-        sharedBotHosts: {
-          list: async () => ({
-            hosts: [
-              {
-                environmentId: SHARED_ENV_ID,
-                shareId: 'share-1',
-                botId: 'agent-1',
-                botName: 'Workspace Agent',
-                ownerName: 'Owner',
-                link: 'live' as const,
-                holds: false,
-                held: []
-              }
-            ],
-            sharing: true
-          })
-        }
-      }
-    })
-
+  it('keeps owner local and paired-server startup restore byte-identical with and without shared hosts', async () => {
     const localPartition = makeSplitPartition({
       workspaceKey: LOCAL_WORKSPACE,
       hostId: 'local',
@@ -355,37 +330,98 @@ describe('listRuntimeSessionHostsForStartup', () => {
       }
     }
 
-    const startupHosts = await listRuntimeSessionHostsForStartup()
-    expect(startupHosts.hostIds).toEqual([PAIRED_HOST_ID, SHARED_HOST_ID])
-    expect(startupHosts.sshHostIdByRuntimeHostId.get(PAIRED_HOST_ID)).toBe('ssh:ssh-target-1')
+    const runStartupRestore = async (includeSharedHost: boolean) => {
+      resetTabStore()
+      vi.stubGlobal('window', {
+        api: {
+          runtimeEnvironments: {
+            list: async () => [pairedEnvironment(PAIRED_ENV_ID, 'ssh-target-1')]
+          },
+          sharedBotHosts: {
+            list: async () => ({
+              hosts: includeSharedHost
+                ? [
+                    {
+                      environmentId: SHARED_ENV_ID,
+                      shareId: 'share-1',
+                      botId: 'agent-1',
+                      botName: 'Workspace Agent',
+                      ownerName: 'Owner',
+                      link: 'live' as const,
+                      holds: false,
+                      held: []
+                    }
+                  ]
+                : [],
+              sharing: true
+            })
+          }
+        }
+      })
 
-    const sessionRead = await fetchWorkspaceSessionWithRuntimeHostOwners(
-      sessionApi,
-      [],
-      startupHosts.hostIds,
-      startupHosts.sshHostIdByRuntimeHostId
-    )
-    const options = {
-      additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(sessionRead.session)
+      const startupHosts = await listRuntimeSessionHostsForStartup()
+      const sessionRead = await fetchWorkspaceSessionWithRuntimeHostOwners(
+        sessionApi,
+        [],
+        startupHosts.hostIds,
+        startupHosts.sshHostIdByRuntimeHostId
+      )
+      const options = {
+        additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(sessionRead.session)
+      }
+      useAppStore.getState().hydrateWorkspaceSession(sessionRead.session, {
+        ...sessionRead,
+        ...options
+      })
+      useAppStore.getState().hydrateTabsSession(sessionRead.session, options)
+
+      const state = useAppStore.getState()
+      const snapshotWorkspace = (workspaceKey: WorkspaceKey) => ({
+        groups: state.groupsByWorktree[workspaceKey],
+        layout: state.layoutByWorktree[workspaceKey],
+        unifiedTabs: state.unifiedTabsByWorktree[workspaceKey],
+        activeGroupId: state.activeGroupIdByWorktree[workspaceKey],
+        runtimeHostOwner: sessionRead.runtimeHostIdByWorkspaceSessionKey[workspaceKey] ?? null
+      })
+
+      return {
+        hostIds: startupHosts.hostIds,
+        sshHostMapping: [...startupHosts.sshHostIdByRuntimeHostId.entries()],
+        ownerLocal: snapshotWorkspace(LOCAL_WORKSPACE),
+        pairedServer: snapshotWorkspace(PAIRED_WORKSPACE),
+        sharedWorkspace: snapshotWorkspace(SHARED_WORKSPACE)
+      }
     }
-    useAppStore.getState().hydrateTabsSession(sessionRead.session, options)
 
-    const state = useAppStore.getState()
-    expect(state.layoutByWorktree[LOCAL_WORKSPACE]).toEqual({
+    const baseline = await runStartupRestore(false)
+    const withShared = await runStartupRestore(true)
+
+    expect(baseline.hostIds).toEqual([PAIRED_HOST_ID])
+    expect(withShared.hostIds).toEqual([PAIRED_HOST_ID, SHARED_HOST_ID])
+    expect(withShared.sshHostMapping).toEqual(baseline.sshHostMapping)
+    expect(withShared.sshHostMapping).toEqual([[PAIRED_HOST_ID, 'ssh:ssh-target-1']])
+
+    // Owner local workspace and paired-server restore are byte-identical with and without shared hosts.
+    expect(JSON.stringify(withShared.ownerLocal)).toBe(JSON.stringify(baseline.ownerLocal))
+    expect(JSON.stringify(withShared.pairedServer)).toBe(JSON.stringify(baseline.pairedServer))
+    expect(withShared.ownerLocal.layout).toEqual({
       type: 'split',
       direction: 'horizontal',
       first: { type: 'leaf', groupId: 'owner-left' },
       second: { type: 'leaf', groupId: 'owner-right' },
       ratio: 0.5
     })
-    expect(state.layoutByWorktree[PAIRED_WORKSPACE]).toEqual({
+    expect(withShared.pairedServer.layout).toEqual({
       type: 'split',
       direction: 'horizontal',
       first: { type: 'leaf', groupId: 'paired-left' },
       second: { type: 'leaf', groupId: 'paired-right' },
       ratio: 0.5
     })
-    expect(state.layoutByWorktree[SHARED_WORKSPACE]).toEqual({
+
+    // Shared workspace split is restored only when shared hosts are included.
+    expect(baseline.sharedWorkspace.layout).toBeUndefined()
+    expect(withShared.sharedWorkspace.layout).toEqual({
       type: 'split',
       direction: 'horizontal',
       first: { type: 'leaf', groupId: 'shared-left' },
