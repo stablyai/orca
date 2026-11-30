@@ -16,9 +16,10 @@ export class WindowsKillOnCloseJob {
   ) {}
 
   static create(
-    api: WindowsJobObjectApi | null = windowsJobObjectApi()
+    api: WindowsJobObjectApi | null = windowsJobObjectApi(),
+    { allowBreakaway = false }: { allowBreakaway?: boolean } = {}
   ): WindowsKillOnCloseJob | null {
-    const job = api?.createKillOnCloseJob() ?? null
+    const job = api?.createKillOnCloseJob(allowBreakaway) ?? null
     return api && job !== null ? new WindowsKillOnCloseJob(api, job) : null
   }
 
@@ -41,6 +42,17 @@ export class WindowsKillOnCloseJob {
   /** null when the process could not be opened. */
   holds(pid: number): boolean | null {
     return this.api.isProcessInJob(this.job, pid)
+  }
+
+  /** Closes the job without ending its members, as a normal exit leaves them on macOS and Linux.
+   *  False when it couldn't: the job stays open (and this object must stay referenced), since
+   *  closing it would end them. */
+  release(): boolean {
+    if (this.ended) {
+      return true
+    }
+    this.ended = this.api.releaseJob?.(this.job) === true
+    return this.ended
   }
 
   /** Ends every process still in the job, orphans included, and closes it. */

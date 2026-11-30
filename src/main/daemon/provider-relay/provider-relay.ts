@@ -35,6 +35,8 @@ export class ProviderRelay {
   private readonly cut = new ProviderRelayCut()
   /** The agent's stdout reached its end: nothing it started still holds the pipe open. */
   stdoutEnded = false
+  /** Orca stopped this agent (a chat's close, idle stop, lost output, shutdown), not its own exit. */
+  closeRequested = false
   private exitAnnounced = false
   private spoolPaused = false
   private readingPaused = false
@@ -110,9 +112,7 @@ export class ProviderRelay {
       // Held requests no longer hold output back; the tail and stdout end must still drain.
       this.updateReading()
       // A processless or lost-outcome exit may never end stdout; it has nothing more to say.
-      if (exit.processless) {
-        this.stdoutEnded = true
-      }
+      this.stdoutEnded ||= exit.processless
       this.announceExitIfDone()
       if (!this.attachment) {
         this.spool.closeHandle()
@@ -242,6 +242,7 @@ export class ProviderRelay {
   }
 
   close(grace?: 'brief'): Promise<unknown> {
+    this.closeRequested = true
     this.input.flush()
     return this.options.managed.close(this.options.tree, grace === 'brief' ? { grace } : undefined)
   }

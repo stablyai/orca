@@ -36,7 +36,7 @@ diff --git a/lib/index.js b/lib/index.js
 index e586cd6..458e087 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -6,12 +6,21 @@
+@@ -6,12 +6,22 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.getAllProcesses = exports.getProcessTree = exports.getProcessCpuUsage = exports.getProcessList = exports.filterProcessList = exports.buildProcessTree = exports.ProcessDataFlag = void 0;
  const util_1 = require("util");
@@ -50,6 +50,7 @@ index e586cd6..458e087 100644
 +exports.assignProcessToJob = native === undefined ? undefined : native.assignProcessToJob;
 +exports.isProcessInJob = native === undefined ? undefined : native.isProcessInJob;
 +exports.terminateJob = native === undefined ? undefined : native.terminateJob;
++exports.releaseJob = native === undefined ? undefined : native.releaseJob;
  var ProcessDataFlag;
  (function (ProcessDataFlag) {
      ProcessDataFlag[ProcessDataFlag["None"] = 0] = "None";
@@ -59,7 +60,7 @@ index e586cd6..458e087 100644
  })(ProcessDataFlag = exports.ProcessDataFlag || (exports.ProcessDataFlag = {}));
  // requestInProgress is used for any function that uses CreateToolhelp32Snapshot, as multiple calls
  // to this cannot be done at the same time.
-@@ -66,11 +75,12 @@
+@@ -66,11 +76,12 @@
      // • the properties are inlined/splatted
      // • the 'ppid' field is omitted
      // • the depth of the tree is limited by `maxDepth`
@@ -77,7 +78,7 @@ diff --git a/lib/index.ts b/lib/index.ts
 index 7b53aad..10f51c3 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
-@@ -5,13 +5,24 @@
+@@ -5,13 +5,26 @@
  
  import { promisify } from 'util';
  
@@ -88,11 +89,13 @@ index 7b53aad..10f51c3 100644
 +export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getProcessCreationTime;
 +/** The flag bits this compiled addon reports; undefined off win32. */
 +export const supportedProcessDataFlags: number | undefined = native?.supportedProcessDataFlags;
-+/** A kill-on-close job without breakaway; undefined off win32 or in an addon built before it. */
-+export const createKillOnCloseJob: (() => unknown) | undefined = native?.createKillOnCloseJob;
++/** A kill-on-close job, with breakaway only when asked; undefined off win32 or in an addon built before it. */
++export const createKillOnCloseJob: ((allowBreakaway?: boolean) => unknown) | undefined = native?.createKillOnCloseJob;
 +export const assignProcessToJob: ((job: unknown, pid: number) => boolean) | undefined = native?.assignProcessToJob;
 +export const isProcessInJob: ((job: unknown, pid: number) => boolean | null) | undefined = native?.isProcessInJob;
 +export const terminateJob: ((job: unknown) => boolean) | undefined = native?.terminateJob;
++/** Clears kill-on-close, then closes the job, so its members outlive it; false keeps the job open. */
++export const releaseJob: ((job: unknown) => boolean) | undefined = native?.releaseJob;
  import { IProcessInfo, IProcessTreeNode, IProcessCpuInfo } from '@vscode/windows-process-tree';
  
  export enum ProcessDataFlag {
@@ -104,7 +107,7 @@ index 7b53aad..10f51c3 100644
  }
  
  type RequestCallback = (processList: IProcessInfo[]) => void;
-@@ -81,11 +92,12 @@
+@@ -81,11 +94,12 @@
    // • the properties are inlined/splatted
    // • the 'ppid' field is omitted
    // • the depth of the tree is limited by `maxDepth`
@@ -131,7 +134,7 @@ index 5253960..da7acb8 100644
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,37 @@
+@@ -50,9 +52,38 @@
    worker->Queue();
  }
  
@@ -162,6 +165,7 @@ index 5253960..da7acb8 100644
 +  exports.Set("assignProcessToJob", Napi::Function::New(env, AssignProcessToJob));
 +  exports.Set("isProcessInJob", Napi::Function::New(env, ProcessIsInJob));
 +  exports.Set("terminateJob", Napi::Function::New(env, TerminateJob));
++  exports.Set("releaseJob", Napi::Function::New(env, ReleaseJob));
 +  // Lets a caller prove THIS BINARY understands CREATIONTIME. The JS enum is
 +  // patched source and says nothing about what the .node was compiled from.
 +  exports.Set("supportedProcessDataFlags",
@@ -446,14 +450,15 @@ new file mode 100644
 index 0000000..b9fccc1
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,146 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
 +// process started inside the job stays a member, orphans included, and
-+// terminating or closing the job ends all of them. The job has no
-+// BREAKAWAY_OK, so nothing inside can leave it. The handle is not inheritable,
-+// so a member never keeps the job alive past Orca.
++// terminating or closing the job ends all of them. Breakaway is allowed only
++// when the caller asks (an installer requesting CREATE_BREAKAWAY_FROM_JOB);
++// releaseJob clears kill-on-close first, so its members outlive the handle.
++// The handle is not inheritable, so a member never keeps the job alive past Orca.
 +
 +#include "process_job.h"
 +
@@ -498,15 +503,19 @@ index 0000000..b9fccc1
 +
 +}  // namespace
 +
-+// createKillOnCloseJob(): job | null
++// createKillOnCloseJob(allowBreakaway?: boolean): job | null
 +Napi::Value CreateKillOnCloseJob(const Napi::CallbackInfo& args) {
 +  Napi::Env env(args.Env());
++  const bool allowBreakaway = args.Length() >= 1 && args[0].IsBoolean() &&
++                              args[0].As<Napi::Boolean>().Value();
 +  HANDLE handle = CreateJobObjectW(nullptr, nullptr);
 +  if (handle == nullptr) {
 +    return env.Null();
 +  }
 +  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
++  limits.BasicLimitInformation.LimitFlags =
++      JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
++      (allowBreakaway ? JOB_OBJECT_LIMIT_BREAKAWAY_OK : 0);
 +  if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformation, &limits,
 +                               sizeof(limits))) {
 +    CloseHandle(handle);
@@ -565,12 +574,35 @@ index 0000000..b9fccc1
 +  CloseJob(job);
 +  return Napi::Boolean::New(env, terminated != FALSE);
 +}
++
++// releaseJob(job): boolean. Clears kill-on-close (a live job's limits can be
++// changed, nested ones included), then closes the job, so its members keep
++// running. On failure the handle stays open: closing it would end them.
++Napi::Value ReleaseJob(const Napi::CallbackInfo& args) {
++  Napi::Env env(args.Env());
++  JobHandle* job = JobArg(args);
++  if (job->handle == nullptr) {
++    return Napi::Boolean::New(env, false);
++  }
++  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
++  if (!QueryInformationJobObject(job->handle, JobObjectExtendedLimitInformation,
++                                 &limits, sizeof(limits), nullptr)) {
++    return Napi::Boolean::New(env, false);
++  }
++  limits.BasicLimitInformation.LimitFlags &= ~JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
++  if (!SetInformationJobObject(job->handle, JobObjectExtendedLimitInformation,
++                               &limits, sizeof(limits))) {
++    return Napi::Boolean::New(env, false);
++  }
++  CloseJob(job);
++  return Napi::Boolean::New(env, true);
++}
 diff --git a/src/process_job.h b/src/process_job.h
 new file mode 100644
 index 0000000..458c43d
 --- /dev/null
 +++ b/src/process_job.h
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +
 +#ifndef SRC_PROCESS_JOB_H_
@@ -582,6 +614,7 @@ index 0000000..458c43d
 +Napi::Value AssignProcessToJob(const Napi::CallbackInfo& args);
 +Napi::Value ProcessIsInJob(const Napi::CallbackInfo& args);
 +Napi::Value TerminateJob(const Napi::CallbackInfo& args);
++Napi::Value ReleaseJob(const Napi::CallbackInfo& args);
 +
 +#endif  // SRC_PROCESS_JOB_H_
 diff --git a/src/process_launch.cc b/src/process_launch.cc

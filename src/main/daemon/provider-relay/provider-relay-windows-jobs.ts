@@ -21,17 +21,20 @@ type RelayView = {
   readonly stdoutEnded: boolean
   readonly live: boolean
   readonly attachedClientId: string | null
+  readonly closeRequested: boolean
   close(grace?: 'brief'): Promise<unknown>
 }
 
 /** Each Windows agent's kill-on-close job, held until its relay goes; the daemon's death closes
- *  them all, so no kept agent's tree outlives the daemon that owns it. */
+ *  them all, so no running kept agent's tree outlives the daemon that owns it. */
 export class ProviderRelayWindowsJobs {
   private readonly held = new Map<string, HeldJob>()
   /** Asked again on each adopted agent's exit; each removes itself when it settles. */
   private readonly exitWaiters = new Set<(relayId: string) => void>()
   /** A job refused a root once; this daemon's jobs can't be trusted to hold the next one. */
   private jobsRefused = false
+  /** Jobs whose release failed: kept referenced, since dropping one would end its members. */
+  private readonly unreleased = new Set<WindowsKillOnCloseJob>()
 
   constructor(
     private readonly platform: NodeJS.Platform,
@@ -47,7 +50,7 @@ export class ProviderRelayWindowsJobs {
 
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   get supported(): boolean {
-    return this.platform !== 'win32' || windowsJobObjectApi() !== null
+    return this.platform !== 'win32' || windowsJobObjectApi()?.releaseJob !== undefined
   }
 
   /** A fresh job for the next spawn; null off Windows, and 'unavailable' when one can't be made. */
@@ -55,7 +58,10 @@ export class ProviderRelayWindowsJobs {
     if (this.platform !== 'win32') {
       return null
     }
-    return (!this.jobsRefused && WindowsKillOnCloseJob.create()) || 'unavailable'
+    const job = this.jobsRefused
+      ? null
+      : WindowsKillOnCloseJob.create(undefined, { allowBreakaway: true })
+    return job ?? 'unavailable'
   }
 
   /**
@@ -179,15 +185,25 @@ export class ProviderRelayWindowsJobs {
     return ending.every(([, relay]) => !relay.live)
   }
 
-  /** A retired relay's agent may have left processes behind; its job ends them once the agent's
-   *  own close (which a live one is given) has run. */
+  /**
+   * After the agent's own exit (a live one is given its close first): one Orca stopped has its job
+   * end what it left behind, while one that exited on its own releases it, so what it launched on
+   * purpose (a browser, a dev server) keeps running, as on macOS and Linux.
+   */
   retire(relayId: string): void {
     const held = this.held.get(relayId)
     if (!held) {
       return
     }
     this.held.delete(relayId)
-    void held.exited.then(() => held.job.terminate())
+    const relay = this.relays.get(relayId)
+    void held.exited.then(() => {
+      if (relay?.closeRequested !== false) {
+        held.job.terminate()
+      } else if (!held.job.release()) {
+        this.unreleased.add(held.job)
+      }
+    })
   }
 
   /** Each agent's own close runs first (`closing`); its job then ends what it left, or the agent
@@ -196,8 +212,9 @@ export class ProviderRelayWindowsJobs {
     const jobs = [...this.held.values()]
     this.held.clear()
     await waitAtMost(Promise.all([closing, ...jobs.map(({ exited }) => exited)]), waitMs)
-    for (const { job } of jobs) {
+    for (const job of [...jobs.map((held) => held.job), ...this.unreleased]) {
       job.terminate()
     }
+    this.unreleased.clear()
   }
 }
