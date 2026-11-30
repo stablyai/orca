@@ -23,7 +23,7 @@ const WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS = 50
 
 // New-chunk/short-carry prompt matches bypass throttling so blocked status publishes immediately.
 const WAIT_BLOCKED_KEYWORD_PATTERN =
-  /press enter|press t to trust|do you trust|trust this|trusted workspace|permission required|requires permission|allow once|allow always|update available|choose working directory|codex just got an upgrade|hooks need review/
+  /press enter|press t to trust|do you trust|trust this|trusted workspace|permission required|requires permission|allow once|allow always|update available|choose working directory|codex just got an upgrade|hooks need review/i
 
 const WAIT_BLOCKED_KEYWORD_CARRY_CHARS = 31
 
@@ -52,11 +52,26 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       state = createWaitBlockedCheckState()
       this.waitBlockedCheckStateByPtyId.set(ptyId, state)
     }
-    // Fold carry and chunk once; per-chunk lowercasing would add another full copy.
-    const keywordWindow = `${state.keywordCarry}${appendedText}`.toLowerCase()
-    const keywordHit = WAIT_BLOCKED_KEYWORD_PATTERN.test(keywordWindow)
-    // Own the tiny retained carry so it cannot pin the full lowercased output window.
-    state.keywordCarry = ownRetainedString(keywordWindow.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS))
+    let keywordHit: boolean
+    let nextCarry: string
+    if (state.keywordCarry.length === 0) {
+      keywordHit = WAIT_BLOCKED_KEYWORD_PATTERN.test(appendedText)
+      nextCarry = appendedText.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS)
+    } else if (appendedText.length <= WAIT_BLOCKED_KEYWORD_CARRY_CHARS) {
+      const seam = `${state.keywordCarry}${appendedText}`
+      keywordHit = WAIT_BLOCKED_KEYWORD_PATTERN.test(seam)
+      nextCarry = seam.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS)
+    } else {
+      // Match the chunk and 62-char seam case-insensitively without allocating a lowercased full copy.
+      keywordHit =
+        WAIT_BLOCKED_KEYWORD_PATTERN.test(appendedText) ||
+        WAIT_BLOCKED_KEYWORD_PATTERN.test(
+          `${state.keywordCarry}${appendedText.slice(0, WAIT_BLOCKED_KEYWORD_CARRY_CHARS)}`
+        )
+      nextCarry = appendedText.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS)
+    }
+    // Own the tiny retained carry so it cannot pin the full output chunk.
+    state.keywordCarry = ownRetainedString(nextCarry)
     appendWaitBlockedCarry(state.appended, appendedText)
     const elapsed = at - state.lastAt
     if (keywordHit || elapsed >= WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS || elapsed < 0) {
