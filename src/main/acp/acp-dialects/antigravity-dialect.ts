@@ -176,12 +176,9 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
 // agy 1.5+ retries an empty model reply until it gets output, sending this text each time.
 const RETRY_NOTICE = /^\s*\u26a0 (Model produced invalid output\.)\s*$/
 
-// Notices that end a turn as failed: agy's when a request outlived its OAuth token, its
-// executor-error line when it couldn't run the turn at all (a rejected Gemini API key, quota, a
-// server error, a poisoned model key), and the one when it could not rebuild its agent, whose
-// reason may span lines; Orca's server answers a rejected key or missing gcloud credentials the same way.
+// Whole provider warnings fail the turn even when the prompt then ends normally.
 const TURN_FAILURE_NOTICE =
-  /^(?:\u26a0 (?:UNAUTHENTICATED \(code 401\)|agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
+  /^(?:\u26a0 (?:[A-Z_]+ \(code \d{3}\)|agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
 
