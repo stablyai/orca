@@ -33,7 +33,8 @@ export class ProviderRelay {
   stoppedBy: ProviderRelayStop = null
   /** The client's own acks that gave up an open kept span (the daemon's ask at its file cap). */
   private readonly cut = new ProviderRelayCut()
-  private stdoutEnded = false
+  /** The agent's stdout reached its end: nothing it started still holds the pipe open. */
+  stdoutEnded = false
   private exitAnnounced = false
   private spoolPaused = false
   private readingPaused = false

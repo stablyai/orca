@@ -178,9 +178,10 @@ export function codexStructuredLaunchPart(
     const tools = await deliverHostMcpServers(
       record.sessionId,
       'Codex',
-      // A chat's own app-server runs under the terminal daemon (as its connection opens it).
+      // A chat's own app-server runs under the terminal daemon (as its connection opens it);
+      // Windows never shares one.
       await basis.toolServers(
-        !configuredProgram && process.platform !== 'win32' && deps.sharedServers?.() !== true
+        !configuredProgram && (process.platform === 'win32' || deps.sharedServers?.() !== true)
       ),
       async () => [
         ...(await (

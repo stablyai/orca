@@ -1,8 +1,9 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { getDaemonRuntimeDir } from '../daemon/launch/daemon-launch-paths'
-import { restrictWindowsDirectory } from '../../shared/secure-storage/secure-path-windows-acl'
+import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
+import { restrictWindowsDirectoryAsync } from '../../shared/secure-storage/secure-path-windows-acl'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   resolveProviderChildEnv,
@@ -81,9 +82,10 @@ let windowsRelayFolder: Promise<boolean> | null = null
  *  failure retries at the next launch. */
 function windowsRelayFolderPrivate(): Promise<boolean> {
   windowsRelayFolder ??= (async () => {
-    const directory = join(getDaemonRuntimeDir(), 'chat-relay')
+    const runtimeDir = daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
+    const directory = join(runtimeDir, 'chat-relay')
     await mkdir(directory, { recursive: true })
-    return restrictWindowsDirectory(directory)
+    return restrictWindowsDirectoryAsync(directory)
   })()
     .catch(() => false)
     .then((owned) => {
