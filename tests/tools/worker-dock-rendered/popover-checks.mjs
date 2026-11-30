@@ -97,8 +97,8 @@ export async function runPopoverChecks({ check, scene, assert }) {
     scene('twentyFolded720', {}, async (page) => {
       await toggle(page).focus()
       await page.keyboard.press('Enter')
-      const animated = await page.evaluate(() =>
-        document
+      const animated = await card(page).evaluate((panel) =>
+        panel
           .getAnimations()
           .flatMap((animation) =>
             animation.effect
@@ -114,7 +114,7 @@ export async function runPopoverChecks({ check, scene, assert }) {
       const layout = animated.filter(
         (key) => !['opacity', 'transform', 'translate', 'scale', 'rotate', 'filter'].includes(key)
       )
-      assert(animated.length > 0, 'nothing animated')
+      assert(animated.length > 0, 'the panel did not animate')
       assert(layout.length === 0, `animates ${[...new Set(layout)].join()}`)
     })
   )
@@ -125,8 +125,13 @@ export async function runPopoverChecks({ check, scene, assert }) {
       const from = await chip(page).boundingBox()
       const to = await card(page).boundingBox()
       const x = from.x + from.width / 2
-      // Straight up, a pixel at a time, through the 8px gap into the panel.
-      for (let y = from.y + 4; y > to.y + to.height - 6; y -= 1) {
+      // Into the 8px gap, resting there past the close delay: the bridge keeps it open.
+      for (let y = from.y + 4; y > from.y - 4; y -= 1) {
+        await page.mouse.move(x, y)
+      }
+      await page.waitForTimeout(400)
+      assert(await expanded(page), 'resting in the gap closed it')
+      for (let y = from.y - 4; y > to.y + to.height - 6; y -= 1) {
         await page.mouse.move(x, y)
       }
       await page.waitForTimeout(600)
@@ -194,7 +199,7 @@ export async function runPopoverChecks({ check, scene, assert }) {
     })
   )
 
-  await check('Escape from a row returns focus to the chip', () =>
+  await check('Escape from a row returns focus to the chip; Tab order follows the chip', () =>
     scene('twentyFolded720', {}, async (page) => {
       await toggle(page).focus()
       await page.keyboard.press('Enter')
@@ -204,18 +209,33 @@ export async function runPopoverChecks({ check, scene, assert }) {
       )
       assert(inRow, 'an arrow key did not reach a row')
       await page.keyboard.press('Escape')
-      await page.waitForTimeout(200)
-      assert(!(await expanded(page)), 'Escape did not close it')
       const onChip = await page.evaluate(() =>
         document.activeElement?.hasAttribute('data-worker-dock-pill')
       )
       assert(onChip, 'focus did not return to the chip')
-      // Forward from the chip, where the leaving rows would come next.
+      // Forward from the chip, where the panel's rows come next, while it is still leaving.
       await page.keyboard.press('Tab')
-      const leaked = await page.evaluate(() =>
-        Boolean(document.activeElement?.closest('[data-worker-dock-row]'))
+      const leaving = await page.evaluate(() => {
+        const panel = document.querySelector('[data-worker-dock-panel]')
+        return {
+          mounted: Boolean(panel),
+          focusable: Boolean(panel && !panel.closest('[inert]')),
+          inRow: Boolean(document.activeElement?.closest('[data-worker-dock-row]'))
+        }
+      })
+      if (leaving.mounted) {
+        assert(!leaving.focusable, 'the leaving panel still takes focus')
+      }
+      assert(!leaving.inRow, 'Tab moved into a leaving row')
+      assert(!(await expanded(page)), 'Escape did not close it')
+      await toggle(page).focus()
+      await page.keyboard.press('Enter')
+      // Open, Tab from the chip reaches the panel it discloses.
+      await page.keyboard.press('Tab')
+      const reached = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('[data-worker-dock-card]'))
       )
-      assert(!leaked, 'Tab moved into a leaving row')
+      assert(reached, 'Tab from the chip skipped the open panel')
     })
   )
 }

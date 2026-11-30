@@ -203,6 +203,10 @@ export function WorkerDockRoster(props: {
     root,
     expanded: props.expanded,
     onOpen: () => {
+      // A delayed open that outlived the dock's content has nothing to open.
+      if (!shown) {
+        return
+      }
       // The pointer is on the dock as the list opens, so its order holds from the start.
       setHeld(sorted)
       props.onExpandedChange(true)
@@ -270,14 +274,52 @@ export function WorkerDockRoster(props: {
         })
       }
     >
-      {/* The panel stacks 8px above the chip, which never moves; both are one hover zone. */}
+      {/* The panel stacks 8px above the chip, which never moves; both are one hover zone. The chip
+          comes first in the DOM, so Tab from it reaches the panel it discloses. */}
       <div
         ref={stack}
-        className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2"
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col-reverse items-center gap-2"
       >
+        <div
+          ref={chipBox}
+          data-worker-dock-chip=""
+          className={cn(
+            WORKER_DOCK_SURFACE_CLASS,
+            // Above the panel, which a short pane may drop over it.
+            'relative z-30 flex max-w-full overflow-hidden rounded-xl shadow-sm'
+          )}
+        >
+          <WorkerDockPill
+            pill={pill}
+            glyph={
+              top
+                ? workerDockGlyph({ ...top, retired: topRow?.retired })
+                : (unlisted || !ownShown) && 'running'
+            }
+            label={chip.label}
+            spokenLabel={chip.spoken}
+            ariaLabel={ownShown ? undefined : chip.spoken}
+            commandsOnly={named.commands > 0 && named.workers === 0}
+            latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
+            total={named.total}
+            expanded={props.expanded}
+            listId={id}
+            onToggle={() => {
+              hover.press()
+              // Opening under a pointer already on the dock holds the order at once; closing keeps
+              // it until the rows are gone.
+              if (!props.expanded) {
+                setHeld(root.current?.matches(':hover') ? sorted : null)
+              }
+              props.onExpandedChange(!props.expanded)
+            }}
+            onEnterList={() => navIds.length > 0 && focusRow(0)}
+          />
+        </div>
         {mounted ? (
           <div
             ref={card}
+            data-worker-dock-panel=""
             data-worker-dock-card={props.expanded ? '' : undefined}
             data-state={props.expanded ? 'open' : 'closed'}
             // Leaving, the rows still draw but take no focus or presses.
@@ -367,41 +409,6 @@ export function WorkerDockRoster(props: {
             </div>
           </div>
         ) : null}
-        <div
-          ref={chipBox}
-          data-worker-dock-chip=""
-          className={cn(
-            WORKER_DOCK_SURFACE_CLASS,
-            'relative z-20 flex max-w-full overflow-hidden rounded-xl shadow-sm'
-          )}
-        >
-          <WorkerDockPill
-            pill={pill}
-            glyph={
-              top
-                ? workerDockGlyph({ ...top, retired: topRow?.retired })
-                : (unlisted || !ownShown) && 'running'
-            }
-            label={chip.label}
-            spokenLabel={chip.spoken}
-            ariaLabel={ownShown ? undefined : chip.spoken}
-            commandsOnly={named.commands > 0 && named.workers === 0}
-            latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
-            total={named.total}
-            expanded={props.expanded}
-            listId={id}
-            onToggle={() => {
-              hover.press()
-              // Opening under a pointer already on the dock holds the order at once; closing keeps
-              // it until the rows are gone.
-              if (!props.expanded) {
-                setHeld(root.current?.matches(':hover') ? sorted : null)
-              }
-              props.onExpandedChange(!props.expanded)
-            }}
-            onEnterList={() => navIds.length > 0 && focusRow(0)}
-          />
-        </div>
       </div>
       <span className="sr-only" role="status" aria-live="polite">
         {[count, count ? elsewhereSpoken : ''].filter(Boolean).join(', ') || chip.spoken}
