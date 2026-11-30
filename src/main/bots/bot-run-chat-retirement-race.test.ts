@@ -27,6 +27,11 @@ import { createQueuedRigProvider } from '../native-chat/agent-session-wire/host/
 import { BOT_CHATS_REOPEN_METHOD } from '../runtime/rpc/methods/bots-chats-reopen'
 import { runChatClosePublicationClaimed } from '../runtime/agent-session/agent-session-publication-fence'
 import { requireRunChatMailAdmission } from '../runtime/rpc/methods/orchestration/messaging/run-chat-mail-admission'
+import { storePeerReply } from '../runtime/orchestration/federation/peer-mail/peer-reply-store'
+import { recordPeerQuestionOut } from '../runtime/orchestration/federation/peer-mail/peer-questions-out'
+import { sendPointToPointMessage } from '../runtime/rpc/methods/orchestration/messaging/send-point-to-point'
+import { JournalIndeterminateWriteError } from '../native-chat/agent-session-journal/journal-sql-owner'
+import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 
 it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
   'keeps a chat open with %s',
@@ -214,7 +219,7 @@ it('keeps the raw and saved tab when automatic retirement cannot commit', async 
   expect(rig.store.isSessionTabVisible(B)).toBe(true)
 })
 
-it.each(['commit', 'rollback'] as const)(
+it.each(['commit', 'rollback', 'lost-commit-response'] as const)(
   'keeps accepted Run mail in the inbox before visibility adoption after %s',
   async (outcome) => {
     const sessionId = randomUUID()
@@ -269,22 +274,31 @@ it.each(['commit', 'rollback'] as const)(
     }
     const writerAnswered = Promise.withResolvers<void>()
     const adopt = Promise.withResolvers<void>()
+    const claimGate = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT))
+    const resumeWriter = () => {
+      Atomics.store(claimGate, 1, 1)
+      Atomics.notify(claimGate, 1)
+    }
     const journal = rig.host.deps.journalDatabase
     const effects = journal.effects.bind(journal)
     vi.spyOn(journal, 'effects').mockImplementation(async (batch) => {
-      if (
-        !batch.some(
-          (effect) =>
-            effect.kind === 'store' &&
-            effect.mutation.input.kind === 'command' &&
-            effect.mutation.input.command.kind === 'tab-visibility' &&
-            !effect.mutation.input.command.visible
-        )
-      ) {
+      const hide = batch.find(
+        (effect) =>
+          effect.kind === 'store' &&
+          effect.mutation.input.kind === 'command' &&
+          effect.mutation.input.command.kind === 'tab-visibility' &&
+          !effect.mutation.input.command.visible
+      )
+      if (!hide || hide.kind !== 'store' || hide.mutation.input.kind !== 'command') {
         return effects(batch)
       }
+      Object.assign(hide.mutation.input.command, { testRetirementClaimGate: claimGate })
       try {
-        return await effects(batch)
+        const result = await effects(batch)
+        if (outcome === 'lost-commit-response') {
+          throw new JournalIndeterminateWriteError('fixture lost the committed reply')
+        }
+        return result
       } finally {
         writerAnswered.resolve()
         await adopt.promise
@@ -298,6 +312,63 @@ it.each(['commit', 'rollback'] as const)(
       () => true
     )
     try {
+      await vi.waitFor(() => expect(Atomics.load(claimGate, 0)).toBe(1), { timeout: 7000 })
+      expect(runChatClosePublicationClaimed(sessionId)).toBe(true)
+      expect((await journal.loadRecords()).sessionTabs?.isInBackground(sessionId)).toBe(true)
+      expect(() =>
+        sendPointToPointMessage({
+          params: { to: mailbox, subject: 'A fresh send' },
+          runtime: rig.runtime,
+          db,
+          from: 'agent',
+          to: mailbox,
+          messageRunId: run.id,
+          dispatchId: undefined,
+          senderPaneKey: undefined,
+          legacyCoordinatorRunId: undefined,
+          resolveProcessIncarnation: () => undefined,
+          revalidateLegacyCoordinator: undefined,
+          recordMutationReceipt: undefined,
+          markWorkerDoneMutationEffectFree: undefined,
+          withSendWarnings: (receipt) => receipt
+        })
+      ).toThrow(expect.objectContaining({ code: 'run_chat_close_pending' }))
+      expect(db.db.prepare('SELECT COUNT(*) AS count FROM messages').get()?.count).toBe(0)
+      if (outcome === 'lost-commit-response') {
+        const original = `orca_session_id:${sessionId}`
+        const peer = db.openHomePeerMailConversation({
+          environmentId: 'test-server',
+          peerFingerprint: 'test-host',
+          localParty: original,
+          localPaneKey: null
+        })
+        for (const messageId of ['msg_first_ask', 'msg_second_ask']) {
+          recordPeerQuestionOut(db, {
+            messageId,
+            conversationId: peer.conversation_id,
+            environmentId: 'test-server',
+            peerFingerprint: 'test-host',
+            asker: original,
+            threadId: 'shared-thread'
+          })
+        }
+        const payload = {
+          fromAddress: 'peer',
+          senderLabel: 'Peer',
+          subject: 'Original reply',
+          body: 'The original accepted body.',
+          threadId: 'shared-thread',
+          replyTo: 'msg_first_ask'
+        }
+        const row = storePeerReply(rig.runtime, db, peer, 'msg_original_reply', payload)!
+        expect(row).toMatchObject({ to_handle: original, delivered_at: null, read: 0 })
+        rig.runtime.notifyMessageArrived(original, row.type)
+        expect(storePeerReply(rig.runtime, db, peer, row.id, payload)).toBeUndefined()
+        expect(
+          db.db.prepare('SELECT message_id FROM peer_questions_out WHERE awaiting = 1').all()
+        ).toEqual([{ message_id: 'msg_second_ask' }])
+      }
+      resumeWriter()
       await Promise.race([
         writerAnswered.promise,
         sweep.then(() => {
@@ -322,6 +393,18 @@ it.each(['commit', 'rollback'] as const)(
       expect(provider.dispatch).not.toHaveBeenCalled()
       adopt.resolve()
       expect(await sweep).toBe(outcome === 'commit')
+      if (outcome === 'lost-commit-response') {
+        expect(runChatClosePublicationClaimed(sessionId)).toBe(true)
+        await stopStructuredAgentSessionRuntime()
+        expect(runChatClosePublicationClaimed(sessionId)).toBe(true)
+        const restored = await openAuthorityRuntime(rig, rig.runtime)
+        expect(restored.store.isSessionInBackground(sessionId)).toBe(false)
+        expect(restored.store.isSessionTabRetired(sessionId)).toBe(true)
+        expect(runChatClosePublicationClaimed(sessionId)).toBe(false)
+        expect(db.getMessageById(result.id)?.delivered_at).toBeNull()
+        expect(db.getMessageById('msg_original_reply')?.delivered_at).toBeNull()
+        return
+      }
       if (outcome === 'commit') {
         expect(rig.store.isSessionTabRetired(sessionId)).toBe(true)
         expect(db.getMessageById(result.id)?.delivered_at).toBeNull()
@@ -349,6 +432,7 @@ it.each(['commit', 'rollback'] as const)(
       await rig.host.flushStreamedEvents(sessionId)
       expect(provider.dispatch).toHaveBeenCalledTimes(1)
     } finally {
+      resumeWriter()
       adopt.resolve()
       await sweep
     }

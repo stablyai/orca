@@ -18,6 +18,7 @@ import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
+import { runChatAttachmentAdmission } from './run-chat-mail-admission'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
 import { PeerMailMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -152,12 +153,19 @@ type SendInput = z.infer<typeof SendParams>
 /** `send --on` goes to the paired server and `send --on-client` to a paired computer; every other
  *  send, and every replay, runs `send`. */
 export function withPeerMailSend<R>(
-  send: (params: SendInput, ctx: RpcContext) => Promise<R>
+  send: (
+    params: SendInput,
+    ctx: RpcContext & { protectAttachments?: (chat: string) => void }
+  ) => Promise<R>
 ): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
   return async (params, ctx) => {
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
-      return await send(params, ctx)
+      using hold =
+        params.files?.length && ctx.runtime.botRunChatCloser
+          ? runChatAttachmentAdmission()
+          : undefined
+      return await send(params, hold ? { ...ctx, protectAttachments: hold.protect } : ctx)
     }
     const attested = ctx.orchestrationCompatibilityCallerAuthority
     if (onClient !== undefined) {

@@ -41,12 +41,15 @@ export async function closeRunChat(
   }
   const { sessionId } = lineage
   const db = runtime.getOrchestrationDb()
+  const generation = runtime.runChatWriterGeneration()
+  const sameWriter = () =>
+    generation === runtime.runChatWriterGeneration() && db === runtime.getExistingOrchestrationDb()
   installRunChatCloseWriteNotice(db.db)
   const sends = () => host.deps.store.admittedSendCount(sessionId)
   const startingCount = sends()
   const current = () =>
     host === getStructuredAgentSessionHost() &&
-    db === runtime.getExistingOrchestrationDb() &&
+    sameWriter() &&
     continuesHere(rootId, sessionId) &&
     sends() === startingCount &&
     hasCompatibleWriters()
@@ -60,12 +63,38 @@ export async function closeRunChat(
       const closeDb = db.onClose(revokeRunChatClosePublications)
       let unconfirmed = false
       let rolledBack = false
+      const redrive = () => {
+        deliverReopenedChatMail(runtime, id)
+        void runtime.botItems
+          .sendOwedMail()
+          .catch((error: unknown) =>
+            console.warn('[bots] retrying item mail after a refused automatic close failed', error)
+          )
+      }
+      const adoptReplacement = () => {
+        const next = getStructuredAgentSessionHost()
+        if (!unconfirmed || !next || next === host) {
+          return
+        }
+        const sameRoot =
+          next.deps.journalDatabase.stateDirectory === authority.deps.journalDatabase.stateDirectory
+        if (sameRoot && (next.deps.store.readOnly || !next.deps.store.getConversation(id))) {
+          return
+        }
+        publication.release()
+        changeHost()
+        if (
+          sameRoot &&
+          sameWriter() &&
+          continuesHere(rootId, id) &&
+          (next.deps.store.isSessionTabVisible(id) || next.deps.store.isSessionInBackground(id))
+        ) {
+          redrive()
+        }
+      }
       const changeHost = onStructuredAgentSessionHostChanged(() => {
         revokeRunChatClosePublications()
-        if (unconfirmed && getStructuredAgentSessionHost() !== host) {
-          publication.release()
-          changeHost()
-        }
+        adoptReplacement()
       })
       try {
         const check = await beforeRetire()
@@ -92,7 +121,7 @@ export async function closeRunChat(
               !('error' in result && result.error instanceof JournalIndeterminateWriteError) &&
               openInJournal &&
               host === getStructuredAgentSessionHost() &&
-              db === runtime.getExistingOrchestrationDb() &&
+              sameWriter() &&
               continuesHere(rootId, id) &&
               (authority.deps.store.isSessionTabVisible(id) ||
                 authority.deps.store.isSessionInBackground(id))
@@ -104,20 +133,14 @@ export async function closeRunChat(
         return result
       } finally {
         closeDb()
-        if (!unconfirmed || getStructuredAgentSessionHost() !== host) {
+        if (!unconfirmed) {
           changeHost()
           publication.release()
+        } else {
+          adoptReplacement()
         }
         if (rolledBack) {
-          deliverReopenedChatMail(runtime, id)
-          void runtime.botItems
-            .sendOwedMail()
-            .catch((error: unknown) =>
-              console.warn(
-                '[bots] retrying item mail after a refused automatic close failed',
-                error
-              )
-            )
+          redrive()
         }
       }
     }

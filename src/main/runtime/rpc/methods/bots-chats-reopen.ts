@@ -8,7 +8,10 @@ import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { deliverReopenedChatMail } from '../../orchestration/mailbox/notifications/reopened-chat-mail'
+import {
+  deliverReopenedChatMail,
+  redriveReopenedRunChatItems
+} from '../../orchestration/mailbox/notifications/reopened-chat-mail'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { namedOrCallerBot } from './bots-caller-bot'
@@ -42,6 +45,7 @@ export const BOT_CHATS_REOPEN_METHOD = defineMethod({
       )
     }
     if (!row.closed) {
+      redriveReopenedRunChatItems(runtime, row.id)
       return { reopened: false, chatId: row.id }
     }
     // A chat closed here comes back; one running on another computer, or not checkable, doesn't.
@@ -63,6 +67,7 @@ export const BOT_CHATS_REOPEN_METHOD = defineMethod({
     runtime.botRunChatCloser?.reopened(bot, row.id)
     // Mail that waited while it was closed goes in now, as it would have to an open chat.
     deliverReopenedChatMail(runtime, live?.sessionId ?? row.id)
+    redriveReopenedRunChatItems(runtime, row.id)
     return { reopened: true, chatId: row.id }
   }
 })

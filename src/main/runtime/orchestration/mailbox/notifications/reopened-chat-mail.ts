@@ -22,3 +22,22 @@ export function deliverReopenedChatMail(
     runtime.notifyMessageArrived(`run:${run}`)
   }
 }
+
+/** Item mail is still in the original outbox. Start its existing serialized sender. */
+export function redriveReopenedRunChatItems(
+  runtime: Pick<OrcaRuntimeService, 'botRunChatCloser' | 'botItems'>,
+  sessionId: string
+): void {
+  const closer = runtime.botRunChatCloser
+  if (!closer || !isOrcaSessionId(sessionId)) {
+    return
+  }
+  void closer
+    .retirementOf(canonicalOrcaSessionId(sessionId))
+    .then(async (cause) => {
+      if (cause === 'automatic') {
+        await runtime.botItems.sendOwedMail()
+      }
+    })
+    .catch((error: unknown) => console.warn('[bots] could not redrive reopened item mail', error))
+}

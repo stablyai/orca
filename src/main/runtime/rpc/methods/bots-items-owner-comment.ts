@@ -7,7 +7,7 @@ import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-adm
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { botMailSession } from '../../../bots/bot-mail-chat'
+import { botItemMailCustody } from '../../../bots/bot-item-mail-custody'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
@@ -61,9 +61,8 @@ async function postOwnerComment(
       claim: getAgentSessionAttachmentClaimer(),
       chat: async () => {
         const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
-        return bot
-          ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null }
-          : null
+        const custody = bot ? await botItemMailCustody(runtime, bot, item.chatId) : null
+        return custody && { sessionId: custody.sessionId, title: null }
       }
     },
     params.text,

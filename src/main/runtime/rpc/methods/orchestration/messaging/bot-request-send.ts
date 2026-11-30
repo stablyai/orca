@@ -48,6 +48,7 @@ import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
+import { runChatMailAdmission } from './run-chat-mail-admission'
 
 type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
@@ -268,6 +269,7 @@ async function admitBotRequestMail(
     const mail = {
       id: messageId,
       from: args.from,
+      admitSource: runChatMailAdmission(db, args.from, address),
       ...handoffMailbox(recipient, address),
       subject: params.subject,
       body: params.body,
@@ -312,12 +314,9 @@ async function admitBotRequestMail(
       release: () => db.releaseBotRequest(messageId)
     })
   }
-  if (groupScope) {
-    return admit(sessionAddress(groupScope.target.sessionId)).receipt
-  }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
-  if (receiving.newChat) {
-    return inNewChat()
+  if (groupScope || receiving.newChat) {
+    return groupScope ? admit(sessionAddress(groupScope.target.sessionId)).receipt : inNewChat()
   }
   // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.
   if (receiving.via === 'address') {

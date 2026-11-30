@@ -5,7 +5,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
-import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
+import { botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
+import { botItemMailCustody } from '../../../bots/bot-item-mail-custody'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -138,10 +139,21 @@ export async function sendBotItemMail(
   const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
+    if (
+      !bot &&
+      runtime.botRunChatCloser &&
+      (await runtime.botRunChatCloser.retirementOf(owed.chatId)) !== 'other'
+    ) {
+      return false
+    }
     return true
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
-  let sessionId = await botMailSession(runtime, bot, owed.chatId)
+  let custody = await botItemMailCustody(runtime, bot, owed.chatId)
+  if (!custody || custody.parked) {
+    return false
+  }
+  let { sessionId } = custody
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
@@ -177,7 +189,11 @@ export async function sendBotItemMail(
           if (attempt === 1) {
             return false
           }
-          sessionId = await botMailSession(runtime, current, owed.chatId)
+          custody = await botItemMailCustody(runtime, current, owed.chatId)
+          if (!custody || custody.parked) {
+            return false
+          }
+          sessionId = custody.sessionId
         }
       }
     }
@@ -201,6 +217,9 @@ export async function sendBotItemMail(
       ...(asker ? { askedInConversation: asker } : {})
     })
     const to = `orca_session_id:${sessionId}`
+    if (!admitRunChatCloseSource(owed.chatId) || !admitRunChatCloseSource(sessionId)) {
+      return false
+    }
     db.insertMessage({
       id,
       from: BOT_ITEM_MAIL_SENDER,
@@ -235,6 +254,12 @@ export async function sendBotItemMail(
       ...change,
       links: views.get(change.item.uid)?.links
     }))
+    if (
+      selfEcho &&
+      (!admitRunChatCloseSource(owed.chatId) || !admitRunChatCloseSource(sessionId))
+    ) {
+      return false
+    }
     const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes))
     if (!noted && selfEcho) {
       return false

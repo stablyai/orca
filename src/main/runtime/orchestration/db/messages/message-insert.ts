@@ -44,6 +44,8 @@ export type MessageInsert = {
   addressedSession?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
   delegation?: boolean
+  /** Fresh sends can refuse before any row or derived route is written. */
+  admitSource?: () => void
 }
 
 export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
@@ -56,6 +58,7 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
   }
   let delegated: string | null = null
   try {
+    msg.admitSource?.()
     // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
     const runId = msg.runId ?? UNBOUND_RUN_ID
     if (msg.runId == null) {

@@ -11,6 +11,8 @@ import {
   selectOrchestrationPointerBatch
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
+import { runChatMailboxHeld } from '../routing/run-chat-mail-custody'
+import { hasRunChatClosePublication } from '../../../agent-session/agent-session-publication-fence'
 
 type NotificationCoordinatorDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   mailboxOwner: OrchestrationMailboxOwner
@@ -71,6 +73,12 @@ export class OrchestrationMailboxNotificationCoordinator<
   }
 
   notifyMessageArrived(handle: string, messageType?: string): void {
+    if (hasRunChatClosePublication()) {
+      const db = this.deps.getDb()
+      if (db && runChatMailboxHeld(db, handle)) {
+        return
+      }
+    }
     const { mailboxHandle, forwarded, directTypes } = this.resolveArrivedMailboxes(handle)
     this.notifyForwarded(forwarded)
     if (!mailboxHandle) {

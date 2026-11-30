@@ -31,6 +31,10 @@ export class BotRunChatCloser {
     this.targets.forEach((id) => this.targetRoots.add(deps.rootOf(id)))
   }
 
+  retirementOf(sessionId: string): Promise<'automatic' | 'other' | 'unverified'> {
+    return this.deps.readAutomaticRetirement?.(sessionId) ?? Promise.resolve('unverified')
+  }
+
   arm(bot: Bot, sessionId: string): void {
     const ms = this.closeAfterMs(bot)
     if (ms === null) {

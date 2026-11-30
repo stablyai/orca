@@ -38,7 +38,7 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
 /** `--chat` and bot addresses, ahead of ordinary routing: the address mail goes on to, or the
  *  receipt when a bot took it. */
 export async function routeBotMail(
-  context: Parameters<typeof sendToBot>[0],
+  context: Parameters<typeof sendToBot>[0] & { protectAttachments?: (chatId: string) => void },
   input: Omit<Parameters<typeof sendToBot>[1], 'newChat'> & {
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
@@ -54,6 +54,9 @@ export async function routeBotMail(
   )
   assertNoStatusFiles(statusSender, input.params.files)
   const chat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  if (chat && (input.params.files?.length || input.attachments?.length)) {
+    context.protectAttachments?.(chat)
+  }
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to

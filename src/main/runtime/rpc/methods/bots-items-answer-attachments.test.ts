@@ -32,10 +32,12 @@ import type { RpcContext } from '../core'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-sessions/attachments/structured-agent-session-attachments'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
+import { BOT_CHATS_REOPEN_METHOD } from './bots-chats-reopen'
 
 const ORIGINAL = 'eae99fff-0cb1-49a9-877d-b90ceb29375a'
 const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const ANOTHER_BOT_HOME = '9745ea23-ea63-43d8-9a38-7ac457e021b7'
+const CLEARED = '8d38facf-6361-43f0-a224-8993684fe1bc'
 const AGENT = { kind: 'bot', botId: 'repair-bot', chatId: ORIGINAL } as const
 const NOW = 1_800_000_000_000
 
@@ -94,6 +96,8 @@ it('claims an item answer for the chat it actually mails and replays the same an
     hasSession: (sessionId) => chats.has(sessionId)
   })
   let replaceDuringClaim = false
+  const closed = new Set<string>()
+  let lineageRevision = {}
   const retired = Promise.withResolvers<void>()
   const successorReady = Promise.withResolvers<void>()
   let reset: Promise<void> | undefined
@@ -124,8 +128,11 @@ it('claims an item answer for the chat it actually mails and replays the same an
     deps: {
       store: {
         getConversation: (id: string) => chats.get(id) ?? null,
+        getRecord: (id: string) => chats.get(id) ?? null,
         listConversations: () => [...chats.values()],
-        isSessionTabRetired: () => false
+        listRecords: () => [...chats.values()],
+        isSessionTabRetired: (id: string) => closed.has(id),
+        lineageRevision: () => lineageRevision
       }
     },
     captureAgentStartDestination: () => null
@@ -138,7 +145,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
     runtime: {
       getOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
-      publishStructuredAgentSessionTab: async () => {},
+      publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
+        closed.delete(sessionId)
+      },
       notifyMessageArrived: () => {},
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       bots: { list: () => [bot], assertEnabled: () => {} },
@@ -337,6 +346,85 @@ it('claims an item answer for the chat it actually mails and replays the same an
         .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id = ?')
         .get(agentSessionAttachmentUploadIdOfPath(surviving)!)
     ).toEqual({ session_id: HOME })
+
+    items.markMailSent(legacy!.changes.map(({ event }) => event.id))
+    const record = (sessionId: string, clear = false) =>
+      agentSessionConversationView(
+        agentSessionRecordFixture({
+          sessionId,
+          provider: 'claude',
+          location: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) },
+          ...(clear
+            ? {
+                conversationCommand: {
+                  command: 'clear',
+                  phase: 'committed',
+                  replacementSessionId: CLEARED
+                }
+              }
+            : {})
+        })
+      )
+    chats.set(ORIGINAL, record(ORIGINAL, true))
+    chats.set(CLEARED, record(CLEARED))
+    lineageRevision = {}
+    closed.add(CLEARED)
+    journal.db
+      .prepare('INSERT INTO agent_session_store_meta (key, value) VALUES (?, ?)')
+      .run(`fixture.run-close:${ORIGINAL}`, '1')
+    let redrive = Promise.resolve()
+    Object.assign(context.runtime, {
+      botRunChatCloser: {
+        reopened: () => true,
+        retirementOf: async (id: string) =>
+          journal.db
+            .prepare('SELECT 1 FROM agent_session_store_meta WHERE key = ?')
+            .get(`fixture.run-close:${id}`)
+            ? 'automatic'
+            : 'other'
+      }
+    })
+    Object.assign(context.runtime.botItems, {
+      sendOwedMail: () => {
+        redrive = redrive.then(async () => {
+          for (const owed of items.owedMail(0).mails) {
+            if (await sendBotItemMail(context.runtime, owed)) {
+              items.markMailSent(owed.changes.map(({ event }) => event.id))
+            }
+          }
+        })
+        return redrive
+      }
+    })
+    replaceDuringClaim = false
+    claimedFor.length = 0
+    const retained = await attachments.storeFile('retained.png', Buffer.from('original attachment'))
+    const parked = {
+      item: uid,
+      text: 'Keep this for the original chat',
+      images: [retained],
+      requestId: 'parked-answer'
+    }
+    const first = await comment.handler(parked, context)
+    await redrive
+    const [held] = items.owedMail(0).mails
+    expect(held?.chatId).toBe(ORIGINAL)
+    expect(mail.getMessageById(botItemMailId(held!.id))).toBeUndefined()
+    expect(claimedFor).toEqual([CLEARED])
+    expect(await comment.handler(parked, context)).toEqual(first)
+    expect(await BOT_CHATS_REOPEN_METHOD.handler({ chatId: ORIGINAL }, context)).toEqual({
+      reopened: true,
+      chatId: ORIGINAL
+    })
+    await redrive
+    expect(mail.getMessageById(botItemMailId(held!.id))?.to_handle).toBe(
+      `orca_session_id:${CLEARED}`
+    )
+    expect(JSON.parse(mail.getMessageById(botItemMailId(held!.id))!.payload!)).toMatchObject({
+      images: [retained]
+    })
+    expect(await readFile(retained, 'utf8')).toBe('original attachment')
+    expect(items.owedMail(0).mails).toEqual([])
   } finally {
     setAgentSessionAttachmentStore(null)
     setStructuredAgentSessionHost(null)

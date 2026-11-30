@@ -25,7 +25,12 @@ import {
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
 import type { z } from 'zod'
-import { requireRunChatMailAdmission } from './run-chat-mail-admission'
+import { runChatMailAdmission } from './run-chat-mail-admission'
+import { hasRunChatClosePublication } from '../../../../agent-session/agent-session-publication-fence'
+import {
+  isDispatchReportType,
+  dispatchReportMailbox
+} from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 
 type SendParamsInput = z.infer<typeof SendParams>
 type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
@@ -64,10 +69,16 @@ export function sendPointToPointMessage(args: {
   } = args
   revalidateLegacyCoordinator?.()
   const messageType = (params.type ?? 'status') as MessageType
-  if (!dispatchId && !isDispatchMutationMessageType(messageType)) {
-    requireRunChatMailAdmission(db, to)
-    requireRunChatMailAdmission(db, from)
-  }
+  const sourceDispatch =
+    dispatchId && hasRunChatClosePublication() ? db.getDispatchContextById(dispatchId) : undefined
+  const recordedReport =
+    sourceDispatch &&
+    isDispatchReportType(messageType) &&
+    to === dispatchReportMailbox(db, sourceDispatch)
+  const admitSource =
+    !recordedReport && !isDispatchMutationMessageType(messageType)
+      ? runChatMailAdmission(db, from, to)
+      : undefined
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
@@ -104,6 +115,7 @@ export function sendPointToPointMessage(args: {
     const msg = db.insertMessage({
       from,
       to,
+      admitSource,
       ...(addressedSession ? { addressedSession } : {}),
       subject: params.subject,
       body: params.body,

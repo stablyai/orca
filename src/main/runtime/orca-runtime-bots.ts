@@ -52,9 +52,15 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
    *  active profile while this store lives on. */
   protected servedOrcaProfileId: string | null = null
+  private runChatProfileGeneration = 0
+
+  runChatWriterGeneration(): number {
+    return this.runChatProfileGeneration
+  }
 
   serveOrcaProfile(profileId: string): void {
     if (this.servedOrcaProfileId !== profileId) {
+      this.runChatProfileGeneration++
       revokeRunChatClosePublications()
     }
     this.servedOrcaProfileId = profileId

@@ -25,7 +25,7 @@ import {
 import { sessionAwaitsMail } from '../runtime/orchestration/db/bot-requests/bot-request-sender-pending'
 import { structuredSessionMailReach } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { botTurns } from './bot-automation-sessions'
-import { BotRunChatCloser } from './bot-run-chat-close'
+import { BotRunChatCloser, type BotRunChatCloseDeps } from './bot-run-chat-close'
 import { runChatQueueAtRest } from './bot-run-chat-queued-hold'
 import { botOfSession } from './bot-session-tabs'
 import { closeRunChat } from './bot-run-chat-close-publication'
@@ -57,19 +57,22 @@ function rootOf(sessionId: string): string {
 export function startBotRunChatCloser(
   runtime: OrcaRuntimeService,
   store: Store,
-  hasCompatibleWriters: () => boolean
+  hasCompatibleWriters: () => boolean,
+  readAutomaticRetirement?: BotRunChatCloseDeps['readAutomaticRetirement']
 ): BotRunChatCloser
 export function startBotRunChatCloser(runtime: OrcaRuntimeService, store: Store): null
 export function startBotRunChatCloser(
   runtime: OrcaRuntimeService,
   store: Store,
-  hasCompatibleWriters?: () => boolean
+  hasCompatibleWriters?: () => boolean,
+  readAutomaticRetirement?: BotRunChatCloseDeps['readAutomaticRetirement']
 ): BotRunChatCloser | null {
   // Released writers can bypass a profile-only compatibility stamp after a restore.
   if (!hasCompatibleWriters) {
     return null
   }
   const closer: BotRunChatCloser = new BotRunChatCloser({
+    readAutomaticRetirement,
     path: () => join(getProfileUserDataPath(), 'bot-run-chat-close.jsonl'),
     read: async (path) => {
       try {

@@ -2,6 +2,7 @@ import type { MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT, type MailboxRoutingPage } from './mailbox-routing-page'
 import { activeDispatchOwnsAddressSql } from '../runs/run-coordinator-mail-routing'
+import { admitRunChatMailboxSource } from '../../mailbox/routing/run-chat-mail-custody'
 
 export function hasUndeliveredDirectMessageForRun(
   this: OrchestrationDb,
@@ -49,6 +50,13 @@ export function routeDirectMessagePage(
 ): MailboxRoutingPage {
   this.db.exec('BEGIN IMMEDIATE')
   try {
+    if (
+      !admitRunChatMailboxSource(this, directHandle) ||
+      !admitRunChatMailboxSource(this, mailboxHandle)
+    ) {
+      this.db.exec('COMMIT')
+      return { routedCount: 0, hasMore: false, types: [] }
+    }
     const throughClause = throughSequence === undefined ? '' : ' AND sequence <= ?'
     const dispatchOwnershipClause = preserveActiveDispatchOwnership
       ? ` AND NOT ${activeDispatchOwnsAddressSql('messages.run_id', 'messages.to_handle')}`

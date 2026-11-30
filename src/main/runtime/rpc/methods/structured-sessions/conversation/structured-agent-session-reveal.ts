@@ -3,7 +3,10 @@ import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { StructuredWorkspaceUnavailable } from '../../../../session-tabs/chat/structured-workspace-authority'
-import { deliverReopenedChatMail } from '../../../../orchestration/mailbox/notifications/reopened-chat-mail'
+import {
+  deliverReopenedChatMail,
+  redriveReopenedRunChatItems
+} from '../../../../orchestration/mailbox/notifications/reopened-chat-mail'
 import type { StructuredSessionWorkspaceRemovedDetails } from '../../../../../../shared/agent-session/view/open-structured-agent-session'
 // Republish an existing host-owned record's tab for history entries holding only session id; unpublished tabs disappear on sync.
 // Unlike ensure, read workspace/provider from host state so callers cannot redirect publication.
@@ -177,6 +180,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           const bot = botOfSession(ctx.runtime.bots, revealed.sessionId, host)
           if (bot && closer.reopened(bot, revealed.sessionId, false)) {
             deliverReopenedChatMail(ctx.runtime, revealed.sessionId)
+            redriveReopenedRunChatItems(ctx.runtime, revealed.sessionId)
           }
         } else {
           closer?.userOpened(revealed.sessionId)

@@ -4,6 +4,7 @@ import { DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL, paneKeyMatchSuffix } from '../pane-
 import type { OrchestrationDb } from '../orchestration-db'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 import { workerSeatGrabSql } from '../runs/run-coordinator-mail-routing'
+import { admitRunChatMailboxSource } from '../../mailbox/routing/run-chat-mail-custody'
 import {
   ORCHESTRATION_DELIVERY_BATCH_LIMIT,
   type ForeignDirectMailboxRoutingPage
@@ -48,6 +49,10 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
 ): ForeignDirectMailboxRoutingPage {
   this.db.exec('BEGIN IMMEDIATE')
   try {
+    if (!admitRunChatMailboxSource(this, directHandle)) {
+      this.db.exec('COMMIT')
+      return { routedCount: 0, hasMore: false, types: [], mailboxes: [] }
+    }
     const runExclusion = currentRunId === undefined ? '' : ' AND candidate.run_id <> ?'
     const paneSuffix = paneKey && parsePaneKey(paneKey) ? paneKeyMatchSuffix(paneKey) : undefined
     const exclusionParams = currentRunId === undefined ? [] : [currentRunId]
@@ -138,15 +143,27 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
     }
     const idsByMailbox = new Map<string, string[]>()
     const byMailbox = new Map<string, Set<MessageType>>()
+    const heldMailboxes = new Set<string>()
+    const routedTypes = new Set<MessageType>()
+    let routedCount = 0
     for (const row of page) {
       const dispatch = dispatchByRun.get(row.run_id)
       const mailboxHandle = dispatch ? `dispatch:${dispatch.id}` : `run:${row.run_id}`
+      if (
+        heldMailboxes.has(mailboxHandle) ||
+        (!idsByMailbox.has(mailboxHandle) && !admitRunChatMailboxSource(this, mailboxHandle))
+      ) {
+        heldMailboxes.add(mailboxHandle)
+        continue
+      }
       const ids = idsByMailbox.get(mailboxHandle) ?? []
       ids.push(row.id)
       idsByMailbox.set(mailboxHandle, ids)
       const types = byMailbox.get(mailboxHandle) ?? new Set<MessageType>()
       types.add(row.type)
       byMailbox.set(mailboxHandle, types)
+      routedCount++
+      routedTypes.add(row.type)
     }
     for (const [mailboxHandle, ids] of idsByMailbox) {
       const placeholders = ids.map(() => '?').join(',')
@@ -160,9 +177,9 @@ export function routeForeignDirectMessagesToOwnedMailboxes(
     }
     this.db.exec('COMMIT')
     return {
-      routedCount: page.length,
-      hasMore: rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,
-      types: [...new Set(page.map((row) => row.type))],
+      routedCount,
+      hasMore: heldMailboxes.size === 0 && rows.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT,
+      types: [...routedTypes],
       mailboxes: [...byMailbox].map(([mailboxHandle, types]) => ({
         mailboxHandle,
         types: [...types]

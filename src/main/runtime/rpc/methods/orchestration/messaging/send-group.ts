@@ -25,6 +25,7 @@ import {
 } from './legacy-attachment-recipient-refusal'
 
 import type { SendParams } from './send-params'
+import { runChatMailAdmission } from './run-chat-mail-admission'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { z } from 'zod'
 
@@ -285,6 +286,7 @@ export async function sendGroupMessage(args: {
     uniqueRecipients.map((resolution) => ({
       from,
       to: resolution.to,
+      admitSource: runChatMailAdmission(db, from, resolution.to),
       subject: params.subject,
       body: params.body,
       type: params.type as MessageType,

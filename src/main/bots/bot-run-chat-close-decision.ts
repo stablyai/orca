@@ -16,6 +16,8 @@ export type BotRunChatState = {
 
 /** This host's list, one change per line; the last line for a chat wins. */
 export type BotRunChatCloseDeps = RunChatListFile & {
+  /** Read the current writer's durable close cause, when that format is available. */
+  readAutomaticRetirement?: (sessionId: string) => Promise<'automatic' | 'other' | 'unverified'>
   now: () => number
   bots: () => readonly Bot[]
   hostDefault: () => BotRunChatCloseAfter

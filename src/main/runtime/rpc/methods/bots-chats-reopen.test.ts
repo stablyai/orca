@@ -82,7 +82,10 @@ function reopenWith(otherChats: number) {
     publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
       visible.add(sessionId)
     },
-    botRunChatCloser: { reopened: (_bot: unknown, id: string) => reopened.push(id) },
+    botRunChatCloser: {
+      reopened: (_bot: unknown, id: string) => reopened.push(id),
+      retirementOf: async () => 'other'
+    },
     notifyMessageArrived: (handle: string) => woken.push(handle)
   }
   return {

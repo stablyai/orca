@@ -1,12 +1,13 @@
 const pending = new Map<Int32Array, ReadonlySet<string>>()
 const runChatClosures = new Map<string, Int32Array>()
+const runChatAttachmentAdmissions = new Map<string, number>()
 
 const RUN_CHAT_CLOSE_PUBLICATION = ['run-chat-close']
 
 export function holdRunChatClosePublication(
   sessionIds: readonly string[]
 ): ReturnType<typeof holdAgentSessionPublicationFence> | null {
-  if (sessionIds.some((id) => runChatClosures.has(id))) {
+  if (sessionIds.some((id) => runChatClosures.has(id) || runChatAttachmentAdmissions.has(id))) {
     return null
   }
   const held = holdAgentSessionPublicationFence(RUN_CHAT_CLOSE_PUBLICATION)
@@ -22,6 +23,22 @@ export function holdRunChatClosePublication(
         }
       }
       held.release()
+    }
+  }
+}
+
+/** Source admission lasts through the async file claim and the final mailbox insert. */
+export function holdRunChatAttachmentAdmission(sessionId: string): (() => void) | null {
+  if (!admitRunChatCloseSource(sessionId)) {
+    return null
+  }
+  runChatAttachmentAdmissions.set(sessionId, (runChatAttachmentAdmissions.get(sessionId) ?? 0) + 1)
+  return () => {
+    const count = runChatAttachmentAdmissions.get(sessionId) ?? 0
+    if (count <= 1) {
+      runChatAttachmentAdmissions.delete(sessionId)
+    } else {
+      runChatAttachmentAdmissions.set(sessionId, count - 1)
     }
   }
 }
