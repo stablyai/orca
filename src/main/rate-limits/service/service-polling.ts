@@ -165,25 +165,21 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     if (plan.kind === 'none') {
       return
     }
+    // A running full cycle may have already passed Kimi. Queue the missing reading,
+    // and preserve the other providers' retry allowance for the next activation.
+    if (this.isFetching) {
+      await this.fetchMissingKimiUsage()
+      return
+    }
     if (plan.kind === 'full') {
-      // Full fetches retry failures too; restart clocks only if one can start, never for an in-flight no-op.
-      if (!this.isFetching) {
-        const now = Date.now()
-        for (const { provider, limits } of this.getActiveProviderState()) {
-          if (limits?.status === 'error' && !this.shouldSkipAutomatedFetch(provider, limits)) {
-            this.lastActiveFailureRetryAtByProvider[provider] = now
-          }
+      // Full fetches retry failures too.
+      const now = Date.now()
+      for (const { provider, limits } of this.getActiveProviderState()) {
+        if (limits?.status === 'error' && !this.shouldSkipAutomatedFetch(provider, limits)) {
+          this.lastActiveFailureRetryAtByProvider[provider] = now
         }
       }
       await this.fetchAll()
-      return
-    }
-
-    // In-flight work already refreshes this data; preserve retry allowance for the next activation.
-    if (this.isFetching) {
-      if (plan.providers.includes('kimi')) {
-        await this.fetchMissingKimiUsage()
-      }
       return
     }
 
