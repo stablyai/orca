@@ -45,7 +45,7 @@ export function budgetItemsByKindPage(
 /** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
  *  running, walking the unsettled-row index rather than every row of the kind. `byAgent` keeps
  *  one subagent's rows (bound before the kind), found through the producer index. */
-export function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
+function itemsByKindHeadersSql(running: boolean, byAgent = false): string {
   if (byAgent) {
     return `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_producer_attempt
       WHERE session_id=? AND epoch=? AND hidden=0 AND producer_agent_id IS NOT NULL
@@ -93,7 +93,7 @@ export function* itemsByKindPayloads(
 }
 
 /** One budgeted page of the chosen items, stored outputs restored and counted at full size. */
-export function readItemsByKindPage(
+function readItemsByKindPage(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
   chosen: readonly SqliteRow[],
