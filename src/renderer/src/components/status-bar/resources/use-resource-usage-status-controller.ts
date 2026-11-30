@@ -264,6 +264,7 @@ export function useResourceUsageStatusController() {
     ptyViewActive,
     resourceViewActive,
     localPtyInventory,
+    resourcesObservedAt,
     ptyActions,
     resourceSessionBindings,
     runtimePaneTitlesByTabId,

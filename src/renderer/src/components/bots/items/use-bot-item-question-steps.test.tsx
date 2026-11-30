@@ -633,3 +633,55 @@ it('restores the exact freeform draft after a refused send with a held answer', 
     text
   )
 })
+
+it('commits an uncommitted shown-line override atomically on send, including clearing a reopened multi line', () => {
+  const uid = 'send-override'
+  const multiAsk = {
+    questions: [
+      { prompt: HOSTS, multi: true, options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }] },
+      { prompt: GO, options: [{ label: 'Yes' }, { label: 'No' }] }
+    ]
+  }
+  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(multiAsk), ask: multiAsk } }
+  const { hook, posted } = steps(uid, own, {
+    ...item,
+    uid,
+    question: { eventId: 'e2', text: botItemAskText(multiAsk) }
+  })
+  act(() => hook.result.current.steps!.pick(1, 'Yes'))
+  // Footer Send commits the shown multi line's checks and held answers in one comment with no skipped lines.
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: 'A, C' })).toBe('sent')
+  })
+  expect(posted.map(({ text, skipped }) => ({ text, skipped }))).toEqual([
+    { text: `${HOSTS} → A, C\n${GO} → Yes`, skipped: undefined }
+  ])
+
+  // Reopening line 0 and clearing it via send({ index: 0, words: null }) drops line 0 and marks it skipped.
+  posted.length = 0
+  act(() => hook.result.current.steps!.reopen(0))
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: null })).toBe('sent')
+  })
+  expect(posted.map(({ text, skipped }) => ({ text, skipped }))).toEqual([
+    { text: `${GO} → Yes`, skipped: [0] }
+  ])
+  expect(hook.result.current.steps!.picks.map((pick) => pick?.words ?? null)).toEqual([null, 'Yes'])
+})
+
+it('ignores a stale send override for a line another comment already answered', () => {
+  const uid = 'send-override-stale'
+  const { hook, posted } = steps(uid)
+  const answeredFirst: BotItemEvent = {
+    id: 'e3',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: `${HOSTS} → Yes`, answers: 'e2' },
+    at: NOW + 1
+  }
+  hook.rerender({ pending: NO_PENDING, events: [asking, answeredFirst] })
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: 'No' })).toBe('empty')
+  })
+  expect(posted).toEqual([])
+})

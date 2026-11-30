@@ -88,11 +88,14 @@ async function prepareLaunch(server: McpCommandServer): Promise<SharedMcpLaunch>
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
   const cwd = homedir()
+  const expanded =
+    server.command.startsWith('~/') ||
+    (process.platform === 'win32' && server.command.startsWith('~\\'))
+      ? resolvePath(cwd, server.command.slice(2))
+      : server.command
   // A relative path (`./bin/server`) is from the home folder it runs in, as an agent's is from its workspace.
   const command =
-    isAbsolute(server.command) || !/[\\/]/.test(server.command)
-      ? server.command
-      : resolvePath(cwd, server.command)
+    isAbsolute(expanded) || !/[\\/]/.test(expanded) ? expanded : resolvePath(cwd, expanded)
   const program = await resolveCommandOnLocalPath(command, { env: withServer, cwd })
   if (!program) {
     throw new Error(`${server.command} wasn’t found on this computer`)
@@ -209,11 +212,14 @@ export class SharedMcpProcesses {
       return
     }
     const servers = await this.deps.servers(folder).catch(() => null)
+    if (servers === null) {
+      return
+    }
     for (const [key, process] of this.running) {
       if (!key.startsWith(prefix)) {
         continue
       }
-      const server = servers?.get(key.slice(prefix.length))
+      const server = servers.get(key.slice(prefix.length))
       if (!server || fingerprintOf(server) !== process.fingerprint) {
         process.stop()
       }

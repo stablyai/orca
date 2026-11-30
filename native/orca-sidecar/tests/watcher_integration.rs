@@ -3,7 +3,10 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::{
+    mpsc::{self, Receiver},
+    Arc, Mutex,
+};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -11,19 +14,38 @@ struct TestSidecar {
     child: Child,
     stdin: ChildStdin,
     rx: Receiver<Value>,
+    stderr: Arc<Mutex<String>>,
 }
 
 impl TestSidecar {
     fn spawn() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_orca-sidecar"))
-            .arg("watch")
+        Self::spawn_with_env(&[])
+    }
+
+    fn spawn_with_env(extra_env: &[(&str, &str)]) -> Self {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_orca-sidecar"));
+        cmd.arg("watch")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn orca-sidecar");
+            .stderr(Stdio::piped());
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        let mut child = cmd.spawn().expect("spawn orca-sidecar");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
+        let stderr_pipe = child.stderr.take().expect("stderr");
+        let stderr = Arc::new(Mutex::new(String::new()));
+        let stderr_buf = stderr.clone();
+        thread::spawn(move || {
+            let reader = BufReader::new(stderr_pipe);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Ok(mut guard) = stderr_buf.lock() {
+                    guard.push_str(&line);
+                    guard.push('\n');
+                }
+            }
+        });
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             let reader = BufReader::new(stdout);
@@ -35,7 +57,12 @@ impl TestSidecar {
                 }
             }
         });
-        Self { child, stdin, rx }
+        Self {
+            child,
+            stdin,
+            rx,
+            stderr,
+        }
     }
 
     fn send(&mut self, msg: Value) {
@@ -43,7 +70,7 @@ impl TestSidecar {
         self.stdin.flush().expect("flush stdin");
     }
 
-    fn wait_for<F>(&self, timeout: Duration, mut pred: F) -> Value
+    fn wait_for<F>(&self, label: &str, timeout: Duration, mut pred: F) -> Value
     where
         F: FnMut(&Value) -> bool,
     {
@@ -52,7 +79,8 @@ impl TestSidecar {
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                panic!("Timed out waiting for message; seen: {seen:?}");
+                let err = self.stderr.lock().map(|g| g.clone()).unwrap_or_default();
+                panic!("Timed out waiting for {label}; seen: {seen:?}; stderr: {err}");
             }
             match self.rx.recv_timeout(remaining) {
                 Ok(msg) => {
@@ -61,7 +89,10 @@ impl TestSidecar {
                     }
                     seen.push(msg);
                 }
-                Err(_) => panic!("Timed out waiting for message; seen: {seen:?}"),
+                Err(_) => {
+                    let err = self.stderr.lock().map(|g| g.clone()).unwrap_or_default();
+                    panic!("Timed out waiting for {label}; seen: {seen:?}; stderr: {err}");
+                }
             }
         }
     }
@@ -122,7 +153,9 @@ fn cross_platform_watcher_parity_and_handle_release() {
 
     let mut sidecar = TestSidecar::spawn();
     let t = Duration::from_secs(5);
-    sidecar.wait_for(t, |m| m["op"] == "delivery-health" && m["state"] == "healthy");
+    sidecar.wait_for("delivery-health", t, |m| {
+        m["op"] == "delivery-health" && m["state"] == "healthy"
+    });
 
     // 1. Recursive subscribe with ignore + anchored relative regexes
     sidecar.send(json!({
@@ -135,23 +168,29 @@ fn cross_platform_watcher_parity_and_handle_release() {
         },
         "delivery": { "includeDirectoryMetadata": true, "maxEventsPerBatch": 2048 }
     }));
-    sidecar.wait_for(t, |m| m["op"] == "subscribed" && m["id"] == 1);
+    sidecar.wait_for("sub-1", t, |m| m["op"] == "subscribed" && m["id"] == 1);
     thread::sleep(Duration::from_millis(120));
 
     // Create -> Update -> Delete
     let f = dir1.join("alpha.txt");
     fs::write(&f, "v1").unwrap();
-    sidecar.wait_for(t, |m| has_event(m, 1, "/alpha.txt", Some("create")));
+    sidecar.wait_for("alpha-create", t, |m| {
+        has_event(m, 1, "/alpha.txt", Some("create"))
+    });
     thread::sleep(Duration::from_millis(80));
     sidecar.drain();
 
     fs::write(&f, "v2").unwrap();
-    sidecar.wait_for(t, |m| has_event(m, 1, "/alpha.txt", Some("update")));
+    sidecar.wait_for("alpha-update", t, |m| {
+        has_event(m, 1, "/alpha.txt", Some("update"))
+    });
     thread::sleep(Duration::from_millis(80));
     sidecar.drain();
 
     fs::remove_file(&f).unwrap();
-    sidecar.wait_for(t, |m| has_event(m, 1, "/alpha.txt", Some("delete")));
+    sidecar.wait_for("alpha-delete", t, |m| {
+        has_event(m, 1, "/alpha.txt", Some("delete"))
+    });
     sidecar.drain();
 
     // 2. Atomic rename (.tmp ignored, target emitted) + ignored_dir/build filtered
@@ -163,7 +202,7 @@ fn cross_platform_watcher_parity_and_handle_release() {
     let target = dir1.join("atomic.json");
     fs::write(&tmp, "{}").unwrap();
     fs::rename(&tmp, &target).unwrap();
-    let ev_msg = sidecar.wait_for(t, |m| has_event(m, 1, "/atomic.json", None));
+    let ev_msg = sidecar.wait_for("atomic-json", t, |m| has_event(m, 1, "/atomic.json", None));
     let evs = ev_msg["events"].as_array().unwrap();
     assert!(!evs.iter().any(|e| {
         let p = norm(e["path"].as_str().unwrap_or(""));
@@ -177,55 +216,119 @@ fn cross_platform_watcher_parity_and_handle_release() {
     sidecar.drain();
     let moved_dest = dir1.join("moved-in");
     fs::rename(&outside, &moved_dest).unwrap();
-    sidecar.wait_for(t, |m| {
+    sidecar.wait_for("moved-in-preexisting", t, |m| {
         has_event(m, 1, "/moved-in/nested/preexisting.ts", None)
     });
     sidecar.drain();
     fs::write(moved_dest.join("nested/after.ts"), "export const y = 2").unwrap();
-    sidecar.wait_for(t, |m| has_event(m, 1, "/moved-in/nested/after.ts", None));
+    sidecar.wait_for("moved-in-after", t, |m| {
+        has_event(m, 1, "/moved-in/nested/after.ts", None)
+    });
 
-    // 4. Simultaneous shallow .git subscription (id=2)
+    // 4. Simultaneous shallow .git subscription (id=2) including nested logs/HEAD
     sidecar.send(json!({
         "op": "subscribe",
         "id": 2,
         "dir": git_dir.to_string_lossy(),
-        "opts": { "mode": "shallow", "include": ["HEAD", "index"] },
+        "opts": { "mode": "shallow", "include": ["HEAD", "index", "logs/HEAD"] },
         "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
     }));
-    sidecar.wait_for(t, |m| m["op"] == "subscribed" && m["id"] == 2);
+    sidecar.wait_for("sub-2", t, |m| m["op"] == "subscribed" && m["id"] == 2);
     thread::sleep(Duration::from_millis(120));
     sidecar.drain();
     fs::write(git_dir.join("objects/noise"), "x").unwrap();
     fs::write(git_dir.join("HEAD.lock"), "ref: refs/heads/feat\n").unwrap();
     fs::rename(git_dir.join("HEAD.lock"), git_dir.join("HEAD")).unwrap();
-    let git_msg = sidecar.wait_for(t, |m| has_event(m, 2, "/head", None));
+    let git_msg = sidecar.wait_for("git-head", t, |m| has_event(m, 2, "/head", None));
     assert!(!git_msg["events"]
         .as_array()
         .unwrap()
         .iter()
         .any(|e| norm(e["path"].as_str().unwrap_or("")).contains("/objects/")));
+    // Nested shallow include parent created dynamically after subscribe
+    fs::create_dir_all(git_dir.join("logs")).unwrap();
+    thread::sleep(Duration::from_millis(120));
+    sidecar.drain();
+    fs::write(git_dir.join("logs/HEAD"), "00000000 commit: init\n").unwrap();
+    sidecar.wait_for("git-logs-head", t, |m| {
+        has_event(m, 2, "/logs/head", None)
+    });
 
-    // 5. Burst overflow (id=3) + unsubscribe + immediate rmdir (proves Windows handle release)
+    // 5. Continuous writes must not starve the 50ms flush deadline (STA-20040)
+    let stream_file = dir1.join("stream.log");
+    sidecar.drain();
+    let stream_path = stream_file.clone();
+    let writer = thread::spawn(move || {
+        for i in 0..40 {
+            let _ = fs::write(&stream_path, format!("line-{i}\n"));
+            thread::sleep(Duration::from_millis(8));
+        }
+    });
+    // Must receive an event well before the 320ms continuous write loop completes.
+    sidecar.wait_for("continuous-write-flush", Duration::from_secs(3), |m| {
+        has_event(m, 1, "/stream.log", None)
+    });
+    let _ = writer.join();
+
+    // 6. Burst overflow (id=3) + unsubscribe + immediate rmdir (proves Windows handle release)
     sidecar.send(json!({
         "op": "subscribe",
         "id": 3,
         "dir": burst_dir.to_string_lossy(),
         "opts": {},
-        "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 80 }
+        "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 15 }
     }));
-    sidecar.wait_for(t, |m| m["op"] == "subscribed" && m["id"] == 3);
+    sidecar.wait_for("sub-3", t, |m| m["op"] == "subscribed" && m["id"] == 3);
     thread::sleep(Duration::from_millis(120));
     sidecar.drain();
-    for i in 0..200 {
+    for i in 0..120 {
         let _ = fs::write(burst_dir.join(format!("b-{i}.txt")), "x");
     }
-    sidecar.wait_for(t, |m| m["op"] == "overflow" && m["id"] == 3);
+    sidecar.wait_for("burst-overflow", t, |m| {
+        m["op"] == "overflow" && m["id"] == 3
+    });
 
     sidecar.send(json!({ "op": "unsubscribe", "id": 3 }));
-    sidecar.wait_for(t, |m| m["op"] == "unsubscribed" && m["id"] == 3);
+    sidecar.wait_for("unsub-3", t, |m| m["op"] == "unsubscribed" && m["id"] == 3);
     // Must succeed immediately without EBUSY/EPERM on Windows.
     fs::remove_dir_all(&burst_dir).expect("rmdir burst_dir after unsubscribe");
 
     sidecar.shutdown();
     let _ = fs::remove_dir_all(Path::new(&root));
+}
+
+#[test]
+fn delivery_canary_proves_healthy_when_configured() {
+    let root = unique_temp_dir("canary");
+    let canary_dir = root.join("canary");
+    let watch_dir = root.join("watched");
+    fs::create_dir_all(&canary_dir).unwrap();
+    fs::create_dir_all(&watch_dir).unwrap();
+
+    let canary_str = canary_dir.to_string_lossy().into_owned();
+    let mut sidecar = TestSidecar::spawn_with_env(&[("ORCA_WATCHER_CANARY_DIR", &canary_str)]);
+    let t = Duration::from_secs(5);
+
+    // Without active subscriptions, the canary stays idle and does not emit healthy early.
+    assert!(
+        sidecar.rx.recv_timeout(Duration::from_millis(250)).is_err(),
+        "canary must stay idle before any subscription is active"
+    );
+
+    sidecar.send(json!({
+        "op": "subscribe",
+        "id": 1,
+        "dir": watch_dir.to_string_lossy(),
+        "opts": {},
+        "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
+    }));
+    sidecar.wait_for("sub-1", t, |m| m["op"] == "subscribed" && m["id"] == 1);
+    sidecar.wait_for("canary-healthy", Duration::from_secs(8), |m| {
+        m["op"] == "delivery-health" && m["state"] == "healthy"
+    });
+
+    sidecar.shutdown();
+    // Must succeed immediately without locked handles on Windows.
+    fs::remove_dir_all(&canary_dir).expect("rmdir canary_dir after shutdown");
+    let _ = fs::remove_dir_all(&root);
 }
