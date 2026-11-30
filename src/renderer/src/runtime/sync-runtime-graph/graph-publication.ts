@@ -1,4 +1,5 @@
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
+import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import { getEagerPtyBufferHandle } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
 import {
@@ -148,7 +149,7 @@ export async function syncRuntimeGraph(): Promise<void> {
         leafId,
         paneRuntimeId: pane.id,
         ptyId,
-        paneTitle: paneTitles[pane.id] ?? null,
+        ...syncedPaneTitleFields(paneTitles, pane.id),
         title: resolveRuntimeTerminalTitle(
           tab,
           generatedTitlesEnabled,
@@ -222,7 +223,7 @@ export async function syncRuntimeGraph(): Promise<void> {
           paneRuntimeId: parkedPaneId ?? index + 1,
           ptyId,
           parked: true,
-          paneTitle: (parkedPaneId === undefined ? null : parkedPaneTitles[parkedPaneId]) ?? null,
+          ...syncedPaneTitleFields(parkedPaneTitles, parkedPaneId),
           title
         })
       })

@@ -24,6 +24,7 @@ import {
   type TitleState,
   type TitleUpdateResult
 } from './terminal-tab-title-stage'
+import { attachRendererOwnedPaneTitleRevisions } from './renderer-owned-pane-title'
 
 export type RuntimePaneTitleOptions = {
   alsoTabTitle?: boolean
@@ -66,11 +67,16 @@ function finishTitleStages(
   stages: Map<string, OwnerStage>,
   options: {
     stagedPaneTitlesByTabId?: Map<string, Record<number, string>> | null
+    paneTitleAuthoritativeWritesByTabId?: Map<string, Map<number, boolean>> | null
     sortEpochIncrement?: number
     runtimeGraphChanged?: boolean
   } = {}
 ): TitleUpdateResult {
-  const { stagedPaneTitlesByTabId = null, sortEpochIncrement = 0 } = options
+  const {
+    stagedPaneTitlesByTabId = null,
+    paneTitleAuthoritativeWritesByTabId = null,
+    sortEpochIncrement = 0
+  } = options
   const tabsChanged = [...stages.values()].some((stage) => stage.tabsChanged)
   const unifiedTabsChanged = [...stages.values()].some((stage) => stage.unifiedTabsChanged)
   const paneTitlesChanged = stagedPaneTitlesByTabId !== null && stagedPaneTitlesByTabId.size > 0
@@ -80,6 +86,13 @@ function finishTitleStages(
   const patch: TitlePatch = {}
   const stageEntries = [...stages]
   if (paneTitlesChanged && stagedPaneTitlesByTabId) {
+    for (const [tabId, nextRecord] of stagedPaneTitlesByTabId) {
+      attachRendererOwnedPaneTitleRevisions(
+        state.runtimePaneTitlesByTabId[tabId],
+        nextRecord,
+        paneTitleAuthoritativeWritesByTabId?.get(tabId)
+      )
+    }
     patch.runtimePaneTitlesByTabId = replaceRecordEntries(
       state.runtimePaneTitlesByTabId,
       stagedPaneTitlesByTabId.entries()
@@ -125,6 +138,7 @@ export function applyTerminalTabTitleUpdates(
   }
   const stages = new Map<string, OwnerStage>()
   let stagedPaneTitlesByTabId: Map<string, Record<number, string>> | null = null
+  let paneTitleAuthoritativeWritesByTabId: Map<string, Map<number, boolean>> | null = null
   let sortEpochBumped = false
   let runtimeGraphChanged = false
 
@@ -143,10 +157,12 @@ export function applyTerminalTabTitleUpdates(
       const currentByPane =
         stagedPaneTitlesByTabId?.get(tabId) ?? state.runtimePaneTitlesByTabId[tabId]
       const prevPaneTitle = currentByPane?.[paneId]
+      const isRendererOwnedClear = update.syncRuntimeGraph === true
       if (
-        prevPaneTitle !== title &&
-        (prevPaneTitle === undefined ||
-          getDecorativeTitleGateKey(prevPaneTitle, prevPaneTitle) !== getNextGateKey())
+        isRendererOwnedClear ||
+        (prevPaneTitle !== title &&
+          (prevPaneTitle === undefined ||
+            getDecorativeTitleGateKey(prevPaneTitle, prevPaneTitle) !== getNextGateKey()))
       ) {
         paneChanged = true
         stagedPaneTitlesByTabId ??= new Map()
@@ -154,6 +170,13 @@ export function applyTerminalTabTitleUpdates(
           tabId,
           currentByPane ? { ...currentByPane, [paneId]: title } : { [paneId]: title }
         )
+        paneTitleAuthoritativeWritesByTabId ??= new Map()
+        let tabWrites = paneTitleAuthoritativeWritesByTabId.get(tabId)
+        if (!tabWrites) {
+          tabWrites = new Map()
+          paneTitleAuthoritativeWritesByTabId.set(tabId, tabWrites)
+        }
+        tabWrites.set(paneId, isRendererOwnedClear)
         paneClassificationChanged =
           detectAgentStatusFromTitle(prevPaneTitle ?? '') !== detectAgentStatusFromTitle(title)
       }
@@ -209,6 +232,7 @@ export function applyTerminalTabTitleUpdates(
 
   return finishTitleStages(state, stages, {
     stagedPaneTitlesByTabId,
+    paneTitleAuthoritativeWritesByTabId,
     sortEpochIncrement: sortEpochBumped ? 1 : 0,
     runtimeGraphChanged
   })

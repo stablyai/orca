@@ -16,7 +16,8 @@ import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
   createParkedTerminalCommandStatusPolicy,
-  readInFlightCommandCodeTurn
+  readInFlightCommandCodeTurn,
+  resolveParkedPaneOwnerAgent
 } from './parked-terminal-command-status'
 import { subscribeToPtyData } from '../../pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
@@ -269,6 +270,7 @@ export function startParkedTerminalByteWatcher(
   const unregisterFactConsumer = factSideEffectAuthority
     ? registerTerminalSideEffectFactConsumer({
         ptyId,
+        getOwnerAgentType: () => resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey),
         // Why: ordinary park already has a pane-owned title; the flag below requests a snapshot only when no pane did.
         callbacks: {
           ...sideEffectCallbacks,

@@ -1,14 +1,15 @@
 /** One fact consumer per local-main/SSH PTY, mounted or parked. Never-consumed PTYs drop attention facts; recently unregistered consumers alone open a bounded handoff buffer. */
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { ParsedAgentStatusPayload } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  AgentType,
+  ParsedAgentStatusPayload
+} from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalGitHubPRLink } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type {
   TerminalSideEffectBatch,
   TerminalSideEffectFact
 } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import {
   flushBatchedRuntimePaneTitleWrites,
   runWithBatchedRuntimePaneTitleWrites
@@ -19,6 +20,11 @@ import {
   takeSideEffectHandoffBatches
 } from './terminal-side-effect-handoff-buffer'
 import { createTerminalSideEffectBurstQueue } from './terminal-side-effect-burst-queue'
+import {
+  canCoalescePendingTitle,
+  type PendingConsumerTitle,
+  type TitleSideEffectFact
+} from './terminal-side-effect-title-coalescing'
 
 // Cache the blocking persisted-switch read at startup, never per pane bind.
 let persistedAuthorityFlagCache: boolean | null | undefined
@@ -84,14 +90,13 @@ export type TerminalSideEffectFactConsumerCallbacks = {
 
 type ConsumerEntry = {
   callbacks: TerminalSideEffectFactConsumerCallbacks
+  getOwnerAgentType?: () => AgentType | undefined
   /** Last applied live-title sequence; snapshots at/before it cannot regress title state. */
   lastLiveTitleSeq: number | null
 }
 
 const consumersByPtyId = new Map<string, ConsumerEntry>()
 let channelUnsubscribe: (() => void) | null = null
-
-type TitleSideEffectFact = Extract<TerminalSideEffectFact, { kind: 'title' }>
 
 function applyLiveNonTitleFact(
   entry: ConsumerEntry,
@@ -144,11 +149,6 @@ function applyLiveNonTitleFact(
   }
 }
 
-type PendingConsumerTitle = {
-  fact: TitleSideEffectFact
-  replay: boolean
-}
-
 function deliverPendingTitle(entry: ConsumerEntry, pending: PendingConsumerTitle): void {
   entry.callbacks.onTitleChange?.(
     pending.fact.normalizedTitle,
@@ -156,22 +156,6 @@ function deliverPendingTitle(entry: ConsumerEntry, pending: PendingConsumerTitle
     !pending.replay && pending.fact.staleWorkingTitleClear
       ? { staleWorkingTitleClear: true }
       : undefined
-  )
-}
-
-function canCoalescePendingTitle(prev: PendingConsumerTitle, next: PendingConsumerTitle): boolean {
-  if (prev.replay !== next.replay) {
-    return false
-  }
-  if (Boolean(prev.fact.staleWorkingTitleClear) !== Boolean(next.fact.staleWorkingTitleClear)) {
-    return false
-  }
-  // Never collapse across an agent classification or explicit-agent transition; completion and startup trackers rely on each edge.
-  return (
-    detectAgentStatusFromTitle(prev.fact.rawTitle) ===
-      detectAgentStatusFromTitle(next.fact.rawTitle) &&
-    resolveExplicitTerminalTitleAgentType(prev.fact.rawTitle) ===
-      resolveExplicitTerminalTitleAgentType(next.fact.rawTitle)
   )
 }
 
@@ -194,7 +178,7 @@ function applyBatches(
     }
     const queueConsumerTitle = (entry: ConsumerEntry, next: PendingConsumerTitle): void => {
       const prev = pendingTitleByConsumer.get(entry)
-      if (prev && !canCoalescePendingTitle(prev, next)) {
+      if (prev && !canCoalescePendingTitle(prev, next, entry.getOwnerAgentType?.())) {
         flushConsumerTitle(entry)
       }
       pendingTitleByConsumer.set(entry, next)
@@ -292,6 +276,8 @@ function ensureSideEffectChannelSubscription(): void {
 export type TerminalSideEffectFactConsumerOptions = {
   ptyId: string
   callbacks: TerminalSideEffectFactConsumerCallbacks
+  /** Owner agent for provider-specific title classification (Pi/Grok/Hermes/jcode) during coalescing. */
+  getOwnerAgentType?: () => AgentType | undefined
   /** Request title-only replay instead of eager-byte parsing; only cold-start watchers need it because ordinary parks retain current titles. */
   restoreTitleOnRegister?: boolean
 }
@@ -305,6 +291,7 @@ export function registerTerminalSideEffectFactConsumer(
   flushPendingTerminalSideEffectBatches()
   const entry: ConsumerEntry = {
     callbacks: options.callbacks,
+    getOwnerAgentType: options.getOwnerAgentType,
     lastLiveTitleSeq: null
   }
   consumersByPtyId.set(options.ptyId, entry)

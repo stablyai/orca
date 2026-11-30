@@ -1,6 +1,7 @@
 // Main lists locally owned workspace terminals in layout-owner builds; window reports shown/parked panes. Paired workspaces retain window lists.
 import { getParkedTerminalWatcherPaneIdsByPtyId } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import type { AppState } from '@/store/types'
 import type { RuntimeMountedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
@@ -35,7 +36,7 @@ export function addMountedPanes(
       tabId,
       leafId: pane.leafId,
       paneRuntimeId: pane.id,
-      paneTitle: paneTitles[pane.id] ?? null
+      ...syncedPaneTitleFields(paneTitles, pane.id)
     }))
   )
 }
@@ -58,7 +59,7 @@ export function addParkedPanes(
         leafId,
         paneRuntimeId: parkedPaneId ?? index + 1,
         parked: true,
-        paneTitle: (parkedPaneId === undefined ? null : paneTitles[parkedPaneId]) ?? null
+        ...syncedPaneTitleFields(paneTitles, parkedPaneId)
       }
     })
   )

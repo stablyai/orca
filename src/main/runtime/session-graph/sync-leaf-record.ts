@@ -28,12 +28,26 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
   const lastOscTitleAt = usePtyOscTitle
     ? existingPty.lastOscTitleAt
     : (tailSource?.lastOscTitleAt ?? null)
-  // Main's tracked OSC title is authoritative; ignore graph-relayed paneTitle once lastOscTitle exists so a stale batched title cannot outrank it.
-  const trackedOscAuthoritative = lastOscTitle !== null && lastOscTitleAt !== null
+  const samePty = existing?.ptyId === ptyId
+  const hasTrackedOscTitle = lastOscTitle !== null && lastOscTitleAt !== null
+  // Renderer-owned clears (`syncRuntimeGraph: true`) carry a bumped revision so they outrank stale OSC titles; ordinary relayed titles stay older than main's tracked OSC title.
+  const isRendererOwnedTitleWrite =
+    leaf.paneTitleAuthoritativeRevision !== undefined &&
+    (!samePty || existing.paneTitleAuthoritativeRevision !== leaf.paneTitleAuthoritativeRevision)
+
+  let paneTitleUpdatedAt: number | null
+  if (isRendererOwnedTitleWrite) {
+    paneTitleUpdatedAt = graphSyncedAt
+  } else if (samePty && existing.paneTitle === leaf.paneTitle) {
+    paneTitleUpdatedAt = existing.paneTitleUpdatedAt
+  } else if (hasTrackedOscTitle) {
+    paneTitleUpdatedAt = lastOscTitleAt - 1
+  } else {
+    paneTitleUpdatedAt = graphSyncedAt
+  }
 
   return {
     ...leaf,
-    paneTitle: trackedOscAuthoritative ? null : leaf.paneTitle,
     ptyId,
     ptyGeneration,
     connected,
@@ -55,10 +69,6 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
     lastAgentStatusObservedLive: tailSource?.lastAgentStatusObservedLive ?? false,
     lastOscTitle,
     lastOscTitleAt,
-    paneTitleUpdatedAt: trackedOscAuthoritative
-      ? null
-      : existing?.ptyId === ptyId && existing.paneTitle === leaf.paneTitle
-        ? existing.paneTitleUpdatedAt
-        : graphSyncedAt
+    paneTitleUpdatedAt
   }
 }

@@ -8,8 +8,10 @@ import { isDecorativeAgentTitleFrameChange } from '../../../../../../shared/agen
 import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import { createAgentCompletionTitleObserver } from '../../agent-completion/agent-completion-title-observer'
+import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import {
   dispatchTerminalSideEffectBatch,
+  dispatchTerminalSideEffectBatches,
   enqueueTerminalSideEffectBatch,
   flushPendingTerminalSideEffectBatches,
   registerTerminalSideEffectFactConsumer
@@ -552,5 +554,131 @@ describe('batched side-effect title replay equivalence', () => {
     expect(store.getState().tabsByWorktree['wt-bg']![0]!.title).toBe('✳ Claude Code')
     expect(store.getState().unifiedTabsByWorktree['wt-bg']![0]!.label).toBe('✳ Claude Code')
     expect(store.getState().sortEpoch).toBe(7)
+  })
+
+  it('tracks paneTitleAuthoritativeRevision only for syncRuntimeGraph clears and drops it on ordinary title writes', () => {
+    const store = createTestStore()
+    seedStore(store, {
+      activeWorktreeId: 'wt-1',
+      tabsByWorktree: {
+        'wt-1': [makeTab({ id: 'tab-1', worktreeId: 'wt-1', title: '⠋ Claude Code' })]
+      },
+      unifiedTabsByWorktree: {
+        'wt-1': [
+          makeUnifiedTab({
+            id: 'tab-1',
+            entityId: 'tab-1',
+            groupId: 'g-1',
+            worktreeId: 'wt-1',
+            label: '⠋ Claude Code'
+          })
+        ]
+      },
+      runtimePaneTitlesByTabId: {}
+    })
+
+    store.getState().setRuntimePaneTitle('tab-1', 1, '⠋ Claude Code', { alsoTabTitle: true })
+    expect(syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)).toEqual({
+      paneTitle: '⠋ Claude Code'
+    })
+
+    // Renderer-owned clear sets a monotonic revision.
+    store.getState().setRuntimePaneTitle('tab-1', 1, 'Terminal 1', {
+      alsoTabTitle: true,
+      syncRuntimeGraph: true
+    })
+    const firstClear = syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)
+    expect(firstClear.paneTitle).toBe('Terminal 1')
+    expect(typeof firstClear.paneTitleAuthoritativeRevision).toBe('number')
+
+    // A subsequent ordinary OSC write drops the authoritative revision.
+    store.getState().setRuntimePaneTitle('tab-1', 1, '⠙ Claude Code', { alsoTabTitle: true })
+    expect(syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)).toEqual({
+      paneTitle: '⠙ Claude Code'
+    })
+
+    // A second renderer-owned clear bumps the revision strictly higher even when the title string repeats.
+    store.getState().setRuntimePaneTitle('tab-1', 1, 'Terminal 1', {
+      alsoTabTitle: true,
+      syncRuntimeGraph: true
+    })
+    const secondClear = syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)
+    expect(secondClear.paneTitle).toBe('Terminal 1')
+    expect(secondClear.paneTitleAuthoritativeRevision).toBeGreaterThan(
+      firstClear.paneTitleAuthoritativeRevision!
+    )
+  })
+
+  it('uses owner-aware classification so Hermes, jcode, and Pi/OMP/Grok provider transitions are never coalesced', () => {
+    const cases: {
+      ptyId: string
+      owner: 'hermes' | 'jcode' | 'omp' | 'grok'
+      titles: { rawTitle: string; normalizedTitle: string }[]
+    }[] = [
+      {
+        ptyId: 'pty-hermes-coalesce',
+        owner: 'hermes',
+        titles: [
+          { rawTitle: '⏳ fix tests', normalizedTitle: '⏳ fix tests' },
+          { rawTitle: '✓ fix tests', normalizedTitle: '✓ fix tests' },
+          { rawTitle: '⚠ fix tests', normalizedTitle: '⚠ fix tests' }
+        ]
+      },
+      {
+        ptyId: 'pty-jcode-coalesce',
+        owner: 'jcode',
+        titles: [
+          { rawTitle: 'jcode Puppy · work ~10s', normalizedTitle: 'jcode Puppy · work ~10s' },
+          { rawTitle: 'jcode Puppy · last ~10s', normalizedTitle: 'jcode Puppy · last ~10s' },
+          { rawTitle: 'jcode Puppy · work ~12s', normalizedTitle: 'jcode Puppy · work ~12s' }
+        ]
+      },
+      {
+        ptyId: 'pty-omp-coalesce',
+        owner: 'omp',
+        titles: [
+          { rawTitle: '⠋ Pi', normalizedTitle: '⠋ Pi' },
+          { rawTitle: 'π - orca', normalizedTitle: 'π - orca' },
+          { rawTitle: '⠙ Pi', normalizedTitle: '⠙ Pi' }
+        ]
+      },
+      {
+        ptyId: 'pty-grok-coalesce',
+        owner: 'grok',
+        titles: [
+          { rawTitle: '⠋ - thinking - grok', normalizedTitle: '⠋ Grok' },
+          {
+            rawTitle: '⚠ Action required - ⠋ - waiting - grok',
+            normalizedTitle: 'Grok - action required'
+          },
+          { rawTitle: '⠙ - thinking - grok', normalizedTitle: '⠋ Grok' }
+        ]
+      }
+    ]
+
+    for (const testCase of cases) {
+      const delivered: string[] = []
+      const unregister = registerTerminalSideEffectFactConsumer({
+        ptyId: testCase.ptyId,
+        getOwnerAgentType: () => testCase.owner,
+        callbacks: {
+          onTitleChange: (_normalized, rawTitle) => {
+            delivered.push(rawTitle)
+          }
+        }
+      })
+      try {
+        dispatchTerminalSideEffectBatches(
+          testCase.titles.map((title, index) => ({
+            ptyId: testCase.ptyId,
+            seq: index + 1,
+            facts: [{ kind: 'title', ...title }]
+          }))
+        )
+        expect(delivered).toEqual(testCase.titles.map((entry) => entry.rawTitle))
+      } finally {
+        unregister()
+      }
+    }
   })
 })
