@@ -114,8 +114,9 @@ export class RuntimeOrchestrationFederation {
           readyOnly: internal?.readyOnly
         }
       )
-    const response =
-      isOrchestrationMutation(method, params) && !internal?.contractVerified
+    const response = internal?.requiredCapability
+      ? await this.sendOnCapableRuntime(transport, selector, send, timeoutMs, internal)
+      : isOrchestrationMutation(method, params) && !internal?.contractVerified
         ? await this.sendOnContractVerifiedRuntime(transport, selector, send, timeoutMs, internal)
         : await send()
     if (response.ok === false) {
@@ -143,6 +144,33 @@ export class RuntimeOrchestrationFederation {
     return send(await this.verifyWorkerServerContract(transport, selector, timeoutMs, internal))
   }
 
+  /** Pins a capability-gated request to a fresh status read; retries once if the host restarts before send. */
+  private async sendOnCapableRuntime(
+    transport: OrchestrationEnvironmentTransport,
+    selector: string,
+    send: (expectedRuntimeId: string) => Promise<RuntimeRpcResponse<unknown>>,
+    timeoutMs: number | undefined,
+    internal: OrchestrationEnvironmentCallOptions
+  ): Promise<RuntimeRpcResponse<unknown>> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const runtimeId = await this.verifyWorkerServerContract(
+        transport,
+        selector,
+        timeoutMs,
+        internal
+      )
+      const response = await send(runtimeId)
+      if (response.ok || response.error.code !== 'runtime_environment_changed') {
+        return response
+      }
+    }
+    throw new UnsentRequestError(
+      'runtime_environment_changed',
+      'The server restarted twice before this request reached it, so nothing was sent. Retry once it is up. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+
   /** Proves the current orchestration contract and returns the incarnation that proved it. */
   private async verifyWorkerServerContract(
     transport: OrchestrationEnvironmentTransport,
@@ -167,10 +195,20 @@ export class RuntimeOrchestrationFederation {
     }
     const status = statusResponse.result as RuntimeStatus
     if (!status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
-      throw new OrchestrationError(
+      throw new UnsentRequestError(
         'orchestration_migration_required',
         'The connected worker server does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')
+      )
+    }
+    if (
+      internal?.requiredCapability &&
+      !status.capabilities?.includes(internal.requiredCapability)
+    ) {
+      throw new UnsentRequestError(
+        'incompatible_runtime',
+        `The connected worker server does not support ${internal.requiredCapability} now; it may have restarted on an older Orca. No effects were applied.`,
+        { effectsApplied: false, capability: internal.requiredCapability }
       )
     }
     this.contractVerifiedRuntimeIds.set(selector, statusResponse._meta.runtimeId)

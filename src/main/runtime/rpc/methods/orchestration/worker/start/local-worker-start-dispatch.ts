@@ -13,6 +13,7 @@ import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
+import { requireLiveRetainedSession } from './retained-session-retry'
 
 export function createLocalWorkerStartDispatch(
   {
@@ -70,6 +71,10 @@ export function createLocalWorkerStartDispatch(
         Boolean(params.terminal)
       )
     : undefined
+  if (params.retainedSessionOfRetry) {
+    // Recheck the live process right before the claim transaction, after admission's awaits.
+    requireLiveRetainedSession(runtime, params.retainedSessionOfRetry)
+  }
   refuseClaimedWorkerTerminal(
     db,
     retained?.authority.handle ?? params.terminal,
@@ -143,6 +148,7 @@ export function createLocalWorkerStartDispatch(
           ]
         }
       : undefined,
+    retainedSessionOfRetry: params.retainedSessionOfRetry,
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
     ...(params.origin ? { originRef: params.origin } : {}),

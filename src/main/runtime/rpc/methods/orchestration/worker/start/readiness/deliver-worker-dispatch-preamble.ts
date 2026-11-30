@@ -12,6 +12,7 @@ import {
 } from '../../../../../../orchestration/addressing/orchestration-party'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
@@ -43,6 +44,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
+  /** Pinned recipient for `--same-session`: refuses any replacement process before writing. */
+  expectedBinding?: AgentPromptExpectedBinding
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
 }): Promise<{
@@ -140,6 +143,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       runtime,
       handle: terminalHandle,
       beforeWrite,
+      ...(args.expectedBinding ? { expectedBinding: args.expectedBinding } : {}),
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
       withholdSubmitOnDialog: true,
       turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }

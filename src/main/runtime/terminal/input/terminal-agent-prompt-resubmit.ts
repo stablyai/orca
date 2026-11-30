@@ -22,6 +22,8 @@ type HeldAgentPrompt = {
   readActivity: () => AgentPromptActivity
   prompt: string | undefined
   heldBudgetMs: number
+  /** Synchronous recipient/stop check run after the last await, immediately before each resubmit Enter. */
+  assertWritable: () => void
 }
 
 /** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
@@ -85,7 +87,12 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.
       heldBudgetMs:
-        (agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined) ?? HELD_PROMPT_RECHECK_MS
+        (agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined) ?? HELD_PROMPT_RECHECK_MS,
+      assertWritable: () => {
+        if (!isCurrent()) {
+          throw new Error('terminal_handle_stale')
+        }
+      }
     }
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
@@ -150,6 +157,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           return resubmits
         }
         this.assertAgentPromptGeneration(ptyId, generation)
+        held.assertWritable()
         // Retry only our prompt: Enter could submit user text or answer an overlay.
         const holdsPrompt = async (): Promise<boolean> =>
           prompt !== undefined &&
@@ -175,6 +183,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (await agentPromptSettledWithin(held, 0, options.signal)) {
           return resubmits
         }
+        // Recheck synchronously after the last await so a replacement process never receives Enter.
+        this.assertAgentPromptGeneration(ptyId, generation)
+        held.assertWritable()
         if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
           return resubmits
         }

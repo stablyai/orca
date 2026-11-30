@@ -2,6 +2,10 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import type { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import {
+  bindReservedSessionOfRetry,
+  type RetainedSessionPin
+} from '../worker-terminal/retained-session-of-retry'
 
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
@@ -21,6 +25,8 @@ export function prepareStartingWorkerAuthority(
     terminalOwnership?: 'created' | 'external'
     /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
     sleptProcessIncarnation?: string | null
+    /** A `--same-session` retry binds only the pinned session: never a replacement, a new row, or a released one. */
+    retainedSessionOfRetry?: RetainedSessionPin
   }
 ): void {
   // A retained follow-up already holds the write transaction that accepts its Dispatch.
@@ -65,6 +71,20 @@ export function prepareStartingWorkerAuthority(
       throw new Error(
         `Terminal ${params.handle} already has an active dispatch (${existing.id} for task ${existing.task_id})`
       )
+    }
+    const pin = params.retainedSessionOfRetry
+    if (pin) {
+      if (params.terminalOwnership !== 'external') {
+        throw new OrchestrationError(
+          'worker_identity_changed',
+          `Dispatch ${params.dispatchId} can bind only the session Dispatch ${pin.ownerDispatchId} retained.`
+        )
+      }
+      bindReservedSessionOfRetry(this, pin, params.dispatchId, {
+        paneKey: params.paneKey,
+        processIncarnation: params.processIncarnation,
+        hostScope: params.hostScope ?? null
+      })
     }
     const endpointId = this.getWorkerDispatch(params.dispatchId)?.runtime_epoch ?? null
     const contextUpdate = this.db

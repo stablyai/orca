@@ -48,6 +48,7 @@ import {
   recordWorkerStartOutcome
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
+import type { AgentPromptExpectedBinding } from '../../../../../terminal/input/agent-prompt-write-options'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 
 export async function startLocalWorker(args: {
@@ -234,18 +235,26 @@ export async function startLocalWorker(args: {
       reusesTerminal: Boolean(params.terminal),
       creation: placed.terminalCreation
     }
-    const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
+    // A `--same-session` retry fails closed on slept sessions rather than waking them.
+    const sleptIncarnation = params.retainedSessionOfRetry
+      ? null
+      : await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const placement = placed
     const handle = terminalHandle
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
+    // Captured in the bind's own tick so every brief write is fenced to the exact bound process.
+    let expectedBinding: AgentPromptExpectedBinding | undefined
     // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
     const bindTerminal = (): void => {
       if (retained) {
         return retained.assertStarting(started.dispatch.id)
       }
       const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
+      const recipient = params.retainedSessionOfRetry
+        ? runtime.getTerminalPromptRequestBinding(handle)
+        : undefined
       db.prepareStartingWorkerAuthority({
         dispatchId: started.dispatch.id,
         handle,
@@ -254,8 +263,10 @@ export async function startLocalWorker(args: {
         effects,
         setupState: setupReceipt.state,
         terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation
+        sleptProcessIncarnation: sleptIncarnation,
+        retainedSessionOfRetry: params.retainedSessionOfRetry
       })
+      expectedBinding = recipient
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
@@ -265,6 +276,7 @@ export async function startLocalWorker(args: {
       return deliverAndSettleWorkerStartReadiness({
         runtime,
         db,
+        expectedBinding,
         run,
         task: placement.extraSpec
           ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }

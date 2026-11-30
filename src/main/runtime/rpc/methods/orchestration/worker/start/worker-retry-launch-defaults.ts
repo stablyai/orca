@@ -29,6 +29,7 @@ export function withRetryWorkerLaunchDefaults<
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
+    reuseRetainedSession?: true
   }
 >(
   runtime: RetryLaunchRuntime,
@@ -36,7 +37,7 @@ export function withRetryWorkerLaunchDefaults<
   taskId: string | undefined,
   params: T
 ): T & { inheritedLaunchPreferences?: boolean } {
-  if (!params.retryOf || params.terminal) {
+  if (!params.retryOf || params.terminal || params.reuseRetainedSession) {
     return params
   }
   const priorContext = db.getDispatchContextById(params.retryOf)

@@ -23,6 +23,8 @@ export type OrchestrationEnvironmentCallOptions = {
   expectedEnvironmentPairingRevision?: number
   /** Only send if this host already has a ready connection; never wake an idle or disconnected server. */
   readyOnly?: boolean
+  /** Send only to an incarnation whose fresh status read advertises this; never use a cached runtime. */
+  requiredCapability?: string
 }
 
 export type OrchestrationEnvironmentSendOptions = {

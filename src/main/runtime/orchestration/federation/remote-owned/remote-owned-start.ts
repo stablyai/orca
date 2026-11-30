@@ -50,6 +50,7 @@ import {
   serverNeverAnswered
 } from './remote-owned-answers'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { admitRetainedSessionRetryOn } from '../../../rpc/methods/orchestration/worker/start/retained-session-retry'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -158,6 +159,9 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  const sameSessionSend = await admitRetainedSessionRetryOn(params, server.name, attemptHere, (c) =>
+    serverSupports(runtime, server, c)
+  )
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -234,7 +238,8 @@ export async function startRemoteOwnedWorker(
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
-          whileLink: ['open']
+          whileLink: ['open'],
+          ...sameSessionSend
         })
     })
     receipt = called.result

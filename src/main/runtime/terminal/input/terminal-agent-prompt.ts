@@ -200,6 +200,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               baseline,
               readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
               prompt: options.promptForSchedule,
+              assertWritable: () => assertWritable(admissionSignal),
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,
                 this.getPtyAgent(ptyId),

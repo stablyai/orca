@@ -17,6 +17,11 @@ import {
   requireRetainedWorkerTerminal,
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
+import {
+  requireRetainedSessionOfRetry,
+  reserveRetainedSessionOfRetry,
+  type RetainedSessionPin
+} from '../worker-terminal/retained-session-of-retry'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 
 export function createStartingWorkerDispatch(
@@ -58,6 +63,8 @@ export function createStartingWorkerDispatch(
     /** The settled Dispatch whose worker this follow-up continues; only one follow-up claims it. */
     followUpOf?: string
     retainedChat?: { authority: RetainedWorkerAuthority; worktreeId: string; effects: unknown[] }
+    /** A `--same-session` retry's pinned session, rechecked and reserved in this transaction. */
+    retainedSessionOfRetry?: RetainedSessionPin
     /** Another mutation's pending receipt (a send's follow-up), told what this start accepted. */
     acceptedBy?: { callerFingerprint: string; requestId: string }
     /** The Dispatch whose unread mail this follow-up's Task tells it to check, moved to it in the claim. */
@@ -78,6 +85,9 @@ export function createStartingWorkerDispatch(
     const retained = params.retainedChat
     if (retained) {
       requireRetainedWorkerTerminal(this, retained.authority, retained.worktreeId)
+    }
+    if (params.retainedSessionOfRetry) {
+      requireRetainedSessionOfRetry(this, params.retainedSessionOfRetry)
     }
     if (params.mutationReceipt) {
       const receipt = params.mutationReceipt
@@ -214,6 +224,7 @@ export function createStartingWorkerDispatch(
          ) VALUES (?, ?, 'starting', 'accepted', ?)`
       )
       .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions))
+    reserveRetainedSessionOfRetry(this, params.retainedSessionOfRetry, id, params.runtimeEpoch)
     if (retained) {
       const { authority } = retained
       this.prepareStartingWorkerAuthority({
