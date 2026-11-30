@@ -124,7 +124,7 @@ describe.skipIf(process.platform === 'win32')('tool relay front protocol', () =>
   })
 
   it('an older daemon offers no front, so its chats stay app-bound', async () => {
-    const { client } = await daemon(PROTOCOL_VERSION - 1)
+    const { client } = await daemon(64)
     expect(client.getDaemonIdentity()?.toolRelayFront).toBeUndefined()
     await expect(client.request('toolRelayFrontOpen', undefined)).rejects.toThrow()
   })

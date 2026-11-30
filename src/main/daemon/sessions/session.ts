@@ -1,3 +1,4 @@
+import { assertSessionAcceptsInput } from './session-idle-handover'
 import { createSessionInitialOutput } from './session-initial-output'
 import { isValidPtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
@@ -124,11 +125,8 @@ export class Session extends SessionProcessInspection {
     return this.termination.beginTermination()
   }
 
-  get pid(): number {
-    return this.subprocess.pid
-  }
-
   write(data: string): void {
+    assertSessionAcceptsInput(this)
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
@@ -151,6 +149,7 @@ export class Session extends SessionProcessInspection {
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */
   writeStartupCommand(data: string): void {
+    assertSessionAcceptsInput(this)
     if (this._state !== 'exited' && !this._disposed && !this.shellReady.tryEnqueue(data)) {
       this.writeInput(data)
     }
@@ -195,6 +194,7 @@ export class Session extends SessionProcessInspection {
   }
 
   attachClient(client: Omit<AttachedClient, 'token'>): symbol {
+    assertSessionAcceptsInput(this)
     const firstViewer = !this.output.hasAttachedClients
     const token = this.output.attachClient(client)
     this.producerPause.noteViewerAttached(firstViewer)
@@ -245,9 +245,7 @@ export class Session extends SessionProcessInspection {
     return this.output.takePendingOutput(includeSnapshot, heldBytes, () => this.getSnapshot())
   }
 
-  getCwd(): string | null {
-    return this.output.getCwd()
-  }
+  getCwd = (): string | null => this.output.getCwd()
 
   confirmShellForeground(): Promise<boolean> {
     return this.recoveryBarrier.confirmOwnerSettled()

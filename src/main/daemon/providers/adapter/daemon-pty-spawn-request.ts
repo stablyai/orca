@@ -127,6 +127,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
+        codexSessionIdentity: context.attachOnly ? undefined : opts.codexSessionIdentity,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: context.attachOnly ? undefined : opts.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,

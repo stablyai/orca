@@ -1,4 +1,5 @@
-import { lstatSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   getRuntimePathBasename,
@@ -17,7 +18,12 @@ const CODEX_ROLLOUT_LAYOUT_PATH = new RegExp(`(?:^|/)sessions/${CLAIMED_CODEX_RO
 
 /** Unverified provenance starts fresh; claimed Codex layout controls the rejection notice. */
 export type CodexSessionResumePreparation =
-  | { outcome: 'resume'; codexHomePath: string; reconcileSharedRuntimeAuth?: boolean }
+  | {
+      outcome: 'resume'
+      codexHomePath: string
+      transcriptPath?: string
+      reconcileSharedRuntimeAuth?: boolean
+    }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 
 // Only fold extended drive paths; reject device namespaces and extended UNC paths.
@@ -50,38 +56,38 @@ function isCodexRolloutInsideSessionsRoot(sessionsRoot: string, filePath: string
   return codexDatedRolloutRelativePath(sessionsRoot, filePath) !== null
 }
 
-function isRegularFile(filePath: string): boolean {
+async function isRegularFile(filePath: string): Promise<boolean> {
   try {
-    return lstatSync(filePath).isFile()
+    return (await lstat(filePath)).isFile()
   } catch {
     return false
   }
 }
 
-function resolveExistingRolloutPath(
+async function resolveExistingRolloutPath(
   transcriptPath: string,
-  fileIsRegular: (filePath: string) => boolean
-): string | null {
+  fileIsRegular: (filePath: string) => boolean | Promise<boolean>
+): Promise<string | null> {
   const plainPath = transcriptPath.endsWith('.jsonl.zst')
     ? transcriptPath.slice(0, -'.zst'.length)
     : transcriptPath.endsWith('.jsonl')
       ? transcriptPath
       : null
   if (!plainPath) {
-    return fileIsRegular(transcriptPath) ? transcriptPath : null
+    return (await fileIsRegular(transcriptPath)) ? transcriptPath : null
   }
-  if (fileIsRegular(plainPath)) {
+  if (await fileIsRegular(plainPath)) {
     return plainPath
   }
   const compressedPath = `${plainPath}.zst`
-  return fileIsRegular(compressedPath) ? compressedPath : null
+  return (await fileIsRegular(compressedPath)) ? compressedPath : null
 }
 
-function resolveTrustedCodexSessionResume(args: {
+async function resolveTrustedCodexSessionResume(args: {
   transcriptPath: string | undefined
   trustedCodexHomes: readonly string[]
   fileIsRegular?: (filePath: string) => boolean
-}): { homePath: string; transcriptPath: string } | null {
+}): Promise<{ homePath: string; transcriptPath: string } | null> {
   const persistedPath = args.transcriptPath?.trim()
   if (!persistedPath) {
     return null
@@ -92,7 +98,7 @@ function resolveTrustedCodexSessionResume(args: {
     if (!isCodexRolloutInsideSessionsRoot(sessionsRoot, persistedPath)) {
       continue
     }
-    const transcriptPath = resolveExistingRolloutPath(
+    const transcriptPath = await resolveExistingRolloutPath(
       persistedPath,
       args.fileIsRegular ?? isRegularFile
     )
@@ -111,12 +117,12 @@ export function trustedCodexResumeHomes(
   return [systemHomePath, ...runtimeHome.getHostCodexHomePathsForSessionDiscovery()]
 }
 
-export function resolveTrustedCodexSessionResumeHome(args: {
+export async function resolveTrustedCodexSessionResumeHome(args: {
   transcriptPath: string | undefined
   trustedCodexHomes: readonly string[]
   fileIsRegular?: (filePath: string) => boolean
-}): string | null {
-  return resolveTrustedCodexSessionResume(args)?.homePath ?? null
+}): Promise<string | null> {
+  return (await resolveTrustedCodexSessionResume(args))?.homePath ?? null
 }
 
 /** Recognize rejected Codex provenance even under a removed or untrusted home. */
@@ -231,7 +237,7 @@ export async function findTrustedCodexSessionResume(args: {
   fileIsRegular?: (filePath: string) => boolean
   listSessionFiles?: (sessionsRoot: string) => AsyncIterable<string>
 }): Promise<{ homePath: string; transcriptPath: string } | null> {
-  const directSession = resolveTrustedCodexSessionResume(args)
+  const directSession = await resolveTrustedCodexSessionResume(args)
   if (directSession) {
     return directSession
   }
@@ -283,7 +289,7 @@ export async function findTrustedCodexSessionResume(args: {
         : filePath
       // The entry proves the compressed file exists; only probe its preferred plain sibling.
       const preferredFilePath =
-        plainFilePath !== filePath && (args.fileIsRegular ?? isRegularFile)(plainFilePath)
+        plainFilePath !== filePath && (await (args.fileIsRegular ?? isRegularFile)(plainFilePath))
           ? plainFilePath
           : filePath
       const plainFileName = getRuntimePathBasename(preferredFilePath)

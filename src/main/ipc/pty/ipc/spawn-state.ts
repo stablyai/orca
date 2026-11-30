@@ -20,6 +20,7 @@ import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './
 import type { PaneAgentLaunch } from './spawn-agent-launch-end'
 
 export type PtyIpcSpawnState = {
+  codexSessionIdentity?: PtySpawnOptions['codexSessionIdentity']
   deps: PtySpawnIpcDeps
   args: PtySpawnIpcArgs
   spawnTiming: PtySpawnTiming

@@ -1,5 +1,9 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import {
+  isCodexSessionResumeOwnership,
+  type CodexSessionResumeOwnership
+} from '../../agent-session/lifecycle/codex-session-resume-ownership'
 
 export type AiVaultConversationCopy = {
   sessionId: string
@@ -35,6 +39,7 @@ export type AiVaultPrepareSessionResumeRequest =
 
 export type AiVaultPrepareSessionResumeResult = {
   useRealCodexHome: boolean
+  ownership?: CodexSessionResumeOwnership
   cliForkSource?: AiVaultChatForkSource
   // Cross-account hardlinks share rollouts: the host repins to the selected home. Absent/older-host replies retain the session's home.
   substituteCodexHome?: string
@@ -107,12 +112,15 @@ export function aiVaultTerminalResumeResult(
 ): AiVaultPrepareSessionResumeResult {
   if (
     typeof result?.useRealCodexHome !== 'boolean' ||
-    (result.substituteCodexHome !== undefined && typeof result.substituteCodexHome !== 'string')
+    (result.substituteCodexHome !== undefined && typeof result.substituteCodexHome !== 'string') ||
+    (result.ownership !== undefined && !isCodexSessionResumeOwnership(result.ownership))
   ) {
     throw new Error('Invalid aiVault.prepareSessionResume response')
   }
   // Why: old desktop resumes kept the recorded home for sessions that need no readying.
-  return aiVaultSessionNeedsResumePreparation(args) ? result : { useRealCodexHome: false }
+  return aiVaultSessionNeedsResumePreparation(args)
+    ? result
+    : { useRealCodexHome: false, ...(result.ownership ? { ownership: result.ownership } : {}) }
 }
 
 /** The Codex home a prepared session resumes in: null for the system home (`useRealCodexHome`),

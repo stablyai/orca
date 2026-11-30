@@ -34,6 +34,7 @@ import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 export type RuntimePtySpawnState = {
+  codexSessionIdentity?: PtySpawnOptions['codexSessionIdentity']
   deps: PtyRuntimeControllerDeps
   args: RuntimePtySpawnArgs
   codexHomeLaunchStartedAt: Date | undefined

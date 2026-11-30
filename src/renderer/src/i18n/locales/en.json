@@ -31652,5 +31652,16 @@
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
     }
+  },
+  "agentSessionResume": {
+    "codex": {
+      "remoteComputer": "Remote computer",
+      "ownerLocation": "Location: {{location}}",
+      "existing": "This conversation is already open in Orca. Open its existing pane from Session History.",
+      "busy": "This conversation is still running in another Orca session. Wait for it to finish and retry.",
+      "external": "This conversation is open in another application. Close it there and retry.",
+      "releaseTimeout": "The previous Orca session has not released this conversation yet. Retry when it closes.",
+      "unknown": "Orca could not verify who owns this conversation. Its saved session was kept. Retry to check again."
+    }
   }
 }

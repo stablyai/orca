@@ -1,3 +1,4 @@
+import { recordCodexSessionHandoverIdentity } from './terminal-host-codex-handover'
 import { terminalStartError } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
@@ -154,6 +155,11 @@ export async function spawnAndPublishSession(
     throw error
   }
   recordSessionSpawnPaneKey(session, opts.env?.ORCA_PANE_KEY)
+  recordCodexSessionHandoverIdentity(
+    session,
+    opts.codexSessionIdentity,
+    opts.agentSessionEnsure?.claim.agent === 'codex'
+  )
 
   try {
     trackSessionInput(session, subprocess, deps.reportReadinessEvent)

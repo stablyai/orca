@@ -1,3 +1,4 @@
+import type { CodexSessionHandoverIdentity } from '../protocol/daemon-codex-handover'
 import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -22,6 +23,7 @@ export type CreateOrAttachOptions = {
   command?: string
   startupNotice?: string
   startupCommandDelivery?: StartupCommandDelivery
+  codexSessionIdentity?: CodexSessionHandoverIdentity
   launchAgent?: TuiAgent
   /** Missing ownership is not permission to create during stable-pane adoption. */
   attachOnly?: boolean

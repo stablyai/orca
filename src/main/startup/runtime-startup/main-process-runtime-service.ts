@@ -109,6 +109,9 @@ export function initializeMainProcessRuntime(
       ])
       return codexAiVaultSessionResumePreparation(() => ({
         runtimeHome: core.codexRuntimeHome,
+        inspectOwnership: (args) =>
+          core.runtime?.inspectCodexSessionResume(args) ??
+          Promise.resolve({ kind: 'blocked', reason: 'unknown' }),
         systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
         preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
       }))(request, nativeSystemHomePath)

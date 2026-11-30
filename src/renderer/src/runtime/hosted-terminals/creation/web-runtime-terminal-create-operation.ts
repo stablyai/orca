@@ -5,6 +5,7 @@ import { publishedTerminalColorQueryReplyColors } from '../../../components/term
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { codexSessionResumeErrorOnHost } from '../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 import { agentProviderSessionForHostEnsure } from './agent-launch/agent-session-ensure-provider-session'
 import { translate } from '../../../i18n/i18n'
 import { agentResumeHostAuthorityCapability } from './agent-launch/agent-resume-host-authority-capability'
@@ -270,7 +271,10 @@ export async function createWebRuntimeSessionTerminalResult(
       ...(createdTabId ? { hostTabId: createdTabId } : {})
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = codexSessionResumeErrorOnHost(
+      error instanceof Error ? error.message : String(error),
+      toRuntimeExecutionHostId(environmentId)
+    )
     console.warn(
       hostCreated
         ? '[web-runtime-session] terminal created but reconciliation failed:'

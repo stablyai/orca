@@ -1,3 +1,5 @@
+import { handoverResolvedCodexSession } from './daemon-codex-handover-route'
+import type { CodexSessionHandoverRequest } from '../../protocol/daemon-codex-handover'
 import { DaemonPtyTargetInspection } from './daemon-pty-target-inspection'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
@@ -143,6 +145,11 @@ export class DaemonPtyRouter implements IPtyProvider {
   supportsFencedTermination(id: string): boolean {
     return this.ownerResolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id) === true
   }
+
+  handoverIdleCodex = (request: CodexSessionHandoverRequest) =>
+    handoverResolvedCodexSession(request, () =>
+      this.ownerResolver.resolveTermination(request.sessionId, request.expectedIncarnationId)
+    )
 
   killFenced = (request: PtyFencedTerminationRequest) =>
     terminateResolvedDaemonSession(request, () =>
@@ -333,18 +340,12 @@ export class DaemonPtyRouter implements IPtyProvider {
     await Promise.all([...this.allAdapters()].map((adapter) => adapter.disconnectOnly()))
   }
 
-  getCurrentAdapter(): DaemonPtyAdapter {
-    return this.current
-  }
+  getCurrentAdapter = (): DaemonPtyAdapter => this.current
 
   // Preserve array identity while removing exited legacy adapters in place.
-  getLegacyAdapters(): readonly DaemonPtyAdapter[] {
-    return this.legacy
-  }
+  getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
 
-  getAllAdapters(): readonly DaemonPtyAdapter[] {
-    return this.allAdapters()
-  }
+  getAllAdapters = (): readonly DaemonPtyAdapter[] => this.allAdapters()
 
   private adapterFor(sessionId: string): DaemonPtyAdapter {
     return this.sessionAdapters.get(sessionId) ?? this.current

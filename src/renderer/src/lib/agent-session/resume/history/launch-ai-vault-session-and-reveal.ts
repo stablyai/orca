@@ -6,6 +6,10 @@ import { activateAiVaultResumeWorkspace } from '@/components/right-sidebar/ai-va
 import { notifyAiVaultSessionQueued } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
 import '@/components/right-sidebar/ai-vault/session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import {
+  CodexSessionResumeOwnershipError,
+  codexSessionResumeOwnershipFromError
+} from '../../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 
 /** Resolves to the new terminal tab's id when this client created it, else null. */
 export async function launchAiVaultSessionAndReveal(
@@ -16,6 +20,10 @@ export async function launchAiVaultSessionAndReveal(
   if (launch.tabId === null) {
     const outcome = await launch.runtimeLaunch
     if (outcome.status === 'failed') {
+      const ownership = codexSessionResumeOwnershipFromError(outcome.message)
+      if (ownership) {
+        throw new CodexSessionResumeOwnershipError(ownership)
+      }
       toast.error(
         describeFailure(outcome.message) ||
           translate(

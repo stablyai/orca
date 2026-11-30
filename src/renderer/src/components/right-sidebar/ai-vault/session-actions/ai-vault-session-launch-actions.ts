@@ -33,6 +33,8 @@ import { adoptsCliConversations } from '../../../../../../shared/agent-session/v
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
+import { revealExistingCodexResumePane } from '@/lib/agent-session/resume/history/codex-session-resume-navigation'
+import { codexSessionResumeOwnershipFromError } from '../../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
 import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
 import type {
@@ -113,7 +115,8 @@ export function useAiVaultSessionLaunchActions({
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
       prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
-      describeFailure: (message: string) => string = (message) => message
+      describeFailure: (message: string) => string = (message) => message,
+      resume?: { retry: () => void }
     ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
@@ -126,23 +129,42 @@ export function useAiVaultSessionLaunchActions({
         return
       }
       void prepareStartup(targetId.worktreeId)
-        .then((startup) =>
-          launchAiVaultSessionAndReveal(
+        .then((startup) => {
+          if (resume && revealExistingCodexResumePane(session)) {
+            return null
+          }
+          return launchAiVaultSessionAndReveal(
             { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
             describeFailure
           )
-        )
-        .catch((error: unknown) =>
-          notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
-        )
+        })
+        .catch((error: unknown) => {
+          const ownership = codexSessionResumeOwnershipFromError(error)
+          if (
+            resume &&
+            ownership?.kind === 'existing' &&
+            revealExistingCodexResumePane(session, ownership.owner)
+          ) {
+            return
+          }
+          notifyAiVaultSessionPreparationFailure(
+            error,
+            session.agent,
+            describeFailure,
+            ownership ? resume?.retry : undefined
+          )
+        })
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
 
   const handleResume = useCallback(
-    (session: AiVaultSession, targetWorktreeId?: string): void => {
+    function resumeSession(session: AiVaultSession, targetWorktreeId?: string): void {
       if (session.structuredSession) {
         void activateAiVaultStructuredSession(session)
+        return
+      }
+      if (revealExistingCodexResumePane(session)) {
         return
       }
       launchInTerminal(
@@ -152,7 +174,8 @@ export function useAiVaultSessionLaunchActions({
           prepareAiVaultSessionForTerminalResume(session)
             .then(dropDeletedRemoteResumeCwd)
             .then((preparedSession) => buildResumeStartup(preparedSession, worktreeId)),
-        (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
+        (message) => describeAiVaultResumeFailure(new Error(message), session.agent),
+        { retry: () => resumeSession(session, targetWorktreeId) }
       )
     },
     [buildResumeStartup, launchInTerminal]

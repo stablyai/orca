@@ -12,6 +12,8 @@ import {
   resolveTrustedCodexSessionResumeHome,
   trustedCodexResumeHomes
 } from './codex-session-resume-home'
+import type { CodexSessionResumeInspection } from './codex-session-resume-coordinator'
+import type { CodexSessionResumeOwnership } from '../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 
 type CodexAiVaultRuntimeHome = Pick<
   CodexRuntimeHomeService,
@@ -25,6 +27,7 @@ type CodexAiVaultResumeOptions = {
   systemCodexHomePath: string | undefined
   /** Readies a home a pane will pin as CODEX_HOME instead of the selected account's. */
   preparePinnedLaunchHome: (home: string) => Promise<void>
+  inspectOwnership?: (args: CodexSessionResumeInspection) => Promise<CodexSessionResumeOwnership>
 }
 
 export type NativeCodexResumePreparation = (
@@ -57,6 +60,38 @@ export async function prepareCodexAiVaultSessionResume(
       options.runtimeHome?.resolveSelectedHostAccountCodexHomePathForResume() ?? null,
     systemCodexHomePath: options.systemCodexHomePath
   })
+  if (
+    args.agent === 'codex' &&
+    !args.fork &&
+    args.sessionId &&
+    options.inspectOwnership &&
+    args.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    !parseWslUncPath(args.filePath)
+  ) {
+    const sourceHome = options.runtimeHome
+      ? await resolveTrustedCodexSessionResumeHome({
+          transcriptPath: args.filePath,
+          trustedCodexHomes: trustedCodexResumeHomes(
+            options.runtimeHome,
+            options.systemCodexHomePath ?? getSystemCodexHomePath()
+          )
+        })
+      : null
+    if (sourceHome) {
+      const codexHome =
+        result.substituteCodexHome ??
+        (result.useRealCodexHome
+          ? (options.systemCodexHomePath ?? getSystemCodexHomePath())
+          : sourceHome)
+      return {
+        ...result,
+        ownership: await options.inspectOwnership({
+          codexHome,
+          providerSession: { key: 'session_id', id: args.sessionId, transcriptPath: args.filePath }
+        })
+      }
+    }
+  }
   // Forks have no provider session to trigger spawn-time setup; ready retained row homes here.
   if (args.fork && !result.useRealCodexHome && !result.substituteCodexHome) {
     try {
@@ -82,7 +117,7 @@ async function readyForkLaunchHome(
     return
   }
   // Only a home this host lists that holds this rollout: the proof a resume needs before it pins one.
-  const home = resolveTrustedCodexSessionResumeHome({
+  const home = await resolveTrustedCodexSessionResumeHome({
     transcriptPath: args.filePath,
     trustedCodexHomes: trustedCodexResumeHomes(options.runtimeHome, getSystemCodexHomePath())
   })

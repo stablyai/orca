@@ -1,3 +1,4 @@
+import { createTerminalHostCodexHandover } from './terminal-host-codex-handover'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
 import { runTerminalCreation, type PendingTerminalCreation } from './terminal-creation-work'
@@ -12,7 +13,10 @@ import type { CreateOrAttachResult } from './terminal-host-create-contract'
 import type { TerminalHostOptions } from './terminal-host-options'
 import { recordTerminalHostSessionExit } from './terminal-host-session-exit'
 import { disposeTerminalHostSessions, killLiveSessionGroupsSync } from './terminal-host-disposal'
-import { getAliveTerminalHostSession } from './terminal-host-session-access'
+import {
+  getAliveTerminalHostSession,
+  assertTerminalHostCreateAllowed
+} from './terminal-host-session-access'
 import { writeSessionInput } from '../sessions/session-input-path'
 import { TerminalSessionTeardown } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
@@ -29,7 +33,6 @@ import {
   hasLiveTerminalHostSessions
 } from './terminal-host-session-listing'
 import { createOrAttachTerminalSession } from './terminal-host-session-create'
-import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { randomUUID } from 'node:crypto'
 import type { TerminalHostProcessInspection } from './terminal-host-process-inspection'
 import { inspectTerminalHostSession } from './terminal-host-session-inspection'
@@ -76,6 +79,14 @@ export class TerminalHost {
     string,
     { incarnationId: string; code: number; expiresAt: number }
   >()
+
+  readonly handoverIdleCodex = createTerminalHostCodexHandover({
+    sessions: this.sessions,
+    pendingCreations: this.pendingCreations,
+    owners: this.agentSessionOwners,
+    inspect: (id, incarnation) => this.inspectProcess(id, { expectedIncarnationId: incarnation }),
+    generations: this.agentSessionGenerations
+  })
 
   constructor(opts: TerminalHostOptions) {
     this.spawnOptions = opts
@@ -145,12 +156,7 @@ export class TerminalHost {
   }
 
   private assertCreateOrAttachAllowed(opts: InternalCreateOrAttachOptions): void {
-    if (this.creationFenced) {
-      throw new Error('Terminal host is shutting down')
-    }
-    if (opts.isCanceled?.()) {
-      throw new TerminalAttachCanceledError(opts.sessionId)
-    }
+    assertTerminalHostCreateAllowed(opts, this.creationFenced, this.sessions.get(opts.sessionId))
   }
 
   write(sessionId: string, data: string): void {
@@ -308,17 +314,12 @@ export class TerminalHost {
     return takeTerminalHostPendingOutput(this.sessions.get(sessionId), includeSnapshot, opts)
   }
 
-  isKilled(sessionId: string): boolean {
-    return this.killedTombstones.has(sessionId)
-  }
+  isKilled = (sessionId: string): boolean => this.killedTombstones.has(sessionId)
 
-  listSessions(): SessionInfo[] {
-    return listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners)
-  }
+  listSessions = (): SessionInfo[] =>
+    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners)
 
-  hasLiveSessions(): boolean {
-    return hasLiveTerminalHostSessions(this.sessions)
-  }
+  hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
   killLiveSessionGroupsSync(): void {

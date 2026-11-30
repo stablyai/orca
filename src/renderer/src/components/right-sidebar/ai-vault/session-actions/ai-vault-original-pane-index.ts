@@ -3,6 +3,10 @@ import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { toHostSessionPaneKey } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import {
   promptsMatchSession,
   resolveOriginalPaneTarget,
@@ -106,23 +110,45 @@ export function createLazyAiVaultOriginalPaneIndex(
 
 export function findOriginalAiVaultSessionPaneInIndex(
   index: AiVaultOriginalPaneIndex,
-  session: AiVaultSession
+  session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'title' | 'previewMessages'>,
+  identity?: {
+    executionHostId: string
+    paneKey?: string
+    workspaceId?: string
+    transcriptPath?: string
+  }
 ): AiVaultOriginalPaneTarget | null {
   const key = providerKey(session.agent, session.sessionId)
   const promptMatchedTargets: AiVaultOriginalPaneTarget[] = []
+  const matchesIdentity = (target: AiVaultOriginalPaneTarget): boolean =>
+    !identity ||
+    ((!identity.paneKey ||
+      toHostSessionPaneKey(target.paneKey) === toHostSessionPaneKey(identity.paneKey)) &&
+      (!identity.workspaceId ||
+        target.worktreeId === normalizeWorkspaceSessionKeyToWorkspaceId(identity.workspaceId)) &&
+      getKnownExecutionHostIdForWorktree(index.state, target.worktreeId) ===
+        identity.executionHostId)
+  const matchesTranscript = (transcriptPath: string | undefined): boolean =>
+    !identity?.transcriptPath ||
+    (Boolean(transcriptPath) &&
+      normalizeRuntimePathForComparison(transcriptPath ?? '') ===
+        normalizeRuntimePathForComparison(identity.transcriptPath))
 
   for (const entry of index.liveByProvider.get(key) ?? []) {
+    if (!matchesTranscript(entry.providerSession?.transcriptPath)) {
+      continue
+    }
     const target = resolveOriginalPaneTarget({
       state: index.state,
       paneKey: entry.paneKey,
       worktreeIdHint: entry.worktreeId,
       tabIdHint: entry.tabId
     })
-    if (target) {
+    if (target && matchesIdentity(target)) {
       return target
     }
   }
-  for (const entry of index.liveWithoutProviderByAgent.get(session.agent) ?? []) {
+  for (const entry of identity ? [] : (index.liveWithoutProviderByAgent.get(session.agent) ?? [])) {
     if (!promptsMatchSession(session, entry)) {
       continue
     }
@@ -137,17 +163,22 @@ export function findOriginalAiVaultSessionPaneInIndex(
     }
   }
   for (const conversation of index.conversationsByProvider.get(key) ?? []) {
+    if (!matchesTranscript(conversation.providerSession?.transcriptPath)) {
+      continue
+    }
     const target = resolveOriginalPaneTarget({
       state: index.state,
       paneKey: conversation.paneKey,
       worktreeIdHint: conversation.worktreeId,
       tabIdHint: undefined
     })
-    if (target) {
+    if (target && matchesIdentity(target)) {
       return target
     }
   }
-  for (const conversation of index.conversationsWithoutProviderByAgent.get(session.agent) ?? []) {
+  for (const conversation of identity
+    ? []
+    : (index.conversationsWithoutProviderByAgent.get(session.agent) ?? [])) {
     if (!promptsMatchSession(session, conversation)) {
       continue
     }
@@ -162,13 +193,16 @@ export function findOriginalAiVaultSessionPaneInIndex(
     }
   }
   for (const record of index.sleepingByProvider.get(key) ?? []) {
+    if (!matchesTranscript(record.providerSession.transcriptPath)) {
+      continue
+    }
     const target = resolveOriginalPaneTarget({
       state: index.state,
       paneKey: record.paneKey,
       worktreeIdHint: record.worktreeId,
       tabIdHint: record.tabId
     })
-    if (target) {
+    if (target && matchesIdentity(target)) {
       return target
     }
   }

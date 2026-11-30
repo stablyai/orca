@@ -14,6 +14,7 @@ import {
   type AgentSessionExecutionClaim
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { getAgentResumeArgv } from '../../../../shared/agent-launch/startup/agent-resume-argv'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
@@ -30,6 +31,22 @@ export type ProviderExecutionNamespace = {
   principal: string
   container: string
   providerRoot: string
+}
+
+export function localAgentSessionExecutionNamespace(
+  agent: string,
+  workspacePath?: string
+): ProviderExecutionNamespace {
+  const wsl = workspacePath ? parseWslUncPath(workspacePath) : null
+  return {
+    machine: wsl ? 'wsl-host' : `native:${process.platform}`,
+    principal:
+      typeof process.getuid === 'function'
+        ? `uid:${process.getuid()}`
+        : `user:${process.env.USERNAME ?? ''}`,
+    container: wsl ? `wsl:${wsl.distro.toLocaleLowerCase('en-US')}` : 'native',
+    providerRoot: `profile-default:${agent}`
+  }
 }
 
 export type CanonicalAgentSessionIdentity = {

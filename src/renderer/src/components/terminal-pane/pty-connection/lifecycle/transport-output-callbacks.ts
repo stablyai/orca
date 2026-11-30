@@ -14,9 +14,21 @@ import type {
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { PtyPaneStartup } from '../startup/pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import {
+  codexSessionResumeErrorOnHost,
+  codexSessionResumeOwnershipFromError
+} from '../../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySession): void {
   const ownerErrors = new Set<string>()
+  const onTransportHost = (message: string): string =>
+    session.runtimeEnvironmentId
+      ? codexSessionResumeErrorOnHost(
+          message,
+          toRuntimeExecutionHostId(session.runtimeEnvironmentId)
+        )
+      : message
   session.captureTransportOutputCallbacks = (
     onError: (message: string) => void,
     startup: PtyPaneStartup,
@@ -97,8 +109,12 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
             session.replayDataCallback(data, meta, generation)
           }
         },
-        onError: (message: string): void => {
+        onError: (rawMessage: string): void => {
           if (isCurrent()) {
+            const message = onTransportHost(rawMessage)
+            if (codexSessionResumeOwnershipFromError(message)) {
+              session.keepUnrunResumeHandle(savedStartup)
+            }
             for (const line of message.split('\n')) {
               if (isPaneOwnerRefusal(line)) {
                 ownerErrors.add(line)
@@ -110,7 +126,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onErrorCleared: (message: string): void => {
           if (isCurrent()) {
-            session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
+            session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, onTransportHost(message))
           }
         },
         onWriteUnavailable: (): void => {

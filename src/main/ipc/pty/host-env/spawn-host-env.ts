@@ -15,7 +15,7 @@ import {
 import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -58,6 +58,7 @@ export type PtySpawnCodexResumeDeps = {
 }
 
 export type PtySpawnHostEnv = {
+  codexSessionIdentity?: PtySpawnOptions['codexSessionIdentity']
   codexResumeLaunch: CodexResumeLaunch
   launchCommand: string | undefined
   /** Environment before host injection; window commits report this snapshot. */
@@ -189,6 +190,18 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
   const ptySettings = args.isDaemonHostSpawn ? deps.getSettings?.() : undefined
   const hostEnv: PtySpawnHostEnv = {
+    ...(codexResumeHome?.transcriptPath &&
+    codexResumeLaunch.providerSession &&
+    selectedCodexHomePath &&
+    target.runtime !== 'wsl'
+      ? {
+          codexSessionIdentity: {
+            codexHome: selectedCodexHomePath,
+            providerSessionId: codexResumeLaunch.providerSession.id,
+            transcriptPath: codexResumeHome.transcriptPath
+          }
+        }
+      : {}),
     codexResumeLaunch,
     launchCommand,
     baseEnv,
