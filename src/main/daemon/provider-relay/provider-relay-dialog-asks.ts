@@ -50,8 +50,7 @@ export class ProviderRelayDialogAsks {
         this.onExpire()
         this.arm()
       },
-      // Node runs a longer delay at once; a far deadline is armed again when this one fires.
-      Math.min(MAX_TIMER_DELAY_MS, Math.max(0, next - now))
+      Math.max(0, next - now)
     )
     this.timer.unref?.()
   }
@@ -67,8 +66,9 @@ export class ProviderRelayDialogAsks {
     }
     const held = rpcId(message.id)
     const { timeout } = message
-    if (held && typeof timeout === 'number' && Number.isFinite(timeout) && timeout > 0) {
-      this.deadlines.set(held, now + timeout)
+    if (held && typeof timeout === 'number' && timeout > 0) {
+      // As in the agent's own timer: Node runs a delay past its limit after 1 ms.
+      this.deadlines.set(held, now + (timeout > MAX_TIMER_DELAY_MS ? 1 : timeout))
       this.arm(now)
     } else if (held) {
       this.deadlines.delete(held)

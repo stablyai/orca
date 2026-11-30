@@ -18,8 +18,8 @@ type Callback = {
   timer?: ReturnType<typeof setTimeout>
 }
 const MAX_DIALOGS = 64
-/** Longer timeouts aren't timers Node can run; such a question waits for its answer. */
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1
+const timerDelay = (ms: number): number => (ms > MAX_TIMER_DELAY_MS ? 1 : ms)
 const MAX_DIALOG_BYTES = 8 * 1024 * 1024
 const DECORATION = new Set(['notify', 'setStatus', 'setWidget', 'setTitle', 'setEditorText'])
 
@@ -98,17 +98,14 @@ export class PiRpcDialogCallbacks {
     this.pending.set(key, callback)
     this.pendingBytes += bytes
     // Pi drops a question its timeout ends without a word; the chat lets it go then too.
-    if (
-      typeof frame.timeout === 'number' &&
-      frame.timeout > 0 &&
-      frame.timeout <= MAX_TIMER_DELAY_MS
-    ) {
+    if (typeof frame.timeout === 'number' && frame.timeout > 0) {
       callback.timer = setTimeout(() => {
         if (this.pending.get(key) === callback && !callback.claimed) {
           this.forget(key, callback)
           this.lane.apply([{ type: 'request.withdrawn', request: key }])
         }
-      }, frame.timeout)
+        // Pi's own timer is Node's, which runs a delay past its limit after 1 ms.
+      }, timerDelay(frame.timeout))
       callback.timer.unref?.()
     }
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
