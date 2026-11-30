@@ -25,7 +25,7 @@ export async function finishStructuredWorkerInterrupt(
   { turnId, stoppedAt }: { turnId: string; stoppedAt: number },
   stopChild: () => Promise<void>,
   interrupt: StructuredWorkerInterrupt
-): Promise<Exclude<StructuredWorkerInterruptResult, { state: 'refused' }>> {
+): Promise<StructuredWorkerInterruptResult> {
   const remaining = () => Math.max(0, stoppedAt + WORKER_INTERRUPT_GRACE_MS - Date.now())
   const waiting = ctx.adapter.awaitStoppedRequestEnd?.(
     ctx.sessionId,
