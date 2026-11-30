@@ -86,6 +86,16 @@ export class RuntimeGitStatusCommands {
     )
   }
 
+  async getRuntimeGitRemotes(
+    worktreeSelector: string,
+    repoPath?: string
+  ): Promise<{ name: string; url: string }[]> {
+    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
+    return requireRuntimeGitProvider(target).listRemoteUrls(
+      gitRepoRootFor(target.worktree.path, repoPath)
+    )
+  }
+
   async getRuntimeGitHistory(
     worktreeSelector: string,
     options: GitHistoryOptions = {},

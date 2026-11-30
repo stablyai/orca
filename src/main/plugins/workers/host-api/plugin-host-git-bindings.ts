@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { stripCredentialsFromMessage } from '../../../../shared/git/remotes/git-remote-error'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { bind } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
@@ -32,6 +33,7 @@ type RuntimeRefsAnswer = {
   category?: string
   worktreePath?: string
 }[]
+type RuntimeRemotesAnswer = { name: string; url: string }[]
 type RuntimeStatusAnswer = {
   entries: {
     path: string
@@ -181,6 +183,18 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         category: ref.category ?? null,
         worktreePath: ref.worktreePath ?? null
       }))
+    }
+  }),
+  'git.remotes': bind(api['git.remotes'], async (params, ctx) => {
+    const answer = await callGitOnWorkspace<RuntimeRemotesAnswer>(gitHostDeps(ctx), {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.remotes',
+      ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+    })
+    // The provider stripped already; strip again at the plugin boundary.
+    return {
+      remotes: answer.map(({ name, url }) => ({ name, url: stripCredentialsFromMessage(url) }))
     }
   }),
   'git.status': bind(api['git.status'], async (params, ctx) => {
