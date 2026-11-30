@@ -196,7 +196,9 @@ async function windowWrites(): Promise<{
 const NAMES_VIEW = /person(?::|%3A)|teammate-view(?::|%3A)/i
 
 /** Opens the view and draws the teammate's frame; returns how to leave and what was drawn. */
-async function openView(drawn: object = frame): Promise<{ leave: () => void; unsubscribe: Mock }> {
+async function openView(
+  drawn: typeof frame = frame
+): Promise<{ leave: () => void; unsubscribe: Mock }> {
   let push: ((response: unknown) => void) | null = null
   const unsubscribe = vi.fn()
   setLocalRuntimeCapabilitiesForTests([SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY])
@@ -279,7 +281,9 @@ describe('viewing a teammate workspace', () => {
     // A legacy editor tab whose id is its path, as older hosts list them.
     const legacyFrame = {
       ...frame,
-      tabs: frame.tabs.map((tab) => (tab.type === 'markdown' ? { ...tab, id: tab.filePath } : tab))
+      tabs: frame.tabs.map((tab) =>
+        tab.type === 'markdown' && tab.filePath ? { ...tab, id: tab.filePath } : tab
+      )
     }
     const { leave, unsubscribe } = await openView(legacyFrame)
 

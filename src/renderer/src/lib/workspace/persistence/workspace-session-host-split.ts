@@ -202,7 +202,12 @@ export function splitWorkspaceSessionByHost(
         }
         break
       }
-      default:
+      case 'tabKeyed':
+      case 'fileKeyed':
+      case 'browserWorkspaceKeyed':
+      case 'sleepingAgentKeyed':
+      case 'surfaceTombstoneKeyed':
+      case 'paneKeyed':
         // Every other kind routes each entry by the workspace it names; one with none stays local.
         assignKeyedByResolvedWorktree(
           slices,

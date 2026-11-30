@@ -36,7 +36,7 @@ import type {
 import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../shared/workspace-session/workspace-session-host-field-ownership'
 
 const VIEW = personWorkspaceKey({ folderWorkspaceId: 'home-1', botId: 'bot-1', accountId: 'mate' })
-const NOW = Date.now()
+const NOW = 1_700_000_000_000
 
 type Workspace = { id: string; env: string; n: string }
 const OWN: Workspace = { id: 'folder:own-1', env: 'env-1', n: 'own' }
@@ -307,6 +307,8 @@ async function savedBy(path: (store: Store, save: WorkspaceSessionState) => unkn
 const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args)
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-window-session-write-'))
 })
 
@@ -314,6 +316,7 @@ afterEach(async () => {
   await closeTestStores()
   handlers.clear()
   rmSync(testState.dir, { recursive: true, force: true })
+  vi.useRealTimers()
 })
 
 describe('a window save', () => {
