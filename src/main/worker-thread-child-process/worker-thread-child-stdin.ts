@@ -9,7 +9,9 @@ import type {
 const SPAWN_FAILED_EXIT_CODE = -1
 
 /** False when the child is no longer reachable through a live worker. */
-export type SendWorkerChildRequest = (request: WorkerThreadChildRequest) => boolean
+export type SendWorkerChildRequest = (
+  request: Exclude<WorkerThreadChildRequest, { type: 'sync-env' }>
+) => boolean
 
 export function toWorkerChildError(payload: WorkerThreadChildErrorPayload): Error {
   const { message, ...fields } = payload
@@ -97,7 +99,15 @@ export class WorkerThreadChildProcess extends EventEmitter {
   receive(
     event: Exclude<
       WorkerThreadChildEvent,
-      { type: 'ready' | 'provider-owner-spawned' | 'provider-owner-exit' | 'provider-owner-error' }
+      {
+        type:
+          | 'ready'
+          | 'exec-result'
+          | 'exec-terminated'
+          | 'provider-owner-spawned'
+          | 'provider-owner-exit'
+          | 'provider-owner-error'
+      }
     >
   ): void {
     switch (event.type) {

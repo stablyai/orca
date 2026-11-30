@@ -1,16 +1,12 @@
-import type { Worker } from 'node:worker_threads'
 import { assertWslNotLatchedAbsent } from '@orca/process-host/wsl-not-installed-latch'
-import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
-import {
-  currentWorkerEntryLayout,
-  resolveWorkerThreadEntryPath
-} from '../worker-threads/worker-thread-entry-path'
 import type {
   WorkerThreadChildEvent,
   WorkerThreadChildRequest,
   WorkerThreadChildSpec,
+  WorkerThreadExecResult,
+  WorkerThreadExecSpec,
   WorkerThreadProviderOwnerSpec
 } from './worker-thread-child-process-protocol'
 import {
@@ -18,15 +14,21 @@ import {
   toWorkerChildError,
   WorkerThreadChildProcess
 } from './worker-thread-child-stdin'
+import {
+  createDefaultChildProcessWorker,
+  setChildProcessWorkerSpawner,
+  WorkerThreadExecTracker,
+  type WorkerExecHooks
+} from './worker-thread-child-exec-tracker'
 
-export { isWorkerChildStdinWriteError, WorkerThreadChildProcess }
+export { isWorkerChildStdinWriteError, setChildProcessWorkerSpawner, WorkerThreadChildProcess }
+export type { WorkerChildEnvPreset } from './worker-thread-child-process-protocol'
+export type { WorkerExecHooks }
 
 // #27362: Windows code-integrity hashing can block CreateProcessW for seconds on the calling loop. Spawn in a worker and fail closed if unavailable (#11161).
 
 // Amortize worker startup across nearby probes without holding an idle isolate for minutes.
 export const IDLE_TEARDOWN_MS = 45_000
-
-const WORKER_ENTRY_FILENAME = 'worker-thread-child-process-entry.js'
 
 /** Error code for a child whose worker died: its pipes closed with the worker, but no close event will arrive. */
 export const WORKER_CHILD_ABANDONED_CODE = 'ERR_ORCA_WORKER_CHILD_ABANDONED'
@@ -40,6 +42,7 @@ export function isAbandonedWorkerChildError(error: unknown): boolean {
 export class WorkerThreadChildProcessHost {
   private readonly host: LazyWorkerThreadHost<WorkerThreadChildEvent>
   private readonly children = new Map<number, WorkerThreadChildProcess>()
+  private readonly execTracker = new WorkerThreadExecTracker()
   private readonly providerOwners = new Map<
     number,
     { resolve: (result: { pid: number }) => void; reject: (error: Error) => void }
@@ -71,6 +74,7 @@ export class WorkerThreadChildProcessHost {
         ),
       isIdle: () =>
         this.children.size === 0 &&
+        this.execTracker.isEmpty &&
         this.providerOwners.size === 0 &&
         this.liveProviderOwners.size === 0,
       onUnavailable: (error) =>
@@ -104,6 +108,7 @@ export class WorkerThreadChildProcessHost {
       // A fresh worker (first use or after idle teardown) has not proven it starts yet.
       this.workerAnswered = false
       this.workerError = null
+      this.execTracker.resetForFreshWorker()
       this.ready?.settle(false)
       const ready = Promise.withResolvers<boolean>()
       this.ready = { promise: ready.promise, settle: ready.resolve }
@@ -116,6 +121,9 @@ export class WorkerThreadChildProcessHost {
     const child = new WorkerThreadChildProcess(id, (request) => this.post(request))
     if (this.ensureWorker()) {
       this.host.clearIdleTimer()
+      if (spec.env === undefined) {
+        this.execTracker.syncEnvIfNeeded(this.host.current)
+      }
       this.children.set(id, child)
       if (this.post({ type: 'spawn', id, spec })) {
         return child
@@ -131,6 +139,30 @@ export class WorkerThreadChildProcessHost {
       })
     )
     return child
+  }
+
+  exec(spec: WorkerThreadExecSpec, hooks: WorkerExecHooks = {}): Promise<WorkerThreadExecResult> {
+    const id = this.nextId++
+    if (!this.ensureWorker()) {
+      hooks.onChildTerminated?.()
+      return Promise.reject(
+        Object.assign(new Error('Child process worker is unavailable'), {
+          code: WORKER_CHILD_ABANDONED_CODE
+        })
+      )
+    }
+    this.host.clearIdleTimer()
+    if (spec.env === undefined) {
+      this.execTracker.syncEnvIfNeeded(this.host.current)
+    }
+    return this.execTracker.start(
+      id,
+      spec,
+      hooks,
+      () => this.host.current,
+      WORKER_CHILD_ABANDONED_CODE,
+      () => this.scheduleIdleIfEmpty()
+    )
   }
 
   spawnProviderOwner(spec: WorkerThreadProviderOwnerSpec): Promise<{ pid: number }> {
@@ -158,6 +190,7 @@ export class WorkerThreadChildProcessHost {
   private scheduleIdleIfEmpty(): void {
     if (
       this.children.size === 0 &&
+      this.execTracker.isEmpty &&
       this.providerOwners.size === 0 &&
       this.liveProviderOwners.size === 0
     ) {
@@ -165,7 +198,7 @@ export class WorkerThreadChildProcessHost {
     }
   }
 
-  private post(request: WorkerThreadChildRequest): boolean {
+  private post(request: Exclude<WorkerThreadChildRequest, { type: 'sync-env' }>): boolean {
     const worker = this.host.current
     if (!worker || !this.children.has(request.id)) {
       return false
@@ -183,6 +216,16 @@ export class WorkerThreadChildProcessHost {
     if (event.type === 'ready') {
       this.ready?.settle(true)
       // Every launch that started this worker may have been cancelled while it loaded.
+      this.scheduleIdleIfEmpty()
+      return
+    }
+    if (event.type === 'exec-result') {
+      this.execTracker.onResult(event.id, event.result)
+      this.scheduleIdleIfEmpty()
+      return
+    }
+    if (event.type === 'exec-terminated') {
+      this.execTracker.onTerminated(event.id)
       this.scheduleIdleIfEmpty()
       return
     }
@@ -244,6 +287,7 @@ export class WorkerThreadChildProcessHost {
     this.providerOwners.clear()
     this.liveProviderOwners.clear()
     this.host.destroy()
+    this.execTracker.abandonAll(message, WORKER_CHILD_ABANDONED_CODE)
     for (const owner of abandonedOwners) {
       owner.reject(Object.assign(new Error(message), { code: WORKER_CHILD_ABANDONED_CODE }))
     }
@@ -259,24 +303,25 @@ export class WorkerThreadChildProcessHost {
   }
 }
 
-function defaultWorkerFactory(): Worker {
-  const workerPath = resolveWorkerThreadEntryPath(
-    currentWorkerEntryLayout(__dirname),
-    WORKER_ENTRY_FILENAME
-  )
-  // A missing entry surfaces as the worker's own error before it answers, which retires the host (failedToStart).
-  return spawnWorkerThread(workerPath, { name: 'orca-child-process-spawner' })
-}
-
 let sharedHost: WorkerThreadChildProcessHost | null = null
 const shared = (): WorkerThreadChildProcessHost =>
-  (sharedHost ??= new WorkerThreadChildProcessHost(defaultWorkerFactory))
+  (sharedHost ??= new WorkerThreadChildProcessHost(() =>
+    createDefaultChildProcessWorker(__dirname)
+  ))
 const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
 
 export function spawnProcessOnWorkerThread(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
   assertWslNotLatchedAbsent(spec.program)
   return shared().spawn(spec)
+}
+
+export function execProcessOnWorkerThread(
+  spec: WorkerThreadExecSpec,
+  hooks?: WorkerExecHooks
+): Promise<WorkerThreadExecResult> {
+  assertWslNotLatchedAbsent(spec.program)
+  return shared().exec(spec, hooks)
 }
 
 /** Resolves true once a spawn would reach a worker that loaded its entry; false means spawn locally. */

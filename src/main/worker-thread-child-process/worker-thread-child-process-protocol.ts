@@ -1,10 +1,42 @@
+/** Built-in env presets resolved inside the child-process host from its synced base env. */
+export type WorkerChildEnvPreset = 'non-interactive-git' | 'untranslated-git' | 'non-interactive-gh'
+
 /** Structured-clone-safe subset of ProcessSpec; stdio is always three pipes. */
 export type WorkerThreadChildSpec = {
   program: string
   args: string[]
   cwd?: string
   env?: Record<string, string | undefined>
+  envPreset?: WorkerChildEnvPreset
   terminationBarrier?: true
+}
+
+/** Single-RPC buffered capture spec executed end-to-end inside the child-process host. */
+export type WorkerThreadExecSpec = {
+  program: string
+  args: string[]
+  cwd?: string
+  env?: Record<string, string | undefined>
+  envPreset?: WorkerChildEnvPreset
+  stdin?: string | Uint8Array
+  encoding: 'buffer' | BufferEncoding
+  maxBuffer: number
+  timeoutMs?: number
+  ownedPosixGroup?: boolean
+  terminationBarrier?: boolean
+}
+
+export type WorkerThreadExecResult = {
+  stdout: string | Uint8Array
+  stderr: string | Uint8Array
+  code: number | null
+  signal: NodeJS.Signals | null
+  timedOut: boolean
+  outputTruncated: boolean
+  aborted?: boolean
+  error?: WorkerThreadChildErrorPayload
+  /** True when an owned POSIX process group is still terminating; an 'exec-terminated' event follows. */
+  retainedGroup?: boolean
 }
 
 export type WorkerThreadProviderOwnerSpec = {
@@ -17,7 +49,10 @@ export type WorkerThreadProviderOwnerSpec = {
 }
 
 export type WorkerThreadChildRequest =
+  | { type: 'sync-env'; env: Record<string, string | undefined> }
   | { type: 'spawn'; id: number; spec: WorkerThreadChildSpec }
+  | { type: 'exec'; id: number; spec: WorkerThreadExecSpec }
+  | { type: 'cancel-exec'; id: number }
   | { type: 'spawn-provider-owner'; id: number; spec: WorkerThreadProviderOwnerSpec }
   | { type: 'stdin-write'; id: number; data: string | Uint8Array }
   | { type: 'stdin-end'; id: number }
@@ -45,6 +80,8 @@ export type WorkerThreadChildEvent =
   | { type: 'ready' }
   // Posted in the same turn the process is created, so a worker lost after that still reported the pid.
   | { type: 'spawn'; id: number; pid: number | undefined }
+  | { type: 'exec-result'; id: number; result: WorkerThreadExecResult }
+  | { type: 'exec-terminated'; id: number }
   | { type: 'group-terminated'; id: number }
   // Emitted when a worker-owned group stop finishes without proving every member exited.
   | { type: 'group-stop-unverified'; id: number }

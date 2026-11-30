@@ -2,13 +2,69 @@ import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ChildProcess } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { hasLocalCommandSelection } from '../../../ipc/command-path/command-path-resolver'
+import { nonInteractiveGitEnv, untranslatedGitOutputEnv } from '../git-environment/git-process-env'
 import {
   isWorkerChildStdinWriteError,
   spawnProcessOnWorkerThread,
   spawnWorkerReadyNow,
   whenSpawnWorkerReady,
-  WorkerThreadChildProcess
+  WorkerThreadChildProcess,
+  type WorkerChildEnvPreset
 } from '../../../worker-thread-child-process/worker-thread-child-process'
+
+/** Build shared capture options for local/streaming fallback spawns. */
+export function buildLocalCaptureOptions(
+  command: string,
+  args: string[],
+  options: { cwd?: string | URL; encoding?: string | null; maxBuffer?: number },
+  env: NodeJS.ProcessEnv | undefined,
+  defaultMaxBuffer: number,
+  ownedPosixGroup: boolean,
+  stop: (error: Error) => void,
+  onCapture: (read: () => { stdout: string | Buffer; stderr: string | Buffer }) => void
+) {
+  return {
+    cwd: options.cwd,
+    windowsHide: true,
+    encoding: options.encoding,
+    maxBuffer: options.maxBuffer ?? defaultMaxBuffer,
+    env,
+    ...(ownedPosixGroup
+      ? {
+          detached: true,
+          ownedPosixGroup: true,
+          onOverflow: stop,
+          onError: stop,
+          ...(process.platform !== 'darwin'
+            ? { errorCommand: `${command} ${args.join(' ')}` }
+            : {}),
+          onCapture
+        }
+      : {})
+  }
+}
+
+/** Resolve an envPreset on main only when falling back to a local spawn. */
+export function resolveCaptureEnv(
+  env: NodeJS.ProcessEnv | undefined,
+  envPreset: WorkerChildEnvPreset | undefined
+): NodeJS.ProcessEnv | undefined {
+  if (env !== undefined || !envPreset) {
+    return env
+  }
+  switch (envPreset) {
+    case 'non-interactive-git':
+      return nonInteractiveGitEnv()
+    case 'untranslated-git':
+      return untranslatedGitOutputEnv()
+    case 'non-interactive-gh':
+      return {
+        ...process.env,
+        GH_PROMPT_DISABLED: process.env.GH_PROMPT_DISABLED ?? '1',
+        GH_TELEMETRY: process.env.GH_TELEMETRY ?? 'false'
+      }
+  }
+}
 
 type CaptureOptions = {
   cwd?: string | URL
@@ -72,8 +128,7 @@ export function workerExecFile(
       program: command,
       args,
       cwd: options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd,
-      // The worker's env is a copy from its start; send main's current one (PATH refreshes after launch).
-      env: options.env ?? process.env,
+      ...(options.env !== undefined ? { env: options.env } : {}),
       ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
     })
   )

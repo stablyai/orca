@@ -6,10 +6,17 @@ import {
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { spawnProcess } from '@orca/process-host'
 import type {
-  WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
+import {
+  emptyExecOutput,
+  normalizeExecEncoding,
+  postWorkerExecResult,
+  runBufferedChildExec,
+  toWorkerChildErrorPayload,
+  WorkerChildEnvCache
+} from './worker-thread-child-exec-server'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -20,21 +27,10 @@ export type WorkerThreadChildPort = {
   postMessage(event: WorkerThreadChildEvent, transferList?: ArrayBuffer[]): void
 }
 
-function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
-  if (!(error instanceof Error)) {
-    return { message: String(error) }
-  }
-  const { code, errno, syscall, path }: NodeJS.ErrnoException = error
-  return {
-    message: error.message,
-    ...(typeof code === 'string' ? { code } : {}),
-    ...(typeof errno === 'number' ? { errno } : {}),
-    ...(typeof syscall === 'string' ? { syscall } : {}),
-    ...(typeof path === 'string' ? { path } : {})
-  }
-}
+const toErrorPayload = toWorkerChildErrorPayload
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
+  const envCache = new WorkerChildEnvCache()
   const children = new Map<
     number,
     {
@@ -48,14 +44,16 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       discarding?: { stdout?: boolean; stderr?: boolean }
     }
   >()
+  const execs = new Map<number, { cancel: () => void }>()
 
   const spawnChild = (
     { id, spec }: Extract<WorkerThreadChildRequest, { type: 'spawn' }>,
+    env: Record<string, string | undefined>,
     selection: NativeExecutableSelection | undefined
   ): void => {
     let child: ChildProcessWithoutNullStreams
     try {
-      child = spawnProcess({ ...spec, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
+      child = spawnProcess({ ...spec, env, stdio: ['pipe', 'pipe', 'pipe'] }, selection)
     } catch (error) {
       port.postMessage({ type: 'spawn-error', id, error: toErrorPayload(error) })
       return
@@ -126,7 +124,8 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
 
   // Each launch waits a turn so cancels queued behind a slow CreateProcess can withdraw it first.
   type QueuedLaunch = {
-    request: Extract<WorkerThreadChildRequest, { type: 'spawn' }>
+    request: Extract<WorkerThreadChildRequest, { type: 'spawn' | 'exec' }>
+    env: Record<string, string | undefined>
     early: WorkerThreadChildRequest[]
     selection?: NativeExecutableSelection
   }
@@ -144,9 +143,21 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       return
     }
     queued.delete(entry.request.id)
-    spawnChild(entry.request, entry.selection)
-    for (const request of entry.early) {
-      handle(request)
+    if (entry.request.type === 'exec') {
+      runBufferedChildExec(
+        port,
+        execs,
+        entry.request.id,
+        entry.request.spec,
+        entry.env,
+        entry.selection,
+        toErrorPayload
+      )
+    } else {
+      spawnChild(entry.request, entry.env, entry.selection)
+      for (const request of entry.early) {
+        handle(request)
+      }
     }
     setImmediate(launchNext)
   }
@@ -158,38 +169,69 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     }
   }
 
+  const enqueueLaunch = (
+    request: Extract<WorkerThreadChildRequest, { type: 'spawn' | 'exec' }>
+  ): void => {
+    const env = envCache.resolve(request.spec)
+    const entry: QueuedLaunch = { request, env, early: [] }
+    queued.set(request.id, entry)
+    if (process.platform !== 'darwin') {
+      makeStartable(entry)
+      return
+    }
+    // macOS resolves PATH itself; each launch looks up async so a slow PATH directory blocks no other child.
+    void nativeExecutableResolver
+      .resolveAsync(request.spec.program, env)
+      .then(
+        (selection) => {
+          entry.selection = selection
+        },
+        () => {}
+      )
+      .then(() => {
+        if (queued.get(request.id) === entry) {
+          makeStartable(entry)
+        }
+      })
+  }
+
   const handle = (request: WorkerThreadChildRequest): void => {
+    if (request.type === 'sync-env') {
+      envCache.sync(request.env)
+      return
+    }
     if (request.type === 'spawn-provider-owner') {
       void spawnWorkerThreadProviderOwner(port, request.id, request.spec)
       return
     }
-    if (request.type === 'spawn') {
-      const entry: QueuedLaunch = { request, early: [] }
-      queued.set(request.id, entry)
-      if (process.platform !== 'darwin') {
-        makeStartable(entry)
+    if (request.type === 'spawn' || request.type === 'exec') {
+      enqueueLaunch(request)
+      return
+    }
+    if (request.type === 'cancel-exec') {
+      const waitingExec = queued.get(request.id)
+      if (waitingExec && waitingExec.request.type === 'exec') {
+        queued.delete(request.id)
+        const encoding = normalizeExecEncoding(waitingExec.request.spec.encoding)
+        postWorkerExecResult(port, request.id, {
+          stdout: emptyExecOutput(encoding),
+          stderr: emptyExecOutput(encoding),
+          code: null,
+          signal: 'SIGTERM',
+          timedOut: false,
+          outputTruncated: false,
+          aborted: true
+        })
         return
       }
-      // macOS resolves PATH itself; each launch looks up async so a slow PATH directory blocks no other child.
-      void nativeExecutableResolver
-        .resolveAsync(request.spec.program, request.spec.env)
-        .then(
-          (selection) => {
-            entry.selection = selection
-          },
-          () => {}
-        )
-        .then(() => {
-          if (queued.get(request.id) === entry) {
-            makeStartable(entry)
-          }
-        })
+      execs.get(request.id)?.cancel()
       return
     }
     const waiting = queued.get(request.id)
     // Any stop of a launch that has not started withdraws it; nothing is created only to be killed.
     if (
       waiting &&
+      waiting.request.type === 'spawn' &&
       (request.type === 'cancel-spawn' ||
         request.type === 'kill' ||
         request.type === 'stop-owned-group')
