@@ -3,6 +3,8 @@ import { app } from 'electron'
 /** Appends one V8 flag to the process-wide js-flags; set before ready so newly spawned isolates inherit it. */
 export function appendRendererJsFlag(flag: string): void {
   const existing = app.commandLine.getSwitchValue('js-flags')
+  // A second appendSwitch keeps the first value, so replace the switch to make the combined flags reach renderers.
+  app.commandLine.removeSwitch('js-flags')
   app.commandLine.appendSwitch('js-flags', existing ? `${existing} ${flag}` : flag)
 }
 
