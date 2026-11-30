@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { groupReplyAlreadyPublished } from '../../shared/bots/bot-group-reply-dedupe'
 
 /** A member's turn `turnId` ended: if it finished with a reply, that reply is the room's newest
  *  post, unless a post saved after the turn ended is newer. */
@@ -49,14 +50,28 @@ export async function noteBotGroupMemberReply(
   const finished = ended?.completed
     ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
     : null
+  // One provider turn can end under several queued operations; only the first quotes its answer.
+  const duplicated =
+    finished !== null &&
+    ended !== null &&
+    groupReplyAlreadyPublished(groups.store.messages(owner.group.id, 200), {
+      operationId,
+      itemId: ended.itemId
+    })
   // Saved now, while the chat is open, so later posts never reopen it to quote this reply.
   groups.store.update({
     ...message,
     turns: message.turns.map((candidate) =>
-      candidate === turn ? { ...candidate, reply: finished?.text ?? null } : candidate
+      candidate === turn
+        ? {
+            ...candidate,
+            reply: duplicated ? null : (finished?.text ?? null),
+            ...(duplicated || !finished || !ended ? {} : { replyItemId: ended.itemId })
+          }
+        : candidate
     )
   })
-  if (!finished) {
+  if (!finished || duplicated) {
     return
   }
   const kept = groups.store.setLatest(

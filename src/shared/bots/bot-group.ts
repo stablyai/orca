@@ -129,12 +129,21 @@ function submissionOf(snapshot: GroupJournal, operationId: string) {
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
  *  the workers it started. */
 export function indexBotGroupJournal(snapshot: GroupJournal) {
-  const openedBy = new Map(
-    [...structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)].map(([turn, anchor]) => [
-      anchor,
-      turn
-    ])
-  )
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const openedBy = new Map([...anchors].map(([turn, anchor]) => [anchor, turn]))
+  // Queued operations can share one provider turn; only the operation that opened it may render its rows.
+  const ownerByTurn = new Map<string, string>()
+  for (const [turn, anchor] of anchors) {
+    const opensTurn = (submission: GroupJournal['submissions'][number]): boolean =>
+      submission.providerItemId === anchor ||
+      agentJournalSubmissionKey(submission.clientMessageId) === anchor
+    const owner = snapshot.submissions.find(opensTurn)
+    // A resent operation that now opens another turn releases this one for its other operations.
+    const latest = owner && submissionOf(snapshot, owner.queuedMessageId ?? owner.clientMessageId)
+    if (latest && opensTurn(latest)) {
+      ownerByTurn.set(turn, latest.queuedMessageId ?? latest.clientMessageId)
+    }
+  }
   const items = new Map(snapshot.items.map((item) => [item.itemId, item]))
   const byTurn = new Map<string, AgentJournalRenderItem[]>()
   const workers = new Map<string, AgentJournalRenderItem>()
@@ -169,9 +178,13 @@ export function indexBotGroupJournal(snapshot: GroupJournal) {
         ? prompt.turnScope.turnItemId
         : (keys.map((key) => openedBy.get(key)).find((turn) => turn !== undefined) ??
           submission?.answeredInTurn?.turnItemId)
-    return turnId
-      ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
-      : []
+    const owner = turnId ? ownerByTurn.get(turnId) : undefined
+    const requestedId = submission
+      ? (submission.queuedMessageId ?? submission.clientMessageId)
+      : operationId
+    const rows =
+      turnId && (owner === undefined || owner === requestedId) ? (byTurn.get(turnId) ?? []) : []
+    return turnId ? [...rows, ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])] : []
   }
 }
 
