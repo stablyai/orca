@@ -34,6 +34,8 @@ export type BotItemAddInput = {
   links: BotItemLinkInput[]
   /** The thread, issue or pull request the adding turn's work started in, kept on its `made` event. */
   startedIn?: string
+  /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
+  actsFor?: readonly BotRequestAsker[]
 }
 
 export type BotItemSetInput = {

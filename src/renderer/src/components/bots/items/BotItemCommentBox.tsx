@@ -49,6 +49,7 @@ import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-it
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from './BotItemStepper'
+import { BOT_ITEM_BOX_INSET, BOT_ITEM_BOX_PADDING } from './bot-item-gutter'
 import {
   BotItemReplyingTo,
   useBotItemReplyMark,
@@ -179,7 +180,6 @@ function BotItemCommentField({
     targetKey: JSON.stringify([scopeKey, access.session?.sessionId]),
     disabled: false,
     resolveAttachmentOwner,
-    attachResolvedPaths: attachments.attachResolvedPaths,
     attachCopiedFiles: fileDrops.attachExternalPaths,
     captureCopiedFiles: fileDrops.captureCopiedFiles,
     captureExternalPaths: fileDrops.captureExternalPaths,
@@ -221,7 +221,9 @@ function BotItemCommentField({
     replyMark,
     onShowQuestion
   )
-  const layout = useBotItemCommentStacked(draft, field, reply.crowded)
+  const images = attachments.imageAttachments
+  const leads = !reply.quote && images.length + mentions.notices.length === 0
+  const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
     input: () => input.current,
@@ -229,7 +231,6 @@ function BotItemCommentField({
     reply,
     setDraft
   })
-  const images = attachments.imageAttachments
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = images.some((image) => image.pending) || attachments.pastedTextSaving
@@ -344,7 +345,9 @@ function BotItemCommentField({
         data-native-chat-composer-scope={scopeKey}
         onClick={focusAtEnd}
         className={cn(
-          'mx-3 mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface p-2 shadow-xs',
+          BOT_ITEM_BOX_INSET,
+          BOT_ITEM_BOX_PADDING,
+          'mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs',
           reply.glowing && 'native-chat-composer-glow'
         )}
       >

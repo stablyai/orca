@@ -4,6 +4,11 @@ import {
   WorkerApprovalsUnsubscribeParams
 } from '../../../../../shared/orchestration/orchestration-crew'
 import { subscribeCrew } from '../../../orchestration/crew/crew-stream'
+import {
+  getOrchestrationCrewSnapshot,
+  subscribeOrchestrationWorkerApprovals,
+  watchOrchestrationCrew
+} from '../../../orchestration/crew/runtime-crew-read-model'
 import type { RpcContext } from '../../core'
 import {
   defineOrchestrationMethod,
@@ -21,28 +26,61 @@ async function streamUntilClosed(
   if (signal?.aborted) {
     return
   }
-  await runtime.openAgentSessionRecordStore()
+  // Register before awaits so an unsubscribe arriving during setup cancels before `start()` runs.
+  const key = `${kind}:${connectionId ?? 'local'}:${++sequence}`
+  let released = false
+  let stop: (() => void) | null = null
+  let finish: (() => void) | null = null
+  let endOnRelease = true
+  const release = () => runtime.cleanupSubscription(key)
+  runtime.registerSubscriptionCleanup(
+    key,
+    () => {
+      if (released) {
+        return
+      }
+      released = true
+      stop?.()
+      stop = null
+      signal?.removeEventListener('abort', release)
+      if (endOnRelease) {
+        emitEnd()
+      }
+      finish?.()
+    },
+    connectionId,
+    // Lets a client on a shared socket end this one stream by its request id.
+    requestId
+  )
+  signal?.addEventListener('abort', release, { once: true })
   if (signal?.aborted) {
+    release()
+    return
+  }
+  try {
+    await runtime.openAgentSessionRecordStore()
+  } catch (error) {
+    if (released) {
+      return
+    }
+    endOnRelease = false
+    release()
+    throw error
+  }
+  if (released || signal?.aborted) {
+    release()
     return
   }
   await new Promise<void>((resolve) => {
-    const key = `${kind}:${connectionId ?? 'local'}:${++sequence}`
-    const release = () => runtime.cleanupSubscription(key)
-    const stop = start()
-    runtime.registerSubscriptionCleanup(
-      key,
-      () => {
-        stop()
-        signal?.removeEventListener('abort', release)
-        emitEnd()
-        resolve()
-      },
-      connectionId,
-      // Lets a client on a shared socket end this one stream by its request id.
-      requestId
-    )
-    signal?.addEventListener('abort', release, { once: true })
-    if (signal?.aborted) {
+    finish = resolve
+    try {
+      stop = start()
+    } catch (error) {
+      endOnRelease = false
+      release()
+      throw error
+    }
+    if (released || signal?.aborted) {
       release()
     }
   })
@@ -61,8 +99,8 @@ export const ORCHESTRATION_CREW_METHODS = [
         () => emit({ type: 'end' }),
         () =>
           subscribeCrew(
-            () => context.runtime.getOrchestrationCrewSnapshot(party),
-            context.runtime.watchOrchestrationCrew(party),
+            () => getOrchestrationCrewSnapshot(context.runtime, party),
+            watchOrchestrationCrew(context.runtime, party),
             emit,
             view,
             deltas
@@ -79,7 +117,7 @@ export const ORCHESTRATION_CREW_METHODS = [
         'worker-approvals',
         context,
         () => emit({ type: 'end' }),
-        () => context.runtime.subscribeOrchestrationWorkerApprovals(party, emit)
+        () => subscribeOrchestrationWorkerApprovals(context.runtime, party, emit)
       )
   }),
   defineOrchestrationMethod({
