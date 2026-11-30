@@ -8,7 +8,8 @@ const PR_SUBJECT = /^[\w.-]+\/[\w.-]+#([1-9]\d*)$/
 /** The one PR every trigger listens on, when the name is still the watch's default "PR owner/repo#n". */
 function watchedPr(name: string, on: readonly LabelTrigger[] | undefined): string | null {
   const subject = on?.[0]?.subject
-  if (!subject || name !== `PR ${subject}`) {
+  // The parser lowercases a subject; the name keeps the case the PR was given in.
+  if (!subject || name.toLowerCase() !== `pr ${subject}`.toLowerCase()) {
     return null
   }
   const pr = PR_SUBJECT.exec(subject)

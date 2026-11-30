@@ -24,6 +24,8 @@ describe('automationWaitLabel', () => {
     const watch = watchPr({ pr: 'https://github.com/stablyai/orca/pull/48061' })
     expect(watch.name).toBe('PR stablyai/orca#48061')
     expect(automationWaitLabel(watch, englishTranslate)).toBe('Watching PR #48061')
+    const cased = watchPr({ pr: 'https://github.com/StablyAI/Orca/pull/7' })
+    expect(automationWaitLabel(cased, englishTranslate)).toBe('Watching PR #7')
   })
 
   it('keeps a name the watch was given, and any other automation or bare name as stored', () => {

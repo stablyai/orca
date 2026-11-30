@@ -365,3 +365,25 @@ export const automationCard = defineFixture({
     await wait(300)
   }
 })
+
+/** Enter on a live wait opens its card as a popover; its Cancel takes keyboard focus. */
+export const automationCardKeyboard = defineFixture({
+  width: 520,
+  store,
+  setup: liveWaits(),
+  render: () => header(WAIT_LINKS),
+  interact: async (frame) => {
+    await wait(500)
+    const target = chip(frame, 'Watching PR')
+    target.focus()
+    target.click()
+    await wait(300)
+    const cancel = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')
+    ].find((button) => button.textContent === 'Cancel')
+    cancel?.focus()
+    if (!cancel || document.activeElement !== cancel || cancel.tabIndex < 0) {
+      throw new Error('Cancel is not keyboard-focusable')
+    }
+  }
+})

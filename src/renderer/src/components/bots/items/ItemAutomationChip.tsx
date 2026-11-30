@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -53,23 +54,39 @@ export function ItemAutomationChip({
   const t = useTranslate()
   const { facts, waiting } = useItemAutomation(bot, row.ref)
   const label = itemAutomationLabel(row, facts, t)
-  const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const card = <ItemAutomationCard bot={bot} label={label} facts={facts} waiting={waiting} />
+  // Hover previews the card; a click or Enter opens it as a popover, whose Cancel keyboard focus
+  // reaches (a hover card takes its controls out of the tab order).
   return (
-    <HoverCard openDelay={400} closeDelay={100} open={open} onOpenChange={setOpen}>
-      <HoverCardTrigger asChild>
-        <span className="flex min-w-0">
-          <ChipButton
-            icon={<Hourglass className="size-3.5 text-muted-foreground" />}
-            label={label}
-            tooltip={false}
-            onClick={() => setOpen(!open)}
-          />
-        </span>
-      </HoverCardTrigger>
-      <HoverCardContent side="bottom" align="start" variant="row-details">
-        <ItemAutomationCard bot={bot} label={label} facts={facts} waiting={waiting} />
-      </HoverCardContent>
-    </HoverCard>
+    <Popover open={pinned} onOpenChange={setPinned}>
+      <HoverCard
+        openDelay={400}
+        closeDelay={100}
+        open={hovered && !pinned}
+        onOpenChange={setHovered}
+      >
+        <PopoverAnchor asChild>
+          <HoverCardTrigger asChild>
+            <span className="flex min-w-0">
+              <ChipButton
+                icon={<Hourglass className="size-3.5 text-muted-foreground" />}
+                label={label}
+                tooltip={false}
+                onClick={() => setPinned(!pinned)}
+              />
+            </span>
+          </HoverCardTrigger>
+        </PopoverAnchor>
+        <HoverCardContent side="bottom" align="start" variant="row-details">
+          {card}
+        </HoverCardContent>
+      </HoverCard>
+      <PopoverContent side="bottom" align="start" className="w-64 p-2.5 text-xs leading-4">
+        {card}
+      </PopoverContent>
+    </Popover>
   )
 }
 
