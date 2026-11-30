@@ -73,8 +73,8 @@ export function stageProjectionTopology(
       if (prevOwnerTabs === nextOwnerTabs) {
         continue
       }
-      if (prevOwnerTabs) {
-        for (const tab of prevOwnerTabs) {
+      for (const tabs of [prevOwnerTabs, nextOwnerTabs]) {
+        for (const tab of tabs ?? []) {
           if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
             continue
           }
@@ -84,15 +84,19 @@ export function stageProjectionTopology(
           bindingTabs.add(tab.id)
         }
       }
-      if (nextOwnerTabs) {
-        for (const tab of nextOwnerTabs) {
-          if (diff?.kind === 'addressed' && !diff.tabIds.has(tab.id)) {
-            continue
+    }
+    // Terminal ids can repeat across workspaces: a changed id is owned by the last workspace that
+    // lists it, as a full resync derives it, even when that workspace's own list did not change.
+    if (nextTabs.size > 0) {
+      for (const owner in state.tabsByWorktree) {
+        if (!Object.hasOwn(state.tabsByWorktree, owner)) {
+          continue
+        }
+        for (const tab of state.tabsByWorktree[owner] ?? []) {
+          if (nextTabs.has(tab.id)) {
+            nextTabs.set(tab.id, tab)
+            nextTabOwners.set(tab.id, owner)
           }
-          nextTabs.set(tab.id, tab)
-          nextTabOwners.set(tab.id, owner)
-          changedTabs.add(tab.id)
-          bindingTabs.add(tab.id)
         }
       }
     }
