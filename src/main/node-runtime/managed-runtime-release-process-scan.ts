@@ -1,8 +1,8 @@
 // Finds processes running from managed runtime releases whether or not they recorded themselves
 // (an older Orca's helpers, a record still being written), for reclaim only.
 
-import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { lstat, readdir, readFile, readlink, realpath, stat } from 'node:fs/promises'
+import { basename, dirname } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { captureProcessTable } from '../../shared/process-observation/tables/process-table-ps-capture'
@@ -47,16 +47,49 @@ async function scanNow(
     return new Set()
   }
   try {
-    if (process.platform === 'linux') {
-      return await scanLinux(folders, names)
-    }
     if (process.platform === 'win32') {
       return await scanWindows(folders, names)
     }
-    return await scanMac(folders, names)
+    // Another user's process can only run a release it can reach.
+    const foreign = (await reachableByOtherUsers(folders)) ? names : new Set<string>()
+    if (process.platform === 'linux') {
+      return await scanLinux(folders, names, foreign)
+    }
+    return await scanMac(folders, foreign)
   } catch {
     return null
   }
+}
+
+/** Whether a user other than the owner may traverse into any of `folders`; true when unknown. */
+async function reachableByOtherUsers(folders: readonly string[]): Promise<boolean> {
+  let known = false
+  for (const folder of folders) {
+    let closed = false
+    let readable = true
+    for (let path = folder; ; path = dirname(path)) {
+      const mode = await lstat(path).then(
+        (stats) => stats.mode,
+        () => null
+      )
+      if (mode === null) {
+        readable = false
+        break
+      }
+      // Neither group nor others may search this directory, so nothing below it is reachable.
+      if ((mode & 0o011) === 0) {
+        closed = true
+      }
+      if (dirname(path) === path) {
+        break
+      }
+    }
+    if (readable && !closed) {
+      return true
+    }
+    known ||= readable
+  }
+  return !known
 }
 
 /** Whether `text` names `folder` itself or a path inside it, not a sibling sharing its prefix. */
@@ -78,14 +111,21 @@ function usedFolders(texts: readonly string[], folders: readonly string[], used:
   }
 }
 
-async function scanLinux(folders: readonly string[], names: ReadonlySet<string>) {
+async function scanLinux(
+  folders: readonly string[],
+  names: ReadonlySet<string>,
+  foreign: ReadonlySet<string>
+) {
   // hidepid hides other users' processes entirely, so an empty listing proves nothing.
   const mounts = await readFile('/proc/self/mountinfo', 'utf8')
   if (/(^|[ ,])hidepid=[^0, \n]/m.test(mounts)) {
     return null
   }
   // comm holds at most 15 bytes.
-  const comms = new Set([...names].map((name) => name.slice(0, 15)))
+  const comm15 = (set: ReadonlySet<string>) => new Set([...set].map((name) => name.slice(0, 15)))
+  const comms = comm15(names)
+  const foreignComms = comm15(foreign)
+  const uid = process.getuid?.()
   const used = new Set<string>()
   for (const pid of await readdir('/proc')) {
     if (!/^\d+$/.test(pid)) {
@@ -94,9 +134,15 @@ async function scanLinux(folders: readonly string[], names: ReadonlySet<string>)
     const exe = await readlink(`/proc/${pid}/exe`).catch((error: NodeJS.ErrnoException) => error)
     if (typeof exe !== 'string' && exe.code !== 'ENOENT' && exe.code !== 'ESRCH') {
       // Another user's or a non-dumpable process: only one named like a release file may use it.
-      const comm = await readFile(`/proc/${pid}/comm`, 'utf8').catch(() => null)
-      if (comm !== null && comms.has(comm.trim())) {
-        return null
+      const comm = (await readFile(`/proc/${pid}/comm`, 'utf8').catch(() => '')).trim()
+      if (comms.has(comm)) {
+        const owner = await stat(`/proc/${pid}`).then(
+          (stats) => stats.uid,
+          () => null
+        )
+        if (owner === null || owner === uid || foreignComms.has(comm)) {
+          return null
+        }
       }
     }
     const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
@@ -132,13 +178,19 @@ async function scanWindows(folders: readonly string[], names: ReadonlySet<string
   return used
 }
 
-async function scanMac(folders: readonly string[], names: ReadonlySet<string>) {
+async function scanMac(folders: readonly string[], foreign: ReadonlySet<string>) {
   const uid = process.getuid?.()
-  // lsof omits other users' processes without saying so; ps still names them.
-  const others = names.size > 0 ? await captureProcessTable(['-axo', 'uid=,comm=']) : ''
+  // lsof omits other users' processes without saying so; ps still names them, by path when it can.
+  const others = foreign.size > 0 ? await captureProcessTable(['-axo', 'uid=,comm=']) : ''
   for (const line of others.split('\n')) {
     const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line)
-    if (match && Number(match[1]) !== uid && names.has(basename(match[2]!))) {
+    const program = match?.[2] ?? ''
+    if (
+      match &&
+      Number(match[1]) !== uid &&
+      foreign.has(basename(program)) &&
+      (!program.includes('/') || folders.some((folder) => mentions(program, folder)))
+    ) {
       return null
     }
   }
