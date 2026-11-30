@@ -46,8 +46,8 @@ import {
 
 export { botItemOwnerDepsForRuntime, type BotItemOwnerMailReader, type BotItemOwnerProjectionDeps }
 
-/** Single total deadline across mail read + store open + owner read for explicit legacy edits. */
-const LEGACY_EDIT_OWNER_TIMEOUT_MS = 2_000
+/** Single total deadline across mail read + store open + owner read for cold legacy edits (warm cards resolve synchronously). */
+const LEGACY_EDIT_OWNER_TIMEOUT_MS = 50
 /** Single total deadline across mail read + owner lookup for best-effort legacy display projections. */
 const DISPLAY_OWNER_TOTAL_TIMEOUT_MS = 50
 
