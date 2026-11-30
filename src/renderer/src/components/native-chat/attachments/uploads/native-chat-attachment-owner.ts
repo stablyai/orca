@@ -37,7 +37,12 @@ export type NativeChatRuntimeSessionAttachmentOwner = {
 
 export type NativeChatAttachmentOwner =
   /** `structuredSessionId`: a structured chat on this machine, whose sends claim its pastes. */
-  | { kind: 'local'; structuredSessionId?: string; stagingScope?: string }
+  | {
+      kind: 'local'
+      structuredSessionId?: string
+      stagingScope?: string
+      imagePreparationMaxBytes?: number
+    }
   | NativeChatRuntimeSessionAttachmentOwner
   /** A terminal-backed chat on another host: client files are staged where its agent runs, or refused. */
   | {
@@ -169,6 +174,7 @@ export function resolveNativeChatAgentStagingTarget(
 
 export type NativeChatStructuredAttachmentSession = {
   sessionId: string
+  imagePreparationMaxBytes?: number
   /** Files belong to the draft until its future session can receive them. */
   attachmentStagingScope?: string
   /** Null: the chat runs on this machine. */

@@ -2,6 +2,10 @@ import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  ACP_INLINE_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
@@ -118,6 +122,15 @@ export function useNativeChatStructuredComposerTransport(args: {
     props.agent,
     controller.acceptsImages
   )
+  const usesNativeImageProtocol = props.agent === 'claude' || props.agent === 'pi'
+  const imagePreparationMaxBytes =
+    acceptsImages &&
+    props.agent !== 'codex' &&
+    (usesNativeImageProtocol || controller.acceptsImages)
+      ? usesNativeImageProtocol
+        ? AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        : ACP_INLINE_ATTACHMENT_MAX_BYTES
+      : undefined
   // The local runtime is this build; a paired host must say it answers agentSession.mcp.
   const remoteManagesMcp =
     useStructuredAgentSessionHostCapabilityState(
@@ -226,6 +239,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       setCommandsMenuOpen: controller.setCommandsMenuOpen,
       commandsChecking: controller.commandsChecking,
       acceptsImages,
+      imagePreparationMaxBytes,
       contextUsage: controller.contextUsage,
       promptSuggestion: showsPromptSuggestions ? controller.promptSuggestion : null,
       worktreeId,
@@ -246,6 +260,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   }, [
     acceptsImages,
     controller,
+    imagePreparationMaxBytes,
     managesMcp,
     mcpTray,
     fork,

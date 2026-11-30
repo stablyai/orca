@@ -49,6 +49,8 @@ import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-paus
 import * as keptPermission from '../relay/claude-kept-permission'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
+  imagePreparation = () => 'host' as const
+
   private readonly sessions = new Map<string, ClaudeSession>()
   private readonly acquisitions = new ClaudeAcquisitionRegistry()
   private readonly exits = new Map<string, ClaudeSessionExit>()
@@ -252,8 +254,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     this.endings.retire(input.sessionId)
     return this.afterClose(input.sessionId, () => this.releaseProviderSession(input))
   }
-  acknowledgeSessionRelease = (sessionId: string): void =>
-    void this.settledExitErrors.delete(sessionId)
+  acknowledgeSessionRelease = (id: string): void => void this.settledExitErrors.delete(id)
   startupEnding = (sessionId: string, generation: string) => this.endings.get(sessionId, generation)
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
   hasOwnedAcquisition = (sessionId: string): boolean =>

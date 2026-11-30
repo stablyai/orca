@@ -1,31 +1,18 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
-import type { WorkerThreadFactory } from './worker-thread-transport'
+import type {
+  WorkerThreadRequestOwner,
+  WorkerThreadRequestQueueOptions
+} from './worker-thread-request-queue-options'
 import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
+
+export type {
+  WorkerThreadRequestOwner,
+  WorkerThreadRequestQueueOptions
+} from './worker-thread-request-queue-options'
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
 
-export type WorkerThreadRequestQueueOptions<TRequest> = {
-  factory: WorkerThreadFactory
-  idleTeardownMs: number
-  /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
-  maxConsecutiveDeaths: number
-  /** Omit for an unbounded queue. */
-  queueCap?: { maxQueuedCalls: number; describeFull: (request: TRequest) => string }
-  /** Progress messages restart the active call deadline without settling it. */
-  isProgress?: (message: { id: number }) => boolean
-  createUnavailableError: (message: string) => Error
-  describeTimeout: (timeoutMs: number) => string
-  describeExit: (code: number) => string
-  describeCrashLoop: (lastError: string) => string
-  /** Called only on the first spawn failure. */
-  onUnavailable: (error: unknown) => void
-  /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
-  awaitRetirement?: boolean
-}
-
-export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
-
-type OwnerFailures = { consecutiveDeaths: number; refused: Error | null }
+type OwnerFailures = { consecutiveDeaths: number; refused: Error | null; retryAt?: number }
 
 type PendingCall<TRequest, TResponse> = {
   request: TRequest
@@ -82,7 +69,7 @@ export class WorkerThreadRequestQueue<
         reject(signal.reason ?? new Error('Worker request aborted'))
         return
       }
-      const refused = owner && this.ownerFailures.get(owner)?.refused
+      const refused = owner && this.ownerRefusal(owner)
       if (refused) {
         reject(refused)
         return
@@ -146,6 +133,10 @@ export class WorkerThreadRequestQueue<
     return this.host.isRetiring
   }
 
+  canAccept(owner: WorkerThreadRequestOwner): boolean {
+    return !this.disposed && !this.host.isRetiring && !this.ownerRefusal(owner)
+  }
+
   private pump(): void {
     if (this.disposed || this.active || this.queue.length === 0) {
       return
@@ -176,7 +167,12 @@ export class WorkerThreadRequestQueue<
     this.host.clearIdleTimer()
     this.armDeadline(call)
     try {
-      worker.postMessage(call.request)
+      const transfers = this.options.transferList?.(call.request)
+      if (transfers) {
+        worker.postMessage(call.request, transfers)
+      } else {
+        worker.postMessage(call.request)
+      }
     } catch (error) {
       this.onWorkerFault(error instanceof Error ? error : new Error(String(error)))
     }
@@ -249,7 +245,10 @@ export class WorkerThreadRequestQueue<
     this.queue = this.queue.filter((call) => call.owner !== owner)
     const drainError = new Error(this.options.describeCrashLoop(error.message))
     if (owner) {
-      this.failuresFor(owner).refused = drainError
+      const failures = this.failuresFor(owner)
+      failures.refused = drainError
+      const cooldown = this.options.ownerCrashRetryMs
+      failures.retryAt = cooldown === undefined ? undefined : performance.now() + cooldown
     } else {
       this.consecutiveDeaths = 0
     }
@@ -268,12 +267,33 @@ export class WorkerThreadRequestQueue<
     return failures
   }
 
+  private ownerRefusal(owner: WorkerThreadRequestOwner): Error | null {
+    const failures = this.ownerFailures.get(owner)
+    if (!failures?.refused) {
+      return null
+    }
+    if (failures.retryAt !== undefined && performance.now() >= failures.retryAt) {
+      failures.refused = null
+      failures.retryAt = undefined
+    }
+    return failures.refused
+  }
+
   private failQueuedAsUnavailable(): void {
-    const pending = this.queue
-    this.queue = []
+    const owner = this.queue[0]?.owner
     const failure = this.host.spawnFailure
     const paused =
       failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
+    if (this.options.countSpawnFailures && owner && !this.host.isRetiring && !paused) {
+      const failures = this.failuresFor(owner)
+      if (++failures.consecutiveDeaths >= this.options.maxConsecutiveDeaths) {
+        const error = failure instanceof Error ? failure : new Error(String(failure))
+        this.drainQueueAfterCrashLoop(error, owner)
+        return
+      }
+    }
+    const pending = this.queue
+    this.queue = []
     const reason = this.host.isRetiring
       ? 'previous worker still exiting'
       : paused

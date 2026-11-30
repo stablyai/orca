@@ -6,14 +6,16 @@ import { lstat } from '../../filesystem/asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
   type AgentSessionAttachmentClipboardTarget,
   type AgentSessionAttachmentPathUploadResult,
   type AgentSessionAttachmentUploadCommitResult,
-  type AgentSessionAttachmentUploadStartResult,
   type AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
+import {
+  uploadAgentSessionAttachment,
+  type AgentSessionAttachmentCall
+} from '../../../shared/agent-session/agent-session-attachment-upload'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
 import {
@@ -68,46 +70,9 @@ async function callAttachmentMethod<TResult>(
   return response.result as TResult
 }
 
-/** One `agentSessionAttachment.*` call on the store's host; `abort` is the cleanup call, sent even
- *  after the transfer's signal fired. */
-export type AgentSessionAttachmentCall = (
-  method: string,
-  params: unknown,
-  abort?: boolean
-) => Promise<unknown>
-
 function environmentCall(context: UploadContext): AgentSessionAttachmentCall {
   return (method, params, abort) =>
     callAttachmentMethod(abort ? { ...context, signal: undefined } : context, method, params)
-}
-
-/** Abort failed transfers so the server frees their slots and part files. */
-async function uploadAttachment(
-  call: AgentSessionAttachmentCall,
-  sessionId: string,
-  file: { name: string; byteLength: number },
-  writeBody: (
-    appendSlice: (contentBase64: string, offset: number) => Promise<void>
-  ) => Promise<void>
-): Promise<AgentSessionAttachmentUploadCommitResult> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadStart's handler returns this shape.
-  const { uploadId } = (await call('agentSessionAttachment.uploadStart', {
-    ...agentSessionAttachmentUploadDestination(sessionId),
-    name: file.name,
-    byteLength: file.byteLength
-  })) as AgentSessionAttachmentUploadStartResult
-  try {
-    await writeBody(async (contentBase64, offset) => {
-      await call('agentSessionAttachment.uploadAppend', { uploadId, offset, contentBase64 })
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadCommit's handler returns this shape.
-    return (await call('agentSessionAttachment.uploadCommit', {
-      uploadId
-    })) as AgentSessionAttachmentUploadCommitResult
-  } catch (error) {
-    await call('agentSessionAttachment.uploadAbort', { uploadId }, true).catch(() => {})
-    throw error
-  }
 }
 
 /** A buffer into a chat's store on the host `call` reaches, in the chunks a paste uses. */
@@ -118,7 +83,7 @@ export function uploadBufferWith(
   buffer: Buffer,
   signal?: AbortSignal
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
-  return uploadAttachment(
+  return uploadAgentSessionAttachment(
     call,
     sessionId,
     { name, byteLength: buffer.byteLength },
@@ -206,7 +171,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
       continue
     }
     try {
-      const stored = await uploadAttachment(
+      const stored = await uploadAgentSessionAttachment(
         environmentCall(context),
         context.sessionId,
         { name: staged.name, byteLength: entry.byteLength },

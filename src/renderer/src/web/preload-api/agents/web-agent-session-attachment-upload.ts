@@ -1,16 +1,14 @@
 import {
-  AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   agentSessionAttachmentAppends,
-  agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
   base64DecodedByteLength,
   type AgentSessionAttachmentPathUploadResult,
-  type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
-import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
+import { uploadBrowserAgentSessionAttachment } from '@/lib/files/browser-attachment-upload'
+import { uploadAgentSessionAttachment } from '../../../../../shared/agent-session/agent-session-attachment-upload'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -49,60 +47,23 @@ async function callPinned<TResult>(
   return response.result
 }
 
-type AttachmentAppend = { offset: number; contentBase64: string }
-
-/** Abort only on the original server to release its slot; re-pair refusal leaves cleanup to idle expiry. */
-async function uploadWebAgentSessionAttachment(
-  target: AgentSessionAttachmentUploadTarget,
-  file: { name: string; byteLength: number },
-  appends: AsyncIterable<AttachmentAppend> | Iterable<AttachmentAppend>
-): Promise<AgentSessionAttachmentUploadCommitResult> {
-  const { uploadId } = await callPinned<{ uploadId: string }>(
-    target,
-    'agentSessionAttachment.uploadStart',
-    {
-      ...agentSessionAttachmentUploadDestination(target.sessionId),
-      name: file.name,
-      byteLength: file.byteLength
-    }
-  )
-  try {
-    for await (const chunk of appends) {
-      await callPinned(target, 'agentSessionAttachment.uploadAppend', { uploadId, ...chunk })
-    }
-    return await callPinned<AgentSessionAttachmentUploadCommitResult>(
-      target,
-      'agentSessionAttachment.uploadCommit',
-      { uploadId }
-    )
-  } catch (error) {
-    await callPinned(target, 'agentSessionAttachment.uploadAbort', { uploadId }).catch(() => {})
-    throw error
-  }
-}
-
 /** The browser client's paste into a structured chat: the same store the desktop client uses. */
 export async function saveClipboardImageAsWebAgentSessionAttachment(
   contentBase64: string,
   target: AgentSessionAttachmentUploadTarget,
   name: string = agentSessionPastedImageName(Date.now(), createBrowserUuid())
 ): Promise<string> {
-  const stored = await uploadWebAgentSessionAttachment(
-    target,
+  const stored = await uploadAgentSessionAttachment(
+    (method, params) => callPinned(target, method, params),
+    target.sessionId,
     { name, byteLength: base64DecodedByteLength(contentBase64) },
-    agentSessionAttachmentAppends(contentBase64)
+    async (append) => {
+      for (const { offset, contentBase64: chunk } of agentSessionAttachmentAppends(contentBase64)) {
+        await append(chunk, offset)
+      }
+    }
   )
   return stored.path
-}
-
-// Reads one chunk at a time, so a large file is never held as base64 whole.
-async function* browserFileAppends(file: Blob): AsyncGenerator<AttachmentAppend> {
-  let offset = 0
-  do {
-    const slice = file.slice(offset, offset + AGENT_SESSION_ATTACHMENT_CHUNK_BYTES)
-    yield { offset, contentBase64: encodeBase64Bytes(new Uint8Array(await slice.arrayBuffer())) }
-    offset += AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
-  } while (offset < file.size)
 }
 
 const MAX_MEGABYTES = AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)
@@ -127,10 +88,11 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
       continue
     }
     try {
-      const stored = await uploadWebAgentSessionAttachment(
-        target,
-        { name: file.name, byteLength: file.size },
-        browserFileAppends(file)
+      const stored = await uploadBrowserAgentSessionAttachment(
+        (method, params) => callPinned(target, method, params),
+        target.sessionId,
+        file.name,
+        file
       )
       result.uploaded.push({ sourcePath, path: stored.path })
     } catch (error) {

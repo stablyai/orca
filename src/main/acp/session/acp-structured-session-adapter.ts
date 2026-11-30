@@ -46,6 +46,8 @@ import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
+  imagePreparation = () => 'adapter' as const
+
   readonly atRestCommands: AcpStructuredSessionAdapterDeps['atRestCommands']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
@@ -129,7 +131,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
-    const prompt = await acpDispatchPrompt(input.body, session)
+    const prompt = await acpDispatchPrompt(input.body, session, input.prepareImages, input.signal)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }

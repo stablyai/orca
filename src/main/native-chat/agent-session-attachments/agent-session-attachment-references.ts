@@ -24,6 +24,19 @@ export const AGENT_SESSION_ATTACHMENT_PART_FILE = '.upload.part'
 
 const UPLOAD_ID_SOURCE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const UPLOAD_ID = new RegExp(`^${UPLOAD_ID_SOURCE}$`)
+const FITTED_UPLOAD_PREFIX = 'fitted-'
+
+export function fittedAttachmentUploadId(id: string): string {
+  return FITTED_UPLOAD_PREFIX + id
+}
+
+export function fittedAttachmentOriginalId(value: string): string | undefined {
+  if (!value.startsWith(FITTED_UPLOAD_PREFIX)) {
+    return undefined
+  }
+  const id = value.slice(FITTED_UPLOAD_PREFIX.length)
+  return UPLOAD_ID.test(id) ? id : undefined
+}
 
 export function agentSessionAttachmentStoreRoot(stateDirectory: string): string {
   return join(stateDirectory, AGENT_SESSION_ATTACHMENTS_DIR_NAME)
@@ -38,6 +51,21 @@ export function parseAgentSessionAttachmentStorePath(
   root: string,
   filePath: string
 ): { uploadId: string; name: string } | null {
+  return parseAttachmentPath(root, filePath, isAgentSessionAttachmentUploadId)
+}
+
+export function parseFittedAttachmentStorePath(
+  root: string,
+  filePath: string
+): { uploadId: string; name: string } | null {
+  return parseAttachmentPath(root, filePath, (id) => fittedAttachmentOriginalId(id) !== undefined)
+}
+
+function parseAttachmentPath(
+  root: string,
+  filePath: string,
+  acceptsId: (id: string) => boolean
+): { uploadId: string; name: string } | null {
   if (!isAbsolute(filePath)) {
     return null
   }
@@ -50,7 +78,7 @@ export function parseAgentSessionAttachmentStorePath(
     segments.length !== 2 ||
     !uploadId ||
     !name ||
-    !isAgentSessionAttachmentUploadId(uploadId) ||
+    !acceptsId(uploadId) ||
     name === AGENT_SESSION_ATTACHMENT_PART_FILE
   ) {
     return null

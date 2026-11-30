@@ -50,9 +50,11 @@ async function hasPngSignature(blob: Blob): Promise<boolean> {
   return PNG_SIGNATURE.every((byte, index) => head[index] === byte)
 }
 
-async function encodeImagePng(
+export async function encodeCanvasImageBlob(
   image: HTMLImageElement,
-  { height, width }: ClipboardImageDimensions
+  { height, width }: ClipboardImageDimensions,
+  mime: 'image/png' | 'image/jpeg' = 'image/png',
+  quality?: number
 ): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -65,13 +67,18 @@ async function encodeImagePng(
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, width, height)
     return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((png) => {
-        if (png) {
-          resolve(png)
-        } else {
-          reject(new Error('Clipboard image could not be encoded as PNG'))
-        }
-      }, 'image/png')
+      canvas.toBlob(
+        (png) => {
+          if (png) {
+            resolve(png)
+          } else {
+            const format = mime === 'image/png' ? 'PNG' : 'JPEG'
+            reject(new Error(`Clipboard image could not be encoded as ${format}`))
+          }
+        },
+        mime,
+        quality
+      )
     })
   } finally {
     canvas.width = 0
@@ -100,13 +107,13 @@ export async function convertImageBlobToPng(
     }
     if (!downscaleToFit) {
       assertClipboardImageDimensionsWithinLimit({ width, height })
-      const png = await encodeImagePng(image, { width, height })
+      const png = await encodeCanvasImageBlob(image, { width, height })
       assertClipboardImageByteLengthWithinLimit(png.size)
       return png
     }
     return await encodeClipboardImageWithinLimit(
       { width, height },
-      (size) => encodeImagePng(image, size),
+      (size) => encodeCanvasImageBlob(image, size),
       (png) => png.size
     )
   } finally {

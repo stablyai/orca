@@ -9,9 +9,11 @@ import {
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../shared/agent-session/agent-session-attachments'
+import type { AgentSessionPreparedImageSource } from '../../../shared/agent-session/agent-session-attachment-upload'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { AgentSessionFittedImageUploads } from './agent-session-fitted-image-uploads'
 import { IMAGE_FILE_MIME_TYPES } from '../../../shared/file-preview/image-mime-types'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
@@ -21,6 +23,8 @@ import {
 import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
+  fittedAttachmentOriginalId,
+  fittedAttachmentUploadId,
   parseAgentSessionAttachmentStorePath
 } from './agent-session-attachment-references'
 
@@ -30,10 +34,6 @@ const NOT_FOUND = 'Attachment upload was not found'
 const NOT_AN_IMAGE = 'Not an attachment image'
 const PREVIEW_TOO_LARGE = 'file_too_large'
 
-function isTooLarge(error: unknown): boolean {
-  return error instanceof Error && error.message === PREVIEW_TOO_LARGE
-}
-
 type InFlightUpload = {
   callerKey: string
   uploadDir: string
@@ -41,6 +41,7 @@ type InFlightUpload = {
   expectedLength: number
   receivedLength: number
   writing: boolean
+  preparedFor?: AgentSessionPreparedImageSource & { sessionId: string }
 }
 
 export type AgentSessionAttachmentStoreOptions = {
@@ -50,6 +51,7 @@ export type AgentSessionAttachmentStoreOptions = {
 export class AgentSessionAttachmentStore {
   private readonly uploads = new ChunkedUploadRegistry<InFlightUpload>({
     maxConcurrent: UPLOAD_MAX_CONCURRENT,
+    maxOptional: 2,
     ttlMs: UPLOAD_IDLE_TTL_MS,
     tooManyMessage: 'Too many attachment uploads are in progress',
     notFoundMessage: NOT_FOUND,
@@ -59,14 +61,20 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
+  readonly fittedImages: AgentSessionFittedImageUploads
 
   constructor(
     readonly rootDir: string,
     private readonly options: AgentSessionAttachmentStoreOptions
-  ) {}
+  ) {
+    this.fittedImages = new AgentSessionFittedImageUploads(rootDir)
+  }
 
   isUploadInFlight(uploadId: string): boolean {
-    return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
+    const originalId = fittedAttachmentOriginalId(uploadId)
+    return originalId
+      ? this.uploads.has(originalId) || this.fittedImages.hasReaders(uploadId)
+      : this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
   async startUpload(args: {
@@ -74,11 +82,15 @@ export class AgentSessionAttachmentStore {
     sessionId: string
     name: string
     byteLength: number
+    preparedFor?: AgentSessionPreparedImageSource
   }): Promise<{ uploadId: string }> {
     if (!this.options.hasSession(args.sessionId)) {
       throw new Error('This chat is not on this host')
     }
-    return this.stageUpload(args)
+    return this.stageUpload({
+      ...args,
+      preparedFor: args.preparedFor ? { ...args.preparedFor, sessionId: args.sessionId } : undefined
+    })
   }
 
   /** Only after the caller has verified the destination on this host. */
@@ -86,17 +98,22 @@ export class AgentSessionAttachmentStore {
     callerKey: string
     name: string
     byteLength: number
+    preparedFor?: InFlightUpload['preparedFor']
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
-    const uploadId = this.uploads.create((id) => ({
-      callerKey: args.callerKey,
-      uploadDir: join(this.rootDir, id),
-      name,
-      expectedLength: args.byteLength,
-      receivedLength: 0,
-      writing: false
-    }))
-    const uploadDir = join(this.rootDir, uploadId)
+    const uploadId = this.uploads.create(
+      (id) => ({
+        callerKey: args.callerKey,
+        uploadDir: join(this.rootDir, args.preparedFor ? fittedAttachmentUploadId(id) : id),
+        name,
+        expectedLength: args.byteLength,
+        receivedLength: 0,
+        writing: false,
+        preparedFor: args.preparedFor
+      }),
+      args.preparedFor !== undefined
+    )
+    const { uploadDir } = this.uploads.require(uploadId)
     try {
       await mkdir(uploadDir, { recursive: true })
       await writeFile(join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), '', { flag: 'wx' })
@@ -149,11 +166,13 @@ export class AgentSessionAttachmentStore {
         throw new Error('Attachment upload is incomplete')
       }
       const finalPath = join(upload.uploadDir, upload.name)
-      // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
-      await renameFileWithWindowsRetryAsync(
-        join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
-        finalPath
-      )
+      await this.fittedImages.trackCommit(upload.preparedFor, async () => {
+        const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+        await renameFileWithWindowsRetryAsync(partPath, finalPath)
+        if (upload.preparedFor) {
+          this.fittedImages.remember(upload.preparedFor.sessionId, upload.preparedFor, finalPath)
+        }
+      })
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
       await removeQuietly(upload.uploadDir)
@@ -268,7 +287,8 @@ export class AgentSessionAttachmentStore {
       })
     } catch (error) {
       // Uniform failures reveal nothing about unrelated server files.
-      throw new Error(isTooLarge(error) ? PREVIEW_TOO_LARGE : NOT_AN_IMAGE)
+      const tooLarge = error instanceof Error && error.message === PREVIEW_TOO_LARGE
+      throw new Error(tooLarge ? PREVIEW_TOO_LARGE : NOT_AN_IMAGE)
     }
     if (!read.isBinary || !read.mimeType?.startsWith('image/')) {
       throw new Error(NOT_AN_IMAGE)
@@ -279,9 +299,7 @@ export class AgentSessionAttachmentStore {
     )
   }
 
-  clearInFlightForTests(): void {
-    this.uploads.clear()
-  }
+  clearInFlightForTests = (): void => this.uploads.clear()
 
   private requireOwned(uploadId: string, callerKey: string): InFlightUpload {
     const upload = this.uploads.require(uploadId)

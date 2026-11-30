@@ -81,6 +81,7 @@ export function createQueuedRigProvider(
     ...(options.reportsEffort ? { effort: options.reportsEffort } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
+    imagePreparation: () => (options.agent === 'claude' ? 'host' : undefined),
     open: (input) =>
       options.endedBeforeAcquire === 'during-startup' &&
       input.acquisitionGeneration === KEPT_ENDED_GENERATION

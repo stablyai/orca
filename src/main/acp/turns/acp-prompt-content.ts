@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ACP_INLINE_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
@@ -21,6 +22,7 @@ import {
   readNodeFileWithinLimit
 } from '../../../shared/file-content/node-bounded-file-reader'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import type { PrepareAgentMessageImages } from '../../native-chat/agent-images/agent-image-fit-client'
 import { ACP_MAX_LINE_BYTES } from '../transport/acp-peer-limits'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -33,7 +35,6 @@ const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
 // Budget raw images for base64's 4:3 expansion and leave room for text.
 const ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES = Math.floor((ACP_PROMPT_LINE_BUDGET * 3) / 4) - 1024 * 1024
 // OpenCode 2 fails the turn for any image or linked file over 20 MiB.
-const ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
 const MAX_IMAGE_COUNT = 20
 const READ_TIMEOUT_MS = 15_000
 
@@ -64,7 +65,8 @@ function hostImagePath(block: NativeChatImageRefBlock): string | null {
 async function imageBlock(
   block: NativeChatImageRefBlock,
   remainingBytes: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  originalPath?: string
 ): Promise<{ block: ContentBlock; bytes: number }> {
   if (block.url?.startsWith('data:')) {
     const match = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(block.url)
@@ -75,8 +77,8 @@ async function imageBlock(
     if (bytes === 0) {
       throw attachmentProblem({ reason: 'empty' })
     }
-    if (bytes > ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES) {
-      throw attachmentProblem({ reason: 'tooLarge', limit: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES })
+    if (bytes > ACP_INLINE_ATTACHMENT_MAX_BYTES) {
+      throw attachmentProblem({ reason: 'tooLarge', limit: ACP_INLINE_ATTACHMENT_MAX_BYTES })
     }
     if (bytes > remainingBytes) {
       throw attachmentProblem({ reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES })
@@ -89,10 +91,10 @@ async function imageBlock(
   }
   const mimeType = agentInlineImageMimeType(path)
   const fallback = {
-    block: { type: 'text' as const, text: formatNativeChatFileReference(path) },
+    block: { type: 'text' as const, text: formatNativeChatFileReference(originalPath ?? path) },
     bytes: 0
   }
-  const maxBytes = Math.min(remainingBytes, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES)
+  const maxBytes = Math.min(remainingBytes, ACP_INLINE_ATTACHMENT_MAX_BYTES)
   if (!mimeType || maxBytes <= 0) {
     return fallback
   }
@@ -122,12 +124,14 @@ async function imageBlock(
 
 /** `mentionRoot` links each `@path` there, for agents that read only linked files. */
 export async function acpPromptBlocks(
-  body: AgentJournalMessageItem,
+  originalBody: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  prepareImages?: PrepareAgentMessageImages,
+  preparationSignal?: AbortSignal
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
-  const blocks: ContentBlock[] = body.blocks.map((block) => {
+  const blocks: ContentBlock[] = originalBody.blocks.map((block) => {
     if (block.type === 'text') {
       return { type: 'text', text: block.text }
     }
@@ -135,15 +139,39 @@ export async function acpPromptBlocks(
     return { type: 'text', text: path ? formatNativeChatFileReference(path) : '' }
   })
   if (mentionRoot !== undefined) {
-    const texts = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    blocks.push(
-      ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
+    const texts = originalBody.blocks.flatMap((block) =>
+      block.type === 'text' ? [block.text] : []
     )
+    blocks.push(...(await acpFileMentionLinks(texts, mentionRoot, ACP_INLINE_ATTACHMENT_MAX_BYTES)))
   }
   const blockBytes = (block: ContentBlock): number => Buffer.byteLength(JSON.stringify(block))
   let encodedBytes =
     2 + Math.max(0, blocks.length - 1) + blocks.reduce((n, b) => n + blockBytes(b), 0)
-  const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
+  const deadline = AbortSignal.timeout(READ_TIMEOUT_MS)
+  const signal = preparationSignal ? AbortSignal.any([preparationSignal, deadline]) : deadline
+  let body = originalBody
+  if (acceptsImages && prepareImages) {
+    const images = originalBody.blocks.filter((block) => block.type === 'image-ref')
+    const maxTotalBytes = Math.min(
+      ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES,
+      3 * Math.floor((ACP_PROMPT_LINE_BUDGET - encodedBytes) / 4)
+    )
+    if (
+      maxTotalBytes > 0 &&
+      images.length > 0 &&
+      images.length <= MAX_IMAGE_COUNT &&
+      images.every((block) => {
+        const path = hostImagePath(block)
+        return !block.path || (path !== null && agentInlineImageMimeType(path) !== null)
+      })
+    ) {
+      body = await prepareImages(originalBody, signal, {
+        maxCount: MAX_IMAGE_COUNT,
+        maxTotalBytes,
+        maxBytesPerFile: ACP_INLINE_ATTACHMENT_MAX_BYTES
+      })
+    }
+  }
   let imageCount = 0
   let imageBytes = 0
   for (const [index, block] of body.blocks.entries()) {
@@ -177,7 +205,9 @@ export async function acpPromptBlocks(
       : imageCount >= MAX_IMAGE_COUNT
         ? 0
         : Math.min(ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES - imageBytes, encodedCapacity)
-    const image = await imageBlock(block, remainingBytes, signal)
+    const original = originalBody.blocks[index]
+    const originalPath = original?.type === 'image-ref' ? hostImagePath(original) : null
+    const image = await imageBlock(block, remainingBytes, signal, originalPath ?? undefined)
     if (image.block.type === 'image') {
       imageCount += 1
     }
@@ -204,7 +234,9 @@ export async function acpDispatchPrompt(
     spec: Pick<AcpLaunchSpec, 'agent' | 'dialect'>
     connection: Pick<AcpStructuredConnection, 'initialize'>
     cwd: string
-  }
+  },
+  prepareImages?: PrepareAgentMessageImages,
+  signal?: AbortSignal
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
   if (isWithheldCommand(body, session.spec.dialect.withheldCommands ?? [])) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
@@ -213,10 +245,13 @@ export async function acpDispatchPrompt(
     })
   }
   try {
+    const acceptsImages = await acpSessionAcceptsImages(session)
     return await acpPromptBlocks(
       body,
-      await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      acceptsImages,
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      prepareImages,
+      signal
     )
   } catch (error) {
     if (error instanceof AcpPromptContentError) {

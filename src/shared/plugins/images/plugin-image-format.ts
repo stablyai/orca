@@ -1,3 +1,5 @@
+import { pngAnimation, preserveAnimatedImage } from '../../file-content/image-file-signature'
+
 /**
  * Reads an image's format and size from its header only. Why never decode: plugin images come
  * from strangers, and the checks that matter for trust (format, pixel bounds, animation, bytes)
@@ -49,17 +51,8 @@ function readPng(bytes: Uint8Array): PluginImageInfo | string {
   if (ascii(bytes, 12, 4) !== 'IHDR') {
     return 'PNG has no header chunk'
   }
-  // Why scan chunks: APNG marks animation with an acTL chunk before the first image data.
-  for (let offset = 8; offset + 8 <= bytes.length;) {
-    const length = uint32be(bytes, offset)
-    const type = ascii(bytes, offset + 4, 4)
-    if (type === 'acTL') {
-      return 'animated images are not allowed'
-    }
-    if (type === 'IDAT' || type === 'IEND') {
-      break
-    }
-    offset += 12 + length
+  if (pngAnimation(bytes) === true) {
+    return 'animated images are not allowed'
   }
   return { format: 'png', width: uint32be(bytes, 16), height: uint32be(bytes, 20) }
 }
@@ -86,8 +79,7 @@ function readJpeg(bytes: Uint8Array): PluginImageInfo | string {
 function readWebp(bytes: Uint8Array): PluginImageInfo | string {
   const chunk = ascii(bytes, 12, 4)
   if (chunk === 'VP8X') {
-    const flags = bytes[20] ?? 0
-    if (flags & 0x02) {
+    if (preserveAnimatedImage(bytes, 'webp')) {
       return 'animated images are not allowed'
     }
     return { format: 'webp', width: uint24le(bytes, 24) + 1, height: uint24le(bytes, 27) + 1 }

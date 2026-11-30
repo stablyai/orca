@@ -14,6 +14,7 @@ import { journalDomainStoppedHistoryInputs } from './journal-domain-stopped-inpu
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { AgentSessionJournalError } from './writing/journal-write-guards'
 
 /** Claim stopped text with its carrier's pending handover, before any provider write. */
 export function applyJournalDomainDispatchCommand(
@@ -28,9 +29,14 @@ export function applyJournalDomainDispatchCommand(
   const { input } = operation
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
   const submission = journalDomainSubmission(scope, input.clientMessageId)
+  if (submission?.dispatchState !== 'pending') {
+    throw new AgentSessionJournalError(
+      'journal_row_rejected',
+      'Cannot hand over an input that is no longer pending'
+    )
+  }
   const canCarry =
     input.turnScope.kind === 'thread' &&
-    submission &&
     agentSessionSendDeliversStoppedHistory(submission, input.body) &&
     agentSessionSendCarriesStoppedHistory(input.body)
   const floor = canCarry ? new JournalSqlStatusContext(scope).contextFloor() : 0

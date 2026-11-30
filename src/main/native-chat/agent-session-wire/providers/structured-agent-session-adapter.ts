@@ -12,6 +12,7 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls } from './structured-agent-session-adapter-account'
+import type { PrepareAgentMessageImages } from '../../agent-images/agent-image-fit-client'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport
@@ -212,10 +213,14 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   releaseAcquisition?(input: { sessionId: string }): Promise<boolean>
   hasOwnedAcquisition?(sessionId: string): boolean
   stoppedAcquisition?(sessionId: string): AcquisitionReceipt | undefined
+  /** Opt in to fitting before dispatch or after the adapter checks live image support. */
+  imagePreparation?(sessionId: string): 'host' | 'adapter' | undefined
   dispatch(input: {
     sessionId: string
     clientMessageId: string
     body: AgentJournalMessageItem
+    /** ACP prepares local images only after its live child confirms image support. */
+    prepareImages?: PrepareAgentMessageImages
     /** Apply immutable submission choices only to this dispatch. */
     executionOptions?: AgentSessionExecutionOptions
     /** Abort only before provider write, preserving the original signal reason so the host knows it was unwritten. */

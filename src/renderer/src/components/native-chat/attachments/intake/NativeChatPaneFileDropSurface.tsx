@@ -15,6 +15,7 @@ import {
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
+import { agentInlineImageMimeType } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   makeNativeChatPaneFileDropHandlers,
   type NativeChatPaneDropClaim,
@@ -92,19 +93,30 @@ export function NativeChatPaneFileDropSurface({
     consumer: (destination) => destination?.preparationConsumer ?? 'agent',
     // A paired server's chat uploads the bytes; any other owner refuses with a notice.
     acceptsBrowserFiles: true,
+    keepFileByPath: (destination, file, path) => {
+      if (
+        !destination?.imagePreparationMaxBytes ||
+        file.size === 0 ||
+        file.size > destination.imagePreparationMaxBytes
+      ) {
+        return false
+      }
+      const mimeType = agentInlineImageMimeType(path)
+      return mimeType !== null && mimeType !== 'image/gif'
+    },
     sequence,
     canAccept: (event) => {
       const claim = claimForTarget(event.target)
       return Boolean(claim && !claim.disabled)
     },
     captureDestination: (event) => claimForTarget(event.target)?.captureExternalDrop(),
-    onDrop: async (prepared, { destination }) => {
+    onDrop: async (prepared, { destination, filesByPath }) => {
       setIsDragActive(false)
       for (const failure of prepared.failures) {
         const message = getNativeFileDropRejectionMessage(failure)
         toast.error(message.title, { description: message.description })
       }
-      await destination?.(prepared.paths)
+      await destination?.(prepared.paths, filesByPath)
     }
   })
   const register = useMemo<RegisterPaneDropClaim>(
