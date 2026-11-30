@@ -38,35 +38,49 @@ export function parseAutomationRunsValue(
   return parseAutomationRunValues(value)
 }
 
-export function parseAutomationRunValues(
-  values: readonly unknown[]
+/** One run's stored row, without its position in the history. */
+export type AutomationRunEntry = Omit<AutomationRunPayload, 'ordinal'>
+
+export function parseAutomationRunValue(value: unknown): AutomationRunEntry | undefined {
+  if (!isRecord(value) || typeof value.id !== 'string') {
+    return undefined
+  }
+  const payload = JSON.stringify(value)
+  if (payload === undefined) {
+    return undefined
+  }
+  return { id: value.id, payload, contentHash: hashProfileStatePayload(payload) }
+}
+
+/** Undefined when a run is invalid or repeats an id, which per-run rows can't hold. */
+export function automationRunsFromEntries(
+  count: number,
+  entryAt: (index: number) => AutomationRunEntry | undefined
 ): ParsedAutomationRunsReplacement | undefined {
   const ids = new Set<string>()
   const runs: AutomationRunPayload[] = []
   const aggregate = createHash('sha256').update('[')
-  for (const [ordinal, value] of values.entries()) {
-    if (!isRecord(value) || typeof value.id !== 'string' || ids.has(value.id)) {
-      return undefined
-    }
-    const runPayload = JSON.stringify(value)
-    if (runPayload === undefined) {
+  for (let ordinal = 0; ordinal < count; ordinal++) {
+    const entry = entryAt(ordinal)
+    if (entry === undefined || ids.has(entry.id)) {
       return undefined
     }
     if (ordinal > 0) {
       aggregate.update(',')
     }
-    aggregate.update(runPayload, 'utf8')
-    ids.add(value.id)
-    runs.push({
-      id: value.id,
-      ordinal,
-      payload: runPayload,
-      contentHash: hashProfileStatePayload(runPayload)
-    })
+    aggregate.update(entry.payload, 'utf8')
+    ids.add(entry.id)
+    runs.push({ id: entry.id, ordinal, payload: entry.payload, contentHash: entry.contentHash })
   }
   return {
     presence: AUTOMATION_RUNS_ARRAY,
     contentHash: aggregate.update(']').digest('hex'),
     runs
   }
+}
+
+export function parseAutomationRunValues(
+  values: readonly unknown[]
+): ParsedAutomationRunsReplacement | undefined {
+  return automationRunsFromEntries(values.length, (index) => parseAutomationRunValue(values[index]))
 }

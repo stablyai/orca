@@ -58,8 +58,8 @@ export type ProfileStateDomainMutation = Omit<ProfileStateDomainReplacement, 'ex
 export type ProfileStateDomainTransaction = {
   expectedRevision: number
   replacements: readonly ProfileStateDomainMutation[]
-  /** Enable selective run-row updates from Store's changed projection. */
-  automationRunsAfter?: readonly unknown[]
+  /** Selective run-row updates from Store's changed projection, or the writer's parsed rows. */
+  automationRunsAfter?: Parameters<typeof prepareProfileStateAutomationRunsDelta>[1]
   /** Changed entries of split domains, applied to their stored copies in this transaction. */
   patches?: readonly ProfileStateDomainPatch[]
   /** The writer's patch support; only the writer worker sends patches. */
