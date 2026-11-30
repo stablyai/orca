@@ -466,23 +466,82 @@ describe('ACP orchestration mail steering', () => {
 })
 
 describe('ACP idle confirmation', () => {
-  it('keeps the agent while a call that outran its turn is still running', async () => {
-    const chat = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
-    const update = (fields: Record<string, unknown>) =>
-      chat.agent.notify('session/update', {
-        sessionId: SESSION,
-        update: { toolCallId: 'daemon-call', ...fields }
+  it.each(['completed', 'failed'] as const)(
+    'keeps the agent while a call that outran its turn runs and releases it when %s',
+    async (finalStatus) => {
+      const chat = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+      const update = (fields: Record<string, unknown>) =>
+        chat.agent.notify('session/update', {
+          sessionId: SESSION,
+          update: { toolCallId: 'daemon-call', ...fields }
+        })
+      update({
+        sessionUpdate: 'tool_call',
+        title: 'node server.js',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'node server.js', IsDaemon: true }
       })
-    update({
-      sessionUpdate: 'tool_call',
-      title: 'node server.js',
-      kind: 'execute',
-      status: 'in_progress',
-      rawInput: { CommandLine: 'node server.js', IsDaemon: true }
+      await chat.finish()
+      expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+      update({ sessionUpdate: 'tool_call_update', status: finalStatus })
+      await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+    }
+  )
+
+  it('does not pin an idle agent for a cancelled call or a closed child', async () => {
+    const cancelled = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+    cancelled.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cancelled-call',
+        title: 'sleep 60',
+        kind: 'execute',
+        status: 'in_progress'
+      }
     })
+    await cancelled.finish('cancelled')
+    expect(cancelled.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
+
+    const dead = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
+    dead.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'orphaned-call',
+        title: 'node server.js',
+        kind: 'execute',
+        status: 'in_progress'
+      }
+    })
+    await dead.finish()
+    expect(await dead.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+    dead.agent.close()
+    await vi.waitFor(() => expect(dead.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+  })
+
+  it('keeps an agent while a call runs inside an unprompted wakeup turn', async () => {
+    const chat = await openChat(undefined, 'cursor', { dialect: ANTIGRAVITY_ACP_DIALECT })
     await chat.finish()
-    expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
-    update({ sessionUpdate: 'tool_call_update', status: 'completed' })
+    expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'wakeup-call',
+        title: 'pnpm test',
+        kind: 'execute',
+        status: 'in_progress'
+      }
+    })
+    await vi.waitFor(async () =>
+      expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+    )
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 'wakeup-call', status: 'completed' }
+    })
     await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
   })
 })

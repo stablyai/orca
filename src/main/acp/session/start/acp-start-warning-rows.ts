@@ -45,6 +45,7 @@ function outdatedAgentRows(
     {
       type: 'item.update',
       item: `agent-outdated:${version}`,
+      lossWarning: true,
       body: { ...agentSessionHostStatusBody(outdated.notice), tone: 'warning' },
       join: { thread: providerSessionId }
     }
