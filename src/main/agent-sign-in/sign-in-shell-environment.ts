@@ -312,7 +312,9 @@ async function signInPersistedWindowsPath(
  *  refresh after a missing program: a run started after `askedAt`, or the saved PATH reread. */
 export async function signInHostShellEnvironment(
   operation: SignInPreparation,
-  afterMiss?: { askedAt: number }
+  afterMiss?: { askedAt: number },
+  /** One click's private capture, reused where chat would reuse its result (Windows' miss). */
+  click: { captured?: NodeJS.ProcessEnv } = {}
 ): Promise<NodeJS.ProcessEnv> {
   const peek = peekLoginShellEnvironment()
   const windows = process.platform === 'win32'
@@ -323,8 +325,11 @@ export async function signInHostShellEnvironment(
   } else if (peek.last && (!refreshShell || peek.lastStartedAt > (afterMiss?.askedAt ?? Infinity))) {
     // Chat serves the prior map while a stale one refreshes; sign-in uses it and skips that refresh.
     env = peek.last.env
+  } else if (click.captured && !refreshShell) {
+    env = click.captured
   } else {
     env = await captureShellEnvironmentPrivately({ ...peek, shell: peek.shell }, operation)
+    click.captured = env
   }
   if (!windows) {
     return env

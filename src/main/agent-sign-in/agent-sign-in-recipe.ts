@@ -124,8 +124,9 @@ async function resolveChatProgram(
     return { command, prefixArgs, env }
   }
   const askedAt = Date.now()
+  const click: { captured?: NodeJS.ProcessEnv } = {}
   try {
-    const first = await resolveFrom(await signInHostShellEnvironment(operation))
+    const first = await resolveFrom(await signInHostShellEnvironment(operation, undefined, click))
     if (!isMissingProgram(first.command)) {
       return first
     }
@@ -137,7 +138,7 @@ async function resolveChatProgram(
       throw error
     }
   }
-  const again = await resolveFrom(await signInHostShellEnvironment(operation, { askedAt }))
+  const again = await resolveFrom(await signInHostShellEnvironment(operation, { askedAt }, click))
   if (isMissingProgram(again.command)) {
     // Sign-in runs an exact file; a bare name would leave the choice to a PATH search.
     throw new AgentSessionPreSpawnError(`${again.command} isn't installed on this computer`, {
