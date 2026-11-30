@@ -70,9 +70,9 @@ function contentPointAt(at: PanZoomPoint): PanZoomPoint {
 it('double-tap after a drag at fit zooms around the content under the finger', () => {
   mount()
   const drag = (from: PanZoomPoint, to: PanZoomPoint): void => {
-    act(() => panZoom!.handlers.onPointerDown(pointer('pointerdown', from)))
-    act(() => panZoom!.handlers.onPointerMove(pointer('pointermove', to)))
-    act(() => panZoom!.handlers.onPointerUp(pointer('pointerup', to)))
+    act(() => panZoom!.handlers.onPointerDown?.(pointer('pointerdown', from)))
+    act(() => panZoom!.handlers.onPointerMove?.(pointer('pointermove', to)))
+    act(() => panZoom!.handlers.onPointerUp?.(pointer('pointerup', to)))
   }
   const fittedTop = panZoom!.offset!.y
   drag({ x: 196, y: 400 }, { x: 196, y: 600 })
