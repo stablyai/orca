@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -6,7 +7,10 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  parseHooksJsonText,
+  readHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -37,6 +41,7 @@ import {
   hasManagedCommand,
   removeInstalledConfig
 } from './hooks-json-bundle'
+import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'config', 'hooks.json')
@@ -79,8 +84,23 @@ export class AntigravityHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
+    const configPath = getConfigPath()
+    const raw = await readFile(configPath, 'utf8').catch(() => null)
+    const config = raw === null ? null : parseHooksJsonText(raw)
+    if (raw === null || !config) {
+      return
+    }
+    const refresh = refreshAntigravityHookEntries(raw, config, (event) =>
+      getManagedCommand(getManagedScriptPath(), event)
+    )
+    if (!refresh.managedHooksPresent) {
+      return
+    }
     if (process.platform === 'win32' && !(await scriptStillExists(getManagedScriptPath()))) {
       // Nothing to refresh, so skip resolving the runtime path.
+      if (refresh.serialized !== raw) {
+        writeHooksJson(configPath, config, { serialized: refresh.serialized, expectedRaw: raw })
+      }
       return
     }
     const runtimePath =
@@ -106,6 +126,9 @@ export class AntigravityHookService {
       getManagedScriptPath(),
       getManagedScript('local', runtimePath)
     )
+    if (refresh.serialized !== raw) {
+      writeHooksJson(configPath, config, { serialized: refresh.serialized, expectedRaw: raw })
+    }
   }
 
   getStatus(): AgentHookInstallStatus {
