@@ -231,4 +231,110 @@ describe('direct-grace head start across network changes', () => {
       supervisor.stop()
     }
   })
+
+  it('widens an armed 0 ms timer back to 2.5 s when app-resume discovers home Wi-Fi', async () => {
+    vi.useFakeTimers()
+    let localNetwork: string | null = null
+    let directHere = false
+    let relayAvailable = false
+    const openRelay = vi.fn<OpenRelayFn>(() =>
+      relayAvailable
+        ? new FakeRelaySession('connected')
+        : new FakeRelaySession('disconnected', new Error('relay offline'))
+    )
+    const logical = new FakeLogicalClient('connecting', 'lan')
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openRelay,
+        readLocalNetwork: vi.fn(async () => localNetwork),
+        lastGoodPathWasDirectHere: vi.fn(async () => directHere)
+      })
+    )
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      const cellularDials = openRelay.mock.calls.length
+      expect(cellularDials).toBeGreaterThanOrEqual(1)
+
+      // Background on cellular, return home to Wi-Fi, and let cooldown clear while backgrounded.
+      supervisor.setForeground(false)
+      relayAvailable = true
+      localNetwork = 'WIFI:192.168.5'
+      directHere = true
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      // Foregrounding arms a 0 ms timer from stale cellular state; app-resume refreshes before timers fire.
+      supervisor.setForeground(true)
+      supervisor.nudge('app-resume')
+      for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve()
+      }
+
+      await vi.advanceTimersByTimeAsync(2_499)
+      expect(openRelay).toHaveBeenCalledTimes(cellularDials)
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(openRelay).toHaveBeenCalledTimes(cellularDials + 1)
+    } finally {
+      supervisor.stop()
+    }
+  })
+
+  it('waits for an in-flight recordGoodPath write before refreshing on network change', async () => {
+    vi.useFakeTimers()
+    let localNetwork: string | null = 'WIFI:192.168.5'
+    let persistedDirect = false
+    let finishWrite: () => void = () => {}
+    const recordGoodPath = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishWrite = () => {
+            persistedDirect = true
+            resolve()
+          }
+        })
+    )
+    const lastGoodPathWasDirectHere = vi.fn(async () => persistedDirect)
+    const openRelay = vi.fn<OpenRelayFn>(() => new FakeRelaySession('connected'))
+    const logical = new FakeLogicalClient('connected', 'lan')
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openRelay,
+        recordGoodPath,
+        readLocalNetwork: vi.fn(async () => localNetwork),
+        lastGoodPathWasDirectHere
+      })
+    )
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(recordGoodPath).toHaveBeenCalledTimes(1)
+
+      // A refresh overlaps the pending write from onConnected() and must not read before the write settles.
+      localNetwork = 'WIFI:192.168.6'
+      supervisor.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(lastGoodPathWasDirectHere).not.toHaveBeenCalled()
+
+      finishWrite()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(lastGoodPathWasDirectHere).toHaveBeenCalledTimes(1)
+
+      // The refreshed direct head start kept the persisted true value instead of the pre-write false.
+      logical.publishState('connecting')
+      await vi.advanceTimersByTimeAsync(2_499)
+      expect(openRelay).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(openRelay).toHaveBeenCalledTimes(1)
+    } finally {
+      supervisor.stop()
+    }
+  })
 })

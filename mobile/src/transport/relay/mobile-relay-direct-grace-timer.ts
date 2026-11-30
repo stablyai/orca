@@ -15,6 +15,8 @@ export class MobileRelayDirectGraceTimer {
   private directHeadStart: boolean | null = null
   // Monotonic counter so a connection or newer network change wins over an in-flight storage read.
   private pathReadGeneration = 0
+  // Tracks the latest in-flight path write so a refresh reads after it persists.
+  private pendingRecord: Promise<void> | null = null
 
   constructor(
     private readonly dependencies: DirectGraceTimerDependencies,
@@ -42,7 +44,14 @@ export class MobileRelayDirectGraceTimer {
     this.clear()
     const path = this.logical.getActivePath() === 'relay' ? 'relay' : 'direct'
     this.directHeadStart = path === 'direct'
-    void this.dependencies.recordGoodPath(this.hostId, path)
+    const write = Promise.resolve(this.dependencies.recordGoodPath(this.hostId, path))
+      .catch(() => {})
+      .finally(() => {
+        if (this.pendingRecord === write) {
+          this.pendingRecord = null
+        }
+      })
+    this.pendingRecord = write
   }
 
   // Race only unauthenticated direct progress; healthy LAN and already-failed direct recovery need no extra relay socket.
@@ -71,6 +80,12 @@ export class MobileRelayDirectGraceTimer {
 
   private async readLastGoodPath(): Promise<void> {
     const generation = ++this.pathReadGeneration
+    if (this.pendingRecord) {
+      await this.pendingRecord
+      if (generation !== this.pathReadGeneration) {
+        return
+      }
+    }
     let directHere: boolean
     try {
       directHere = await this.dependencies.lastGoodPathWasDirectHere(this.hostId)
@@ -81,8 +96,9 @@ export class MobileRelayDirectGraceTimer {
     if (generation !== this.pathReadGeneration) {
       return
     }
+    const wasImmediate = this.directHeadStart === false
     this.directHeadStart = directHere
-    if (!this.directHeadStart && this.timer) {
+    if (this.timer && wasImmediate !== !directHere) {
       this.clear()
       this.arm()
     }
