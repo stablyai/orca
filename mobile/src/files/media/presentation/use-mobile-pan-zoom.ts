@@ -55,7 +55,6 @@ function pinchOf(points: PanZoomPoint[]): Pinch {
 export function useMobilePanZoom(
   content: PanZoomSize | null,
   upscale: boolean,
-  /** Chrome over the canvas edges: fit scale still uses the whole canvas, but content is centered and panned clear of the chrome. */
   insets?: PanZoomInsets
 ): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)

@@ -12,7 +12,6 @@ type Props = {
   size?: PanZoomSize | null
   /** Let fit enlarge past natural size; vectors stay sharp. */
   upscale?: boolean
-  /** Chrome drawn over the canvas edges that zoomed content can pan clear of. */
   insets?: PanZoomInsets
   onError?: () => void
 }
