@@ -214,6 +214,10 @@ function transitionHookPresence(
     !owner.suspended &&
     sender?.platform === 'win32' &&
     !hasSeparateHookSessionAdmission(owner.agent) &&
+    // A subagent or teammate shares its parent's session but is never the owner's process.
+    !incoming.toolAgentId &&
+    !incoming.teammateName &&
+    !incoming.hookEventName?.startsWith('Subagent') &&
     owner.agent === incoming.agentPresence?.agent &&
     owner.session !== undefined &&
     owner.session === sessionId

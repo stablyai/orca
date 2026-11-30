@@ -12,6 +12,7 @@
 mod agent_process;
 mod bounded_stdin;
 
+use agent_process::AgentImages;
 use bounded_stdin::{read_json_payload, Limits};
 use std::env;
 use std::fs::File;
@@ -51,8 +52,8 @@ struct Agent {
     event_var: Option<&'static str>,
     /// Seen only by the calling script; agent hosts that run the exe directly get 0.
     exit_code: i32,
-    /// Images the agent's own process runs as; another first non-shell ancestor yields no identity.
-    images: &'static [&'static str],
+    /// How the agent's own process is recognized; anything else first above the shells yields no identity.
+    images: AgentImages,
 }
 
 // Why first: Claude-compatible permission hooks fail closed on empty stdout (#14818).
@@ -69,8 +70,12 @@ fn agent(name: &str) -> Option<Agent> {
             stdin_limits: None,
             event_var: None,
             exit_code: 0,
-            // Native installs run claude.exe; npm installs run node.exe (or bun.exe).
-            images: &["claude.exe", "node.exe", "bun.exe"],
+            // Native installs run claude.exe; npm and bun installs run Claude Code's package script.
+            images: AgentImages {
+                native: &["claude.exe"],
+                runtimes: &["node.exe", "bun.exe"],
+                entrypoints: &["\\@anthropic-ai\\claude-code"],
+            },
         }),
         "antigravity" => Some(Agent {
             source: "antigravity",
@@ -79,7 +84,11 @@ fn agent(name: &str) -> Option<Agent> {
             stdin_limits: Some(&ANTIGRAVITY_STDIN_LIMITS),
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
             exit_code: ANTIGRAVITY_HANDLED_EXIT_CODE,
-            images: &["agy.exe", "node.exe"],
+            images: AgentImages {
+                native: &["agy.exe"],
+                runtimes: &[],
+                entrypoints: &[],
+            },
         }),
         _ => None,
     }
@@ -142,7 +151,7 @@ fn run(agent: &Agent) {
         form.push(("hook_event_name", var(event_var)));
     }
     // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
-    let identity = agent_process::capture(agent.images);
+    let identity = agent_process::capture(&agent.images);
     post(agent.source, &port, &token, &form, &payload, identity.as_deref());
 }
 

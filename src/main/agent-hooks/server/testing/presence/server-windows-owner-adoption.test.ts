@@ -46,6 +46,17 @@ describe('a Windows pane owner recorded before its hooks proved a process', () =
       JSON.stringify({ ...process, pid: 5151 })
     )
     expect(ownsProcess()).toBe(false)
+    // Nor does a subagent of the owner's own session.
+    await post(
+      {
+        hook_event_name: 'PostToolUse',
+        session_id: 'session-a',
+        agent_id: 'subagent-1',
+        tool_name: 'Bash'
+      },
+      JSON.stringify({ ...process, pid: 6262 })
+    )
+    expect(ownsProcess()).toBe(false)
     await post(
       { hook_event_name: 'PostToolUse', session_id: 'session-a', tool_name: 'Bash' },
       agentProcess
