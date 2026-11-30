@@ -1,4 +1,5 @@
 import { acpEffortOption, acpInteractionModeValue, acpSelectChoices } from './acp-select-choices'
+import { keepAcpMode } from './acp-kept-mode'
 import { acpChatModel, acpModelMenuModels, withFastModeOption } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand } from './acp-session-slash-command'
@@ -161,7 +162,7 @@ export class AcpStructuredOptions {
     if (!configOptions) {
       return
     }
-    this.configOptions = configOptions
+    this.configOptions = keepAcpMode(this.configOptions, configOptions)
     if (this.writing === 0 && this.unsettled.size === 0) {
       if (this.select('model')) {
         this.unobservedCurrent.delete('model')
@@ -304,10 +305,8 @@ export class AcpStructuredOptions {
 
   reported(): Readonly<Record<string, string>> {
     const { current } = this.read()
-    return {
-      ...(current.model ? { model: current.model } : {}),
-      ...(current.effort ? { effort: current.effort } : {})
-    }
+    const named = (key: 'model' | 'effort') => (current[key] ? { [key]: current[key] } : {})
+    return { ...named('model'), ...named('effort') }
   }
 
   observedCurrent(values?: Readonly<Partial<Record<string, string>>>) {

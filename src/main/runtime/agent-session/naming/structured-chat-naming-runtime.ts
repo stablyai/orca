@@ -90,7 +90,8 @@ export function structuredChatNamingDeps(
           'qwen-code',
           'cline',
           'devin',
-          'codebuddy'
+          'codebuddy',
+          'command-code'
         ].includes(record.provider)
       ) {
         return null

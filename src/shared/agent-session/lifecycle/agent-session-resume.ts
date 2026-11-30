@@ -13,6 +13,7 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 export const RESUMABLE_TUI_AGENTS = [
   'claude',
   'codebuddy',
+  'command-code',
   'codex',
   'qoder',
   'qoder-cn',
@@ -280,8 +281,12 @@ export function extractAgentProviderSession(
       const id = readSessionId(payload, ['conversation_id'])
       return id ? { key: 'conversation_id', id } : null
     }
+    // Command Code's ACP reopens a chat by its session id; hooks carry that same id.
+    case 'command-code': {
+      const id = readSessionId(payload, ['session_id', 'sessionId'])
+      return id ? { key: 'session_id', id } : null
+    }
     case 'amp':
-    case 'command-code':
       return null
   }
 }

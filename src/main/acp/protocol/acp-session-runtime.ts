@@ -7,6 +7,7 @@ import { callAcpSession } from './acp-session-call'
 import { AcpJsonRpcPeer, type AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import { answerAcpPermission, readAcpPermissionRequest } from './acp-permission-requests'
 import { readAcpSessionEvent, type AcpSessionEvent } from './acp-session-events'
+import { writeAcpLegacyMode } from './acp-legacy-mode-write'
 import {
   setupAcpSession,
   type AcpSessionStarted,
@@ -31,7 +32,6 @@ import {
   type SetSessionConfigOptionRequest,
   type SetSessionConfigOptionResponse,
   type SetSessionModeRequest,
-  type SetSessionModeResponse,
   type SetSessionModelRequest,
   type SetSessionModelResponse
 } from '../generated/acp-protocol.generated'
@@ -190,9 +190,9 @@ export class AcpSessionRuntime {
     return this.peer.notify('session/cancel', params)
   }
 
-  async setMode(modeId: string, meta?: Meta): Promise<SetSessionModeResponse> {
+  setMode(modeId: string, meta?: Meta, timeoutMs: number | null = null) {
     const params: SetSessionModeRequest = { sessionId: this.sessionId(), modeId, ...withMeta(meta) }
-    return this.call('session/set_mode', params, SetSessionModeResponseSchema)
+    return this.call('session/set_mode', params, SetSessionModeResponseSchema, undefined, timeoutMs)
   }
 
   requestExtension(method: string, params: unknown, timeoutMs = 30_000): Promise<unknown> {
@@ -228,6 +228,11 @@ export class AcpSessionRuntime {
     received?: (response: SetSessionConfigOptionResponse) => void,
     timeoutMs: number | null = null
   ): Promise<SetSessionConfigOptionResponse> {
+    const legacy = await writeAcpLegacyMode(this, this.started, configId, value, meta, timeoutMs)
+    if (legacy) {
+      received?.(legacy)
+      return legacy
+    }
     const params = { configId, sessionId: this.sessionId(), ...withMeta(meta) }
     const request =
       typeof value === 'boolean'

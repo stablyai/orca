@@ -56,6 +56,7 @@ export function acpWithCurrentMode(
     : null
 }
 
+/** The mode Orca derived from a legacy `modes` list, which agents never report as an option. */
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */
 export function acpEffortOption(options: readonly SessionConfigOption[]): SelectOption | null {
   let effort: SelectOption | null = null
