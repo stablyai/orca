@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
 import { Check, Copy } from 'lucide-react'
+import { writeNativeChatMessage } from './native-chat-message-clipboard'
+import type { ClipboardChatMessage } from '../../../../../../shared/clipboard/clipboard-paste-content'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
@@ -8,11 +10,13 @@ import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 /** Use Electron clipboard IPC for reliable copying in renderer contexts; show inline success without a toast. */
 export function NativeChatCopyButton({
   text,
+  attachments,
   label: copyLabel,
   platformLineEndings = false,
   className
 }: {
   text: string
+  attachments?: ClipboardChatMessage
   /** What this button copies, when it is not the whole message. */
   label?: string
   platformLineEndings?: boolean
@@ -34,7 +38,9 @@ export function NativeChatCopyButton({
 
   const handleCopy = useCallback(async () => {
     try {
-      await window.api.ui.writeClipboardText(platformLineEndings ? toCodeClipboardText(text) : text)
+      await writeNativeChatMessage(
+        attachments ?? (platformLineEndings ? toCodeClipboardText(text) : text)
+      )
       setCopied(true)
       if (resetTimerRef.current !== null) {
         window.clearTimeout(resetTimerRef.current)
@@ -46,7 +52,7 @@ export function NativeChatCopyButton({
     } catch {
       /* best-effort: clipboard can reject when unfocused */
     }
-  }, [platformLineEndings, text])
+  }, [attachments, platformLineEndings, text])
 
   const label = copied
     ? t('components.native-chat.copyMessage.copied', 'Copied')

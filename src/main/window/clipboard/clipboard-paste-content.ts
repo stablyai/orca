@@ -1,3 +1,4 @@
+import { isCopiedChatMessage } from './clipboard-chat-message'
 import { clipboard } from 'electron'
 import { clipboardFormatSnapshot } from './clipboard-formats'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
@@ -26,6 +27,9 @@ export async function readClipboardPasteContent(
     return { text, filePaths: [], linkHtml: '', hasImage: null }
   }
   const filePaths = options.skipFilePaths ? [] : await readClipboardCopiedFilePaths(reader)
+  if (options.chatMessage && (await isCopiedChatMessage(reader, filePaths))) {
+    return { text, filePaths, chatMessage: true, linkHtml: '', hasImage: null }
+  }
   const linkHtml = options.linkHtml
     ? await reader
         .readHtml()

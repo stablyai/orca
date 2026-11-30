@@ -1,3 +1,5 @@
+import { CHAT_CLIPBOARD_HTML_ATTRIBUTE } from '../../../../../shared/clipboard/clipboard-paste-content'
+import { isChatAttachmentStorePath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
 import {
   clipboardEventPromptText,
@@ -16,10 +18,11 @@ export type ClipboardEventLike = {
   clipboardData: DataTransfer | null
   preventDefault: () => void
   defaultPrevented: boolean
+  isTrusted?: boolean
 }
 
 /** Use drop-style resolution only when every copied file has a local path and text contains labels alone. */
-export function clipboardEventCopiedFilePaths(event: ClipboardEventLike): string[] {
+function clipboardEventFilePaths(event: ClipboardEventLike): string[] {
   const fs = window.api?.fs
   // The web fallback proxy fabricates methods absent from the concrete namespace.
   const getPathForFile = fs && 'getPathForFile' in fs ? fs.getPathForFile : undefined
@@ -44,7 +47,24 @@ export function clipboardEventCopiedFilePaths(event: ClipboardEventLike): string
     }
     paths.push(path)
   }
+  return paths
+}
+
+export function clipboardEventCopiedFilePaths(
+  event: ClipboardEventLike,
+  paths = clipboardEventFilePaths(event)
+): string[] {
   return copiesOnlyFiles(event.clipboardData?.getData('text/plain') ?? '', paths) ? paths : []
+}
+
+/** Chromium may expose just the files of a mixed native item. Read Orca's caption from that same copy. */
+export function chatClipboardEventFiles(event: ClipboardEventLike) {
+  const paths = clipboardEventFilePaths(event)
+  const readNative =
+    event.isTrusted === true &&
+    ((paths.length > 0 && paths.every(isChatAttachmentStorePath)) ||
+      event.clipboardData?.getData('text/html').includes(CHAT_CLIPBOARD_HTML_ATTRIBUTE) === true)
+  return { paths: clipboardEventCopiedFilePaths(event, paths), readNative }
 }
 
 /** The event's prompt text, with any rich-text links kept as Markdown. */
@@ -60,6 +80,7 @@ export function clipboardEventPastedText(
 
 /** Separate copied-file labels from prompt text; reuse eventFilePaths when the event already resolved them. */
 type ClipboardPasteRead = {
+  chatMessage?: boolean
   text: string
   copiedFilePaths: string[]
   /** Null when the read skipped the image check. */
@@ -102,9 +123,18 @@ export async function readClipboardPasteText(
   const read = await window.api.ui.readClipboardPasteContent({
     maxBytes,
     linkHtml: true,
+    chatMessage: eventFilePaths === undefined,
     imageProbe,
     skipFilePaths: eventFilePaths !== undefined
   })
+  if (read.chatMessage) {
+    return {
+      text: read.text,
+      copiedFilePaths: read.filePaths,
+      hasImage: false,
+      chatMessage: true
+    }
+  }
   const { text, hasImage, imageProbeError } = read
   const filePaths = eventFilePaths ?? read.filePaths
   if (!copiesOnlyFiles(text, filePaths)) {

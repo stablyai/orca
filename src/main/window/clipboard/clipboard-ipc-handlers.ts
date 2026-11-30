@@ -3,6 +3,7 @@ import {
   writeClipboardBuffer,
   writeClipboardPng
 } from './clipboard-formats'
+import { writeChatMessageToClipboard } from './clipboard-chat-message'
 import { app, clipboard, ipcMain, nativeImage } from 'electron'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
@@ -37,6 +38,7 @@ import {
 } from '../../../shared/clipboard/clipboard-image'
 import {
   writeFileToClipboard,
+  normalizeClipboardWriteFileRequest,
   type ClipboardFileDeps,
   type ClipboardFileResult
 } from './clipboard-file-copy'
@@ -63,11 +65,6 @@ import { restoreNativeChatPastes } from '../../native-chat/paste-files/native-ch
 import { savePastedTextAsFile, type SavePastedTextAsFileArgs } from './native-chat-pasted-text-file'
 import { agentSessionPastedImageName } from '../../../shared/agent-session/agent-session-attachments'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
-
-type ClipboardWriteFileRequest = {
-  filePath: string
-  connectionId?: string
-}
 
 export type ClipboardHandlerOptions = {
   /** This machine's chat attachment store, after starting its chat host; null when it can't. */
@@ -125,6 +122,7 @@ export function registerClipboardHandlers(
     ipcMain.removeHandler('clipboard:writeSelectionText')
     ipcMain.removeHandler('clipboard:writeImage')
     ipcMain.removeHandler('clipboard:writeFile')
+    ipcMain.removeHandler('clipboard:writeChatMessage')
     ipcMain.removeHandler('clipboard:saveImageAsTempFile')
     ipcMain.removeHandler('clipboard:savePastedTextAsFile')
     ipcMain.removeHandler('clipboard:readImageThumbnail')
@@ -249,6 +247,10 @@ export function registerClipboardHandlers(
       })
     }
   )
+  ipc.handle('clipboard:writeChatMessage', (event, text: string, paths: unknown) => {
+    assertTrustedClipboardSender(event)
+    return writeChatMessageToClipboard(text, paths, handlerOptions.localChatAttachmentStore)
+  })
   ipc.handle('clipboard:writeText', async (event, text: string) => {
     assertTrustedClipboardTextSender(event)
     try {
@@ -299,22 +301,4 @@ export function registerClipboardHandlers(
       await writeClipboardPng(clipboardImagePngBytes(buffer, image))
     })
   })
-}
-
-function normalizeClipboardWriteFileRequest(args: unknown): ClipboardWriteFileRequest | null {
-  if (typeof args === 'string') {
-    return { filePath: args }
-  }
-  if (!args || typeof args !== 'object' || Array.isArray(args)) {
-    return null
-  }
-  const filePath = (args as { filePath?: unknown }).filePath
-  if (typeof filePath !== 'string') {
-    return null
-  }
-  const connectionId = (args as { connectionId?: unknown }).connectionId
-  if (typeof connectionId === 'string' && connectionId.trim() !== '') {
-    return { filePath, connectionId }
-  }
-  return { filePath }
 }

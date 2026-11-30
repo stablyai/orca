@@ -27,24 +27,28 @@ import { NativeChatConnectorNoAccessNote } from '../../NativeChatConnectorNoAcce
 import { NativeChatDetailsDisclosure } from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { localChatMessageAttachments } from '../actions/native-chat-message-clipboard'
+import type { ClipboardChatMessage } from '../../../../../../shared/clipboard/clipboard-paste-content'
 
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
 
-/** Sending replaces the timestamp without changing row height; image-only prompts offer no text copy. */
+/** Sending replaces the timestamp without changing row height. */
 function UserMessageMeta({
   markdown,
+  attachments,
   timestamp,
   sending,
   rewind
 }: {
   markdown: string
+  attachments?: ClipboardChatMessage
   timestamp: number | null
   sending: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!markdown && timestamp === null && !sending && !rewind) {
+  if (!markdown && !attachments && timestamp === null && !sending && !rewind) {
     return null
   }
   return (
@@ -53,8 +57,12 @@ function UserMessageMeta({
       data-native-chat-find-skip={sending ? undefined : true}
       className={cn('flex select-none items-center gap-1', !sending && USER_META_REVEAL)}
     >
-      {markdown ? (
-        <NativeChatCopyButton text={markdown} className={sending ? USER_META_REVEAL : undefined} />
+      {markdown || attachments ? (
+        <NativeChatCopyButton
+          text={markdown}
+          attachments={attachments}
+          className={sending ? USER_META_REVEAL : undefined}
+        />
       ) : null}
       {sending ? (
         <span className="text-xs whitespace-nowrap text-chat-foreground-faint">
@@ -93,6 +101,11 @@ export function NativeChatUserMessageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   // Agent-authored input belongs to the turn but uses a left-aligned sender row instead of the person’s bubble.
+  const attachments = localChatMessageAttachments(
+    message,
+    markdown,
+    structuredAttachments ? runtimeContext : null
+  )
   const from = message.from
   const sending = deliveryNotice?.sending === true
   const slackPost = useNativeChatSlackMirrorPost(message.id)
@@ -107,7 +120,7 @@ export function NativeChatUserMessageRow({
     <div
       ref={rowRef}
       // Read by the context menu: only rows showing the hover copy or rewind offer them there.
-      data-native-chat-message-id={markdown ? message.id : undefined}
+      data-native-chat-message-id={markdown || attachments ? message.id : undefined}
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
       className={cn('group relative flex flex-col gap-0.5', from ? 'items-start' : 'items-end')}
@@ -181,6 +194,7 @@ export function NativeChatUserMessageRow({
       ) : null}
       {!from ? (
         <UserMessageMeta
+          attachments={attachments}
           markdown={markdown}
           timestamp={message.timestamp}
           sending={sending}

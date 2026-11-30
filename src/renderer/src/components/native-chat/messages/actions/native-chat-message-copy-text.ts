@@ -9,14 +9,22 @@ import {
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { localChatMessageAttachments } from './native-chat-message-clipboard'
+import type { ClipboardChatMessage } from '../../../../../../shared/clipboard/clipboard-paste-content'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
-/** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
+/** The copy payload of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
-  messageId: string
-): string | null {
+  messageId: string,
+  context: RuntimeFileOperationArgs | null | undefined
+): string | ClipboardChatMessage | null {
   const slot = slots.find((entry) => entry.kind === 'message' && entry.message.id === messageId)
-  return slot?.kind === 'message' ? nativeChatRowCopyText(slot.message) : null
+  if (slot?.kind !== 'message') {
+    return null
+  }
+  const text = nativeChatRowCopyText(slot.message)
+  return localChatMessageAttachments(slot.message, text, context) ?? text
 }
 
 /** What "Copy message" copies for a row drawing `message`. */

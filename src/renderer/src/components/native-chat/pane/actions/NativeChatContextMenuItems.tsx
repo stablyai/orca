@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+import { writeNativeChatMessage } from '../../messages/actions/native-chat-message-clipboard'
 
 function copyText(text: string): void {
   // Best-effort, as the row Copy buttons are: the clipboard can reject when unfocused.
@@ -62,7 +63,7 @@ export function NativeChatContextMenuTargetItems({
         </DropdownMenuItem>
       ) : null}
       {messageText ? (
-        <DropdownMenuItem onSelect={() => copyText(messageText)}>
+        <DropdownMenuItem onSelect={() => void writeNativeChatMessage(messageText).catch(() => {})}>
           <Copy />
           {t('components.native-chat.copyMessage.copy', 'Copy message')}
         </DropdownMenuItem>
