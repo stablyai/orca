@@ -3,11 +3,14 @@ import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ResourcePtyGroup, ResourcePtyRow as PtyRow } from './resource-pty-view-model'
 import { ResourcePtyRow } from './ResourcePtyRow'
+import { cn } from '@/lib/class-names'
+import { RESOURCE_ROW_CLS, ResourceRowLead } from '../popover/resource-usage-metrics'
+import { resourceProjectGroupLabel } from '../popover/resource-project-group-label'
 
 type ListItem =
   | { kind: 'project'; key: string; name: string | null; count: number }
   | { kind: 'workspace'; key: string; name: string; count: number }
-  | { kind: 'session'; key: string; row: PtyRow }
+  | { kind: 'session'; key: string; row: PtyRow; level: number }
 
 export function ResourcePtyList({
   groups,
@@ -52,7 +55,8 @@ export function ResourcePtyList({
           })
         }
         for (const row of workspace.rows) {
-          result.push({ kind: 'session', key: row.identity, row })
+          // Same rule as Resources: a terminal's checkbox sits under its parent's name.
+          result.push({ kind: 'session', key: row.identity, row, level: workspace.name ? 2 : 1 })
         }
       }
     }
@@ -63,7 +67,7 @@ export function ResourcePtyList({
       rows={items}
       getRowKey={(item) => item.key}
       scrollElement={scrollElement}
-      estimateRowHeightPx={40}
+      estimateRowHeightPx={28}
       announceListPosition
       renderRow={(item) => {
         switch (item.kind) {
@@ -71,20 +75,32 @@ export function ResourcePtyList({
             return (
               <h3
                 key={item.key}
-                className="flex justify-between px-3 pt-3 pb-1 text-2xs font-semibold uppercase tracking-wide"
+                className={cn(RESOURCE_ROW_CLS, 'font-medium hover:bg-transparent')}
+                title={item.name ?? undefined}
               >
-                <span>{item.name ?? t('resourceManager.pty.unassigned', 'Unassigned')}</span>
-                <span>{item.count}</span>
+                <ResourceRowLead level={0}>
+                  <span className="min-w-0 flex-1 truncate">
+                    {item.name === null
+                      ? t('resourceManager.pty.unassigned', 'Unassigned')
+                      : resourceProjectGroupLabel(item.name, t)}
+                  </span>
+                </ResourceRowLead>
+                <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                  {item.count}
+                </span>
               </h3>
             )
           case 'workspace':
             return (
               <div
                 key={item.key}
-                className="flex justify-between py-1 pr-4 pl-3 text-xs text-muted-foreground"
+                className={cn(RESOURCE_ROW_CLS, 'hover:bg-transparent')}
+                title={item.name}
               >
-                <span className="truncate">{item.name}</span>
-                <span>{item.count}</span>
+                <ResourceRowLead level={1}>
+                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                </ResourceRowLead>
+                <span className="shrink-0 text-muted-foreground tabular-nums">{item.count}</span>
               </div>
             )
           case 'session':
@@ -92,6 +108,7 @@ export function ResourcePtyList({
               <ResourcePtyRow
                 key={item.key}
                 row={item.row}
+                level={item.level}
                 observedAt={observedAt}
                 unverifiable={unverifiable}
                 ending={!!item.row.session.exiting || ending.has(item.row.identity)}
