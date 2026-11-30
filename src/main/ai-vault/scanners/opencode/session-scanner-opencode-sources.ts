@@ -9,6 +9,7 @@ import {
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import { discoverOpenCodeSessions } from './sqlite/session-scanner-opencode-sqlite-discovery'
 import { listOpenCode2SqliteSessionsViaWorker } from './reader-transport/session-scanner-opencode-sqlite-worker-spawn'
+import { listedOpenCode2SessionsById } from '../opencode2/session-scanner-opencode2-sqlite-list'
 import { isOpenCodeV2DatabaseName } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import { splitOpenCodeSqliteCandidate } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type {
@@ -82,7 +83,7 @@ async function discoverDistinctOpenCodeSessions(
   issues: AiVaultScanIssue[],
   options: AiVaultScanOptions
 ): Promise<{ opencode: SessionFileDiscovery; opencode2: SessionFileDiscovery }> {
-  const [opencode, opencode2] = await Promise.all([
+  const [opencode, listedOpenCode2] = await Promise.all([
     discoverOpenCodeSessions({
       storageDir,
       dbPaths: dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path))),
@@ -95,7 +96,64 @@ async function discoverDistinctOpenCodeSessions(
     // Current releases share opencode.db with v1; the worker checks for v2 tables.
     discoverOpenCode2Sessions(storageDir, dbPaths, limit, issues, options)
   ])
+  const opencode2 = includeSharedOpenCode2SessionsOutsideWindow(opencode, listedOpenCode2, dbPaths)
   return { opencode: omitOpenCodeSessionsClaimedByOpenCode2(opencode, opencode2), opencode2 }
+}
+
+/** A shared id inside only the v1 window still belongs to OpenCode 2, matching an unlimited sweep. */
+export function includeSharedOpenCode2SessionsOutsideWindow(
+  opencode: SessionFileDiscovery,
+  opencode2: SessionFileDiscovery,
+  dbPaths: readonly string[]
+): SessionFileDiscovery {
+  const files = includeSharedFiles(opencode.files, opencode2.files, dbPaths)
+  const scopeFiles =
+    opencode.scopeFiles === undefined
+      ? opencode2.scopeFiles
+      : includeSharedFiles(opencode.scopeFiles, opencode2.scopeFiles ?? [], dbPaths)
+  if (files === opencode2.files && scopeFiles === opencode2.scopeFiles) {
+    return opencode2
+  }
+  return {
+    ...opencode2,
+    files,
+    ...(scopeFiles && scopeFiles.length > 0 ? { scopeFiles } : {})
+  }
+}
+
+function includeSharedFiles(
+  opencodeFiles: readonly FileWithMtime[],
+  opencode2Files: readonly FileWithMtime[],
+  dbPaths: readonly string[]
+): FileWithMtime[] {
+  const claimed = new Set<string>()
+  for (const file of opencode2Files) {
+    const parsed = splitOpenCodeSqliteCandidate(file.path, 'opencode2')
+    if (parsed) {
+      claimed.add(`${parsed.dbPath}\0${parsed.sessionId}`)
+    }
+  }
+  const missingByDatabase = new Map<string, string[]>()
+  for (const file of opencodeFiles) {
+    const parsed = splitOpenCodeSqliteCandidate(file.path, 'opencode')
+    if (!parsed || !dbPaths.includes(parsed.dbPath)) {
+      continue
+    }
+    const key = `${parsed.dbPath}\0${parsed.sessionId}`
+    if (claimed.has(key)) {
+      continue
+    }
+    const ids = missingByDatabase.get(parsed.dbPath) ?? []
+    if (!ids.includes(parsed.sessionId)) {
+      ids.push(parsed.sessionId)
+    }
+    missingByDatabase.set(parsed.dbPath, ids)
+  }
+  const extras: FileWithMtime[] = []
+  for (const [dbPath, ids] of missingByDatabase) {
+    extras.push(...listedOpenCode2SessionsById(dbPath, ids))
+  }
+  return extras.length === 0 ? (opencode2Files as FileWithMtime[]) : [...opencode2Files, ...extras]
 }
 
 function opencodeSources(

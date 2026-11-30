@@ -3,7 +3,7 @@ import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
 } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import type { SessionFileCandidate } from '../../session-scanner-types'
+import type { FileWithMtime, SessionFileCandidate } from '../../session-scanner-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
@@ -82,6 +82,53 @@ function dedupeAndSortCandidates(candidates: SessionFileCandidate[]): SessionFil
   return [...candidatesBySessionId.values()].sort((left, right) => {
     return right.file.mtimeMs - left.file.mtimeMs
   })
+}
+
+/**
+ * Sessions that exist in `session_v2` even when they fall outside the newest-N window.
+ * A bounded v1 pass can still return those ids, and ownership has to match a full sweep.
+ */
+export function listedOpenCode2SessionsById(
+  dbPath: string,
+  sessionIds: readonly string[]
+): FileWithMtime[] {
+  if (sessionIds.length === 0) {
+    return []
+  }
+  let db: SyncDatabase | null = null
+  try {
+    db = openReadonlyDatabase(dbPath)
+    if (!canReadOpenCode2Sessions(db)) {
+      return []
+    }
+    const parentIdPredicate = columnExists(db, OPENCODE2_SESSION_TABLE, 'parent_id')
+      ? 'AND parent_id IS NULL'
+      : ''
+    const archivedPredicate = columnExists(db, OPENCODE2_SESSION_TABLE, 'time_archived')
+      ? 'AND time_archived IS NULL'
+      : ''
+    const files: FileWithMtime[] = []
+    const chunkSize = 200
+    for (let offset = 0; offset < sessionIds.length; offset += chunkSize) {
+      const chunk = sessionIds.slice(offset, offset + chunkSize)
+      const placeholders = chunk.map(() => '?').join(', ')
+      const statement = db.prepare(
+        `SELECT id, time_created, time_updated
+         FROM ${OPENCODE2_SESSION_TABLE}
+         WHERE id IN (${placeholders}) ${parentIdPredicate} ${archivedPredicate}`
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
+      const rows = statement.all(...chunk) as SessionRow[]
+      for (const row of rows) {
+        files.push(rowToCandidate(row, dbPath).file)
+      }
+    }
+    return files
+  } catch {
+    return []
+  } finally {
+    db?.close()
+  }
 }
 
 /** Skip databases without readable v2 session tables; report query failures as scan issues. */

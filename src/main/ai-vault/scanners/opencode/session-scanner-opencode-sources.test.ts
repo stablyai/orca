@@ -6,7 +6,10 @@ import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-
 import SyncDatabase from '../../../sqlite/sync-database'
 import type { SessionFileDiscovery } from '../../session-scanner-types'
 import { listOpenCode2SqliteSessions } from '../opencode2/session-scanner-opencode2-sqlite-list'
-import { omitOpenCodeSessionsClaimedByOpenCode2 } from './session-scanner-opencode-sources'
+import {
+  includeSharedOpenCode2SessionsOutsideWindow,
+  omitOpenCodeSessionsClaimedByOpenCode2
+} from './session-scanner-opencode-sources'
 import { listOpenCodeSqliteSessions } from './sqlite/session-scanner-opencode-sqlite-list'
 
 const roots: string[] = []
@@ -90,6 +93,66 @@ describe('OpenCode session ownership', () => {
       `${dbPath}#ses_v1`,
       `${dbPath}#ses_archived`
     ])
+  })
+
+  it('keeps a shared session on OpenCode 2 when it falls outside only the v2 window', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-opencode-window-'))
+    roots.push(root)
+    const dbPath = join(root, 'opencode.db')
+    const db = new SyncDatabase(dbPath)
+    db.exec(`
+      CREATE TABLE session (
+        id TEXT PRIMARY KEY,
+        parent_id TEXT,
+        time_created INTEGER NOT NULL,
+        time_updated INTEGER NOT NULL,
+        time_archived INTEGER
+      );
+      CREATE TABLE session_v2 (
+        id TEXT PRIMARY KEY,
+        parent_id TEXT,
+        time_created INTEGER NOT NULL,
+        time_updated INTEGER NOT NULL,
+        time_archived INTEGER
+      );
+    `)
+    const insertV1 = db.prepare(
+      'INSERT INTO session (id, parent_id, time_created, time_updated, time_archived) VALUES (?, NULL, 1, ?, NULL)'
+    )
+    const insertV2 = db.prepare(
+      'INSERT INTO session_v2 (id, parent_id, time_created, time_updated, time_archived) VALUES (?, NULL, 1, ?, NULL)'
+    )
+    insertV1.run('ses_shared', 5_000)
+    insertV1.run('ses_old', 1_000)
+    insertV2.run('ses_newer', 9_000)
+    insertV2.run('ses_shared', 2_000)
+    db.close()
+
+    const issues: AiVaultScanIssue[] = []
+    const [v1, v2] = await Promise.all([
+      listOpenCodeSqliteSessions({ dbPaths: [dbPath], limit: 1, issues }),
+      listOpenCode2SqliteSessions({ dbPaths: [dbPath], limit: 1, issues })
+    ])
+    expect(issues).toEqual([])
+    expect(v1.map((candidate) => candidate.file.path)).toEqual([`${dbPath}#ses_shared`])
+    expect(v2.map((candidate) => candidate.file.path)).toEqual([`${dbPath}#ses_newer`])
+
+    const opencode: SessionFileDiscovery = {
+      agent: 'opencode',
+      rootDir: root,
+      files: v1.map((candidate) => candidate.file)
+    }
+    const opencode2: SessionFileDiscovery = {
+      agent: 'opencode2',
+      rootDir: root,
+      files: v2.map((candidate) => candidate.file)
+    }
+    const owned = includeSharedOpenCode2SessionsOutsideWindow(opencode, opencode2, [dbPath])
+    const kept = omitOpenCodeSessionsClaimedByOpenCode2(opencode, owned)
+    expect(kept.files).toEqual([])
+    expect(owned.files.map((file) => file.path).sort()).toEqual(
+      [`${dbPath}#ses_newer`, `${dbPath}#ses_shared`].sort()
+    )
   })
 })
 
