@@ -15,6 +15,7 @@ import {
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
 import type { HelloMessage } from '../protocol/daemon-hello-protocol'
+import { answerAfterFence, retryableHelloRefusal } from './daemon-hello-fence'
 
 // Kernel probe timing can exceed this idle delay; producer-stall recovery has its own bound.
 const STREAM_SOCKET_KEEPALIVE_DELAY_MS = 30_000
@@ -43,8 +44,8 @@ type DaemonClientConnectionOptions = {
     providerRelayAcks?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
-    /** Awaited, when it returns one, before this hello is answered. */
-    beforeHello?: (hello: HelloMessage) => Promise<void> | undefined
+    /** Awaited, when it returns one, before this hello is answered; false turns the client away. */
+    beforeHello?: (hello: HelloMessage) => Promise<boolean> | undefined
   }
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
@@ -76,14 +77,7 @@ export class DaemonClientConnections {
     socket.on('error', () => socket.destroy())
 
     if (!this.options.isAcceptingWork()) {
-      socket.end(
-        encodeNdjson({
-          type: 'hello',
-          ok: false,
-          error: 'Daemon temporarily unavailable; reconnect',
-          retryable: true
-        })
-      )
+      socket.end(retryableHelloRefusal())
       return
     }
     const decoder = new StringDecoder('utf8')
@@ -163,7 +157,7 @@ export class DaemonClientConnections {
     }
     const fence = this.options.identity.beforeHello?.(hello)
     if (fence) {
-      void fence.then(() => !socket.destroyed && this.acceptHello(socket, hello, toolRelay))
+      answerAfterFence(socket, fence, () => this.acceptHello(socket, hello, toolRelay))
       return
     }
     this.acceptHello(socket, hello, toolRelay)

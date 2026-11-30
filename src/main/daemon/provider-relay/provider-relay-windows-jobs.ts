@@ -16,16 +16,26 @@ const EXITED_OUTPUT_GRACE_MS = 5000
 
 type HeldJob = { job: WindowsKillOnCloseJob; exited: Promise<void> }
 
+/** What these jobs read of the host's relays. */
+type RelayView = {
+  readonly stdoutEnded: boolean
+  readonly live: boolean
+  readonly attachedClientId: string | null
+  close(grace?: 'brief'): Promise<unknown>
+}
+
 /** Each Windows agent's kill-on-close job, held until its relay goes; the daemon's death closes
  *  them all, so no kept agent's tree outlives the daemon that owns it. */
 export class ProviderRelayWindowsJobs {
   private readonly held = new Map<string, HeldJob>()
+  /** Every adopted agent's exit, job or not, until its relay is retired. */
+  private readonly exits = new Map<string, Promise<void>>()
   /** A job refused a root once; this daemon's jobs can't be trusted to hold the next one. */
   private jobsRefused = false
 
   constructor(
     private readonly platform: NodeJS.Platform,
-    private readonly relay: (relayId: string) => { readonly stdoutEnded: boolean } | undefined
+    private readonly relays: ReadonlyMap<string, RelayView>
   ) {}
 
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
@@ -52,6 +62,7 @@ export class ProviderRelayWindowsJobs {
     managed: ManagedProviderProcess,
     log: (event: string, details?: Record<string, unknown>) => void
   ): void {
+    this.exits.set(relayId, managed.exitPromise)
     if (job.unassigned) {
       this.jobsRefused = true
       log('relay-unowned', { relayId, pid: managed.child.pid })
@@ -68,7 +79,10 @@ export class ProviderRelayWindowsJobs {
     // hears the exit; ending the job releases it.
     void managed.exitPromise.then(() => {
       setTimeout(() => {
-        if (this.held.get(relayId)?.job === job && this.relay(relayId)?.stdoutEnded === false) {
+        if (
+          this.held.get(relayId)?.job === job &&
+          this.relays.get(relayId)?.stdoutEnded === false
+        ) {
           job.terminate()
         }
       }, EXITED_OUTPUT_GRACE_MS).unref?.()
@@ -117,9 +131,29 @@ export class ProviderRelayWindowsJobs {
     }
   }
 
+  /**
+   * Ends every agent no app holds at once: its whole job (one kernel call, no tree walk), or a
+   * close where it has none. True once each is seen to exit within `waitMs`; false leaves the
+   * caller to refuse, since a writer may still run.
+   */
+  async endDetached(waitMs: number): Promise<boolean> {
+    const ending = [...this.relays].filter(([, relay]) => relay.live && !relay.attachedClientId)
+    for (const [relayId, relay] of ending) {
+      const held = this.held.get(relayId)
+      if (held) {
+        held.job.terminate()
+      } else {
+        void relay.close('brief').catch(() => {})
+      }
+    }
+    await waitAtMost(Promise.all(ending.map(([relayId]) => this.exits.get(relayId))), waitMs)
+    return ending.every(([, relay]) => !relay.live)
+  }
+
   /** A retired relay's agent may have left processes behind; its job ends them once the agent's
    *  own close (which a live one is given) has run. */
   retire(relayId: string): void {
+    this.exits.delete(relayId)
     const held = this.held.get(relayId)
     if (!held) {
       return
@@ -133,6 +167,7 @@ export class ProviderRelayWindowsJobs {
   async dispose(closing: Promise<unknown>, waitMs: number): Promise<void> {
     const jobs = [...this.held.values()]
     this.held.clear()
+    this.exits.clear()
     await waitAtMost(Promise.all([closing, ...jobs.map(({ exited }) => exited)]), waitMs)
     for (const { job } of jobs) {
       job.terminate()

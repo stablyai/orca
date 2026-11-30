@@ -52,7 +52,7 @@ export class ProviderRelayHost {
     this.options.log(event, details)
   )
   private readonly platform: NodeJS.Platform
-  private readonly windowsJobs: ProviderRelayWindowsJobs
+  readonly windowsJobs: ProviderRelayWindowsJobs
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   readonly supported: boolean
   private ready: Promise<Prepared> | null = null
@@ -63,7 +63,7 @@ export class ProviderRelayHost {
 
   constructor(private readonly options: RelayHostOptions) {
     this.platform = options.platform ?? process.platform
-    this.windowsJobs = new ProviderRelayWindowsJobs(this.platform, (id) => this.relays.get(id))
+    this.windowsJobs = new ProviderRelayWindowsJobs(this.platform, this.relays)
     this.supported = this.windowsJobs.supported
     this.toolRelayFront =
       this.supported && options.toolRelayFront && options.daemonInstance

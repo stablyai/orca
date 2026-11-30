@@ -5,7 +5,6 @@ import {
   type ProviderRelayCapability
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayHost } from './provider-relay-host'
-import { waitAtMost } from './provider-relay-bounded-wait'
 import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
 import type { HelloMessage } from '../protocol/daemon-hello-protocol'
 
@@ -30,7 +29,7 @@ type DaemonProviderRelayIdentity = Partial<
 > & {
   toolRelayFront?: DaemonToolRelayFront
   /** Holds back an app that can't reattach Windows kept agents until they end (Windows only). */
-  beforeHello?: (hello: HelloMessage) => Promise<void> | undefined
+  beforeHello?: (hello: HelloMessage) => Promise<boolean> | undefined
 }
 
 /** The daemon's chat-agent host and the hello capability that tells an app it may use it. */
@@ -51,13 +50,14 @@ export function createDaemonProviderRelays(options: DaemonProviderRelayOptions):
   })
   const identity: DaemonProviderRelayIdentity = {}
   if (process.platform === 'win32' && relays.supported) {
-    // Such an app would start a second agent beside each one it can't see.
+    // Such an app would start a second agent beside each one it can't see, so it waits until they
+    // have all exited, and is turned away (it reconnects) if one hasn't.
     identity.beforeHello = (hello) => {
       if (hello.role !== 'control' || hello.windowsProviderRelay === true) {
         return undefined
       }
       options.log.log('client-hello-unaware', { clientId: hello.clientId })
-      return endDetachedRelays(relays)
+      return relays.windowsJobs.endDetached(UNAWARE_APP_WAIT_MS)
     }
   }
   for (const capability of relays.supported ? advertised : []) {
@@ -69,14 +69,4 @@ export function createDaemonProviderRelays(options: DaemonProviderRelayOptions):
     identity.toolRelayFront = relays.toolRelayFront
   }
   return { relays, identity }
-}
-
-/** An app from before Windows kept agents can't reattach them, and would start a second agent beside
- *  each; the ones no app holds end first, within a bound, so the chat has one writer. */
-async function endDetachedRelays(relays: ProviderRelayHost): Promise<void> {
-  const ending = relays
-    .list()
-    .relays.filter((relay) => !relay.attached && relay.exit === null)
-    .map((relay) => relays.close(relay.relayId, 'brief').catch(() => {}))
-  await waitAtMost(Promise.all(ending), UNAWARE_APP_WAIT_MS)
 }
