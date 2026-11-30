@@ -9,11 +9,7 @@ import {
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
-import {
-  itemsByKindHeaderArgs,
-  itemsByKindHeadersSql,
-  readItemsByKindPage
-} from './journal-items-by-kind-page'
+import { readItemsByKind } from './journal-items-by-kind-page'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -184,21 +180,8 @@ export function readJournalDomainItems(
         }
       }
     }
-    case 'items-by-kind': {
-      const kinds = [...new Set(operation.kinds)]
-      const headers = kinds
-        .flatMap((kind) =>
-          db
-            .prepare(
-              itemsByKindHeadersSql(operation.running === true, operation.agentId !== undefined)
-            )
-            .all(...itemsByKindHeaderArgs(prefix, kind, operation))
-        )
-        .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-      const chosen = headers.slice(0, operation.limit)
-      const next = headers.length > operation.limit ? Number(chosen.at(-1)!.ordinal) : null
-      return { kind: 'items-by-kind', ...readItemsByKindPage(db, prefix, chosen, next) }
-    }
+    case 'items-by-kind':
+      return { kind: 'items-by-kind', ...readItemsByKind(db, prefix, operation) }
     case 'context-floor': {
       const row = db
         .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear

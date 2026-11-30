@@ -65,7 +65,7 @@ export function itemsByKindHeadersSql(running: boolean, byAgent = false): string
 }
 
 /** The headers query's bindings, in `itemsByKindHeadersSql`'s order. */
-export function itemsByKindHeaderArgs(
+function itemsByKindHeaderArgs(
   prefix: readonly [sessionId: string, epoch: string],
   kind: string,
   page: { agentId?: string; afterOrdinal: number; limit: number }
@@ -110,4 +110,25 @@ export function readItemsByKindPage(
         output_blob: row.output_blob
       })
   )
+}
+
+/** One page of rows of these kinds after an ordinal (all, running ones, or one agent's), in order. */
+export function readItemsByKind(
+  db: Database.Database,
+  prefix: readonly [sessionId: string, epoch: string],
+  page: {
+    kinds: readonly AgentJournalRenderItem['body']['kind'][]
+    running?: boolean
+    agentId?: string
+    afterOrdinal: number
+    limit: number
+  }
+): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
+  const sql = itemsByKindHeadersSql(page.running === true, page.agentId !== undefined)
+  const headers = [...new Set(page.kinds)]
+    .flatMap((kind) => db.prepare(sql).all(...itemsByKindHeaderArgs(prefix, kind, page)))
+    .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
+  const chosen = headers.slice(0, page.limit)
+  const next = headers.length > page.limit ? Number(chosen.at(-1)!.ordinal) : null
+  return readItemsByKindPage(db, prefix, chosen, next)
 }
