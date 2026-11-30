@@ -101,6 +101,7 @@ async function startWorker({
         stalls.reported(dispatchId, facts),
       release: (dispatchId: string) => stalls.release(dispatchId),
       retire: (dispatchId: string | null) => stalls.retire(dispatchId),
+      rescanLater: () => stalls.rescanLater(),
       dispose: () => stalls.dispose()
     }
   }
