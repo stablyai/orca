@@ -442,8 +442,10 @@ describe('a worker waiting on its own background task', () => {
       const orca = endWait('antigravity')
       expect(workerMail()).toEqual([])
       expect(
-        chatWaitsOnBackground({ getStatusSnapshotForPane: () => (row ? [row] : []) }, SESSION, (p) =>
-          orca.hasPendingFallback(p)
+        chatWaitsOnBackground(
+          { getStatusSnapshotForPane: () => (row ? [row] : []) },
+          SESSION,
+          (p) => orca.hasPendingFallback(p)
         )
       ).toBe(true)
 
@@ -488,8 +490,10 @@ describe('a worker waiting on its own background task', () => {
 
       expect(orca.hasPendingFallback(CHAT_PANE)).toBe(false)
       expect(
-        chatWaitsOnBackground({ getStatusSnapshotForPane: () => (row ? [row] : []) }, SESSION, (p) =>
-          orca.hasPendingFallback(p)
+        chatWaitsOnBackground(
+          { getStatusSnapshotForPane: () => (row ? [row] : []) },
+          SESSION,
+          (p) => orca.hasPendingFallback(p)
         )
       ).toBe(false)
       advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)

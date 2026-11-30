@@ -48,7 +48,8 @@ export function backgroundWaitReportDeps(
 > {
   let hasPendingFallback: ((paneKey: string) => boolean) | undefined
   return {
-    chatWaitsOnBackground: (sessionId) => chatWaitsOnBackground(rows, sessionId, hasPendingFallback),
+    chatWaitsOnBackground: (sessionId) =>
+      chatWaitsOnBackground(rows, sessionId, hasPendingFallback),
     backgroundStopRequestedSince,
     onBackgroundStopRequested,
     bindPendingFallback: (fn) => {
