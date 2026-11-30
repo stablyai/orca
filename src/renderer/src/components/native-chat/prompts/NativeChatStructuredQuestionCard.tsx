@@ -15,7 +15,8 @@ export function NativeChatStructuredQuestionCard({
   isSubmitting,
   shouldFocus,
   answerInputRef,
-  memoryKey
+  memoryKey,
+  joinedAbove
 }: {
   questions: readonly AgentJournalQuestion[]
   /** This prompt's occurrence in its chat, so a half-made answer survives a released view. */
@@ -26,6 +27,7 @@ export function NativeChatStructuredQuestionCard({
   isSubmitting?: boolean
   shouldFocus?: boolean
   answerInputRef?: RefObject<HTMLTextAreaElement | null>
+  joinedAbove?: React.ReactNode
 }): React.JSX.Element {
   const card = structuredQuestionCard(questions)
   return (
@@ -45,6 +47,7 @@ export function NativeChatStructuredQuestionCard({
       isSubmitting={isSubmitting}
       shouldFocus={shouldFocus}
       answerInputRef={answerInputRef}
+      joinedAbove={joinedAbove}
     />
   )
 }

@@ -99,6 +99,9 @@ export async function installOnJournal(
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
+    ...(deps.sessionMembershipCurrent
+      ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
+      : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
@@ -158,6 +161,19 @@ export async function installOnJournal(
               writeStructuredAgentSessionOrcaNote(installed, sessionId, clientMessageId, body),
             { outcome }
           )
+        }
+      }
+    })
+  }
+  const turnReplied = deps.turnContext?.turnReplied
+  if (turnReplied) {
+    // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
+    host.subscribeTurnCompletions({
+      id: 'host-turn-replied',
+      includeHeld: true,
+      emit: (event) => {
+        if (event.type === 'completion') {
+          turnReplied(event.completion.sessionId, event.completion.turnId)
         }
       }
     })

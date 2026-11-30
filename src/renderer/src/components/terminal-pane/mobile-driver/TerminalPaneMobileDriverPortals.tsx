@@ -1,6 +1,5 @@
 import { createPortal } from 'react-dom'
 import { MobileDriverOverlay } from './MobileDriverOverlay'
-import { HeldPaneRemoteViewportChip } from './RemoteViewportHeldChip'
 import { getDriverForPty } from '../../../lib/pane-manager/mobile-driver-state'
 import { getFitOverrideForPty } from '../../../lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { shouldShowMobileDriverOverlay } from './mobile-driver-overlay-visibility'
@@ -13,7 +12,6 @@ export function TerminalPaneMobileDriverPortals({
   controller: TerminalPaneController
 }): React.JSX.Element | null {
   const {
-    activePane,
     chatLeafId,
     effectiveChatViewMode,
     isActive,
@@ -21,8 +19,7 @@ export function TerminalPaneMobileDriverPortals({
     managedPanes,
     paneTransportsRef,
     restoreAllTerminalFits,
-    restorePaneTerminalFit,
-    searchOpen
+    restorePaneTerminalFit
   } = controller
   if (!isActive && !isVisible) {
     return null
@@ -41,28 +38,7 @@ export function TerminalPaneMobileDriverPortals({
         const paneSurface =
           effectiveChatViewMode && pane.leafId === chatLeafId ? 'chat' : 'terminal'
         if (!shouldShowMobileDriverOverlay(driver.kind, fitMode)) {
-          // Only held terminal panes mount the measuring chip; it yields the corner to an open find bar.
-          if (
-            fitMode !== 'remote-desktop-fit' ||
-            !fitOverride ||
-            paneSurface !== 'terminal' ||
-            (searchOpen && activePane?.id === pane.id)
-          ) {
-            return null
-          }
-          return createPortal(
-            <HeldPaneRemoteViewportChip
-              key={`remote-viewport-held-${pane.id}-${ptyId}`}
-              pane={pane}
-              ownerGrid={fitOverride}
-              onFitHere={(grid) => {
-                paneTransportsRef.current.get(pane.id)?.claimViewport?.(grid.cols, grid.rows)
-                pane.terminal.focus()
-              }}
-            />,
-            pane.container,
-            `remote-viewport-held-${pane.id}`
-          )
+          return null
         }
         if (shouldChatTakeOverMobileSurface(paneSurface)) {
           return null

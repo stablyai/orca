@@ -92,7 +92,7 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       this.orchestrationDbChanges.notify(facets)
       this.crewChanges.notify(facets)
     })
-    const teardown = () => {
+    const teardown = (notify: boolean) => {
       if (closed) {
         return
       }
@@ -101,9 +101,14 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       unwatchSources()
       unwatchDb()
       unwatchBackfill()
+      if (notify) {
+        // Invalidate any retained CrewReadModel host so it cannot query a closed SQLite handle.
+        this.orchestrationDbChanges.notify()
+        this.crewChanges.notify()
+      }
     }
-    const unwatchClose = db.onClose(teardown)
-    this.unwatchCrewDb = teardown
+    const unwatchClose = db.onClose(() => teardown(true))
+    this.unwatchCrewDb = () => teardown(false)
     this.orchestrationDbChanges.notify()
     this.crewChanges.notify()
     publishSources()

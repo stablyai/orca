@@ -25,3 +25,15 @@ export function readJournalDomainQueueRevision(db: Database.Database, sessionId:
     revision: Number(head.queue_revision)
   }
 }
+
+export function readJournalDomainWaitingCardCount(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string
+): number {
+  const row = db
+    .prepare(`SELECT COUNT(*) AS count FROM journal_queue_cards INDEXED BY journal_queue_order
+      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'`)
+    .get(sessionId, epoch)
+  return Number(row?.count ?? 0)
+}

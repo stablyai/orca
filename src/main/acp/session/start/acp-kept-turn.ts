@@ -7,7 +7,10 @@ import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
 } from '../acp-structured-session-adapter-deps'
-import { applyAcpLivePermissionMode } from '../../options/acp-live-permission-mode'
+import {
+  acpDeferredPermissionHooks,
+  applyAcpPermissionModeWithDeferral
+} from '../../options/acp-deferred-permission-mode'
 import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
@@ -63,7 +66,7 @@ export async function carryOnKeptAcpAgent<Opened>(
   child: AcpStructuredChild,
   deps: Pick<
     AcpStructuredSessionAdapterDeps,
-    'keptWork' | 'spec' | 'optionWriteTimeoutMs' | 'logger'
+    'keptWork' | 'spec' | 'optionWriteTimeoutMs' | 'logger' | 'onEvent'
   >,
   signal: AbortSignal
 ): Promise<Opened> {
@@ -81,13 +84,17 @@ export async function carryOnKeptAcpAgent<Opened>(
   // written live as a pick on a running chat is, without holding the reattach.
   if (child.spec.permissionModeConfig && child.permission !== 'own' && !kept.agentExited) {
     const timeoutMs = deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS
-    void applyAcpLivePermissionMode(child, child.permission, { timeoutMs }).catch(
-      (error: unknown) =>
-        deps.logger?.warn('writing the chat\u2019s mode to a kept agent failed', {
-          scope: 'kept-permission',
-          sessionId: child.sessionId,
-          error
-        })
+    void applyAcpPermissionModeWithDeferral(
+      child,
+      child.permission,
+      { timeoutMs },
+      acpDeferredPermissionHooks(child, deps)
+    ).catch((error: unknown) =>
+      deps.logger?.warn('writing the chat\u2019s mode to a kept agent failed', {
+        scope: 'kept-permission',
+        sessionId: child.sessionId,
+        error
+      })
     )
   }
   const command =

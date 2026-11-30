@@ -68,7 +68,7 @@ export function normalizeHookPayload(
     state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
   }
   const sessions = readPaneSessionContext(state, source, envelope, eventName)
-  const { providerSession, statusAdmissionSession } = sessions
+  const { providerSession, statusAdmissionSession, antigravityTranscriptOrigin } = sessions
   // Before prompt and tool caches: a helper's turn must not reset the root turn's caches either.
   const helper = routeJcodeHelperHook(state, source, envelope, options.bindingStatusByPaneKey)
   if (helper !== undefined) {
@@ -243,7 +243,8 @@ export function normalizeHookPayload(
     hookPayload: turnOrder.hookPayload,
     envelope: record,
     extractedPrompt,
-    previousOpenCodeMainAgent: options.previousOpenCodeMainAgent
+    previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
+    antigravityTranscriptOrigin
   })
   const providerSessionOnly =
     (source === 'pi' || source === 'prime-agent' || source === 'jcode') &&
@@ -302,9 +303,7 @@ export function normalizeHookPayload(
         : undefined,
     toolAgentType: readString(hookPayloadRecord, 'agent_type'),
     ...(source === 'claude'
-      ? {
-          claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(state, paneKey)
-        }
+      ? { claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(state, paneKey) }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
     ...(providerSession ? { providerSession } : {}),

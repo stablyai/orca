@@ -25,7 +25,9 @@ export const transientToastStylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden'
   },
   withAction: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  message: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  // A long message wraps beside its action; the action keeps its width and is never pushed off.
+  message: { flexShrink: 1, color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  actionPress: { flexShrink: 0 },
   action: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   actionPressed: { opacity: 0.6 }
 }))
