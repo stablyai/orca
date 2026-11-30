@@ -2,11 +2,10 @@
 // name, or an id) is looked up among the people the bot's connector sees, through Orca Cloud.
 import {
   isConnectorTrigger,
-  rulePeople,
-  withTriggerNames,
   type AutomationConnectorEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { rulePeople, withTriggerNames } from '../../shared/automation-trigger-filters'
 import {
   needsCiFinished,
   needsGitHub2,
@@ -75,6 +74,12 @@ export const WORKFLOW_TRIGGERS_UNSUPPORTED =
 export const CI_FINISHED_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send github.ci_finished yet: wait on github.ci_passed and github.ci_failed instead, or try again after it updates."
 
+export const PROJECT_TRIGGERS_UNSUPPORTED =
+  "This computer's Orca Cloud doesn't take project= yet: narrow by team with in=, or try again after it updates."
+
+const needsProject = (rule: AutomationEventTrigger) =>
+  isConnectorTrigger(rule) && (rule.project?.length ?? 0) > 0
+
 export const EXCEPT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take except= yet: leave it out, or try again after it updates."
 
@@ -83,13 +88,15 @@ const needsExcept = (rule: AutomationEventTrigger) =>
 
 /** What this host's Orca Cloud takes: rules on your own pull requests (`triggers.own`), GitHub's
  *  newer events and label= (`triggers.github2`), finished workflow runs (`triggers.workflows`),
- *  finished CI (`triggers.ci_finished`) and except= (`triggers.except`). */
+ *  finished CI (`triggers.ci_finished`), except= (`triggers.except`) and Linear's project=
+ *  (`triggers.project`). */
 export type CloudTriggers = {
   own: boolean
   github2: boolean
   workflows: boolean
   ciFinished: boolean
   except: boolean
+  project: boolean
 }
 
 /** Before Orca Cloud says what it takes: no rule that needs it. */
@@ -98,7 +105,8 @@ export const NO_CLOUD_TRIGGERS: CloudTriggers = {
   github2: false,
   workflows: false,
   ciFinished: false,
-  except: false
+  except: false,
+  project: false
 }
 
 /** The refusals above, for the rules this host's Orca Cloud takes as `takes` says. */
@@ -112,6 +120,7 @@ export function assertCloudTakesTriggers(
   refuseNewRules(takes.workflows, needsWorkflows, WORKFLOW_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.ciFinished, needsCiFinished, CI_FINISHED_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.except, needsExcept, EXCEPT_TRIGGERS_UNSUPPORTED, on, saved)
+  refuseNewRules(takes.project, needsProject, PROJECT_TRIGGERS_UNSUPPORTED, on, saved)
 }
 
 export const TRIGGER_PEOPLE_UNSUPPORTED =

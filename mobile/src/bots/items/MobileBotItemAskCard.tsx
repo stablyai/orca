@@ -20,6 +20,11 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
+import {
+  setMobileComposerFocused,
+  useMobileComposerFocused
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
   readBotItemAskCardDraft,
@@ -154,7 +159,9 @@ export function useMobileBotItemAskSlot({
   loaded,
   host,
   onOpenWithCard,
-  send
+  send,
+  commentScope,
+  hasDraft = false
 }: {
   /** The item on its host, whose card keeps its unsent picks and words when the page closes. */
   itemKey: string
@@ -172,6 +179,8 @@ export function useMobileBotItemAskSlot({
   /** The page opened with the card up: it starts at its title, not at the end of Activity. */
   onOpenWithCard: () => void
   send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
+  commentScope?: string | null
+  hasDraft?: boolean
 }): {
   card: React.JSX.Element | null
   /** The card or its strip stands for the question. */
@@ -187,9 +196,13 @@ export function useMobileBotItemAskSlot({
   const [folded, setFolded] = useState<string | null>(null)
   // As chat's card, it waits while dictation runs or lands in the box.
   const mic = useContext(BotItemCommentMicContext)
+  const micBusy = mic?.micActive === true || mic?.micProcessing === true
+  const commentFocused = useMobileComposerFocused(commentScope)
   const key = ask?.askId ?? null
+  const typingDeferral = useMobilePromptTypingDeferral(key, commentFocused || hasDraft || micBusy)
   const askOpen = ask !== null && !replying
-  const askShown = askOpen && folded !== key && online && !mic?.micActive && !mic?.micProcessing
+  const hidden = folded === key || typingDeferral.deferred
+  const askShown = askOpen && !hidden && online && !micBusy
   const opened = useRef(false)
   useEffect(() => {
     if (!opened.current && loaded) {
@@ -203,8 +216,9 @@ export function useMobileBotItemAskSlot({
     // The card takes the comment box's place: a keyboard up for the box would type into it unseen.
     if (askShown) {
       Keyboard.dismiss()
+      setMobileComposerFocused(commentScope, false)
     }
-  }, [askShown])
+  }, [askShown, commentScope])
   const hostItem = host?.item ?? null
   const hostEvents = host?.events ?? null
   useEffect(() => {
@@ -225,7 +239,13 @@ export function useMobileBotItemAskSlot({
     fold,
     strip:
       askOpen && !askShown
-        ? { title: botItemQuestionLine(first.question), expand: () => setFolded(null) }
+        ? {
+            title: botItemQuestionLine(first.question),
+            expand: () => {
+              setFolded(null)
+              typingDeferral.expand()
+            }
+          }
         : null,
     // One card per ask: a line answered elsewhere leaves it, and the other lines keep their picks.
     // Offline it folds, so the comment box says why; its picks stay for when the host is back.
@@ -253,6 +273,7 @@ export function useMobileBotItemAskSlot({
         }}
         cancelLabel={t('bots.items.ask.notNow', 'Not now')}
         onCollapse={fold}
+        autoFocus={askShown}
         answerLines={ANSWER_LINES}
       />
     )
