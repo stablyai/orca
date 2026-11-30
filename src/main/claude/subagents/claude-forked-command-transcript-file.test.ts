@@ -92,6 +92,14 @@ describe('a forked command transcript on disk', () => {
     truncateSync(path, 2)
     expect(await shrunk.read(1024, 32)).toBeNull()
     shrunk.close()
+
+    // Rewritten past its old size, with a partial line still held.
+    writeFileSync(path, '{"kept":1}\n{"held":')
+    const rewritten = (await ClaudeForkedTranscriptCursor.open(path))!
+    expect(await readAll(rewritten, 1024)).toEqual(['{"kept":1}'])
+    writeFileSync(path, '{"other":22222222}\n{"x":1}\n')
+    expect(await rewritten.read(1024, 32)).toBeNull()
+    rewritten.close()
   })
 
   it('opens no symlink, folder link or non-regular entry', async () => {

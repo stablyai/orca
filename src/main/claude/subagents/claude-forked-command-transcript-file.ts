@@ -11,6 +11,8 @@ export const CLAUDE_FORKED_TRANSCRIPT_LINE_MAX_BYTES = 1024 * 1024
 /** Past this the file is no longer read. */
 const FILE_MAX_BYTES = 64 * 1024 * 1024
 const READ_CHUNK_BYTES = 64 * 1024
+/** The bytes before each read are read again and must match, so a rewritten file is refused. */
+const ANCHOR_BYTES = 64
 const OPEN_FLAGS = LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)
 // Session and task ids become path segments.
 const NATIVE_SEGMENT = /^[A-Za-z0-9_-]{1,128}$/
@@ -61,10 +63,15 @@ export type ClaudeForkedTranscriptRead = {
 }
 
 export class ClaudeForkedTranscriptCursor {
+  /** File position of `buffered[0]`. */
   private offset = 0
-  private scratch: Buffer[] = []
-  private scratchBytes = 0
+  /** Bytes read from disk and not yet consumed: complete lines a budget left, and a partial tail. */
+  private buffered: Buffer = Buffer.alloc(0)
   private skipping = false
+  /** The largest size seen; a file never shrinks under a reader that keeps its bytes. */
+  private seenSize = 0
+  /** The last bytes read from disk, ending where the next read starts. */
+  private anchor: Buffer = Buffer.alloc(0)
   private reading = false
   private closed = false
 
@@ -107,11 +114,11 @@ export class ClaudeForkedTranscriptCursor {
 
   /** A partial line, or one being skipped, is still open at the end of what was read. */
   get pendingTail(): boolean {
-    return this.scratchBytes > 0 || this.skipping
+    return this.buffered.byteLength > 0 || this.skipping
   }
 
-  /** Complete lines appended since the last read, within `budget` bytes and `maxLines` lines.
-   *  Null once the path names another file, the file shrank, or it outgrew its bound. */
+  /** Up to `maxLines` complete lines appended since the last read, reading at most `budget` new
+   *  bytes. Null once the path names another file, the file shrank, or it outgrew its bound. */
   async read(budget: number, maxLines: number): Promise<ClaudeForkedTranscriptRead | null> {
     if (this.reading || this.closed) {
       throw new Error('forked command transcript read already in flight or closed')
@@ -119,35 +126,49 @@ export class ClaudeForkedTranscriptCursor {
     this.reading = true
     try {
       const before = await this.handle.stat()
-      if (!before.isFile() || !sameFile(before, this.pinned) || before.size < this.offset) {
+      if (!before.isFile() || !sameFile(before, this.pinned) || before.size < this.seenSize) {
         return null
       }
-      const start = this.offset + this.scratchBytes
-      const end = Math.min(before.size, start + budget)
-      if (end > FILE_MAX_BYTES) {
-        return null
-      }
-      const chunks: Buffer[] = []
-      for (let at = start; at < end; ) {
-        const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, end - at))
-        const { bytesRead } = await this.handle.read(chunk, 0, chunk.length, at)
-        if (bytesRead === 0 || this.closed) {
-          break
+      this.seenSize = before.size
+      const lines = this.take(maxLines)
+      const start = this.offset + this.buffered.byteLength
+      let grew = false
+      if (lines.length < maxLines && start < before.size) {
+        const end = Math.min(before.size, start + budget)
+        if (end > FILE_MAX_BYTES) {
+          return null
         }
-        chunks.push(chunk.subarray(0, bytesRead))
-        at += bytesRead
+        const chunks: Buffer[] = []
+        for (let at = start - this.anchor.byteLength; at < end; ) {
+          const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, end - at))
+          const { bytesRead } = await this.handle.read(chunk, 0, chunk.length, at)
+          if (bytesRead === 0 || this.closed) {
+            break
+          }
+          chunks.push(chunk.subarray(0, bytesRead))
+          at += bytesRead
+        }
+        // Nothing read from a path that now names another file is used.
+        const linked = await lstatOrNull(this.path)
+        if (this.closed || !linked?.isFile() || !sameFile(linked, this.pinned)) {
+          return null
+        }
+        const data = Buffer.concat(chunks)
+        if (!data.subarray(0, this.anchor.byteLength).equals(this.anchor)) {
+          return null
+        }
+        const fresh = data.subarray(this.anchor.byteLength)
+        this.anchor = Buffer.from(data.subarray(Math.max(0, data.byteLength - ANCHOR_BYTES)))
+        grew = fresh.byteLength > 0
+        this.append([fresh])
+        lines.push(...this.take(maxLines - lines.length))
       }
-      // Nothing read from a path that now names another file is used.
-      const linked = await lstatOrNull(this.path)
-      if (this.closed || !linked?.isFile() || !sameFile(linked, this.pinned)) {
-        return null
-      }
-      const data = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks)
-      const lines = this.split(data, maxLines)
       return {
         lines,
-        more: this.offset + this.scratchBytes < before.size,
-        grew: data.byteLength > 0
+        more:
+          this.buffered.indexOf(0x0a) !== -1 ||
+          this.offset + this.buffered.byteLength < before.size,
+        grew
       }
     } finally {
       this.reading = false
@@ -157,57 +178,52 @@ export class ClaudeForkedTranscriptCursor {
   close(): void {
     if (!this.closed) {
       this.closed = true
-      this.scratch = []
-      this.scratchBytes = 0
+      this.buffered = Buffer.alloc(0)
       void this.handle.close().catch(() => {})
     }
   }
 
-  // Splitting at newline bytes keeps every multibyte character inside its own line.
-  private split(data: Buffer, maxLines: number): string[] {
-    const lines: string[] = []
-    let from = 0
-    while (from < data.byteLength) {
-      const newline = data.indexOf(0x0a, from)
+  private append(chunks: Buffer[]): void {
+    let data = Buffer.concat([this.buffered, ...chunks])
+    if (this.skipping) {
+      const newline = data.indexOf(0x0a)
       if (newline === -1) {
-        this.hold(data.subarray(from))
-        return lines
-      }
-      const part = data.subarray(from, newline)
-      if (this.skipping) {
+        this.offset += data.byteLength
+        data = Buffer.alloc(0)
+      } else {
+        this.offset += newline + 1
+        data = data.subarray(newline + 1)
         this.skipping = false
-      } else if (this.scratchBytes + part.byteLength <= CLAUDE_FORKED_TRANSCRIPT_LINE_MAX_BYTES) {
-        const line = (this.scratchBytes ? Buffer.concat([...this.scratch, part]) : part).toString(
-          'utf8'
-        )
-        lines.push(line.endsWith('\r') ? line.slice(0, -1) : line)
-      }
-      this.offset += this.scratchBytes + part.byteLength + 1
-      this.scratch = []
-      this.scratchBytes = 0
-      from = newline + 1
-      if (lines.length >= maxLines) {
-        // The rest is read again next time, from the consumed offset.
-        return lines
       }
     }
-    return lines
+    this.buffered = data
   }
 
-  private hold(rest: Buffer): void {
-    if (this.skipping) {
-      this.offset += rest.byteLength
-      return
+  // Splitting at newline bytes keeps every multibyte character inside its own line.
+  private take(maxLines: number): string[] {
+    const lines: string[] = []
+    while (lines.length < maxLines) {
+      const newline = this.buffered.indexOf(0x0a)
+      if (newline === -1) {
+        if (this.buffered.byteLength > CLAUDE_FORKED_TRANSCRIPT_LINE_MAX_BYTES) {
+          // Skipped whole: what was read of it is dropped, and the rest up to its newline.
+          this.offset += this.buffered.byteLength
+          this.buffered = Buffer.alloc(0)
+          this.skipping = true
+        }
+        break
+      }
+      if (newline <= CLAUDE_FORKED_TRANSCRIPT_LINE_MAX_BYTES) {
+        const line = this.buffered.subarray(0, newline).toString('utf8')
+        lines.push(line.endsWith('\r') ? line.slice(0, -1) : line)
+      }
+      this.offset += newline + 1
+      this.buffered = this.buffered.subarray(newline + 1)
     }
-    if (this.scratchBytes + rest.byteLength > CLAUDE_FORKED_TRANSCRIPT_LINE_MAX_BYTES) {
-      this.offset += this.scratchBytes + rest.byteLength
-      this.scratch = []
-      this.scratchBytes = 0
-      this.skipping = true
-      return
+    // Copy so a small tail does not retain the whole read buffer.
+    if (this.buffered.byteLength > 0 && this.buffered.buffer.byteLength > this.buffered.byteLength * 2) {
+      this.buffered = Buffer.from(this.buffered)
     }
-    // Copy so the read buffer is not retained.
-    this.scratch.push(Buffer.from(rest))
-    this.scratchBytes += rest.byteLength
+    return lines
   }
 }

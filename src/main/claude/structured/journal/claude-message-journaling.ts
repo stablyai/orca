@@ -63,7 +63,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
-  forkedReports?: Pick<ClaudeForkedCommandReports, 'guardsCall' | 'observeStreamResult'>
+  forkedReports?: Pick<ClaudeForkedCommandReports, 'guardsCall'>
 }
 
 export function journalClaudeStream(
@@ -210,7 +210,13 @@ export function journalClaudeMessage(
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
     const toolOptions = { ...stamp(toolIdentity, toolBody), lifecycle: true }
-    if (ctx.forkedReports?.guardsCall(envelope.sessionId, tool.id) && ctx.sink.tryReviseResolvedItem) {
+    const agentId = typeof message.agent_id === 'string' ? message.agent_id : null
+    if (
+      agentId !== null &&
+      envelope.parentToolUseId?.startsWith('forked-command-') === true &&
+      ctx.forkedReports?.guardsCall(agentId) === true &&
+      ctx.sink.tryReviseResolvedItem
+    ) {
       // A forked command's delayed call never reopens the row its own transcript already settled.
       ctx.sink.tryReviseResolvedItem(
         estimateStructuredAgentSessionItemBytes(toolIdentity, toolBody),
@@ -228,7 +234,6 @@ export function journalClaudeMessage(
       name: 'tool',
       input: null
     }
-    ctx.forkedReports?.observeStreamResult(envelope.sessionId, result.toolUseId)
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
     ctx.sink.appendItem(resultIdentity, resultBody, {

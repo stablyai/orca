@@ -12,7 +12,11 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
-import { record, taskId as claudeTaskId } from '../background-tasks/claude-background-task-frames'
+import {
+  record,
+  taskId as claudeTaskId,
+  terminalClaudeTaskRunState
+} from '../background-tasks/claude-background-task-frames'
 import {
   claudeMessageIdentity,
   claudeText,
@@ -44,7 +48,9 @@ const HELD_REPORT_MAX_MS = 30_000
 const READ_BUDGET_BYTES = 128 * 1024
 const READ_MAX_LINES = 32
 const MAX_FOLLOWED = 4
-const MAX_TRACKED_TOOLS = 1024
+const MAX_CALLS = 512
+/** Followed tasks whose delayed frames may still arrive. */
+const MAX_FOLLOWED_TASKS = 256
 
 export type ClaudeForkedCommandRoute = {
   /** The launch's own account projects folder. */
@@ -105,10 +111,8 @@ function defaultTimer(run: () => void, ms: number): () => void {
 
 export class ClaudeForkedCommandReports {
   private readonly followed = new Map<string, Followed>()
-  /** Tool rows this followed transcript wrote, by session/tool id, and whether they are settled. */
-  private readonly tools = new BoundedMap<string, { settled: boolean }>({
-    maxEntries: MAX_TRACKED_TOOLS
-  })
+  /** Tasks this acquisition followed; their delayed calls must not reopen a settled row. */
+  private readonly followedTasks = new BoundedMap<string, true>({ maxEntries: MAX_FOLLOWED_TASKS })
   /** The one optional batch an acquisition may hold back. */
   private held: Followed | null = null
 
@@ -138,8 +142,8 @@ export class ClaudeForkedCommandReports {
       return
     }
     if (message.subtype === 'task_updated') {
-      const status = claudeText(record(message.patch)?.status)
-      if (status && status !== 'running' && status !== 'pending' && status !== 'completed') {
+      const status = record(message.patch)?.status
+      if (terminalClaudeTaskRunState(status) !== null && status !== 'completed') {
         this.revoke(known)
       }
       return
@@ -163,16 +167,9 @@ export class ClaudeForkedCommandReports {
     this.schedule(known, 0)
   }
 
-  /** A stream call to a tool this transcript already wrote must not reopen its settled row. */
-  guardsCall(sessionId: string, toolUseId: string): boolean {
-    return this.tools.has(toolKey(sessionId, toolUseId))
-  }
-
-  observeStreamResult(sessionId: string, toolUseId: string): void {
-    const tool = this.tools.get(toolKey(sessionId, toolUseId))
-    if (tool) {
-      tool.settled = true
-    }
+  /** A delayed call of a followed task writes guarded, so it never reopens a settled row. */
+  guardsCall(taskId: string): boolean {
+    return this.followedTasks.has(taskId)
   }
 
   /** A Stop ends every followed read before its interrupt is sent, and one task's stop ends its own. */
@@ -211,7 +208,7 @@ export class ClaudeForkedCommandReports {
 
   dispose(): void {
     this.revoke()
-    this.tools.clear()
+    this.followedTasks.clear()
   }
 
   private admit(id: string, message: Record<string, unknown>): void {
@@ -260,6 +257,7 @@ export class ClaudeForkedCommandReports {
       finished: false
     }
     this.followed.set(id, followed)
+    this.followedTasks.set(id, true)
     this.schedule(followed, 0)
   }
 
@@ -388,12 +386,10 @@ export class ClaudeForkedCommandReports {
       followed.candidate.observe(parsed)
       if (parsed.kind === 'assistant') {
         for (const call of parsed.calls) {
-          const key = toolKey(scope.sessionId, call.id)
-          if (this.tools.get(key)?.settled || followed.calls.size >= MAX_TRACKED_TOOLS) {
+          if (followed.calls.has(call.id) || followed.calls.size >= MAX_CALLS) {
             continue
           }
           followed.calls.set(call.id, call)
-          this.tools.set(key, { settled: false })
           rows.push({
             identity: claudeToolIdentity(scope.sessionId, call.id),
             body: claudeToolBody({ tool: call }),
@@ -403,18 +399,16 @@ export class ClaudeForkedCommandReports {
         continue
       }
       for (const result of parsed.results) {
-        // Only a call this child's own transcript made proves the result is its own.
+        // Only a call this child's own transcript made proves the result is its own; a settled
+        // row (the provider's own result) is kept at the writer.
         const tool = followed.calls.get(result.toolUseId)
-        const key = toolKey(scope.sessionId, result.toolUseId)
-        if (!tool || this.tools.get(key)?.settled) {
-          continue
+        if (tool) {
+          rows.push({
+            identity: claudeToolIdentity(scope.sessionId, result.toolUseId),
+            body: claudeToolBody({ tool, result }),
+            change: 'close'
+          })
         }
-        this.tools.set(key, { settled: true })
-        rows.push({
-          identity: claudeToolIdentity(scope.sessionId, result.toolUseId),
-          body: claudeToolBody({ tool, result }),
-          change: 'close'
-        })
       }
     }
     return rows
@@ -496,10 +490,6 @@ export class ClaudeForkedCommandReports {
   private now(): number {
     return this.deps.now?.() ?? Date.now()
   }
-}
-
-function toolKey(sessionId: string, toolUseId: string): string {
-  return `${sessionId}\n${toolUseId}`
 }
 
 /** The same start delivered again; any other start of a followed task replaces what was followed. */

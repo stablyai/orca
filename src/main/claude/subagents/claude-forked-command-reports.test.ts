@@ -134,6 +134,10 @@ describe('a forked command followed through its own transcript', () => {
   it('shows its steps while it runs and its report once after success, beside the delayed frames', async () => {
     const { send } = chat()
     send(started)
+    // A pause and resume keep it followed.
+    for (const status of ['paused', 'running']) {
+      send({ type: 'system', subtype: 'task_updated', task_id: TASK, session_id: SESSION, patch: { status } })
+    }
     appendFileSync(file, call(10, 't1') + result(11, 't1'))
     await vi.waitFor(() => expect(tool('t1')).toMatchObject({ state: 'completed' }))
     appendFileSync(file, call(12, 't2') + result(13, 't2', true) + call(14, 't3'))
@@ -146,6 +150,7 @@ describe('a forked command followed through its own transcript', () => {
       file,
       result(15, 't3') +
         line({ ...JSON.parse(say(16, 'not mine')), agentId: 'other' }) +
+        line({ ...JSON.parse(say(16, 'copied')), sessionId: 'another-session' }) +
         say(17, 'progress note', 'm-early').replace('"end_turn"', '"tool_use"') +
         result(18, 't-unknown') +
         say(19, '## Report\n\n- one', 'm-final') +
@@ -227,6 +232,34 @@ describe('a forked command followed through its own transcript', () => {
     appendFileSync(file, call(12, 't3'))
     await settle(600)
     expect(tool('t3')).toBeUndefined()
+  })
+
+  it('follows only a foreground fork start, and each run of one command on its own', async () => {
+    const { send } = chat()
+    const controls = [
+      { description: 'ambient housekeeping' },
+      { spawn_depth: 2 },
+      { is_backgrounded: true },
+      { tool_use_id: 'toolu_1' }
+    ]
+    controls.forEach((control, index) => {
+      const id = `c${index}${TASK.slice(2)}`
+      writeFileSync(file.replace(TASK, id), line({ ...JSON.parse(call(30 + index, `c${index}`)), agentId: id }))
+      send({ ...started, ...control, uuid: uuid(960 + index), task_id: id })
+    })
+    await settle(600)
+    expect(tools()).toEqual([])
+
+    const second = 'b5ae968a7e49ce6de'
+    const secondFile = file.replace(TASK, second)
+    writeFileSync(secondFile, '')
+    send(started)
+    send({ ...started, uuid: uuid(970), task_id: second, run_id: 'run-2' })
+    appendFileSync(file, call(10, 't1'))
+    appendFileSync(secondFile, line({ ...JSON.parse(call(20, 't2')), agentId: second }))
+    await vi.waitFor(() => expect(tool('t1')).toBeDefined())
+    await vi.waitFor(() => expect(tool('t2')).toBeDefined())
+    expect(tools().map((item) => item.agentId).sort()).toEqual([TASK, second])
   })
 
   it('drops a row observed in another journal epoch at the writer', () => {
