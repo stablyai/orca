@@ -1,5 +1,5 @@
 import { botFailureMessage } from './bot-failure-message'
-import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
+import { MobileBotGroupRoomContent, MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader } from './MobileBotGroupTurns'
 import { useCallback, useMemo, useState } from 'react'
@@ -35,7 +35,6 @@ import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
-import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { MobileBotGroupSession } from './MobileBotGroupTurns'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -238,8 +237,8 @@ export function MobileBotGroupRoom({
           onNewThread={() => void startThread()}
         />
       ) : null}
-      <MobileNativeChatComposerMenuHost style={styles.grow}>
-        <MobileBotGroupTranscript client={client} roomId={roomId} data={data} members={faces}>
+      <MobileBotGroupRoomContent {...{ client, roomId, data }}>
+        <MobileBotGroupTranscript roomId={roomId} data={data} members={faces}>
           {data?.hasEarlier ? (
             <Pressable accessibilityRole="button" onPress={() => void loadEarlier()}>
               <Text style={styles.notice}>
@@ -339,7 +338,7 @@ export function MobileBotGroupRoom({
             }}
           />
         </MobileBotGroupDictationScope>
-      </MobileNativeChatComposerMenuHost>
+      </MobileBotGroupRoomContent>
       <ActionSheetModal
         visible={menu === 'actions'}
         title={group?.name}

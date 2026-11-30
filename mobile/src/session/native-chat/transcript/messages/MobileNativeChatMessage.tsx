@@ -48,7 +48,7 @@ import { MobileNativeChatVisualContext } from '../../visual/mobile-native-chat-v
 import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeChatFullContent'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
-import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
+import { Prose, userProseBlocks, userProseText } from '../message-content/MobileNativeChatProse'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -148,11 +148,11 @@ function MobileNativeChatMessageImpl({
     [run, message.blocks]
   )
   // Task rows replace their plain-text twins, which the host writes for readers without task blocks.
-  const { backgroundTasks } = deriveNativeChatRowContent(message.blocks)
+  const content = deriveNativeChatRowContent(message.blocks)
   const drawnProse = isReasoning
     ? []
     : withoutSubagentGroupTwins(
-        backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
+        content.backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
   const isSystem = message.role === 'system'
   const pullRequestEvent = isSystem
@@ -241,7 +241,7 @@ function MobileNativeChatMessageImpl({
     )
   }
   if (isReasoning && !workRun) {
-    const markdown = deriveNativeChatRowContent(message.blocks).markdown
+    const { markdown } = content
     const draws = markdown.trim().length > 0 && !reasoningIsLive
     return withStatus(
       draws && (
@@ -338,19 +338,16 @@ function MobileNativeChatMessageImpl({
                 />
               ) : null}
               {isUser ? (
-                <>
-                  {proseRows(drawnProse.filter(Chat.isImageRefBlock))}
-                  <MobileNativeChatUserMessageFold
-                    text={deriveNativeChatRowContent(message.blocks).markdown}
-                    fontScale={fontScale}
-                    open={userMessageOpen === true}
-                    onToggle={() => onToggleUserMessage?.(message.id)}
-                    recovery={recovery}
-                    status={showFull}
-                  >
-                    {proseRows(drawnProse.filter((block) => !Chat.isImageRefBlock(block)))}
-                  </MobileNativeChatUserMessageFold>
-                </>
+                <MobileNativeChatUserMessageFold
+                  text={content.markdown}
+                  imageBlocks={content.hasImages ? message.blocks : undefined}
+                  {...{ fontScale, onLongPress, recovery }}
+                  open={userMessageOpen === true}
+                  onToggle={() => onToggleUserMessage?.(message.id)}
+                  status={showFull}
+                >
+                  {proseRows(userProseBlocks(drawnProse, message, structuredActivityUi))}
+                </MobileNativeChatUserMessageFold>
               ) : (
                 <MobileNativeChatAnswerProse
                   rowKey={message.id}
@@ -365,7 +362,7 @@ function MobileNativeChatMessageImpl({
               {isUser ? null : showFull}
             </>
           )}
-          {(isReasoning ? [] : backgroundTasks).map((task) => (
+          {(isReasoning ? [] : content.backgroundTasks).map((task) => (
             <MobileNativeChatBackgroundTaskRun
               key={task.taskId}
               block={task}

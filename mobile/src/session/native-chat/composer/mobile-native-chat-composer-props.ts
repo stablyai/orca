@@ -46,6 +46,7 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   /** Images pasted into the field attach like a Photos pick. */
   onPasteImages?: (paste: MobilePastedImages) => void
   attachments?: PendingNativeChatImage[]
+  fontScale?: number
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
   disabled?: boolean
