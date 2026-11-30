@@ -2,19 +2,22 @@ import {
   replaceTabBuckets,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
-import { isDecorativeAgentTitleFrameChange } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import {
   applyGeneratedTabTitleUpdates,
-  applyTerminalTabTitleUpdates
+  applyTerminalTabTitleUpdates,
+  type TerminalTabTitleUpdate
 } from './terminal-tab-title-batch'
+import {
+  enqueueBatchedRuntimePaneTitleWrite,
+  isBatchingRuntimePaneTitleWrites
+} from './runtime-pane-title-batch-scope'
 import {
   adoptTerminalTabOwnerMetadataOnlyBuckets,
   getTerminalTabOwnerWorktreeId
 } from '../../ownership/terminal-tab-owner-index'
 import { getTabIdFromPaneKey } from '../../pty/terminal-pty-identities'
-import type { AppState } from '../../../types'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 import { sameAiVaultSessionTitle } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 
@@ -32,28 +35,23 @@ export function createTerminalTabPresentationActions(
   | 'setRuntimePaneTitle'
   | 'clearRuntimePaneTitle'
 > {
+  const updateTabTitles: TerminalSlice['updateTabTitles'] = (updates) => {
+    if (updates.length === 0) {
+      return
+    }
+    set((state) => {
+      const result = applyTerminalTabTitleUpdates(state, updates)
+      if (result.runtimeGraphChanged) {
+        scheduleRuntimeGraphSync()
+      }
+      return result.patch ?? state
+    })
+  }
   return {
     updateTabTitle: (tabId, title) => {
-      set((state) => {
-        const result = applyTerminalTabTitleUpdates(state, [{ tabId, title }])
-        if (result.runtimeGraphChanged) {
-          scheduleRuntimeGraphSync()
-        }
-        return result.patch ?? state
-      })
+      updateTabTitles([{ tabId, title }])
     },
-    updateTabTitles: (updates) => {
-      if (updates.length === 0) {
-        return
-      }
-      set((state) => {
-        const result = applyTerminalTabTitleUpdates(state, updates)
-        if (result.runtimeGraphChanged) {
-          scheduleRuntimeGraphSync()
-        }
-        return result.patch ?? state
-      })
-    },
+    updateTabTitles,
     setAiVaultTabTitle: (tabId, aiVaultTitle) => {
       set((s) => {
         const ownerWorktreeId = getTerminalTabOwnerWorktreeId(s.tabsByWorktree, tabId)
@@ -148,30 +146,19 @@ export function createTerminalTabPresentationActions(
       })
     },
     setRuntimePaneTitle: (tabId, paneId, title, options) => {
-      set((s) => {
-        const panePatch = runtimePaneTitlePatch(s, tabId, paneId, title)
-        if (!options?.alsoTabTitle) {
-          return panePatch ?? s
-        }
-        // Why: one notification per title change; the tab update must see the pane's sortEpoch bump.
-        const tabResult = applyTerminalTabTitleUpdates(
-          {
-            activeWorktreeId: s.activeWorktreeId,
-            settings: s.settings,
-            sortEpoch: panePatch?.sortEpoch ?? s.sortEpoch,
-            tabsByWorktree: s.tabsByWorktree,
-            unifiedTabsByWorktree: s.unifiedTabsByWorktree
-          },
-          [{ tabId, title }]
-        )
-        if (tabResult.runtimeGraphChanged) {
-          scheduleRuntimeGraphSync()
-        }
-        if (!panePatch && !tabResult.patch) {
-          return s
-        }
-        return { ...panePatch, ...tabResult.patch }
-      })
+      const update: TerminalTabTitleUpdate = {
+        tabId,
+        paneId,
+        title,
+        alsoTabTitle: options?.alsoTabTitle === true,
+        ...(options?.rawTitle !== undefined ? { rawTitle: options.rawTitle } : {}),
+        ...(options?.syncRuntimeGraph === true ? { syncRuntimeGraph: true } : {})
+      }
+      if (isBatchingRuntimePaneTitleWrites()) {
+        enqueueBatchedRuntimePaneTitleWrite(updateTabTitles, update)
+        return
+      }
+      updateTabTitles([update])
     },
     clearRuntimePaneTitle: (tabId, paneId) => {
       set((s) => {
@@ -198,36 +185,5 @@ export function createTerminalTabPresentationActions(
         }
       })
     }
-  }
-}
-
-function runtimePaneTitlePatch(
-  s: AppState,
-  tabId: string,
-  paneId: number,
-  title: string
-): Partial<Pick<AppState, 'runtimePaneTitlesByTabId' | 'sortEpoch'>> | null {
-  const currentByPane = s.runtimePaneTitlesByTabId[tabId] ?? {}
-  const prevTitle = currentByPane[paneId]
-  if (prevTitle === title) {
-    return null
-  }
-  if (prevTitle && isDecorativeAgentTitleFrameChange(prevTitle, title)) {
-    return null
-  }
-  // Why: re-sort hookless title changes only when their activity classification changes.
-  const classificationChanged =
-    detectAgentStatusFromTitle(prevTitle ?? '') !== detectAgentStatusFromTitle(title)
-  // Why: skip active-worktree remount side effects and orphaned panes.
-  const ownerWorktreeId = classificationChanged
-    ? getTerminalTabOwnerWorktreeId(s.tabsByWorktree, tabId)
-    : null
-  const isActive = ownerWorktreeId !== null && ownerWorktreeId === s.activeWorktreeId
-  const shouldBump = classificationChanged && ownerWorktreeId !== null && !isActive
-  return {
-    runtimePaneTitlesByTabId: replaceRecordEntries(s.runtimePaneTitlesByTabId, [
-      [tabId, { ...currentByPane, [paneId]: title }]
-    ]),
-    ...(shouldBump ? { sortEpoch: s.sortEpoch + 1 } : {})
   }
 }

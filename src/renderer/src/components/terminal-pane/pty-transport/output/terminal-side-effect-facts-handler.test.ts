@@ -1,8 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import type { TerminalSideEffectBatch } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
+import { isDecorativeAgentTitleFrameChange } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
+import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import {
   dispatchTerminalSideEffectBatch,
+  enqueueTerminalSideEffectBatch,
+  flushPendingTerminalSideEffectBatches,
   registerTerminalSideEffectFactConsumer
 } from './terminal-side-effect-facts-handler'
+
+afterEach(() => {
+  flushPendingTerminalSideEffectBatches()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('foreground-changed facts', () => {
   it('routes runtime input to the input path and a host notice to the foreground path', () => {
@@ -30,5 +44,422 @@ describe('foreground-changed facts', () => {
     expect(onForegroundChanged).toHaveBeenCalledTimes(1)
     expect(onRuntimeInput).toHaveBeenCalledTimes(1)
     unregister()
+  })
+})
+
+type ReplayEvent =
+  | { type: 'working'; ptyId: string }
+  | { type: 'idle'; ptyId: string; title: string; status?: string; staleClear?: boolean }
+  | { type: 'bell'; ptyId: string }
+  | { type: 'exited'; ptyId: string }
+  | { type: 'command-finished'; ptyId: string; exitCode: number | null; observedPaneTitle?: string }
+
+function makeRecordedCorpus(): TerminalSideEffectBatch[] {
+  return [
+    // Multi-title run within a single batch: only the last title in the run should commit.
+    {
+      ptyId: 'pty-a',
+      seq: 10,
+      facts: [
+        { kind: 'title', normalizedTitle: '⠋ Claude Code', rawTitle: '⠋ Claude Code' },
+        { kind: 'title', normalizedTitle: '⠙ Claude Code', rawTitle: '⠙ Claude Code' },
+        { kind: 'title', normalizedTitle: '⠹ Claude Code', rawTitle: '⠹ Claude Code' },
+        { kind: 'agent-working' }
+      ]
+    },
+    // Storm-style semantic step changes across two PTYs.
+    {
+      ptyId: 'pty-b',
+      seq: 11,
+      facts: [
+        { kind: 'title', normalizedTitle: 'agent ⠋ step 40', rawTitle: 'agent ⠋ step 40' },
+        { kind: 'title', normalizedTitle: 'agent ⠙ step 80', rawTitle: 'agent ⠙ step 80' }
+      ]
+    },
+    // Background split pane on the same tab as pty-a (does not drive tab title).
+    {
+      ptyId: 'pty-a-split',
+      seq: 12,
+      facts: [
+        { kind: 'title', normalizedTitle: 'vim', rawTitle: 'vim' },
+        { kind: 'title', normalizedTitle: 'cargo test', rawTitle: 'cargo test' }
+      ]
+    },
+    // Interleaved working -> idle -> bell -> shell command finish in one batch.
+    {
+      ptyId: 'pty-a',
+      seq: 20,
+      facts: [
+        { kind: 'title', normalizedTitle: '⠸ Claude Code', rawTitle: '⠸ Claude Code' },
+        { kind: 'title', normalizedTitle: '✳ Claude Code', rawTitle: '✳ Claude Code' },
+        { kind: 'agent-idle', title: '✳ Claude Code', status: 'idle' },
+        { kind: 'bell' },
+        { kind: 'title', normalizedTitle: 'zsh', rawTitle: 'zsh' },
+        { kind: 'agent-exited' },
+        { kind: 'command-finished', exitCode: 0 }
+      ]
+    },
+    // Stale replay snapshot must be rejected once live seq advanced.
+    {
+      ptyId: 'pty-a',
+      seq: 15,
+      replay: true,
+      facts: [{ kind: 'title', normalizedTitle: 'stale title', rawTitle: 'stale title' }]
+    },
+    // Stale-working clear preserves flag and updates title without triggering idle completion.
+    {
+      ptyId: 'pty-b',
+      seq: 30,
+      facts: [
+        { kind: 'title', normalizedTitle: 'agent ⠹ step 120', rawTitle: 'agent ⠹ step 120' },
+        {
+          kind: 'title',
+          normalizedTitle: 'agent step 120',
+          rawTitle: 'agent step 120',
+          staleWorkingTitleClear: true
+        },
+        { kind: 'agent-idle', title: 'agent step 120', staleWorkingTitleClear: true }
+      ]
+    }
+  ]
+}
+
+describe('batched side-effect title replay equivalence', () => {
+  it('matches the unbatched per-fact path on final store titles, transitions, and callback order', () => {
+    const corpus = makeRecordedCorpus()
+
+    // Seed two identical stores: one driven by the unbatched reference model, one by the real batched dispatcher.
+    const buildStore = () => {
+      const store = createTestStore()
+      const tabA = makeTab({ id: 'tab-a', worktreeId: 'wt-1', title: 'Terminal 1' })
+      const tabB = makeTab({ id: 'tab-b', worktreeId: 'wt-2', title: 'Terminal 1' })
+      seedStore(store, {
+        activeWorktreeId: 'wt-1',
+        tabsByWorktree: { 'wt-1': [tabA], 'wt-2': [tabB] },
+        unifiedTabsByWorktree: {
+          'wt-1': [
+            makeUnifiedTab({
+              id: 'tab-a',
+              entityId: 'tab-a',
+              groupId: 'g-1',
+              worktreeId: 'wt-1',
+              label: 'Terminal 1'
+            })
+          ],
+          'wt-2': [
+            makeUnifiedTab({
+              id: 'tab-b',
+              entityId: 'tab-b',
+              groupId: 'g-2',
+              worktreeId: 'wt-2',
+              label: 'Terminal 1'
+            })
+          ]
+        },
+        runtimePaneTitlesByTabId: {}
+      })
+      return store
+    }
+
+    const paneConfigByPtyId: Record<
+      string,
+      { tabId: string; paneId: number; alsoTabTitle: boolean }
+    > = {
+      'pty-a': { tabId: 'tab-a', paneId: 1, alsoTabTitle: true },
+      'pty-a-split': { tabId: 'tab-a', paneId: 2, alsoTabTitle: false },
+      'pty-b': { tabId: 'tab-b', paneId: 1, alsoTabTitle: true }
+    }
+
+    // 1. Reference unbatched execution (applies every fact one by one).
+    const refStore = buildStore()
+    const refEvents: ReplayEvent[] = []
+    const refLastLiveSeq = new Map<string, number>()
+    let refWrites = 0
+    const unsubRef = refStore.subscribe(() => {
+      refWrites += 1
+    })
+    const applyRefTitle = (ptyId: string, title: string): void => {
+      const cfg = paneConfigByPtyId[ptyId]!
+      refStore.getState().setRuntimePaneTitle(cfg.tabId, cfg.paneId, title, {
+        alsoTabTitle: cfg.alsoTabTitle
+      })
+    }
+    for (const batch of corpus) {
+      if (batch.replay) {
+        const lastSeq = refLastLiveSeq.get(batch.ptyId)
+        if (lastSeq !== undefined && batch.seq <= lastSeq) {
+          continue
+        }
+        for (const fact of batch.facts) {
+          if (fact.kind === 'title') {
+            applyRefTitle(batch.ptyId, fact.normalizedTitle)
+          }
+        }
+        continue
+      }
+      for (const fact of batch.facts) {
+        if (fact.kind === 'title') {
+          refLastLiveSeq.set(batch.ptyId, batch.seq)
+          applyRefTitle(batch.ptyId, fact.normalizedTitle)
+        } else if (fact.kind === 'agent-working') {
+          refEvents.push({ type: 'working', ptyId: batch.ptyId })
+        } else if (fact.kind === 'agent-idle') {
+          refEvents.push({
+            type: 'idle',
+            ptyId: batch.ptyId,
+            title: fact.title,
+            ...(fact.status ? { status: fact.status } : {}),
+            ...(fact.staleWorkingTitleClear ? { staleClear: true } : {})
+          })
+        } else if (fact.kind === 'bell') {
+          refEvents.push({ type: 'bell', ptyId: batch.ptyId })
+        } else if (fact.kind === 'agent-exited') {
+          refEvents.push({ type: 'exited', ptyId: batch.ptyId })
+        } else if (fact.kind === 'command-finished') {
+          const cfg = paneConfigByPtyId[batch.ptyId]!
+          refEvents.push({
+            type: 'command-finished',
+            ptyId: batch.ptyId,
+            exitCode: fact.exitCode,
+            observedPaneTitle: refStore.getState().runtimePaneTitlesByTabId[cfg.tabId]?.[cfg.paneId]
+          })
+        }
+      }
+    }
+    unsubRef()
+
+    // 2. Real batched execution through dispatchTerminalSideEffectBatch.
+    const batchedStore = buildStore()
+    const batchedEvents: ReplayEvent[] = []
+    let batchedWrites = 0
+    const unsubBatched = batchedStore.subscribe(() => {
+      batchedWrites += 1
+    })
+    const unregisters = Object.entries(paneConfigByPtyId).map(([ptyId, cfg]) =>
+      registerTerminalSideEffectFactConsumer({
+        ptyId,
+        callbacks: {
+          onTitleChange: (normalizedTitle, rawTitle) => {
+            batchedStore.getState().setRuntimePaneTitle(cfg.tabId, cfg.paneId, normalizedTitle, {
+              alsoTabTitle: cfg.alsoTabTitle,
+              rawTitle
+            })
+          },
+          onAgentBecameWorking: () => batchedEvents.push({ type: 'working', ptyId }),
+          onAgentBecameIdle: (title, meta) =>
+            batchedEvents.push({
+              type: 'idle',
+              ptyId,
+              title,
+              ...(meta?.status ? { status: meta.status } : {}),
+              ...(meta?.staleWorkingTitleClear ? { staleClear: true } : {})
+            }),
+          onBell: () => batchedEvents.push({ type: 'bell', ptyId }),
+          onAgentExited: () => batchedEvents.push({ type: 'exited', ptyId }),
+          onCommandFinished: (exitCode) =>
+            batchedEvents.push({
+              type: 'command-finished',
+              ptyId,
+              exitCode,
+              observedPaneTitle:
+                batchedStore.getState().runtimePaneTitlesByTabId[cfg.tabId]?.[cfg.paneId]
+            })
+        }
+      })
+    )
+
+    try {
+      for (const batch of corpus) {
+        dispatchTerminalSideEffectBatch(batch)
+      }
+    } finally {
+      for (const unregister of unregisters) {
+        unregister()
+      }
+      unsubBatched()
+    }
+
+    // Exact transition sequence and store titles must match.
+    expect(batchedEvents).toEqual(refEvents)
+    expect(batchedStore.getState().runtimePaneTitlesByTabId).toEqual(
+      refStore.getState().runtimePaneTitlesByTabId
+    )
+    expect(batchedStore.getState().tabsByWorktree['wt-1']![0]!.title).toBe(
+      refStore.getState().tabsByWorktree['wt-1']![0]!.title
+    )
+    expect(batchedStore.getState().tabsByWorktree['wt-2']![0]!.title).toBe(
+      refStore.getState().tabsByWorktree['wt-2']![0]!.title
+    )
+    expect(batchedStore.getState().unifiedTabsByWorktree['wt-1']![0]!.label).toBe(
+      refStore.getState().unifiedTabsByWorktree['wt-1']![0]!.label
+    )
+    expect(batchedStore.getState().unifiedTabsByWorktree['wt-2']![0]!.label).toBe(
+      refStore.getState().unifiedTabsByWorktree['wt-2']![0]!.label
+    )
+    // Multi-title runs collapsed to fewer store writes than unbatched per-fact writes.
+    expect(batchedWrites).toBeLessThan(refWrites)
+  })
+
+  it('coalesces cross-PTY title bursts into one store write while flushing immediately before non-title facts', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(10_000)
+
+    const store = createTestStore()
+    seedStore(store, {
+      activeWorktreeId: 'wt-1',
+      tabsByWorktree: {
+        'wt-1': [makeTab({ id: 'tab-1', worktreeId: 'wt-1', title: 'Terminal 1' })],
+        'wt-2': [makeTab({ id: 'tab-2', worktreeId: 'wt-2', title: 'Terminal 1' })],
+        'wt-3': [makeTab({ id: 'tab-3', worktreeId: 'wt-3', title: 'Terminal 1' })]
+      },
+      unifiedTabsByWorktree: {
+        'wt-1': [
+          makeUnifiedTab({ id: 'tab-1', entityId: 'tab-1', groupId: 'g-1', worktreeId: 'wt-1' })
+        ],
+        'wt-2': [
+          makeUnifiedTab({ id: 'tab-2', entityId: 'tab-2', groupId: 'g-2', worktreeId: 'wt-2' })
+        ],
+        'wt-3': [
+          makeUnifiedTab({ id: 'tab-3', entityId: 'tab-3', groupId: 'g-3', worktreeId: 'wt-3' })
+        ]
+      },
+      runtimePaneTitlesByTabId: {}
+    })
+
+    let storeWrites = 0
+    const unsub = store.subscribe(() => {
+      storeWrites += 1
+    })
+    const idleObservedTitles: string[] = []
+    const unregisters = [1, 2, 3].map((index) =>
+      registerTerminalSideEffectFactConsumer({
+        ptyId: `burst-pty-${index}`,
+        callbacks: {
+          onTitleChange: (title, rawTitle) => {
+            store.getState().setRuntimePaneTitle(`tab-${index}`, 1, title, {
+              alsoTabTitle: true,
+              rawTitle
+            })
+          },
+          onAgentBecameIdle: () => {
+            idleObservedTitles.push(
+              store.getState().runtimePaneTitlesByTabId[`tab-${index}`]?.[1] ?? ''
+            )
+          }
+        }
+      })
+    )
+
+    try {
+      // Leading edge flushes immediately (1 write).
+      enqueueTerminalSideEffectBatch({
+        ptyId: 'burst-pty-1',
+        seq: 1,
+        facts: [{ kind: 'title', normalizedTitle: 'agent ⠋ step 40', rawTitle: 'agent ⠋ step 40' }]
+      })
+      expect(storeWrites).toBe(1)
+
+      // Subsequent title-only batches within the burst window coalesce into a single write.
+      vi.advanceTimersByTime(5)
+      enqueueTerminalSideEffectBatch({
+        ptyId: 'burst-pty-2',
+        seq: 1,
+        facts: [{ kind: 'title', normalizedTitle: 'agent ⠋ step 40', rawTitle: 'agent ⠋ step 40' }]
+      })
+      vi.advanceTimersByTime(5)
+      enqueueTerminalSideEffectBatch({
+        ptyId: 'burst-pty-3',
+        seq: 1,
+        facts: [{ kind: 'title', normalizedTitle: 'agent ⠋ step 40', rawTitle: 'agent ⠋ step 40' }]
+      })
+      vi.advanceTimersByTime(5)
+      enqueueTerminalSideEffectBatch({
+        ptyId: 'burst-pty-2',
+        seq: 2,
+        facts: [{ kind: 'title', normalizedTitle: 'agent ⠙ step 80', rawTitle: 'agent ⠙ step 80' }]
+      })
+      expect(storeWrites).toBe(1)
+
+      vi.advanceTimersByTime(35)
+      expect(storeWrites).toBe(2)
+      expect(store.getState().tabsByWorktree['wt-2']![0]!.title).toBe('agent ⠙ step 80')
+      expect(store.getState().tabsByWorktree['wt-3']![0]!.title).toBe('agent ⠋ step 40')
+
+      // A non-title fact flushes any queued title immediately before running.
+      vi.advanceTimersByTime(5)
+      enqueueTerminalSideEffectBatch({
+        ptyId: 'burst-pty-1',
+        seq: 2,
+        facts: [{ kind: 'title', normalizedTitle: '✳ Claude Code', rawTitle: '✳ Claude Code' }]
+      })
+      expect(storeWrites).toBe(2)
+      enqueueTerminalSideEffectBatch({
+        ptyId: 'burst-pty-1',
+        seq: 3,
+        facts: [{ kind: 'agent-idle', title: '✳ Claude Code', status: 'idle' }]
+      })
+      expect(idleObservedTitles).toEqual(['✳ Claude Code'])
+      expect(storeWrites).toBe(3)
+    } finally {
+      for (const unregister of unregisters) {
+        unregister()
+      }
+      unsub()
+    }
+  })
+
+  it('keeps tabsByWorktree and sortEpoch untouched when the decorative gate key is unchanged', () => {
+    const store = createTestStore()
+    seedStore(store, {
+      activeWorktreeId: 'wt-active',
+      tabsByWorktree: {
+        'wt-bg': [makeTab({ id: 'tab-bg', worktreeId: 'wt-bg', title: '⠋ Claude Code' })]
+      },
+      unifiedTabsByWorktree: {
+        'wt-bg': [
+          makeUnifiedTab({
+            id: 'tab-bg',
+            entityId: 'tab-bg',
+            groupId: 'g-bg',
+            worktreeId: 'wt-bg',
+            label: '⠋ Claude Code'
+          })
+        ]
+      },
+      runtimePaneTitlesByTabId: {},
+      sortEpoch: 5
+    })
+
+    const initialTabs = store.getState().tabsByWorktree
+    const initialUnified = store.getState().unifiedTabsByWorktree
+    expect(isDecorativeAgentTitleFrameChange('⠋ Claude Code', '⠙ Claude Code')).toBe(true)
+
+    // First spinner frame populates runtimePaneTitlesByTabId without touching tabsByWorktree or sortEpoch.
+    store.getState().setRuntimePaneTitle('tab-bg', 1, '⠙ Claude Code', { alsoTabTitle: true })
+    expect(store.getState().runtimePaneTitlesByTabId['tab-bg']).toEqual({ 1: '⠙ Claude Code' })
+    expect(store.getState().tabsByWorktree).toBe(initialTabs)
+    expect(store.getState().unifiedTabsByWorktree).toBe(initialUnified)
+    expect(store.getState().sortEpoch).toBe(5)
+
+    // Subsequent spinner frames with the same decorative key are complete no-ops.
+    const paneTitlesAfterFirst = store.getState().runtimePaneTitlesByTabId
+    let writesOnRepeat = 0
+    const unsub = store.subscribe(() => {
+      writesOnRepeat += 1
+    })
+    store.getState().setRuntimePaneTitle('tab-bg', 1, '⠹ Claude Code', { alsoTabTitle: true })
+    unsub()
+    expect(writesOnRepeat).toBe(0)
+    expect(store.getState().runtimePaneTitlesByTabId).toBe(paneTitlesAfterFirst)
+    expect(store.getState().tabsByWorktree).toBe(initialTabs)
+    expect(store.getState().sortEpoch).toBe(5)
+
+    // A semantic transition updates tabsByWorktree, unifiedTabsByWorktree, and sortEpoch.
+    expect(detectAgentStatusFromTitle('✳ Claude Code')).toBe('idle')
+    store.getState().setRuntimePaneTitle('tab-bg', 1, '✳ Claude Code', { alsoTabTitle: true })
+    expect(store.getState().runtimePaneTitlesByTabId['tab-bg']).toEqual({ 1: '✳ Claude Code' })
+    expect(store.getState().tabsByWorktree['wt-bg']![0]!.title).toBe('✳ Claude Code')
+    expect(store.getState().unifiedTabsByWorktree['wt-bg']![0]!.label).toBe('✳ Claude Code')
+    expect(store.getState().sortEpoch).toBe(6)
   })
 })
