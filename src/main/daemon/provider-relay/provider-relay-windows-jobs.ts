@@ -2,14 +2,15 @@ import type { ManagedProviderProcess } from '../../provider-process/managed-prov
 import { windowsJobObjectApi } from '../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../windows/windows-kill-on-close-job'
 import { waitAtMost } from './provider-relay-bounded-wait'
-import { readWindowsProcessIdentityTableFresh } from '../../windows/windows-process-table'
+import {
+  readWindowsProcessCreationTime,
+  readWindowsProcessIdentityTableFresh
+} from '../../windows/windows-process-table'
 import {
   childrenByParent,
   descendants
 } from '../../codex/app-server/shared-servers/codex-shared-host-process-reading'
 
-/** How far before the adoption a child of the root may have started and still be its own. */
-const ROOT_BIRTH_SLACK_MS = 5000
 /** How long an exited agent's stdout may stay open before what holds it is ended. */
 const EXITED_OUTPUT_GRACE_MS = 5000
 
@@ -57,9 +58,11 @@ export class ProviderRelayWindowsJobs {
       return
     }
     this.held.set(relayId, { job, exited: managed.exitPromise })
+    // Read while libuv still holds the root's handle, so this is its own creation time.
     const rootPid = managed.child.pid
-    if (rootPid !== undefined) {
-      void this.catchUp(relayId, job, rootPid, Date.now() - ROOT_BIRTH_SLACK_MS, log)
+    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
+    if (rootPid !== undefined && rootBorn !== null) {
+      void this.catchUp(relayId, job, rootPid, rootBorn, log)
     }
     // Something the agent started may hold its stdout open past its exit, so the chat never
     // hears the exit; ending the job releases it.
@@ -76,12 +79,13 @@ export class ProviderRelayWindowsJobs {
    * Puts in the job whatever the root started before its own assignment. Windows keeps a child's
    * parent pid and creation time, so one is found even after the root exited. One that still can't
    * be held means this daemon's jobs can't be trusted, so it relays no more Windows launches.
+   * Every pid is matched to its creation time first, so a reused one is never taken.
    */
   private async catchUp(
     relayId: string,
     job: WindowsKillOnCloseJob,
     rootPid: number,
-    fallbackRootBornMs: number,
+    rootBorn: number,
     log: (event: string, details?: Record<string, unknown>) => void
   ): Promise<void> {
     const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
@@ -89,16 +93,23 @@ export class ProviderRelayWindowsJobs {
       return
     }
     const born = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
-    const rootBorn = born.get(rootPid) ?? fallbackRootBornMs
+    // A root that exited and whose pid was reused: the children listed are another process's.
+    if (born.has(rootPid) && born.get(rootPid) !== rootBorn) {
+      return
+    }
     // Windows keeps a dead parent's pid: a child older than its "parent" belongs to an earlier one.
     const ownChild = (child: number, parent: number): boolean => {
       const childBorn = born.get(child)
       const parentBorn = parent === rootPid ? rootBorn : born.get(parent)
-      return childBorn === undefined || parentBorn === undefined || childBorn >= parentBorn
+      return childBorn !== undefined && parentBorn !== undefined && childBorn >= parentBorn
     }
     const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
     const outside = descendants(children, rootPid, ownChild).filter(
-      (pid) => job.holds(pid) === false && !job.assign(pid) && job.holds(pid) === false
+      (pid) =>
+        job.holds(pid) === false &&
+        readWindowsProcessCreationTime(pid) === born.get(pid) &&
+        !job.assign(pid) &&
+        job.holds(pid) === false
     )
     if (outside.length > 0) {
       this.jobsRefused = true
