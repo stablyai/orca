@@ -230,6 +230,9 @@ export function createRuntimeAutomationService(input: {
                 : `${agent} could not confirm this run's prompt. Open the run before trying again.`
             })
             if (!receipt.accepted) {
+              if (automation && bot) {
+                runtimeBotRunsNotLaunched(runtime)(automation)
+              }
               return { status: 'dispatch_failed', error: run.error }
             }
             if (receipt.kind === 'terminal') {

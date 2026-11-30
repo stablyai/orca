@@ -120,8 +120,8 @@ export class AutomationService {
       void this.evaluateDueRuns()
       void this.runTerminalRetention?.sweep()
     }, this.tickMs)
-    const { reconciled, catchUp } = holdRestartCatchUp(this.store)
-    this.restartCatchUp = this.completionWatcher ? catchUp : null
+    const { reconciled, catchUp } = holdRestartCatchUp(this.store, Boolean(this.completionWatcher))
+    this.restartCatchUp = catchUp
     // Settles unclaimed pending rows before catch-up could claim one again.
     this.completionWatcher?.reconcileRetainedRuns(reconciled)
     reportAutomationScheduleDrift(this.store.listAutomations())

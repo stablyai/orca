@@ -37,13 +37,18 @@ export function pickRestartCatchUpRuns(
   return picked
 }
 
-/** Launch the held row when it is still within Grace and no newer occurrence is due, else strand it. */
+/**
+ * Launch the held row when it is still within Grace and no occurrence is due; leave it to the due
+ * pass when that pass will pick this same occurrence; strand it otherwise.
+ */
 export function restartCatchUpDecision(input: {
   automation: Automation | undefined
   run: AutomationRun | undefined
   now: number
   wakeGateDelayMs: number
-}): 'launch' | 'strand' | 'settled' {
+  /** The occurrence a due pass at `now` would run. */
+  latestOccurrence: number | null
+}): 'launch' | 'due' | 'strand' | 'settled' {
   const { automation, run } = input
   if (!run || run.status !== 'pending') {
     return 'settled'
@@ -51,18 +56,21 @@ export function restartCatchUpDecision(input: {
   if (!automation || !automation.enabled || automation.once) {
     return 'strand'
   }
-  // A due occurrence starts this pass; launching the held row too would run twice.
-  if (automation.nextRunAt <= input.now) {
+  if (
+    missedBeyondGrace({
+      automation,
+      scheduledFor: run.scheduledFor,
+      now: input.now,
+      wakeGateDelayMs: input.wakeGateDelayMs
+    })
+  ) {
     return 'strand'
   }
-  return missedBeyondGrace({
-    automation,
-    scheduledFor: run.scheduledFor,
-    now: input.now,
-    wakeGateDelayMs: input.wakeGateDelayMs
-  })
-    ? 'strand'
-    : 'launch'
+  // A due occurrence starts this pass: the same one reuses this row, a newer one replaces it.
+  if (automation.nextRunAt <= input.now) {
+    return input.latestOccurrence === run.scheduledFor ? 'due' : 'strand'
+  }
+  return 'launch'
 }
 
 /** What a restart left for the first admitted scheduler pass to settle. */
@@ -73,7 +81,11 @@ export type RestartCatchUp = {
 }
 
 /** Splits retained runs into the rows startup strands and the rows held for catch-up. */
-export function holdRestartCatchUp(store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>): {
+export function holdRestartCatchUp(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  /** False when nothing strands the reconciled rows, so no owner hears they failed. */
+  strands: boolean
+): {
   reconciled: AutomationRun[]
   catchUp: RestartCatchUp | null
 } {
@@ -81,7 +93,7 @@ export function holdRestartCatchUp(store: Pick<Store, 'listAutomations' | 'listA
   const held = pickRestartCatchUpRuns(store.listAutomations(), runs)
   const reconciled = runs.filter((run) => held.get(run.automationId)?.id !== run.id)
   const stranded = new Set(
-    reconciled.filter((run) => run.status === 'pending').map((run) => run.automationId)
+    reconciled.filter((run) => strands && run.status === 'pending').map((run) => run.automationId)
   )
   return {
     reconciled,
@@ -114,7 +126,8 @@ export async function settleRestartCatchUp(
       automation: listed,
       run,
       now: pass.now,
-      wakeGateDelayMs: ctx.wakeGateDelayMs
+      wakeGateDelayMs: ctx.wakeGateDelayMs,
+      latestOccurrence: listed ? ctx.store.getLatestAutomationOccurrence(listed, pass.now) : null
     })
     try {
       if (decision === 'launch' && listed && run) {

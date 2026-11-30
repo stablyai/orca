@@ -110,4 +110,37 @@ describe('a run that never launches', () => {
     expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
     service.stop()
   })
+
+  it('leaves a run created before the schedule advanced to the due pass, which launches it', async () => {
+    vi.setSystemTime(new Date('2026-11-30T09:20:00Z'))
+    const { store, automation } = await storeWithAutomation()
+    // Orca stopped after saving the 09:30 row and before moving the schedule past it.
+    const held = store.createAutomationRun(
+      automation,
+      new Date('2026-11-30T09:30:00Z').getTime(),
+      'scheduled'
+    )
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    vi.setSystemTime(new Date('2026-11-30T09:31:00Z'))
+    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
+    const onRunNotLaunched = vi.fn()
+    const service = new AutomationService(store, {
+      terminalLauncher: { launch, available: () => true },
+      terminalObserver: {
+        resolveRunTerminal: () => null,
+        observeCompletion: () => new Promise(() => {})
+      },
+      onRunNotLaunched
+    })
+
+    service.start()
+    await vi.waitFor(() =>
+      expect(store.listAutomationRuns(automation.id).map((run) => [run.id, run.status])).toEqual([
+        [held.id, 'dispatched']
+      ])
+    )
+    expect(launch).toHaveBeenCalledTimes(1)
+    expect(onRunNotLaunched).not.toHaveBeenCalled()
+    service.stop()
+  })
 })
