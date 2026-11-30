@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import {
-  parseAgentShellCommandLine,
-  selectAgentShellCommand
+  findLatestAgentShellCommandResponse,
+  nextAgentShellCommand,
+  parseAgentShellCommandLine
 } from './agent-shell-command-selection'
 
 it('reads only line-leading `! cmd` text, normalizing NBSP padding so echoes compare equal', () => {
@@ -11,27 +12,20 @@ it('reads only line-leading `! cmd` text, normalizing NBSP padding so echoes com
   expect(parseAgentShellCommandLine('❯ ! typed by the user')).toBeNull()
 })
 
-it('walks the newest response top to bottom and restarts for a newer response', () => {
+it('takes the newest response with a command, split at column-0 user turns, and walks it', () => {
   const lines = [
     '> first question',
     '  ! old command',
     '> second question',
     '  ! step one',
+    '  > an indented quote is not a user turn',
     '  ! step two',
     '! step one',
     '> thanks'
   ].map((text, row) => ({ row, text }))
-  const first = selectAgentShellCommand(lines, null)
-  expect(first).toEqual({ command: '! step one', responseKey: '2:> second question', row: 3 })
-  const second = selectAgentShellCommand(lines, {
-    responseKey: '2:> second question',
-    insertedCommands: new Set(['! step one'])
-  })
-  expect(second?.command).toBe('! step two')
-  expect(
-    selectAgentShellCommand(lines, {
-      responseKey: '0:> first question',
-      insertedCommands: new Set(['! step one', '! step two'])
-    })?.command
-  ).toBe('! step one')
+  const response = findLatestAgentShellCommandResponse(lines)
+  expect(response?.boundary).toEqual({ row: 2, text: '> second question' })
+  expect(nextAgentShellCommand(response!, new Set())).toEqual({ row: 3, command: '! step one' })
+  expect(nextAgentShellCommand(response!, new Set(['! step one']))?.command).toBe('! step two')
+  expect(nextAgentShellCommand(response!, new Set(['! step one', '! step two']))).toBeNull()
 })
