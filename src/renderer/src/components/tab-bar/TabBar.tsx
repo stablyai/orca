@@ -15,6 +15,7 @@ import { findBotByWorkspace, useBotGroupForWorkspace } from '../bots/bot-workspa
 import { homeBotLookupFor } from '../bots/bot-home-tab-order'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useSharedBotOwnerAgents } from '../bots/sharing/use-shared-bot-owner-agents'
 import {
   sharedBotHostOf,
@@ -93,7 +94,9 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     statusByRelativePath: runtime.statusByRelativePath
   })
   const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled && parseWorkspaceKey(worktreeId)?.type === 'folder')
+  const bots = useBots(
+    botsEnabled && parseWorkspaceKey(physicalWorkspaceOf(worktreeId))?.type === 'folder'
+  )
   // One catalog subscription: the page's bot (as useBotForWorkspace finds it) and each chat's Home lookup.
   const bot = findBotByWorkspace(bots, worktreeId)
   const sharedBot = bot !== null && sharedBotHostOf(bot.hostId) !== null

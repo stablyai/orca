@@ -20,6 +20,8 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isTeammateViewOwner } from '@/runtime/teammate-view/teammate-view-owner-name'
+import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 
@@ -85,11 +87,16 @@ export async function revealStructuredSession(target: {
   }
   let result: AgentSessionRevealReply | undefined
   try {
+    const callerNavigation = Boolean(
+      sharedBotHostFor(host) ||
+      isPersonWorkspaceKey(target.worktreeId) ||
+      (host.kind === 'environment' && isTeammateViewOwner(host.environmentId))
+    )
     const request = callRuntimeRpc<AgentSessionRevealReply>(
       host,
       'agentSession.reveal',
-      // A shared agent's host moves only the asking window, never its owner's.
-      { sessionId: target.sessionId, ...(sharedBotHostFor(host) && { navigation: 'caller' }) },
+      // A shared agent's host or teammate view moves only the asking window, never its owner's.
+      { sessionId: target.sessionId, ...(callerNavigation && { navigation: 'caller' }) },
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
         admissionSignal: target.admissionSignal,

@@ -18,13 +18,15 @@ import type { BotHomeOffers } from '../../../../shared/bots/bot-agent-choices'
  *  (`buildBotNewChatSearchOptions`). */
 export function BotNewChatMenuItems({
   bot,
-  offers
+  offers,
+  workspaceId
 }: {
   bot: Bot
   offers: BotHomeOffers
+  workspaceId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot)
+  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, workspaceId)
 
   const entries = offers.agents
   return (

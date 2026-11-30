@@ -60,7 +60,7 @@ function BotChatPickerEntry({
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot)
+  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, props.worktreeId)
   // The menu model is a new object on every parent render; keep the offered agents until what
   // they say changes, so only a real inventory or availability change rebuilds the options.
   const agents = botNewChatAgents(bot, agentMenu)

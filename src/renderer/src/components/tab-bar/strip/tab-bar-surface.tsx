@@ -320,7 +320,7 @@ export function renderTabBarSurface(
           ) : null}
           {/* While a query is typed, the bot's chats are search results above instead. */}
           {bot && botOffers && !terminalOnly && showStaticCreateMenuItems ? (
-            <BotNewChatMenuItems bot={bot} offers={botOffers} />
+            <BotNewChatMenuItems bot={bot} offers={botOffers} workspaceId={worktreeId} />
           ) : null}
           {botGroup && !terminalOnly ? (
             <>

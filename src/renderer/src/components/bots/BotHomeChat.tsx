@@ -9,10 +9,12 @@ import { isBotHomeTab, isLocalBotChatTab } from '../../../../shared/bots/bot-hom
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { revealSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useBotHostDown } from '@/lib/bot-host-views'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
-/** A bot's page always has its Home tab, this account's own on a shared agent; the runtime keeps the
- *  Chat or makes a new one, e.g. after an agent change. */
+/** An agent's page always has its Home tab, this account's own on a shared agent; the runtime keeps the
+ *  Chat or makes a new one, e.g. after an agent change. Viewing a teammate workspace never opens a Home. */
 export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
+  const teammateWorkspace = isPersonWorkspaceKey(workspaceId)
   const bot = useBotForWorkspace(workspaceId)
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
@@ -32,7 +34,7 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   // Asked again once an away or connecting host is live.
   const down = useBotHostDown(hostId ?? LOCAL_EXECUTION_HOST_ID) !== null
   useEffect(() => {
-    if (!botId || !hostId || !ready || shown || down) {
+    if (teammateWorkspace || !botId || !hostId || !ready || shown || down) {
       return
     }
     // Left the page meanwhile: its tab must not pull the user back.
@@ -53,6 +55,6 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     return () => {
       left = true
     }
-  }, [botId, hostId, agent, sessionId, ready, shown, down, workspaceId])
+  }, [teammateWorkspace, botId, hostId, agent, sessionId, ready, shown, down, workspaceId])
   return null
 }

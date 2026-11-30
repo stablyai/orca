@@ -70,10 +70,16 @@ function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
 export default function BotChatsPanel(): React.JSX.Element | null {
   const workspaceId = useAppStore((s) => s.activeWorktreeId)
   const bot = useBotForWorkspace(workspaceId)
-  return bot ? <BotChatsTab key={bot.id} bot={bot} /> : null
+  return bot ? <BotChatsTab key={bot.id} bot={bot} workspaceId={workspaceId ?? undefined} /> : null
 }
 
-export function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
+export function BotChatsTab({
+  bot,
+  workspaceId
+}: {
+  bot: Bot
+  workspaceId?: string
+}): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
   // Its server is down: the last read shows with its actions off until it's back.
@@ -209,6 +215,7 @@ export function BotChatsTab({ bot }: { bot: Bot }): React.JSX.Element {
             <BotChatTreeGroup
               key={chat.chatId}
               bot={bot}
+              workspaceId={workspaceId}
               chat={chat}
               hidePerson={pick.kind !== 'everyone'}
               unfolded={searching ? null : unfolded.has(chat.chatId)}
