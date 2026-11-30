@@ -112,7 +112,8 @@ export function ZcodeResetCreditAction({
       <Dialog open={confirming} onOpenChange={(open) => !open && setPendingType(null)}>
         <DialogContent
           surface="security"
-          className="sm:max-w-[420px]"
+          className="z-[80] sm:max-w-[420px]"
+          overlayClassName="z-[80]"
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
         >
           <DialogHeader>
@@ -127,7 +128,7 @@ export function ZcodeResetCreditAction({
             <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
           </label>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingType(null)}>
+            <Button variant="ghost" onClick={() => setPendingType(null)}>
               {t('auto.components.status.bar.StatusBar.c0e972d726', 'Cancel')}
             </Button>
             <Button
