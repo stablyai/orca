@@ -94,7 +94,8 @@ export async function closeRunChat(
               host === getStructuredAgentSessionHost() &&
               db === runtime.getExistingOrchestrationDb() &&
               continuesHere(rootId, id) &&
-              !authority.deps.store.isSessionTabRetired(id)
+              (authority.deps.store.isSessionTabVisible(id) ||
+                authority.deps.store.isSessionInBackground(id))
             unconfirmed = !rolledBack
           } catch {
             // Hold until authority changes when the writer and reader cannot establish the outcome.
