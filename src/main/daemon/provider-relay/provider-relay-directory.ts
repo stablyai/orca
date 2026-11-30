@@ -19,7 +19,7 @@ export async function prepareProviderRelayDirectory(
   const directory = join(runtimeDir, 'chat-relay')
   const journal = join(directory, 'provider-processes')
   await mkdir(journal, { recursive: true, mode: 0o700 })
-  // Windows has no mode bits; the runtime dir sits in the user's profile, private by its ACL.
+  // Windows has no mode bits; the app makes this folder owner-only before it relays there.
   const modes = supportsPosixFileModes()
   for (const path of [directory, journal]) {
     const info = await lstat(path)

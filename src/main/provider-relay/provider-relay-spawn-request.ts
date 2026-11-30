@@ -1,4 +1,8 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { getDaemonRuntimeDir } from '../daemon/launch/daemon-launch-paths'
+import { restrictWindowsDirectory } from '../../shared/secure-storage/secure-path-windows-acl'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   resolveProviderChildEnv,
@@ -50,8 +54,12 @@ export function providerRelaySpawnSpec(
   }
 }
 
-/** On macOS the daemon may lack permission for the chat's folder; only a readable one relays. */
-export async function daemonReadsFolder(client: DaemonClient, cwd: string): Promise<boolean> {
+/** On macOS the daemon may lack permission for the chat's folder; only a readable one relays. On
+ *  Windows only an owner-only relay folder does, since the daemon keeps agent output there. */
+export async function daemonMayRelayIn(client: DaemonClient, cwd: string): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return windowsRelayFolderPrivate()
+  }
   if (process.platform !== 'darwin') {
     return true
   }
@@ -65,4 +73,24 @@ export async function daemonReadsFolder(client: DaemonClient, cwd: string): Prom
   } catch {
     return false
   }
+}
+
+let windowsRelayFolder: Promise<boolean> | null = null
+
+/** The daemon host carries no ACL addon, so the app makes the relay folder owner-only for it; a
+ *  failure retries at the next launch. */
+function windowsRelayFolderPrivate(): Promise<boolean> {
+  windowsRelayFolder ??= (async () => {
+    const directory = join(getDaemonRuntimeDir(), 'chat-relay')
+    await mkdir(directory, { recursive: true })
+    return restrictWindowsDirectory(directory)
+  })()
+    .catch(() => false)
+    .then((owned) => {
+      if (!owned) {
+        windowsRelayFolder = null
+      }
+      return owned
+    })
+  return windowsRelayFolder
 }

@@ -50,7 +50,7 @@ import type { ProviderProcessLaunch } from '../provider-process/provider-process
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { RelayedProviderChild } from './relayed-provider-child'
-import { daemonReadsFolder, providerRelaySpawnSpec } from './provider-relay-spawn-request'
+import { daemonMayRelayIn, providerRelaySpawnSpec } from './provider-relay-spawn-request'
 import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
 import {
@@ -261,7 +261,7 @@ async function launchRelayed(
     client?.getDaemonIdentity()?.launchNonce
   )
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
-  if (!client || !spec || !(await daemonReadsFolder(client, spec.cwd))) {
+  if (!client || !spec || !(await daemonMayRelayIn(client, spec.cwd))) {
     return null
   }
   const channel = providerRelayChannel(client)

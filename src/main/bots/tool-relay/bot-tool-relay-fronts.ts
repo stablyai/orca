@@ -19,7 +19,7 @@ import {
   keptProviderRelay,
   keptRunningProviderRelayPid
 } from '../../provider-relay/provider-relay-launch-inventory'
-import { daemonReadsFolder } from '../../provider-relay/provider-relay-spawn-request'
+import { daemonMayRelayIn } from '../../provider-relay/provider-relay-spawn-request'
 
 const CONNECT_TIMEOUT_MS = 1_000
 const TOKEN_READ_MS = 5_000
@@ -93,7 +93,7 @@ export class ToolRelayFronts {
     }
     const identity = client.getDaemonIdentity()
     const keeps = identity?.toolRelayFront && identity.providerRelay && identity.providerRelayKeep
-    if (!keeps || (!kept && !(await daemonReadsFolder(client, cwd)))) {
+    if (!keeps || (!kept && !(await daemonMayRelayIn(client, cwd)))) {
       return null
     }
     this.watch(client)
