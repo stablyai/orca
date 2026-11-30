@@ -120,6 +120,13 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
+  it('round-trips an angle destination with HTML in the link label', () => {
+    const source = '[<span>x</span>](<a b>)'
+    const saved = roundTripMarkdown(source)
+    expect(saved).toBe(source)
+    expect(roundTripMarkdown(saved)).toBe(source)
+  })
+
   it.each([
     [
       'prose\n[guide]:./wrong.md\n\n[guide]:./first.md',

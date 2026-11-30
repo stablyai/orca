@@ -1,3 +1,4 @@
+import type { CompileContext } from 'mdast-util-from-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
@@ -50,7 +51,12 @@ function collectAngleDestinationStarts(content: string): Set<number> {
   const starts = new Set<number>()
   // Micromark drops the initial BOM before assigning source offsets.
   const bomOffset = Number(content.startsWith('\uFEFF'))
-  const record = (token: { start: { offset: number } }) => {
+  function record(this: CompileContext, token: { start: { offset: number } }) {
+    // HTML transport inside the label prevents Marked from recognizing this link.
+    const node = this.stack.at(-1)
+    if (node?.type === 'link' && node.children.some((child) => child.type === 'html')) {
+      return
+    }
     starts.add(token.start.offset + bomOffset)
   }
   angleDestinationParser()
