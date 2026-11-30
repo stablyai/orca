@@ -45,6 +45,12 @@ export type BotTurnAddress = {
   askedInApp?: boolean
 }
 
+export type BotWorkWorkspaceReadOptions = {
+  /** Only resolve full workspace metadata when the workspace can still contribute an open/draft PR
+   *  (local disk deletion checks still run so gone worktrees close). */
+  openPrOnly?: boolean
+}
+
 export type BotWorkRecordDeps = {
   /** This profile's store, answered by the bots DB worker. */
   store: () => BotWorkRemote
@@ -53,7 +59,10 @@ export type BotWorkRecordDeps = {
   workers: (dispatchIds: readonly string[]) => Promise<ReadonlyMap<string, BotWorkWorker | null>>
   /** A workspace reader for one batch of rows, sharing its repo reads. Each read is 'gone' only with
    *  proof; null when it can't be told (an offline host, a remote server). */
-  workspaces: () => (worker: BotWorkWorker) => Promise<BotWorkWorkspace | 'gone' | null>
+  workspaces: () => (
+    worker: BotWorkWorker,
+    options?: BotWorkWorkspaceReadOptions
+  ) => Promise<BotWorkWorkspace | 'gone' | null>
   /** What the conversation is called, from the message that started it; a chat, by its name. */
   conversationTitle: (address: BotWorkAddress) => string | null
   /** The conversation the message a bot session's turn was handed names; null for the owner's

@@ -4,6 +4,7 @@ import { JournalForkPreparation } from './journal-fork-preparation'
 import { parentPort, workerData } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
 import Database from '../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { journalSqlFailure, journalSqlSourceFailure } from './journal-sql-failure'
 import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
@@ -11,25 +12,11 @@ import { readJournalSqlDatabase } from './journal-sql-database-read'
 import { readJournalSqlPoint } from './journal-sql-point-read'
 import { readJournalDomainHistoryFrame } from './journal-domain-history-page'
 import { journalDomainImportState } from './journal-domain-import-rows'
-import {
-  journalLegacyChatRevision,
-  journalLegacyConversionSource,
-  openJournalLegacySource
-} from './database/journal-legacy-source'
+import * as LegacySource from './database/journal-legacy-source'
 import { compareJournalLegacyChat } from './database/journal-legacy-compare'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
-import {
-  forceJournalReaderReplyCredit,
-  JOURNAL_READER_REPLY_CREDIT_WAIT_MS,
-  JOURNAL_READER_REPLY_CREDIT_WAIT_SLICE_MS,
-  JOURNAL_READER_REPLY_RECENT_RELEASE_MS,
-  JOURNAL_READER_REPLY_STALL_WAIT_MS,
-  journalReaderReplyCreditReleases,
-  returnJournalReaderReplyCredit,
-  tryTakeJournalReaderReplyCredit,
-  type JournalReaderReplyCreditGrant
-} from './journal-sql-reader-reply-credit'
+import * as ReplyCredit from './journal-sql-reader-reply-credit'
 
 installWorkerSendLedger('orca-journal-sql-reader')
 
@@ -41,6 +28,7 @@ if (
   throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
+const idleShrink = new SqliteIdleShrinkTimer()
 let db: Database.Database | undefined
 let original: Database.Database | undefined
 let fork: { id: number; preparation: JournalForkPreparation } | undefined
@@ -60,23 +48,23 @@ function reply(message: JournalSqlReaderReply): void {
     port.postMessage({ ...limited, bytes, ...(granted ? {} : { creditWaitExpired: true }) })
   } catch (error) {
     // Main will never see this reply, so it can never return the credit.
-    returnJournalReaderReplyCredit(replyCredit, bytes)
+    ReplyCredit.returnJournalReaderReplyCredit(replyCredit, bytes)
     throw error
   }
 }
 
 /** Blocks this reader, never main, until its reply fits; false when it gave up waiting. */
 function takeJournalReaderReplyCredit(
-  grant: JournalReaderReplyCreditGrant,
+  grant: ReplyCredit.JournalReaderReplyCreditGrant,
   bytes: number
 ): boolean {
-  const releases = journalReaderReplyCreditReleases(grant)
+  const releases = ReplyCredit.journalReaderReplyCreditReleases(grant)
   const started = Date.now()
   let lastRelease = Atomics.load(releases.counters, releases.index)
   let lastReleaseAt = -Infinity
   while (true) {
     const released = Atomics.load(releases.counters, releases.index)
-    if (tryTakeJournalReaderReplyCredit(grant, bytes)) {
+    if (ReplyCredit.tryTakeJournalReaderReplyCredit(grant, bytes)) {
       return true
     }
     const at = Date.now()
@@ -86,23 +74,23 @@ function takeJournalReaderReplyCredit(
     }
     const waited = at - started
     if (
-      (at - lastReleaseAt < JOURNAL_READER_REPLY_RECENT_RELEASE_MS &&
-        waited >= JOURNAL_READER_REPLY_CREDIT_WAIT_MS) ||
-      waited >= JOURNAL_READER_REPLY_STALL_WAIT_MS
+      (at - lastReleaseAt < ReplyCredit.JOURNAL_READER_REPLY_RECENT_RELEASE_MS &&
+        waited >= ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_MS) ||
+      waited >= ReplyCredit.JOURNAL_READER_REPLY_STALL_WAIT_MS
     ) {
-      forceJournalReaderReplyCredit(grant, bytes)
+      ReplyCredit.forceJournalReaderReplyCredit(grant, bytes)
       return false
     }
     Atomics.wait(
       releases.counters,
       releases.index,
       released,
-      JOURNAL_READER_REPLY_CREDIT_WAIT_SLICE_MS
+      ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_SLICE_MS
     )
   }
 }
 
-function creditGrant(value: unknown): JournalReaderReplyCreditGrant | undefined {
+function creditGrant(value: unknown): ReplyCredit.JournalReaderReplyCreditGrant | undefined {
   if (typeof value !== 'object' || value === null || !('index' in value) || !('credit' in value)) {
     return undefined
   }
@@ -124,9 +112,23 @@ try {
   db = undefined
   port.close()
 }
+let pendingCount = 0
 port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
-  requests = requests.then(() => handle(id, operation)).catch(() => {})
+  pendingCount += 1
+  idleShrink.clear()
+  requests = requests
+    .then(() => handle(id, operation))
+    .catch(() => {})
+    .finally(() => {
+      pendingCount -= 1
+      if (pendingCount === 0 && db && !fork && conversions.size === 0) {
+        idleShrink.schedule(() =>
+          pendingCount === 0 && !fork && conversions.size === 0 ? (db ?? null) : null
+        )
+      }
+    })
 })
+port.on('close', () => idleShrink.clear())
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
   try {
@@ -184,7 +186,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       case 'conversion-prepare': {
         // Each frozen-source read is its own short statement; no snapshot spans the restore.
         const source = openOriginal()
-        const from = journalLegacyConversionSource(db, operation.sessionId)
+        const from = LegacySource.journalLegacyConversionSource(db, operation.sessionId)
         const prepared = source
           ? (prepareJournalDomainImport(source, from) ?? prepareEmptyConversion(source, from))
           : null
@@ -245,6 +247,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       }
     }
     if (retire) {
+      idleShrink.clear()
       reply({ type: 'failed', error: journalSqlFailure(error) })
       try {
         db?.close()
@@ -266,7 +269,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
 
 function openOriginal(): Database.Database | undefined {
   if (!original && existsSync(workerData.originalFilename)) {
-    original = openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
+    original = LegacySource.openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
   }
   return original
 }
@@ -291,7 +294,7 @@ function prepareEmptyConversion(
     sessionId,
     workspaceId: String(session.workspace_id),
     epoch: String(session.epoch),
-    sourceRevision: journalLegacyChatRevision(source, sessionId),
+    sourceRevision: LegacySource.journalLegacyChatRevision(source, sessionId),
     head: {
       lastSequence: 0,
       highestFence: 0,

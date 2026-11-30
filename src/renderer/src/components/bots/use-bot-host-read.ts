@@ -22,7 +22,7 @@ export {
   type BotReadSettled
 } from './bot-host-read-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
@@ -52,15 +52,17 @@ function externalConversationsKey(links: FolderWorkspace['externalConversations'
 export function useBotHostRead<T, S = T>(
   read: BotHostRead<T>,
   bot: Bot | null,
-  select?: (value: T) => S
+  select?: (value: T) => S,
+  kinds?: readonly BotChangeKind[]
 ): S | null {
+  const observedKinds = kinds ?? read.kinds
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const key = bot ? botRefKey(bot) : null
   const workspaceId = bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
   const chatSessionId = bot?.chatSessionId ?? null
-  const chatPaneKey = useMemo(
-    () => (chatSessionId ? structuredAgentSessionStatusPaneKey(chatSessionId) : null),
+  const statusPaneKey = useMemo(
+    () => (chatSessionId ? chatPaneKey(chatSessionId) : null),
     [chatSessionId]
   )
   // A new chat, thread or turn of the Home chat re-reads at once, for a read that shows them.
@@ -82,7 +84,7 @@ export function useBotHostRead<T, S = T>(
       : ''
   )
   const chatState = useAppStore((s) =>
-    followsChats && chatPaneKey ? s.agentStatusByPaneKey.get(chatPaneKey)?.state : undefined
+    followsChats && statusPaneKey ? s.agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
   )
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -142,13 +144,13 @@ export function useBotHostRead<T, S = T>(
       }
     }
     // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
-    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: read.kinds })
+    const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       stopListening()
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [read, botId, hostId])
+  }, [read, botId, hostId, observedKinds])
 
   const refresh = useCallback(() => {
     if (botId && hostId) {

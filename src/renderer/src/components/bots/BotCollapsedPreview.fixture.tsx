@@ -5,13 +5,13 @@ import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../shared/bot-types'
 import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from './SidebarBotsSection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { SupportedUiLocale } from '../../../../shared/i18n/ui-locale'
 
@@ -55,7 +55,7 @@ const BOTS = [
 
 function chat(owner: Bot, state: AgentStatusEntry['state']): AgentStatusEntry {
   return {
-    paneKey: structuredAgentSessionStatusPaneKey(`chat-${owner.id}`),
+    paneKey: chatPaneKey(`chat-${owner.id}`),
     worktreeId: folderWorkspaceKey(owner.folderWorkspaceId),
     agentType: 'claude',
     prompt: '',
@@ -291,4 +291,25 @@ export const plusMenuNewBotSubmenu = defineFixture({
     newBot?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }))
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
+})
+
+const MASCOTS: BotMascotId[] = ['A1', 'B1', 'D1', 'F1', 'H1', 'J1', 'K2', 'M1']
+const MANY_BOTS = Array.from({ length: 24 }, (_, index) =>
+  bot(`many-${index}`, `Bot ${index + 1}`, MASCOTS[index % MASCOTS.length]!, index)
+)
+
+/** 24 folded bots in a narrow sidebar, half needing you: the edges page through the overflow. */
+export const foldedManyNarrowHeader = defineFixture({
+  ...foldedHeader,
+  width: 220,
+  store: {
+    collapsedGroups: new Set(['bots']),
+    folderWorkspaces: HOMES(MANY_BOTS),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      MANY_BOTS.filter((_, index) => index % 2 === 1)
+        .map((owner) => chat(owner, 'waiting'))
+        .map((entry) => [entry.paneKey, entry])
+    )
+  },
+  setup: () => stubBots(MANY_BOTS)
 })
