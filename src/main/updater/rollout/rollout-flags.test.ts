@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   latestRolloutConfig,
+  onRolloutConfigReceived,
   parseRolloutConfig,
   recordRolloutPayload,
   resetRolloutConfigForTests,
@@ -159,6 +160,38 @@ it('keeps one write in flight and only the newest pending value while the disk s
       'mac-menu-bar-helper': { state: 'off' }
     })
   } finally {
+    disk.stall = null
+    rmSync(userData.dir, { recursive: true, force: true })
+    userData.dir = '/nonexistent'
+    resetRolloutConfigForTests()
+  }
+})
+
+it('applies a block received during a stalled save at once, without waiting for that save', async () => {
+  userData.dir = mkdtempSync(join(tmpdir(), 'rollout-flags-'))
+  resetRolloutConfigForTests()
+  const payload = (state: string) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': { state } } }
+  })
+  const received: unknown[] = []
+  const stop = onRolloutConfigReceived((config) => received.push(config))
+  let release = (): void => {}
+  disk.stall = new Promise((resolve) => (release = resolve))
+  disk.writes = 0
+  try {
+    const first = recordRolloutPayload(payload('on'))
+    await vi.waitFor(() => expect(disk.writes).toBe(1))
+    const second = recordRolloutPayload(payload('off'))
+    // The first save is still stalled; the kill switch is already in force.
+    expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+    expect(received.at(-1)).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+    release()
+    await Promise.all([first, second])
+    expect(JSON.parse(readFileSync(join(userData.dir, 'rollout-flags.json'), 'utf8'))).toEqual({
+      'journal-stored-output-writes': { state: 'off' }
+    })
+  } finally {
+    stop()
     disk.stall = null
     rmSync(userData.dir, { recursive: true, force: true })
     userData.dir = '/nonexistent'

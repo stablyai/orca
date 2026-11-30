@@ -153,8 +153,10 @@ let cachedConfig: RolloutConfig | null = null
 let cachedText: string | null = null
 let lastRecorded: RolloutConfig | null = null
 let loading: Promise<void> | null = null
-// At most one save in flight plus one folded pending patch, so a stalled disk can't queue payloads.
+// Blocks wait only for the saved file to load, never for a save; one save runs at a time, of the newest.
 let pending: RolloutPatch | null = null
+let unsaved: RolloutConfig | null = null
+let loaded = false
 let saving: Promise<void> | null = null
 
 /** Launch-time flips read the last received block; a new block applies from the next launch. */
@@ -192,25 +194,39 @@ export function recordRolloutPayload(payload: unknown): Promise<void> {
   }
   if (patch) {
     pending = pending ? foldRolloutPatches(pending, patch) : patch
+    if (loaded) {
+      applyReceivedRollout()
+    }
     saving ??= drainRolloutSaves()
   }
   return saving ?? Promise.resolve()
 }
 
+/** Applies what arrived at once, so a kill switch never waits behind a slow save. */
+function applyReceivedRollout(): void {
+  if (!pending) {
+    return
+  }
+  // Against what this process last received, not last saved: a failed save must not lift a switch.
+  const config = applyRolloutPatch(pending, receivedConfig ?? lastRecorded)
+  pending = null
+  // Held before notifying and whatever the save does, so a writer opened later starts from it.
+  receivedConfig = config
+  unsaved = config
+  for (const listener of listeners) {
+    listener(config)
+  }
+}
+
 async function drainRolloutSaves(): Promise<void> {
   try {
     await loadCachedRolloutConfig()
+    loaded = true
+    applyReceivedRollout()
     // One write at a time, newest last, so an older write can't land after a newer block.
-    while (pending) {
-      const patch = pending
-      pending = null
-      // Against what this process last received, not last saved: a failed save must not lift a switch.
-      const config = applyRolloutPatch(patch, receivedConfig ?? lastRecorded)
-      // Held before notifying and whatever the save does, so a writer opened later starts from it.
-      receivedConfig = config
-      for (const listener of listeners) {
-        listener(config)
-      }
+    while (unsaved) {
+      const config = unsaved
+      unsaved = null
       await saveRolloutConfig(config)
     }
   } finally {
@@ -244,5 +260,7 @@ export function resetRolloutConfigForTests(): void {
   lastRecorded = null
   loading = null
   pending = null
+  unsaved = null
+  loaded = false
   saving = null
 }
