@@ -301,13 +301,16 @@ export class ChatWorkerModelWait {
       if (this.settling(sessionId, watch, true)) {
         return
       }
-      // Reads still out after the bound may be output: the wake goes, without the stall label.
-      const tool = watch.reading.size === 0 ? this.labelledTool(watch) : undefined
+      // Reads still out after the bound may be output: the wake goes, without the stall label,
+      // and not under the head, which a quiet after those reads would share.
+      const settled = watch.reading.size === 0
+      const tool = settled ? this.labelledTool(watch) : undefined
       const notice: Omit<WorkerModelWaitNotice, 'from'> = {
         kind: 'waiting',
-        // Any journal write moves the head: one head is one quiet, also for a watch begun after
-        // an Orca restart. Without it, the quiet's own identity.
-        stretchKey: head ? `head:${head.epoch}:${head.sequence}` : quiet,
+        // Any journal write moves the head (its epoch is new per journal, its sequence only
+        // grows): one head is one quiet, also for a watch begun after an Orca restart. Without
+        // it, the quiet's own identity.
+        stretchKey: head && settled ? `head:${head.epoch}:${head.sequence}` : quiet,
         // A context-usage row after the tool moves the stopwatch, not the stall's start.
         waitedMs: this.now() - (tool?.at ?? activityAt),
         ...(tool ? { afterTool: true, toolReturnedAt: tool.at } : {}),

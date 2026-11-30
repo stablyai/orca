@@ -35,6 +35,16 @@ function chatWorker() {
   const rows = new Map<string, AgentJournalRenderItem>()
   // As the journal's head does: every write, a revision included, moves it.
   let head = 0
+  // Item reads the test holds open, as a slow journal reader would.
+  const held = new Map<string, Promise<void>>()
+  const holdRead = (itemId: string) => {
+    let release = () => {}
+    held.set(itemId, new Promise<void>((resolve) => (release = resolve)))
+    return () => {
+      held.delete(itemId)
+      release()
+    }
+  }
   const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
   const journal: ChatModelWaitJournal = {
     observe: (_sessionId, listener) => {
@@ -43,7 +53,10 @@ function chatWorker() {
       listener(null)
       return () => {}
     },
-    item: async (_sessionId, itemId) => rows.get(itemId) ?? null,
+    item: async (_sessionId, itemId) => {
+      await held.get(itemId)
+      return rows.get(itemId) ?? null
+    },
     head: async () => ({ epoch: 'epoch-1', sequence: head }),
     latestTurn: async () => {
       const turn = rows.get('turn-1')
@@ -81,7 +94,7 @@ function chatWorker() {
       processStartedAt
     )
   const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
-  return { db, run, write, watch, mail, hangHead }
+  return { db, run, write, watch, mail, hangHead, holdRead }
 }
 
 function openDispatch(db: OrchestrationDb, runId: string): string {
@@ -319,6 +332,27 @@ it('does not tell a told quiet again after the machine sleeps through a later ch
   vi.setSystemTime(Date.now() + 60 * MINUTE)
   await vi.advanceTimersByTimeAsync(30 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
+  watch.dispose()
+  worker.db.close()
+})
+
+it('tells a second quiet after a slow read showed output, at the same journal head', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-1', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(9 * MINUTE)
+  // The reply commits, but its read is slow: the wake goes at ten minutes anyway.
+  const release = worker.holdRead('reply')
+  await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
+  await vi.advanceTimersByTimeAsync(2 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  // The read lands: output resumed, and then the stream goes quiet with nothing more written.
+  release()
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  expect(worker.mail()).toHaveLength(2)
   watch.dispose()
   worker.db.close()
 })
