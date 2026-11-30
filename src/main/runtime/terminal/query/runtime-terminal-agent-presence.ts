@@ -6,7 +6,7 @@ import {
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isKnownReadyPromptPreview } from '../wait/terminal-wait-detection'
-import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
+import { buildTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -94,7 +94,7 @@ export class RuntimeTerminalAgentPresence {
         return true
       }
       const markerTitle = paneTitle ?? tabTitle
-      const waitText = readTerminalWaitText(leaf)
+      const waitText = buildTerminalWaitText(leaf.tailBuffer, leaf.tailPartialLine, leaf.preview)
       if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
         return true
       }
@@ -155,7 +155,7 @@ export class RuntimeTerminalAgentPresence {
     if (isOpenCodeNativeTitle(markerTitle) && pty.launchAgent === 'opencode') {
       return true
     }
-    const waitText = readTerminalWaitText(pty)
+    const waitText = buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
     if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
       return true
     }

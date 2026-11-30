@@ -1,8 +1,4 @@
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  EMPTY_TAIL_LINE_RING,
-  EMPTY_TRANSCRIPT_LINE_RING
-} from '../terminal/output/tail/terminal-line-ring'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -59,15 +55,15 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
     lastOutputAt: tailSource?.lastOutputAt ?? null,
     lastExitCode: tailSource?.lastExitCode ?? null,
     lastExitCause: tailSource?.lastExitCause ?? null,
-    tailBuffer: tailSource?.tailBuffer ?? EMPTY_TAIL_LINE_RING,
-    tailTranscriptBuffer: tailSource?.tailTranscriptBuffer ?? EMPTY_TRANSCRIPT_LINE_RING,
+    tailBuffer: tailSource?.tailBuffer ?? [],
+    tailTranscriptBuffer: tailSource?.tailTranscriptBuffer ?? [],
     tailTranscriptChars: tailSource?.tailTranscriptChars ?? 0,
     tailPartialLine: tailSource?.tailPartialLine ?? '',
     tailPendingAnsi: tailSource?.tailPendingAnsi ?? '',
     tailRedrawCursor: tailSource?.tailRedrawCursor ?? null,
     tailTruncated: tailSource?.tailTruncated ?? false,
     tailLinesTotal: tailSource?.tailLinesTotal ?? 0,
-    tailPreview: tailSource ? tailSource.tailPreview : '',
+    preview: tailSource?.preview ?? '',
     waitBlockedAt: tailSource?.waitBlockedAt ?? null,
     lastAgentStatus: tailSource?.lastAgentStatus ?? null,
     lastAgentStatusObservedLive: tailSource?.lastAgentStatusObservedLive ?? false,
