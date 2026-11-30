@@ -97,7 +97,10 @@ export function usePhoneDockExpansion({
     }
     if (current) {
       collapse()
-    } else if (fitted !== null) {
+      return
+    }
+    controller.cancelPendingInlineAttachment()
+    if (fitted !== null) {
       setRequest({ scope, mode: 'inline' })
     } else if (keyboardLift > 0 && heightAbove(0) !== null) {
       setRequest({ scope, mode: 'await-keyboard' })

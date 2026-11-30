@@ -1,6 +1,5 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileImageSource } from '../../platform/media-picking/media-picker-contract'
 import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
@@ -77,10 +76,7 @@ export function useMobileSessionImageAttachments({
   onNativeChatSendError,
   onSuccess,
   onError
-}: Args): {
-  attachImage: (source: MobileImageSource, beforePick?: () => void) => Promise<void>
-  isAttachmentBusy: boolean
-  isAttaching: boolean
+}: Args): ReturnType<typeof useMobileImageAttachment> & {
   nativeChatImages: MobileNativeChatImageAttachments
   nativeChatFiles: MobileNativeChatFileAttachments
 } {

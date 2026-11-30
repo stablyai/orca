@@ -4,12 +4,18 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createBridgeRpcClient } from '../mobile-web-shell/bridge/bridge-rpc-client'
 import { RpcClientProvider } from '../transport/connection/client-context.web'
 import { createMobileDictationMeter } from '../hooks/mobile-dictation-meter'
+import { useMobileImageAttachment } from '../files/attachments/use-mobile-image-attachment'
+import type { MediaPicker } from '../platform/media-picking/media-picker-contract'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 
 // Installed phones show sessions as the page in the app's WebView, so the dock runs as the page build.
 const screen = vi.hoisted(() => ({ width: 375, height: 667, keysInRail: false, keyboardLift: 0 }))
 const rail = vi.hoisted(() => ({ openMoreKeys: vi.fn() }))
+const pickImage = vi.hoisted(() => vi.fn<MediaPicker['pickImage']>())
+vi.mock('../platform/media-picking/media-picker', () => ({
+  useMediaPicker: () => ({ pickImage })
+}))
 // The session route's Back and blur, as the dock registers them.
 type Route = { back: (() => boolean) | null; focusEffects: (() => void | (() => void))[] }
 const route = vi.hoisted((): Route => ({ back: null, focusEffects: [] }))
@@ -129,6 +135,7 @@ type DockFields = Pick<
   | 'hostId'
   | 'worktreeId'
   | 'isAttachmentBusy'
+  | 'cancelPendingInlineAttachment'
   | 'terminalKeyboardMetrics'
   | 'selectModeActive'
   | 'showCustomKeyModal'
@@ -155,6 +162,7 @@ const fields: DockFields = {
   hostId: 'host-1',
   worktreeId: 'worktree-1',
   isAttachmentBusy: false,
+  cancelPendingInlineAttachment: vi.fn<MobileSessionController['cancelPendingInlineAttachment']>(),
   terminalKeyboardMetrics: new Map([
     ['term-1', { cursorY: 0, contentBottomRow: 0, rows: 25, altScreen: false, rowPitch: 20 }]
   ]),
@@ -281,6 +289,90 @@ it('opens the keys under the bar at their cap, taking no room from the terminal 
   dock.more()
   expect(dock.dockHeight()).toBeNull()
   expect(dock.overlaps.at(-1)).toBe(0)
+})
+
+it('lets a reopened inline dock start a fresh attachment while the canceled frame is still pending', async () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  pickImage.mockResolvedValue(null)
+  const client = createBridgeRpcClient({ send: () => {}, onMessage: () => () => {} })
+  const activeHandleRef = { current: 'term-1' }
+  const activeTabIdRef = { current: 'tab-1' }
+  function Harness() {
+    const attachment = useMobileImageAttachment({
+      client,
+      activeHandle: activeHandleRef.current,
+      activeHandleRef,
+      activeTabId: activeTabIdRef.current,
+      activeTabIdRef,
+      canSend: true,
+      connState: 'connected',
+      deviceTokenRef: { current: null },
+      getActiveWorktreeConnectionId: async () => null,
+      showToast: () => {},
+      onError: () => {},
+      onSuccess: () => {}
+    })
+    return (
+      <RpcClientProvider client={client}>
+        <MobileSessionCommandDock
+          controller={{ ...controller, ...attachment }}
+          terminalHeight={500}
+        />
+      </RpcClientProvider>
+    )
+  }
+  const bar = () => tree!.root.find((node) => isHost(node, 'Keys'))
+  const more = () => act(() => bar().props.onMoreKeys())
+  const choose = (source: 'library' | 'files'): Promise<void> => {
+    let result = Promise.resolve()
+    act(() => {
+      result = bar().props.controller.attachImage(source, bar().props.onCollapseDock)
+    })
+    return result
+  }
+
+  try {
+    act(() => {
+      tree = create(<Harness />)
+    })
+    more()
+    expect(bar().props.dockHeight).toBeGreaterThan(0)
+    const photo = choose('library')
+    expect(bar().props.dockHeight).toBeNull()
+    expect(bar().props.controller.isAttachmentBusy).toBe(true)
+    expect(pickImage.mock.calls).toEqual([])
+
+    more()
+    expect(bar().props.dockHeight).toBeGreaterThan(0)
+    const busyAfterReopen = bar().props.controller.isAttachmentBusy
+    const file = choose('files')
+    let photoSettled = false
+    await act(async () => {
+      void photo.then(() => {
+        photoSettled = true
+      })
+    })
+    const photoSettledWithoutFrame = photoSettled
+    const busyWhileFileWaits = bar().props.controller.isAttachmentBusy
+    expect(pickImage.mock.calls).toEqual([])
+
+    await act(async () => {
+      // Deliver the old callback anyway to model late work, then deliver the new frame.
+      for (const frame of frames) {
+        frame(0)
+      }
+      await Promise.all([photo, file])
+    })
+    expect(pickImage.mock.calls).toEqual([['files']])
+    expect(busyAfterReopen).toBe(false)
+    expect(photoSettledWithoutFrame).toBe(true)
+    expect(busyWhileFileWaits).toBe(true)
+    expect(bar().props.controller.isAttachmentBusy).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('keeps three terminal rows above the keyboard and the open keys', () => {

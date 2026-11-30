@@ -35,10 +35,13 @@ type UseMobileImageAttachmentArgs = {
 
 type MobileImageAttachment = {
   readonly attachImage: (source: MobileImageSource, beforePick?: () => void) => Promise<void>
+  readonly cancelPendingInlineAttachment: () => void
   readonly isAttachmentBusy: boolean
   // Show upload progress after picker completion so the host transfer cannot look like a no-op.
   readonly isAttaching: boolean
 }
+
+type AttachmentAttempt = { cancelFrame: (() => void) | null }
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -61,13 +64,27 @@ export function useMobileImageAttachment({
   beforeTerminalSend
 }: UseMobileImageAttachmentArgs): MobileImageAttachment {
   const [phase, setPhase] = useState<'picking' | 'uploading' | null>(null)
-  const inFlight = useRef(false)
+  const inFlight = useRef<AttachmentAttempt | null>(null)
   const scope = useRef(0)
+  const finish = useCallback((attempt: AttachmentAttempt) => {
+    if (inFlight.current === attempt) {
+      inFlight.current = null
+      attempt.cancelFrame?.()
+      setPhase(null)
+    }
+  }, [])
+  const cancelPendingInlineAttachment = useCallback(() => {
+    const pending = inFlight.current
+    if (pending?.cancelFrame) {
+      finish(pending)
+    }
+  }, [finish])
   useLayoutEffect(
     () => () => {
       scope.current += 1
+      cancelPendingInlineAttachment()
     },
-    [activeHandle, activeTabId, client]
+    [activeHandle, activeTabId, client, cancelPendingInlineAttachment]
   )
   const picker = useMediaPicker()
   const attachImage = useCallback(
@@ -80,14 +97,22 @@ export function useMobileImageAttachment({
       if (inFlight.current || !client || !activeHandle || !canSend || !isCurrent()) {
         return
       }
-      inFlight.current = true
+      const attempt: AttachmentAttempt = { cancelFrame: null }
+      inFlight.current = attempt
       setPhase('picking')
       try {
         if (beforePick) {
           beforePick()
           // Let the inline dock leave the tree and return focus before the shell opens a chooser.
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-          if (!isCurrent()) {
+          await new Promise<void>((resolve) => {
+            const frame = requestAnimationFrame(() => resolve())
+            attempt.cancelFrame = () => {
+              cancelAnimationFrame(frame)
+              resolve()
+            }
+          })
+          attempt.cancelFrame = null
+          if (inFlight.current !== attempt || !isCurrent()) {
             return
           }
         }
@@ -134,8 +159,7 @@ export function useMobileImageAttachment({
         }
         showToast(translate('session.useImageAttachment.attachFailed', 'Attach failed'), 1500)
       } finally {
-        inFlight.current = false
-        setPhase(null)
+        finish(attempt)
       }
     },
     [
@@ -149,6 +173,7 @@ export function useMobileImageAttachment({
       client,
       connState,
       deviceTokenRef,
+      finish,
       getActiveWorktreeConnectionId,
       onError,
       onSuccess,
@@ -157,5 +182,10 @@ export function useMobileImageAttachment({
     ]
   )
 
-  return { attachImage, isAttachmentBusy: phase !== null, isAttaching: phase === 'uploading' }
+  return {
+    attachImage,
+    cancelPendingInlineAttachment,
+    isAttachmentBusy: phase !== null,
+    isAttaching: phase === 'uploading'
+  }
 }
