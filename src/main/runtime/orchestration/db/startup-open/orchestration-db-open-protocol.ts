@@ -1,5 +1,10 @@
 /** One open per launch: whoever moves the state off NOT_STARTED runs it. */
-export const OPEN_STATE = { NOT_STARTED: 0, THREAD_OPENING: 1, THREAD_DONE: 2, MAIN_CLAIMED: 3 } as const
+export const OPEN_STATE = {
+  NOT_STARTED: 0,
+  THREAD_OPENING: 1,
+  THREAD_DONE: 2,
+  MAIN_CLAIMED: 3
+} as const
 
 export type OrchestrationDbOpenData = {
   path: string
