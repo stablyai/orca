@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MobileDictationAutoSend } from './mobile-dictation-auto-send'
+import { botGroupSendTarget } from '../../../src/shared/bots/bot-group-send-target'
 
 describe('MobileDictationAutoSend', () => {
   let autoSend: MobileDictationAutoSend
@@ -55,6 +56,19 @@ describe('MobileDictationAutoSend', () => {
   it('never sends a draft whose composer has no Send of its own, like a queued-message edit', () => {
     autoSend.arm('queued-edit:1', 2000)
     expect(autoSend.start({ partial: false })).toBeNull()
+    vi.advanceTimersByTime(2000)
+    expect(sent).toEqual([])
+  })
+
+  it("keeps a group post as a draft when the room's members or Replies change mid-countdown", () => {
+    autoSend.sendsTo(botGroupSendTarget('group-1', undefined, 3))
+    autoSend.arm('chat-a', 2000)
+    autoSend.start({ partial: false })
+    // A fresh read of the same revision is the same audience.
+    autoSend.sendsTo(botGroupSendTarget('group-1', undefined, 3))
+    expect(autoSend.getSnapshot()).not.toBeNull()
+    // Another client set Replies to All, which would start a turn for every bot.
+    autoSend.sendsTo(botGroupSendTarget('group-1', undefined, 4))
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])
   })

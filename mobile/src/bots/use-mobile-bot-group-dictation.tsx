@@ -12,6 +12,7 @@ import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSet
 import { focusMobileNativeChatTextDestination } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { View } from 'react-native'
+import { botGroupSendTarget } from '../../../src/shared/bots/bot-group-send-target'
 
 const noTerminal = () => Promise.resolve(false)
 
@@ -22,6 +23,7 @@ export function useMobileBotGroupDictation({
   hostId,
   groupId,
   threadId,
+  revision,
   title,
   draft
 }: {
@@ -30,6 +32,8 @@ export function useMobileBotGroupDictation({
   hostId: string
   groupId: string
   threadId: string | undefined
+  /** The room revision a post would be written for; another one may reach other bots. */
+  revision: number | undefined
   title: string
   draft: { key: string; edit: Dispatch<SetStateAction<string>> }
 }) {
@@ -75,7 +79,7 @@ export function useMobileBotGroupDictation({
       paneKey: undefined,
       // The room it started in, so the pill reopens the thread whose draft gets the words.
       href: `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(groupId)}${threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''}`,
-      conversation: JSON.stringify([groupId, threadId ?? null])
+      conversation: botGroupSendTarget(groupId, threadId, revision)
     }
   )
   const { dictation, dictationLeaveHold: leaveHold } = screen

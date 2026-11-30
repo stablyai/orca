@@ -136,6 +136,7 @@ export function MobileBotGroupRoom({
     hostId,
     groupId,
     threadId,
+    revision: group?.revision,
     title: anyRoomGroup?.name ?? '',
     draft: composerDraft
   })
