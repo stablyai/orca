@@ -1,5 +1,6 @@
 // Store-scoped owning-bot lookup from the bots DB worker and owner-catalog resolution helpers.
 import type { Bot } from '../../shared/bot-types'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { QueuePublication } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
@@ -258,4 +259,26 @@ export async function readOwnerByUid(
       signal: callerSignal
     }
   )
+}
+
+export function isLegacyNoteMissingOwner(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'bot-item-note' &&
+    item.body.owner === undefined &&
+    (item.body.by === 'owner' || item.body.by === 'other-agent' || item.body.by === 'other-chat') &&
+    item.body.entries.length > 0
+  )
+}
+
+export function collectLegacyNoteUids(
+  items: readonly AgentJournalRenderItem[],
+  uids: Set<string>
+): void {
+  for (const item of items) {
+    if (isLegacyNoteMissingOwner(item) && item.body.kind === 'bot-item-note') {
+      for (const entry of item.body.entries) {
+        uids.add(entry.uid)
+      }
+    }
+  }
 }

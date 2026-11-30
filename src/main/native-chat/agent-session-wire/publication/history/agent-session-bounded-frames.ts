@@ -3,7 +3,7 @@ import type { AgentJournalCursor } from '../../../../../shared/agent-session/jou
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import { boundedFrameItem } from './agent-session-bounded-frame-item'
+import { boundedFrameItem, BOUNDED_FRAME_ROW_BYTES } from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
 import { emptyAgentSessionBatch } from '../subscribers/agent-session-empty-batch'
 import {
@@ -190,6 +190,52 @@ export function fitsBoundedSnapshotProjection(
     }
   }
   return true
+}
+
+function boundProjectedRows<T>(
+  before: readonly T[],
+  after: readonly T[]
+): { items: readonly T[]; changed: boolean } {
+  let keptOriginal = false
+  const bounded = after.map((nextItem, index) => {
+    const prevItem = before[index]
+    if (nextItem === prevItem || prevItem === undefined) {
+      return nextItem
+    }
+    if (jsonBytes(nextItem) > BOUNDED_FRAME_ROW_BYTES) {
+      keptOriginal = true
+      return prevItem
+    }
+    return nextItem
+  })
+  return keptOriginal ? { items: bounded, changed: true } : { items: after, changed: false }
+}
+
+/** Enforce both per-row 72 KiB and snapshot aggregate bounds on projected subscribe metadata without re-serializing unchanged rows. */
+export function boundProjectedSubscribeEvent(
+  original: AgentSessionSubscribeEvent,
+  projected: AgentSessionSubscribeEvent
+): AgentSessionSubscribeEvent {
+  if (projected === original) {
+    return original
+  }
+  if (original.type === 'batch' && projected.type === 'batch') {
+    const rows = boundProjectedRows(original.batch.items, projected.batch.items)
+    return rows.changed
+      ? { ...projected, batch: { ...projected.batch, items: [...rows.items] } }
+      : projected
+  }
+  if (
+    (original.type === 'snapshot' || original.type === 'reset') &&
+    (projected.type === 'snapshot' || projected.type === 'reset')
+  ) {
+    const rows = boundProjectedRows(original.page.items, projected.page.items)
+    const candidate = rows.changed
+      ? { ...projected, page: { ...projected.page, items: [...rows.items] } }
+      : projected
+    return fitsBoundedSnapshotProjection(original, candidate) ? candidate : original
+  }
+  return projected
 }
 
 /** Send history first, then side lists; reuse empty history batches for the first list. */

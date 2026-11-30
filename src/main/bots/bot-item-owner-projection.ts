@@ -24,7 +24,9 @@ import {
 import {
   applyQueuedItemOwners,
   coalesceQueueProjection,
+  collectLegacyNoteUids,
   hasActiveQueueProjection,
+  isLegacyNoteMissingOwner,
   knownItemMailOwnerBotId,
   readOwnerByUid,
   readProjectedQueueMemo,
@@ -38,6 +40,8 @@ export { botItemOwnerDepsForRuntime, type BotItemOwnerMailReader, type BotItemOw
 
 /** Single total deadline across mail read + store open + owner read for explicit legacy edits. */
 const LEGACY_EDIT_OWNER_TIMEOUT_MS = 2_000
+/** Single total deadline across mail read + owner lookup for best-effort legacy display projections. */
+const DISPLAY_OWNER_TOTAL_TIMEOUT_MS = 250
 
 function resolveSingleOwner(
   uids: readonly string[],
@@ -105,15 +109,6 @@ export async function resolveLegacyItemMailOwner(
     : null
 }
 
-function isLegacyNoteMissingOwner(item: AgentJournalRenderItem): boolean {
-  return (
-    item.body.kind === 'bot-item-note' &&
-    item.body.owner === undefined &&
-    (item.body.by === 'owner' || item.body.by === 'other-agent' || item.body.by === 'other-chat') &&
-    item.body.entries.length > 0
-  )
-}
-
 function finalizeNoteOwnerBotIds(
   items: readonly AgentJournalRenderItem[],
   ownerByUid: ReadonlyMap<string, string | null> | null
@@ -158,16 +153,6 @@ function applyNoteOwners(
   return changed ? next : null
 }
 
-function collectLegacyNoteUids(items: readonly AgentJournalRenderItem[], uids: Set<string>): void {
-  for (const item of items) {
-    if (isLegacyNoteMissingOwner(item) && item.body.kind === 'bot-item-note') {
-      for (const entry of item.body.entries) {
-        uids.add(entry.uid)
-      }
-    }
-  }
-}
-
 /** Enrich legacy queued item mail and legacy passive item notes on a history page without mutating storage. */
 export async function projectBotItemOwnerHistory(
   result: AgentSessionHistoryResult,
@@ -183,6 +168,7 @@ export async function projectBotItemOwnerHistory(
   if (!legacyCards && !legacyNotes) {
     return result
   }
+  const deadline = Date.now() + DISPLAY_OWNER_TOTAL_TIMEOUT_MS
   const preparedCards = legacyCards
     ? await prepareLegacyCards(cards, deps.getOrchestrationDb(), sessionId)
     : null
@@ -190,7 +176,11 @@ export async function projectBotItemOwnerHistory(
   if (legacyNotes) {
     collectLegacyNoteUids(result.page.items, uids)
   }
-  const ownerByUid = uids.size > 0 ? await readOwnerByUid(deps.existingStore, [...uids]) : null
+  const remainingMs = deadline - Date.now()
+  const ownerByUid =
+    uids.size > 0 && remainingMs > 0
+      ? await readOwnerByUid(deps.existingStore, [...uids], undefined, remainingMs)
+      : null
   const cardBotIds = preparedCards
     ? finalizeCardOwnerBotIds(cards, preparedCards, ownerByUid)
     : new Map<string, string | null>()
@@ -243,6 +233,7 @@ export async function projectBotItemOwnerQueuePublication(
     publication,
     currentBots,
     async (sharedSignal) => {
+      const deadline = Date.now() + DISPLAY_OWNER_TOTAL_TIMEOUT_MS
       const prepared = await prepareLegacyCards(
         publication.queuedMessages,
         deps.getOrchestrationDb(),
@@ -252,9 +243,15 @@ export async function projectBotItemOwnerQueuePublication(
       if (sharedSignal.aborted) {
         return publication
       }
+      const remainingMs = deadline - Date.now()
       const ownerByUid =
-        prepared.neededUids.size > 0
-          ? await readOwnerByUid(deps.existingStore, [...prepared.neededUids], sharedSignal)
+        prepared.neededUids.size > 0 && remainingMs > 0
+          ? await readOwnerByUid(
+              deps.existingStore,
+              [...prepared.neededUids],
+              sharedSignal,
+              remainingMs
+            )
           : null
       if (sharedSignal.aborted) {
         return publication

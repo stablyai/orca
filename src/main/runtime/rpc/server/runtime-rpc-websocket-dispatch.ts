@@ -230,7 +230,8 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       ),
       request.method === 'agentSession.history' ||
         request.method === 'agentSession.subscribe' ||
-        request.method === 'agentSession.attach'
+        request.method === 'agentSession.ensure' ||
+        request.method === 'agentSession.create'
     )
     const replyForRequest =
       request.method === 'status.get'
