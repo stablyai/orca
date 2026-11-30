@@ -32,16 +32,17 @@ import {
   type HostAgentCliUpdateFailure
 } from './HostAgentCliUpdateFailureSheet'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
+import { useHostServerUpdates } from './HostServerUpdateRows'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import {
   discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
+  prepareHostOrcaUpdateSheet,
   readHostOrcaUpdate,
-  refreshHostOrcaRestartImpact,
   restartHostOrcaUpdate,
-  settleHostOrcaUpdate,
-  useHostOrcaUpdate
+  settleHostOrcaUpdate
 } from './host-orca-update'
+import { useHostOrcaUpdate } from './use-host-orca-update'
 import {
   checkHostAgentCliUpdates,
   forgetDoneHostAgentCliUpdates,
@@ -77,6 +78,18 @@ export function HostUpdatesSection(props: {
   const orcaUpdates = hostCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY)
   const orca = useHostOrcaUpdate(hostId)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const installed = orca.snapshot?.appVersion ?? desktopAppVersion
+  const offered = offeredOrcaVersion(orca.snapshot)
+  const servers = useHostServerUpdates({
+    hostId,
+    client,
+    online,
+    hostCapabilities,
+    computerVersion: installed,
+    computerOffer: offered !== installed ? offered : null,
+    computerName: props.hostName,
+    showToast: props.showToast
+  })
 
   useEffect(() => {
     forgetDoneHostAgentCliUpdates(hostId)
@@ -154,8 +167,6 @@ export function HostUpdatesSection(props: {
         }
       : null
 
-  const installed = orca.snapshot?.appVersion ?? desktopAppVersion
-  const offered = offeredOrcaVersion(orca.snapshot)
   // A sheet under way keeps its row, even once the computer stops offering the version; a failed one
   // only while the computer is still short of that version, so it never hides a newer offer.
   const entryTarget = orca.entry?.targetVersion ?? null
@@ -188,13 +199,7 @@ export function HostUpdatesSection(props: {
       discardHostOrcaUpdate(hostId)
     }
     setSheetOpen(true)
-    // The confirm names what's running now, not when the download finished.
-    if (orca.entry?.phase === 'downloaded') {
-      void refreshHostOrcaRestartImpact(connections, hostId)
-    } else if (!orca.entry && orca.snapshot?.status.state === 'downloaded') {
-      // Already downloaded on the computer: straight to who restarts.
-      void downloadHostOrcaUpdate(connections, hostId, props.hostName)
-    }
+    prepareHostOrcaUpdateSheet(connections, hostId, props.hostName)
   }
 
   const openedFromNotice = useRef(false)
@@ -205,7 +210,7 @@ export function HostUpdatesSection(props: {
     }
   })
 
-  if (!installed && listed.length === 0) {
+  if (!installed && listed.length === 0 && !servers.anyDue) {
     return null
   }
   const updateSteps =
@@ -216,7 +221,7 @@ export function HostUpdatesSection(props: {
     (!automatic || (!orcaDue && orca.snapshot?.status.state !== 'not-available'))
       ? t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
       : null)
-  if (listed.length === 0 && !orcaDue) {
+  if (listed.length === 0 && !orcaDue && !servers.anyDue) {
     const upToDate = orca.snapshot?.status.state === 'not-available'
     return (
       <>
@@ -231,6 +236,7 @@ export function HostUpdatesSection(props: {
         </SettingsSection>
         {/* Stays mounted so a finished update closes itself and says so, once the row stops offering it. */}
         {sheet}
+        {servers.sheet}
       </>
     )
   }
@@ -293,6 +299,7 @@ export function HostUpdatesSection(props: {
               : {})}
           />
         ) : null}
+        {servers.rows}
         {listed.map(({ row, updatedTo }) => (
           <HostAgentCliUpdateRow
             key={row.agent}
@@ -306,6 +313,7 @@ export function HostUpdatesSection(props: {
         ))}
       </SettingsSection>
       {sheet}
+      {servers.sheet}
       <HostAgentCliUpdateFailureSheet
         failure={failure}
         hostName={props.hostName}

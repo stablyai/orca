@@ -19,8 +19,15 @@ import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shar
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import { useNativeChatFileLinkExists } from '../links/actions/use-native-chat-file-link-existence'
-import { NativeChatMarkdownImageLinkContext } from '../media/images/NativeChatMarkdownImage'
+import {
+  NativeChatMarkdownImageLinkContext,
+  NativeChatMarkdownImage
+} from '../media/images/NativeChatMarkdownImage'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
+import {
+  CommentMarkdownCarouselImageContext,
+  type CommentMarkdownCarouselImageRenderer
+} from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -68,6 +75,10 @@ type NativeChatMarkdownProps = Omit<
 }
 
 const NO_NAMES: readonly string[] = []
+
+const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
+  <NativeChatMarkdownImage src={image.src} alt={image.alt} />
+)
 
 /** Every chat surface rewrites `file:` destinations before sanitize can drop them. */
 function withFileDestinations(
@@ -233,31 +244,35 @@ export function NativeChatMarkdown({
   )
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
-      <CommentMarkdown
-        {...props}
-        variant={variant}
-        growing={contentGrowing}
-        // Only the document variant's links can peek; bare #123 links follow it.
-        githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
-        onLinkClick={onLinkClick}
-        allowFileUriLinks={onLinkClick !== undefined}
-        content={
-          visualExtension && streaming
-            ? withoutPendingNativeChatVisualDirectiveTail(content)
-            : content
-        }
-        math
-        extension={extension}
-        fileLinkExists={fileLinkExists}
-        fadeFrom={fadeFrom}
-        renderMermaid={!streaming}
-        keepMermaidSourceWhilePending
-        unknownHtmlAsText
-        singleTildeStrikethrough={false}
-        data-word-fade={wordFadeArmed ? '' : undefined}
-        data-block-fade={wordFadeArmed && streaming ? '' : undefined}
-        className={cn('native-chat-markdown', className)}
-      />
+      <CommentMarkdownCarouselImageContext.Provider
+        value={variant === 'document' ? renderNativeChatCarouselImage : null}
+      >
+        <CommentMarkdown
+          {...props}
+          variant={variant}
+          growing={contentGrowing}
+          // Only the document variant's links can peek; bare #123 links follow it.
+          githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
+          onLinkClick={onLinkClick}
+          allowFileUriLinks={onLinkClick !== undefined}
+          content={
+            visualExtension && streaming
+              ? withoutPendingNativeChatVisualDirectiveTail(content)
+              : content
+          }
+          math
+          extension={extension}
+          fileLinkExists={fileLinkExists}
+          fadeFrom={fadeFrom}
+          renderMermaid={!streaming}
+          keepMermaidSourceWhilePending
+          unknownHtmlAsText
+          singleTildeStrikethrough={false}
+          data-word-fade={wordFadeArmed ? '' : undefined}
+          data-block-fade={wordFadeArmed && streaming ? '' : undefined}
+          className={cn('native-chat-markdown', className)}
+        />
+      </CommentMarkdownCarouselImageContext.Provider>
     </NativeChatMarkdownCodeBlockContext.Provider>
   )
 }

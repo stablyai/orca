@@ -23,7 +23,6 @@ import {
 } from '../../../../../bots/bot-request-policy'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { generateId } from '../../../../orchestration/db/generated-id'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { RpcContext } from '../../../core'
@@ -40,6 +39,7 @@ import {
   type ReceivingBot
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
+import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
@@ -47,24 +47,17 @@ import type { PairedSender } from '../../../../../../shared/orchestration/mailbo
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
+import { statusNoteInstead } from './bot-status-note'
 
 type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
-  'subject' | 'body' | 'type' | 'priority' | 'threadId'
+  'subject' | 'body' | 'type' | 'priority' | 'threadId' | 'item'
 >
-
-/** Whether an address could reach a bot; decided without waiting, so other mail is stored as before. */
-export function mayReachBot(
-  runtime: OrcaRuntimeService,
-  to: string,
-  sender: OrchestrationCallerIdentity
-): boolean {
-  return botAddressReach(runtime, runtime.getOrchestrationDb(), to, sender).kind !== 'none'
-}
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
-  context: Pick<RpcContext, 'runtime' | 'orchestrationCaller' | 'recordMutationReceipt'>,
+  /** The send's own context: a status that answers a waiting bot is sent as a reply with it. */
+  context: RpcContext,
   mail: ActingMail & {
     params: SendParamsInput
     from: string
@@ -95,6 +88,10 @@ export async function sendToBot(
   const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
   if (!acting) {
     return null
+  }
+  const note = await statusNoteInstead(context, mail, acting, receiving)
+  if (note) {
+    return note
   }
   const held: (() => void)[] = []
   const receipt = await sendBotRequest({
@@ -182,6 +179,8 @@ async function admitBotRequestMail(
       "A group's bots answer in the group's own chats, so send it again without --chat new."
     )
   }
+  // Kept by uid: an item's number reads as a different item on a paired computer.
+  const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
     ...(groupScope
       ? {
@@ -194,6 +193,7 @@ async function admitBotRequestMail(
           }
         }
       : {}),
+    ...(item ? { item: item.uid } : {}),
     ...botRequestSender(acting.bot, args.pairedSender),
     ...(acting.worker ? { fromWorker: true } : {}),
     toBotId: target.id,
