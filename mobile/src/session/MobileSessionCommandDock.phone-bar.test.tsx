@@ -305,7 +305,9 @@ it.each([
   expect(dock.dockHeight()).toBeNull()
   expect(route.back).toBeNull()
   if (cancel === 'timeout') {
-    act(() => vi.advanceTimersByTime(800))
+    act(() => {
+      vi.advanceTimersByTime(800)
+    })
   } else if (cancel) {
     dock[cancel]()
   }
