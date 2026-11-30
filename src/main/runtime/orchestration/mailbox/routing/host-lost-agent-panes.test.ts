@@ -3,9 +3,14 @@ import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-ses
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import type { RuntimeNotifier } from '../../../client/events/runtime-notifier-contract'
-import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { isNativeLocalWorkspace } from './native-local-workspace'
+import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { RepoHostTarget } from '../../../../../shared/repository/repo-host-identity'
 import type { WorkspaceSessionWriteListener } from '../../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { mailWakeObligation } from './mail-wake-obligation'
@@ -115,6 +120,33 @@ describe('mail to an agent its terminal host lost', () => {
     expect(
       await resumes(note, false, { connectionId: null, executionHostId: 'runtime:wsl:Ubuntu' })
     ).toEqual([])
+  })
+
+  it('counts a workspace as this machine only by the host its routing resolves', () => {
+    const group = (connectionId: string | null): ProjectGroup => ({
+      id: 'group',
+      name: 'group',
+      parentPath: null,
+      connectionId,
+      parentGroupId: null,
+      createdFrom: 'manual',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 0,
+      updatedAt: 0
+    })
+    const folder = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: '/ws' })
+    const store = (groupConnection: string | null) => ({
+      getFolderWorkspace: () => folder,
+      getProjectGroups: () => [group(groupConnection)],
+      getRepoRegistrations: () => [{ id: 'repo', connectionId: null }]
+    })
+    expect(isNativeLocalWorkspace(store(null), 'folder:ws')).toBe(true)
+    // A folder inherits an SSH host from its project group.
+    expect(isNativeLocalWorkspace(store('ssh-1'), 'folder:ws')).toBe(false)
+    expect(isNativeLocalWorkspace(store(null), 'repo::/workspace')).toBe(true)
+    expect(isNativeLocalWorkspace(store(null), 'repo::\\\\wsl$\\Ubuntu\\me')).toBe(false)
   })
 
   it('only a local agent pane own resume note qualifies; Agent Sleep keeps its own path', () => {
