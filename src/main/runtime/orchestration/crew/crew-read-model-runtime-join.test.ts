@@ -20,14 +20,14 @@ const terminals = [
   { tabId: 'worker', leafId: '00000000-0000-4000-8000-000000000003', ptyId: 'crew-w' }
 ]
 
-async function runtimeCrew(runtimeNotices = false) {
+async function runtimeCrew(binding?: 'bound' | 'retired' | 'synthetic') {
   const { db } = fixture()
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   const [a, b, w] = terminals
   for (const { tabId, leafId, ptyId } of terminals) {
     registerBoundPty(runtime, ptyId, workspace, null, { tabId, leafId, incarnationId: ptyId })
   }
-  if (runtimeNotices) {
+  if (binding === 'bound' || binding === 'retired') {
     runtime.preAllocateHandleForPty(w.ptyId)
   }
   await runtime.syncWindowGraph(1, {
@@ -76,7 +76,7 @@ async function runtimeCrew(runtimeNotices = false) {
       return reads(previous, deferNames)
     },
     (wake, _relevance, idle) => {
-      const stopRuntime = runtimeNotices ? crewChanges.subscribeWithIdle(wake, idle) : undefined
+      const stopRuntime = binding ? crewChanges.subscribeWithIdle(wake, idle) : undefined
       const stopDb = db.crewChanges.subscribeWithIdle(wake, idle)
       return () => {
         stopRuntime?.()
@@ -84,8 +84,8 @@ async function runtimeCrew(runtimeNotices = false) {
       }
     }
   )
-  const rebind = (retireOldHandle = false) => {
-    if (retireOldHandle) {
+  const rebind = () => {
+    if (binding === 'retired') {
       runtime['invalidateAllHandlesForPty'](w.ptyId)
     }
     runtime.registerPreAllocatedHandleForPty(w.ptyId, 'term_reissued')
@@ -141,11 +141,11 @@ it.each([
   }
 )
 
-it.each([false, true])(
-  'updates a repeat approval read after a skipped rebind (retire old handle: %s)',
-  async (retireOldHandle) => {
+it.each(['bound', 'retired', 'synthetic'] as const)(
+  'updates a repeat approval read after a skipped rebind of a %s handle',
+  async (binding) => {
     const { db, model, run, dispatch, coordinator, peer, worker, reads, rebind, captures } =
-      await runtimeCrew(true)
+      await runtimeCrew(binding)
     let wakes = 0
     onTestFinished(model.subscribe(() => wakes++, coordinator))
     model.read(coordinator)
@@ -192,7 +192,7 @@ it.each([false, true])(
     expect(targets).toEqual([{ kind: 'terminal', handle: worker }])
     const before = captures()
     expect(before).toBe(2)
-    rebind(retireOldHandle)
+    rebind()
     model.read(coordinator)
     expect(captures()).toBe(before)
     targets.length = 0
