@@ -1,0 +1,97 @@
+// Removes runtime releases launches no longer resolve to, once nothing running uses them.
+
+import { randomUUID } from 'node:crypto'
+import { lstat, readdir, realpath, rename, rm } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { releaseReceiptFileNames } from './managed-runtime-release'
+import { preRecordingRelease, runtimeReleasesUse } from './managed-runtime-release-liveness'
+import {
+  releaseRootIsHostLocal,
+  scanReleaseProcesses
+} from './managed-runtime-release-process-scan'
+import { settleRuntimeReleaseUserRecords } from './managed-runtime-release-users'
+
+/** Exclusive writer only: keep must match launch resolution, and releases a live process uses stay. */
+export async function reclaimRuntimeReleases(
+  root: string,
+  keep: readonly string[]
+): Promise<string[]> {
+  const names = await readdir(root).catch((error: NodeJS.ErrnoException) =>
+    error.code === 'ENOENT' ? [] : Promise.reject(error)
+  )
+  // Kept releases only shed records of processes that exited, without reading process identity.
+  await runtimeReleasesUse(
+    keep.map((name) => join(root, name)),
+    { identity: false }
+  )
+  // A release present before Orca recorded its users may still hold an older Orca's terminals and
+  // chats, until the machine restarts.
+  const preRecording = await preRecordingRelease(dirname(root))
+  const candidates = names.filter((name) => !keep.includes(name))
+  if (candidates.length === 0) {
+    return []
+  }
+  // A live terminal or chat may still run a release launches no longer resolve to.
+  await settleRuntimeReleaseUserRecords()
+  const use = await runtimeReleasesUse(
+    candidates.map((name) => join(root, name)),
+    { identity: true }
+  )
+  const unused = candidates.filter(
+    (name, index) => use[index] === 'unused' && !preRecording(`${basename(root)}/${name}`)
+  )
+  if (unused.length === 0 || !(await releaseRootIsHostLocal(root))) {
+    return []
+  }
+  // Records can be missing or late, so look for processes running from the releases too.
+  const real = await realpath(root)
+  const spellings = (name: string) => [...new Set([join(root, name), join(real, name)])]
+  const fileNames = new Set(
+    (await Promise.all(unused.map((name) => releaseReceiptFileNames(join(root, name))))).flat()
+  )
+  const running = await scanReleaseProcesses(unused.flatMap(spellings), fileNames)
+  if (running === null) {
+    return []
+  }
+  // Renamed away first, so nothing new launches from a release during the final check; Windows
+  // refuses while one of its executables runs.
+  const retired: { name: string; to: string }[] = []
+  for (const name of unused) {
+    if (spellings(name).some((path) => running.has(path))) {
+      continue
+    }
+    const to = `.retired-${randomUUID()}`
+    await rename(join(root, name), join(root, to)).then(
+      () => retired.push({ name, to }),
+      () => undefined
+    )
+  }
+  if (retired.length === 0) {
+    return []
+  }
+  await settleRuntimeReleaseUserRecords()
+  const recorded = await runtimeReleasesUse(
+    retired.map(({ to }) => join(root, to)),
+    { identity: true }
+  )
+  // Some systems report a renamed executable by its old path, so check both names.
+  const both = ({ name, to }: { name: string; to: string }) => [
+    ...spellings(name),
+    ...spellings(to)
+  ]
+  const still = await scanReleaseProcesses(retired.flatMap(both), fileNames)
+  const results = await Promise.allSettled(
+    retired.map(async (release, index) => {
+      if (
+        recorded[index] === 'unused' &&
+        still !== null &&
+        !both(release).some((path) => still.has(path))
+      ) {
+        await rm(join(root, release.to), { recursive: true, force: true })
+      } else if (!(await lstat(join(root, release.name)).catch(() => null))) {
+        await rename(join(root, release.to), join(root, release.name))
+      }
+    })
+  )
+  return retired.filter((_, index) => results[index]?.status === 'rejected').map(({ name }) => name)
+}

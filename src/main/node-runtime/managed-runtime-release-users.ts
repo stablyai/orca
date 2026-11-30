@@ -1,9 +1,10 @@
 // Processes launched from a managed runtime release record their pid inside it, so reclaim
 // skips releases a live terminal, chat or sign-in still runs, and records die with their process.
 
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { delimiter, isAbsolute, join } from 'node:path'
-import { parseLinuxProcStatStartTime } from '../../shared/process-observation/tables/process-table-snapshot-reader'
+import { readPosixProcessRow } from '../provider-process/provider-process-row-read'
+import { readWindowsProcessCreationTime } from '../windows/windows-process-table'
 
 export const RELEASE_USERS_DIRECTORY = '.orca-users'
 // Written last when a release is published (managed-runtime-release.ts).
@@ -26,7 +27,19 @@ export async function noteRuntimeReleaseUser(
       return folder ? [folder] : []
     })
   )
-  await recordUsers([...folders], pid)
+  if (folders.size === 0) {
+    return
+  }
+  const write = recordUsers([...folders], pid)
+  pendingRecords.add(write)
+  await write.finally(() => pendingRecords.delete(write))
+}
+
+const pendingRecords = new Set<Promise<void>>()
+
+/** Waits for records this process started writing, so reclaim never reads before one lands. */
+export async function settleRuntimeReleaseUserRecords(): Promise<void> {
+  await Promise.all(pendingRecords)
 }
 
 /** A terminal holds the releases its program and the agent folders Orca gave its PATH came from. */
@@ -52,22 +65,44 @@ export function processExists(pid: number): boolean {
 }
 
 async function recordUsers(folders: readonly string[], pid: number): Promise<void> {
+  // Read once, and only once a folder proves to be a release.
+  let identity: Promise<string | null> | undefined
+  const startIdentity = () => (identity ??= processStartIdentity(pid))
   await Promise.all(
     folders.map((folder) =>
-      recordUser(folder, pid).catch((error: unknown) => {
+      recordUser(folder, pid, startIdentity).catch((error: unknown) => {
         console.warn('[managed-runtime] release user not recorded:', error)
       })
     )
   )
 }
 
-/** Linux start ticks since boot: exact, and unmoved by wall-clock steps. */
-export async function linuxProcessStartTicks(pid: number): Promise<string | null> {
-  const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => null)
-  return stat === null ? null : parseLinuxProcStatStartTime(stat)
+/**
+ * When `pid` was created, as an exact token: Linux start ticks, macOS start microseconds (whole
+ * seconds when only ps answers), Windows creation time. Null when it can't be read.
+ */
+export async function processStartIdentity(pid: number, like?: string): Promise<string | null> {
+  if (process.platform === 'win32') {
+    const created = readWindowsProcessCreationTime(pid)
+    return created === null ? null : `creation-ms:${created}`
+  }
+  // Read in the resolution the record used, so equal tokens mean the same process.
+  const resolution = like?.startsWith('clock-tick:')
+    ? 'clock-tick'
+    : like?.startsWith('microsecond:')
+      ? 'microsecond'
+      : like
+        ? 'second'
+        : undefined
+  const row = await readPosixProcessRow(pid, resolution)
+  return row === null || row === 'unverifiable' ? null : row.startedAt
 }
 
-async function recordUser(folder: string, pid: number): Promise<void> {
+async function recordUser(
+  folder: string,
+  pid: number,
+  startIdentity: () => Promise<string | null>
+): Promise<void> {
   // Only a published release, never some other folder whose path happens to match.
   const receipt = await stat(join(folder, RELEASE_RECEIPT)).catch(() => null)
   if (!receipt?.isFile()) {
@@ -78,9 +113,8 @@ async function recordUser(folder: string, pid: number): Promise<void> {
   await mkdir(users).catch((error: NodeJS.ErrnoException) =>
     error.code === 'EEXIST' ? undefined : Promise.reject(error)
   )
-  // The record's time (and on Linux the process's start ticks) tells a reused pid from the user.
-  const ticks = process.platform === 'linux' ? await linuxProcessStartTicks(pid) : null
-  await writeFile(join(users, String(pid)), ticks ? `${Date.now()} ${ticks}` : String(Date.now()))
+  // The process's creation time tells a reused pid from the user; an empty record can't, so it keeps the release.
+  await writeFile(join(users, String(pid)), (await startIdentity()) ?? '')
   await pruneExitedUsers(users)
 }
 

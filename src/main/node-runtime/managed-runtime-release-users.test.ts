@@ -5,7 +5,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { reclaimRuntimeReleases, RUNTIME_RELEASE_RECEIPT } from './managed-runtime-release'
+import { RUNTIME_RELEASE_RECEIPT } from './managed-runtime-release'
+import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import { noteRuntimeReleaseUser } from './managed-runtime-release-users'
 
 let data: string | null = null
@@ -47,6 +48,32 @@ it('reclaims only releases no live process recorded itself in', async () => {
     '5.0.0'
   ])
 })
+
+it('keeps a release a process runs from without having recorded itself', async () => {
+  data = await mkdtemp(join(tmpdir(), 'orca-release-users-'))
+  const root = join(data, 'agent-runtimes', 'claude')
+  await mkdir(root, { recursive: true })
+  expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
+  for (const version of ['1.0.0', '2.0.0']) {
+    await mkdir(join(root, version, 'bin'), { recursive: true })
+    await writeFile(join(root, version, RUNTIME_RELEASE_RECEIPT), '{}')
+  }
+  const script = join(root, '1.0.0', 'bin', 'agent.js')
+  await writeFile(script, 'setInterval(() => {}, 1000)')
+  // Started outside Orca's launch paths, so 1.0.0 has no record of it.
+  const agent = spawn(process.execPath, [script], { stdio: 'ignore' })
+  await once(agent, 'spawn')
+  try {
+    expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
+    expect(existsSync(script)).toBe(true)
+  } finally {
+    agent.kill()
+    await once(agent, 'exit')
+  }
+  expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
+  expect(existsSync(join(root, '1.0.0'))).toBe(false)
+  expect(existsSync(join(root, '2.0.0'))).toBe(true)
+}, 60_000)
 
 it('rebuilds a baseline a failed write left empty, so later releases are still reclaimed', async () => {
   data = await mkdtemp(join(tmpdir(), 'orca-release-users-'))

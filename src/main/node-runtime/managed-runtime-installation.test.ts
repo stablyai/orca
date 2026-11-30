@@ -171,8 +171,8 @@ it('keeps the release running chats use until Orca next starts', async () => {
   await noteRuntimeReleaseUser([join(root, '1.5.0', 'server')], chat.pid)
   expect(await readdir(join(root, '1.5.0', '.orca-users'))).toEqual([String(chat.pid)])
   installation(serve())
-  await vi.waitFor(() => expect(existsSync(join(root, '1.5.0'))).toBe(false))
-  expect(await readdir(root)).toEqual(['1.5.2'])
+  // Reclaim also scans running processes before it deletes.
+  await vi.waitFor(async () => expect(await readdir(root)).toEqual(['1.5.2']), { timeout: 20_000 })
 })
 
 it('leaves sign-in files beside the releases untouched', async () => {

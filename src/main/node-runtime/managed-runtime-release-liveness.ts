@@ -4,73 +4,26 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
-import { captureProcessTable } from '../../shared/process-observation/tables/process-table-ps-capture'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { readWindowsProcessIdentityTableFresh } from '../windows/windows-process-table'
 import {
-  linuxProcessStartTicks,
   processExists,
+  processStartIdentity,
   RELEASE_USERS_DIRECTORY
 } from './managed-runtime-release-users'
 
-// Windows creation times are exact; macOS ps start times count whole seconds.
-const START_TIME_SLACK_MS = process.platform === 'win32' ? 0 : 1_000
-
-/** Wall-clock start times of `pids` in ms; a pid missing from the map has exited, and null means unknown. */
-async function processStartTimes(pids: number[]): Promise<Map<number, number> | null> {
-  const times = new Map<number, number>()
-  if (process.platform === 'win32') {
-    const wanted = new Set(pids)
-    const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
-    for (const row of rows ?? []) {
-      if (wanted.has(row.pid)) {
-        if (row.creationTimeMs === undefined) {
-          return null
-        }
-        times.set(row.pid, row.creationTimeMs)
-      }
-    }
-    return rows ? times : null
-  }
-  try {
-    // macOS pins ps to an English locale, so lstart parses.
-    const table = await captureProcessTable(['-o', 'pid=,lstart=', '-p', pids.join(',')])
-    for (const line of table.split('\n').filter((row) => row.trim())) {
-      const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line)
-      const started = match ? Date.parse(match[2]) : Number.NaN
-      if (!match || !Number.isFinite(started)) {
-        // A row this can't read leaves identity unknown.
-        return null
-      }
-      times.set(Number(match[1]), started)
-    }
-    return times
-  } catch {
-    return null
-  }
-}
-
 /** Whether the process at a recorded pid is the one that recorded it; null when unknown. */
-async function sameProcess(
-  record: LiveRecord,
-  started: Map<number, number> | null
-): Promise<boolean | null> {
-  if (process.platform === 'linux') {
-    // Start ticks since boot, compared exactly; a record without them can't tell.
-    const ticks = record.ticks ? await linuxProcessStartTicks(record.pid) : null
-    return ticks === null ? null : ticks === record.ticks
-  }
-  if (started === null) {
+async function sameProcess(record: LiveRecord): Promise<boolean | null> {
+  if (!record.identity) {
     return null
   }
-  const startedAt = started.get(record.pid)
-  return (
-    startedAt !== undefined &&
-    (record.recordedAt === 0 || startedAt <= record.recordedAt + START_TIME_SLACK_MS)
-  )
+  const current = await processStartIdentity(record.pid, record.identity)
+  if (current === null) {
+    return processExists(record.pid) ? null : false
+  }
+  return current === record.identity
 }
 
-type LiveRecord = { users: string; pid: number; recordedAt: number; ticks?: string }
+type LiveRecord = { users: string; pid: number; identity: string }
 type ReleaseUsage = { records: LiveRecord[] } | 'unknown'
 
 /** Records of processes that still exist; drops the rest. */
@@ -86,14 +39,8 @@ async function readUsage(folder: string): Promise<ReleaseUsage> {
   for (const name of names) {
     const pid = Number(name)
     if (Number.isSafeInteger(pid) && pid > 0 && processExists(pid)) {
-      const [time, ticks] = (await readFile(join(users, name), 'utf8').catch(() => '')).split(' ')
-      const recordedAt = Number(time)
-      records.push({
-        users,
-        pid,
-        recordedAt: Number.isFinite(recordedAt) ? recordedAt : 0,
-        ...(ticks ? { ticks } : {})
-      })
+      const identity = (await readFile(join(users, name), 'utf8').catch(() => '')).trim()
+      records.push({ users, pid, identity })
     } else {
       await unlink(join(users, name)).catch(() => undefined)
     }
@@ -105,19 +52,14 @@ export type ReleaseUse = 'used' | 'unused'
 
 /**
  * Whether a live process recorded itself in each folder, dropping records of exited processes.
- * `identity` also drops records whose pid now names another process, reading the process table at
- * most once for all folders (Linux reads each pid's own start ticks instead).
+ * `identity` also drops records whose pid now names another process, reading each recorded pid's
+ * creation time.
  */
 export async function runtimeReleasesUse(
   folders: readonly string[],
   { identity }: { identity: boolean }
 ): Promise<ReleaseUse[]> {
   const usage = await Promise.all(folders.map(readUsage))
-  const live = usage.flatMap((entry) => (entry === 'unknown' ? [] : entry.records))
-  const started =
-    identity && live.length > 0 && process.platform !== 'linux'
-      ? await processStartTimes(live.map(({ pid }) => pid))
-      : null
   return Promise.all(
     usage.map(async (entry): Promise<ReleaseUse> => {
       if (entry === 'unknown') {
@@ -132,7 +74,7 @@ export async function runtimeReleasesUse(
       }
       let used = false
       for (const record of entry.records) {
-        if ((await sameProcess(record, started)) !== false) {
+        if ((await sameProcess(record)) !== false) {
           used = true
         } else {
           await unlink(join(record.users, String(record.pid))).catch(() => undefined)

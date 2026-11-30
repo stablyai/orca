@@ -1,14 +1,13 @@
 // Launch reads use receipts and member sizes; full hashing belongs to installation.
 
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { lstat, readdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import type { ArchiveDigest } from './runtime-archive-download'
-import { preRecordingRelease, runtimeReleasesUse } from './managed-runtime-release-liveness'
 
 export type ManagedRuntimeMember = { path: string; sha256: string; bytes: number }
 
@@ -222,34 +221,11 @@ async function receiptMembers(
   )
 }
 
-/** Exclusive writer only: keep must match launch resolution, and releases a live process recorded itself in stay. */
-export async function reclaimRuntimeReleases(
-  root: string,
-  keep: readonly string[]
-): Promise<string[]> {
-  const names = await readdir(root).catch((error: NodeJS.ErrnoException) =>
-    error.code === 'ENOENT' ? [] : Promise.reject(error)
-  )
-  const candidates = names.filter((name) => !keep.includes(name))
-  // A live terminal or chat may still run a release launches no longer resolve to.
-  const use = await runtimeReleasesUse(
-    candidates.map((name) => join(root, name)),
-    { identity: true }
-  )
-  // Kept releases only shed records of processes that exited, without a process table read.
-  await runtimeReleasesUse(
-    keep.map((name) => join(root, name)),
-    { identity: false }
-  )
-  // A release present before Orca recorded its users may still hold an older Orca's terminals and
-  // chats, until the machine restarts.
-  const preRecording = await preRecordingRelease(dirname(root))
-  const unrecorded = candidates.map((name) => preRecording(`${basename(root)}/${name}`))
-  const stale = candidates.filter((_, index) => use[index] === 'unused' && !unrecorded[index])
-  const results = await Promise.allSettled(
-    stale.map((name) => rm(join(root, name), { recursive: true, force: true }))
-  )
-  return stale.filter((_, index) => results[index]?.status === 'rejected')
+/** File names a release's receipt lists, to recognise a process running one it can't inspect. */
+export async function releaseReceiptFileNames(folder: string): Promise<string[]> {
+  const text = await readFile(join(folder, RUNTIME_RELEASE_RECEIPT), 'utf8').catch(() => 'null')
+  const receipt = runtimeReleaseReceiptSchema.safeParse(parseJson(text))
+  return receipt.success ? receipt.data.members.map((member) => basename(member.path)) : []
 }
 
 function readRelease(folder: string, version: string): ReleaseRead {
