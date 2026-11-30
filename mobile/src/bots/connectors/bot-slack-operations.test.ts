@@ -18,13 +18,14 @@ describe('mobile Slack host refusal parsing', () => {
       rpcReply({
         ok: false,
         error: 'slack_refused',
-        detail: 'bad\u202e\n xoxe.xoxp-1-AbC123-def and xoxb-123-abc and xapp-1-A0-xyz '
+        detail:
+          'bad\u202e\n xoxe.xoxp-1-AbC123-def and xoxb-1-abc_def_ghi and xapp-1-A0-xyz and xwfp-1-Ab_c-9 '
       })
     )
     expect(redacted).toStrictEqual({
       ok: false,
       error: 'slack_refused',
-      detail: 'bad [token] and [token] and [token]'
+      detail: 'bad [token] and [token] and [token] and [token]'
     })
   })
 

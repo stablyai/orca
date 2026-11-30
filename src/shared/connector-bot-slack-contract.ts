@@ -157,7 +157,7 @@ export type ConnectorBotSlackMembersResponse = z.infer<typeof ConnectorBotSlackM
 
 // Same cap and token redaction as the cloud; control and bidi chars become spaces.
 const MAX_SLACK_REFUSAL_DETAIL = 500
-const SLACK_TOKEN_PATTERN = /\b(?:xox[a-z]|xapp)[a-z0-9.]*-[A-Za-z0-9-]+/gi
+const SLACK_TOKEN_PATTERN = /\b(?:xox[a-z]|xapp|xwfp)[a-z0-9.]*-[A-Za-z0-9_-]+/gi
 
 /** Sanitizes Slack's refusal reason before the UI shows it: control/bidi chars collapsed,
  *  Slack tokens redacted, capped at 500 chars; blank text becomes undefined. */

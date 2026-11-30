@@ -39,12 +39,13 @@ describe('setting up an agent’s Slack app', () => {
 
     const postAs = await clientAnswering(502, {
       error: 'slack_refused',
-      message: 'bad token xoxe.xoxp-1-AbC123-def and xapp-1-A0-xyz'
+      message:
+        'bad token xoxe.xoxp-1-AbC123-def and xapp-1-A0-xyz and xwfp-1-Ab_c-9 and xoxb-1-abc_def_ghi'
     }).setSlackPostAs('agent-1', { v: 1, teamId: 'T1', postAs: 'computer' })
     expect(postAs).toStrictEqual({
       ok: false,
       error: 'slack_refused',
-      detail: 'bad token [token] and [token]'
+      detail: 'bad token [token] and [token] and [token] and [token]'
     })
   })
 
