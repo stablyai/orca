@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { WSL_CODEX_RUNTIME_HOME_SEGMENTS } from '../../pty/shell-startup/codex-home-wsl-env'
-import { ompProfileSessionsDirs, resolveOmpSessionsDir } from '../scanners/omp/omp-session-root'
+import {
+  ompProfileSessionsDirs,
+  ompProfileSessionsDirsAsync,
+  resolveOmpSessionsDir,
+  resolveOmpSessionsDirAsync
+} from '../scanners/omp/omp-session-root'
 
 /** Where each transcript agent's session tree sits under a home dir (host or WSL guest). */
 export const AGENT_SESSION_HOME_SEGMENTS = {
@@ -96,6 +101,20 @@ export function ompSessionsRootDirs(args: {
       ...wslHomeSessionDirs('omp', normalizedWslHomeDirs(args.wslHomeDirs))
     ]
       // Reject empty roots: normalizing OMP_CODING_AGENT_DIR=/ can otherwise allowlist the process cwd.
+      .filter((rootDir) => rootDir.trim().length > 0)
+  )
+}
+
+export async function ompSessionsRootDirsAsync(args: {
+  ompSessionsDir?: string
+  wslHomeDirs?: readonly string[]
+}): Promise<string[]> {
+  const [primary, profiles] = await Promise.all([
+    resolveOmpSessionsDirAsync({ sessionsDir: args.ompSessionsDir }),
+    args.ompSessionsDir === undefined ? ompProfileSessionsDirsAsync() : Promise.resolve([])
+  ])
+  return uniqueDirs(
+    [primary, ...profiles, ...wslHomeSessionDirs('omp', normalizedWslHomeDirs(args.wslHomeDirs))]
       .filter((rootDir) => rootDir.trim().length > 0)
   )
 }

@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs'
+import { access, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, normalize, parse, resolve, win32 } from 'node:path'
 import { normalizeAgentSessionsDir } from '../../discovery/agent-session-directories'
@@ -109,4 +110,106 @@ function profileDirNames(profilesDir: string): string[] {
   } catch {
     return []
   }
+}
+
+async function pathExistsAsync(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function profileDirNamesAsync(profilesDir: string): Promise<string[]> {
+  try {
+    const entries = await readdir(profilesDir, { withFileTypes: true })
+    return entries
+      .filter((entry) => entry.isDirectory() && normalizedOmpProfile(entry.name) === entry.name)
+      .map((entry) => entry.name)
+  } catch {
+    return []
+  }
+}
+
+export async function resolveOmpSessionsDirAsync(
+  options: {
+    sessionsDir?: string
+    env?: NodeJS.ProcessEnv
+    homeDir?: string
+    platform?: NodeJS.Platform
+  } = {}
+): Promise<string> {
+  if (options.sessionsDir !== undefined) {
+    return safeRoot(options.sessionsDir)
+  }
+  const env = options.env ?? process.env
+  const home = options.homeDir ?? homedir()
+  const platform = options.platform ?? process.platform
+  if (env.OMP_CODING_AGENT_DIR?.trim()) {
+    return safeRoot(normalizeAgentSessionsDir(env.OMP_CODING_AGENT_DIR, '.omp'))
+  }
+  const profile = normalizedOmpProfile(
+    env.OMP_PROFILE !== undefined ? env.OMP_PROFILE : env.PI_PROFILE
+  )
+  if (profile === null) {
+    return ''
+  }
+  const baseConfig = join(home, env.PI_CONFIG_DIR || '.omp')
+  const configRoot = profile ? join(baseConfig, 'profiles', profile) : baseConfig
+  const defaultAgent = join(configRoot, 'agent')
+  const inheritedProfile = normalizedOmpProfile(env.PI_PROFILE)
+  const inheritedAgent = inheritedProfile
+    ? join(baseConfig, 'profiles', inheritedProfile, 'agent')
+    : undefined
+  const override =
+    !profile && env.PI_CODING_AGENT_DIR !== inheritedAgent ? env.PI_CODING_AGENT_DIR : undefined
+  const agentDir = override ? resolve(override) : defaultAgent
+  if (!safeRoot(agentDir)) {
+    return ''
+  }
+  if (
+    (platform === 'linux' || platform === 'darwin') &&
+    agentDir === defaultAgent &&
+    env.XDG_DATA_HOME
+  ) {
+    const appRoot = join(env.XDG_DATA_HOME, 'omp')
+    const dataRoot = profile ? join(appRoot, 'profiles', profile) : appRoot
+    if (await pathExistsAsync(dataRoot)) {
+      return safeRoot(join(dataRoot, 'sessions'))
+    }
+  }
+  return safeRoot(join(agentDir, 'sessions'))
+}
+
+export async function ompProfileSessionsDirsAsync(
+  options: {
+    env?: NodeJS.ProcessEnv
+    homeDir?: string
+    platform?: NodeJS.Platform
+  } = {}
+): Promise<string[]> {
+  const env = options.env ?? process.env
+  const home = options.homeDir ?? homedir()
+  const platform = options.platform ?? process.platform
+  if (env.OMP_CODING_AGENT_DIR?.trim()) {
+    return []
+  }
+  const profilesDir = join(home, env.PI_CONFIG_DIR || '.omp', 'profiles')
+  const xdgProfilesDir =
+    (platform === 'linux' || platform === 'darwin') && env.XDG_DATA_HOME
+      ? join(env.XDG_DATA_HOME, 'omp', 'profiles')
+      : undefined
+  const dirLists = await Promise.all(
+    [profilesDir, xdgProfilesDir].map((dir) => (dir ? profileDirNamesAsync(dir) : Promise.resolve([])))
+  )
+  const names = new Set(dirLists.flat())
+  const candidates = [...names]
+    .sort()
+    .flatMap((name) => [
+      ...(xdgProfilesDir ? [join(xdgProfilesDir, name, 'sessions')] : []),
+      join(profilesDir, name, 'agent', 'sessions')
+    ])
+  const exists = await Promise.all(candidates.map((dir) => pathExistsAsync(dir)))
+  return candidates.filter((_, index) => exists[index])
 }

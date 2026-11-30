@@ -12,7 +12,7 @@ import {
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AiVaultConversationCopy } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
-import { resolveOmpSessionsDir } from '../../ai-vault/scanners/omp/omp-session-root'
+import { resolveOmpSessionsDirAsync } from '../../ai-vault/scanners/omp/omp-session-root'
 import { AcpRpcError } from '../transport/acp-errors'
 import { acpReleaseWithChild } from '../launch/acp-structured-launch-preparation'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -110,7 +110,7 @@ export async function copyAcpConversation(
               'omp',
               sessionId,
               {
-                ompSessionsDir: resolveOmpSessionsDir({ env: launch.env })
+                ompSessionsDir: await resolveOmpSessionsDirAsync({ env: launch.env })
               },
               signal
             )

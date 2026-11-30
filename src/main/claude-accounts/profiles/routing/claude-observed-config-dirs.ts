@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -21,6 +22,15 @@ export class ClaudeObservedConfigDirs {
   /** Orca's Claude launch-environment setting first, then folders seen in hook transcript paths. */
   list(): string[] {
     this.observed ??= this.load()
+    const fromSettings = resolveAbsoluteDirOverride(
+      this.getSettings().agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+      ''
+    )
+    return fromSettings ? [fromSettings, ...this.observed] : this.observed
+  }
+
+  async listAsync(): Promise<string[]> {
+    this.observed ??= await this.loadAsync()
     const fromSettings = resolveAbsoluteDirOverride(
       this.getSettings().agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
       ''
@@ -61,6 +71,17 @@ export class ClaudeObservedConfigDirs {
   private load(): string[] {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.filePath, 'utf8'))
+      return Array.isArray(parsed)
+        ? parsed.filter((dir): dir is string => typeof dir === 'string' && isAbsolute(dir))
+        : []
+    } catch {
+      return []
+    }
+  }
+
+  private async loadAsync(): Promise<string[]> {
+    try {
+      const parsed: unknown = JSON.parse(await readFile(this.filePath, 'utf8'))
       return Array.isArray(parsed)
         ? parsed.filter((dir): dir is string => typeof dir === 'string' && isAbsolute(dir))
         : []

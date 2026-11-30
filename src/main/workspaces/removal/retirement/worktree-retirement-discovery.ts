@@ -1,4 +1,4 @@
-import { claudeProfileHistoryDirs } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeProfileHistoryDirsAsync } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isWslUncPath, parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -166,7 +166,7 @@ async function claudeProjectsSources(args: {
   if (hostRoots.length > 0) {
     for (const projectsDir of new Set([
       getClaudeProjectsDir(args.home ?? homedir(), args.env ?? process.env),
-      ...claudeProfileHistoryDirs('projects')
+      ...(await claudeProfileHistoryDirsAsync('projects'))
     ])) {
       sources.push(claudeProjectsSource(projectsDir, hostRoots))
     }

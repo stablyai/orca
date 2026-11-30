@@ -1,4 +1,4 @@
-import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeProfileHistoryDirsAsync } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
@@ -11,7 +11,7 @@ import { forEachSessionFile } from '../ai-vault/discovery/session-scanner-discov
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,
-  ompSessionsRootDirs,
+  ompSessionsRootDirsAsync,
   uniqueDirs
 } from '../ai-vault/discovery/session-scanner-roots'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
@@ -36,8 +36,8 @@ import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-f
 import type { WslTranscriptFsError } from './transcript-filesystem/wsl-transcript-fs-error'
 
 // Read shared discovery roots per call; preference order prevents cross-account matches.
-function claudeProjectsDirs(): string[] {
-  return uniqueDirs([...claudeProjectsHostDirs(), ...claudeProfileHistoryDirs('projects')])
+async function claudeProjectsDirs(): Promise<string[]> {
+  return uniqueDirs([...claudeProjectsHostDirs(), ...(await claudeProfileHistoryDirsAsync('projects'))])
 }
 
 // Search managed Codex before user homes; use the path-only getter to avoid launch-time mkdirSync on polls.
@@ -159,12 +159,17 @@ async function resolveSessionFileById(
   // Explicit roots pin an account; fallback could silently read another account’s transcript.
   if (transcriptAgent === 'claude') {
     const override = options.claudeProjectsDir
-    return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
-      wslTier: wslTier && !override,
-      cwd: options.cwd,
-      signal,
-      strictErrors: options.strictErrors
-    })
+    return resolveTiered(
+      'claude',
+      trimmedId,
+      override ? [override] : await claudeProjectsDirs(),
+      {
+        wslTier: wslTier && !override,
+        cwd: options.cwd,
+        signal,
+        strictErrors: options.strictErrors
+      }
+    )
   }
   if (transcriptAgent === 'codex') {
     const override = options.codexSessionsDirs
@@ -185,11 +190,16 @@ async function resolveSessionFileById(
   }
   if (transcriptAgent === 'omp') {
     const override = options.ompSessionsDir
-    return resolveTiered('omp', trimmedId, ompSessionsRootDirs({ ompSessionsDir: override }), {
-      wslTier: wslTier && override === undefined,
-      signal,
-      strictErrors: options.strictErrors
-    })
+    return resolveTiered(
+      'omp',
+      trimmedId,
+      await ompSessionsRootDirsAsync({ ompSessionsDir: override }),
+      {
+        wslTier: wslTier && override === undefined,
+        signal,
+        strictErrors: options.strictErrors
+      }
+    )
   }
   transcriptAgent satisfies never
   return null

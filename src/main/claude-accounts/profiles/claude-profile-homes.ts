@@ -11,6 +11,11 @@ export function isDirectory(path: string): boolean {
   }
 }
 
+export async function isDirectoryAsync(path: string): Promise<boolean> {
+  const info = await lstat(path).catch(() => null)
+  return info?.isDirectory() ?? false
+}
+
 export function listClaudeProfileHomes(dataRoot: string): string[] {
   const root = join(dataRoot, 'claude-profiles')
   let ids: string[]
