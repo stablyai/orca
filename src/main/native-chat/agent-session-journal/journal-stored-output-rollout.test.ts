@@ -162,7 +162,7 @@ it('resumes compressing saved outputs when writes turn back on mid-run', async (
   expect(stored('saved')).toBe(0)
 
   setJournalStoredOutputWrites(true)
-  maintenance.resumeStoredOutput()
+  maintenance.storedOutput.resume()
   await tick()
   expect(stored('saved')).toBe(1)
 })

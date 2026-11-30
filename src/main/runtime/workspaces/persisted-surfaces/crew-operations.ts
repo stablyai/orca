@@ -17,6 +17,7 @@ export type RuntimeCrewReadModelHost = {
   runtimeId: string
   getStore: () => RuntimeStore | null
   crewChanges: Pick<CrewChanges, 'subscribeWithIdle'>
+  crewStatusFreshness: Pick<CrewChanges, 'subscribe'>
   orchestrationDbChanges: Pick<CrewChanges, 'subscribe'>
   agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
   onClientEvent: (listener: (event: RuntimeClientEvent) => void) => () => void
@@ -118,6 +119,7 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       runtimeId: this.runtimeId,
       getStore: () => this.store,
       crewChanges: this.crewChanges,
+      crewStatusFreshness: this.crewStatusFreshness,
       orchestrationDbChanges: this.orchestrationDbChanges,
       agentTransitions: this.agentTransitions,
       onClientEvent: (listener) => this.onClientEvent(listener)

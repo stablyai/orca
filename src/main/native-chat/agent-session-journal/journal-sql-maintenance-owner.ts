@@ -29,7 +29,7 @@ export function createJournalSqlMaintenance(
     options.onMaintenanceTick
   )
   // Writes turned back on: the saved-output pass resumes from its cursor.
-  writer.onStoredOutputWrites = (enabled) => enabled && maintenance.resumeStoredOutput()
+  writer.onStoredOutputWrites = (enabled) => enabled && maintenance.storedOutput.resume()
   if (legacySource !== null) {
     const retirement = new JournalLegacyRetirement(
       legacySource,

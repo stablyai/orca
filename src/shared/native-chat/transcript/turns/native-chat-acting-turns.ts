@@ -12,10 +12,15 @@ function toolCommand(input: unknown): string {
   return Array.isArray(command) ? command.join(' ') : typeof command === 'string' ? command : ''
 }
 
+/** Words or an image: what the bot showed, wherever the marker sits around it. */
 function rowSays(message: NativeChatMessage): boolean {
   return (
     message.role === 'assistant' &&
-    message.blocks.some((block) => block.type === 'text' && quietBotResultText(block.text).trim())
+    message.blocks.some(
+      (block) =>
+        block.type === 'image-ref' ||
+        (block.type === 'text' && quietBotResultText(block.text).trim())
+    )
   )
 }
 
@@ -35,8 +40,8 @@ function rowActs(message: NativeChatMessage): boolean {
   )
 }
 
-/** The quiet turns where the bot said something or did something others see: changed an item,
- *  started a worker, saved an automation or posted to a source. Its quiet result there is not
+/** The quiet turns where the bot said or showed something, or did something others see: changed an
+ *  item, started a worker, saved an automation or posted to a source. Its quiet result there is not
  *  "nothing to report". */
 export function nativeChatActingTurnKeys(
   rows: readonly NativeChatMessage[],
