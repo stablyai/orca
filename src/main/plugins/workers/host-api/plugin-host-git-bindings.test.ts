@@ -6,7 +6,7 @@ import {
   projectGitStatusAnswer
 } from './plugin-host-git-bindings'
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
-import { UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
+import { PluginHostCallError, UNSCOPED_PLUGIN_HOST_CALL } from './plugin-host-call-scope'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 
@@ -53,6 +53,153 @@ it('reports the checked-out branch as the short name the other calls return', ()
     behind: 1
   })
 })
+
+const commitOid = 'a'.repeat(40)
+const parentOid = 'b'.repeat(40)
+
+/** The bound handler plus the renderer and runtime calls it makes, for one prepared call. */
+function editorOpenDiff(answer?: unknown) {
+  const runtimeRpc = vi.fn().mockResolvedValue(answer)
+  const openDiff = vi.fn(async () => {})
+  const services = {
+    runtimeRpc,
+    renderer: {
+      openDiff,
+      openFile: vi.fn(),
+      runAction: vi.fn(),
+      openFolderWorkspace: vi.fn()
+    }
+  } as unknown as PluginHostServices
+  const ctx: PluginHostMethodContext = {
+    pluginId: 'plugin-1',
+    surface: 'worker',
+    services,
+    scope: UNSCOPED_PLUGIN_HOST_CALL
+  }
+  const prepare = (params: Record<string, unknown>) =>
+    PLUGIN_GIT_HOST_HANDLERS['editor.openDiff'].prepare(params)
+  const run = async (params: Record<string, unknown>) => {
+    const prepared = prepare(params)
+    if (!prepared.ok) {
+      throw new Error(prepared.issue)
+    }
+    return prepared.execute(ctx)
+  }
+  return { runtimeRpc, openDiff, prepare, run }
+}
+
+describe('editor.openDiff commit source', () => {
+  it('TC-002-1 opens the commit diff with the canonical compare and the changed entry', async () => {
+    const entry = { path: 'src/a.ts', status: 'R', oldPath: 'src/old.ts', added: 2, removed: 1 }
+    const { runtimeRpc, openDiff, run } = editorOpenDiff({
+      summary: { commitOid, parentOid, compareRef: parentOid, baseRef: parentOid, status: 'ready' },
+      entries: [entry]
+    })
+
+    const result = await run({
+      workspaceId: 'ws-1',
+      repo: 'pkg/sub',
+      path: 'src/a.ts',
+      target: commitOid
+    })
+
+    expect(result).toEqual({ value: { opened: true } })
+    expect(runtimeRpc).toHaveBeenCalledWith(
+      'git.commitCompare',
+      { worktree: 'id:ws-1', repoPath: 'pkg/sub', commitId: commitOid },
+      {}
+    )
+    expect(openDiff).toHaveBeenCalledWith({
+      kind: 'open-diff',
+      workspaceId: 'ws-1',
+      repo: 'pkg/sub',
+      path: 'src/a.ts',
+      source: {
+        kind: 'commit',
+        compare: { commitOid, parentOid, compareRef: parentOid, baseRef: parentOid },
+        entry
+      }
+    })
+  })
+
+  it('TC-002-3 refuses a commit Git cannot compare without asking the renderer', async () => {
+    const { openDiff, run } = editorOpenDiff({
+      summary: { commitOid, parentOid, compareRef: parentOid, baseRef: parentOid, status: 'error' },
+      entries: [{ path: 'src/a.ts', status: 'M' }]
+    })
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: commitOid })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+    expect(openDiff).not.toHaveBeenCalled()
+  })
+
+  it('TC-002-3 refuses a file outside the commit without asking the renderer', async () => {
+    const { openDiff, run } = editorOpenDiff({
+      summary: { commitOid, parentOid, compareRef: parentOid, baseRef: parentOid, status: 'ready' },
+      entries: [{ path: 'src/other.ts', status: 'M' }]
+    })
+
+    await expect(
+      run({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: commitOid })
+    ).rejects.toMatchObject({ code: 'action_failed' })
+    expect(openDiff).not.toHaveBeenCalled()
+  })
+})
+
+describe('editor.openDiff working-tree source', () => {
+  it('TC-003-1 opens the staged diff without reading Git', async () => {
+    const { runtimeRpc, openDiff, run } = editorOpenDiff()
+
+    await run({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: 'WIP', staged: true })
+
+    expect(runtimeRpc).not.toHaveBeenCalled()
+    expect(openDiff).toHaveBeenCalledWith({
+      kind: 'open-diff',
+      workspaceId: 'ws-1',
+      repo: '',
+      path: 'src/a.ts',
+      source: { kind: 'worktree', staged: true }
+    })
+  })
+
+  it('TC-003-2 treats an absent staged flag as unstaged', async () => {
+    const { openDiff, run } = editorOpenDiff()
+
+    await run({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: 'WIP' })
+
+    expect(openDiff).toHaveBeenCalledWith({
+      kind: 'open-diff',
+      workspaceId: 'ws-1',
+      repo: '',
+      path: 'src/a.ts',
+      source: { kind: 'worktree', staged: false }
+    })
+  })
+
+  it('TC-003-3 refuses staged together with a commit target before running anything', () => {
+    const { runtimeRpc, openDiff, prepare } = editorOpenDiff()
+
+    expect(
+      prepare({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: commitOid, staged: true })
+        .ok
+    ).toBe(false)
+    expect(runtimeRpc).not.toHaveBeenCalled()
+    expect(openDiff).not.toHaveBeenCalled()
+  })
+})
+
+it('keeps the call error a plugin sees as a host call failure', async () => {
+  const { run } = editorOpenDiff({
+    summary: { commitOid, parentOid, compareRef: parentOid, baseRef: parentOid, status: 'error' },
+    entries: []
+  })
+
+  await expect(
+    run({ workspaceId: 'ws-1', repo: '', path: 'src/a.ts', target: commitOid })
+  ).rejects.toBeInstanceOf(PluginHostCallError)
+})
+
 /** The git.remotes binding plus the runtime call it makes, for one prepared call. */
 function gitRemotes(answer?: unknown) {
   const runtimeRpc = vi.fn().mockResolvedValue(answer)
