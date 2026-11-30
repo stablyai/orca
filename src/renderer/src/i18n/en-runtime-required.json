@@ -1823,9 +1823,11 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "onPr": "on PR #{{number}}"
       },
       "link": {
+        "automation": "Automation",
         "watchingPr": "Watching PR #{{number}}"
       },
       "pill": {

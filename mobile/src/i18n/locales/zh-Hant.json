@@ -6552,6 +6552,7 @@
         "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
         "made": "新增了這個項目",
         "linked": "連結了 {{links}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "工作者已開始：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -6595,7 +6596,8 @@
         "copyPath": "複製路徑",
         "fileOutside": "{{path}} 不在這個機器人的資料夾內",
         "automation": "自動化",
-        "automationOn": "會為此項目喚醒代理程式"
+        "automationOn": "會為此項目喚醒代理程式",
+        "watchingPr": "正在關注 PR #{{number}}"
       },
       "open": {
         "failed": "無法開啟這個項目。",

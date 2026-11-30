@@ -6723,6 +6723,7 @@
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
         "made": "· Elemento agregado",
         "linked": "· Enlaces agregados: {{links}}",
+        "onPr": "en la PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker detenido:",
         "workerFinished": "Worker finalizado:",
@@ -6766,7 +6767,8 @@
         "copyPath": "Copiar ruta",
         "fileOutside": "{{path}} no está en la carpeta de este bot",
         "automation": "Automatización",
-        "automationOn": "Activará el agente para este elemento"
+        "automationOn": "Activará el agente para este elemento",
+        "watchingPr": "Vigilando la PR #{{number}}"
       },
       "open": {
         "failed": "No se pudo abrir este elemento.",

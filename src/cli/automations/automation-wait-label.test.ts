@@ -24,6 +24,7 @@ describe('automationWaitLabel', () => {
     const watch = watchPr({ pr: 'https://github.com/stablyai/orca/pull/48061' })
     expect(watch.name).toBe('PR stablyai/orca#48061')
     expect(automationWaitLabel(watch, englishTranslate)).toBe('Watching PR #48061')
+    expect(automationWaitLabel(watch, englishTranslate, 'activity')).toBe('on PR #48061')
     const cased = watchPr({ pr: 'https://github.com/StablyAI/Orca/pull/7' })
     expect(automationWaitLabel(cased, englishTranslate)).toBe('Watching PR #7')
   })

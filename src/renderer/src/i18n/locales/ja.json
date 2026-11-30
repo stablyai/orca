@@ -28595,6 +28595,7 @@
         "commentLabel": "{{name}}、{{time}}",
         "replyingTo": "返信先: {{question}}。質問へ移動",
         "linked": "が {{links}} をリンクしました",
+        "onPr": "PR #{{number}} の",
         "made": "がこの項目を追加しました",
         "madeNeedsYou": "がこの項目を「対応が必要」として追加しました",
         "moved": "がこの項目のステータスを次に変更しました:",

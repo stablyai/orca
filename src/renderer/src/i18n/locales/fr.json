@@ -29162,6 +29162,7 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Réponse à : {{question}}. Aller à la question",
         "linked": "a lié {{links}}",
+        "onPr": "sur la PR #{{number}}",
         "made": "· ajout de cet élément",
         "madeNeedsYou": "· ajout de cet élément au statut « À traiter »",
         "moved": "· passage au statut",

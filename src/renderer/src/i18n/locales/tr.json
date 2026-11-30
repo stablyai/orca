@@ -28649,6 +28649,7 @@
       },
       "activity": {
         "linked": "{{links}} bağlantılarını bağladı",
+        "onPr": "PR #{{number}}",
         "you": "Siz",
         "canceled": "bunu iptal etti",
         "changed": "{{field}} alanını değiştirdi",

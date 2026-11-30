@@ -29517,6 +29517,7 @@
       },
       "activity": {
         "linked": "vinculou {{links}}",
+        "onPr": "no PR #{{number}}",
         "anotherAgent": "Outro agente",
         "you": "Você",
         "waitingOn": "Aguardando",

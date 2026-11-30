@@ -11,7 +11,7 @@ import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotAutomationFacts } from '../../../../../shared/bots/bot-automation-rows'
 import type { BotItemLinkRow } from '../../../../../shared/bots/bot-item-link-rows'
-import { automationWaitLabel } from '../../../../../shared/automations/automation-wait-label'
+import { itemAutomationRowLabel } from '../../../../../shared/automations/automation-wait-label'
 import { deleteAutomationForTarget } from '../../automations/hosts/automation-host-client'
 import { botAutomationWhen } from '../bot-automation-when'
 import { botErrorMessage } from '../bot-presentation'
@@ -32,16 +32,16 @@ export function useItemAutomation(
   return { facts: listed?.automation ?? null, waiting: Boolean(wait) }
 }
 
-/** The label an item shows for a linked automation; the link's own name until the host lists it. */
+/** The chip label; the host's triggers for it, else the Activity read's, so an older host still names it. */
 export function itemAutomationLabel(
   row: AutomationRow,
   facts: BotAutomationFacts | null,
   t: Translate
 ): string {
-  const name = facts?.name ?? row.name
-  return name
-    ? automationWaitLabel({ name, on: facts?.on }, t)
-    : t('bots.items.link.automation', 'Automation')
+  return itemAutomationRowLabel(
+    { name: row.name ?? facts?.name ?? null, on: row.on ?? facts?.on },
+    t
+  )
 }
 
 export function ItemAutomationChip({

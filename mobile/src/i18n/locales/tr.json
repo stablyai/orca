@@ -7386,6 +7386,7 @@
         "madeNeedsYou": "bu öğeyi sizden işlem bekleyenlere ekledi",
         "made": "bu öğeyi ekledi",
         "linked": "{{links}} bağlantılarını bağladı",
+        "onPr": "PR #{{number}}",
         "workerStarted": "Alt ajan başladı:",
         "workerFailed": "Alt ajan durdu:",
         "workerFinished": "Alt ajan bitirdi:",
@@ -7508,7 +7509,8 @@
         "copyPath": "Yolu kopyala",
         "fileOutside": "{{path}} bu botun klasöründe değil",
         "automation": "Otomasyon",
-        "automationOn": "Bu öğe için ajanı uyandıracak"
+        "automationOn": "Bu öğe için ajanı uyandıracak",
+        "watchingPr": "PR #{{number}} izleniyor"
       },
       "open": {
         "failed": "Bu öğe açılamadı.",

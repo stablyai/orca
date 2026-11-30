@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItemLinkView } from './bot-items'
+import { englishTranslate } from '../i18n/english-translate'
+import { itemAutomationRowLabel } from '../automations/automation-wait-label'
 import { BOT_ITEM_LINK_ROWS, botItemLinkPage, botItemLinkRows } from './bot-item-link-rows'
 import { botItemLinkChipOrder } from './bot-item-link-order'
 
@@ -32,7 +34,8 @@ const live: BotItemLinkView = {
   kind: 'automation',
   ref: 'live',
   name: 'PR stablyai/orca#48061',
-  active: true
+  active: true,
+  on: [{ source: 'github', event: 'ci_finished', subject: 'stablyai/orca#48061' }]
 }
 
 describe('automation link rows', () => {
@@ -40,8 +43,22 @@ describe('automation link rows', () => {
     const links = [...others, ...ended, live]
     const rows = botItemLinkRows(links)
     expect(rows.filter((row) => row.kind === 'automation')).toEqual([
-      { kind: 'automation', key: 'automation:live', ref: 'live', name: 'PR stablyai/orca#48061' }
+      {
+        kind: 'automation',
+        key: 'automation:live',
+        ref: 'live',
+        name: 'PR stablyai/orca#48061',
+        on: [{ source: 'github', event: 'ci_finished', subject: 'stablyai/orca#48061' }]
+      }
     ])
+    const row = rows.find((entry) => entry.kind === 'automation')
+    expect(row?.kind === 'automation' && itemAutomationRowLabel(row, englishTranslate)).toBe(
+      'Watching PR #48061'
+    )
+    // An older host sends no triggers: the stored name, as before.
+    expect(itemAutomationRowLabel({ name: 'PR stablyai/orca#48061' }, englishTranslate)).toBe(
+      'PR stablyai/orca#48061'
+    )
     expect(botItemLinkChipOrder(botItemLinkPage(links, BOT_ITEM_LINK_ROWS).rows)).toHaveLength(
       others.length + 1
     )

@@ -1,5 +1,6 @@
 // An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
 // files. A worker's PR is listed once with the PRs, beside any link to the same PR.
+import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type {
   BotItemIssue,
@@ -36,7 +37,13 @@ export type BotItemLinkRow =
     }
   | { kind: 'file'; key: string; path: string; name: string }
   /** A live wait or schedule that will wake the agent for the item; an ended one is not a row. */
-  | { kind: 'automation'; key: string; ref: string; name: string | null }
+  | {
+      kind: 'automation'
+      key: string
+      ref: string
+      name: string | null
+      on?: AutomationLabelTrigger[]
+    }
 
 /** A GitHub PR or issue on one line; `title` and `state` are null until the host's cache has read it. */
 export type BotItemGitHubRow = {
@@ -254,7 +261,13 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
         // A wait deletes itself once it ends; its history is the item's Activity, not a chip.
         if (link.active) {
           push(
-            { kind: 'automation', key: `automation:${link.ref}`, ref: link.ref, name: link.name },
+            {
+              kind: 'automation',
+              key: `automation:${link.ref}`,
+              ref: link.ref,
+              name: link.name,
+              ...(link.on ? { on: link.on } : {})
+            },
             index
           )
         }
