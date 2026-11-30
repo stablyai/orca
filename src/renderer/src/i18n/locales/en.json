@@ -18271,6 +18271,11 @@
           "docLinkAmbiguous": "Document link is ambiguous",
           "docLinkNotFound": "Document not found"
         },
+        "MarkdownImageCarousel": {
+          "label": "Image carousel",
+          "roledescription": "carousel",
+          "unavailable": "Image unavailable"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "No headings",
           "bbe8369097": "Close table of contents",
@@ -21624,6 +21629,8 @@
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+        "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "stoppedBeforeStart": "Stopped manually",
         "dismiss": "Dismiss",
         "copyError": "Copy error",
@@ -24348,6 +24355,11 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
+      },
+      "terminalThemes": {
+        "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
+        "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
+        "retry": "Try again"
       }
     },
     "agentChildRow": {

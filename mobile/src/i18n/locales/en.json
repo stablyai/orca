@@ -1101,7 +1101,7 @@
   "webShell": {
     "shellStateScreen": {
       "isolationUnavailable": "This device's WebView is too old to open the workspace safely.",
-      "isolationUnavailableAndroid": "Orca needs Android System WebView or Chrome 101 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.",
+      "isolationUnavailableAndroid": "Orca needs Android System WebView or Chrome 99 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.",
       "webViewInUse": "This device has {{name}} {{version}}.",
       "downloadFailed": "The latest app could not be downloaded from this host.",
       "hostProfileUnreadable": "Could not read this host on your device. Try again.",
@@ -1698,6 +1698,11 @@
       "wrapLines": "Wrap lines",
       "disableLineWrap": "Disable line wrap",
       "codeLabel": "Code"
+    },
+    "markdownCarousel": {
+      "label": "Image carousel",
+      "previous": "Previous image",
+      "next": "Next image"
     },
     "markdownCallout": {
       "note": "Note",
@@ -3744,7 +3749,9 @@
       "historyRepaired": "Part of this chat's history couldn't be loaded.",
       "historyItemTooLarge": "This part of the chat was too large to show.",
       "continuedOutside": "Continued outside this chat.",
-      "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history."
+      "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+      "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+      "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version."
     },
     "orcaStop": {
       "update": "Orca on {{machine}} restarted for an update while this response was in progress.",

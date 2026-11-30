@@ -18060,6 +18060,11 @@
           "docLinkAmbiguous": "Le lien vers le document est ambigu",
           "docLinkNotFound": "Document introuvable"
         },
+        "MarkdownImageCarousel": {
+          "label": "Carrousel d’images",
+          "roledescription": "carrousel",
+          "unavailable": "Image indisponible"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Aucun titre",
           "bbe8369097": "Fermer la table des matières",
@@ -21786,6 +21791,8 @@
         "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",
         "continuedOutside": "Poursuivi en dehors de ce chat.",
         "continuedOutsideRewound": "Poursuivi en dehors de ce chat. Les réponses précédentes ne font plus partie de l'historique de cette conversation.",
+        "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
+        "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
         "stoppedBeforeStart": "Arrêté manuellement",
         "dismiss": "Ignorer",
         "copyError": "Copier l'erreur",
@@ -24280,6 +24287,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texte en gras en couleurs vives",
         "boldBrightDescription": "Affiche le texte en gras avec la variante vive des huit couleurs ANSI de base. Désactivez pour conserver leurs couleurs normales."
+      },
+      "terminalThemes": {
+        "serverDescription": "Thèmes de terminal utilisés par {{host}} pour les téléphones et terminaux sans interface.",
+        "serverLoadFailed": "Impossible de charger les thèmes de terminal depuis {{host}}.",
+        "retry": "Réessayer"
       }
     },
     "agentChildRow": {

@@ -25,6 +25,10 @@ import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-p
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
 import { parseVibeSessionFile } from '../scanners/mistral-vibe/session-scanner-vibe-parser'
 import {
+  isKiroV3SessionManifestPath,
+  parseKiroV3SessionFile
+} from '../scanners/kiro/session-scanner-kiro-v3-parser'
+import {
   captureOpenCodeSqliteSessionViaWorker,
   captureOpenCode2SqliteSessionViaWorker,
   captureZcodeSqliteSessionViaWorker,
@@ -38,6 +42,8 @@ import { parseCopilotSessionFile } from '../scanners/copilot/session-scanner-cop
 import { parseCursorSessionFile } from '../scanners/cursor/session-scanner-cursor-parser'
 import { parseCursorAcpSessionFile } from '../scanners/cursor/session-scanner-cursor-acp-sessions'
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { parseOrcaJournalSession } from '../scanners/orca-journal/session-scanner-orca-journal-parser'
 import { parseOpenCodeSessionFile } from '../scanners/opencode/session-scanner-opencode-parser'
 import type { SqliteReaderAgent } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 import type { SessionFileCandidate } from '../session-scanner-types'
@@ -92,6 +98,16 @@ export async function parseAgentSessionFile(
   signal?: AbortSignal,
   onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void
 ): Promise<AiVaultSession | null> {
+  const orcaJournal = splitOrcaJournalSessionPath(candidate.file.path)
+  if (orcaJournal) {
+    return parseOrcaJournalSession({
+      ...orcaJournal,
+      platform,
+      messages,
+      signal,
+      folderWorkspacePathsById: candidate.folderWorkspacePathsById
+    })
+  }
   switch (candidate.agent) {
     case 'qoder':
       return parseQoderSessionFile(candidate.file, platform, messages)
@@ -167,7 +183,9 @@ export async function parseAgentSessionFile(
     case 'jcode':
       return parseJcodeSessionFile(candidate.file, platform, messages, signal)
     case 'kiro':
-      return parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
+      return isKiroV3SessionManifestPath(candidate.file.path)
+        ? parseKiroV3SessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
+        : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
     case 'mistral-vibe':
       return parseVibeSessionFile(candidate.file, platform, messages, signal)
   }

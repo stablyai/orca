@@ -426,6 +426,8 @@
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
       "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
+      "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
+      "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
       "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
       "historyRepaired": "Não foi possível carregar parte do histórico deste chat."
     },
@@ -1667,6 +1669,11 @@
       "wrapLines": "Quebrar linhas",
       "disableLineWrap": "Desativar quebra de linha",
       "codeLabel": "Código"
+    },
+    "markdownCarousel": {
+      "label": "Carrossel de imagens",
+      "previous": "Imagem anterior",
+      "next": "Próxima imagem"
     },
     "markdownCallout": {
       "note": "Nota",
@@ -5696,7 +5703,7 @@
       "downloadingLatestApp": "Baixando a versão mais recente do app",
       "hostProfileUnreadable": "Não foi possível ler os dados deste host no seu dispositivo. Tente novamente.",
       "isolationUnavailable": "O WebView deste dispositivo é antigo demais para abrir o espaço de trabalho com segurança.",
-      "isolationUnavailableAndroid": "O Orca precisa do Android System WebView ou do Chrome 101 ou mais recente. Atualize-o pela Play Store ou escolha uma versão mais recente em Opções do desenvolvedor > Implementação do WebView.",
+      "isolationUnavailableAndroid": "O Orca precisa do Android System WebView ou do Chrome 99 ou mais recente. Atualize-o pela Play Store ou escolha uma versão mais recente em Opções do desenvolvedor > Implementação do WebView.",
       "webViewInUse": "Este dispositivo tem {{name}} {{version}}.",
       "openingWorkspace": "Abrindo espaço de trabalho",
       "renderProcessGone": "O espaço de trabalho parou de responder.",

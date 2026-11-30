@@ -17284,6 +17284,11 @@
           "docLinkAmbiguous": "ドキュメントのリンク先を一意に特定できません",
           "docLinkNotFound": "ドキュメントが見つかりません"
         },
+        "MarkdownImageCarousel": {
+          "label": "画像カルーセル",
+          "roledescription": "カルーセル",
+          "unavailable": "画像を表示できません"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "見出しなし",
           "bbe8369097": "目次を閉じる",
@@ -20973,6 +20978,8 @@
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
         "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+        "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+        "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",
         "copyError": "エラーをコピー",
@@ -23224,6 +23231,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "太字を明るい色で描画",
         "boldBrightDescription": "太字のテキストを、8 つの基本 ANSI カラーの明るいバリエーションで描画します。オフにすると通常の色のままになります。"
+      },
+      "terminalThemes": {
+        "serverDescription": "スマートフォンやヘッドレス端末で {{host}} が使用するターミナルテーマ。",
+        "serverLoadFailed": "{{host}} からターミナルテーマを読み込めませんでした。",
+        "retry": "再試行"
       }
     },
     "agentChildRow": {

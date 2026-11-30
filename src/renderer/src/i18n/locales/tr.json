@@ -18217,6 +18217,11 @@
           "docLinkAmbiguous": "Belge bağlantısı belirsiz",
           "docLinkNotFound": "Belge bulunamadı"
         },
+        "MarkdownImageCarousel": {
+          "label": "Görsel döngüsü",
+          "roledescription": "döngü",
+          "unavailable": "Görsel kullanılamıyor"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Başlık yok",
           "bbe8369097": "İçindekiler'i kapat",
@@ -21568,6 +21573,8 @@
         "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
         "continuedOutside": "Bu sohbetin dışında devam edildi.",
         "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+        "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
+        "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",
         "copyError": "Hatayı kopyala",
@@ -24285,6 +24292,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Kalın metni parlak renklerle çiz",
         "boldBrightDescription": "Kalın metni sekiz temel ANSI renginin parlak varyantıyla çizer. Normal renklerini korumak için kapatın."
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} tarafından telefonlar ve başsız terminaller için kullanılan terminal temaları.",
+        "serverLoadFailed": "{{host}} üzerinden terminal temaları yüklenemedi.",
+        "retry": "Tekrar dene"
       }
     },
     "agentChildRow": {

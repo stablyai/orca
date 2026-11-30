@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+      "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
     },
@@ -1613,6 +1615,11 @@
       "wrapLines": "自動換行",
       "disableLineWrap": "停用自動換行",
       "codeLabel": "程式碼"
+    },
+    "markdownCarousel": {
+      "label": "圖片輪播",
+      "previous": "上一張圖片",
+      "next": "下一張圖片"
     },
     "markdownCallout": {
       "note": "備註",
@@ -5528,7 +5535,7 @@
       "downloadingLatestApp": "正在下載最新版應用程式",
       "hostProfileUnreadable": "裝置無法讀取此主機的資料。請重試。",
       "isolationUnavailable": "此裝置的 WebView 版本過舊，無法安全開啟工作區。",
-      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 101 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
+      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 99 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
       "webViewInUse": "此裝置使用的是 {{name}} {{version}}。",
       "openingWorkspace": "正在開啟工作區",
       "renderProcessGone": "工作區已停止回應。",
