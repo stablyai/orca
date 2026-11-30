@@ -73,14 +73,24 @@ export function startItemReads<TWaiter extends OrchestrationMessageWaiter>(
 ): {
   ctx: StructuredMailCardAdmission<TWaiter>
   ready: (messageId: string) => boolean
+  /** These messages' reads, within one read's timeout. */
+  settled: (messages: readonly MessageRow[]) => Promise<void>
   stop: () => void
 } {
   const ctx = withItemReads(base)
   const read = ctx.deps.reportItem
   if (!read) {
-    return { ctx, ready: () => true, stop: () => {} }
+    return { ctx, ready: () => true, settled: async () => {}, stop: () => {} }
   }
   const done = new Set<string>()
+  // Resolved as the pool finishes each read; waiting on them starts nothing.
+  const finished = new Map<string, () => void>()
+  const signals = new Map(
+    batch.map((message) => [
+      message.id,
+      new Promise<void>((resolve) => finished.set(message.id, resolve))
+    ])
+  )
   let next = 0
   let open = true
   const worker = async () => {
@@ -88,6 +98,7 @@ export function startItemReads<TWaiter extends OrchestrationMessageWaiter>(
       const message = batch[next++]!
       await read(db, message)
       done.add(message.id)
+      finished.get(message.id)?.()
     }
   }
   for (let at = 0; at < Math.min(REPORT_ITEM_READS_AT_ONCE, batch.length); at++) {
@@ -96,6 +107,17 @@ export function startItemReads<TWaiter extends OrchestrationMessageWaiter>(
   return {
     ctx,
     ready: (messageId) => done.has(messageId),
+    settled: async (messages) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        Promise.all(messages.map((message) => signals.get(message.id))),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, REPORT_ITEM_BUDGET_MS)
+          timer.unref?.()
+        })
+      ])
+      clearTimeout(timer)
+    },
     stop: () => {
       open = false
     }

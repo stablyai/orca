@@ -9,7 +9,7 @@ type CoalesceFields = Pick<
   'type' | 'priority' | 'thread_id' | 'reply_to' | 'from_handle'
 >
 
-function isFyi(message: CoalesceFields): boolean {
+export function isFyi(message: CoalesceFields): boolean {
   return (
     message.type === 'status' &&
     message.priority === 'normal' &&

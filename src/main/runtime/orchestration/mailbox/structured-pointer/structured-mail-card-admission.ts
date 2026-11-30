@@ -22,6 +22,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-s
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems, startItemReads, withItemReads } from './structured-mail-report-items'
+import { isFyi } from '../structured-mail/structured-mail-coalesce'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -218,9 +219,11 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   batch: readonly MessageRow[],
   senderSnapshot: SenderSnapshotResolver,
   /** Whether a send would start a turn now; asked just before the first card, if it folds. */
-  idle: () => Promise<boolean>
+  idle: () => Promise<boolean>,
+  /** Whether the chat still owns the mailbox: a takeover leaves the rest to the next pass. */
+  owned: () => boolean
 ): Promise<StructuredMailAdmitStep> {
-  const { ctx, ready, stop } = startItemReads(base, db, batch)
+  const { ctx, ready, settled, stop } = startItemReads(base, db, batch)
   const admit = (members: MessageRow[]) =>
     admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot)
   try {
@@ -230,8 +233,15 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
     let first = true
     for (let at = 0; at < batch.length;) {
       const head = batch[at]!
-      // The first message's own guidance, as its own card would wait for it.
+      if (!owned()) {
+        return 'next'
+      }
+      // The first message's own guidance, as its own card would wait for it. Behind an FYI, the first
+      // card also waits for the guidance of what follows, as their own cards would wait for it.
       await ctx.deps.reportItem?.(db, head)
+      if (first && isFyi(head) && !solo(head)) {
+        await settled(batch.slice(at + 1).filter((message) => !solo(message)))
+      }
       let end = at + 1
       while (
         first &&

@@ -287,7 +287,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         fresh,
         senderSnapshot,
         // Folded only into a turn it starts: a working chat takes each card in at its next step.
-        async () => (await this.deps.host.idle?.(selectedFor)) === true
+        async () => (await this.deps.host.idle?.(selectedFor)) === true,
+        () => this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === selectedFor
       )
       if (step === 'park') {
         // An edge during the send may have taken the entry; the refusal still waits for the next one.

@@ -35,6 +35,10 @@ class Chat {
   queues = false
   /** A card handed over starts a turn: the chat is working from then on. */
   startsTurns = false
+  /** Called after each card is admitted. */
+  afterSend: () => void = () => undefined
+  /** The session each card went to, by operation id. */
+  sessions = new Map<string, string>()
 
   host(): StructuredMailboxPointerHost {
     const observe = (operationId: string) => {
@@ -62,6 +66,8 @@ class Chat {
         if (this.startsTurns) {
           this.idle = false
         }
+        this.sessions.set(input.operationId, input.sessionId)
+        this.afterSend()
         return this.queues ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
       },
       observe: async (_sessionId, operationId) => observe(operationId),
@@ -97,13 +103,18 @@ class Chat {
   }
 }
 
-function lane(db: OrchestrationDb, chat: Chat, reportItem?: StructuredMailReportItem) {
+function lane(
+  db: OrchestrationDb,
+  chat: Chat,
+  reportItem?: StructuredMailReportItem,
+  owner: () => string = () => SESSION
+) {
   return new OrchestrationStructuredMailboxPointerDelivery({
     ...(reportItem ? { reportItem } : {}),
     getDb: () => db,
     getMessageWaiters: () => undefined,
     resolveStructuredTarget: (handle) =>
-      handle === MAILBOX ? { sessionId: SESSION, dispatchId: null } : null,
+      handle === MAILBOX ? { sessionId: owner(), dispatchId: null } : null,
     mailboxEnded: () => false,
     unresolvedCustody: () => 'elsewhere',
     getCliCommand: () => 'orca',
@@ -217,6 +228,41 @@ describe('structured mail: one turn per wake', () => {
     delivery.deliverForHandle(MAILBOX)
     await drain()
     expect(chat.handed()[0]).toEqual([question])
+  })
+
+  it('a takeover mid-batch leaves the rest to the new owner', async () => {
+    let owner = SESSION
+    const other = '00000000-0000-4000-8000-000000000002'
+    chat.startsTurns = true
+    chat.afterSend = () => {
+      owner = other
+    }
+    const delivery = lane(db, chat, undefined, () => owner)
+    const ids = [send('a', 'question'), send('b', 'question'), send('c', 'question')]
+    chat.idle = false
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    const cards = [...chat.cards.values()]
+    expect(cards.map((card) => chat.sessions.get(card.operationId))).toEqual([
+      SESSION,
+      other,
+      other
+    ])
+    expect(chat.handed()).toEqual(ids.map((id) => [id]))
+  })
+
+  it('a report whose item read takes a moment still joins the FYI it follows', async () => {
+    let report = ''
+    const delivery = lane(db, chat, (_db, message) =>
+      message.id === report
+        ? new Promise((resolve) => setTimeout(() => resolve(null), 50))
+        : Promise.resolve(null)
+    )
+    const fyi = send('fyi')
+    report = send('done', 'escalation')
+    delivery.deliverForHandle(MAILBOX)
+    await drain(100)
+    expect(chat.handed()).toEqual([[fyi, report]])
   })
 
   it('a chat that starts working during the window gets the waiting FYIs at once', async () => {
