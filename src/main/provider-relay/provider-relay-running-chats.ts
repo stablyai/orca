@@ -8,15 +8,24 @@ type ListedRelay = { channel: ProviderRelayChannel; info: ProviderRelayInfo }
  *  daemon didn't answer or this app holds no daemon of its own (an earlier one it never reached
  *  may still run agents). */
 export async function listEveryProviderRelay(): Promise<ListedRelay[] | null> {
+  const listed = await listProviderRelaysAnswering()
+  return listed && (listed.complete ? listed.relays : null)
+}
+
+/** The relays of every daemon that answered; `complete` as for `listEveryProviderRelay`. */
+export async function listProviderRelaysAnswering(): Promise<{
+  relays: ListedRelay[]
+  complete: boolean
+} | null> {
   const route = providerRelayRoute()
   if (!route) {
-    return []
+    return { relays: [], complete: true }
   }
   const [current, clients] = await Promise.all([
     route.current().catch(() => null),
     route.all().catch(() => null)
   ])
-  if (!current || !clients) {
+  if (!clients) {
     return null
   }
   const lists = await Promise.all(
@@ -33,7 +42,10 @@ export async function listEveryProviderRelay(): Promise<ListedRelay[] | null> {
       )
     })
   )
-  return lists.some((listed) => listed === null) ? null : lists.flatMap((listed) => listed ?? [])
+  return {
+    relays: lists.flatMap((listed) => listed ?? []),
+    complete: current !== null && lists.every((listed) => listed !== null)
+  }
 }
 
 /** Chats whose agent a terminal host runs now, by every daemon's own list (see above for null). */

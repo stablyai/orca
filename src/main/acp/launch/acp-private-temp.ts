@@ -247,12 +247,13 @@ export async function acpPrivateTempConnect<
     countLaunch(root, chat, 1)
   }
   let released = chat === null
-  const release = (lost = false) => {
+  /** `left`: the chat's folder outlives this launch (its agent lost, or never reached), so a later
+   *  launch's sweep asks the daemons about it. */
+  const release = (left = true) => {
     if (!released && chat !== null) {
       released = true
       countLaunch(root, chat, -1)
-      // Why: nothing here removes a lost agent's folder; a later launch's sweep asks the daemons.
-      if (lost && chatSweeps.get(root) === true) {
+      if (left && chatSweeps.get(root) === true) {
         chatSweeps.delete(root)
       }
     }
@@ -314,7 +315,7 @@ export async function acpPrivateTempConnect<
           if (!lost) {
             folder?.remove()
           }
-          release(lost)
+          release(lost || folder !== chatFolderOf)
         })
         return connection
       } catch (error) {

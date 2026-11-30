@@ -30,8 +30,8 @@ export class AgyAccountSelection {
   private readVault: (() => Promise<unknown>) | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
-  /** A chat's agy whose exit the host couldn't prove: counted until that chat's next agy spawns or,
-   *  for a relayed one, every terminal host lists none running for the chat. */
+  /** A chat's relayed agy whose exit the host couldn't prove: counted until that chat's next agy
+   *  spawns or every terminal host lists none running for the chat. */
   private readonly unproven = new Map<string, Process>()
   private readonly chats = new Map<Process, string>()
   private readonly exited = new WeakSet<Process>()
@@ -132,16 +132,19 @@ export class AgyAccountSelection {
     })
   }
 
+  /** Only a relayed agy is held: the hosts' lists can prove it gone. One spawned directly has no
+   *  such proof, so its lost exit ends it as before. */
   private holdUnproven(chat: string, process: Process): void {
-    this.unproven.set(chat, process)
-    if (this.relayed.has(process)) {
-      this.recheckUnproven()
+    if (!this.relayed.has(process)) {
+      this.ended(process)
+      return
     }
+    this.unproven.set(chat, process)
+    this.recheckUnproven()
   }
 
   // Why: a chat never sent to again would otherwise block the selected login's restore forever; a
   // timer alone could restore it under an agy still running detached, so the hosts' lists decide.
-  // Only a relayed agy is on them: one spawned directly stays held until its chat's next spawn.
   private recheckUnproven(): void {
     if (this.recheck) {
       return
