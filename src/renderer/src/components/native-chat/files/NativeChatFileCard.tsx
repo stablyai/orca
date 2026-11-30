@@ -59,7 +59,8 @@ export function NativeChatFileCard({
     'flex min-w-0 items-center text-left text-xs text-chat-foreground-faint',
     row
       ? 'h-6 flex-1 gap-2 rounded-md pl-1.5 pr-2'
-      : 'max-w-72 gap-2.5 rounded-lg border border-chat-code-border px-2.5 py-2'
+      : // Never wider than its column, so a long name truncates instead of overflowing a narrow chat.
+        'max-w-[min(18rem,100%)] gap-2.5 rounded-lg border border-chat-code-border px-2.5 py-2'
   )
   if (!action) {
     return (

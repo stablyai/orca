@@ -96,7 +96,8 @@ function AttachmentButton({
         meta={nativeChatFileType(path)}
         action={{
           label: previewLabel,
-          tooltip: previewLabel,
+          // The full name, which the card may truncate, alongside what a click does.
+          tooltip: `${previewLabel}: ${name}`,
           onOpen: () => visible && (opener ? opener(path) : setOpen(true))
         }}
       />

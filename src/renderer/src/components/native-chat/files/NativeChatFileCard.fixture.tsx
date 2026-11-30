@@ -97,6 +97,30 @@ export const turnSummaryWide = defineFixture({ ...turnSummary, width: 640 })
 
 const ATTACHMENTS = `/tmp/${AGENT_SESSION_ATTACHMENTS_DIR_NAME}/0b6f2c1e-1a2b-4c3d-8e9f-0a1b2c3d4e5f`
 
+const LONG_ATTACHMENT = `@${ATTACHMENTS}/quarterly-desktop-performance-survey-results-for-review.md`
+
+// A long name in narrow columns: the card stays inside its column and truncates the name.
+export const attachmentsNarrow = defineFixture({
+  width: 300,
+  render: () => (
+    <Chat>
+      <div className="flex flex-col gap-3">
+        {[240, 120].map((width) => (
+          <div key={width} data-testid={`attachment-column-${width}`} style={{ width }}>
+            <div className="flex flex-col items-end gap-2">
+              <NativeChatTextAttachments
+                content={LONG_ATTACHMENT}
+                structured
+                renderText={() => null}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Chat>
+  )
+})
+
 export const attachments = defineFixture({
   width: 360,
   render: () => (
