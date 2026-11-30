@@ -265,14 +265,10 @@ export const mixedAndHistoricalRows = defineFixture({
       { agent: 'Codex', window: 'session', resetIn: 134, frame: true },
       now
     )
-    const antigravityBlock = {
-      ...usageLimitFixtureBlock({ agent: 'Antigravity', window: 'session', resetIn: 134 }, now),
-      failure: {
-        kind: 'usageLimitReached' as const,
-        account: 'antigravity' as const,
-        usageLimit: { window: 'session' as const, resetsAt: now + 134 * 60_000 }
-      }
-    }
+    const antigravityBlock = usageLimitFixtureBlock(
+      { agent: 'Antigravity', window: 'session', resetIn: 134 },
+      now
+    )
     return (
       <div className="native-chat-appearance flex flex-col gap-3 bg-chat-pane p-4">
         <div data-row="pure-historical">
