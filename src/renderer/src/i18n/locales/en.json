@@ -4124,7 +4124,8 @@
         "runCommandsNow": "Run commands now",
         "skipForNow": "Skip for now",
         "skipCommands": "Skip commands",
-        "connectProject": "Connect {{name}}"
+        "connectProject": "Connect {{name}}",
+        "manageHosts": "Manage hosts"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Create worktree",
@@ -4716,6 +4717,7 @@
         "9abc59f814": "Update Available",
         "aad383aecc": "Release notes",
         "b1d867f4fb": "Your terminal sessions won't be interrupted during the update.",
+        "2d6c3703a9": "Your terminal sessions and most chats won't be interrupted during the update.",
         "09a55c39b5": "Installing...",
         "ea2a41adbe": "You're on the latest version.",
         "ba5ffc949c": "Checking for updates...",
@@ -6583,6 +6585,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
             "showUsed": "Show used usage"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Not shown",
+            "notShown": "Not shown, per Google's guidance",
+            "why": "To follow Google's guidance, Orca doesn't read Antigravity's live quota. You'll still see a notice when you run out."
           }
         }
       },
@@ -7709,7 +7716,9 @@
           "inputLabel": "Filter or path",
           "fileHint": "Files can't be opened as a project",
           "invalidPathRepeatedSeparators": "Invalid path: repeated separators",
-          "invalidPathControlCharacters": "Invalid path: control characters are not allowed"
+          "invalidPathControlCharacters": "Invalid path: control characters are not allowed",
+          "parentFolder": "Parent folder",
+          "homeFolder": "Home folder"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Sleep Workspace",
@@ -9348,7 +9357,8 @@
           "b4e9d3f2a1c5": "Imported {{value0}} cookies from {{value1}} into {{value2}}.",
           "c5a273a809": "From {{value0}}",
           "80bffd32bf": "Import cookies",
-          "bd7d68f138": "From file…"
+          "bd7d68f138": "From file…",
+          "removeProfile": "Remove profile"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "If cookie import is not the right fit, Computer Use can control local apps and may use existing logged-in browser sessions where applicable. Install the Orca Computer Use skill; macOS also requires privacy permissions.",
@@ -13561,6 +13571,9 @@
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
+          "offlineHelp": "Orca couldn’t reach this server.",
+          "showDetails": "Show details",
+          "hideDetails": "Hide details",
           "restartingHelp": "Waiting for the replacement server to reconnect on the new version.",
           "retry": "Retry",
           "update": "Update server",
@@ -15302,7 +15315,8 @@
             "selectedCount_one": "{{count}} selected",
             "selectedCount_other": "{{count}} selected",
             "stageCount": "Stage ({{count}})",
-            "unstageCount": "Unstage ({{count}})"
+            "unstageCount": "Unstage ({{count}})",
+            "clearSelection": "Clear selection"
           },
           "ChecksPanel": {
             "2ef90c9819": "Started an AI agent for the broken checks.",
@@ -17209,7 +17223,8 @@
             "browse": "Browse projects",
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
-            "projectDetail": "Project"
+            "projectDetail": "Project",
+            "manageProjects": "Manage projects"
           },
           "RunTargetCombobox": {
             "listLabel": "Run targets",
@@ -20811,7 +20826,15 @@
         "ownershipUnknownShort": "Not ready to resume yet.",
         "notAttachedShort": "Didn’t reconnect.",
         "dispatchRejectedShort": "The agent declined to continue.",
-        "unsupportedShort": "Orca can’t resume this agent."
+        "unsupportedShort": "Orca can’t resume this agent.",
+        "mayStillRunShort": "Its agent may still be running.",
+        "notSignedInShort": "Not signed in.",
+        "notInstalledShort": "The agent isn’t installed.",
+        "conversationGoneShort": "Its saved conversation is gone.",
+        "otherAccountShort": "Its conversation is in another account.",
+        "folderGoneShort": "Its folder is gone.",
+        "startFailedShort": "The agent didn’t start.",
+        "commandNotRunnableShort": "Its Command in Settings didn’t start the agent."
       },
       "web": {
         "preloadApi": {
@@ -21613,6 +21636,8 @@
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
         "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopUnnamedServer": "the remote server",
@@ -23783,6 +23808,11 @@
         "composerSpellcheckCopy": "Underlines misspelled words and applies system text replacements in the message box. Turn off to stop both here without changing them system-wide.",
         "composerSpellcheckSearchSpelling": "spellcheck",
         "composerSpellcheckSearchAutocorrect": "autocorrect",
+        "displayFolderAndBranchDetailsTitle": "Display folder and branch details",
+        "composerDetailsSearchComposer": "composer",
+        "composerDetailsSearchRow": "bottom row",
+        "composerDetailsSearchBranch": "branch",
+        "composerDetailsSearchFolder": "folder",
         "usageLimitContinueTitle": "Continue chats automatically when a usage limit resets",
         "usageLimitContinueCopy": "Orca sends \"Continue where you left off.\" when the limit resets. Applies to all chats with a known reset time.",
         "usageLimitContinueSearchLimit": "usage limit",
@@ -27576,6 +27606,7 @@
       "contains": "containing “{{text}}”",
       "from": "from {{people}}",
       "except": "except {{people}}",
+      "project": "in project {{projects}}",
       "you": "you",
       "onOwnerMessage": "on your messages",
       "slackThread": "in a thread in {{channel}}",
@@ -27591,6 +27622,8 @@
         "githubRepo_other": "{{count}} repositories",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
+        "linearProject_one": "a Linear project",
+        "linearProject_other": "{{count}} Linear projects",
         "githubSubject": "an issue or pull request",
         "linearSubject": "a Linear issue",
         "people_one": "{{count}} person",

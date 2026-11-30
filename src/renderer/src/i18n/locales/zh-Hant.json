@@ -4639,6 +4639,7 @@
         "9abc59f814": "可用更新",
         "aad383aecc": "發行說明",
         "b1d867f4fb": "更新期間你的終端機工作階段不會中斷。",
+        "2d6c3703a9": "更新期間，你的終端機工作階段和大多數聊天不會中斷。",
         "09a55c39b5": "正在安裝...",
         "ea2a41adbe": "你使用的是最新版本。",
         "ba5ffc949c": "正在檢查更新...",
@@ -6460,6 +6461,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "顯示剩餘用量",
             "showUsed": "顯示已用用量"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "不顯示",
+            "notShown": "依 Google 的指引不顯示",
+            "why": "為遵循 Google 的指引，Orca 不會讀取 Antigravity 的即時配額。用完時仍會顯示通知。"
           }
         }
       },
@@ -7545,7 +7551,9 @@
           "inputLabel": "篩選或路徑",
           "fileHint": "無法將檔案作為專案開啟",
           "invalidPathRepeatedSeparators": "無效路徑：分隔符號重複",
-          "invalidPathControlCharacters": "無效路徑：不允許使用控制字元"
+          "invalidPathControlCharacters": "無效路徑：不允許使用控制字元",
+          "parentFolder": "上層資料夾",
+          "homeFolder": "家目錄"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "讓工作區進入休眠",
@@ -9160,7 +9168,8 @@
           "b4e9d3f2a1c5": "已從 {{value1}} 匯入 {{value0}} 個 Cookie 到 {{value2}}。",
           "c5a273a809": "從 {{value0}}",
           "80bffd32bf": "匯入 Cookie",
-          "bd7d68f138": "從檔案…"
+          "bd7d68f138": "從檔案…",
+          "removeProfile": "刪除設定檔"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "如果 Cookie 匯入不合適，「電腦使用」可以控制本機應用程式，並可視情況使用瀏覽器現有的已登入工作階段。安裝 Orca Computer Use 技能；macOS 還需要隱私權限。",
@@ -15092,7 +15101,8 @@
           "BulkActionBar": {
             "selectedCount_other": "已選取 {{count}} 項",
             "stageCount": "暫存（{{count}}）",
-            "unstageCount": "取消暫存（{{count}}）"
+            "unstageCount": "取消暫存（{{count}}）",
+            "clearSelection": "清除選取"
           },
           "ChecksPanel": {
             "2ef90c9819": "已啟動 AI 代理程式處理失敗的檢查。",
@@ -20757,7 +20767,15 @@
         "ownershipUnknownShort": "尚未準備好恢復。",
         "notAttachedShort": "未重新連線。",
         "dispatchRejectedShort": "代理拒絕繼續。",
-        "unsupportedShort": "Orca 無法恢復此代理程式。"
+        "unsupportedShort": "Orca 無法恢復此代理程式。",
+        "mayStillRunShort": "它的代理程式可能仍在執行。",
+        "notSignedInShort": "未登入。",
+        "notInstalledShort": "代理程式未安裝。",
+        "conversationGoneShort": "已儲存的對話不見了。",
+        "otherAccountShort": "對話在另一個帳號中。",
+        "folderGoneShort": "資料夾不見了。",
+        "startFailedShort": "代理程式未能啟動。",
+        "commandNotRunnableShort": "設定中的命令未能啟動代理程式。"
       }
     },
     "i18n": {
@@ -21310,6 +21328,8 @@
         "orcaStopUpdate": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。",
         "orcaStopQuit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
         "orcaStopCrash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
+        "orcaStopReboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+        "orcaStopRebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
         "orcaStopRemote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
         "orcaStopCanContinue": "你可以在此對話中繼續。",
         "orcaStopUnnamedServer": "遠端伺服器",
@@ -27084,6 +27104,7 @@
       "contains": "內容包含「{{text}}」",
       "from": "來自 {{people}}",
       "except": "{{people}} 除外",
+      "project": "在專案 {{projects}} 中",
       "you": "你",
       "onOwnerMessage": "在你傳訊息時",
       "slackThread": "在 {{channel}} 的討論串中",
@@ -27095,6 +27116,8 @@
         "slackChannel_other": "{{count}} 個 Slack 頻道",
         "githubRepo_other": "{{count}} 個存放庫",
         "linearTeam_other": "{{count}} 個 Linear 團隊",
+        "linearProject_one": "一個 Linear 專案",
+        "linearProject_other": "{{count}} 個 Linear 專案",
         "githubSubject": "某個議題或 PR",
         "linearSubject": "某個 Linear 議題",
         "people_other": "{{count}} 個人",
