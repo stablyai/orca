@@ -189,6 +189,8 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** The agent starts its own explicit turn when a background task finishes (unlike `reactiveWakeups`, which arrives with no open turn). */
+  wakesOnBackgroundExit?: true
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   toolName?(update: ToolCallUpdate): string | undefined

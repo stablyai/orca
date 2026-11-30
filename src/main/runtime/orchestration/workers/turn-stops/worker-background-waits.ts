@@ -14,6 +14,7 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
+  SELF_WAKE_FALLBACK_MS,
   chatWakesItselfOnBackgroundExit,
   heldTurnFinished,
   wakeChatWorkerAfterBackgroundExit
@@ -50,12 +51,17 @@ export class WorkerBackgroundWaits {
   private readonly failedSince = new Map<string, number>()
   /** What each waiting pane's background tasks run, for the wake that names them. */
   private readonly waitCommands = new Map<string, string[]>()
+  /** Panes waiting on a self-waking agent's own wake before Orca falls back to waking it. */
+  private readonly pendingFallbackWakes = new Map<string, { cancel: () => void }>()
 
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {}
 
   observe(change: AgentPaneChange): void {
     // A held turn's row is always working: a resting pane reads nothing unless it was waiting.
     const phase = change.kind === 'moved' ? change.to : change.phase
+    if (phase !== 'done') {
+      this.cancelFallbackWake(change.paneKey)
+    }
     if (phase !== 'working' && !this.waitingSince.has(change.paneKey)) {
       return
     }
@@ -66,6 +72,7 @@ export class WorkerBackgroundWaits {
       this.waitingSince.delete(change.paneKey)
       this.failedSince.delete(change.paneKey)
       this.waitCommands.delete(change.paneKey)
+      this.cancelFallbackWake(change.paneKey)
       console.warn('[orchestration] observing a worker background wait failed', error)
     }
   }
@@ -178,8 +185,18 @@ export class WorkerBackgroundWaits {
     // A chat whose tasks ended without waking it is idle now: its held finish is reported after the
     // quiet period a finish gets, unless the wake turn starts by then.
     if (row?.structuredHost && row.state === 'done') {
+      if (!heldTurnFinished(row, since)) {
+        return
+      }
+      const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
+      const userStopped =
+        sessionId !== null && this.deps.backgroundStopRequestedSince?.(sessionId, since) === true
+      if (!userStopped && chatWakesItselfOnBackgroundExit(row.agentType)) {
+        this.scheduleSelfWakeFallback(paneKey, { since, commands })
+        return
+      }
       this.deps.setTimer(() => this.reportChatFinish(paneKey, since), AGENT_DONE_QUIET_MS)
-      if (!chatWakesItselfOnBackgroundExit(row.agentType)) {
+      if (!userStopped) {
         this.wakeChat(paneKey, row, { since, commands })
       }
       return
@@ -190,6 +207,48 @@ export class WorkerBackgroundWaits {
       for (const worker of this.workersOf(paneKey, row)) {
         observeWorker(worker.db, worker.target, { presence: 'working' }, this.deps)
       }
+    }
+  }
+
+  private cancelFallbackWake(paneKey: string): void {
+    const pending = this.pendingFallbackWakes.get(paneKey)
+    if (!pending) {
+      return
+    }
+    this.pendingFallbackWakes.delete(paneKey)
+    pending.cancel()
+  }
+
+  /** Give a self-waking agent a short window to start its own turn; if none starts, Orca wakes it. */
+  private scheduleSelfWakeFallback(
+    paneKey: string,
+    wait: { since: number; commands?: string[] }
+  ): void {
+    this.cancelFallbackWake(paneKey)
+    let fired = false
+    const timer = this.deps.setTimer(() => {
+      fired = true
+      this.pendingFallbackWakes.delete(paneKey)
+      this.fallbackWakeChat(paneKey, wait)
+    }, SELF_WAKE_FALLBACK_MS)
+    if (!fired) {
+      this.pendingFallbackWakes.set(paneKey, timer)
+    }
+  }
+
+  private fallbackWakeChat(
+    paneKey: string,
+    wait: { since: number; commands?: string[] }
+  ): void {
+    try {
+      const row = this.deps.readHookRow(paneKey)
+      if (!row?.structuredHost || !heldTurnFinished(row, wait.since)) {
+        return
+      }
+      this.deps.setTimer(() => this.reportChatFinish(paneKey, wait.since), AGENT_DONE_QUIET_MS)
+      this.wakeChat(paneKey, row, wait)
+    } catch (error) {
+      console.warn('[orchestration] fallback wake for a self-waking chat worker failed', error)
     }
   }
 

@@ -15,6 +15,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean
+  /** The agent starts a turn of its own when a background task it left running ends. */
+  wakesOnBackgroundExit?: true
   /** Absent means Orca never supplies this agent’s managed runtime. */
   managedRuntime?: () => boolean
   /** Whether a chat pinned to `home` runs a program the host has rather than the managed runtime. */

@@ -1,15 +1,21 @@
 import { createHash } from 'node:crypto'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { structuredAgentRuntimeMetadata } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 
-/** Chat agents that take a turn on their own when a background task ends (Claude Code does). */
-const SELF_WAKING_CHAT_AGENTS: ReadonlySet<string> = new Set(['claude'])
+/** How long Orca waits for a self-waking agent to start its own turn after a background exit
+ *  before falling back to waking it through its Dispatch mailbox. */
+export const SELF_WAKE_FALLBACK_MS = 20_000
 
+/** True when `agentType`'s runtime definition declares that it wakes itself on background exit. */
 export function chatWakesItselfOnBackgroundExit(agentType: string | undefined): boolean {
-  return agentType !== undefined && SELF_WAKING_CHAT_AGENTS.has(agentType)
+  return (
+    agentType !== undefined &&
+    structuredAgentRuntimeMetadata(agentType)?.definition.wakesOnBackgroundExit === true
+  )
 }
 
 /** Still idle on the turn end it waited from, which neither failed nor was cut: the held turn finished. */

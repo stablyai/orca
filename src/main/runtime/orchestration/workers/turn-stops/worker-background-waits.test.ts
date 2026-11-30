@@ -9,7 +9,12 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { WorkerBackgroundWaits } from './worker-background-waits'
+import {
+  SELF_WAKE_FALLBACK_MS,
+  chatWakesItselfOnBackgroundExit
+} from './chat-worker-background-wake'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
 import {
   formatOrcaSessionAddress,
@@ -375,7 +380,7 @@ describe('a worker waiting on its own background task', () => {
     }
 
     /** The wait is seen, then its tasks end with the chat idle on `ended`. */
-    function endWait(agentType: string, ended = chatRow('done', agentType)): void {
+    function endWait(agentType: string, ended = chatRow('done', agentType)): WorkerBackgroundWaits {
       const orca = startOrca()
       row = chatRow('working', agentType)
       orca.observe({
@@ -397,6 +402,7 @@ describe('a worker waiting on its own background task', () => {
         transition: null
       })
       orca.observe({ kind: 'observed', paneKey: CHAT_PANE, workspace: null, phase: 'done', at: 2 })
+      return orca
     }
 
     const workerMail = () =>
@@ -412,8 +418,87 @@ describe('a worker waiting on its own background task', () => {
       ])
     })
 
+    it('derives self-waking chat agents from runtime definitions, covering reactive ACP agents and Grok', () => {
+      const reactiveAcpAgents = ACP_LAUNCH_SPECS.filter((spec) => spec.dialect.reactiveWakeups).map(
+        (spec) => spec.agent
+      )
+      expect(reactiveAcpAgents).toEqual(
+        expect.arrayContaining(['antigravity', 'qwen-code', 'codebuddy'])
+      )
+      for (const agent of [...reactiveAcpAgents, 'claude', 'grok']) {
+        expect(chatWakesItselfOnBackgroundExit(agent)).toBe(true)
+      }
+      expect(chatWakesItselfOnBackgroundExit('codex')).toBe(false)
+      expect(chatWakesItselfOnBackgroundExit('pi')).toBe(false)
+      expect(chatWakesItselfOnBackgroundExit('opencode')).toBe(false)
+    })
+
+    it('lets a reactive ACP chat worker take its own turn without sending a second Orca wake', () => {
+      const orca = endWait('antigravity')
+      expect(workerMail()).toEqual([])
+
+      // The agent starts its own reactive turn within the fallback window.
+      row = {
+        ...chatRow('working', 'antigravity'),
+        workingMode: undefined,
+        backgroundCommands: undefined,
+        mainAgent: { state: 'working', stateStartedAt: TURN_END + 2_000 }
+      }
+      orca.observe({
+        kind: 'moved',
+        paneKey: CHAT_PANE,
+        workspace: { worktreeId: 'repo::/w', sshHostId: null },
+        from: 'done',
+        to: 'working',
+        at: 3,
+        transition: null
+      })
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+    })
+
+    it('falls back to waking a self-waking chat worker once if its own wake never starts', () => {
+      endWait('antigravity')
+      expect(workerMail()).toEqual([])
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS - 1)
+      expect(workerMail()).toEqual([])
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS)
+      expect(workerMail()).toEqual([
+        { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
+      ])
+    })
+
     it('leaves a Claude worker to wake itself', () => {
-      endWait('claude')
+      const orca = endWait('claude')
+      expect(workerMail()).toEqual([])
+
+      row = {
+        ...chatRow('working', 'claude'),
+        workingMode: undefined,
+        backgroundCommands: undefined,
+        mainAgent: { state: 'working', stateStartedAt: TURN_END + 1_000 }
+      }
+      orca.observe({
+        kind: 'moved',
+        paneKey: CHAT_PANE,
+        workspace: { worktreeId: 'repo::/w', sshHostId: null },
+        from: 'done',
+        to: 'working',
+        at: 3,
+        transition: null
+      })
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+    })
+
+    it('does not fallback-wake a self-waking worker whose background task a person stopped', () => {
+      stopRequestedSince = (sessionId, since) => sessionId === SESSION && since === TURN_END
+      endWait('antigravity')
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
     })
 
