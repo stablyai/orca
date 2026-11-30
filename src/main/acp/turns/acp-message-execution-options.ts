@@ -9,6 +9,7 @@ import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-v
 import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
+import type { AcpOptionWrite } from '../options/acp-structured-options'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import {
@@ -76,11 +77,16 @@ export async function applyAcpMessageOptions(
       continue
     }
     try {
-      if (key === 'model' && !session.options.write(key, value)) {
+      const write = key === 'interactionMode' ? null : session.options.write(key, value)
+      if (key === 'model' && !write) {
         if (!modelCommand) {
           continue
         }
         await modelCommand(value)
+      } else if (write && writeSatisfied(session, write)) {
+        // The agent already reports this value; a resend only risks a harmful re-application.
+        session.options.notePick(key)
+        session.options.adoptOwnWrite(key, value)
       } else {
         await setOption(key, value).catch((error: unknown) =>
           key === 'model' &&
@@ -120,6 +126,15 @@ export async function applyAcpMessageOptions(
     }
   }
   return true
+}
+
+/** Resending a value the agent already reports risks a harmful re-application (#53112). */
+function writeSatisfied(session: AcpStructuredSession, write: AcpOptionWrite): boolean {
+  if (write.method !== 'config') {
+    return false
+  }
+  const option = session.options.configOptions.find((entry) => entry.id === write.configId)
+  return option?.type === 'select' && option.currentValue === write.value
 }
 
 /** An unlisted CLI model id becomes the listed model it names; explicit effort and Fast still

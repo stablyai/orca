@@ -57,3 +57,34 @@ it.each(['opencode', 'kilo', 'mimo-code'])(
     expect(options.reported()).toEqual({ model: FLASH, effort: 'high' })
   }
 )
+
+it('does not resend a model the agent already reports as current', async () => {
+  // agy re-applies a resent model as its internal enum, which its executor then rejects.
+  const spec = acpLaunchSpecFor('antigravity')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: configFor(MIMO, 'default') }, 'new')
+  const writes: string[] = []
+  const connection = {
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      return { configOptions: configFor(MIMO, 'default') }
+    },
+    setModel: async () => {
+      throw new Error('agy lists a model option')
+    }
+  }
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    const bound = { agent: spec.agent, timeoutMs: 1000, key, value }
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, bound)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  for (let turn = 0; turn < 2; turn += 1) {
+    await expect(
+      applyAcpMessageOptions(session, { model: MIMO }, setOption, () => true)
+    ).resolves.toBe(true)
+  }
+  expect(writes).toEqual([])
+  expect(options.appliedInput.get('model')).toBe(MIMO)
+})
