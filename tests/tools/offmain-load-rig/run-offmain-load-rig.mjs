@@ -160,7 +160,11 @@ class RigRun {
   checkScreen(stage) {
     const fresh = newWindowsSince(this.baselineWindows)
     const rigPids = this.rig
-      ? [this.rig.child.pid, ...sampleTree(this.rig.child.pid, []).processes.map((row) => row.pid)]
+      ? [
+          this.rig.child.pid,
+          this.rig.mainPid,
+          ...sampleTree(this.rig.mainPid, []).processes.map((row) => row.pid)
+        ]
       : []
     const bad = suspiciousWindows(fresh, rigPids)
     if (bad.length > 0) {
@@ -213,10 +217,10 @@ class RigRun {
       extra = {}
     }
   ) {
-    const { app, child } = this.rig
+    const { app, mainPid } = this.rig
     const daemons = this.rig.daemonPids()
-    const treeBefore = sampleTree(child.pid, daemons)
-    const threadBefore = mainThreadCpuMs(child.pid, this.mainThreadId)
+    const treeBefore = sampleTree(mainPid, daemons)
+    const threadBefore = mainThreadCpuMs(mainPid, this.mainThreadId)
     await app.evaluate(
       (_electron, options) => globalThis.__offmainRig.startWindow(options.window, options),
       { window, profile, spans, stallMs, loopResolutionMs }
@@ -226,7 +230,7 @@ class RigRun {
     const sampler = (async () => {
       while (sampling) {
         await sleep(10_000)
-        for (const row of sampleTree(child.pid, daemons).processes) {
+        for (const row of sampleTree(mainPid, daemons).processes) {
           rssPeaks[row.role] = Math.max(rssPeaks[row.role] ?? 0, row.rssKb / 1024)
         }
       }
@@ -234,7 +238,7 @@ class RigRun {
     const native = nativeSample
       ? sleep(3_000).then(() =>
           sampleMainThread(
-            child.pid,
+            mainPid,
             Math.max(5, Math.floor(durationMs / 1000) - 6),
             path.join(this.outDir, `${window}.sample.txt`),
             this.pidLog
@@ -272,8 +276,8 @@ class RigRun {
     const main = await app.evaluate(() => globalThis.__offmainRig.stopWindow())
     await sampler
     const nativeFile = await native
-    const threadAfter = mainThreadCpuMs(child.pid, this.mainThreadId)
-    const tree = diffTree(treeBefore, sampleTree(child.pid, daemons))
+    const threadAfter = mainThreadCpuMs(mainPid, this.mainThreadId)
+    const tree = diffTree(treeBefore, sampleTree(mainPid, daemons))
     fs.writeFileSync(path.join(main.dir, 'keys.json'), JSON.stringify(keys))
     const echo = summarize(keys.map((key) => key.ms))
     this.record({

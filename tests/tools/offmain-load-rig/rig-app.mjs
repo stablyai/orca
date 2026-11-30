@@ -85,12 +85,18 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
       }
     }
   })
+  // Electron main's own PID: on Windows the launched child is a cmd.exe wrapper around it.
+  let mainPid = null
   let closing = null
   const closeOnce = async ({ keepDaemon = false } = {}) => {
     await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 30_000))])
     if (child.exitCode === null && child.signalCode === null) {
       process.kill(child.pid, 'SIGKILL')
       appendPidLog(pidLog, { label, kind: 'app-killed', pid: child.pid })
+    }
+    if (mainPid && mainPid !== child.pid && isAlive(mainPid)) {
+      process.kill(mainPid, 'SIGKILL')
+      appendPidLog(pidLog, { label, kind: 'app-main-killed', pid: mainPid })
     }
     if (!keepDaemon) {
       const daemons = readDaemonPids(userDataDir)
@@ -104,6 +110,8 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
   }
   try {
     const page = await waitForAppWindow(app, { label, userDataDir, outDir, stderrTail: stderr })
+    mainPid = await app.evaluate(() => process.pid)
+    appendPidLog(pidLog, { label, kind: 'app-main', pid: mainPid })
     const daemons = readDaemonPids(userDataDir)
     appendPidLog(pidLog, { label, kind: 'daemons', pids: daemons })
     return {
@@ -111,6 +119,7 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
       page,
       close,
       child,
+      mainPid,
       stderr,
       startup,
       launchedAt,
@@ -119,5 +128,14 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
   } catch (error) {
     await close()
     throw error
+  }
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
   }
 }
