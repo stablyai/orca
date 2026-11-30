@@ -30,69 +30,9 @@ export function botRequestNotStartedText(
 ): string {
   const bot = record.toBotName
   const yours = `your ${record.purpose} ${request.id} (${JSON.stringify(request.subject)})`
-  const reason = why.reason ? withoutResendAdvice(why.reason) : ''
+  const { reason } = why
   const couldnt = `${bot}'s chat didn't hand ${yours} to its agent${reason ? ` (${reason})` : ''}, so ${bot} hasn't read it yet.`
   return why.card
-    ? `${couldnt} It waits as a Retry card in that chat, and a later turn won't send it on its own: ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
-    : `${couldnt} Orca hands it over on that chat's next turn that starts, so don't send it again. To prompt one, send a short status follow-up to that chat.`
-}
-
-// Keep source offsets so quoted details and paths can be copied verbatim.
-const DETAIL_TOKEN =
-  /(`[^`]*`|"[^"]*"|\u201c[^\u201c\u201d]*\u201d|(?<!\w)'(?:[^']|(?<=\w)'(?=\w))*'(?!\w)|\u2018(?:[^\u2018\u2019]|(?<=\w)\u2019(?=\w))*\u2019(?!\w))|(?<!\S)[^\s`"'\u2018\u2019\u201c\u201d]*[/\\][^\s`"'\u2018\u2019\u201c\u201d]*/g
-const QUOTED_SENTENCE_END = /[.!?]["'\u2019\u201d]$/
-const SENTENCE_BREAK = /(?<=[.!?])\s+|$/g
-const RESEND_VERB = /^(?:(?:and|or|then)\s+)?(?:send|try|run)\b/i
-const RESEND_AGAIN = /\b(?:again|once more)\b/i
-const RESEND_MESSAGE = /^(?:then\s+)?send (?:your|it|a message)\b/i
-const TRAILING_RESEND = /[,;]?\s+(?:(?:and|or)(?:\s+then)?|then)\s+(?=(?:send|try|run)\b)/gi
-const RECOVERY_AFTER_RESEND = /[,;]\s*(?:or|and|then)\s+/i
-
-function withoutResendAdvice(reason: string): string {
-  const prose = reason.replace(DETAIL_TOKEN, (span, quote: string | undefined) => {
-    if (quote) {
-      return QUOTED_SENTENCE_END.test(span)
-        ? `${'_'.repeat(span.length - 1)}.`
-        : '_'.repeat(span.length)
-    }
-    let end = span.length
-    while (end > 0 && '.!?,;:)]}'.includes(span.charAt(end - 1))) {
-      end--
-    }
-    return '_'.repeat(end) + span.slice(end)
-  })
-  const sentences: string[] = []
-  let start = 0
-  for (const boundary of prose.matchAll(SENTENCE_BREAK)) {
-    const end = boundary.index
-    const kept = withoutResendClause(
-      reason.slice(start, end).trim(),
-      prose.slice(start, end).trim()
-    )
-    if (kept) {
-      sentences.push(kept)
-    }
-    start = end + boundary[0].length
-  }
-  return sentences.join(' ')
-}
-
-function isResendAdvice(prose: string): boolean {
-  return RESEND_MESSAGE.test(prose) || (RESEND_VERB.test(prose) && RESEND_AGAIN.test(prose))
-}
-
-function withoutResendClause(sentence: string, prose: string): string {
-  const trailing = [...prose.matchAll(TRAILING_RESEND)].at(-1)
-  if (trailing && isResendAdvice(prose.slice(trailing.index + trailing[0].length))) {
-    return `${sentence.slice(0, trailing.index).trimEnd()}.`
-  }
-  if (!isResendAdvice(prose)) {
-    return sentence
-  }
-  const recovery = RECOVERY_AFTER_RESEND.exec(prose)
-  if (recovery) {
-    const rest = sentence.slice(recovery.index + recovery[0].length)
-    return rest.charAt(0).toUpperCase() + rest.slice(1)
-  }
-  return ''
+    ? `${couldnt} If that reason says to send it again, don't: it waits as a Retry card in that chat, and a later turn won't send it on its own. Ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
+    : `${couldnt} If that reason says to send it again, don't: Orca hands it over on that chat's next turn that starts. To prompt one, send a short status follow-up to that chat.`
 }

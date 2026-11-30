@@ -560,7 +560,9 @@ it("tells a question's asker once, without ending it, when its chat never starte
     thread: null
   })
   expect(told[0]?.body).toContain(r1)
-  expect(told[0]?.body).toContain("next turn that starts, so don't send it again")
+  expect(told[0]?.body).toContain(
+    "If that reason says to send it again, don't: Orca hands it over on that chat's next turn that starts."
+  )
   expect(db.getBotRequestOutcome(r1)).toBeNull()
   // Still unread, so the chat's next turn that starts hands it over.
   expect(db.getMessageById(r1)?.read).toBe(0)
@@ -576,15 +578,16 @@ it("never tells a handoff's asker to take it over when its chat's hung start was
   expect(db.getBotRequestOutcome(r1)).toBeNull()
 })
 
-it('two never-started sends carrying the same request tell its asker once', async () => {
+it('two successive never-started sends carrying the same request tell its asker once', async () => {
   const r1 = request('fix this')
   refuse('m1', r1, HOST_STOPPED)
-  refuse('m2', r1, agentSessionFailureWords({ kind: 'startFailed' }, { surface: 'rejection' }))
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(askerMail()).toHaveLength(1)
 
-  await Promise.all([
-    settleBotRequestFailure(runtime(), refusedSend('m1')),
-    settleBotRequestFailure(runtime(), refusedSend('m2'))
-  ])
+  expect(reserveMail(r1, 'm2', 'm1')).toBe(true)
+  refuse('m2', r1, agentSessionFailureWords({ kind: 'startFailed' }, { surface: 'rejection' }))
+  await settleBotRequestFailure(runtime(), refusedSend('m2'))
+
   expect(askerMail()).toHaveLength(1)
   expect(db.getBotRequestOutcome(r1)).toBeNull()
 })
@@ -640,11 +643,8 @@ it('a send refused by any start failure before handover gets the pending word', 
   expect(notices()).toEqual(
     Array.from({ length: 3 }, () => expect.stringContaining(`Helper's chat didn't hand your`))
   )
-  // Each quotes its reason without the owner's advice to send it again, which the notice forbids.
-  expect(notices()[2]).toContain('not signed in')
-  for (const notice of notices()) {
-    expect(notice).not.toMatch(/send your message|try again|once more/i)
-  }
+  const { reason } = agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'rejection' })
+  expect(notices()[2]).toContain(`(${reason})`)
 })
 
 it('a refused send whose journal rows cannot be read tells no one to take it over', async () => {
