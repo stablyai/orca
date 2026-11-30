@@ -79,6 +79,10 @@ impl WatchFilter {
         }
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn is_shallow(&self) -> bool {
         self.shallow
     }
