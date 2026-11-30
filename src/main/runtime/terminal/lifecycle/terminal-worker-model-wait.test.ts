@@ -254,7 +254,10 @@ describe('a terminal Codex worker waiting on its model', () => {
     }
   })
 
-  function rollout(lines: object[]): string {
+  type RolloutRow = { timestamp: string; type: string; payload: RolloutPayload }
+  type RolloutPayload = { type: string; call_id: string }
+
+  function rollout(lines: RolloutRow[]): string {
     const dir = mkdtempSync(join(tmpdir(), 'codex-model-wait-'))
     dirs.push(dir)
     const path = join(dir, 'rollout.jsonl')
@@ -262,7 +265,11 @@ describe('a terminal Codex worker waiting on its model', () => {
     return path
   }
   const at = (ago: number) => new Date(Date.now() - ago).toISOString()
-  const item = (ago: number, payload: object) => ({ timestamp: at(ago), type: 'response_item', payload })
+  const item = (ago: number, payload: RolloutPayload): RolloutRow => ({
+    timestamp: at(ago),
+    type: 'response_item',
+    payload
+  })
 
   /** Hooks quiet since the tool's PostToolUse; a restarted app's stretch starts later, at its hydration. */
   function codexStretch(transcriptPath: string, since: number): TerminalModelWait {
@@ -290,7 +297,8 @@ describe('a terminal Codex worker waiting on its model', () => {
       item(12 * MINUTE, { type: 'custom_tool_call_output', call_id: 'call_a' })
     ])
     const watcher = observer(db, [])
-    expect(await watcher.observeWorkerModelWait(PANE, codexStretch(path, Date.now() - 12 * MINUTE))).toBe(true)
+    const stretch = codexStretch(path, Date.now() - 12 * MINUTE)
+    expect(await watcher.observeWorkerModelWait(PANE, stretch)).toBe(true)
     const mail = db.getUnreadRunMailbox(runId, 100, ['escalation'])
     expect(mail).toHaveLength(1)
     expect(JSON.parse(mail[0].payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
