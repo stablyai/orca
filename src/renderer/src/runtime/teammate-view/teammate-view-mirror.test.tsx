@@ -14,7 +14,12 @@ import { useTeammateViewMirror } from './teammate-view-mirror'
 import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
 import { setLocalRuntimeCapabilitiesForTests } from '../hosts/capabilities/local-runtime-capabilities'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
-import { TEAMMATE_VIEW_SESSION_FIELDS } from '@/lib/workspace/persistence/workspace-session-teammate-views'
+import {
+  buildWorkspaceSessionHostSnapshots,
+  patchWorkspaceSessionByHost
+} from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
 import { snapshotKillAllTerminalSurfaceIds } from '@/components/shared/kill-all-terminal-surfaces'
 import { collectTerminalProviderSnapshotPtyIds } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
 import { buildMobileSessionTabSnapshots } from '@/runtime/sync-runtime-graph/mobile-session-snapshots'
@@ -160,20 +165,26 @@ function ownerWithATab(): void {
   useAppStore.getState().createTab(HOME)
 }
 
-/** Every top-level record that still names one of these keys. */
-function recordsNaming(keys: ReadonlySet<string>): string[] {
-  return Object.entries(useAppStore.getState()).flatMap(([field, value]) =>
-    value !== null &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
-    Object.keys(value).some((name) => keys.has(name))
-      ? [field]
-      : []
+/** What this window writes, per partition: a full save, and a patch of every field. */
+async function windowWrites(): Promise<{ sets: unknown; patches: unknown[] }> {
+  const state = useAppStore.getState()
+  const { snapshots } = buildWorkspaceSessionHostSnapshots(
+    buildWorkspaceSessionPayload(state),
+    state
   )
+  const patch = vi.fn(async (_patch: unknown, _hostId?: string) => {})
+  await patchWorkspaceSessionByHost(
+    { get: vi.fn(), patch },
+    buildWorkspaceSessionPatch(state, SESSION_RELEVANT_FIELDS),
+    state
+  ).written
+  return { sets: structuredClone(snapshots), patches: structuredClone(patch.mock.calls) }
 }
 
+const NAMES_VIEW = /person:|teammate-view:/
+
 /** Opens the view and draws the teammate's frame; returns how to leave and what was drawn. */
-async function openView(): Promise<{ leave: () => void; unsubscribe: Mock }> {
+async function openView(drawn: object = frame): Promise<{ leave: () => void; unsubscribe: Mock }> {
   let push: ((response: unknown) => void) | null = null
   const unsubscribe = vi.fn()
   setLocalRuntimeCapabilitiesForTests([SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY])
@@ -190,7 +201,7 @@ async function openView(): Promise<{ leave: () => void; unsubscribe: Mock }> {
   const { unmount } = renderHook(() => useTeammateViewMirror())
   act(() => viewTeammateWorkspace(BOT, 'acct-p', 'people-row'))
   await vi.waitFor(() => expect(push).not.toBeNull())
-  act(() => push?.({ ok: true, result: { type: 'snapshot', ...frame } }))
+  act(() => push?.({ ok: true, result: { type: 'snapshot', ...drawn } }))
   // Precondition: the view is the real active workspace and drew into this window's store.
   expect(useAppStore.getState().activeWorktreeId).toBe(VIEW)
   expect(useAppStore.getState().activeWorkspaceKey).toBe(VIEW)
@@ -204,33 +215,49 @@ async function openView(): Promise<{ leave: () => void; unsubscribe: Mock }> {
   }
 }
 
-/** Every id the view put in the store: its key, its tabs and its files. */
-function viewIds(): Set<string> {
-  const state = useAppStore.getState()
-  return new Set([
-    VIEW,
-    ...(state.tabsByWorktree[VIEW] ?? []).map((tab) => tab.id),
-    ...(state.unifiedTabsByWorktree[VIEW] ?? []).flatMap((tab) => [tab.id, tab.entityId])
-  ])
-}
-
 afterEach(() => {
   setLocalRuntimeCapabilitiesForTests(null)
   vi.unstubAllGlobals()
 })
 
 describe('viewing a teammate workspace', () => {
-  it('classifies every saved session field for a view', () => {
-    expect([...TEAMMATE_VIEW_SESSION_FIELDS].sort()).toEqual([...SESSION_RELEVANT_FIELDS].sort())
-  })
-
-  it('leaves the session this window saves unchanged while open, after acting and after leaving', async () => {
+  it('writes exactly what the owner alone would while open, after acting and after leaving', async () => {
     ownerWithATab()
-    const before = buildWorkspaceSessionPayload(useAppStore.getState())
-    const beforePatch = buildWorkspaceSessionPatch(useAppStore.getState(), SESSION_RELEVANT_FIELDS)
-    const { leave, unsubscribe } = await openView()
+    const ownerTabId = useAppStore.getState().tabsByWorktree[HOME]![0]!.id
+    useAppStore.getState().markWorktreeVisited(HOME, 1000, LOCAL_EXECUTION_HOST_ID)
+    useAppStore.setState({
+      editorDrafts: { '/home/notes.md': 'OWNER UNSAVED EDITS' },
+      markdownFrontmatterVisible: { '/home/notes.md': true },
+      sleepingAgentSessionsByPaneKey: {
+        [`${ownerTabId}:leaf-0`]: {
+          paneKey: `${ownerTabId}:leaf-0`,
+          tabId: ownerTabId,
+          worktreeId: HOME,
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'owner-session' },
+          prompt: 'ship it',
+          state: 'working',
+          capturedAt: 1,
+          updatedAt: 1
+        }
+      }
+    })
+    // Not viewing, the routing hands the owner's save on as the same object.
+    const ownPayload = buildWorkspaceSessionPayload(useAppStore.getState())
+    expect(withTeammateViewGlobalsRouted(ownPayload, useAppStore.getState(), new Map())).toBe(
+      ownPayload
+    )
+    const before = await windowWrites()
+    const ownerDrafts = useAppStore.getState().editorDrafts
+    // A legacy editor tab whose id is its path, as older hosts list them.
+    const legacyFrame = {
+      ...frame,
+      tabs: frame.tabs.map((tab) => (tab.type === 'markdown' ? { ...tab, id: tab.filePath } : tab))
+    }
+    const { leave, unsubscribe } = await openView(legacyFrame)
 
-    // Act in the view: pick their file tab and leave an unsaved draft in it.
+    // Act in the view: pick their file tab, leave an unsaved draft in it, and leave the marks a
+    // running agent, a visit and a close leave in this window's store.
     const file = useAppStore.getState().openFiles.find((entry) => entry.worktreeId === VIEW)
     const fileTab = useAppStore
       .getState()
@@ -238,6 +265,7 @@ describe('viewing a teammate workspace', () => {
     expect(file && fileTab).toBeTruthy()
     useAppStore.getState().setEditorDraft(file!.id, 'unsaved')
     useAppStore.getState().markFileDirty(file!.id, true)
+    const viewTabId = useAppStore.getState().tabsByWorktree[VIEW]![0]!.id
     useAppStore.setState((state) => ({
       activeTabId: fileTab!.id,
       workspaceDocHistory: [
@@ -248,21 +276,45 @@ describe('viewing a teammate workspace', () => {
           lastVisitedAt: 1,
           visitCount: 1
         }
-      ]
+      ],
+      sleepingAgentSessionsByPaneKey: {
+        ...state.sleepingAgentSessionsByPaneKey,
+        [`${viewTabId}:leaf-1`]: {
+          paneKey: `${viewTabId}:leaf-1`,
+          tabId: viewTabId,
+          worktreeId: VIEW,
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'mate-session' },
+          prompt: 'fix it',
+          state: 'working',
+          capturedAt: 1,
+          updatedAt: 1
+        }
+      },
+      lastVisitedAtByWorktreeId: { ...state.lastVisitedAtByWorktreeId, [`local|${VIEW}`]: 5 },
+      browserTabsByWorktree: { ...state.browserTabsByWorktree, [VIEW]: [] },
+      groupsByWorktree: { ...state.groupsByWorktree },
+      pairedTerminalTabCloseIntentsByEnvironment: {
+        [teammateViewOwner(VIEW)]: [{ hostTabIds: [viewTabId], worktreeId: VIEW, closedAt: 1 }]
+      }
     }))
-    const drawn = viewIds()
-    expect(buildWorkspaceSessionPayload(useAppStore.getState())).toEqual(before)
-    expect(buildWorkspaceSessionPatch(useAppStore.getState(), SESSION_RELEVANT_FIELDS)).toEqual(
-      beforePatch
-    )
+    // Precondition: the store holds the view in the fields its saves are built from.
+    expect(JSON.stringify(buildWorkspaceSessionPayload(useAppStore.getState()))).toMatch(NAMES_VIEW)
+    const viewing = await windowWrites()
+    expect(JSON.stringify(viewing)).not.toMatch(NAMES_VIEW)
+    expect(viewing).toEqual(before)
 
     leave()
     expect(unsubscribe).toHaveBeenCalledOnce()
-    expect(recordsNaming(drawn)).toEqual([])
+    // The owner's own unsaved edit to the same path survives leaving.
+    expect(useAppStore.getState().editorDrafts['/home/notes.md']).toBe(
+      ownerDrafts['/home/notes.md']
+    )
+    expect(useAppStore.getState().markdownFrontmatterVisible['/home/notes.md']).toBe(true)
     expect(
       useAppStore.getState().workspaceDocHistory.filter((e) => e.docLocation.worktreeId === VIEW)
     ).toEqual([])
-    expect(buildWorkspaceSessionPayload(useAppStore.getState())).toEqual(before)
+    expect(await windowWrites()).toEqual(before)
   })
 
   it("keeps the view out of every walk over this window's own workspaces", async () => {

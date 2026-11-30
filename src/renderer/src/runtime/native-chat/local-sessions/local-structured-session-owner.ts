@@ -3,7 +3,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { isTeammateViewOwner } from '../../teammate-view/teammate-view-owner-name'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 export const LOCAL_STRUCTURED_SESSION_OWNER = 'local-structured-session'
 

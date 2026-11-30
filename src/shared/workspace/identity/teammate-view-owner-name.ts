@@ -1,4 +1,4 @@
-import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { PersonWorkspaceKey } from './person-workspace-key'
 
 const VIEW_OWNER_PREFIX = 'teammate-view:'
 

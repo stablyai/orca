@@ -20,8 +20,8 @@
 7 src/renderer/src/lib/workspace/persistence/workspace-session-hydration-keys.ts
 25 src/renderer/src/lib/workspace/persistence/workspace-session-patch.ts
 3 src/renderer/src/lib/workspace/persistence/workspace-session-staged-browser-tabs.ts
-16 src/renderer/src/lib/workspace/persistence/workspace-session-teammate-views.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-unified-tabs.ts
+1 src/renderer/src/lib/workspace/persistence/workspace-session-view-routing.ts
 17 src/renderer/src/lib/workspace/persistence/workspace-session.ts
 1 src/renderer/src/runtime/browser/client-hosting/client-hosted-browser-row-state.ts
 13 src/renderer/src/runtime/browser/creation/testing/web-runtime-browser-creation-placement-test-rig.ts
@@ -33,7 +33,7 @@
 10 src/renderer/src/runtime/sync-runtime-graph/mobile-session-group-projection.ts
 2 src/renderer/src/runtime/sync-runtime-graph/mobile-session-snapshots.ts
 2 src/renderer/src/runtime/sync-runtime-graph/sync-key.ts
-3 src/renderer/src/runtime/teammate-view/teammate-view-mirror.ts
+2 src/renderer/src/runtime/teammate-view/teammate-view-mirror.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/agent-status/agent-status-primitives.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot.ts
 3 src/renderer/src/runtime/web-session-tabs-sync/placement/web-session-client-owned-tab-placement.ts
