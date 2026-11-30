@@ -1,4 +1,3 @@
-import { armUsageLimitStalls } from '../workers/turn-stops/chat-worker-usage-limit-stall'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { listWorkerRestartOffers } from '../db/worker-dispatch/worker-restart-resume'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
@@ -41,9 +40,6 @@ import type { RuntimeTerminalPromptSubmitHold } from '../../../../shared/termina
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 
 export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessionFlush {
-  /** A held chat worker's coordinator hears once more if Orca's promised continue never comes. */
-  protected readonly armUsageLimitStall = armUsageLimitStalls(() => this.workerTurnStopReportDeps)
-
   protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   readonly startupWorkerAuthority = new StartupWorkerAuthorityRestore()
   /** Settles once this start has continued (or offered) what the last run cut off. */
@@ -148,7 +144,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
         reportUnconfirmedStart: (dispatchId) => this.reportUnconfirmedWorkerStart(dispatchId),
         armBackgroundWait: (dispatchId) =>
           this.terminalWorkerTurnStops.backgroundWaits.arm(db, dispatchId),
-        armUsageLimitStall: this.armUsageLimitStall,
+        armUsageLimitStall: this.workerTurnStopReportDeps.usageLimitStall?.arm,
         resuming: (dispatchId) => this.terminalWorkerRestartResume.isResumingThisStart(dispatchId),
         chats: host
           ? {

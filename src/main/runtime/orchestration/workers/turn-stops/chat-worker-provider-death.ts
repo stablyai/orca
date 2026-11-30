@@ -18,6 +18,7 @@ export function reportChatWorkerProviderDeath(
       return
     }
     for (const { dispatch, from } of chatWorkerDispatches(death.sessionId, db)) {
+      deps.usageLimitStall?.release(dispatch.id)
       if (isWorkerStartOrStopUndecided(db.getWorkerDispatch(dispatch.id)?.state)) {
         continue
       }

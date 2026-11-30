@@ -29,10 +29,7 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
 
   /** A chat worker whose request settled failed tells the Run that dispatched it; a bot, its senders. */
   onStructuredRequestFailureForErrorMail(failure: StructuredAgentSessionRequestFailure): void {
-    void escalateChatWorkerError(failure, {
-      ...this.workerTurnStopReportDeps,
-      armUsageLimitStall: this.armUsageLimitStall
-    })
+    void escalateChatWorkerError(failure, this.workerTurnStopReportDeps)
     this.botSessions.requestFailed(failure)
   }
 

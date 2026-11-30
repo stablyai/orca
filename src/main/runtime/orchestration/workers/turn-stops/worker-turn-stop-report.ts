@@ -15,6 +15,7 @@ import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -118,7 +119,7 @@ export type WorkerTurnStopReportDeps = {
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
-  armUsageLimitStall?: (dispatchId: string) => void
+  usageLimitStall?: UsageLimitStallTimers
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {

@@ -210,6 +210,8 @@ export async function reportWorkerStopsAcrossRestart(
     if (isWorkerStartOrStopUndecided(state) || deps.resuming?.(dispatchId)) {
       continue
     }
+    // A structured worker's Dispatch may name only its pane; the presence read rules out the rest.
+    deps.armUsageLimitStall?.(dispatchId)
     const sessionId = dispatch.assignee_orca_session_id
     const paneKey = dispatch.assignee_pane_key
     if (!sessionId) {
@@ -218,7 +220,6 @@ export async function reportWorkerStopsAcrossRestart(
       }
       continue
     }
-    deps.armUsageLimitStall?.(dispatchId)
     for (const cut of cutsByRoot.get(sessionId) ?? []) {
       if (chats && offered) {
         visit(dispatchId, () =>

@@ -2,8 +2,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { parseDispatchUtcMs } from '../../db/messages/dispatch-read-mail'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { lastUsageLimitReport } from './chat-worker-error-escalation'
+import { readChatWorkerUsageLimit, type ChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import {
   sendWorkerReport,
   stopReportId,
@@ -14,12 +13,24 @@ import {
 export const USAGE_LIMIT_STALL_MARGIN_MS = 15 * 60_000
 /** With no time to promise, the coordinator hears again this long after the stop. */
 export const USAGE_LIMIT_UNKNOWN_RESET_STALL_MS = 30 * 60_000
+/** After a start, Orca's continue sweep gets its first passes before a passed deadline fires. */
+export const USAGE_LIMIT_STALL_STARTUP_GRACE_MS = 2 * 60_000
 // setTimeout's ceiling; a later deadline re-arms when it fires.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
+type Timer = (run: () => unknown, delayMs: number) => { cancel: () => void }
+
 export type UsageLimitStallDeps = WorkerTurnStopReportDeps & {
-  setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
+  setTimer: Timer
   now: () => number
+  /** When this process started: a deadline that passed while Orca was down waits out the grace. */
+  startedAt: number
+}
+
+/** Arms a held worker's deadline, or releases it once the worker resumed or went away. */
+export type UsageLimitStallTimers = {
+  arm: (dispatchId: string) => void
+  release: (dispatchId: string) => void
 }
 
 type UsageLimitStall = {
@@ -28,8 +39,11 @@ type UsageLimitStall = {
   /** The escalation that promised the continue: one stall report per escalation. */
   report: string
   since: number
+  promised?: number
   due: number
   error: string
+  sessionId?: string
+  requestId?: string
 }
 
 const isoMs = (value: unknown): number | undefined => {
@@ -37,12 +51,28 @@ const isoMs = (value: unknown): number | undefined => {
   return Number.isFinite(ms) ? ms : undefined
 }
 
-/** The worker is still at rest on a failed request, its coordinator's last news is Orca's promise to
- *  continue it, and nothing was sent to it since. Null once it resumed, reported, or was stopped. */
+const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
+
+function parsePayload(value: unknown): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : null
+    return parsed && typeof parsed === 'object' ? { ...parsed } : null
+  } catch {
+    return null
+  }
+}
+
+/** The worker is still at rest on a failed request, and its own latest mail is Orca's promise to
+ *  continue it. Mail to it waits behind the limit (readFailedTurnHold), so only the worker resuming,
+ *  reporting, stopping or settling ends this. Bounded by this Dispatch's own mail. */
 export function readUsageLimitStall(
   db: OrchestrationDb,
   dispatchId: string
 ): UsageLimitStall | null {
+  const presence = readWorkerPresence(db, dispatchId)
+  if (presence?.presence !== 'resting' || !presence.fence?.startsWith('request:')) {
+    return null
+  }
   const dispatch = db.getDispatchContextById(dispatchId)
   if (
     (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') ||
@@ -50,49 +80,56 @@ export function readUsageLimitStall(
   ) {
     return null
   }
-  const presence = readWorkerPresence(db, dispatchId)
-  if (presence?.presence !== 'resting' || !presence.fence?.startsWith('request:')) {
-    return null
-  }
-  const sender = db.db
+  const row = db.db
     .prepare(
-      `SELECT from_handle FROM messages WHERE to_handle = ? AND json_valid(payload)
-         AND json_extract(payload, '$.dispatchId') = ?
-         AND json_extract(payload, '$.failureKind') = 'usageLimitReached'
-         ORDER BY sequence DESC LIMIT 1`
+      `SELECT m.id, m.from_handle, m.created_at, m.payload
+         FROM message_dispatch_provenance p JOIN messages m ON m.id = p.message_id
+        WHERE p.dispatch_id = ? AND m.type <> 'heartbeat'
+        ORDER BY m.sequence DESC LIMIT 1`
     )
-    .get(dispatchReportMailbox(db, dispatch), dispatchId)
-  const from = typeof sender?.from_handle === 'string' ? sender.from_handle : null
-  const report = from ? lastUsageLimitReport(db, dispatch, from) : null
+    .get(dispatchId)
+  const payload = parsePayload(row?.payload)
+  const from = text(row?.from_handle)
+  const since = parseDispatchUtcMs(text(row?.created_at) ?? null)
   // A stall report carries no promise, so it never arms another.
-  if (!from || !report || report.payload.orcaContinues !== true) {
+  if (
+    !row ||
+    !from ||
+    payload?.failureKind !== 'usageLimitReached' ||
+    payload.orcaContinues !== true ||
+    !Number.isFinite(since)
+  ) {
     return null
   }
-  const since = parseDispatchUtcMs(report.createdAt)
-  if (!Number.isFinite(since)) {
-    return null
-  }
-  const promised = isoMs(report.payload.continuesAt) ?? isoMs(report.payload.resetsAt)
+  const promised = isoMs(payload.continuesAt) ?? isoMs(payload.resetsAt)
+  const sessionId = text(payload.sessionId)
+  const requestId = text(payload.requestId)
   return {
     dispatch,
     from,
-    report: report.id,
+    report: String(row.id),
     since,
+    ...(promised !== undefined ? { promised } : {}),
     due:
       promised !== undefined
         ? promised + USAGE_LIMIT_STALL_MARGIN_MS
         : since + USAGE_LIMIT_UNKNOWN_RESET_STALL_MS,
-    error: typeof report.payload.error === 'string' ? report.payload.error : 'Usage limit reached'
+    error: text(payload.error) ?? 'Usage limit reached',
+    ...(sessionId ? { sessionId } : {}),
+    ...(requestId ? { requestId } : {})
   }
 }
 
-/** The one stall report for its escalation; its stable id makes a resend, after a restart too, a no-op. */
+/** The one stall report for its escalation; its stable id makes a resend, after a restart too, a no-op.
+ *  `later` is a continue Orca scheduled meanwhile, so the coordinator can choose to wait for it. */
 export function sendUsageLimitStall(
   db: OrchestrationDb,
   stall: UsageLimitStall,
+  later: number | undefined,
   deps: WorkerTurnStopReportDeps
 ): boolean {
-  const { dispatch, error, since } = stall
+  const { dispatch, error, since, promised } = stall
+  const iso = (ms: number) => new Date(ms).toISOString()
   return sendWorkerReport(
     db,
     { kind: 'local', dispatch },
@@ -103,12 +140,17 @@ export function sendUsageLimitStall(
       requestError: {
         text: error,
         kind: 'usageLimitReached',
-        usageLimit: { stalledSince: since },
+        usageLimit: {
+          stalledSince: since,
+          ...(promised !== undefined ? { promisedAt: promised } : {}),
+          ...(later !== undefined ? { continuesAt: later } : {})
+        },
         facts: {
           // Keeps a repeat limit quiet: the coordinator now knows Orca could not continue it.
           failureKind: 'usageLimitReached',
           error,
-          stalledSince: new Date(since).toISOString()
+          stalledSince: iso(since),
+          ...(later !== undefined ? { continuesAt: iso(later) } : {})
         }
       }
     },
@@ -119,10 +161,15 @@ export function sendUsageLimitStall(
 
 /** One timer per held chat worker, to the deadline its usage-limit escalation set; what is true when
  *  it fires decides. Armed when the escalation goes out and again after a restart. */
-export class ChatWorkerUsageLimitStalls {
+export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
   private readonly armed = new Map<string, { report: string; cancel: () => void }>()
 
   constructor(private readonly deps: UsageLimitStallDeps) {}
+
+  /** Timers still armed, for tests that check released workers leave none behind. */
+  get size(): number {
+    return this.armed.size
+  }
 
   arm = (dispatchId: string): void => {
     try {
@@ -132,12 +179,12 @@ export class ChatWorkerUsageLimitStalls {
       if (armed && armed.report === stall?.report) {
         return
       }
-      armed?.cancel()
-      this.armed.delete(dispatchId)
+      this.release(dispatchId)
       if (!stall) {
         return
       }
-      const delay = Math.min(MAX_TIMER_MS, Math.max(0, stall.due - this.deps.now()))
+      const at = Math.max(stall.due, this.deps.startedAt + USAGE_LIMIT_STALL_STARTUP_GRACE_MS)
+      const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - this.deps.now()))
       const timer = this.deps.setTimer(() => this.fire(dispatchId, stall.report), delay)
       this.armed.set(dispatchId, { report: stall.report, cancel: timer.cancel })
     } catch (error) {
@@ -145,38 +192,70 @@ export class ChatWorkerUsageLimitStalls {
     }
   }
 
-  private fire(dispatchId: string, report: string): void {
+  /** A worker that works again or went away owes no stall; a no-op when nothing is armed. */
+  release = (dispatchId: string): void => {
+    this.armed.get(dispatchId)?.cancel()
+    this.armed.delete(dispatchId)
+  }
+
+  private async fire(dispatchId: string, report: string): Promise<void> {
     this.armed.delete(dispatchId)
     try {
-      const db = this.deps.getDb()
-      const stall = db ? readUsageLimitStall(db, dispatchId) : null
-      if (!db || !stall || stall.report !== report) {
+      const before = this.read(dispatchId, report)
+      if (!before) {
         return
       }
-      if (stall.due > this.deps.now()) {
+      if (before.due > this.deps.now()) {
         this.arm(dispatchId)
         return
       }
-      sendUsageLimitStall(db, stall, this.deps)
+      const current =
+        before.sessionId && before.requestId
+          ? await readChatWorkerUsageLimit(before.sessionId, before.requestId)
+          : null
+      // The read awaited: the worker may have moved on meanwhile.
+      const stall = this.read(dispatchId, report)
+      const db = this.deps.getDb()
+      if (stall && db) {
+        sendUsageLimitStall(db, stall, laterContinue(current, this.deps.now()), this.deps)
+      }
     } catch (error) {
       console.warn('[orchestration] reporting a usage-limit stall failed', dispatchId, error)
     }
   }
+
+  private read(dispatchId: string, report: string): UsageLimitStall | null {
+    const db = this.deps.getDb()
+    const stall = db ? readUsageLimitStall(db, dispatchId) : null
+    return stall?.report === report ? stall : null
+  }
 }
 
-function unrefTimer(run: () => void, delayMs: number): { cancel: () => void } {
+/** A continue Orca still has scheduled, past the one it promised. */
+function laterContinue(current: ChatWorkerUsageLimit | null, now: number): number | undefined {
+  const at = current?.continues ? current.continuesAt : undefined
+  return at !== undefined && at > now ? at : undefined
+}
+
+function unrefTimer(run: () => unknown, delayMs: number): { cancel: () => void } {
   const timer = setTimeout(run, delayMs)
   timer.unref?.()
   return { cancel: () => clearTimeout(timer) }
 }
 
-/** One stall timer set on this process's clock; `deps` is read once, at the first arm. */
-export function armUsageLimitStalls(
-  deps: () => WorkerTurnStopReportDeps
-): (dispatchId: string) => void {
+/** This process's stall timers; `deps` is read once, at the first arm. */
+export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
+  const startedAt = Date.now()
   let stalls: ChatWorkerUsageLimitStalls | undefined
-  return (dispatchId) => {
-    stalls ??= new ChatWorkerUsageLimitStalls({ ...deps(), setTimer: unrefTimer, now: Date.now })
-    stalls.arm(dispatchId)
+  const get = () =>
+    (stalls ??= new ChatWorkerUsageLimitStalls({
+      ...deps(),
+      setTimer: unrefTimer,
+      now: Date.now,
+      startedAt
+    }))
+  return {
+    arm: (dispatchId) => get().arm(dispatchId),
+    release: (dispatchId) => stalls?.release(dispatchId)
   }
 }

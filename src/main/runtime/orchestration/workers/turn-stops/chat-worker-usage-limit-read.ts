@@ -10,7 +10,11 @@ export type ChatWorkerUsageLimit = {
 }
 
 /** What a report carries of a limit. `stalledSince`: Orca's promised continue never came; when it stopped. */
-export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & { stalledSince?: number }
+export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
+  stalledSince?: number
+  /** When the first escalation said Orca would continue it. */
+  promisedAt?: number
+}
 
 /** Read for the failed turn: a later or other cut never continues it. Null when unreadable. */
 export async function readChatWorkerUsageLimit(

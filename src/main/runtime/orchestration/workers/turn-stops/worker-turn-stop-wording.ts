@@ -67,9 +67,18 @@ function describeUsageLimitNextStep(
   const at = (ms: number) => new Date(ms).toISOString()
   const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
   if (limit?.stalledSince !== undefined) {
+    const expected =
+      limit.promisedAt !== undefined
+        ? `Orca expected to continue it at ${at(limit.promisedAt)}`
+        : 'Orca expected to continue it once its account had room'
+    const now =
+      limit.continuesAt !== undefined
+        ? `It now plans to continue it at ${at(limit.continuesAt)}.`
+        : 'It has not been able to.'
     return [
-      `Orca has not been able to continue this worker since ${at(limit.stalledSince)}; it is still on the usage limit. Stop and retry it on another agent, or wait. To retry, ${move}.`,
-      'This is the last message about this limit: if you wait, arm your own check.'
+      `It stopped on its usage limit at ${at(limit.stalledSince)}. ${expected}. ${now}`,
+      `Stop and retry it on another agent, or wait. To retry, ${move}.`,
+      'Orca sends no further reminder while this limit holds.'
     ]
   }
   if (limit?.continues) {
@@ -94,10 +103,13 @@ function describeUsageLimitNextStep(
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
   if (stop.requestError) {
     const { text, detail, kind } = stop.requestError
+    const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
     const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
     return [
-      `Worker ${stop.from} hit an error while running task ${context.task}.`,
-      `Error: ${text}`,
+      stalled
+        ? `Worker ${stop.from} is still stopped on its usage limit, on task ${context.task}.`
+        : `Worker ${stop.from} hit an error while running task ${context.task}.`,
+      `${stalled ? 'Its last error' : 'Error'}: ${text}`,
       ...(detail ? [`Details from the agent: ${detail}`] : []),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
       ...(kind === 'usageLimitReached'

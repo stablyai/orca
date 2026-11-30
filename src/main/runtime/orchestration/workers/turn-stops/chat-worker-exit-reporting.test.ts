@@ -36,6 +36,7 @@ import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import {
   ChatWorkerUsageLimitStalls,
   USAGE_LIMIT_STALL_MARGIN_MS,
+  USAGE_LIMIT_STALL_STARTUP_GRACE_MS,
   USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
 } from './chat-worker-usage-limit-stall'
 
@@ -89,37 +90,55 @@ async function startWorker({
   database.markWorkerDispatchReady(dispatch.id)
 
   const clock = { now: NOW }
-  const timers: { run: () => void; at: number }[] = []
+  const timers: { run: () => unknown; at: number }[] = []
   const deps = {
     getDb: () => database,
     notify: () => {},
     isWaitingForMail: () => false,
-    armUsageLimitStall: (dispatchId: string) => stalls.arm(dispatchId)
+    usageLimitStall: {
+      arm: (dispatchId: string) => stalls.arm(dispatchId),
+      release: (dispatchId: string) => stalls.release(dispatchId)
+    }
   }
   // A new instance is a restart: no timer outlives it.
-  const restartStalls = () =>
+  const startStalls = () =>
     new ChatWorkerUsageLimitStalls({
       ...deps,
       now: () => clock.now,
+      startedAt: clock.now,
       setTimer: (run, delayMs) => {
         const timer = { run, at: clock.now + delayMs }
         timers.push(timer)
         return { cancel: () => void timers.splice(timers.indexOf(timer), 1) }
       }
     })
-  let stalls = restartStalls()
-  const advanceTo = (at: number) => {
+  let stalls = startStalls()
+  const advanceTo = async (at: number) => {
     clock.now = at
     for (const timer of timers.filter((t) => t.at <= at)) {
       timers.splice(timers.indexOf(timer), 1)
-      timer.run()
+      await timer.run()
     }
   }
-  const restart = () => {
+  /** Orca quits: its timers go with it. */
+  const quit = () => {
     timers.length = 0
-    stalls = restartStalls()
+  }
+  const restart = () => {
+    quit()
+    stalls = startStalls()
     stalls.arm(dispatch.id)
   }
+  const armedStalls = () => stalls.size
+  const mailWorker = (body: string) =>
+    database.insertMessage({
+      from: 'term_coordinator',
+      to: `dispatch:${dispatch.id}`,
+      subject: 'More work',
+      body,
+      type: 'status',
+      runId: run.id
+    })
   const reports: Promise<void>[] = []
   const current = await createQueuedMessageTestRig({
     sessionId: SESSION,
@@ -271,7 +290,10 @@ async function startWorker({
     lifetime,
     exit,
     advanceTo,
-    restart
+    quit,
+    restart,
+    armedStalls,
+    mailWorker
   }
 }
 
@@ -398,11 +420,13 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
   // Orca's continue meets the same limit again: quiet, and the promise still stands.
   observeChatWorkerWorking(SESSION, worker.deps)
   await worker.finishAtUsageLimit('continued')
+  // Mail to the held worker waits behind its limit: it is no reason to stay quiet.
+  worker.mailWorker('When you resume, also update the changelog.')
   const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
-  worker.advanceTo(due - 1)
+  await worker.advanceTo(due - 1)
   expect(await worker.readReports()).toHaveLength(1)
 
-  worker.advanceTo(due)
+  await worker.advanceTo(due)
   const reports = await worker.readReports()
   expect(reports).toHaveLength(2)
   expect(reports[1]).toMatchObject({ failureKind: 'usageLimitReached' })
@@ -411,20 +435,22 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
 
   // After a restart, and on a later repeat limit, it is never sent again.
   worker.restart()
-  worker.advanceTo(due + 60 * 60_000)
+  await worker.advanceTo(due + 60 * 60_000)
   observeChatWorkerWorking(SESSION, worker.deps)
   await worker.finishAtUsageLimit('again')
   worker.restart()
-  worker.advanceTo(due + 2 * 60 * 60_000)
+  await worker.advanceTo(due + 2 * 60 * 60_000)
   expect(await worker.readReports()).toHaveLength(2)
 })
 
-it('sends no stall wake when the worker resumes before the deadline', async () => {
+it('sends no stall wake when the worker resumes before the deadline, and keeps no timer for it', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
   expect(await worker.readReports()).toHaveLength(1)
+  expect(worker.armedStalls()).toBe(1)
   observeChatWorkerWorking(SESSION, worker.deps)
-  worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000)
+  expect(worker.armedStalls()).toBe(0)
+  await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000)
   worker.restart()
   expect(await worker.readReports()).toHaveLength(1)
 })
@@ -435,7 +461,21 @@ it('re-arms a stall deadline the restart found still pending, and wakes once whe
   expect(await worker.readReports()).toHaveLength(1)
   // The app went down before the deadline; the restarted app arms it from its records.
   worker.restart()
-  worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
+  await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
+it('gives the continue sweep its startup grace before a deadline that passed while Orca was down', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  worker.quit()
+  const back = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000
+  await worker.advanceTo(back)
+  worker.restart()
+  await worker.advanceTo(back + USAGE_LIMIT_STALL_STARTUP_GRACE_MS - 1)
+  expect(await worker.readReports()).toHaveLength(1)
+  await worker.advanceTo(back + USAGE_LIMIT_STALL_STARTUP_GRACE_MS)
   expect(await worker.readReports()).toHaveLength(2)
 })
 
@@ -446,7 +486,7 @@ it('owes no stall wake for a usage limit with no reset time: its one escalation 
   expect(first).toMatchObject({ failureKind: 'usageLimitReached' })
   expect(first).not.toHaveProperty('orcaContinues')
   worker.restart()
-  worker.advanceTo(NOW + 2 * USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
+  await worker.advanceTo(NOW + 2 * USAGE_LIMIT_UNKNOWN_RESET_STALL_MS)
   expect(await worker.readReports()).toHaveLength(1)
 })
 
