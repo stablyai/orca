@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+      "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
     },
@@ -527,6 +529,8 @@
       "canContinue": "你可以在此对话中继续",
       "crash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
       "quit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
+      "reboot": "{{machine}} 在此回复进行期间重新启动了。",
+      "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
       "remote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
       "unnamedServer": "远程服务器",
       "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动"
@@ -1612,6 +1616,11 @@
       "disableLineWrap": "关闭自动换行",
       "codeLabel": "代码"
     },
+    "markdownCarousel": {
+      "label": "图集",
+      "previous": "上一张图片",
+      "next": "下一张图片"
+    },
     "markdownCallout": {
       "note": "备注",
       "tip": "提示",
@@ -2600,7 +2609,8 @@
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
       "upToDate": "已是最新",
-      "alreadyCurrent": "Orca 已是最新版本"
+      "alreadyCurrent": "Orca 已是最新版本",
+      "updateComputerFirst": "请先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",

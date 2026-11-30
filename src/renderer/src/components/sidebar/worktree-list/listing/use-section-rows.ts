@@ -28,6 +28,7 @@ import {
   scopeHostSectionCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
@@ -39,12 +40,14 @@ import {
   sidebarHostSemantics,
   createSidebarHostLabelsSelector
 } from '../controls/sidebar-host-options'
-import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
+import {
+  selectPendingWorktreeCreationKeys,
+  toPendingCreationRefs
+} from './pending-worktree-creation-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_WORKSPACE_STATUSES: SectionRowsArgs['workspaceStatuses'] = []
-const EMPTY_PENDING_CREATIONS: { creationId: string; repoId: string }[] = []
 
 function createSidebarHostOptionsSelector() {
   let prev: Parameters<typeof buildSidebarHostOptions>[0] | undefined
@@ -119,16 +122,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
   )
   const pendingCreations = useMemo(
-    () =>
-      pendingCreationKeys.length === 0
-        ? EMPTY_PENDING_CREATIONS
-        : pendingCreationKeys.map((key) => {
-            const separator = key.indexOf(' ')
-            return {
-              creationId: key.slice(0, separator),
-              repoId: key.slice(separator + 1)
-            }
-          }),
+    () => toPendingCreationRefs(pendingCreationKeys),
     [pendingCreationKeys]
   )
   const hostLabelOverrides = useMemo(
@@ -227,12 +221,18 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     folderWorkspaces: args.visibleFolderWorkspacesForRows,
     defaultHostId
   })
+  // Why a boolean: host status updates rebuild hostOptions and must not re-render the plan.
+  const hostSectionsMayDraw = mayDrawHostSections({
+    hostOptions,
+    workspaceHostScope: args.workspaceHostScope,
+    visibleWorkspaceHostIds: args.visibleWorkspaceHostIds
+  })
   const rowCollapsedGroups = useMemo(
     () =>
       hostScopedGroups
-        ? deferHostSectionCollapse(effectiveCollapsedGroups)
+        ? deferHostSectionCollapse(effectiveCollapsedGroups, hostSectionsMayDraw)
         : effectiveCollapsedGroups,
-    [effectiveCollapsedGroups, hostScopedGroups]
+    [effectiveCollapsedGroups, hostScopedGroups, hostSectionsMayDraw]
   )
   const rows: Row[] = useMemo(
     () => rowPlan.render(rowCollapsedGroups),
@@ -270,6 +270,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     return hostScopedGroups
       ? scopeHostSectionCollapse({
           rows: sectioned,
+          plannedRows: rows,
           collapsedGroups: effectiveCollapsedGroups
         })
       : sectioned
