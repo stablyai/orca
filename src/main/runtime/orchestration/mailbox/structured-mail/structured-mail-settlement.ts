@@ -29,7 +29,12 @@ export async function settleStructuredMailSends(input: {
   const cards = new Map<string, StructuredMailSendRow[]>()
   for (const row of db.getStructuredMailSends(mailboxHandle)) {
     const key = `${row.session_id}\0${row.operation_id}`
-    cards.set(key, [...(cards.get(key) ?? []), row])
+    const card = cards.get(key)
+    if (card) {
+      card.push(row)
+    } else {
+      cards.set(key, [row])
+    }
   }
   for (const rows of cards.values()) {
     const first = rows[0]!
