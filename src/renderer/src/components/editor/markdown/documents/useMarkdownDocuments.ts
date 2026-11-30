@@ -19,6 +19,7 @@ import {
 } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
 import {
+  areMarkdownDocumentsEqual,
   getMarkdownDocumentRelativePaths,
   requestSharedMarkdownDocumentList
 } from './markdown-document-list-request'
@@ -146,7 +147,13 @@ export function useMarkdownDocuments(
           return
         }
         settledListingRef.current = { requestId, documents }
-        setSnapshot({ key: scopeKey, documents })
+        // Why: watcher overflows re-list unchanged workspaces; keeping the same snapshot avoids
+        // churning downstream Markdown preview/editor consumers on no-op refreshes.
+        setSnapshot((prev) =>
+          prev && prev.key === scopeKey && areMarkdownDocumentsEqual(prev.documents, documents)
+            ? prev
+            : { key: scopeKey, documents }
+        )
       } catch (err) {
         const capacityExceeded = readIpcErrorDetail(err) === MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE
         if (!capacityExceeded) {
