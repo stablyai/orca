@@ -10,7 +10,12 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { selectLatestAgentStatusRow } from '../../../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { IDLE, INTERRUPTED, refuseWorkerInterrupt, type InterruptTurn } from './worker-interrupt-receipts'
+import {
+  IDLE,
+  INTERRUPTED,
+  refuseWorkerInterrupt,
+  type InterruptTurn
+} from './worker-interrupt-receipts'
 
 const INTERRUPT_TIMEOUT_MS = 10_000
 

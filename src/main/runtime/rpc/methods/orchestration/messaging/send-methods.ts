@@ -23,7 +23,6 @@ import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendToMailbox } from './send-to-mailbox'
-import { refuseWorkerInterrupt } from './worker-interrupt-receipts'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -93,9 +92,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
         : undefined
       if (remoteAttachment && senderPaneKey) {
-        if (params.interrupt) {
-          throw refuseWorkerInterrupt('The sender is using a legacy paired-server connection.')
-        }
         return sendRemoteMessage({
           params,
           runtime,
@@ -254,11 +250,6 @@ export const ORCHESTRATION_SEND_METHODS = [
           }
         }
         if (federatedTarget) {
-          if (params.interrupt) {
-            throw refuseWorkerInterrupt(
-              'This legacy paired-server Dispatch cannot be interrupted from here.'
-            )
-          }
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
         }
         const federatedControl = sendFederatedControlMail({

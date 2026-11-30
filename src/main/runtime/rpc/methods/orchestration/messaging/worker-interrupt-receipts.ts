@@ -24,7 +24,10 @@ export function refuseWorkerInterrupt(reason: string): OrchestrationError {
   return new WorkerInterruptRefusal(reason)
 }
 
-export function unconfirmedWorkerInterrupt(dispatchId: string, detail: string): WorkerInterruptReceipt {
+export function unconfirmedWorkerInterrupt(
+  dispatchId: string,
+  detail: string
+): WorkerInterruptReceipt {
   return {
     state: 'unconfirmed',
     message: `The message was saved. ${detail} Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`

@@ -57,7 +57,9 @@ type SendFields = {
 }
 
 // The message row echoes what the caller just sent; only its id is new.
-export function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }>): SendFields {
+export function sendFields(
+  value: Exclude<OrchestrationSendResult, { delivery: string }>
+): SendFields {
   const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
   const common = {
     lifecycle: lifecycle?.action,

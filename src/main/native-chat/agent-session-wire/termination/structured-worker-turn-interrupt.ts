@@ -5,7 +5,10 @@ import {
   readContextStructuredAgentSessionTurn
 } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionTurnContext, TurnOutcome } from '../operations/structured-agent-session-turns'
+import type {
+  AgentSessionTurnContext,
+  TurnOutcome
+} from '../operations/structured-agent-session-turns'
 import { settleTakenStop } from './structured-agent-session-taken-stop-settle'
 
 export const WORKER_INTERRUPT_GRACE_MS = 5_000

@@ -274,7 +274,7 @@ async function prepareChatInterrupt(
                 }
                 break
               case 'refused':
-                receipt = unconfirmedWorkerInterrupt(dispatchId, outcome.message)
+                receipt ??= unconfirmedWorkerInterrupt(dispatchId, outcome.message)
             }
           }
         }

@@ -10,6 +10,7 @@ import { recordReceiptBeforeNudge } from '../../rpc/methods/orchestration/messag
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
 import type { SendRecipientWarning } from '../../rpc/methods/orchestration/messaging/recipient-routing'
 import type { z } from 'zod'
+import { refuseWorkerInterrupt } from '../../rpc/methods/orchestration/messaging/worker-interrupt-receipts'
 
 type SendParamsInput = z.infer<typeof SendParams>
 type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
@@ -42,6 +43,9 @@ export function sendFederatedControlMail(args: {
     dispatchId && to === `dispatch:${dispatchId}` ? db.getFederatedDispatch(dispatchId) : undefined
   if (!federatedTarget || !dispatchId) {
     return undefined
+  }
+  if (params.interrupt) {
+    throw refuseWorkerInterrupt('This legacy paired-server Dispatch cannot be interrupted from here.')
   }
   let state: string | undefined
   const refusal = federatedControlMailRefusal(

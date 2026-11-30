@@ -113,7 +113,6 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY
 ] as const
 
-
 export function orchestrationRuntimeSupports(status: unknown, capability: string): boolean {
   return (
     typeof status === 'object' &&

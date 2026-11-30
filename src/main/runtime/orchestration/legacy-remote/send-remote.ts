@@ -12,6 +12,7 @@ import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-
 import { rejectFederatedExplicitTarget } from '../../rpc/methods/orchestration/routing'
 import { WORKER_DONE_RECORDED_NEXT } from '../../rpc/methods/orchestration/receipt-next'
 import { assertWorkerCanReport } from '../workers/reports/worker-report-admission'
+import { refuseWorkerInterrupt } from '../../rpc/methods/orchestration/messaging/worker-interrupt-receipts'
 
 type SendParamsInput = z.infer<typeof SendParams>
 
@@ -35,6 +36,9 @@ export async function sendRemoteMessage(args: {
   replyTo?: string
 }) {
   const { params, runtime, db, from, senderPaneKey, remoteAttachment } = args
+  if (params.interrupt) {
+    throw refuseWorkerInterrupt('The sender is using a legacy paired-server connection.')
+  }
   rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
   assertWorkerCanReport({
     dispatchId: remoteAttachment.dispatch_id,
