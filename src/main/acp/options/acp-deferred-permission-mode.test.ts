@@ -30,6 +30,8 @@ import {
   noteAcpDeferredPermissionActivity
 } from './acp-deferred-permission-mode'
 import { acpRunningPermission, type LivePermissionSession } from './acp-live-permission-mode'
+import { settleAcpPermissionTransition } from '../turns/acp-structured-stop'
+import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpStructuredOptions } from './acp-structured-options'
 
 const BUSY = 'Mode changes apply when the session is idle; try again after this turn.'
@@ -55,6 +57,9 @@ function modeConfigOptions(currentValue: string) {
 function makeFakeSession(initialNativeMode: string) {
   let busy = true
   let failWith: Error | null = null
+  let handler:
+    | ((value: string) => Promise<{ configOptions: ReturnType<typeof modeConfigOptions> }>)
+    | null = null
   const writes: string[] = []
   const options = new AcpStructuredOptions(HERMES_LAUNCH_SPEC.dialect)
   options.adoptSession({ configOptions: modeConfigOptions(initialNativeMode) }, 'loaded')
@@ -65,6 +70,9 @@ function makeFakeSession(initialNativeMode: string) {
     setConfigOption: async (_configId: string, value: string | boolean) => {
       const next = String(value)
       writes.push(next)
+      if (handler) {
+        return handler(next)
+      }
       if (failWith) {
         throw failWith
       }
@@ -91,6 +99,13 @@ function makeFakeSession(initialNativeMode: string) {
     },
     setFailure: (error: Error | null) => {
       failWith = error
+    },
+    setHandler: (
+      next:
+        | ((value: string) => Promise<{ configOptions: ReturnType<typeof modeConfigOptions> }>)
+        | null
+    ) => {
+      handler = next
     },
     close: () => {
       connection.closed = true
@@ -236,9 +251,20 @@ describe('deferred ACP permission mode lifecycle', () => {
     expect(hasDeferredAcpPermissionMode(fake.session)).toBe(false)
     expect(acpRunningPermission(fake.session)).toBe('full-access')
 
-    // No further retries after a non-busy error.
+    // No further retries after a non-busy error, but the send gate STILL rejects until superseded.
     await vi.advanceTimersByTimeAsync(60_000)
     expect(fake.writes).toEqual(['ask'])
+    await expect(
+      flushDeferredAcpPermissionMode(fake.session, { timeoutMs: 5_000 })
+    ).rejects.toThrow('invalid_params')
+
+    // Picking the already-enforced mode clears the failed pick so sends can proceed again.
+    fake.setFailure(null)
+    fake.setBusy(false)
+    await applyAcpPermissionModeWithDeferral(fake.session, 'full-access', { timeoutMs: 5_000 })
+    await expect(
+      flushDeferredAcpPermissionMode(fake.session, { timeoutMs: 5_000 })
+    ).resolves.toBeUndefined()
 
     // A foreground flush before sending a prompt MUST throw on a non-busy error so no prompt runs under the wrong mode.
     const foreground = makeFakeSession('session')
@@ -249,6 +275,153 @@ describe('deferred ACP permission mode lifecycle', () => {
     ).rejects.toThrow('invalid_params')
     expect(hasDeferredAcpPermissionMode(foreground.session)).toBe(false)
     expect(acpRunningPermission(foreground.session)).toBe('full-access')
+  })
+
+  it('never restores full-access command approval when a stricter pick supersedes an in-flight write', async () => {
+    const fake = makeFakeSession('ask')
+    const fullReply = Promise.withResolvers<{
+      configOptions: ReturnType<typeof modeConfigOptions>
+    }>()
+    fake.setHandler(async (value) => {
+      if (value === 'session') {
+        return fullReply.promise
+      }
+      throw new AcpAgentError(-32602, 'invalid_params')
+    })
+
+    const fullWrite = applyAcpPermissionModeWithDeferral(fake.session, 'full-access', {
+      timeoutMs: 5_000
+    })
+    await vi.waitFor(() => expect(fake.writes).toEqual(['session']))
+    // User picks a stricter mode while the full-access RPC is still in flight.
+    const askWrite = applyAcpPermissionModeWithDeferral(fake.session, 'ask', {
+      timeoutMs: 5_000
+    })
+    fullReply.resolve({ configOptions: modeConfigOptions('session') })
+    await fullWrite
+    await expect(askWrite).rejects.toThrow('invalid_params')
+    // Even though Hermes confirmed 'session' and 'ask' failed, command auto-approval must stay off.
+    expect(fake.session.permission).toBe('ask')
+    expect(acpRunningPermission(fake.session)).toBe('full-access')
+  })
+
+  it('invalidates cached running mode when a reply does not confirm the requested mode', async () => {
+    const fake = makeFakeSession('ask')
+    fake.setHandler(async () => ({ configOptions: [] }))
+    await expect(
+      applyAcpPermissionModeWithDeferral(fake.session, 'full-access', { timeoutMs: 5_000 })
+    ).rejects.toThrow('Permission mode could not be confirmed')
+    expect(acpRunningPermission(fake.session)).toBeNull()
+
+    // Selecting 'ask' afterward must still send an RPC instead of trusting the stale cache.
+    fake.setHandler(null)
+    fake.setBusy(false)
+    await applyAcpPermissionModeWithDeferral(fake.session, 'ask', { timeoutMs: 5_000 })
+    expect(fake.writes).toEqual(['session', 'ask'])
+  })
+
+  it('coalesces settled hints during slow writes and enforces the background retry ceiling', async () => {
+    vi.useFakeTimers()
+    const fake = makeFakeSession('session')
+    const pending: { current: PromiseWithResolvers<never> | null } = { current: null }
+    fake.setHandler(() => {
+      pending.current = Promise.withResolvers<never>()
+      return pending.current.promise
+    })
+    deferAcpPermissionMode(fake.session, 'ask', { timeoutMs: 5_000, isLive: () => true })
+
+    // Drive through all 6 normal attempts + settled hint bursts while writes are slow.
+    for (let i = 0; i < 6; i += 1) {
+      await vi.advanceTimersByTimeAsync(31_000)
+      expect(fake.writes).toHaveLength(i + 1)
+      // Three settled updates spaced >150ms apart while the write is still in flight must NOT queue extra RPCs.
+      for (let burst = 0; burst < 3; burst += 1) {
+        noteAcpDeferredPermissionActivity(fake.session, 'settled')
+        await vi.advanceTimersByTimeAsync(200)
+      }
+      expect(fake.writes).toHaveLength(i + 1)
+      pending.current?.reject(new AcpAgentError(-32603, BUSY))
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+    // Coalesced settled hint triggers at most DEFERRED_MAX_SETTLED_TRIGGERS (2) extra attempts, never more.
+    for (let extra = 0; extra < 4; extra += 1) {
+      noteAcpDeferredPermissionActivity(fake.session, 'settled')
+      await vi.advanceTimersByTimeAsync(200)
+      if (fake.writes.length > 6 + extra) {
+        pending.current?.reject(new AcpAgentError(-32603, BUSY))
+        await Promise.resolve()
+        await Promise.resolve()
+      }
+    }
+    expect(fake.writes).toHaveLength(8)
+  })
+
+  it('keeps waiting in flushDeferredAcpPermissionMode when a newer pick supersedes a busy flush', async () => {
+    const fake = makeFakeSession('session')
+    const firstWrite = Promise.withResolvers<never>()
+    fake.setHandler(async (value) => {
+      if (value === 'ask') {
+        return firstWrite.promise
+      }
+      throw new AcpAgentError(-32603, BUSY)
+    })
+    const hooks = { timeoutMs: 5_000, isLive: () => true }
+    deferAcpPermissionMode(fake.session, 'ask', hooks)
+
+    const flushing = flushDeferredAcpPermissionMode(fake.session, { timeoutMs: 5_000 })
+    await vi.waitFor(() => expect(fake.writes).toEqual(['ask']))
+
+    // User picks accept-edits while the foreground flush for ask is in flight.
+    const newerPick = applyAcpPermissionModeWithDeferral(
+      fake.session,
+      'accept-edits',
+      { timeoutMs: 5_000 },
+      hooks
+    )
+    firstWrite.reject(new AcpAgentError(-32603, BUSY))
+    await newerPick
+    // The flush must NOT resolve while accept-edits is still busy; it must reject.
+    await expect(flushing).rejects.toThrow(BUSY)
+    expect(fake.writes).toEqual(['ask', 'workspace_session', 'workspace_session'])
+  })
+
+  it('does not overwrite a newer pick when settleAcpPermissionTransition wakes after turn end', async () => {
+    const fake = makeFakeSession('ask')
+    let running = true
+    const idle = Promise.withResolvers<void>()
+    const hooks = { timeoutMs: 5_000, isLive: () => true }
+    const session = Object.assign(fake.session, {
+      fence: 1,
+      ended: false,
+      closeRequested: false,
+      lane: { openTurnId: null, whenTurnLeaves: () => Promise.resolve() },
+      turns: {
+        get running() {
+          return running
+        },
+        holdsSteers: false,
+        interruptForPermissionTransition: () => {
+          // User picks a stricter mode while waiting for the turn to settle.
+          void applyAcpPermissionModeWithDeferral(fake.session, 'ask', { timeoutMs: 5_000 }, hooks)
+          running = false
+          fake.setBusy(false)
+          idle.resolve()
+        },
+        whenIdle: () => idle.promise
+      }
+    })
+    const settled = await settleAcpPermissionTransition(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleAcpPermissionTransition only accesses the permission, lane, and turn fields populated above.
+      session as unknown as AcpStructuredSession,
+      { sessionId: 'session-1', fence: 1, mode: 'full-access' },
+      500,
+      hooks
+    )
+    expect(settled).toBe(false)
+    // Only the initial busy attempt for full-access ran; the post-idle retry never overwrote 'ask'.
+    expect(fake.writes).toEqual(['session'])
+    expect(acpRunningPermission(fake.session)).toBe('ask')
   })
 
   it('bounds retries and cleans up timers when disposed mid-turn', async () => {
@@ -314,12 +487,15 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
           typeof params.value === 'string'
             ? params.value
             : ''
-        if (reopened) {
-          order.push(`mode:${value}`)
-        }
         if (busy) {
+          if (reopened) {
+            order.push(`busy:${value}`)
+          }
           target.fail(request, -32603, BUSY)
           return
+        }
+        if (reopened) {
+          order.push(`applied:${value}`)
         }
         currentMode = value
         target.reply(request, { configOptions: modeConfigOptions(value) })
@@ -460,7 +636,8 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
     expect(chat.spawns()).toBe(2)
     expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('full-access')
     expect(chat.adapter.permissionModeRequiresAcquisition(HOST_TEST_SESSION, 'ask')).toBe(false)
-    expect(chat.order).toEqual(['mode:ask'])
+    expect(chat.order.length).toBeGreaterThanOrEqual(1)
+    expect(chat.order.every((entry) => entry === 'busy:ask')).toBe(true)
 
     // While Hermes is STILL busy, sending a prompt rejects cleanly BEFORE session/prompt
     // without killing or restarting the live session.
@@ -470,7 +647,8 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
       expect(await chat.rig.submission(blocked.id)).toMatchObject({ dispatchState: 'rejected' })
     })
     expect(chat.spawns()).toBe(2)
-    expect(chat.order).toEqual(['mode:ask', 'mode:ask'])
+    expect(chat.order).not.toContain('prompt')
+    expect(chat.order.every((entry) => entry === 'busy:ask')).toBe(true)
     expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('full-access')
 
     // Now Hermes finishes its external turn and goes idle; user retries sending a prompt.
@@ -482,7 +660,10 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
     })
     // Mode change landed in-place (ZERO restarts!) strictly BEFORE session/prompt was dispatched.
     expect(chat.spawns()).toBe(2)
-    expect(chat.order).toEqual(['mode:ask', 'mode:ask', 'mode:ask', 'prompt'])
+    const appliedIndex = chat.order.indexOf('applied:ask')
+    const promptIndex = chat.order.indexOf('prompt')
+    expect(appliedIndex).toBeGreaterThanOrEqual(0)
+    expect(promptIndex).toBeGreaterThan(appliedIndex)
     expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
     expect(chat.adapter.permissionModeRequiresAcquisition(HOST_TEST_SESSION, 'ask')).toBe(false)
   })

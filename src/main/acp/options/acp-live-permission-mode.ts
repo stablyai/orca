@@ -72,14 +72,27 @@ export function acpDeferredPermissionHooks(
 const modeWrites = new WeakMap<LivePermissionSession, Promise<void>>()
 // Monotonic pick sequence per session so stale retries cannot overwrite a newer choice.
 const pickVersions = new WeakMap<object, number>()
+// Latest picked choice per session so in-flight looser writes cannot re-enable auto-approval.
+const latestPicks = new WeakMap<object, AgentChatPermissionChoice>()
 // Agents with an unanswered mode write: it may still land, so their mode stays unknown until a restart.
 const unansweredModes = new WeakSet<object>()
 // Kept agents that refused a mode write: their mode changes only by a restart from then on.
 const refusedModes = new WeakSet<object>()
 
-export function nextAcpPermissionPickVersion(session: LivePermissionSession): number {
+export function nextAcpPermissionPickVersion(
+  session: LivePermissionSession,
+  mode?: AgentChatPermissionChoice
+): number {
   const next = (pickVersions.get(session) ?? 0) + 1
   pickVersions.set(session, next)
+  if (mode !== undefined) {
+    latestPicks.set(session, mode)
+    if (mode !== 'full-access' && session.permission === 'full-access') {
+      session.permission = mode
+    }
+  } else {
+    latestPicks.delete(session)
+  }
   return next
 }
 
@@ -213,11 +226,17 @@ export function acpPermissionWritesSettled(session: LivePermissionSession): Prom
 export function queueAcpPermissionWrite(
   session: LivePermissionSession,
   task: (
-    write: (mode: AgentChatPermissionChoice, timeoutMs: number) => Promise<void>
+    write: (
+      mode: AgentChatPermissionChoice,
+      timeoutMs: number,
+      expectedVersion?: number
+    ) => Promise<void>
   ) => Promise<void>
 ): Promise<void> {
   const written = (modeWrites.get(session) ?? Promise.resolve()).then(() =>
-    task((mode, timeoutMs) => writeAcpSessionMode(session, mode, timeoutMs))
+    task((mode, timeoutMs, expectedVersion) =>
+      writeAcpSessionMode(session, mode, timeoutMs, expectedVersion)
+    )
   )
   modeWrites.set(
     session,
@@ -226,10 +245,31 @@ export function queueAcpPermissionWrite(
   return written
 }
 
+function applyConfirmedCommandPermission(
+  session: LivePermissionSession,
+  confirmed: AgentChatPermissionChoice,
+  expectedVersion?: number
+): void {
+  const superseded =
+    expectedVersion !== undefined && acpPermissionPickVersion(session) !== expectedVersion
+  const latest = latestPicks.get(session)
+  if (
+    superseded ||
+    (confirmed === 'full-access' && latest !== undefined && latest !== 'full-access')
+  ) {
+    if (session.permission === 'full-access') {
+      session.permission = latest && latest !== 'full-access' ? latest : 'ask'
+    }
+    return
+  }
+  session.permission = confirmed
+}
+
 async function writeAcpSessionMode(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice,
-  timeoutMs: number
+  timeoutMs: number,
+  expectedVersion?: number
 ): Promise<void> {
   // Own has no session mode to set, and a launch-granted mode has none either.
   const value = mode === 'own' ? undefined : session.permissionModes?.[mode]
@@ -237,7 +277,7 @@ async function writeAcpSessionMode(
     return
   }
   if (acpRunningPermission(session) === mode) {
-    session.permission = mode
+    applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }
   const configId = session.options.modeConfigId()
@@ -248,14 +288,22 @@ async function writeAcpSessionMode(
       // Only the agent's refusal proves the mode held; otherwise the next send restarts the agent.
       if (!(error instanceof AcpAgentError)) {
         unansweredModes.add(session)
+        if (session.permission === 'full-access') {
+          session.permission = 'ask'
+        }
       } else if (session.connection.kept && !isAcpPermissionModeBusy(session, error)) {
         refusedModes.add(session)
       }
       throw error
     })
   if (reply.configOptions.find((option) => option.id === configId)?.currentValue !== value) {
+    // Do not treat the prior cached mode as proof when the reply omits or disagrees with the mode.
+    unansweredModes.add(session)
+    if (session.permission === 'full-access') {
+      session.permission = 'ask'
+    }
     throw new Error('Permission mode could not be confirmed')
   }
   session.options.adoptConfigOptions(reply.configOptions)
-  session.permission = mode
+  applyConfirmedCommandPermission(session, mode, expectedVersion)
 }

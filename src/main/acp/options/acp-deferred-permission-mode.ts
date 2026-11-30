@@ -2,11 +2,6 @@ import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  providerDiagnostic,
-  withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpOptionWriteBound } from './acp-session-option-write'
 import {
   type AcpDeferredPermissionHooks,
@@ -20,38 +15,44 @@ import {
   queueAcpPermissionWrite,
   syncDeferredAcpCommandPermission
 } from './acp-live-permission-mode'
+import {
+  armDeferredTimer,
+  asPermissionRejection,
+  clearDeferredRetryHandles,
+  createDeferredPermissionState,
+  DEFERRED_BASE_DELAY_MS,
+  type DeferredPermissionState,
+  hasDeferredBackgroundBudget,
+  scheduleDeferredBackoffOrIdle,
+  scheduleDeferredSettledHint
+} from './acp-deferred-permission-retry'
 
 export {
   acpDeferredPermissionHooks,
   type AcpDeferredPermissionHooks
 } from './acp-live-permission-mode'
 
-type DeferredPermission = {
+type FailedPermission = {
   mode: AgentChatPermissionMode
-  attempts: number
-  settledTriggers: number
-  timer: ReturnType<typeof setTimeout> | null
-  waitAbort: AbortController | null
-  hooks: AcpDeferredPermissionHooks
+  version: number
+  error: unknown
 }
 
-const DEFERRED_BASE_DELAY_MS = 5_000
-const DEFERRED_SETTLED_DELAY_MS = 150
-const DEFERRED_MAX_DELAY_MS = 30_000
-const DEFERRED_MAX_ATTEMPTS = 6
-const DEFERRED_MAX_SETTLED_TRIGGERS = 2
+const deferredModes = new WeakMap<object, DeferredPermissionState>()
+const failedModes = new WeakMap<object, FailedPermission>()
 
-const deferredModes = new WeakMap<object, DeferredPermission>()
+const isActiveDeferred = (
+  session: LivePermissionSession,
+  state: DeferredPermissionState
+): boolean => deferredModes.get(session) === state && state.hooks.isLive?.() !== false
 
-const isActiveDeferred = (session: LivePermissionSession, state: DeferredPermission): boolean =>
-  deferredModes.get(session) === state && state.hooks.isLive?.() !== false
-
-function finishConverged(session: LivePermissionSession, state: DeferredPermission): boolean {
+function finishConverged(session: LivePermissionSession, state: DeferredPermissionState): boolean {
   if (acpRunningPermission(session) !== state.mode) {
     return false
   }
   session.permission = state.mode
   clearDeferredAcpPermissionMode(session)
+  failedModes.delete(session)
   state.hooks.onApplied?.()
   return true
 }
@@ -61,12 +62,7 @@ export function clearDeferredAcpPermissionMode(session: LivePermissionSession): 
   if (!state) {
     return
   }
-  if (state.timer) {
-    clearTimeout(state.timer)
-    state.timer = null
-  }
-  state.waitAbort?.abort()
-  state.waitAbort = null
+  clearDeferredRetryHandles(state)
   deferredModes.delete(session)
 }
 
@@ -106,28 +102,28 @@ export function applyAcpPermissionModeWithDeferral(
     }
     return Promise.resolve()
   }
-  const version = nextAcpPermissionPickVersion(session)
+  const version = nextAcpPermissionPickVersion(session, mode)
   clearDeferredAcpPermissionMode(session)
+  failedModes.delete(session)
   return queueAcpPermissionWrite(session, async (write) => {
     if (acpPermissionPickVersion(session) !== version) {
       return
     }
     try {
-      await write(mode, bound.timeoutMs)
+      await write(mode, bound.timeoutMs, version)
     } catch (error: unknown) {
-      if (
-        mode !== 'own' &&
-        acpPermissionPickVersion(session) === version &&
-        isAcpPermissionModeBusy(session, error) &&
-        hooks
-      ) {
-        syncDeferredAcpCommandPermission(session, mode)
-        deferAcpPermissionMode(session, mode, hooks, false)
-        return
+      if (mode !== 'own' && acpPermissionPickVersion(session) === version) {
+        if (isAcpPermissionModeBusy(session, error) && hooks) {
+          syncDeferredAcpCommandPermission(session, mode)
+          deferAcpPermissionMode(session, mode, hooks, false)
+          return
+        }
+        failedModes.set(session, { mode, version, error })
       }
       throw error
     }
     if (acpPermissionPickVersion(session) === version) {
+      failedModes.delete(session)
       hooks?.onApplied?.()
     }
   })
@@ -146,20 +142,15 @@ export function deferAcpPermissionMode(
   if (acpRunningPermission(session) === mode) {
     session.permission = mode
     clearDeferredAcpPermissionMode(session)
+    failedModes.delete(session)
     return
   }
-  if (advancePick) {
-    nextAcpPermissionPickVersion(session)
-  }
+  const version = advancePick
+    ? nextAcpPermissionPickVersion(session, mode)
+    : acpPermissionPickVersion(session)
   clearDeferredAcpPermissionMode(session)
-  const state: DeferredPermission = {
-    mode,
-    attempts: 0,
-    settledTriggers: 0,
-    timer: null,
-    waitAbort: null,
-    hooks
-  }
+  failedModes.delete(session)
+  const state = createDeferredPermissionState(mode, version, hooks)
   deferredModes.set(session, state)
   scheduleDeferredRetry(session, state)
 }
@@ -180,30 +171,46 @@ export function noteAcpDeferredPermissionActivity(
   if (finishConverged(session, state) || state.hooks.turns?.running) {
     return
   }
-  if (kind === 'streaming') {
-    if (state.timer && state.attempts === 0) {
-      armDeferredTimer(session, state, DEFERRED_BASE_DELAY_MS)
+  if (state.inFlight) {
+    if (kind === 'settled') {
+      state.pendingSettled = true
     }
     return
   }
-  if (state.attempts < DEFERRED_MAX_ATTEMPTS) {
-    armDeferredTimer(session, state, DEFERRED_SETTLED_DELAY_MS)
-  } else if (state.settledTriggers < DEFERRED_MAX_SETTLED_TRIGGERS && !state.timer) {
-    state.settledTriggers += 1
-    armDeferredTimer(session, state, DEFERRED_SETTLED_DELAY_MS)
+  if (kind === 'streaming') {
+    if (state.timer && state.attempts === 0) {
+      armDeferredTimer(state, DEFERRED_BASE_DELAY_MS, () => startBackgroundWrite(session, state))
+    }
+    return
   }
+  scheduleDeferredSettledHint(state, () => startBackgroundWrite(session, state))
 }
 
-/** Flushes any in-flight or deferred permission write before a prompt is admitted; throws a
- *  rejection if the agent is still mid-turn so the prompt never runs under the wrong mode. */
+/** Flushes any in-flight, deferred, or failed permission write before a prompt is admitted. */
 export async function flushDeferredAcpPermissionMode(
   session: LivePermissionSession,
   bound: Pick<AcpOptionWriteBound, 'timeoutMs'>
 ): Promise<void> {
-  await acpPermissionWritesSettled(session)
-  const state = deferredModes.get(session)
-  if (state) {
-    await attemptDeferredWrite(session, state, bound.timeoutMs, false, true)
+  while (true) {
+    await acpPermissionWritesSettled(session)
+    const version = acpPermissionPickVersion(session)
+    const state = deferredModes.get(session)
+    if (state) {
+      await attemptDeferredWrite(session, state, bound.timeoutMs, false, true)
+      if (acpPermissionPickVersion(session) !== version) {
+        continue
+      }
+      return
+    }
+    const failed = failedModes.get(session)
+    if (failed) {
+      if (failed.version !== version || acpRunningPermission(session) === failed.mode) {
+        failedModes.delete(session)
+        continue
+      }
+      throw asPermissionRejection(failed.error)
+    }
+    return
   }
 }
 
@@ -211,24 +218,13 @@ export async function flushDeferredAcpPermissionMode(
 export function disposeAcpPermissionMode(session: LivePermissionSession): void {
   nextAcpPermissionPickVersion(session)
   clearDeferredAcpPermissionMode(session)
+  failedModes.delete(session)
 }
 
-function armDeferredTimer(
+function scheduleDeferredRetry(
   session: LivePermissionSession,
-  state: DeferredPermission,
-  delayMs: number
+  state: DeferredPermissionState
 ): void {
-  if (state.timer) {
-    clearTimeout(state.timer)
-  }
-  state.timer = setTimeout(() => {
-    state.timer = null
-    void attemptDeferredWrite(session, state, state.hooks.timeoutMs, true)
-  }, delayMs)
-  state.timer.unref?.()
-}
-
-function scheduleDeferredRetry(session: LivePermissionSession, state: DeferredPermission): void {
   if (!isActiveDeferred(session, state)) {
     clearDeferredAcpPermissionMode(session)
     return
@@ -236,71 +232,84 @@ function scheduleDeferredRetry(session: LivePermissionSession, state: DeferredPe
   if (finishConverged(session, state)) {
     return
   }
-  if (state.hooks.turns?.running) {
-    const abort = new AbortController()
-    state.waitAbort = abort
-    void state.hooks.turns.whenIdle(abort.signal).then(() => {
-      if (!abort.signal.aborted && isActiveDeferred(session, state)) {
-        state.waitAbort = null
-        void attemptDeferredWrite(session, state, state.hooks.timeoutMs, true)
-      }
-    })
+  scheduleDeferredBackoffOrIdle(
+    state,
+    () => isActiveDeferred(session, state),
+    () => startBackgroundWrite(session, state)
+  )
+}
+
+function startBackgroundWrite(
+  session: LivePermissionSession,
+  state: DeferredPermissionState
+): void {
+  if (state.inFlight || !isActiveDeferred(session, state) || !hasDeferredBackgroundBudget(state)) {
     return
   }
-  if (state.attempts < DEFERRED_MAX_ATTEMPTS) {
-    armDeferredTimer(
-      session,
-      state,
-      Math.min(DEFERRED_MAX_DELAY_MS, DEFERRED_BASE_DELAY_MS * 2 ** state.attempts)
-    )
-  }
+  state.inFlight = true
+  void attemptDeferredWrite(session, state, state.hooks.timeoutMs, true)
 }
 
 function attemptDeferredWrite(
   session: LivePermissionSession,
-  state: DeferredPermission,
+  state: DeferredPermissionState,
   timeoutMs: number,
   rescheduleOnBusy: boolean,
   foreground = false
 ): Promise<void> {
   if (!isActiveDeferred(session, state)) {
+    state.inFlight = false
     clearDeferredAcpPermissionMode(session)
     return Promise.resolve()
   }
+  if (foreground) {
+    state.inFlight = true
+  }
   return queueAcpPermissionWrite(session, async (write) => {
-    if (!isActiveDeferred(session, state)) {
-      return
-    }
     try {
-      await write(state.mode, timeoutMs)
-    } catch (error: unknown) {
-      if (!isActiveDeferred(session, state)) {
+      if (
+        !isActiveDeferred(session, state) ||
+        (!foreground && !hasDeferredBackgroundBudget(state))
+      ) {
         return
       }
-      if (isAcpPermissionModeBusy(session, error)) {
-        if (rescheduleOnBusy) {
-          state.attempts += 1
-          scheduleDeferredRetry(session, state)
+      try {
+        await write(state.mode, timeoutMs, state.version)
+      } catch (error: unknown) {
+        if (!isActiveDeferred(session, state)) {
+          return
         }
+        if (isAcpPermissionModeBusy(session, error)) {
+          state.inFlight = false
+          if (rescheduleOnBusy) {
+            state.attempts += 1
+          }
+          if (state.pendingSettled) {
+            state.pendingSettled = false
+            scheduleDeferredSettledHint(state, () => startBackgroundWrite(session, state))
+          } else if (rescheduleOnBusy) {
+            scheduleDeferredRetry(session, state)
+          }
+          if (foreground) {
+            throw asPermissionRejection(error)
+          }
+          return
+        }
+        clearDeferredAcpPermissionMode(session)
+        failedModes.set(session, { mode: state.mode, version: state.version, error })
+        state.hooks.onFailed?.(state.mode, error)
         if (foreground) {
-          const detail = error instanceof Error ? error.message : String(error)
-          throw withProviderDiagnostic(
-            new AgentSessionOptionRejectedError(error, 'optionRejected'),
-            providerDiagnostic(detail, 'person')
-          )
+          throw asPermissionRejection(error)
         }
         return
       }
-      clearDeferredAcpPermissionMode(session)
-      state.hooks.onFailed?.(state.mode, error)
-      if (foreground) {
-        throw error
+      if (deferredModes.get(session) === state) {
+        clearDeferredAcpPermissionMode(session)
+        failedModes.delete(session)
+        state.hooks.onApplied?.()
       }
-      return
-    }
-    if (deferredModes.get(session) === state) {
-      clearDeferredAcpPermissionMode(session)
-      state.hooks.onApplied?.()
+    } finally {
+      state.inFlight = false
     }
   })
 }

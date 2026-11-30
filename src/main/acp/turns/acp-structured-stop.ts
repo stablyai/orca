@@ -5,10 +5,15 @@ import {
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { acpModeTakesLive, acpRunningPermission } from '../options/acp-live-permission-mode'
+import {
+  acpModeTakesLive,
+  acpPermissionPickVersion,
+  acpRunningPermission
+} from '../options/acp-live-permission-mode'
 import {
   acpDeferredPermissionHooks,
   applyAcpPermissionModeWithDeferral,
+  flushDeferredAcpPermissionMode,
   hasDeferredAcpPermissionMode,
   type AcpDeferredPermissionHooks
 } from '../options/acp-deferred-permission-mode'
@@ -104,15 +109,19 @@ export async function settleAcpPermissionTransition(
     session.lane.openTurnId === null
   // A kept or live-switchable agent takes the chat's mode in place where it can.
   if (acpModeTakesLive(session, input.mode)) {
-    const write = () =>
-      applyAcpPermissionModeWithDeferral(
-        session,
-        input.mode,
-        { timeoutMs: graceMs },
-        deferredHooks
-      ).catch(() => {})
-    await write()
+    const beforePick = acpPermissionPickVersion(session)
+    await applyAcpPermissionModeWithDeferral(
+      session,
+      input.mode,
+      { timeoutMs: graceMs },
+      deferredHooks
+    ).catch(() => {})
     input.signal?.throwIfAborted()
+    const expectedPick = session.spec.permissionModeConfig ? beforePick + 1 : beforePick
+    // A newer permission pick superseded this transition while it was writing.
+    if (acpPermissionPickVersion(session) !== expectedPick) {
+      return false
+    }
     if (acpRunningPermission(session) === input.mode) {
       return true
     }
@@ -123,12 +132,15 @@ export async function settleAcpPermissionTransition(
       }
       session.turns.interruptForPermissionTransition()
       await awaitAcpTurnEnd(session, Date.now(), graceMs, input.signal)
-      if (!settled()) {
+      if (!settled() || acpPermissionPickVersion(session) !== expectedPick) {
         return false
       }
-      await write()
+      await flushDeferredAcpPermissionMode(session, { timeoutMs: graceMs }).catch(() => {})
       input.signal?.throwIfAborted()
-      return acpRunningPermission(session) === input.mode
+      return (
+        acpPermissionPickVersion(session) === expectedPick &&
+        acpRunningPermission(session) === input.mode
+      )
     }
   }
   session.turns.interruptForPermissionTransition()
