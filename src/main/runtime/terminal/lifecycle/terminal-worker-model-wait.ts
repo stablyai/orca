@@ -78,12 +78,7 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       // Build a new screen predicate only when no stall is already recorded; existing stalls
       // still call reportTerminalModelWait so a failed initial mail send can be retried.
       const stillWaiting = !existing
-        ? this.screenStillSilentPredicate(
-            ptyId,
-            wait,
-            claudeReplyScreen(after),
-            afterRev
-          )
+        ? this.screenStillSilentPredicate(ptyId, wait, claudeReplyScreen(after), afterRev)
         : undefined
       this.reportTerminalModelWait(handle, target, wait, toolReturnedAt, stillWaiting)
     }

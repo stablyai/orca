@@ -28,6 +28,7 @@ export type TerminalModelWait = {
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
 
 type PaneModelWait = {
+  paneKey: string
   tools: Set<string>
   since: number
   turnKey: string
@@ -148,11 +149,10 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       this.batchingPanes.add(toPaneKey)
     }
     const wait = this.modelWaits.get(from)
-    if (!wait) {
-      return
-    }
-    clearWaitStall(wait)
+    if (!wait) return
     this.modelWaits.delete(from)
+    clearWaitStall(this.modelWaits.get(toPaneKey))
+    wait.paneKey = toPaneKey
     this.modelWaits.set(toPaneKey, wait)
     this.modelWaitTimers.move(from, toPaneKey)
     // A wait whose timer already fired (its screen look still running) needs one at its new key.
@@ -191,6 +191,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   /** One timer per pane: a hook only moves `since`, and the timer finds the rest when it runs. */
   private startModelWait(paneKey: string, now: number): PaneModelWait {
     const wait = this.modelWaits.get(paneKey) ?? {
+      paneKey,
       tools: new Set<string>(),
       since: now,
       turnKey: `${paneKey}:${now}`
@@ -210,9 +211,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
 
   private async modelWaitElapsed(paneKey: string): Promise<void> {
     const wait = this.modelWaits.get(paneKey)
-    if (!wait) {
-      return
-    }
+    if (!wait) return
     const rearm = (delayMs: number) =>
       this.modelWaitTimers.deferUnlessPending(paneKey, delayMs, (key) => {
         void this.modelWaitElapsed(key)
@@ -239,7 +238,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
           since,
           turnKey: wait.turnKey,
           toolMaybeOpen: wait.tools.size > 0,
-          stillWaiting: () => this.modelWaits.get(paneKey) === wait && wait.since === since,
+          stillWaiting: () => this.modelWaits.get(wait.paneKey) === wait && wait.since === since,
           toolSeenRunning: () => {
             clearWaitStall(wait)
             wait.since = Date.now()
@@ -251,7 +250,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             return first
           },
           onCleared: (clear) => {
-            if (this.modelWaits.get(paneKey) !== wait || wait.since !== since) {
+            if (this.modelWaits.get(wait.paneKey) !== wait || wait.since !== since) {
               clear()
               return
             }
