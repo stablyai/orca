@@ -160,6 +160,32 @@ export function canSkipFreedReopen(event: BrowserClientHostCommandEvent): boolea
   )
 }
 
+export function canTakeReopenOwnership(
+  inventory: BrowserClientHostedPageInventory | undefined,
+  event: BrowserClientHostCommandEvent
+): boolean {
+  if (
+    !inventory ||
+    inventory.pageHostGeneration !== event.pageHostGeneration ||
+    !sameBrowserClientPageAuthority(inventory, event)
+  ) {
+    return false
+  }
+  const url =
+    event.command.type === 'navigate'
+      ? event.command.url
+      : event.command.type === 'automation' &&
+          canSkipFreedReopen(event) &&
+          typeof event.command.params.url === 'string'
+        ? event.command.params.url
+        : null
+  if (url === null) {
+    return false
+  }
+  const normalized = normalizeBrowserNavigationUrl(url)
+  return Boolean(normalized && !normalized.startsWith('file:'))
+}
+
 export function assertFreedCommandAuthority(
   freed: FreedPage,
   event: BrowserClientHostCommandEvent

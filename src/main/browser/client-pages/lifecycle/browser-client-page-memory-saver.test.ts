@@ -726,4 +726,115 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
     expect(freedPages.get('page-a')).toBe(freed)
     resolveRetiring()
   })
+
+  it('keeps the reopen barrier intact when an invalid navigate command is rejected mid-reopen', async () => {
+    const { executor, dependencies } = trackHarness()
+    const signal = new AbortController().signal
+    const events: string[] = []
+    let finishReopen!: () => void
+    dependencies.routeWebContents.navigateGuest = vi.fn(async () => {
+      events.push('reopen-start')
+      await new Promise<void>((resolve) => {
+        finishReopen = resolve
+      })
+      events.push('reopen-end')
+      return true
+    })
+    dependencies.executeAutomation = vi.fn(async () => {
+      events.push('eval')
+      return { clicked: true }
+    })
+
+    await expect(executor.handle(createRestoreCommand(), signal)).resolves.toEqual({
+      status: 'completed'
+    })
+    await expect(wakeBrowserClientPage('page-a')).resolves.toBe(true)
+    await vi.waitFor(() => expect(events).toEqual(['reopen-start']))
+
+    // Invalid navigate must fail without clearing the in-flight reopen barrier.
+    await expect(
+      executor.handle(
+        createCommand('navigate', {
+          commandSequence: 2,
+          command: { type: 'navigate', url: 'file:///etc/passwd' }
+        }),
+        signal
+      )
+    ).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'browser_client_page_navigation_invalid'
+    })
+
+    const evalPromise = executor.handle(
+      {
+        ...createCommand('navigate', { commandSequence: 3 }),
+        commandId: 'eval-after-bad-nav',
+        command: { type: 'automation', method: 'browser.eval', params: { expression: '1' } }
+      },
+      signal
+    )
+    await Promise.resolve()
+    expect(events).toEqual(['reopen-start'])
+
+    finishReopen()
+    await expect(evalPromise).resolves.toEqual({ status: 'completed', value: { clicked: true } })
+    expect(events).toEqual(['reopen-start', 'reopen-end', 'eval'])
+  })
+
+  it('prevents a joined view-wake reopen failure from rolling back an explicit browser.goto', async () => {
+    const { executor, renderer, dependencies } = trackHarness()
+    const signal = new AbortController().signal
+    let releaseMount!: () => void
+    renderer.mountPage = vi.fn(
+      () =>
+        new Promise<{ webContentsId: number }>((resolve) => {
+          releaseMount = () => resolve({ webContentsId: 41 })
+        })
+    )
+    let failJoinedReopen!: () => void
+    dependencies.routeWebContents.navigateGuest = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          failJoinedReopen = () => resolve(false)
+        })
+    )
+
+    await expect(executor.handle(createRestoreCommand(), signal)).resolves.toEqual({
+      status: 'completed'
+    })
+
+    const gotoPromise = executor.handle(
+      {
+        ...createCommand('navigate', { commandSequence: 2 }),
+        commandId: 'goto-joined',
+        command: {
+          type: 'automation',
+          method: 'browser.goto',
+          params: { url: 'https://example.com/explicit' }
+        }
+      },
+      signal
+    )
+    await vi.waitFor(() => expect(renderer.mountPage).toHaveBeenCalledTimes(1))
+    let viewWake!: Promise<boolean>
+    try {
+      // View wake joins the in-flight mount and sets needsReopen=true.
+      viewWake = wakeBrowserClientPage('page-a')
+    } finally {
+      releaseMount()
+    }
+    await expect(gotoPromise).resolves.toEqual({ status: 'completed', value: { clicked: true } })
+    await expect(viewWake).resolves.toBe(true)
+
+    // Joined saved-URL reopen now fails (e.g. aborted by browser.goto); live page must stay intact.
+    await vi.waitFor(() =>
+      expect(dependencies.routeWebContents.navigateGuest).toHaveBeenCalledTimes(1)
+    )
+    failJoinedReopen()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(executor.hasPage('page-a', 7)).toBe(true)
+    expect(renderer.retirePage).not.toHaveBeenCalled()
+  })
 })

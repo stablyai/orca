@@ -5,6 +5,7 @@ import { assertBrowserClientPageAdmission } from './browser-client-page-admissio
 import {
   awaitWithSignal,
   canSkipFreedReopen,
+  canTakeReopenOwnership,
   createFreedPageFromRestore,
   dropFreedPage,
   settleAllWakes,
@@ -141,9 +142,9 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       const freed = this.freed.get(pageId)
       let fallbackReopen: (() => void) | undefined
       if (!freed) {
-        if (event.command.type === 'navigate' || canSkipFreedReopen(event)) {
+        if (canTakeReopenOwnership(this.host.pages.get(pageId)?.inventory, event)) {
           this.reopening.delete(pageId)
-        } else if (event.command.type === 'automation') {
+        } else if (event.command.type === 'automation' && !canSkipFreedReopen(event)) {
           await this.awaitReopen(pageId, signal)
         }
       } else {
@@ -227,7 +228,10 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       : undefined
     try {
       await awaitWithSignal(entry.promise, signal)
-      if (!skipReopen && entry.reopen) {
+      if (skipReopen) {
+        this.reopening.delete(browserPageId)
+        entry.reopened = false
+      } else if (entry.reopen) {
         await awaitWithSignal(entry.reopen, signal)
       }
     } catch (error) {
