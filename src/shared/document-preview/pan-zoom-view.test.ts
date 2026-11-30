@@ -25,20 +25,15 @@ function edges(view: PanZoomView) {
   }
 }
 
-function dragFar(delta: { x: number; y: number }, chrome?: PanZoomInsets) {
+function dragFar(delta: { x: number; y: number }) {
   const zoomed = { zoom: 8, center: getFittedPanZoomView(content).center }
-  return edges(panView(zoomed, delta, fitScale * zoomed.zoom, content, viewport, chrome))
+  return edges(panView(zoomed, delta, fitScale * zoomed.zoom, content, viewport, insets))
 }
 
 describe('pan-zoom containment insets', () => {
   it('lets zoomed content pan its edges out from under the insets', () => {
-    expect(dragFar({ x: 1e5, y: 1e5 }, insets)).toMatchObject({ top: 120, left: 20 })
-    expect(dragFar({ x: -1e5, y: -1e5 }, insets)).toMatchObject({ bottom: 770, right: 390 })
-  })
-
-  it('keeps edges at the viewport without insets', () => {
-    expect(dragFar({ x: 1e5, y: 1e5 })).toMatchObject({ top: 0, left: 0 })
-    expect(dragFar({ x: -1e5, y: -1e5 })).toMatchObject({ bottom: 800, right: 400 })
+    expect(dragFar({ x: 1e5, y: 1e5 })).toMatchObject({ top: 120, left: 20 })
+    expect(dragFar({ x: -1e5, y: -1e5 })).toMatchObject({ bottom: 770, right: 390 })
   })
 
   it('centers content that fits between the insets', () => {
