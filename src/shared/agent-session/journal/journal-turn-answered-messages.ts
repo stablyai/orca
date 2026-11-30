@@ -14,14 +14,22 @@ export function journalTurnAnsweredMessages(
   turnItemId: string
 ): AgentJournalRenderItem[] {
   const messages = opener ? [opener] : []
+  const taken = new Set(messages)
+  // The first item under each key, found once: a turn can take many steers.
+  const byKey = new Map<string, AgentJournalRenderItem>()
+  for (const item of journal.items) {
+    if (!byKey.has(item.itemId)) {
+      byKey.set(item.itemId, item)
+    }
+  }
   for (const submission of journal.submissions) {
     if (
       submission.answeredInTurn?.via === 'steer' &&
       submission.answeredInTurn.turnItemId === turnItemId
     ) {
-      const key = agentJournalSubmissionKey(submission.clientMessageId)
-      const item = journal.items.find((candidate) => candidate.itemId === key)
-      if (item && !messages.includes(item)) {
+      const item = byKey.get(agentJournalSubmissionKey(submission.clientMessageId))
+      if (item && !taken.has(item)) {
+        taken.add(item)
         messages.push(item)
       }
     }

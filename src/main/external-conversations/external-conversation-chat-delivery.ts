@@ -38,9 +38,10 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
   return { worktreeId, sessionId, agent, ...(bot ? { bot } : {}) }
 }
 
-/** A delivery the chat took; `stamped` when its journal message names it, so a turn's rows can.
- *  `returned`: an end already gave it back, so one that never runs outlives one more end at most. */
-type DeliveryMark = { deliveryId: string | null; stamped: boolean; returned?: true }
+/** A delivery the chat took, when (`sentAt`); `stamped` when its journal message names it, so a
+ *  turn's rows can. `returned`: an end already gave it back, so one that never runs outlives one
+ *  more end at most. */
+type DeliveryMark = { deliveryId: string | null; sentAt: number; stamped: boolean; returned?: true }
 
 /** The deliveries an ended turn's own rows answered; none listed when they can't say. */
 export type EndedTurnRows = () => Promise<{ stamps?: readonly { deliveryId: string }[] }>
@@ -48,10 +49,9 @@ export type EndedTurnRows = () => Promise<{ stamps?: readonly { deliveryId: stri
 export class ChatDeliveries {
   // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
   private readonly delivered = new Map<string, DeliveryMark[]>()
-  // Turn ends read per chat, and the watch they were read in: a mark an end hands back after
-  // another end (or a gap) is no one's.
-  private readonly ends = new Map<string, number>()
-  private watch = {}
+  // Each chat's end still reading its rows: a mark it hands back after another end (or a gap) is
+  // no one's.
+  private readonly reading = new Map<string, object>()
   // Chats a delivery is being sent to; their turn may start before the send returns.
   private readonly sending = new Map<string, Set<object>>()
   private readonly generations = new Map<string, object>()
@@ -77,8 +77,7 @@ export class ChatDeliveries {
     this.delivered.clear()
     this.unstarted.clear()
     this.openTurns.clear()
-    this.ends.clear()
-    this.watch = {}
+    this.reading.clear()
   }
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */
@@ -140,8 +139,9 @@ export class ChatDeliveries {
 
   /**
    * Read once per ended turn; `turnAt` is its start, null when it was never told. Its marks go with
-   * it, except a stamped delivery its readable `rows` don't name (a restored or late end of an older
-   * turn): that goes back, unless another end or a watch gap came first.
+   * it. A stamped delivery sent after that start (or with it unknown) may be a later turn's: when
+   * its readable `rows` don't name it (a restored or late end of an older turn), it goes back,
+   * unless another end or a watch gap came first.
    */
   origin(sessionId: string, turnAt: number | null, rows?: EndedTurnRows): ConnectorTurnOrigin {
     // One that came during the turn joined it or waits behind it; which, no one can tell.
@@ -157,15 +157,22 @@ export class ChatDeliveries {
     }
     const marks = this.delivered.get(sessionId)
     this.delivered.delete(sessionId)
-    const end = (this.ends.get(sessionId) ?? 0) + 1
-    this.ends.set(sessionId, end)
-    const held = marks?.filter((mark) => mark.stamped && !mark.returned) ?? []
+    this.reading.delete(sessionId)
+    const held =
+      marks?.filter(
+        (mark) => mark.stamped && !mark.returned && (turnAt === null || mark.sentAt > turnAt)
+      ) ?? []
     if (rows && held.length > 0) {
-      const watch = this.watch
+      const read = {}
+      this.reading.set(sessionId, read)
       void rows()
         .catch((): Awaited<ReturnType<EndedTurnRows>> => ({}))
         .then(({ stamps }) => {
-          if (!stamps || this.watch !== watch || this.ends.get(sessionId) !== end) {
+          if (this.reading.get(sessionId) !== read) {
+            return
+          }
+          this.reading.delete(sessionId)
+          if (!stamps) {
             return
           }
           const answered = new Set(stamps.map((stamp) => stamp.deliveryId))
@@ -181,7 +188,12 @@ export class ChatDeliveries {
   }
 
   private mark(sessionId: string, mark: DeliveryMark): void {
-    this.delivered.set(sessionId, [...(this.delivered.get(sessionId) ?? []), mark])
+    const marks = this.delivered.get(sessionId)
+    if (marks) {
+      marks.push(mark)
+    } else {
+      this.delivered.set(sessionId, [mark])
+    }
   }
 
   private unmark(sessionId: string, mark: DeliveryMark): void {
@@ -222,7 +234,7 @@ export class ChatDeliveries {
   /** A chat that already took its message elsewhere (an automation run): its turn is the conversation's. */
   adopt(key: ConversationKey, chat: LinkableChat, text: string): void {
     // Marked first, so the running turn the link joins is the conversation's.
-    const mark = { deliveryId: null, stamped: false }
+    const mark = { deliveryId: null, sentAt: HOST_CLOCK.now(), stamped: false }
     this.mark(chat.sessionId, mark)
     try {
       this.link(key, chat, text)
@@ -286,6 +298,7 @@ export class ChatDeliveries {
       // Marked first, so a turn the link joins is the delivery's. Its reply row stamps its message.
       this.mark(chat.sessionId, {
         deliveryId: delivery.deliveryId,
+        sentAt: sent?.sentAt ?? HOST_CLOCK.now(),
         stamped: Boolean(delivery.reply)
       })
       this.link(key, chat, delivery.asker?.text ?? delivery.text, delivery.asker)
