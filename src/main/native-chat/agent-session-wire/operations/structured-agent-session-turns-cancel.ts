@@ -208,34 +208,26 @@ async function cancelAndNote(
     taken = outcome.cancelled
     cancelled = outcome.cancelled
     refusal = outcome.refusal
-    if (input.workerInterrupt && !cancelled) {
-      return await refuseWorkerChatInterrupt(
-        ctx,
-        input.workerInterrupt,
-        input.turnId,
-        refusal?.unsupported
-          ? 'This chat provider does not support turn interruption.'
-          : (guardFailure ?? 'The provider did not accept the interrupt.')
-      )
-    }
-    stoppedTurn = outcome.turnId
-    interruptFailed = refusal !== undefined && refusal.turnNotRunning !== true
-    // Check work first: a live turn must never wait on queued-message withdrawal.
-    if (!cancelled && !(await isMainAgentWorking(ctx)) && (await input.withdrewQueued) === true) {
-      // Withdrawing all queued work confirms Stop regardless of provider no-op wording.
-      cancelled = true
-      note = { kind: 'status', text: STOP_NOTE_CANCELLATION_REQUESTED }
-    } else if (!cancelled && input.prompt) {
-      note = null
-    } else if (!cancelled && input.turnId === undefined) {
-      note = stopRefusedNote(ctx, refusal)
+    if (!input.workerInterrupt || taken) {
+      stoppedTurn = outcome.turnId
+      interruptFailed = refusal !== undefined && refusal.turnNotRunning !== true
+      // Check work first: a live turn must never wait on queued-message withdrawal.
+      if (!cancelled && !(await isMainAgentWorking(ctx)) && (await input.withdrewQueued) === true) {
+        // Withdrawing all queued work confirms Stop regardless of provider no-op wording.
+        cancelled = true
+        note = { kind: 'status', text: STOP_NOTE_CANCELLATION_REQUESTED }
+      } else if (!cancelled && input.prompt) {
+        note = null
+      } else if (!cancelled && input.turnId === undefined) {
+        note = stopRefusedNote(ctx, refusal)
+      }
     }
   } catch (error) {
     if (input.prompt) {
       throw error
     }
     if (input.workerInterrupt && (!requestedInterrupt || guardFailure)) {
-      return await refuseWorkerChatInterrupt(
+      return refuseWorkerChatInterrupt(
         ctx,
         input.workerInterrupt,
         input.turnId,
@@ -247,6 +239,16 @@ async function cancelAndNote(
       kind: 'status',
       ...agentSessionFailureWords(agentSessionFailureFact('cancelUnconfirmed'), { surface: 'row' })
     }
+  }
+  if (input.workerInterrupt && taken === false) {
+    return refuseWorkerChatInterrupt(
+      ctx,
+      input.workerInterrupt,
+      input.turnId,
+      refusal?.unsupported
+        ? 'This chat provider does not support turn interruption.'
+        : (guardFailure ?? 'The provider did not accept the interrupt.')
+    )
   }
   // Accepted chat Stops retain runtime closure; other named cancellations keep their live-turn scope.
   if (endsSession && (input.acceptedStop || !namesTurnNotLive || taken !== false)) {
