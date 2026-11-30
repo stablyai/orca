@@ -131,9 +131,8 @@ function subagentClockStart(
     if (typeof agent.startedAt !== 'number') {
       continue
     }
-    // A lone agent's earlier runs count; siblings' spans can't be laid beside runs of unknown times.
-    const start =
-      agents.length === 1 ? (subagentWorkStartedAt(agent) ?? agent.startedAt) : agent.startedAt
+    // Earlier runs count, as each agent's tokens do, so a woken one never reads shorter.
+    const start = subagentWorkStartedAt(agent) ?? agent.startedAt
     if (normalizeSubagentState(agent.state) === 'working') {
       liveFrom = liveFrom === null ? start : Math.min(liveFrom, start)
     } else if (typeof agent.settledAt === 'number') {

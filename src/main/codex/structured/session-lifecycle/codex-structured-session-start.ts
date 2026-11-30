@@ -282,6 +282,7 @@ export async function openCodexStructuredSession(
     kept.spawns,
     start.subagentExecutions
   )
+  kept.settleUnrebuilt?.()
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)

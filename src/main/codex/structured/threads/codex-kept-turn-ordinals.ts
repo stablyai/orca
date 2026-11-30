@@ -207,6 +207,34 @@ function endedLately(
   return typeof completedAt !== 'number' || typeof since !== 'number' || completedAt >= since
 }
 
+/**
+ * A helper the reopen couldn't rebuild from history (past its budget, or its catch-up failed):
+ * a turn of it that ended while no app was attached gets its end from the snapshot here, as a kept
+ * agent's replay would give it, so its rows and card don't stay running.
+ */
+export function settleKeptCodexHelperTurns(
+  translator: Pick<CodexJournalTranslator, 'handle' | 'flush'>,
+  sessionId: string,
+  primaryThreadId: string,
+  turns: readonly KeptCodexTurn[]
+): void {
+  for (const { threadId, turnId, status, items, completedAt } of turns) {
+    if (threadId === primaryThreadId || status === null || status === 'inProgress') {
+      continue
+    }
+    const notify = (method: string, params: Record<string, unknown>) =>
+      translator.handle({ type: 'notification', sessionId, threadId, method, params })
+    notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } })
+    // A background command still running was seeded as such; its end arrives live.
+    for (const item of items.filter((entry) => entry.status !== 'inProgress')) {
+      notify('item/completed', { threadId, turnId, item })
+    }
+    const ended = typeof completedAt === 'number' ? { completedAt } : {}
+    notify('turn/completed', { threadId, turn: { id: turnId, status, items: [], ...ended } })
+  }
+  translator.flush()
+}
+
 /** The Codex thread and item a saved item row came from, read from its key. */
 function codexRowAddress(itemId: string): [string, string] | null {
   const identity = parseAgentJournalItemKey(itemId)

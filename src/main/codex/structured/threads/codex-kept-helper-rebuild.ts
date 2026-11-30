@@ -64,7 +64,7 @@ export async function rebuildKeptCodexHelpers(input: {
   executions?: Pick<CodexSubagentExecutions, 'label' | 'turnOrdinal'>
   catchUp: CodexHelperCatchUp
   onError: (threadId: string, error: unknown) => void
-}): Promise<{ helpers: string[]; spawns: KeptCodexSpawn[] }> {
+}): Promise<{ helpers: string[]; spawns: KeptCodexSpawn[]; unrebuilt: ReadonlySet<string> }> {
   const primary = input.primaryThreadId
   const tree = new Set([primary])
   /** Parents a spawn item named: they win over any other source. */
@@ -105,6 +105,8 @@ export async function rebuildKeptCodexHelpers(input: {
   const relay = input.connection.relay
   const rebuildUntil = Date.now() + REBUILD_BUDGET_MS
   const rebuilt: string[] = []
+  /** Claimed but not caught up (past the budget, or its catch-up failed). */
+  const unrebuilt = new Set<string>()
   const rebuild = async (threadId: string) => {
     // Another chat's helper stays with it; a closing chat claims none.
     if (relay?.claimHelper?.(threadId) === false) {
@@ -114,6 +116,7 @@ export async function rebuildKeptCodexHelpers(input: {
     }
     rebuilt.push(threadId)
     if (Date.now() > rebuildUntil) {
+      unrebuilt.add(threadId)
       return
     }
     const helper: CodexHistoryHelper = {
@@ -121,6 +124,7 @@ export async function rebuildKeptCodexHelpers(input: {
       linkage: (turnId) => helperLinkage(threadId, turnId)
     }
     await input.catchUp(threadId, helper, spawnItem(threadId)).catch((error: unknown) => {
+      unrebuilt.add(threadId)
       input.onError(threadId, error)
     })
   }
@@ -212,7 +216,7 @@ export async function rebuildKeptCodexHelpers(input: {
         labels.get(child) ?? input.executions?.label(child) ?? null
       )
   )
-  return { helpers: rebuilt, spawns: parentsFirst(registered, primary) }
+  return { helpers: rebuilt, spawns: parentsFirst(registered, primary), unrebuilt }
 }
 
 /** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata. */

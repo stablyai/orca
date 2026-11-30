@@ -9,6 +9,7 @@ import {
   type CodexHelperCatchUp
 } from './codex-kept-helper-rebuild'
 import {
+  settleKeptCodexHelperTurns,
   seedCarriedKeptCodexCommands,
   seedKeptCodexCommandOutput,
   type KeptCodexSpawn
@@ -53,7 +54,11 @@ export async function reopenKeptCodexState(input: {
   if (!helpers) {
     return kept
   }
-  const { helpers: rebuilt, spawns } = await rebuildKeptCodexHelpers({
+  const {
+    helpers: rebuilt,
+    spawns,
+    unrebuilt
+  } = await rebuildKeptCodexHelpers({
     connection: input.connection,
     sessionId: input.sessionId,
     primaryThreadId: input.threadId,
@@ -84,7 +89,16 @@ export async function reopenKeptCodexState(input: {
     all,
     open?.filter(([threadId]) => threadId !== input.threadId)
   )
-  return { ...kept, turns: all, spawns, ...(open ? { open } : {}) }
+  const settle = all.filter(({ threadId }) => unrebuilt.has(threadId))
+  return {
+    ...kept,
+    turns: all,
+    spawns,
+    ...(open ? { open } : {}),
+    // Last, after restate: the tracker has seen each such helper working, so this end closes it.
+    settleUnrebuilt: () =>
+      settleKeptCodexHelperTurns(input.translator, input.sessionId, input.threadId, settle)
+  }
 }
 
 /** Saved running commands ([threadId, itemId, row]) whose rows the rebuild didn't settle. */

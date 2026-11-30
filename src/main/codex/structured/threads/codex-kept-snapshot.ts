@@ -51,6 +51,8 @@ export type KeptCodexSnapshot = {
   spawns: KeptCodexSpawn[]
   /** Commands open on a shared server, from the chat's saved running rows ([threadId, itemId]). */
   open?: string[][]
+  /** Gives helpers the reopen couldn't rebuild their ended turns from this snapshot. */
+  settleUnrebuilt?: () => void
 }
 
 export type ThreadRead = { turn: KeptCodexTurn | null; source: ChildSource | null }
