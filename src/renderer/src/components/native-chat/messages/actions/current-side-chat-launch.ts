@@ -142,7 +142,7 @@ export function openCurrentSideChat(worktreeId: string, tabId: string): Promise<
   if (existing) {
     return existing
   }
-  const opening = open(worktreeId, tabId).finally(() => {
+  const opening = launchCurrentSideChat(worktreeId, tabId).finally(() => {
     if (pending.get(key) === opening) {
       pending.delete(key)
     }
@@ -151,7 +151,7 @@ export function openCurrentSideChat(worktreeId: string, tabId: string): Promise<
   return opening
 }
 
-async function open(worktreeId: string, tabId: string): Promise<void> {
+async function launchCurrentSideChat(worktreeId: string, tabId: string): Promise<void> {
   const state = useAppStore.getState()
   const tab = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
   if (
