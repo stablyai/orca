@@ -3,12 +3,8 @@ import { tryRuntimeTargetForWorktreeOwner } from '../listing/worktree-owner-targ
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { applyWorktreeUpdates } from '../metadata/worktree-meta-update-application'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import {
-  applyDetectedWorktreeUpdates,
-  findKnownWorktreeById
-} from '../listing/detected-worktree-meta'
+import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { getFolderWorkspaceActivityPersistence } from './folder-workspace-activity'
 import { warnAmbiguousOwnerOnce } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import { persistWorktreeMeta } from '../metadata/worktree-meta-persist'
@@ -34,13 +30,10 @@ export function createBumpWorktreeActivity(
           return s
         }
         shouldPersist = true
-        const isActive = s.activeWorktreeId === worktreeId
         return {
-          folderWorkspaces: s.folderWorkspaces.map((workspace) =>
-            workspace.id === folderWorkspaceId ? { ...workspace, lastActivityAt: now } : workspace
-          ),
+          workspaceActivityAtByKey: { ...s.workspaceActivityAtByKey, [worktreeId]: now },
           // Why: active-workspace PTY events are click side-effects, so they must not reorder it.
-          ...(isActive ? {} : { sortEpoch: s.sortEpoch + 1 })
+          ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
         }
       })
       if (shouldPersist) {
@@ -50,33 +43,14 @@ export function createBumpWorktreeActivity(
     }
     let shouldPersist = false
     set((s) => {
-      const worktree = findKnownWorktreeById(s, worktreeId)
-      if (!worktree) {
+      if (!findKnownWorktreeById(s, worktreeId)) {
         return s
       }
       shouldPersist = true
-      // Active-worktree PTY side effects must not reorder selection; persist activity for the next background sort (PR #209).
-      const isActive = s.activeWorktreeId === worktreeId
-      const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, {
-        lastActivityAt: now
-      })
-      const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
-        s.detectedWorktreesByRepo,
-        worktreeId,
-        {
-          lastActivityAt: now
-        }
-      )
       return {
-        ...(nextWorktrees !== s.worktreesByRepo
-          ? {
-              worktreesByRepo: nextWorktrees,
-              ...(isActive ? {} : { sortEpoch: s.sortEpoch + 1 })
-            }
-          : {}),
-        ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
-          ? { detectedWorktreesByRepo: nextDetectedWorktrees }
-          : {})
+        workspaceActivityAtByKey: { ...s.workspaceActivityAtByKey, [worktreeId]: now },
+        // Active-worktree PTY side effects must not reorder selection; persist activity for the next background sort (PR #209).
+        ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
       }
     })
 

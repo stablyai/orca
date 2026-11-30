@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo } from 'react'
-import type { useAppStore } from '@/store'
+import { useAppStore } from '@/store'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useVisibleWorkspaceKanbanWorktreeIds } from '../surface/use-visible-workspace-kanban-worktree-ids'
 import { groupWorkspaceKanbanWorktrees } from './workspace-kanban-worktree-groups'
 import { buildWorkspaceKanbanLaneViews } from '../search/workspace-kanban-search'
@@ -28,15 +29,16 @@ export function useWorkspaceKanbanBoardProjection(args: {
     allWorktrees: args.allWorktrees,
     repoMap: args.repoMap
   })
+  const activityStamps = useAppStore((s) => s.workspaceActivityAtByKey)
   const worktreesByStatus = useMemo(
     () =>
       groupWorkspaceKanbanWorktrees({
-        worktrees: args.allWorktrees,
+        worktrees: withWorkspaceActivityStamps(args.allWorktrees, activityStamps),
         visibleWorktreeIds,
         workspaceStatuses: args.workspaceStatuses,
         sortBy: args.sortBy
       }),
-    [args.allWorktrees, args.sortBy, args.workspaceStatuses, visibleWorktreeIds]
+    [activityStamps, args.allWorktrees, args.sortBy, args.workspaceStatuses, visibleWorktreeIds]
   )
   const worktreeById = useMemo(
     () => buildUnambiguousWorktreeIdIndex(args.allWorktrees),

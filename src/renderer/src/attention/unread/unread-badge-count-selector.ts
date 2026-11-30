@@ -1,5 +1,4 @@
 import { getVisibleWorkspaceHostIdSet } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
-import { getPairedDeviceIdsByEnvironment } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import type { AppState } from '@/store/types'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -21,8 +20,7 @@ type UnreadBadgeCountState = Pick<
   | 'workspaceHostScope'
   | 'visibleWorkspaceHostIds'
   | 'hideWorkspacesFromOtherDevices'
-  | 'runtimeEnvironments'
-  | 'runtimeStatusByEnvironmentId'
+  | 'pairedDeviceIdByEnvironmentId'
 >
 
 /** Inputs both counts read: which hosts the sidebar shows. */
@@ -62,27 +60,9 @@ function sameFolderInputs(previous: UnreadBadgeCountState, next: UnreadBadgeCoun
   )
 }
 
-function samePairings(
-  previous: ReadonlyMap<string, string> | null,
-  next: ReadonlyMap<string, string> | null
-): boolean {
-  if (previous === next) {
-    return true
-  }
-  if (!previous || !next || previous.size !== next.size) {
-    return false
-  }
-  for (const [environmentId, deviceId] of next) {
-    if (previous.get(environmentId) !== deviceId) {
-      return false
-    }
-  }
-  return true
-}
-
 type BucketCount = { bucket: readonly Worktree[]; count: number }
 
-/** Subscribe the Dock sync to the badge integer, so raw-map and title churn neither rescans nor rerenders. Each count reuses its cache while its inputs are unchanged; worktrees recount only the repo buckets a write replaced. */
+/** Subscribe the Dock sync to the badge integer. Activity stamps and host health live in their own slots, so those writes leave every input here unchanged; worktrees recount only the repo buckets a write replaced. */
 export function createUnreadBadgeCountSelector(): (state: UnreadBadgeCountState) => number {
   let previousState: UnreadBadgeCountState | undefined
   let pairings: ReadonlyMap<string, string> | null = null
@@ -90,31 +70,14 @@ export function createUnreadBadgeCountSelector(): (state: UnreadBadgeCountState)
   let worktreeCount = 0
   let folderCount = 0
 
-  // Why by content: runtime status reallocates on every remote status write, but only device ids filter rows.
-  const nextPairings = (state: UnreadBadgeCountState): ReadonlyMap<string, string> | null => {
-    if (!state.hideWorkspacesFromOtherDevices) {
-      return null
-    }
-    if (
-      pairings &&
-      previousState?.hideWorkspacesFromOtherDevices &&
-      previousState.runtimeEnvironments === state.runtimeEnvironments &&
-      previousState.runtimeStatusByEnvironmentId === state.runtimeStatusByEnvironmentId
-    ) {
-      return pairings
-    }
-    return getPairedDeviceIdsByEnvironment(
-      state.runtimeEnvironments,
-      state.runtimeStatusByEnvironmentId
-    )
-  }
-
   return (state) => {
     const previous = previousState
-    const statePairings = nextPairings(state)
+    const statePairings = state.hideWorkspacesFromOtherDevices
+      ? state.pairedDeviceIdByEnvironmentId
+      : null
     const scopeStale =
       previous === undefined ||
-      !samePairings(pairings, statePairings) ||
+      pairings !== statePairings ||
       !sameHostScope(previous, state)
     const reposStale = previous === undefined || scopeStale || previous.repos !== state.repos
     const worktreesStale =

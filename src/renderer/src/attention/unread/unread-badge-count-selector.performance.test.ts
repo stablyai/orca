@@ -1,100 +1,146 @@
 import { expect, it } from 'vitest'
-import type { AppState } from '@/store/types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  environment,
+  status
+} from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
 import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
 
-// Perf contract (#46026): the store takes several writes a second at 100+ agents. A write may cost the Dock only
-// the rows it replaced: remote status and folder activity writes read no worktree rows, and a change inside one
-// repo reads only that repo's rows, at 100 and 1,000 worktrees alike.
+// Perf contract (#46026): activity stamps and host health writes arrive several times a second at 100+ agents.
+// Neither may cost the Dock any row reads, at N and 10N worktrees, folders and paired hosts alike, and a stamp
+// must not replace a repo bucket or the folder list.
 
 const ROWS_PER_REPO = 10
 
-const FOLDER: FolderWorkspace = {
-  id: 'folder-1',
-  projectGroupId: 'group-1',
-  name: 'folder-1',
-  folderPath: '/folders/folder-1',
-  linkedTask: null,
-  comment: '',
-  isArchived: false,
-  isUnread: false,
-  isPinned: false,
-  sortOrder: 0,
-  lastActivityAt: 1,
-  createdAt: 1,
-  updatedAt: 1
-}
+let flagReads = 0
 
-let rowReads = 0
-
-/** A worktree whose unread flag counts reads, which every count pass must make per row. */
-function countedWorktree(index: number, isUnread: boolean): Worktree {
-  const repoId = `repo-${Math.floor(index / ROWS_PER_REPO)}`
-  const worktree = makeWorktree({ id: `${repoId}::/wt-${index}`, repoId })
-  Object.defineProperty(worktree, 'isUnread', {
+function counted<T extends object>(row: T, isUnread: boolean): T {
+  Object.defineProperty(row, 'isUnread', {
     get() {
-      rowReads += 1
+      flagReads += 1
       return isUnread
     },
     enumerable: true
   })
-  return worktree
+  return row
 }
 
-type Write = (state: AppState) => AppState
+function worktree(index: number, isUnread: boolean): Worktree {
+  const repoId = `repo-${Math.floor(index / ROWS_PER_REPO)}`
+  return counted(makeWorktree({ id: `${repoId}::/wt-${index}`, repoId }), isUnread)
+}
 
-function rowReadsAfter(worktreeCount: number, write: Write): number {
-  const buckets: AppState['worktreesByRepo'] = {}
-  for (let index = 0; index < worktreeCount; index += 1) {
-    const worktree = countedWorktree(index, index % 2 === 0)
-    buckets[worktree.repoId] = [...(buckets[worktree.repoId] ?? []), worktree]
+function folder(index: number): FolderWorkspace {
+  return counted(
+    {
+      id: `folder-${index}`,
+      projectGroupId: 'group-1',
+      name: `folder-${index}`,
+      folderPath: `/folders/folder-${index}`,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    },
+    index % 2 === 0
+  )
+}
+
+type Store = ReturnType<typeof createTestStore>
+
+function storeOfSize(size: number): Store {
+  const worktreesByRepo: Record<string, Worktree[]> = {}
+  for (let index = 0; index < size; index += 1) {
+    const row = worktree(index, index % 2 === 0)
+    ;(worktreesByRepo[row.repoId] ??= []).push(row)
   }
-  const before: AppState = {
-    ...createTestStore().getState(),
-    worktreesByRepo: buckets,
-    folderWorkspaces: [FOLDER],
+  const store = createTestStore()
+  const hostCount = Math.max(1, size / 10)
+  store.getState().setRuntimeEnvironments(
+    Array.from({ length: hostCount }, (_, index) => environment(`env-${index}`, `dev-${index}`))
+  )
+  store.setState({
+    worktreesByRepo,
+    folderWorkspaces: Array.from({ length: size }, (_, index) => folder(index)),
     hideWorkspacesFromOtherDevices: true
-  }
-  const select = createUnreadBadgeCountSelector()
-  select(before)
-  rowReads = 0
-  select(write(before))
-  return rowReads
+  })
+  return store
 }
 
-const remoteStatusWrite: Write = (state) => ({
-  ...state,
-  runtimeStatusByEnvironmentId: new Map(state.runtimeStatusByEnvironmentId)
+function setHostReachable(store: Store, reachable: boolean, deviceId = 'dev-0'): void {
+  store.getState().setRuntimeEnvironmentStatus('env-0', {
+    status: reachable ? { ...status('env-0'), pairedDeviceId: deviceId } : null,
+    checkedAt: Date.now()
+  })
+}
+
+function flagReadsAfter(store: Store, write: () => void): number {
+  const select = createUnreadBadgeCountSelector()
+  select(store.getState())
+  flagReads = 0
+  write()
+  select(store.getState())
+  return flagReads
+}
+
+it.each([100, 1_000])('a worktree activity stamp keeps its bucket and reads no rows at %i', (size) => {
+  const store = storeOfSize(size)
+  const before = store.getState()
+  expect(flagReadsAfter(store, () => before.bumpWorktreeActivity('repo-0::/wt-1'))).toBe(0)
+  const after = store.getState()
+  expect(after.worktreesByRepo).toBe(before.worktreesByRepo)
+  expect(after.workspaceActivityAtByKey['repo-0::/wt-1']).toBeGreaterThan(0)
 })
 
-const folderActivityWrite: Write = (state) => ({
-  ...state,
-  folderWorkspaces: [{ ...FOLDER, lastActivityAt: 2 }]
+it.each([100, 1_000])('a folder activity stamp keeps the folder list and reads no rows at %i', (size) => {
+  const store = storeOfSize(size)
+  const before = store.getState()
+  const key = folderWorkspaceKey('folder-1')
+  expect(flagReadsAfter(store, () => before.bumpWorktreeActivity(key))).toBe(0)
+  const after = store.getState()
+  expect(after.folderWorkspaces).toBe(before.folderWorkspaces)
+  expect(after.workspaceActivityAtByKey[key]).toBeGreaterThan(0)
 })
 
-/** Replaces repo-0's bucket, as a worktree activity stamp or an unread flip does. */
-const oneRepoWrite: Write = (state) => ({
-  ...state,
-  worktreesByRepo: {
-    ...state.worktreesByRepo,
-    'repo-0': Array.from({ length: ROWS_PER_REPO }, (_, index) => countedWorktree(index, true))
-  }
+it.each([100, 1_000])('a same-pairing host status write keeps the pairing slot at %i', (size) => {
+  const store = storeOfSize(size)
+  setHostReachable(store, true)
+  const pairings = store.getState().pairedDeviceIdByEnvironmentId
+  const statuses = store.getState().runtimeStatusByEnvironmentId
+  expect(flagReadsAfter(store, () => setHostReachable(store, false))).toBe(0)
+  expect(store.getState().runtimeStatusByEnvironmentId).not.toBe(statuses)
+  expect(store.getState().pairedDeviceIdByEnvironmentId).toBe(pairings)
 })
 
-it('a remote status write that keeps every device id reads no worktree rows at N and 10N', () => {
-  expect(rowReadsAfter(100, remoteStatusWrite)).toBe(0)
-  expect(rowReadsAfter(1_000, remoteStatusWrite)).toBe(0)
+it('a pairing change replaces the slot with the new device id', () => {
+  const store = storeOfSize(100)
+  setHostReachable(store, true, 'dev-moved')
+  expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-0')).toBe('dev-moved')
+  expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-1')).toBe('dev-1')
+  store.getState().setRuntimeEnvironments([environment('env-1', 'dev-1')])
+  expect([...store.getState().pairedDeviceIdByEnvironmentId]).toEqual([['env-1', 'dev-1']])
 })
 
-it('a folder activity write reads no worktree rows at N and 10N', () => {
-  expect(rowReadsAfter(100, folderActivityWrite)).toBe(0)
-  expect(rowReadsAfter(1_000, folderActivityWrite)).toBe(0)
-})
-
-it('a write inside one repo reads only that repo at N and 10N', () => {
-  expect(rowReadsAfter(100, oneRepoWrite)).toBe(ROWS_PER_REPO)
-  expect(rowReadsAfter(1_000, oneRepoWrite)).toBe(ROWS_PER_REPO)
+it.each([100, 1_000])('an unread flip in one repo reads only that repo at %i', (size) => {
+  const store = storeOfSize(size)
+  const select = createUnreadBadgeCountSelector()
+  const count = select(store.getState())
+  flagReads = 0
+  store.setState((s) => ({
+    worktreesByRepo: {
+      ...s.worktreesByRepo,
+      'repo-0': Array.from({ length: ROWS_PER_REPO }, (_, index) => worktree(index, true))
+    }
+  }))
+  expect(select(store.getState())).toBe(count + ROWS_PER_REPO / 2)
+  expect(flagReads).toBe(ROWS_PER_REPO)
 })

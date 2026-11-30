@@ -23,6 +23,7 @@ export const worktreeSliceInitialState: Pick<
   | 'sortOrderEpoch'
   | 'everActivatedWorktreeIds'
   | 'lastVisitedAtByWorktreeId'
+  | 'workspaceActivityAtByKey'
   | 'hasHydratedWorktreePurge'
   | 'startupWorktreeRefreshCompleted'
 > = {
@@ -47,6 +48,7 @@ export const worktreeSliceInitialState: Pick<
   sortOrderEpoch: 0,
   everActivatedWorktreeIds: new Set<string>(),
   lastVisitedAtByWorktreeId: {},
+  workspaceActivityAtByKey: {},
   hasHydratedWorktreePurge: false,
   startupWorktreeRefreshCompleted: false
 }

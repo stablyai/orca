@@ -12,6 +12,8 @@ export type RuntimeStatusSlice = {
   runtimeEnvironmentCatalogHydrated: boolean
   runtimeEnvironmentCatalogSettled: boolean
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
+  /** Effective paired device id per environment; health and transport writes keep its identity. */
+  pairedDeviceIdByEnvironmentId: ReadonlyMap<string, string>
   removedRuntimeEnvironmentIds: ReadonlySet<string>
   setRuntimeEnvironments: (environments: readonly PublicKnownRuntimeEnvironment[]) => void
   setRuntimeEnvironmentStatus: (

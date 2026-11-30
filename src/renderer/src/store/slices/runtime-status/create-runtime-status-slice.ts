@@ -48,6 +48,7 @@ export const createRuntimeStatusSlice: (
   runtimeEnvironmentCatalogHydrated: false,
   runtimeEnvironmentCatalogSettled: false,
   runtimeStatusByEnvironmentId: new Map(),
+  pairedDeviceIdByEnvironmentId: new Map(),
   removedRuntimeEnvironmentIds: new Set(),
 
   readRuntimeHostStatusSnapshots: async () => {
