@@ -422,3 +422,24 @@ it('keeps every control in a queued row a 24px target', () => {
     }
   }
 })
+
+it('moves focus to +N more when an arriving card caps the list below the focused row', () => {
+  // Under a question three rows show; four all show, since "+1 more" never hides one row.
+  renderQueue(controller([1, 2, 3, 4].map((i) => card(i))), { questionOpen: true })
+  act(() => screen.getAllByRole('button', { name: 'Send' })[3]!.focus())
+  rerender(
+    <TooltipProvider>
+      <div data-native-chat-root="true">
+        <div data-native-chat-dock="">
+          <NativeChatQueuedMessageList
+            controller={controller([1, 2, 3, 4, 5].map((i) => card(i)))}
+            chatWorktreeId={null}
+          />
+          <div data-native-chat-question-card="" />
+        </div>
+      </div>
+    </TooltipProvider>
+  )
+  expect(screen.getAllByRole('button', { name: 'Send' })).toHaveLength(3)
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 more' }))
+})
