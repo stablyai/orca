@@ -62,16 +62,17 @@ export function withTeammateTabListStamps(
     : next
 }
 
-/** Stores a non-local partition's session for every write that can change a list's tabs; rebinds and whole-workspace drops still assign the map directly. */
+/** Stores a non-local partition's session; whole-workspace drops pass `stampTeammateTabList: false` so removed keys are not re-stamped. */
 export function storePartitionSession(
   state: Pick<PersistedState, 'workspaceSessionsByHostId'>,
   partition: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  options: { stampTeammateTabList?: boolean } = {}
 ): void {
   state.workspaceSessionsByHostId = {
     ...state.workspaceSessionsByHostId,
     [partition]:
-      partition === TEAMMATE_HOMES_SESSION_PARTITION
+      partition === TEAMMATE_HOMES_SESSION_PARTITION && options.stampTeammateTabList !== false
         ? withTeammateTabListStamps(state.workspaceSessionsByHostId?.[partition], session)
         : session
   }

@@ -242,11 +242,12 @@ export function removeWorkspaceSessionOwnerInPartition(
     owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSession = session
   } else {
     // Whole-workspace drop clears the owner's stamp; do not re-stamp the removed key.
-    const state = owner[sessionHostPartitionOperationsContext].runtime.state
-    state.workspaceSessionsByHostId = {
-      ...state.workspaceSessionsByHostId,
-      [resolved]: session
-    }
+    storePartitionSession(
+      owner[sessionHostPartitionOperationsContext].runtime.state,
+      resolved,
+      session,
+      { stampTeammateTabList: false }
+    )
   }
   scheduleSave(
     owner[sessionHostPartitionOperationsContext].scheduling,
