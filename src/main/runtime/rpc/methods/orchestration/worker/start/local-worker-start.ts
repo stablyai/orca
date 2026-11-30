@@ -49,6 +49,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import type { AgentPromptExpectedBinding } from '../../../../../terminal/input/agent-prompt-write-options'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 
 export async function startLocalWorker(args: {
@@ -233,6 +234,7 @@ export async function startLocalWorker(args: {
     const readiness = {
       agent,
       reusesTerminal: Boolean(params.terminal),
+      ...(params.retainedSessionOfRetry ? { wakeSleptAgent: false } : {}),
       creation: placed.terminalCreation
     }
     // A `--same-session` retry fails closed on slept sessions rather than waking them.
@@ -250,6 +252,12 @@ export async function startLocalWorker(args: {
     const bindTerminal = (): void => {
       if (retained) {
         return retained.assertStarting(started.dispatch.id)
+      }
+      if (params.retainedSessionOfRetry && runtime.sleptAgentProcessIncarnation(handle)) {
+        throw new OrchestrationError(
+          'worker_identity_changed',
+          `The session Dispatch ${params.retainedSessionOfRetry.ownerDispatchId} retained went to sleep before the retry was handed over, so no brief was sent.`
+        )
       }
       const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
       const recipient = params.retainedSessionOfRetry

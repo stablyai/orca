@@ -1,9 +1,13 @@
 import { ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { isOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
+  DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
   isEquivalentPaneKey,
+  paneKeyMatchSuffix,
   parseWorkerTerminalPriorOwnerIds
 } from '../../../../../orchestration/db/pane-key-match'
 import {
@@ -51,7 +55,10 @@ export function withRetainedSessionOfRetry(
     )
   }
   const db = runtime.getOrchestrationDb()
-  const retryOf = params.retryOf!
+  const retryOf = params.retryOf
+  if (!retryOf) {
+    throw refused('--same-session requires --retry-of.')
+  }
   const resource = db.getWorkerTerminalResourceByOwner(retryOf)
   if (
     db.getDispatchContextById(retryOf)?.task_id !== params.task ||
@@ -59,6 +66,14 @@ export function withRetainedSessionOfRetry(
   ) {
     throw refused(
       `Dispatch ${retryOf} has no retained session for Task ${params.task} on this server. Retry without --same-session.`
+    )
+  }
+  if (
+    isStructuredWorkerHandle(resource.terminal_handle) ||
+    isOrcaSessionAddress(resource.terminal_handle)
+  ) {
+    throw refused(
+      `Dispatch ${retryOf} ran in a chat session rather than a terminal pane, so --same-session cannot reuse it yet. Retry without --same-session.`
     )
   }
   // Authorize the resolved terminal under the same peer access rule as an explicit --terminal.
@@ -70,7 +85,14 @@ export function withRetainedSessionOfRetry(
     )
   }
   const newest = newestAssigneeDispatchId(db, resource.terminal_handle, paneKey)
-  const holders = [...(parseWorkerTerminalPriorOwnerIds(resource.prior_owner_dispatch_ids) ?? [])]
+  const holders = parseWorkerTerminalPriorOwnerIds(resource.prior_owner_dispatch_ids)
+  if (!holders) {
+    throw new OrchestrationError(
+      'worker_identity_changed',
+      `Dispatch ${retryOf}'s session ownership history cannot be verified. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
   const lastBound = [...holders, retryOf]
     .toReversed()
     .find((id) => db.getDispatchContextById(id)?.assignee_handle)
@@ -130,16 +152,33 @@ function newestAssigneeDispatchId(
   handle: string,
   paneKey: string
 ): string | undefined {
-  const row: unknown = db.db
+  const candidates: unknown[] = db.db
     .prepare(
-      `SELECT id FROM dispatch_contexts
-       WHERE assignee_handle = ? OR assignee_pane_key = ?
-       ORDER BY rowid DESC LIMIT 1`
+      `SELECT id, assignee_handle, assignee_pane_key FROM dispatch_contexts
+       WHERE assignee_handle = ?
+          OR assignee_pane_key = ?
+          OR (assignee_pane_key IS NOT NULL AND instr(assignee_pane_key, ':') > 1
+              AND ${DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL} = ?)
+       ORDER BY rowid DESC LIMIT 8`
     )
-    .get(handle, paneKey)
-  return row && typeof row === 'object' && 'id' in row && typeof row.id === 'string'
-    ? row.id
-    : undefined
+    .all(handle, paneKey, paneKeyMatchSuffix(paneKey))
+  for (const row of candidates) {
+    if (!row || typeof row !== 'object' || !('id' in row) || typeof row.id !== 'string') {
+      continue
+    }
+    const rowHandle =
+      'assignee_handle' in row && typeof row.assignee_handle === 'string'
+        ? row.assignee_handle
+        : null
+    const rowPane =
+      'assignee_pane_key' in row && typeof row.assignee_pane_key === 'string'
+        ? row.assignee_pane_key
+        : null
+    if (rowHandle === handle || (rowPane !== null && isEquivalentPaneKey(rowPane, paneKey))) {
+      return row.id
+    }
+  }
+  return undefined
 }
 
 /** Preflight for `worker-start --on --same-session`: refuses local retries and older servers,

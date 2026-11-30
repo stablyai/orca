@@ -42,6 +42,7 @@ export function deadlineText(): string {
 export type WorkerReadinessWaitArgs = {
   agent: TuiAgent | undefined
   reusesTerminal: boolean
+  wakeSleptAgent?: boolean
   creation?: TerminalReadinessCreation
 }
 

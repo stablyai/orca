@@ -218,6 +218,8 @@ export async function waitForWorkerAgentReady(
   args: {
     agent: TuiAgent | undefined
     reusesTerminal: boolean
+    /** False on `--same-session` retries so a slept session fails closed instead of waking unattested. */
+    wakeSleptAgent?: boolean
     timeoutMs: number
     creation?: TerminalReadinessCreation
     signal?: AbortSignal
@@ -225,7 +227,7 @@ export async function waitForWorkerAgentReady(
 ): Promise<RuntimeTerminalWait> {
   const { agent } = args
   try {
-    if (args.reusesTerminal) {
+    if (args.reusesTerminal && args.wakeSleptAgent !== false) {
       // A reused slept agent resumes in place first, so its authority is read from the woken process.
       await runtime.wakeSleptAgentHandle?.(handle, {
         timeoutMs: args.timeoutMs,
