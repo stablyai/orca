@@ -5,6 +5,7 @@ import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
+import { MarkdownPreviewTableFileScope } from '../render-tree/MarkdownPreviewTable'
 import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
@@ -95,39 +96,41 @@ export default function MarkdownPreview({
 
   return (
     <MarkdownPreviewAnnotationContext value={annotationRenderers}>
-      <MarkdownPreviewSurface
-        largePreview={largePreview}
-        documentState={documentState}
-        documentSearch={documentSearch}
-        largeNavigationRef={largeNavigationRef}
-        scrollCacheKey={scrollCacheKey}
-        foundation={foundation}
-        viewport={viewport}
-        reviewActions={reviewActions}
-        components={components}
-        filePath={filePath}
-        showTableOfContents={showTableOfContents}
-        onCloseTableOfContents={onCloseTableOfContents}
-      />
-      <SelectionAddToChatPopover
-        rootRef={foundation.rootRef}
-        enabled={chatWorktreeId !== null && chatRelativePath !== null}
-        readQuotable={(root) =>
-          chatRelativePath === null
-            ? null
-            : readMarkdownPreviewChatSelection(root, displayedContent, chatRelativePath)
-        }
-        onAdd={(text, button) =>
-          chatWorktreeId &&
-          openAddToChatMenuAt({
-            worktreeId: chatWorktreeId,
-            quote: formatNativeChatQuote(text),
-            launchSource: 'native_chat',
-            x: button.left,
-            y: button.bottom
-          })
-        }
-      />
+      <MarkdownPreviewTableFileScope filePath={filePath}>
+        <MarkdownPreviewSurface
+          largePreview={largePreview}
+          documentState={documentState}
+          documentSearch={documentSearch}
+          largeNavigationRef={largeNavigationRef}
+          scrollCacheKey={scrollCacheKey}
+          foundation={foundation}
+          viewport={viewport}
+          reviewActions={reviewActions}
+          components={components}
+          filePath={filePath}
+          showTableOfContents={showTableOfContents}
+          onCloseTableOfContents={onCloseTableOfContents}
+        />
+        <SelectionAddToChatPopover
+          rootRef={foundation.rootRef}
+          enabled={chatWorktreeId !== null && chatRelativePath !== null}
+          readQuotable={(root) =>
+            chatRelativePath === null
+              ? null
+              : readMarkdownPreviewChatSelection(root, displayedContent, chatRelativePath)
+          }
+          onAdd={(text, button) =>
+            chatWorktreeId &&
+            openAddToChatMenuAt({
+              worktreeId: chatWorktreeId,
+              quote: formatNativeChatQuote(text),
+              launchSource: 'native_chat',
+              x: button.left,
+              y: button.bottom
+            })
+          }
+        />
+      </MarkdownPreviewTableFileScope>
     </MarkdownPreviewAnnotationContext>
   )
 }

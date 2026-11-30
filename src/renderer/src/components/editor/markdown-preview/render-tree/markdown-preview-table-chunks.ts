@@ -1,5 +1,10 @@
 import type { Element, RootContent } from 'hast'
 import {
+  layoutMarkdownPreviewTableColumns,
+  markdownPreviewColumnSize,
+  markdownPreviewTableSize
+} from './markdown-preview-table-layout'
+import {
   countMarkdownPreviewNodes,
   getMarkdownPreviewTreeText,
   isMarkdownPreviewBlockTooLarge
@@ -101,6 +106,18 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
       ? { line: firstRowStart.line - 1, column: 1 }
       : headerEnd
   let rowOffset = 0
+  const columnWidths = layoutMarkdownPreviewTableColumns(
+    headerCells.map((cell, index) => {
+      const texts = [getMarkdownPreviewTreeText(cell)]
+      for (const row of rows) {
+        const cells = elements(row)
+        const bodyCell = cells?.[index]
+        texts.push(bodyCell ? getMarkdownPreviewTreeText(bodyCell) : '')
+      }
+      return texts
+    })
+  )
+  const tableKey = String(node.position?.start.line ?? 0)
   return groups.map((groupRows, index) => {
     const properties = { ...node.properties }
     if (index > 0) {
@@ -108,16 +125,18 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     }
     properties.dataPreviewTableStart = index === 0
     properties.dataPreviewTableEnd = index === groups.length - 1
-    properties.style = 'table-layout: fixed; width: 100%'
+    properties.dataPreviewTableKey = tableKey
+    properties.dataPreviewColumnWidths = columnWidths.join(' ')
+    properties.style = `table-layout: fixed; width: ${markdownPreviewTableSize(columnWidths)}; min-width: 100%`
     properties.ariaLabel = columnLabel
     const colgroup: Element = {
       type: 'element',
       tagName: 'colgroup',
       properties: {},
-      children: headerCells.map(() => ({
+      children: columnWidths.map((width) => ({
         type: 'element',
         tagName: 'col',
-        properties: { style: `width: ${100 / headerCells.length}%` },
+        properties: { style: markdownPreviewColumnSize(width) },
         children: []
       }))
     }
