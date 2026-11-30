@@ -88,11 +88,11 @@ export function botIdleItemsNote(
     return null
   }
   const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
+  const fix = `Check for work Orca cannot track, including terminal agents. If work is still running, keep In progress; otherwise start it, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
   const text =
     fresh.length === 1
-      ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`
-      : `[Orca: Items ${fresh.join(', ')} are In progress but nothing is running for them: ${fix}]`
+      ? `[Orca: Item ${fresh[0]} is In progress with no linked live worker or active automation. ${fix}]`
+      : `[Orca: Items ${fresh.join(', ')} are In progress with no linked live worker or active automation. ${fix}]`
   const given = (): void => {
     memo.delete(sessionId)
     memo.set(sessionId, new Map(own.map((item) => [item.number, item.key])))
