@@ -27,7 +27,7 @@ function decodeClipboardImageBuffer(
 }
 
 /**
- * A paste event's image arrives as untrusted IPC data; only a bounded PNG or JPEG reaches the decoder.
+ * A paste event's image arrives as untrusted IPC data; only a bounded PNG reaches the decoder.
  * Null when absent or unusable, so a source app's malformed image still pastes from the clipboard.
  */
 export async function capturedClipboardImagePng(bytes: unknown): Promise<Buffer | null> {
@@ -40,9 +40,8 @@ export async function capturedClipboardImagePng(bytes: unknown): Promise<Buffer 
   assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const mimeType = detectImageFileSignature(buffer)?.mimeType
-  // nativeImage decodes only PNG and JPEG; unreadable dimensions could not be bounded before decoding.
-  const dimensions =
-    mimeType === 'image/png' || mimeType === 'image/jpeg' ? readRasterImageDimensions(buffer) : null
+  // Unreadable dimensions could not be bounded before decoding.
+  const dimensions = mimeType === 'image/png' ? readRasterImageDimensions(buffer) : null
   const image = dimensions ? decodeClipboardImageBuffer(buffer, dimensions) : null
   return image && !image.isEmpty() ? encodeClipboardNativeImagePng(image) : null
 }

@@ -61,10 +61,9 @@ async function clipboardEventImageArgs(eventImage: Blob | undefined) {
   if (isWebClientLocation()) {
     return { eventImage }
   }
-  // Electron IPC cannot clone a Blob, and main decodes only PNG and JPEG. Other types re-read the
-  // clipboard, as does a macOS copied file gone from disk. Its size would be a sync stat, so check
-  // the bytes once read; oversized ones read the clipboard.
-  if (eventImage.type !== 'image/png' && eventImage.type !== 'image/jpeg') {
+  // IPC cannot clone a Blob. Only Chromium's PNG is sent: a copied file's JPEG would lose its EXIF
+  // rotation. Size is checked after reading (File.size on a copied file is a sync stat).
+  if (eventImage.type !== 'image/png') {
     return {}
   }
   const bytes = await eventImage.arrayBuffer().catch(() => null)

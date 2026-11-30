@@ -56,7 +56,10 @@ describe('capturedClipboardImagePng', () => {
 
   it.each([
     ['a type nativeImage cannot decode', Buffer.from('GIF89a')],
-    ['a truncated JPEG header', new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])],
+    [
+      'a JPEG, whose EXIF rotation decoding would drop',
+      new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])
+    ],
     ['a truncated PNG header', png(ihdr(1, 1), chunk('IEND')).subarray(0, 16)]
   ])('leaves %s to the clipboard read without decoding it', async (_name, input) => {
     expect(await capturedClipboardImagePng(input)).toBeNull()
