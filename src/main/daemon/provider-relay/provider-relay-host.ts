@@ -20,6 +20,8 @@ import {
   prepareProviderRelayDirectory,
   type ProviderRelayDirectory as Prepared
 } from './provider-relay-directory'
+import { windowsJobObjectApi } from '../../windows/windows-job-object'
+import { WindowsKillOnCloseJob } from '../../windows/windows-kill-on-close-job'
 
 const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
@@ -52,6 +54,11 @@ export class ProviderRelayHost {
     this.options.log(event, details)
   )
   private readonly platform: NodeJS.Platform
+  /** Each Windows agent's tree, held until its relay goes; the daemon's death closes them all. */
+  private readonly windowsJobs = new Map<
+    string,
+    { job: WindowsKillOnCloseJob; exited: Promise<void> }
+  >()
   private ready: Promise<Prepared> | null = null
   private disposed = false
   private disposing: Promise<void> | null = null
@@ -78,9 +85,9 @@ export class ProviderRelayHost {
     return this.options.daemonInstance ?? null
   }
 
-  /** Windows keeps today's launch until a Job Object ties agents to this daemon's life. */
+  /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   get supported(): boolean {
-    return this.platform !== 'win32'
+    return this.platform !== 'win32' || windowsJobObjectApi() !== null
   }
 
   /** Running agents plus ended ones whose output no client has acked yet (bounded by expiry). */
@@ -120,6 +127,10 @@ export class ProviderRelayHost {
       return { refused: 'unavailable' }
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
+    const job = this.platform === 'win32' ? WindowsKillOnCloseJob.create() : null
+    if (this.platform === 'win32' && !job) {
+      return { refused: 'unavailable' }
+    }
     const managed = spawn(
       { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
       {
@@ -127,9 +138,19 @@ export class ProviderRelayHost {
         allowHost: false,
         platform: this.platform,
         inheritedEnv: {},
-        ownerExecutable: spec.ownerExecutable
+        ownerExecutable: spec.ownerExecutable,
+        ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
+    // An agent outside its job would outlive this daemon; the app launches it as today instead.
+    if (job?.unassigned) {
+      void managed.terminateTree()
+      job.terminate()
+      return { refused: 'unavailable' }
+    }
+    if (job) {
+      this.windowsJobs.set(relayId, { job, exited: managed.exitPromise })
+    }
     const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
     managed.child.on('error', (error: Error & { code?: unknown }) => void (failure.error ??= error))
     const relay = new ProviderRelay({
@@ -287,6 +308,10 @@ export class ProviderRelayHost {
     const relays = [...this.relays.values()]
     this.relays.clear()
     await waitAtMost(Promise.all(relays.map((relay) => relay.dispose())), DISPOSE_WAIT_MS)
+    for (const { job } of this.windowsJobs.values()) {
+      job.terminate()
+    }
+    this.windowsJobs.clear()
   }
 
   private requireRelay(relayId: unknown): ProviderRelay {
@@ -318,11 +343,23 @@ export class ProviderRelayHost {
   private remove(relay: ProviderRelay): void {
     this.retention.clear(relay)
     this.toolRelayFront?.forgetKept(relay.relayId)
+    this.endWindowsJob(relay)
     if (this.registered(relay)) {
       this.relays.delete(relay.relayId)
       void relay.dispose()
       this.options.onLiveCountChanged()
     }
+  }
+
+  /** A retired relay's agent may have left processes behind; its job ends them once the agent's
+   *  own close (which a live one is given) has run. */
+  private endWindowsJob(relay: ProviderRelay): void {
+    const held = this.windowsJobs.get(relay.relayId)
+    if (!held) {
+      return
+    }
+    this.windowsJobs.delete(relay.relayId)
+    void held.exited.then(() => held.job.terminate())
   }
 
   private expireWhenAbandoned(relay: ProviderRelay): void {

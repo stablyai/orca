@@ -325,7 +325,7 @@ export function listKeptProviderRelays(clients: () => Promise<DaemonClient[]>): 
 
 /** Only a local chat of a keepable provider that had an agent at its last run can have one kept. */
 export function providerRelayMayKeep(provider: string, ownerOnLocalHost: boolean): boolean {
-  return ownerOnLocalHost && process.platform !== 'win32' && keepableProviders.has(provider)
+  return ownerOnLocalHost && keepableProviders.has(provider)
 }
 
 export function providerRelayChatsIdleStoppedThisRun(): ReadonlySet<string> {

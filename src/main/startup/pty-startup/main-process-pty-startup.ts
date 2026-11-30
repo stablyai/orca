@@ -233,8 +233,8 @@ export function bindTerminalRuntimeStartupServices(
       }
     )
   }
-  // Chat agents run under the terminal daemon so they outlive a restart; Windows keeps today's launch.
-  if ((process.platform === 'darwin' || process.platform === 'linux') && !state.isServeMode) {
+  // Chat agents run under the terminal daemon so they outlive a restart.
+  if (!state.isServeMode) {
     installProviderRelayRoute({
       current: async () => {
         await state.localPtyProviderStartupReady

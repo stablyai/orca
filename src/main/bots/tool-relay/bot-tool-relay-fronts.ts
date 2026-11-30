@@ -77,7 +77,7 @@ export class ToolRelayFronts {
 
   /**
    * The front of the daemon start the chat's agent runs on: the one its kept agent runs under, or
-   * the one new agents go to. Null where there is none (an older daemon, Windows, a remote host),
+   * the one new agents go to. Null where there is none (an older daemon, a remote host),
    * or where that start couldn't keep the agent, so the launch wouldn't run under it.
    */
   async current({ chatKey, cwd }: ToolRelayKeep): Promise<ToolRelayFront | null> {

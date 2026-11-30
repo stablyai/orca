@@ -21,9 +21,10 @@ export function opensSharedCodexServer(open: CodexConnectionOpen): boolean {
   return sharedOpeners.has(open)
 }
 
-/** Off, a custom Codex command, or Windows: the chat spawns its own app-server (relayed on macOS
- *  and Linux). On: it leases a thread on a shared one. Windows can't tell one chat's processes from
- *  another's under a shared server, so its Stop couldn't prove the chat's commands ended. */
+/** Off, a custom Codex command, or Windows: the chat spawns its own app-server, relayed where the
+ *  daemon can keep it. On: it leases a thread on a shared one. Windows can't tell one chat's
+ *  processes from another's under a shared server, so its Stop couldn't prove the chat's commands
+ *  ended. */
 export function codexConnectionOpener(
   deps: Pick<CodexStructuredSessionAdapterDeps, 'openConnection' | 'sharedServers'>,
   sessionId: string,
@@ -40,15 +41,14 @@ export function codexConnectionOpener(
     return deps.openConnection
   }
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
-  // Windows launches its own as always. One whose tool grants end with this app starts its own too,
-  // but first reattaches the chat's kept agent, so no second one ever runs beside it.
+  // Windows never shares one: a shared server's Stop can't be attributed to one chat there. One
+  // whose tool grants end with this app starts its own, but first reattaches the chat's kept agent,
+  // so no second one ever runs beside it.
   if (launch.customCommand || platform === 'win32' || deps.sharedServers?.() !== true) {
-    return platform === 'win32'
-      ? spawnCodexAppServerConnection
-      : spawnRelayedCodexAppServerConnection({
-          chatKey: sessionId,
-          ...(launch.appBoundGrants ? { only: 'reattach' as const } : {})
-        })
+    return spawnRelayedCodexAppServerConnection({
+      chatKey: sessionId,
+      ...(launch.appBoundGrants ? { only: 'reattach' as const } : {})
+    })
   }
   const skillRoots = codexSkillRoots({
     ...(launch.visuals ? { visualsSkillsRoot: launch.visuals.skill.skillsRoot } : {}),
