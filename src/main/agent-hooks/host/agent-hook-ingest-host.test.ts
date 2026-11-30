@@ -293,11 +293,15 @@ describe('agent-hook stateless ingest host', () => {
     expect(resDisabled.status).toBe(404)
 
     fake.handles[1]!.crash(1)
-    await vi.waitFor(() => {
-      expect(fake.spawnCount()).toBe(3)
-      const content = readFileSync(server.endpointFilePath!, 'utf8')
-      expect(content).not.toContain(`ORCA_AGENT_HOOK_PORT=${recoveredPort}`)
-    })
+    // Second crash restart uses the 1 s backoff slot, which exceeds vi.waitFor's 1 s default.
+    await vi.waitFor(
+      () => {
+        expect(fake.spawnCount()).toBe(3)
+        const content = readFileSync(server.endpointFilePath!, 'utf8')
+        expect(content).not.toContain(`ORCA_AGENT_HOOK_PORT=${recoveredPort}`)
+      },
+      { timeout: 3_000 }
+    )
     const afterDisabledRestartPort = Number(
       readFileSync(server.endpointFilePath!, 'utf8').match(/ORCA_AGENT_HOOK_PORT=(\d+)/)?.[1] ?? 0
     )
