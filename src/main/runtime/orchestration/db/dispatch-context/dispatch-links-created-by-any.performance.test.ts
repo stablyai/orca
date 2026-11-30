@@ -72,9 +72,9 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
     expect(
       plan.some((line) => line.includes('USING INDEX idx_dispatch_creator_orca_session_id'))
     ).toBe(true)
-    expect(plan.some((line) => line.includes('USING INDEX idx_dispatch_creator_pane_session'))).toBe(
-      true
-    )
+    expect(
+      plan.some((line) => line.includes('USING INDEX idx_dispatch_creator_pane_session'))
+    ).toBe(true)
     expect(
       plan.some((line) => line.includes('USING INDEX idx_remote_dispatches_creator_session'))
     ).toBe(true)
@@ -102,7 +102,9 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
         SELECT rowid FROM remote_dispatches
         WHERE creator_pane_key IN (SELECT value FROM json_each(?2))
           AND (creator_orca_session_id IS NULL OR creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))
-      `).some((line) => line.includes('USING COVERING INDEX idx_remote_dispatches_creator_pane_session'))
+      `).some((line) =>
+        line.includes('USING COVERING INDEX idx_remote_dispatches_creator_pane_session')
+      )
     ).toBe(true)
 
     // Leading-column compatibility: single-column creator_pane_key lookups still use both indexes.
@@ -122,7 +124,9 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
         )
         .all('tab-1:leaf-1')
         .map((row) => String(row.detail ?? ''))
-        .some((line) => line.includes('USING COVERING INDEX idx_remote_dispatches_creator_pane_session'))
+        .some((line) =>
+          line.includes('USING COVERING INDEX idx_remote_dispatches_creator_pane_session')
+        )
     ).toBe(true)
 
     // Correctness control: returns each matching dispatch once (local + remote) and short-circuits empty inputs.

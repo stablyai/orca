@@ -128,7 +128,9 @@ describe('bot SQLite partial/covering index query plans', () => {
          WHERE status = 'needs_you'`
     )
     expect(
-      needsYouPlan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_covering'))
+      needsYouPlan.some((line) =>
+        line.includes('USING COVERING INDEX idx_items_needs_you_covering')
+      )
     ).toBe(true)
     expect(needsYouPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
 
