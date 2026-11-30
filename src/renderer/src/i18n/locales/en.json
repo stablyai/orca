@@ -21809,6 +21809,13 @@
         "retryChats": "Retry",
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
         "modelAndEffortValue": "{{model}} · {{effort}}",
+        "modelShortcuts": "Model shortcuts",
+        "modelShortcutName": "Shortcut name",
+        "editModelShortcut": "Edit {{name}}",
+        "removeModelShortcut": "Remove shortcut",
+        "saveModelShortcut": "Save shortcut",
+        "modelShortcutSaveFailed": "Could not save model shortcuts.",
+        "addModelShortcut": "Add shortcut for {{model}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
         "signInForModels": "Sign in to see the models you can use."

@@ -1,8 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverContent } from '@/components/ui/popover'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -27,6 +25,12 @@ import { sayNativeChatSessionOptionTranslated as say } from './native-chat-sessi
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import { NativeChatModelPickerTrigger } from './NativeChatModelPickerTrigger'
+import {
+  NativeChatModelShortcutButtons,
+  NativeChatModelShortcutSettings
+} from './NativeChatModelShortcuts'
+import { useNativeChatModelShortcuts } from './native-chat-model-shortcuts'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -36,6 +40,7 @@ export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
   isWorking: boolean
+  agent?: string
   pickerRequest?: NativeChatOptionPickerRequest | null
   /** Where focus lands after a visit that changed something; see `useNativeChatPickerFocusReturn`. */
   focusComposer?: () => void
@@ -81,77 +86,8 @@ function pillAccessibleName(title: string, value: string, t: Translate = transla
       })
 }
 
-function PickerTrigger({
-  triggerRef,
-  ...props
-}: {
-  modelLabel: string
-  /** The options' values, shown after the model; empty when there are none to show. */
-  optionsLabel: string
-  accessibleName: string
-  tooltipLabel: string
-  disabled: boolean
-  disabledReason: string | null
-  dispatched: boolean
-  triggerRef: React.Ref<HTMLButtonElement>
-  onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <PopoverTrigger asChild>
-          <Button
-            ref={triggerRef}
-            type="button"
-            variant="ghost"
-            size="xs"
-            aria-label={props.accessibleName}
-            aria-disabled={props.disabled || undefined}
-            className="max-w-64"
-            onClick={(event) => {
-              if (props.disabled) {
-                event.preventDefault()
-              }
-            }}
-            onKeyDown={(event) => {
-              if (props.disabled) {
-                if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
-                  event.preventDefault()
-                }
-                return
-              }
-              props.onKeyDown(event)
-            }}
-          >
-            <span data-composer-label className="flex min-w-0 items-center gap-1">
-              <span className="truncate text-chat-foreground">{props.modelLabel}</span>
-              {props.optionsLabel ? <span className="shrink-0">{props.optionsLabel}</span> : null}
-              <ChevronDown className="size-3" />
-            </span>
-            <SlidersHorizontal data-composer-compact-icon className="hidden size-3.5" />
-          </Button>
-        </PopoverTrigger>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        <div className="space-y-0.5">
-          <div className="line-clamp-2 max-w-64 break-words">{props.tooltipLabel}</div>
-          {props.disabledReason ? <div>{props.disabledReason}</div> : null}
-          {props.dispatched ? (
-            <div>
-              {t(
-                'components.native-chat.composer.sentNotConfirmed',
-                'Sent to the agent — not confirmed'
-              )}
-            </div>
-          ) : null}
-        </div>
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
 function SessionOptionPopover(props: {
+  agent?: string
   demandModelCatalog?: () => void
   cliUpdate?: SessionOptionsCliUpdate
   model: SessionOptionDescriptor
@@ -192,6 +128,16 @@ function SessionOptionPopover(props: {
     wasOpen.current = open
   }, [open, demandModelCatalog])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
+  const { shortcuts, update } = useNativeChatModelShortcuts(props.agent)
+  const modelChoices = model.kind.type === 'select' && !model.action ? model.kind.choices : []
+  const currentModelId =
+    model.kind.type === 'select' && model.valueSource !== 'unknown'
+      ? (model.fallbackModel ?? model.kind.currentValue)
+      : undefined
+  const canSetModel =
+    model.settable &&
+    !pendingIds.has(model.id) &&
+    (!props.isWorking || model.transport === 'agent-session')
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const modelLabel = nativeChatModelPillLabel(model, say)
   const effort = options.find((option) => option.id === 'effort')
@@ -220,7 +166,9 @@ function SessionOptionPopover(props: {
     if (pendingIds.has(descriptor.id)) {
       return
     }
-    focusReturn.notePick()
+    if (open) {
+      focusReturn.notePick()
+    }
     // Why: effort is the last thing set before typing, so its level closes the picker.
     if (descriptor.id === 'effort') {
       setOpen(false)
@@ -246,9 +194,28 @@ function SessionOptionPopover(props: {
     props.onAction(descriptor)
   }
 
+  const applyShortcut = (modelId: string): void => {
+    if (canSetModel && modelChoices.some((choice) => choice.value === modelId)) {
+      set(model, modelId)
+      if (open) {
+        setOpen(false)
+      } else {
+        props.focusComposer?.()
+      }
+    }
+  }
+  const shortcutProps = {
+    shortcuts,
+    choices: modelChoices,
+    currentModelId,
+    canSetModel,
+    onApply: applyShortcut
+  }
+
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
-      <PickerTrigger
+      <NativeChatModelShortcutButtons {...shortcutProps} />
+      <NativeChatModelPickerTrigger
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={tooltipLabel}
@@ -345,6 +312,9 @@ function SessionOptionPopover(props: {
           onSet={set}
           onAction={act}
         />
+        {props.agent && model.kind.type === 'select' && !model.action ? (
+          <NativeChatModelShortcutSettings key={props.agent} {...shortcutProps} onUpdate={update} />
+        ) : null}
       </PopoverContent>
     </Popover>
   )
@@ -354,6 +324,7 @@ function NativeChatSessionOptionPickersInner({
   surface,
   snapshot,
   isWorking,
+  agent,
   pickerRequest,
   focusComposer
 }: NativeChatSessionOptionPickersProps): React.JSX.Element | null {
@@ -387,6 +358,7 @@ function NativeChatSessionOptionPickersInner({
   return (
     <div className="flex min-w-0 items-center text-chat-foreground-faint">
       <SessionOptionPopover
+        agent={agent}
         demandModelCatalog={surface.demandModelCatalog}
         cliUpdate={surface.cliUpdate}
         model={model}
