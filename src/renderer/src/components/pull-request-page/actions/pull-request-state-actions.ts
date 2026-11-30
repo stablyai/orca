@@ -11,6 +11,8 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { changePullRequestState, mergePullRequest, setPullRequestAutoMerge } from './merge-actions'
 import { markPullRequestReadyForReview } from './ready-for-review'
+import { submitPullRequestReview } from './submit-review'
+import type { GitHubPRReviewEvent } from '../../../../../shared/github/pull-requests/pr-review-submission'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
 
 export type PullRequestStateActions = {
@@ -21,11 +23,14 @@ export type PullRequestStateActions = {
   statePending: boolean
   mergePending: boolean
   readyPending: boolean
+  reviewPending: boolean
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
   changeState: (nextState: 'open' | 'closed') => void
   merge: (method: GitHubPRMergeMethod, mergeDisabled: boolean) => void
   setAutoMerge: (mergePresentation: GitHubPRMergeStatePresentation) => void
   markReady: () => void
+  /** Resolves true when GitHub accepted the review. */
+  submitReview: (event: GitHubPRReviewEvent, body: string) => Promise<boolean>
 }
 
 /** One owner for the page's PR state writes, shared by the header menu and the status bar. */
@@ -53,6 +58,7 @@ export function usePullRequestStateActions({
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
   const [readyPending, setReadyPending] = useState(false)
+  const [reviewPending, setReviewPending] = useState(false)
   const patchWorkItem = useAppStore((s) => s.patchWorkItem)
   const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
   const confirm = useConfirmationDialog()
@@ -91,6 +97,7 @@ export function usePullRequestStateActions({
     statePending,
     mergePending,
     readyPending,
+    reviewPending,
     mergeMethods,
     changeState: (nextState) =>
       void changePullRequestState({
@@ -152,6 +159,24 @@ export function usePullRequestStateActions({
         mergeTarget,
         setReadyPending,
         applyStatePatch,
+        onMutated
+      })
+    },
+    submitReview: async (event, body) => {
+      if (!canMergeWithRepoContext || reviewPending) {
+        return false
+      }
+      return submitPullRequestReview({
+        item,
+        event,
+        body,
+        commitId: headSha ?? item.headSha ?? null,
+        repoPath,
+        repoId,
+        sourceContext,
+        prRepo,
+        reviewTarget: mergeTarget,
+        setReviewPending,
         onMutated
       })
     }

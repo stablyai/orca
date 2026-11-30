@@ -23,6 +23,7 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
 - GitHub PR conversation comments and inline review-thread comments have a reaction picker matching GitHub's eight reactions (👍 👎 😄 😕 ❤️ 🎉 🚀 👀). Existing chips are toggles. GitLab comments stay unchanged.
 - Grouped PR comment sections sort newest-first so a fresh reply bubbles its thread to the top. The Timeline tab stays oldest-first.
 - When a GitHub pull request has failing checks, use **Fix broken checks** from the PR view to hand the failed check names and links to an agent.
+- Use **Review** at the top of the PR view to submit a GitHub review: write a summary, pick **Comment**, **Approve**, or **Request changes**, and submit (`⌘ Enter` / `Ctrl+Enter`). Comment and Request changes need a summary. The review is attached to the commit you were reading, so GitHub marks it outdated if someone pushed in the meantime. GitHub doesn't let you approve or request changes on your own pull request, and a review you already started on github.com must be finished there first. **Review on GitHub** in the same box opens the PR's Files page for line-by-line review. Without a local repo or a paired server to send the review through, **Review** opens that page directly.
 
 ### Auto-merge
 

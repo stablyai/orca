@@ -6,6 +6,8 @@ import { markPRReadyForReview } from '../../github/client/update/pr-ready'
 import { mergePR } from '../../github/client/merge/merge-pr'
 import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
 import { removePRReviewers, requestPRReviewers } from '../../github/client/update/pr-reviewers'
+import { submitPRReview } from '../../github/client/create/submit-pr-review'
+import type { GitHubPRReviewEvent } from '../../../shared/github/pull-requests/pr-review-submission'
 import { rerunPRChecks } from '../../github/client/check/rerun-pr-checks'
 import { setPRAutoMerge } from '../../github/client/merge/pr-auto-merge'
 import { updatePRState } from '../../github/client/update/pr-state'
@@ -237,6 +239,36 @@ export function registerGitHubPRMutationHandlers(
         args.reviewers,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
+        ...getGitHubLocalGitOptionArgs(store, repo)
+      )
+      broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
+      return result
+    }
+  )
+
+  ipc.handle(
+    'gh:submitPRReview',
+    async (
+      event,
+      args: GitHubRepoScopedArgs & {
+        prNumber: number
+        reviewEvent: GitHubPRReviewEvent
+        body: string
+        commitId?: string | null
+        prRepo?: GitHubOwnerRepo | null
+      }
+    ) => {
+      const repo = assertRegisteredGitHubRepo(args, store)
+      const result = await submitPRReview(
+        repo.path,
+        {
+          prNumber: args.prNumber,
+          event: args.reviewEvent,
+          body: args.body,
+          commitId: args.commitId ?? null,
+          prRepo: args.prRepo ?? null
+        },
+        getGitHubRepoConnectionId(repo),
         ...getGitHubLocalGitOptionArgs(store, repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)

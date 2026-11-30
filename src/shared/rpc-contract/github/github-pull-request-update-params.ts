@@ -3,6 +3,7 @@ import { RepoSelector, SlugRepo } from './github-repo-target-params'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { FullGitObjectId } from '../source-control/git-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { GITHUB_PR_REVIEW_EVENTS } from '../../github/pull-requests/pr-review-submission'
 
 export const UpdatePrTitle = lazyZodSchema(() =>
   RepoSelector.extend({
@@ -81,6 +82,17 @@ export const RemovePrReviewers = lazyZodSchema(() =>
     prNumber: z.number().int().positive(),
     prRepo: SlugRepo.nullable().optional(),
     reviewers: z.array(z.string()).min(1)
+  })
+)
+
+export const SubmitPrReview = lazyZodSchema(() =>
+  RepoSelector.extend({
+    prNumber: z.number().int().positive(),
+    prRepo: SlugRepo.nullable().optional(),
+    reviewEvent: z.enum(GITHUB_PR_REVIEW_EVENTS),
+    // Blank is valid for an approval; the main-side writer enforces a body for the other events.
+    body: z.string(),
+    commitId: FullGitObjectId.nullable().optional()
   })
 )
 
