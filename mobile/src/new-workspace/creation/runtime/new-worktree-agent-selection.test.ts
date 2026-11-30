@@ -19,8 +19,11 @@ describe('withProjectDefaultAgent', () => {
 
   it('layers the project default over loaded host settings and keeps the rest', () => {
     expect(
-      withProjectDefaultAgent({ defaultTuiAgent: 'claude', disabledTuiAgents: ['gemini'] }, 'codex')
-    ).toEqual({ defaultTuiAgent: 'codex', disabledTuiAgents: ['gemini'] })
+      withProjectDefaultAgent(
+        { defaultTuiAgent: 'claude', disabledTuiAgents: ['opencode'] },
+        'codex'
+      )
+    ).toEqual({ defaultTuiAgent: 'codex', disabledTuiAgents: ['opencode'] })
   })
 
   it('leaves host settings alone without a project default', () => {
