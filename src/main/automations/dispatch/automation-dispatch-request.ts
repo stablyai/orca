@@ -192,7 +192,14 @@ export async function requestAutomationDispatch(
           ? { applied: true, run: ctx.runs.updateRun({ runId: run.id, ...result }) }
           : { applied: false, run: returnDurable(current) }
       },
-      isDispatching: () => readRun().status === 'dispatching',
+      // A stopped service or a removed automation reads as no longer dispatching.
+      isDispatching: () => {
+        try {
+          return readRun().status === 'dispatching'
+        } catch {
+          return false
+        }
+      },
       dispatcher: async (request) => {
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
         await dispatcher.prepare?.()

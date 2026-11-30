@@ -19,6 +19,7 @@ import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agen
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
 import { buildAutomationWorktreeCreateArgs } from './automation-workspace-create'
+import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 
 const TERMINAL_ONLY_MESSAGE = 'An automation starts a terminal agent only.'
@@ -41,9 +42,10 @@ export async function launchAutomationTerminalAgent(
     run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'trigger'>
     target: AutomationRepoRunTarget
     runs: readonly AutomationRun[]
+    gate: AutomationLaunchGate
   }
 ): Promise<AutomationTerminalAgentLaunch> {
-  const { automation, run, target } = request
+  const { automation, run, target, gate } = request
   const agent = automation.agentId
   const selectedTarget =
     automation.workspaceMode === 'existing'
@@ -63,8 +65,10 @@ export async function launchAutomationTerminalAgent(
       return reused
     }
   }
+  gate.check()
   const execution: AgentLaunchSurfaceExecution = {
     runtime,
+    signal: gate.signal,
     intent: {
       agent,
       // The workspace factory supplies create arguments from the automation.
@@ -77,6 +81,7 @@ export async function launchAutomationTerminalAgent(
     terminalOnly: true,
     workspaces: {
       createWorktree: async ({ startupAgent, startupPrompt }) => {
+        gate.check()
         if (startupAgent === undefined) {
           throw new Error(TERMINAL_ONLY_MESSAGE)
         }
@@ -125,6 +130,7 @@ export async function launchAutomationTerminalAgent(
         throw new Error(TERMINAL_ONLY_MESSAGE)
       },
       createTerminalAgent: async ({ worktreeId, startupPrompt }) => {
+        gate.check()
         const resolved = selectedWorkspace
         if (!resolved) {
           throw new Error('The target workspace is no longer available.')
@@ -154,8 +160,14 @@ export async function launchAutomationTerminalAgent(
           ...(startupPrompt ? { promptRodeLaunchCommand: true } : {})
         }
       },
-      deliverTerminalPrompt: ({ handle, prompt, terminalCreation }) =>
-        runtime.deliverStartupFollowup(handle, { agent, prompt: prompt.text }, { terminalCreation })
+      deliverTerminalPrompt: ({ handle, prompt, terminalCreation }) => {
+        gate.check()
+        return runtime.deliverStartupFollowup(
+          handle,
+          { agent, prompt: prompt.text },
+          { terminalCreation }
+        )
+      }
     }
   }
   const opened = await openAgentLaunch(execution)
@@ -206,11 +218,13 @@ async function sendToReusableSession(
     runs: readonly AutomationRun[]
     text: string
     target: AutomationRepoRunTarget
+    gate: AutomationLaunchGate
   },
   workspaceDisplayName: string | null,
   physicalHostId: string
 ): Promise<AutomationTerminalAgentLaunch | null> {
   const { automation, text } = request
+  request.gate.check()
   const worktreeId = requireWorkspaceId(automation)
   const session = findReusableAutomationRun({
     automationId: automation.id,
@@ -243,6 +257,7 @@ async function sendToReusableSession(
   if (
     !session ||
     !(await deliverTerminalAgentLaunchPrompt({
+      signal: request.gate.signal,
       runtime,
       handle: session.handle,
       agent: automation.agentId,

@@ -156,10 +156,13 @@ export function createRuntimeAutomationService(input: {
         }
         if (run.status === 'dispatching') {
           const records = runtime.openedAgentSessionRecordStore()
+          const automation = store.listAutomations().find((entry) => entry.id === run.automationId)
+          // A run that sends its own prompt (a chat, or any run of an agent identity) is settled, and
+          // its owner told, by observeCompletion, not stranded silently.
           if (
             (records && readAutomationRunReceipt(records, run)) ||
-            store.listAutomations().find((entry) => entry.id === run.automationId)?.surface ===
-              'chat'
+            automation?.surface === 'chat' ||
+            automation?.bot
           ) {
             return `automation:${run.id}`
           }

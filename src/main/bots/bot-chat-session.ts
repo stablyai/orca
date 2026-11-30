@@ -71,6 +71,15 @@ export type BotRunFields = {
   beforeDelivery?: () => boolean
 }
 
+/** Every send of a run's prompt asks this last: a withdrawn run (it already failed) sends nothing. */
+export function assertBotRunWanted(run: Pick<BotRunFields, 'beforeDelivery'> | undefined): void {
+  if (run?.beforeDelivery?.() === false) {
+    throw Object.assign(new Error('This run had already failed to start, so Orca withdrew it.'), {
+      name: 'AbortError'
+    })
+  }
+}
+
 /** A message to a bot's session, as native chat sends it. */
 export function botMessageBody(
   text: string,
@@ -95,8 +104,6 @@ export type BotChatSender =
   | { kind: 'took-over'; tookOver: TookOverNotice }
 
 type Delivered = { sessionId: string; outcome: StructuredSessionTurnOutcome; fingerprint: string }
-
-const BOT_RUN_WITHDRAWN = 'This run had already failed to start, so its prompt was not sent.'
 
 // One Chat change per bot at a time, so two first messages cannot each create a Chat.
 const queues = new Map<string, Promise<void>>()
@@ -176,9 +183,7 @@ export function botChatSessions(deps: BotChatDependencies) {
             ? { from }
             : {}
     const body = { ...botMessageBody(text, run), ...sender }
-    if (run?.beforeDelivery?.() === false) {
-      throw new Error(BOT_RUN_WITHDRAWN)
-    }
+    assertBotRunWanted(run)
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
       host: turnHost,
@@ -189,7 +194,9 @@ export function botChatSessions(deps: BotChatDependencies) {
         ...(from ? {} : { personsMessage: true }),
         operationId: run?.messageId ?? mintAgentSessionOperationId(Date.now()),
         expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
-        delivery: 'queue'
+        delivery: 'queue',
+        // Asked again once a mutation queued ahead of it lets the send run.
+        ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {})
       }
     })
     return { sessionId, outcome, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }

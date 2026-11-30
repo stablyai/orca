@@ -18,7 +18,7 @@ import {
 } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
-import { requireStructuredHost, type BotRunFields } from './bot-chat-session'
+import { assertBotRunWanted, requireStructuredHost, type BotRunFields } from './bot-chat-session'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
@@ -235,7 +235,10 @@ export async function deliverTurn(
     if (await (await host.journalReads(turn.sessionId)).operationSent(turn.operationId)) {
       return undefined
     }
-    const beforeRun = () => assertTurnActive(groups, message, turn)
+    const beforeRun = () => {
+      assertBotRunWanted(run)
+      assertTurnActive(groups, message, turn)
+    }
     beforeRun()
     // A hand-off serves the person's post it continues, whose words and images it carries.
     const original =
