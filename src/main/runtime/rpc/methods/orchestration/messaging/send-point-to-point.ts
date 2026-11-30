@@ -44,6 +44,7 @@ export function sendPointToPointMessage(args: {
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   markWorkerDoneMutationEffectFree: (() => void) | undefined
   withSendWarnings: SendReceipt
+  deferNudge?: (nudge: () => void) => void
 }): unknown {
   const {
     params,
@@ -203,7 +204,11 @@ export function sendPointToPointMessage(args: {
     messageType === 'worker_done'
       ? db.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
-  committed.nudge()
+  if (args.deferNudge) {
+    args.deferNudge(committed.nudge)
+  } else {
+    committed.nudge()
+  }
   return committed.receipt
 }
 

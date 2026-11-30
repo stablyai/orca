@@ -199,6 +199,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
     }
+    if (result.result.interrupt?.state === 'unconfirmed') {
+      process.exitCode = 1
+    }
     if (!flags.has('full')) {
       if ('delivery' in result.result) {
         const followUp = withResolvedNextCommands(result.result)

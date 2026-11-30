@@ -25,7 +25,7 @@ export function supportsWorkerInterrupt(status: unknown): boolean {
 }
 
 export type WorkerInterruptReceipt = {
-  state: 'interrupted' | 'idle'
+  state: 'interrupted' | 'idle' | 'unconfirmed'
   message: string
 }
 

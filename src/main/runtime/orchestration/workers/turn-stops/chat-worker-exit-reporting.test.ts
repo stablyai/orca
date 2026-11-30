@@ -469,7 +469,10 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
   // The ordinary delivery lane starts another turn in the same conversation.
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
   expect(current.dispatch.mock.calls[0]?.[0].body.blocks).toEqual([
-    expect.objectContaining({ type: 'text', text: expect.stringContaining('Continue the dispatched task') })
+    expect.objectContaining({
+      type: 'text',
+      text: expect.stringContaining('Continue the dispatched task')
+    })
   ])
   expect(activeProviderContext(worker.record()).head?.handle.nativeId).toBe(thread)
   expect(await worker.readReports()).toEqual([])
@@ -502,7 +505,8 @@ it('interrupts a working chat through Dispatch mail and accepts its report from 
 it('resumes mail when an idle conversation close runs before interrupt confirmation', async () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
   onTestFinished(() => clock.mockRestore())
-  const { current, dispatch, ctx } = await startWorker()
+  const { current, dispatch, database, ctx } = await startWorker()
+  const to = `dispatch:${dispatch.id}`
   const entered = deferred<void>()
   const release = deferred<void>()
   current.cancelTurn.mockImplementationOnce(async () => {
@@ -515,7 +519,7 @@ it('resumes mail when an idle conversation close runs before interrupt confirmat
     'orchestration.send',
     {
       from: 'term_coordinator',
-      to: `dispatch:${dispatch.id}`,
+      to,
       interrupt: true,
       subject: 'Continue after closing'
     },
@@ -527,9 +531,11 @@ it('resumes mail when an idle conversation close runs before interrupt confirmat
       throw new Error('the send settled before cancelling the working turn')
     })
   ])
+  const mail = database.getUnreadMessages(to)
   const closed = current.host.close(SESSION, 'evict')
   release.resolve()
   await closed
   await expect(sent).resolves.toMatchObject({ interrupt: { state: 'interrupted' } })
+  expect(mail.map(({ subject }) => subject)).toEqual(['Continue after closing'])
   await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
 })

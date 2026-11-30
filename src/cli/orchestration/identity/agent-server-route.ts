@@ -77,6 +77,12 @@ export async function refuseAgentServerRoute(
       `Your mailbox is on this Orca; replies from ${name} arrive here. Drop ${route}.`
     )
   }
+  if (command === 'send' && ctx.flags.has('interrupt')) {
+    throw new RuntimeClientError(
+      'agent_server_route_refused',
+      'Use orca orchestration send --environment local --to dispatch:<id> --interrupt --subject <text> to interrupt by Dispatch from this Orca.'
+    )
+  }
   const verb = command === 'send' ? 'message an agent' : 'start a worker'
   throw new RuntimeClientError(
     'agent_server_route_refused',
