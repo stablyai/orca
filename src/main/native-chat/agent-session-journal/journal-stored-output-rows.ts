@@ -4,7 +4,7 @@ import { JOURNAL_DOMAIN_ITEM_COLUMNS } from './journal-domain-item-read-columns'
 import type { ItemsByKindRowRead } from './journal-items-by-kind-page'
 import {
   hasJournalStoredOutput,
-  hydrateJournalItemOutput,
+  lazyJournalItemOutput,
   journalItemOutputPreview,
   journalStoredOutputWrites,
   journalStoredTextJsonBytes,
@@ -66,15 +66,21 @@ export function hydrateJournalStoredItem<T extends AgentJournalRenderItem>(
   if (!hasJournalStoredOutput(item)) {
     return hydrateJournalTextTail(db, prefix, item)
   }
-  const held =
-    blob === undefined
-      ? db
-          .prepare(
-            'SELECT output_blob FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
-          )
-          .get(...prefix, item.itemId)?.output_blob
-      : blob
-  return hydrateJournalItemOutput(item, held instanceof Uint8Array ? held : null)
+  // Read on first use of the output; a revision check keeps a later rewrite's blob out.
+  return lazyJournalItemOutput(item, () => {
+    let held = blob
+    if (held === undefined) {
+      try {
+        held = db
+          .prepare(`SELECT output_blob FROM journal_items
+            WHERE session_id=? AND epoch=? AND item_id=? AND revision=?`)
+          .get(...prefix, item.itemId, item.revision)?.output_blob
+      } catch {
+        held = null
+      }
+    }
+    return held instanceof Uint8Array ? held : null
+  })
 }
 
 export type JournalStoredItemRow<V> = {

@@ -1,0 +1,97 @@
+import type * as Zlib from 'node:zlib'
+import { afterEach, expect, it, vi } from 'vitest'
+import Database from '../../sqlite/sync-database'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
+import { runJournalTransaction } from './database/journal-database'
+import { JournalSqlScope } from './journal-sql-scope'
+import { readOperationWindowItems } from './journal-operation-window-rows'
+import { readJournalDomainLatestTaskList } from './journal-domain-latest-task-list'
+import { readJournalDomainItems } from './journal-sql-item-reads'
+import { readJournalDomainItemDetail } from './journal-domain-item-presentation'
+import { readJournalStoredItem } from './journal-stored-output-rows'
+
+const decodes = vi.hoisted(() => ({ count: 0 }))
+vi.mock('node:zlib', async (load) => {
+  const actual = await load<typeof Zlib>()
+  return {
+    ...actual,
+    zstdDecompressSync: (...args: Parameters<typeof actual.zstdDecompressSync>) => {
+      decodes.count++
+      return actual.zstdDecompressSync(...args)
+    }
+  }
+})
+
+const target = { sessionId: 'chat', epoch: 'epoch' }
+const prefix = [target.sessionId, target.epoch] as const
+const OUTPUT = 'line of tool output\n'.repeat(2_000)
+const databases: Database.Database[] = []
+afterEach(() => {
+  for (const db of databases.splice(0)) {
+    db.close()
+  }
+})
+
+function chat(): Database.Database {
+  const db = new Database(':memory:')
+  databases.push(db)
+  migrateJournalDomainSchema(db)
+  db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',10,1)`).run()
+  const item: AgentJournalRenderItem = {
+    itemId: 'tool',
+    revision: 1,
+    sequence: 10,
+    observedAt: 1,
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      callId: 'tool',
+      input: { command: 'cat big.log' },
+      state: 'completed',
+      output: { head: OUTPUT, byteLength: OUTPUT.length, digest: 'd', truncated: false }
+    }
+  }
+  runJournalTransaction(db, () =>
+    writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
+  )
+  return db
+}
+
+it('decompresses a stored output only when a read uses it', () => {
+  const db = chat()
+  const row = db.prepare(`SELECT payload_json, output_blob FROM journal_items`).get()!
+  expect(row.output_blob).toBeInstanceOf(Uint8Array)
+  decodes.count = 0
+
+  // Reads that look only at a tool call's name, input or state never decode its output.
+  const item = readJournalStoredItem(db, prefix, row.payload_json)
+  expect(item.body.kind === 'tool-call' && [item.body.name, item.body.state]).toEqual([
+    'shell',
+    'completed'
+  ])
+  const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+  const decoded = scope.decode<AgentJournalRenderItem>(row.payload_json, row.output_blob)
+  expect(decoded.body.kind === 'tool-call' && decoded.body.input).toEqual({
+    command: 'cat big.log'
+  })
+  readOperationWindowItems(scope, 0, { withoutToolOutput: true })
+  readJournalDomainLatestTaskList(scope)
+  readJournalDomainItems(db, target, {
+    kind: 'items-by-kind',
+    kinds: ['tool-call'],
+    afterOrdinal: -1,
+    limit: 10,
+    outputs: 'preview'
+  })
+  expect(decodes.count).toBe(0)
+
+  // Using the output, sending the item or reading it whole restores the full text.
+  expect(structuredClone(item).body).toMatchObject({ output: { head: OUTPUT, truncated: false } })
+  expect(readJournalDomainItemDetail(db, target, 'tool')?.body).toMatchObject({
+    output: { head: OUTPUT, truncated: false }
+  })
+  expect(decodes.count).toBe(2)
+})

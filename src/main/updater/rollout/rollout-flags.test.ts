@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  latestRolloutConfig,
   parseRolloutConfig,
   recordRolloutPayload,
   resetRolloutConfigForTests,
@@ -111,6 +112,18 @@ it('saves the newest of two overlapping payloads, so a kill switch is not lost',
     userData.dir = '/nonexistent'
     resetRolloutConfigForTests()
   }
+})
+
+it('keeps a received kill switch when its save failed and the next entry is unreadable', async () => {
+  // '/nonexistent' fails every save.
+  resetRolloutConfigForTests()
+  const payload = (entry: unknown) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': entry } }
+  })
+  await recordRolloutPayload(payload({ state: 'off' }))
+  await recordRolloutPayload(payload({ state: 'off', percent: 'invalid' }))
+  expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+  resetRolloutConfigForTests()
 })
 
 it('narrows only stable builds with a percentage; prerelease keeps the helper', () => {

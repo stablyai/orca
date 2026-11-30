@@ -204,7 +204,8 @@ async function drainRolloutSaves(): Promise<void> {
     while (pending) {
       const patch = pending
       pending = null
-      const config = applyRolloutPatch(patch, lastRecorded)
+      // Against what this process last received, not last saved: a failed save must not lift a switch.
+      const config = applyRolloutPatch(patch, receivedConfig ?? lastRecorded)
       // Held before notifying and whatever the save does, so a writer opened later starts from it.
       receivedConfig = config
       for (const listener of listeners) {

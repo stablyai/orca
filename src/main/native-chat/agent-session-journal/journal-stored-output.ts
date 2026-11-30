@@ -77,6 +77,35 @@ export function journalStoredTextJsonBytes(item: AgentJournalRenderItem): number
   return payload && marker ? (marker.jsonBytes ?? payload.byteLength * 6 + 2) : 0
 }
 
+/**
+ * The UTF-8 JSON length a stored row's item takes once restored, exactly, from its row text and
+ * marker alone; null when the marker records no length.
+ */
+export function journalStoredRowRestoredBytes(
+  rowJson: string,
+  item: AgentJournalRenderItem
+): number | null {
+  const payload = bodyPayload(item.body)
+  const marker = storedMarker(payload)
+  if (!payload || marker?.jsonBytes === undefined) {
+    return null
+  }
+  const restored = {
+    head: '',
+    byteLength: payload.byteLength,
+    digest: payload.digest,
+    truncated: marker.truncated
+  }
+  // The stored payload's JSON gives way to the restored one, whose empty head becomes the text.
+  return (
+    Buffer.byteLength(rowJson, 'utf8') -
+    Buffer.byteLength(JSON.stringify(payload), 'utf8') +
+    Buffer.byteLength(JSON.stringify(restored), 'utf8') -
+    2 +
+    marker.jsonBytes
+  )
+}
+
 /** SQL for a row's restored text JSON length from its marker, NULL when the row stores none. */
 export const JOURNAL_STORED_JSON_BYTES_SQL = `COALESCE(
   json_extract(payload_json,'$.body.output.stored.jsonBytes'),
@@ -145,6 +174,39 @@ export function journalItemOutputPreview<T extends AgentJournalRenderItem>(item:
   }
   const { head, byteLength, digest } = payload
   return withPayload(item, { head, byteLength, digest, truncated: true })
+}
+
+/**
+ * The item with its stored text restored on the first read of its output (or patch). A read that
+ * never touches it never decodes; sending, saving or comparing the item reads it, so they get it whole.
+ */
+export function lazyJournalItemOutput<T extends AgentJournalRenderItem>(
+  item: T,
+  blob: () => Uint8Array | null
+): T {
+  const key = item.body.kind === 'tool-call' ? 'output' : item.body.kind === 'diff' ? 'patch' : null
+  if (!key || !storedMarker(bodyPayload(item.body))) {
+    return item
+  }
+  const body: Record<string, unknown> = { ...item.body }
+  const settle = (value: unknown) =>
+    Object.defineProperty(body, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    })
+  Object.defineProperty(body, key, {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const restored = bodyPayload(hydrateJournalItemOutput(item, blob()).body)
+      settle(restored)
+      return restored
+    },
+    set: settle
+  })
+  return { ...item, body: body as T['body'] }
 }
 
 /** Unreadable blobs keep the marker, so a rewrite keeps the blob rather than an empty head. */

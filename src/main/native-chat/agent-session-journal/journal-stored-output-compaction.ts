@@ -80,7 +80,9 @@ export function compactJournalStoredOutputPage(
     const size = Number(header.bytes)
     if (
       rows >= PAGE_ROWS ||
-      (rows > 0 && (bytes + size > PAGE_BYTES || performance.now() - started >= PAGE_MS))
+      (rows > 0 && bytes + size > PAGE_BYTES) ||
+      // Time counts from the first header, so a page of skipped rows also stops on time.
+      (scanned > 0 && performance.now() - started >= PAGE_MS)
     ) {
       more = true
       break

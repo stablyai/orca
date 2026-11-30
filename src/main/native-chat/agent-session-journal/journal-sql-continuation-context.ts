@@ -10,7 +10,7 @@ import type {
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import type { SqliteBindings, SqliteRow } from '../../sqlite/sqlite-statement'
 import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
-import { hasJournalStoredOutput } from './journal-stored-output'
+import { hasJournalStoredOutput, journalStoredRowRestoredBytes } from './journal-stored-output'
 
 const PAGE = 256
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -143,16 +143,13 @@ function readJournalDomainContinuationPage(
     for (const row of rows) {
       last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
       count++
-      const item = hydrateJournalStoredItem(
-        db,
-        prefix,
-        JSON.parse(String(row.payload_json)),
-        row.output_blob
-      )
-      const taken =
-        row.output_blob instanceof Uint8Array
-          ? cutStoredContinuedField(item)
-          : takeContinuedField(item)
+      const json = String(row.payload_json)
+      const parsed: AgentJournalRenderItem = JSON.parse(json)
+      // By the row's marker, not its blob: an older build can leave a blob behind an inline row.
+      const stored = hasJournalStoredOutput(parsed)
+      const restoredBytes = stored ? journalStoredRowRestoredBytes(json, parsed) : null
+      const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob)
+      const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
       if (taken) {
         continued.push({
           index: items.length,
@@ -197,18 +194,24 @@ function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch
 
 /** A text restored from its row's blob is cut as EXPORT_PAYLOAD cuts an inline one. */
 function cutStoredContinuedField(
-  item: AgentJournalRenderItem
+  item: AgentJournalRenderItem,
+  /** The restored row's UTF-8 JSON, which is what octet_length measures for an inline row. */
+  restoredBytes: number | null
 ): Pick<JournalContinuedPayload, 'field' | 'bytes'> | null {
+  if (restoredBytes !== null && restoredBytes <= CONTINUED_ROW_BYTES) {
+    return null
+  }
   const field = item.body.kind === 'diff' ? 'patch' : 'output'
   const payload = continuedPayload(item, field)
   if (!payload) {
     return null
   }
   const text = Buffer.from(payload.head, 'utf8')
-  // The restored row's UTF-8 JSON, which is what octet_length measures for an inline row.
+  // A marker from before recorded lengths is measured on the restored item.
   if (
     text.length <= CONTINUED_TEXT_BYTES ||
-    Buffer.byteLength(JSON.stringify(item), 'utf8') <= CONTINUED_ROW_BYTES
+    (restoredBytes === null &&
+      Buffer.byteLength(JSON.stringify(item), 'utf8') <= CONTINUED_ROW_BYTES)
   ) {
     return null
   }
