@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { openBotChat } from '@/lib/bot-catalog'
-import { useBotForWorkspace } from './bot-workspace'
+import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
@@ -10,10 +10,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { revealSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useBotHostDown } from '@/lib/bot-host-views'
 
-/** A bot's page always has its Home tab, this account's own on a shared agent; the runtime keeps the
- *  Chat or makes a new one, e.g. after an agent change. */
+/** An agent's page always has its Home tab, this account's own on a shared agent; the runtime keeps the
+ *  Chat or makes a new one, e.g. after an agent change. Viewing another person's workspace never opens a Home. */
 export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
-  const bot = useBotForWorkspace(workspaceId)
+  const resolved = useWorkspaceAgent(workspaceId)
+  const bot = resolved?.isOwnWorkspace ? resolved.agent : null
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const agent = bot?.agent ?? null
