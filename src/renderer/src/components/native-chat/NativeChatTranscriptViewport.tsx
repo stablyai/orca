@@ -23,6 +23,7 @@ export function NativeChatTranscriptViewport({
   onJump,
   overlays,
   label,
+  memoryKey,
   children
 }: {
   scrollRef: Ref<HTMLDivElement>
@@ -36,14 +37,17 @@ export function NativeChatTranscriptViewport({
   overlays?: ReactNode
   /** The scroller's accessible name; the conversation by default. */
   label?: string
+  /** This transcript within its chat tab, for disclosures that outlive a released view. */
+  memoryKey?: string
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosures = useNativeChatDisclosures()
+  const disclosures = useNativeChatDisclosures(memoryKey)
   return (
     <NativeChatDisclosureContext.Provider value={disclosures}>
       <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
-        <div className="relative min-h-0 flex-1">
+        {/* Never shorter than the worker chip that sits on its end (0 without one). */}
+        <div className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1">
           <div
             ref={scrollRef}
             {...scrollerProps}
@@ -52,7 +56,7 @@ export function NativeChatTranscriptViewport({
             data-native-chat-scroll
             aria-label={label ?? t('components.native-chat.transcriptLabel', 'Conversation')}
             // Browser anchoring would add unattributed movement beside the follow policy's anchor.
-            className="scrollbar-sleek relative h-full overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
+            className="scrollbar-sleek relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
           >
             <NativeChatTranscriptScrollContext.Provider value={toolRunScroll}>
               {children}

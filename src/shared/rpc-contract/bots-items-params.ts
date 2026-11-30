@@ -53,6 +53,8 @@ export const BotItemsSet = lazyZodSchema(() =>
   z.object({
     ...Caller,
     item: Item,
+    /** The item version that informed this write. Older hosts drop this field. */
+    expectedVersion: z.number().int().positive().optional(),
     title: OptionalString,
     description: OptionalPlainString,
     doneMeans: OptionalPlainString,
@@ -219,7 +221,11 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
 )
 
 export const BotItemsOwnerOpened = lazyZodSchema(() =>
-  z.object({ botId: requiredString('Missing bot') })
+  z.object({
+    botId: requiredString('Missing bot'),
+    /** Optional upper bound (the newest event the view showed), so unseen later events stay unread. */
+    seenEventId: OptionalString
+  })
 )
 
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>

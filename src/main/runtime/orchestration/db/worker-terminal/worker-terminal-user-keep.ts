@@ -35,7 +35,7 @@ function findResources(db: OrchestrationDb, paneKey: string, matchSql: string): 
   const candidates = db.db
     .prepare(
       `SELECT id, owner_dispatch_id, pane_key FROM worker_terminal_resources
-        WHERE ${matchSql} AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
+        WHERE ${matchSql} AND pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
         ORDER BY updated_at DESC`
     )
     .all(paneKeyMatchSuffix(paneKey)) as PaneResource[]
