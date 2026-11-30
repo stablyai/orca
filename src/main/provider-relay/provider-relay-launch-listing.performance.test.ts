@@ -101,6 +101,18 @@ it.skipIf(process.platform === 'win32')(
         liveness.providerRelayRunLiveness(record(0), { fresh: true })
       )
       expect(counts().lists).toBe(2)
+      // A startup slower than the launch listing's window renews it once, not once per chat.
+      vi.useFakeTimers({ now: Date.now() + 6 * 60_000, toFake: ['Date'] })
+      try {
+        await mapWithConcurrency(relays.slice(1), 4, (_, index) =>
+          rebind.withProviderRelayRebind(`chat-${index + 1}`, () =>
+            liveness.providerRelayRunLiveness(record(index + 1), { fresh: true })
+          )
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(counts().lists).toBeLessThanOrEqual(3 + 4)
     }
   }
 )

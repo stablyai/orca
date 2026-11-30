@@ -20,7 +20,7 @@ import {
   providerRelayMayKeep,
   providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
-import { providerRelayLaunchListing } from './provider-relay-launch-listing'
+import { providerRelayLaunchListing, rememberLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
@@ -98,10 +98,10 @@ async function decide(
   }
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
   // A startup reattach reads its start's launch listing; its failed attach asks fresh after.
-  const launched =
-    ask !== null && providerRelayRebinding(record.sessionId)
-      ? providerRelayLaunchListing(placement.daemon.instance, record.sessionId)
-      : null
+  const rebinding = ask !== null && providerRelayRebinding(record.sessionId)
+  const launched = rebinding
+    ? providerRelayLaunchListing(placement.daemon.instance, record.sessionId)
+    : null
   const listing =
     launched ??
     (client
@@ -111,6 +111,11 @@ async function decide(
           null
         )
       : null)
+  // An aged-out launch listing is replaced by this fresh one, so a slow startup still lists each
+  // start about once per window rather than once per chat.
+  if (rebinding && !launched) {
+    rememberLaunchListing(placement.daemon.instance, listing)
+  }
   if (client && listing) {
     const info = listing.get(placement.relayId)
     if (info && keptProviderRelayOutstanding(info)) {
