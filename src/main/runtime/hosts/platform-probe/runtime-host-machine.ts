@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../../shared/shell/launch/powershell-command-encoding'
 import type { HostMachine } from '../../../../shared/execution-host/host-machine-line'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -16,11 +17,8 @@ const MAC_SYSTEM_PROFILER = '/usr/sbin/system_profiler'
 // Boot load can stall the probe for seconds; status publishers bound their own wait.
 const PROBE_TIMEOUT_MS = 10_000
 const PROBE_MAX_OUTPUT_BYTES = 64 * 1024
-const WINDOWS_COMPUTER_SYSTEM_COMMAND =
-  "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
-  '$c = Get-CimInstance Win32_ComputerSystem; $o = Get-CimInstance Win32_OperatingSystem; ' +
-  '[pscustomobject]@{ PCSystemType = $c.PCSystemType; Model = $c.Model; Manufacturer = $c.Manufacturer; ' +
-  'SystemFamily = $c.SystemFamily; ProductType = $o.ProductType } | ConvertTo-Json -Compress'
+// Exported for the win32 round-trip test. The preamble pins UTF-8 so a CJK Model/Manufacturer/SystemFamily survives PowerShell 5.1's OEM code page.
+export const WINDOWS_COMPUTER_SYSTEM_COMMAND = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; ${POWERSHELL_UTF8_OUTPUT_PREAMBLE}$c = Get-CimInstance Win32_ComputerSystem; $o = Get-CimInstance Win32_OperatingSystem; [pscustomobject]@{ PCSystemType = $c.PCSystemType; Model = $c.Model; Manufacturer = $c.Manufacturer; SystemFamily = $c.SystemFamily; ProductType = $o.ProductType } | ConvertTo-Json -Compress`
 const LINUX_DMI_DIR = '/sys/class/dmi/id'
 
 /** `final` marks an answer worth memoizing; a fallback from a failed probe is retried later. */
