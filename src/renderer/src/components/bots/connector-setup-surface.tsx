@@ -37,7 +37,7 @@ export function ConnectorSetupPill({
       role="status"
       aria-labelledby={textId}
       data-connector-setup-surface=""
-      className="fixed bottom-9 left-1/2 z-40 flex h-9 w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border border-black/14 bg-popover pr-1 pl-0.5 text-[13px] text-popover-foreground shadow-floating dark:border-white/14"
+      className="fixed bottom-9 left-1/2 z-40 flex h-9 w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border border-floating-border bg-popover pr-1 pl-0.5 text-[13px] text-popover-foreground shadow-floating"
     >
       <span aria-hidden className="relative shrink-0">
         <BotAppBrandLogo app={connector} />

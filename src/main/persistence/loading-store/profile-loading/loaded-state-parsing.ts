@@ -253,11 +253,14 @@ export class LoadedStateParsingOperations {
       chatUiLaunchTipAudience ?? this.cohorts.captureChatUiLaunchTipAudience(undefined)
     const migrated = {
       ...this.cohorts.carryChatUiChoices(
-        this.cohorts.keepAppRailOffForExistingProfiles(
-          this.cohorts.seedWorktreeCardStyle(
-            this.cohorts.keepResumeOnRestartOffForExistingProfiles(
-              this.cohorts.migrateTelemetry(current, fileExistedOnLoad),
-              parsed
+        this.cohorts.seedDeleteOrcaChatsWithWorkspace(
+          this.cohorts.keepAppRailOffForExistingProfiles(
+            this.cohorts.seedWorktreeCardStyle(
+              this.cohorts.keepResumeOnRestartOffForExistingProfiles(
+                this.cohorts.migrateTelemetry(current, fileExistedOnLoad),
+                parsed
+              ),
+              rawSavedProfile
             ),
             rawSavedProfile
           ),

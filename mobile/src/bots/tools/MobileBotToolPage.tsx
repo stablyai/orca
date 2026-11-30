@@ -7,6 +7,7 @@ import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -172,10 +173,26 @@ export function MobileBotToolPage(props: {
     <>
       <SheetHeader
         title={name}
-        subtitle={botToolSignInLine(face, t, props.hostName) ?? undefined}
+        subtitle={
+          face === 'update-needed'
+            ? undefined
+            : (botToolSignInLine(face, t, props.hostName) ?? undefined)
+        }
         onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
       />
       {props.banner}
+      {face === 'update-needed' ? (
+        <SettingsSection first>
+          <HostUpdateNotice
+            variant="row"
+            hostName={props.hostName}
+            feature={t(
+              'bots.tools.signInNeedsNewerOrca',
+              'Signing in to apps needs a newer version.'
+            )}
+          />
+        </SettingsSection>
+      ) : null}
       {trouble ? (
         <SettingsSection title={t('bots.tools.problem', 'Problem')} first>
           <ListRow

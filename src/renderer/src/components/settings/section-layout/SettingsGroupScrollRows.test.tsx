@@ -19,7 +19,9 @@ function renderRows(count: number): HTMLElement {
   ))
   const { container } = render(
     <SettingsGroup title="List">
-      <SettingsGroupScrollRows rowCount={rows.length}>{rows}</SettingsGroupScrollRows>
+      <SettingsGroupScrollRows rowCount={rows.length} label="List">
+        {rows}
+      </SettingsGroupScrollRows>
     </SettingsGroup>
   )
   return container
@@ -41,24 +43,51 @@ it('caps six or more rows in a scroller that keeps every row', () => {
   expect(wrapper?.querySelectorAll('[data-settings-row]')).toHaveLength(8)
 })
 
+it('makes a capped list keyboard-scrollable only when its rows have nothing to focus', async () => {
+  const list = (interactive: boolean): React.JSX.Element => (
+    <SettingsGroup title="List">
+      <SettingsGroupScrollRows rowCount={6} label="Agents list">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} data-settings-row="">
+            {interactive ? <button type="button">Row {index + 1}</button> : `Row ${index + 1}`}
+          </div>
+        ))}
+      </SettingsGroupScrollRows>
+    </SettingsGroup>
+  )
+  const { container, rerender } = render(list(false))
+  const scroller = container.querySelector<HTMLElement>('[data-settings-scroller]')
+  await waitFor(() => expect(scroller?.getAttribute('tabindex')).toBe('0'))
+  expect(scroller?.getAttribute('role')).toBe('group')
+  expect(scroller?.getAttribute('aria-label')).toBe('Agents list')
+
+  // Rows that gain a control hand Tab back to it, so the scroller leaves the tab order.
+  rerender(list(true))
+  await waitFor(() => expect(scroller?.hasAttribute('tabindex')).toBe(false))
+  expect(scroller?.hasAttribute('role')).toBe(false)
+  expect(scroller?.hasAttribute('aria-label')).toBe(false)
+})
+
 // Layout stub: each list row is as tall as its data-height and sits below its earlier siblings.
 function stubRowLayout(): void {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement
   ) {
     let top = 0
+    let height = 0
     if (this.hasAttribute('data-settings-row')) {
+      height = Number(this.getAttribute('data-height') ?? 0)
       for (let row = this.previousElementSibling; row; row = row.previousElementSibling) {
         top += Number(row.getAttribute('data-height') ?? 0)
       }
     }
     return {
       top,
-      bottom: top,
+      bottom: top + height,
       left: 0,
       right: 0,
       width: 0,
-      height: 0,
+      height,
       x: 0,
       y: top,
       toJSON: () => ({})
@@ -107,7 +136,7 @@ function sizedRows(heights: [key: string, height: number][]): React.JSX.Element[
   ))
 }
 
-it('caps the scroller where the sixth row starts as rows resize or are replaced', async () => {
+it('caps the scroller halfway down the sixth row as rows resize or are replaced', async () => {
   stubRowLayout()
   const { resize } = stubResizeObserver()
   // A taller row (wrapped, or with an install line) inside the first five raises the cap.
@@ -123,7 +152,7 @@ it('caps the scroller where the sixth row starts as rows resize or are replaced'
   ]
   const view = (heights: [string, number][]): React.JSX.Element => (
     <SettingsGroup title="List">
-      <SettingsGroupScrollRows rowCount={heights.length}>
+      <SettingsGroupScrollRows rowCount={heights.length} label="List">
         {sizedRows(heights)}
       </SettingsGroupScrollRows>
     </SettingsGroup>
@@ -137,14 +166,15 @@ it('caps the scroller where the sixth row starts as rows resize or are replaced'
     }
     return found
   }
-  expect(scroller?.style.maxHeight).toBe('238px')
+  // The sixth row starts at 238px; half of its 44px shows below the first five.
+  expect(scroller?.style.maxHeight).toBe('260px')
 
   // Row c grows while row h shrinks by the same amount: the rows block keeps its size, but the
   // sixth row moves down, and the observer must see it through row c.
   row('c').setAttribute('data-height', '74')
   row('h').setAttribute('data-height', '14')
   resize(row('c'), row('h'))
-  expect(scroller?.style.maxHeight).toBe('268px')
+  expect(scroller?.style.maxHeight).toBe('290px')
 
   // Replacing a row above the boundary moves the sixth row without any resize report.
   rerender(
@@ -159,12 +189,19 @@ it('caps the scroller where the sixth row starts as rows resize or are replaced'
       ['h', 14]
     ])
   )
-  await waitFor(() => expect(scroller?.style.maxHeight).toBe('314px'))
+  await waitFor(() => expect(scroller?.style.maxHeight).toBe('336px'))
 
   // The replacement row is observed from then on.
   row('b2').setAttribute('data-height', '50')
   resize(row('b2'))
-  expect(scroller?.style.maxHeight).toBe('274px')
+  expect(scroller?.style.maxHeight).toBe('296px')
+
+  // The sixth row's own height sets how much of it shows: it grows while row g shrinks, and the
+  // observer must see it through row f.
+  row('f').setAttribute('data-height', '80')
+  row('g').setAttribute('data-height', '8')
+  resize(row('f'), row('g'))
+  expect(scroller?.style.maxHeight).toBe('314px')
 
   // While hidden (zero layout rects), the scroller does not clamp itself to 0px.
   for (const element of container.querySelectorAll('[data-settings-row]')) {

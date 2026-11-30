@@ -784,6 +784,7 @@
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",
+      "permissionsAgentList": "Berechtigungen für neue Chats, nach Agent",
       "permissionsDescription": "Nur für neue Chats. Agentenspezifische Standardwerte befinden sich unter Einstellungen → Agenten.",
       "description": "Aussehen und Verhalten von Chats auswählen.",
       "names": {
@@ -4690,6 +4691,7 @@
         "9abc59f814": "Aktualisierung verfügbar",
         "aad383aecc": "Versionshinweise",
         "b1d867f4fb": "Terminal-Sitzungen werden während der Aktualisierung nicht unterbrochen.",
+        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen.",
         "09a55c39b5": "Wird installiert…",
         "ea2a41adbe": "Die neueste Version ist installiert.",
         "ba5ffc949c": "Es wird nach Aktualisierungen gesucht…",
@@ -6007,7 +6009,6 @@
             "946d9f94d0": "Abbrechen",
             "67c4ecda49": "Erzwingt das Beenden dieses Terminals. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
             "92924a14e3": "Arbeitsbereiche bereinigen",
-            "27a74f91f0": "Derzeit ist nichts aktiv",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal-Sitzungen sind nicht verfügbar. Die Liste ist möglicherweise veraltet.",
@@ -6037,12 +6038,7 @@
             "0f9e50eb07": "Sonstige",
             "d406915b78": "Renderer",
             "81cd37af99": "Hauptprozess",
-            "fa6d36758d": "Sitzung {{value0}} zwangsweise beenden",
-            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?",
-            "endOrphanTerminals_one": "{{count}} verwaistes Terminal beenden",
-            "endOrphanTerminals_other": "{{count}} verwaiste Terminals beenden",
-            "orphanCount_one": "{{count}} verwaistes Terminal",
-            "orphanCount_other": "{{count}} verwaiste Terminals"
+            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Remote-Hosts verwalten…",
@@ -6139,23 +6135,16 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "Skills werden aktualisiert",
             "runningOne": "{{value0}} wird aktualisiert…",
-            "runningAria": "Skills werden aktualisiert. Zum Öffnen der Details klicken.",
             "successLabel": "Skills aktualisiert",
-            "successAria": "Skills wurden aktualisiert. Zum Öffnen der Details klicken.",
-            "attentionAria": "Einige Skill-Updates wurden übersprungen. Zum Öffnen der Details klicken.",
-            "attentionLabel": "Skills erfordern Aufmerksamkeit",
             "attentionTooltip": "Einige Skill-Updates wurden übersprungen — für Details klicken",
             "runningSkills_one": "{{count}} Skill wird aktualisiert…",
             "runningSkills_other": "{{count}} Skills werden aktualisiert…"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "Update fehlgeschlagen. Zum Ausklappen klicken.",
             "2201df6987": "Update fehlgeschlagen — für Details klicken",
             "8533c12c3c": "Aktualisierung fehlgeschlagen",
-            "962404f68e": "Update ist zur Installation bereit. Zum Ausklappen klicken.",
             "248ee5d8ef": "Orca v{{value0}} wird heruntergeladen… {{value1}}%",
             "57a29c3b0e": "Update bereit",
-            "fd1d3b3a1d": "Update wird heruntergeladen, {{value0}} Prozent. Zum Ausklappen klicken.",
             "9d13213a56": "Orca v{{value0}} ist zur Installation bereit"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -6165,7 +6154,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Speicherplatz",
             "0582df6d2e": "Scannen",
-            "f5e1a84d79": "Aktualisieren",
             "2af2174d6d": "Abbrechen",
             "5691353a21": "Wird gestoppt",
             "0583c806ac": "Die Speicherplatzbelegung der Arbeitsbereiche wurde nicht ermittelt.",
@@ -6460,29 +6448,15 @@
             "server_replaced_explanation": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne unter Einstellungen › Entfernte Orca-Server das Menü ⋯ dieses Servers und wähle „Vergessen…“. Verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln."
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "Unterbrochene Agenten öffnen, die fortgesetzt werden können",
-            "failedTooltip": "Agenten, die Orca nach dem Neustart nicht fortsetzen konnte. Für Details klicken.",
-            "checkTooltip": "Agenten, die Orca nach dem Neustart nicht fortsetzen konnte oder deren Fortsetzung nicht bestätigt werden konnte. Für Details klicken.",
-            "resumingTooltip": "Unterbrochene Agenten werden wiederhergestellt und zum Fortfahren aufgefordert…",
             "resumingProgressLabel": "Agenten werden fortgesetzt: {{value0}}/{{value1}}",
-            "resumingProgressAria": "Agenten werden fortgesetzt, {{value0}} von {{value1}} abgeschlossen. Zum Öffnen der Details klicken.",
-            "resumedTooltip": "Agenten, die Orca nach dem Neustart fortgesetzt hat. Zum Anzeigen klicken.",
             "chatsFailedLabel_one": "{{count}} Agent konnte nicht fortgesetzt werden",
             "chatsFailedLabel_other": "{{count}} Agenten konnten nicht fortgesetzt werden",
-            "chatsFailedAria_one": "{{count}} Agent konnte nicht fortgesetzt werden. Für Details klicken.",
-            "chatsFailedAria_other": "{{count}} Agenten konnten nicht fortgesetzt werden. Für Details klicken.",
             "resumedLabelCount_one": "{{count}} Agent fortgesetzt",
             "resumedLabelCount_other": "{{count}} Agenten fortgesetzt",
-            "resumedAriaCount_one": "{{count}} Agent fortgesetzt. Zum Anzeigen klicken.",
-            "resumedAriaCount_other": "{{count}} Agenten fortgesetzt. Zum Anzeigen klicken.",
-            "checkLabelCount_one": "{{count}} Agent zu prüfen",
-            "checkLabelCount_other": "{{count}} Agenten zu prüfen",
-            "checkAriaCount_one": "{{count}} Agent nach dem Fortsetzen zu prüfen. Für Details klicken.",
-            "checkAriaCount_other": "{{count}} Agenten nach dem Fortsetzen zu prüfen. Für Details klicken.",
             "labelCount_one": "{{count}} Agent zum Fortsetzen",
             "labelCount_other": "{{count}} Agenten zum Fortsetzen",
-            "ariaLabelCount_one": "{{count}} Agent kann fortgesetzt werden",
-            "ariaLabelCount_other": "{{count}} Agenten können fortgesetzt werden"
+            "checkLabelCount_one": "{{count}} Agent zu prüfen",
+            "checkLabelCount_other": "{{count}} Agenten zu prüfen"
           },
           "StatusBarUsageChangeNotices": {
             "compactTitle": "Nutzungsanzeige ist jetzt kompakt",
@@ -6575,6 +6549,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Verbleibende Nutzung anzeigen",
             "showUsed": "Verbrauchte Nutzung anzeigen"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Nicht angezeigt",
+            "notShown": "Nicht angezeigt, gemäß Googles Vorgaben",
+            "why": "Um Googles Vorgaben zu folgen, liest Orca das aktuelle Kontingent von Antigravity nicht aus. Wenn es aufgebraucht ist, erhältst du trotzdem einen Hinweis."
           }
         }
       },
@@ -15306,10 +15285,6 @@
             "653c105ecc": "Weitere PR-Aktionen",
             "f316a8ca2b": "Keine offenen Kommentare ausgewählt.",
             "d00ebdc402": "{{value0}} Kommentare mit KI erledigen",
-            "5eb2163b6b": "Vor dem Start eines Agenten den Prompt prüfen. Nach der Übermittlung des Prompts markiert Orca die ausgewählten Threads auf der Plattform als erledigt und antwortet auf Kommentare, die es nicht erledigen kann.",
-            "f273f2271c": "Agent gestartet. {{value0}} als erledigt markiert, auf {{value1}} geantwortet, {{value2}} übersprungen, {{value3}} fehlgeschlagen.{{value4}}",
-            "aa95b81a3a": "Agent gestartet. {{value0}} als erledigt markiert, auf {{value1}} geantwortet, {{value2}} übersprungen, {{value3}} fehlgeschlagen.",
-            "495b2f8c4b": "Der Agent wurde gestartet, aber die ausgewählten Kommentare konnten weder als erledigt markiert noch beantwortet werden.",
             "review": {
               "auto_retry": "Orca versucht es um {{time}} erneut.",
               "open_review": "Review öffnen",
@@ -15319,12 +15294,16 @@
               "pending": "Wird synchronisiert…",
               "branch": "Branch synchronisieren"
             },
-            "7e4b2a19c0": "Der GitHub-PR zum Antworten konnte nicht ermittelt werden.",
             "430f1a62d4": "Der ausgewählte Thread auf der Plattform konnte nicht als erledigt markiert werden.",
             "updateReactionFailed": "Die Reaktion konnte nicht aktualisiert werden.",
             "gitlabMoreActions": "Weitere MR-Aktionen",
             "gitlabLinkAnother": "Weiteren MR verknüpfen",
-            "reviewUpdatedAt": "{{review}} aktualisiert {{time}}"
+            "reviewUpdatedAt": "{{review}} aktualisiert {{time}}",
+            "5c1e8f0a7d": "Vor dem Start eines Agenten den Prompt prüfen. Nach der Übermittlung des Prompts markiert Orca die ausgewählten Threads auf der Plattform als erledigt.",
+            "3b7d0e95c2": "Agent gestartet. Threads als erledigt markiert: {{value0}}, fehlgeschlagen: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Agent gestartet. Threads als erledigt markiert: {{value0}}.",
+            "6f2a8d13b4": "Agent gestartet.",
+            "d84c2f0e61": "Der Agent wurde gestartet, aber die ausgewählten Threads konnten nicht als erledigt markiert werden."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Pushen und {{value0}} erstellen"
@@ -19841,9 +19820,13 @@
           "failed": "Diese Automatisierungsaktion wurde nicht abgeschlossen."
         },
         "externalScope": {
-          "uncheckedHost": "Externe Automatisierungsmanager auf {{hostLabel}} konnten nicht geprüft werden.",
-          "uncheckedHostCount_one": "Externe Automatisierungsmanager auf {{count}} Host konnten nicht geprüft werden.",
-          "uncheckedHostCount_other": "Externe Automatisierungsmanager auf {{count}} Hosts konnten nicht geprüft werden."
+          "uncheckedHost": "{{host}} konnte nicht geprüft werden",
+          "uncheckedHostCount_one": "{{count}} Host konnte nicht geprüft werden",
+          "uncheckedHostCount_other": "{{count}} Hosts konnten nicht geprüft werden",
+          "retryUncheckedHosts": "Erneut versuchen",
+          "uncheckedHostActions": "Host-Aktionen",
+          "removeNamedUncheckedHost": "{{host}} entfernen…",
+          "removeUncheckedHost": "Host entfernen…"
         },
         "enablement": {
           "paused": "Pausiert"
@@ -21024,7 +21007,15 @@
         "ownershipUnknownShort": "Noch nicht bereit.",
         "notAttachedShort": "Keine Verbindung.",
         "dispatchRejectedShort": "Der Agent hat abgelehnt.",
-        "unsupportedShort": "Orca kann ihn nicht fortsetzen."
+        "unsupportedShort": "Orca kann ihn nicht fortsetzen.",
+        "mayStillRunShort": "Sein Agent läuft möglicherweise noch.",
+        "notSignedInShort": "Nicht angemeldet.",
+        "notInstalledShort": "Der Agent ist nicht installiert.",
+        "conversationGoneShort": "Die gespeicherte Unterhaltung ist weg.",
+        "otherAccountShort": "Die Unterhaltung liegt in einem anderen Konto.",
+        "folderGoneShort": "Der Ordner ist weg.",
+        "startFailedShort": "Der Agent ist nicht gestartet.",
+        "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agent nicht gestartet."
       }
     },
     "i18n": {
@@ -21579,6 +21570,8 @@
         "orcaStopUpdate": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet.",
         "orcaStopQuit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
         "orcaStopCrash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
+        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
         "orcaStopRemote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
         "orcaStopCanContinue": "Die Unterhaltung kann fortgesetzt werden.",
         "orcaStopUnnamedServer": "dem entfernten Server",
@@ -22725,7 +22718,8 @@
       "offerCard": {
         "notNow": "Jetzt nicht",
         "dismiss": "Ausblenden",
-        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen."
+        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen.",
+        "maybeSent": "Nicht bestätigt, dass der Bot das erhalten hat, aber er hat es vielleicht schon."
       },
       "tidyUp": {
         "tidiedMemory": "Gedächtnis aufgeräumt",
@@ -22983,7 +22977,7 @@
         "staysDefault": "{{email}} bleibt der Standard"
       },
       "workerDock": {
-        "commandOutputPending": "Die Befehlsausgabe ist noch nicht verfügbar.",
+        "commandOutputPending": "Noch keine Ausgabe.",
         "notNow": "Nicht jetzt",
         "retry": "Erneut versuchen",
         "dismiss": "Ausblenden",
@@ -23702,7 +23696,10 @@
           "bottom": "unten",
           "scrollback": "scrollback",
           "snap": "einrasten",
-          "position": "position"
+          "position": "position",
+          "bold": "fett",
+          "bright": "hell",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",
@@ -24231,12 +24228,8 @@
           "updateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",
           "recommended": "Empfohlen",
           "unsupported": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu verwenden.",
-          "confirmTitle": "Agentenverlauf aus gelöschten Arbeitsbereichen löschen?",
-          "confirmDescription": "Orca löscht Orca-, Claude-Code- und Codex-Chats aus Arbeitsbereichen, die nicht mehr existieren, auch aus solchen, die vor heute gelöscht wurden. Chats aus Arbeitsbereichen, die du noch hast, bleiben erhalten. Gelöschte Chats lassen sich nicht wiederherstellen.",
           "cancel": "Abbrechen",
           "turnOn": "Aktivieren",
-          "title": "Agentenverlauf beim Löschen eines Arbeitsbereichs löschen",
-          "description": "Orca-, Claude-Code- und Codex-Chats aus gelöschten Arbeitsbereichen werden automatisch entfernt, um Speicherplatz freizugeben. Sie lassen sich nicht wiederherstellen.",
           "codexHistoryBadge": "Codex-Verlauf: {{size}}",
           "codexHistoryBadgeAtLeast": "Codex-Verlauf: {{size}}+",
           "codexHistoryTooltip": "Speicherplatz, den Codex auf {{host}} für seinen eigenen Chatverlauf verwendet, einschließlich Chats aus Arbeitsbereichen, die du noch hast.",
@@ -24245,7 +24238,19 @@
           "transcripts": "Transkripte",
           "diskSpace": "Speicherplatz",
           "cleanup": "Bereinigung",
-          "chatHistory": "Chatverlauf löschen"
+          "chatHistory": "Chatverlauf löschen",
+          "orcaConfirmTitle": "Orca-Chats aus gelöschten Arbeitsbereichen löschen?",
+          "orcaConfirmDescription": "Orca löscht seine Chats aus Arbeitsbereichen, die nicht mehr existieren, auch aus solchen, die vor heute gelöscht wurden. Chats aus Arbeitsbereichen, die du noch hast, bleiben erhalten. Gelöschte Chats lassen sich nicht wiederherstellen.",
+          "cliConfirmTitle": "Claude-Code- und Codex-Verlauf aus gelöschten Arbeitsbereichen löschen?",
+          "cliConfirmDescription": "Orca löscht Claude-Code- und Codex-Chats aus Arbeitsbereichen, die nicht mehr existieren, auch aus solchen, die vor heute gelöscht wurden. Chats aus Arbeitsbereichen, die du noch hast, bleiben erhalten. Gelöschte Chats lassen sich nicht wiederherstellen.",
+          "cliTitle": "Claude-Code- und Codex-Verlauf beim Löschen eines Arbeitsbereichs löschen",
+          "cliDescription": "Claude-Code- und Codex-Transkripte aus gelöschten Arbeitsbereichen werden automatisch entfernt, um Speicherplatz freizugeben. Sie lassen sich nicht wiederherstellen.",
+          "orcaTitle": "Orca-Chats beim Löschen eines Arbeitsbereichs löschen",
+          "orcaDescription": "Orca-Chats aus gelöschten Arbeitsbereichen werden automatisch entfernt, um Speicherplatz freizugeben. Sie lassen sich nicht wiederherstellen.",
+          "legacyTitle": "Agentenverlauf beim Löschen eines Arbeitsbereichs löschen",
+          "legacyDescription": "Orca-, Claude-Code- und Codex-Chats aus gelöschten Arbeitsbereichen werden automatisch entfernt, um Speicherplatz freizugeben. Sie lassen sich nicht wiederherstellen.",
+          "legacyConfirmTitle": "Agentenverlauf aus gelöschten Arbeitsbereichen löschen?",
+          "legacyConfirmDescription": "Orca löscht Orca-, Claude-Code- und Codex-Chats aus Arbeitsbereichen, die nicht mehr existieren, auch aus solchen, die vor heute gelöscht wurden. Chats aus Arbeitsbereichen, die du noch hast, bleiben erhalten. Gelöschte Chats lassen sich nicht wiederherstellen."
         }
       },
       "notifications": {
@@ -24272,6 +24277,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Git-Benutzername auf {{host}}"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Fetter Text in hellen Farben",
+        "boldBrightDescription": "Fetten Text in der hellen Variante der acht ANSI-Grundfarben darstellen. Deaktiviere dies, um die normalen Farben beizubehalten."
       }
     },
     "agentChildRow": {
@@ -25722,6 +25731,15 @@
       "currentLogin": "Aktuelle agy-Anmeldung",
       "currentNotSaved": "Aktuelle agy-Anmeldung · nicht gespeichert",
       "noEmailNotSaved": "agy hat keine E-Mail-Adresse gemeldet · nicht gespeichert",
+      "adcAuth": "AGY_ADC_AUTH ist gesetzt, daher verwenden agy und Chats gcloud · entfernen Sie es, um ein Google-Konto zu verwenden",
+      "adcAuthTerminal": "AGY_ADC_AUTH ist gesetzt, daher verwendet agy im Terminal gcloud · entfernen Sie es, um ein Google-Konto zu verwenden",
+      "adcTitle": "gcloud-Anmeldedaten",
+      "environment": "Umgebung",
+      "googleLogin": "Google-Anmeldung",
+      "expired": "Abgelaufen",
+      "expiredUnused": "Abgelaufen am {{date}} · nicht gespeichert",
+      "expiredOn": "Abgelaufen am {{date}}",
+      "signInAgain": "Erneut anmelden",
       "saveShort": "Speichern",
       "chatTitle": "Antigravity-Chat",
       "terminalTitle": "agy im Terminal",
@@ -26282,9 +26300,7 @@
       "serverGuidance": "Den Server über das Terminal oder den Dienst stoppen, mit dem er gestartet wurde, und erneut versuchen. Verbundene Geräte werden getrennt.",
       "mixedGuidance": "Alle anderen Orca-Fenster schließen und den Server über das Terminal oder den Dienst stoppen, mit dem er gestartet wurde. Verbundene Geräte werden getrennt. Anschließend erneut versuchen.",
       "instanceGuidance": "Andere Orca-Instanzen beenden und erneut versuchen. Das heruntergeladene Update bleibt bereit.",
-      "waitingAriaLabel": "Das Update wartet auf andere Orca-Instanzen. Zum Aufklappen klicken.",
-      "preparingLabel": "Update wird vorbereitet",
-      "preparingAriaLabel": "Das Update wird vorbereitet. Zum Aufklappen klicken."
+      "preparingLabel": "Update wird vorbereitet"
     },
     "wslMoveInstallHeld": "Ein Projekt wird auf seinen WSL-Host verschoben. Das Update nach Abschluss des Verschiebens installieren.",
     "wslMoveUndoInstallHeld": "Ein Projekt wird von seinem WSL-Host zurückgeholt. Das Update danach installieren.",
@@ -26737,8 +26753,6 @@
     "countUnavailable": "Terminal-Anzahl nicht verfügbar",
     "openToObserve": "Ressourcen öffnen, um Terminal-Sitzungen zu beobachten.",
     "refresh": "Aktualisieren",
-    "restartLocal": "Lokalen Daemon neu starten",
-    "killAllLocal": "Alle lokalen Sitzungen beenden",
     "killFailed": "Das Terminal konnte nicht beendet werden. Die zuletzt beobachteten Sitzungen bleiben erhalten.",
     "owner": {
       "orca": "Orca",
@@ -27450,6 +27464,7 @@
       "subject": "bei {{subject}}",
       "contains": "mit „{{text}}“",
       "from": "von {{people}}",
+      "except": "außer von {{people}}",
       "you": "dir",
       "onOwnerMessage": "bei deinen Nachrichten",
       "slackThread": "in einem Thread in {{channel}}",
@@ -28683,6 +28698,14 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage gehen",
         "linked": "hat {{links}} verknüpft",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "openChat": "Chat öffnen",
+        "onPr": "auf PR #{{number}}",
         "made": "· Element hinzugefügt",
         "madeNeedsYou": "· Element mit Status „Braucht dich“ hinzugefügt",
         "moved": "· Verschoben in den Status",
@@ -28800,7 +28823,7 @@
         "serverPr": "PR für Serverarbeit noch nicht sichtbar",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für dieses Element",
-        "automationEnded": "Beendet"
+        "watchingPr": "Beobachtet PR #{{number}}"
       },
       "menu": {
         "waiting": "Wartet…"
@@ -29048,7 +29071,8 @@
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "avatarHomeUnreadable": "Das gespeicherte Bild konnte nicht gelesen werden. Wähle es erneut aus.",
       "folderNotOwned": "Der Ordner dieses Bots konnte nicht überprüft werden.",
-      "avatarInvalid": "Dieses Bild konnte nicht verwendet werden. Wähle ein PNG- oder JPG-Bild."
+      "avatarInvalid": "Dieses Bild konnte nicht verwendet werden. Wähle ein PNG- oder JPG-Bild.",
+      "avatarTooBusy": "Dieses Bild ist zu detailreich zum Senden. Versuche es mit einem einfacheren."
     },
     "slack": {
       "setup": {
@@ -30999,17 +31023,11 @@
     "copyCommand": "Kopieren",
     "manualHint": "In einem Terminal ausführen:",
     "noOutput": "Der Befehl hat nichts ausgegeben.",
-    "heading_one": "{{count}} CLI-Update verfügbar",
-    "heading_other": "{{count}} CLI-Updates verfügbar",
     "updateAll": "Alle aktualisieren",
     "thisComputer": "Dieser Computer",
     "statusUpdating": "CLIs werden aktualisiert",
-    "statusUpdatingTooltip": "Updates der Agenten-CLIs laufen",
-    "statusFailed": "CLI-Update fehlgeschlagen",
-    "statusFailedTooltip": "Öffnen, um zu sehen, was schiefgelaufen ist",
     "statusCount_one": "{{count}} CLI-Update",
     "statusCount_other": "{{count}} CLI-Updates",
-    "statusTooltip": "Neuere Versionen der Agenten-CLIs sind verfügbar",
     "failedButton": "Update fehlgeschlagen",
     "failedChip": "Update fehlgeschlagen",
     "failedChipLabel": "Update fehlgeschlagen: Fehler anzeigen",
@@ -31032,7 +31050,10 @@
     "toastFailedCount_one": "{{count}} Update fehlgeschlagen",
     "toastFailedCount_other": "{{count}} Updates fehlgeschlagen",
     "toastClose": "Schließen",
-    "queued": "In der Warteschlange"
+    "queued": "In der Warteschlange",
+    "unreadAfterUpdate": "Orca konnte nach dem Update die Version von {{location}} nicht lesen.",
+    "readsVersion": "Orca verwendet {{agent}} {{version}} aus {{location}}.",
+    "readsBehindLatest": "Orca verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Einige Hintergrundarbeiten wurden nach wiederholten Abstürzen pausiert",

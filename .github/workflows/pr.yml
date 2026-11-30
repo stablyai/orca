@@ -700,8 +700,6 @@ jobs:
       # Free hosted ARM: 12 shards measured 361s median cold vs ~390s for 5 warm Blacksmith 8-vCPU shards.
       runner: ubuntu-24.04-arm
       phase_diagnostics: true
-      # Restore main's transform cache; the `ci:cold-unit-cache` label or ORCA_UNIT_MODULE_CACHE=off forces cold.
-      module_cache: ${{ (vars.ORCA_UNIT_MODULE_CACHE == 'off' || contains(github.event.pull_request.labels.*.name, 'ci:cold-unit-cache')) && 'off' || 'warm' }}
       shards: ${{ needs.unit_plan.outputs.shards }}
       download_selection_plan: ${{ needs.unit_plan.outputs.selection_planned == 'true' }}
 

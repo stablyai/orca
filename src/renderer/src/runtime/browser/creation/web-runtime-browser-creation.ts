@@ -41,6 +41,7 @@ import {
   waitForLayoutFrame
 } from './web-runtime-browser-frame-drawn-create'
 import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -61,6 +62,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
+  let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
     if (context.frameDrawn && !context.hostSupportsKnownPageId) {
@@ -68,6 +70,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new Error('This host does not support browser panes.')
     }
     stageWebRuntimeBrowserCreation(context)
+    stagedPageId = context.staged?.pageId
     const placementPreference = args.placementPreference ?? 'auto'
     let placement: BrowserPageCreationPlacement = { kind: 'server' }
     // Always probe live placement: cached pre-upgrade capabilities can pin capable pairs to server placement for a catalog TTL. Incapable/unreachable hosts pay an extra round-trip (up to 15s), then create and any non-definitive-failure cleanup.
@@ -126,7 +129,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     )
     context.createdPageId = created.browserPageId
     if (navigateAfterCreate) {
-      void context
+      const goto = context
         .callEnvironment({
           method: 'browser.goto',
           params: {
@@ -137,6 +140,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           timeoutMs: 15_000
         })
         .then((response) => unwrapRuntimeRpcResult(response))
+      void pendingInitialOpen
+        .followRemoteBrowserInitialOpenGoto(stagedPageId, goto)
         .catch((error) => {
           console.warn(
             '[web-runtime-session] created browser tab navigation failed:',
@@ -161,6 +166,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     if (context.frameDrawn && placement.kind !== 'client') {
       completeWebRuntimeBrowserCreation(context)
+      pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
+        navigateAfterCreate ? undefined : stagedPageId
+      )
       materializedPageId = created.browserPageId
       return finishMaterialized(args, materializedPageId)
     }
@@ -235,8 +243,12 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       markDesktopPlacedClientPage(environmentId, created.browserPageId)
     }
     completeWebRuntimeBrowserCreation(context)
+    pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
+      navigateAfterCreate ? undefined : stagedPageId
+    )
     materializedPageId = created.browserPageId
   } catch (error) {
+    pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(stagedPageId)
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
       try {

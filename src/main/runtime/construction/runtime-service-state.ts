@@ -203,6 +203,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   })
 
   readonly crewChanges = new CrewChanges()
+  /** Hook rows whose clocks moved with no row change (repeated waits); only crew reads note them. */
+  readonly crewStatusFreshness = new CrewChanges()
   protected _orchestrationDb: OrchestrationDb | null = null
 
   protected readonly orchestrationMailboxOwner = new OrchestrationMailboxOwner({

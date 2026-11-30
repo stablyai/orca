@@ -2088,13 +2088,20 @@ export function createRemoteRuntimePtyTransport(
   function settleBindExpectation(boundHandle: string): void {
     const pending = bindExpectation
     bindExpectation = null
-    if (pending) {
-      recoveryInputHold.settleExpectation(
-        pending.expectation,
-        true,
-        pending.wake ? { handle: boundHandle, incarnationId: null } : undefined
-      )
+    if (!pending) {
+      return
     }
+    const endpoint = pending.expectation.endpoint
+    if (endpoint && endpoint.handle !== boundHandle) {
+      // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
+      inputBatcher.clear()
+      discardPendingInput()
+    }
+    recoveryInputHold.settleExpectation(
+      pending.expectation,
+      true,
+      pending.wake ? { handle: boundHandle, incarnationId: null } : undefined
+    )
   }
 
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.

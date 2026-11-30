@@ -92,18 +92,24 @@ export function isRuntimePathAbsolute(
   return value.startsWith('/')
 }
 
-export function resolveRuntimePath(basePath: string, targetPath: string): string {
-  if (targetPath.startsWith('\\') && !targetPath.startsWith('\\\\')) {
+export function resolveRuntimePath(
+  basePath: string,
+  targetPath: string,
+  pathFlavor: 'posix' | 'windows' = isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath)
+    ? 'windows'
+    : 'posix'
+): string {
+  if (pathFlavor === 'windows' && targetPath.startsWith('\\') && !targetPath.startsWith('\\\\')) {
     const { root } = splitRuntimePathRoot(normalizeRuntimePathSeparators(basePath), 'windows')
     return normalizeRuntimePathDots(`${root || '/'}${targetPath.slice(1)}`, 'windows')
   }
-  const pathFlavor =
-    isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath) ? 'windows' : 'posix'
   if (isRuntimePathAbsolute(targetPath, pathFlavor)) {
     return normalizeRuntimePathDots(targetPath, pathFlavor)
   }
+  const normalizedBase =
+    pathFlavor === 'windows' ? normalizeRuntimePathSeparators(basePath) : basePath
   return normalizeRuntimePathDots(
-    `${trimRuntimePathTrailingSlash(normalizeRuntimePathSeparators(basePath))}/${targetPath}`,
+    `${trimRuntimePathTrailingSlash(normalizedBase)}/${targetPath}`,
     pathFlavor
   )
 }
@@ -208,7 +214,7 @@ function isWindowsPathFlavor(value: string): boolean {
 }
 
 function normalizeRuntimePathDots(value: string, pathFlavor: 'posix' | 'windows'): string {
-  const normalized = normalizeRuntimePathSeparators(value)
+  const normalized = pathFlavor === 'windows' ? normalizeRuntimePathSeparators(value) : value
   const { root, rest } = splitRuntimePathRoot(normalized, pathFlavor)
   const segments: string[] = []
   for (const segment of rest.split('/')) {
