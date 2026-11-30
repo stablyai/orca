@@ -139,13 +139,15 @@ export function MobileNativeChatQueuedMessages({
   if (liveKey !== seen.key) {
     setSeen({ key: liveKey, ids: liveIds, attentionIds })
     const newest = cards?.at(-1)
-    // A message the person just queued opens the list, so it never lands folded out of sight;
-    // a delete or reorder that leaves an older card last does not, nor a whole new queue (a switch).
+    // A message the person just queued opens the list, so it never lands folded out of sight:
+    // joining cards already shown, or as the only card of a queue that was empty. A delete or
+    // reorder that leaves an older card last does not, nor a whole new queue (a switch or a load).
     if (
       newest &&
       !newest.from &&
       !seen.ids.includes(newest.messageId) &&
-      seen.ids.some((messageId) => liveIds.includes(messageId))
+      (seen.ids.some((messageId) => liveIds.includes(messageId)) ||
+        (seen.ids.length === 0 && liveIds.length === 1))
     ) {
       setOpenChoice({ open: true, abovePrompt })
       setShowRowId(newest.messageId)
