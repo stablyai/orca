@@ -39,7 +39,10 @@ vi.mock('../bots/bot-group-turn-reservation', () => ({
   reserveGroupTurns: async () => ({ turns: [], contexts: [] })
 }))
 // The restart test runs the runtime wiring with its runtime-only parts stubbed.
-const restart = vi.hoisted(() => ({ alerts: [] as string[] }))
+const restart = vi.hoisted(() => {
+  const alerts: string[] = []
+  return { alerts }
+})
 vi.mock('../bots/bot-run-results', async (actual) => ({
   ...(await actual<object>()),
   runtimeBotRunsNotLaunched: () => (automation: { name: string }) =>
@@ -161,7 +164,7 @@ describe('a launch step that timed out is withdrawn', () => {
       toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
     })
     vi.setSystemTime(new Date('2026-11-30T09:31:00Z'))
-    restart.alerts = []
+    restart.alerts.length = 0
   })
 
   afterEach(async () => {
