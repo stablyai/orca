@@ -147,17 +147,16 @@ export function openQuestionReminder(
     return undefined
   }
   const takers = own.map(() => '?').join(',')
-  const row = db.db
+  const id = db.db
     .prepare(
-      `SELECT id, from_handle FROM messages WHERE id IN (
+      `SELECT id FROM messages WHERE id IN (
          SELECT message_id FROM bot_requests WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM question_threads WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM remote_owned_questions
          WHERE awaiting = 1 AND taken_by IN (${takers})
        ) ORDER BY sequence DESC LIMIT 1`
     )
-    .get(...own, ...own, ...own)
-  const id = row?.id
+    .get(...own, ...own, ...own)?.id
   if (typeof id !== 'string') {
     return undefined
   }
@@ -166,7 +165,7 @@ export function openQuestionReminder(
     ? undefined
     : (db.getQuestionRaw(id)?.dispatch_id ?? getRemoteOwnedQuestion(db, id)?.dispatch_id)
   const asker = record
-    ? botRequestSenderName(record, typeof row?.from_handle === 'string' ? row.from_handle : '')
+    ? botRequestSenderName(record, db.getMessageById(id)?.from_handle ?? '')
     : worker
       ? `your worker on Dispatch ${worker}`
       : 'another agent'
