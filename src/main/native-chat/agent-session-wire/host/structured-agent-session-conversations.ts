@@ -31,7 +31,7 @@ export class StructuredAgentSessionConversations extends Map<
   >()
   private ended = false
   private readonly activity = new Map<string, number>()
-  private readonly workChangedListeners = new Set<(sessionId: string) => void>()
+  private readonly workChangedListeners = new Set<() => void>()
   private readonly settledTurns: StructuredAgentSessionSettledTurnRoutes
   private readonly snapshots: StructuredAgentSessionSnapshotRoutes
 
@@ -289,7 +289,7 @@ export class StructuredAgentSessionConversations extends Map<
     return this.activity.get(sessionId)
   }
 
-  observeWorkChanged = (listener: (sessionId: string) => void): (() => void) => {
+  observeWorkChanged = (listener: () => void): (() => void) => {
     this.workChangedListeners.add(listener)
     return () => this.workChangedListeners.delete(listener)
   }
@@ -297,7 +297,7 @@ export class StructuredAgentSessionConversations extends Map<
   private notifyWorkChanged(sessionId: string): void {
     this.delivery.workChanged?.(sessionId)
     for (const listener of this.workChangedListeners) {
-      listener(sessionId)
+      listener()
     }
   }
 }

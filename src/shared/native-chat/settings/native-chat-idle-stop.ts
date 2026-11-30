@@ -5,7 +5,7 @@ export type NativeChatIdleStopSettings = {
 
 export const NATIVE_CHAT_IDLE_STOP_NEVER = 0
 export const DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES = 30
-/** Cap concurrently running idle, unviewed native-chat children when idle stop is enabled. */
+/** Idle agents of chats nobody has loaded that keep running while idle stop is on. */
 export const DEFAULT_MAX_IDLE_NATIVE_CHAT_CHILDREN = 12
 export const NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES: readonly number[] = [
   15,

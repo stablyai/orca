@@ -305,7 +305,7 @@ function reconcileWorkerDoneMessage(
     return rejectLifecycleMessage(db, msg, settlement.code, settlement.reason, onLog)
   }
   const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId) ?? undefined
-  releaseSettledStructuredWorkerIfIdle(db, dispatch.process_incarnation)
+  releaseSettledStructuredWorkerIfIdle(dispatch.process_incarnation)
 
   if (outcome === 'failed') {
     onLog(`Task ${taskId} failed by worker report`)

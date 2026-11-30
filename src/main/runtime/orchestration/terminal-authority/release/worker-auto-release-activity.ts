@@ -41,8 +41,8 @@ export class WorkerAutoReleaseActivity {
     const identity = db ? resolveStructuredWorkerIdentityForSession(summary.sessionId, db) : null
     if (identity?.paneKey) {
       this.apply(identity.paneKey, working)
-      if (wasWorking === true && !working && db) {
-        releaseSettledStructuredWorkerIfIdle(db, identity.processIncarnation)
+      if (wasWorking === true && !working) {
+        releaseSettledStructuredWorkerIfIdle(identity.processIncarnation)
       }
     }
   }
