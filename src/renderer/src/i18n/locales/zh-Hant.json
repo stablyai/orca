@@ -27882,7 +27882,9 @@
       "updateHost": "請更新 {{host}} 上的 Orca 以登入應用程式",
       "updateServer": "請更新伺服器上的 Orca 以登入應用程式",
       "updateHostShort": "更新 {{host}} 上的 Orca",
-      "updateServerShort": "更新伺服器上的 Orca"
+      "updateServerShort": "更新伺服器上的 Orca",
+      "keyMissing": "找不到已儲存的金鑰",
+      "enterKey": "輸入金鑰"
     },
     "handToBot": {
       "cantMove": "無法從這裡把 {{name}} 移到 {{bot}} 之下。",

@@ -31430,7 +31430,9 @@
       "updateHost": "Atualize o Orca em {{host}} para entrar em apps",
       "updateServer": "Atualize o Orca no servidor para entrar em apps",
       "updateHostShort": "Atualize o Orca em {{host}}",
-      "updateServerShort": "Atualize o Orca no servidor"
+      "updateServerShort": "Atualize o Orca no servidor",
+      "keyMissing": "A chave salva está faltando",
+      "enterKey": "Inserir chave"
     },
     "workspaces": {
       "showMore": "Mostrar mais {{count}}",

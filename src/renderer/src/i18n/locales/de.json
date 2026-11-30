@@ -28216,7 +28216,9 @@
       "updateHost": "Aktualisiere Orca auf {{host}}, um dich bei Apps anzumelden",
       "updateServer": "Aktualisiere Orca auf dem Server, um dich bei Apps anzumelden",
       "updateHostShort": "Orca auf {{host}} aktualisieren",
-      "updateServerShort": "Orca auf dem Server aktualisieren"
+      "updateServerShort": "Orca auf dem Server aktualisieren",
+      "keyMissing": "Gespeicherter Schlüssel fehlt",
+      "enterKey": "Schlüssel eingeben"
     },
     "handToBot": {
       "cantMove": "{{name}} kann von hier aus nicht unter {{bot}} verschoben werden.",

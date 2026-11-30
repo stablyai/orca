@@ -28027,7 +28027,9 @@
       "updateHost": "アプリにサインインするには {{host}} の Orca を更新してください",
       "updateServer": "アプリにサインインするにはサーバーの Orca を更新してください",
       "updateHostShort": "{{host}} の Orca を更新",
-      "updateServerShort": "サーバーの Orca を更新"
+      "updateServerShort": "サーバーの Orca を更新",
+      "keyMissing": "保存されたキーがありません",
+      "enterKey": "キーを入力"
     },
     "handToBot": {
       "cantMove": "{{name}} はここから {{bot}} の下に移動できません。",

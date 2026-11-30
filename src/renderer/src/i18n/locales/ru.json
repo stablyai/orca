@@ -31494,7 +31494,9 @@
       "updateHost": "Обновите Orca на {{host}}, чтобы входить в приложения",
       "updateServer": "Обновите Orca на сервере, чтобы входить в приложения",
       "updateHostShort": "Обновите Orca на {{host}}",
-      "updateServerShort": "Обновите Orca на сервере"
+      "updateServerShort": "Обновите Orca на сервере",
+      "keyMissing": "Сохранённый ключ отсутствует",
+      "enterKey": "Ввести ключ"
     },
     "handToBot": {
       "cantMove": "{{name}} нельзя отсюда переместить под {{bot}}.",

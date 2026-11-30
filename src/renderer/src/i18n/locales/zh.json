@@ -29209,7 +29209,9 @@
       "updateHost": "请更新 {{host}} 上的 Orca 以登录应用",
       "updateServer": "请更新服务器上的 Orca 以登录应用",
       "updateHostShort": "更新 {{host}} 上的 Orca",
-      "updateServerShort": "更新服务器上的 Orca"
+      "updateServerShort": "更新服务器上的 Orca",
+      "keyMissing": "找不到已保存的密钥",
+      "enterKey": "输入密钥"
     },
     "upNext": {
       "looked": "巡视于 {{time}}",
