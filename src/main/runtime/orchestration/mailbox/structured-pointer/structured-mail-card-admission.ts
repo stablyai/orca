@@ -217,34 +217,47 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   target: StructuredPointerTarget,
   batch: readonly MessageRow[],
   senderSnapshot: SenderSnapshotResolver,
-  /** Whether a send would start a turn now; asked just before each folded card. */
+  /** Whether a send would start a turn now; asked just before the first card, if it folds. */
   idle: () => Promise<boolean>
 ): Promise<StructuredMailAdmitStep> {
-  const { ctx, ready } = startItemReads(base, db, batch)
-  // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
-  await new Promise<void>((resolve) => setImmediate(resolve))
+  const { ctx, ready, stop } = startItemReads(base, db, batch)
   const admit = (members: MessageRow[]) =>
     admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot)
-  for (let at = 0; at < batch.length;) {
-    const head = batch[at]!
-    // The first message's own guidance, as its own card would wait for it.
-    await ctx.deps.reportItem?.(db, head)
-    let end = at + 1
-    while (end < batch.length && !solo(head) && !solo(batch[end]!) && ready(batch[end]!.id)) {
-      end++
-    }
-    const card = end - at > 1 && (await idle().catch(() => false)) ? batch.slice(at, end) : [head]
-    at += card.length
-    let step = await admit(card)
-    for (const message of step === 'split' ? card : []) {
-      step = await admit([message])
+  try {
+    // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    // Only the first card can start a turn: the cards after it go one per message.
+    let first = true
+    for (let at = 0; at < batch.length;) {
+      const head = batch[at]!
+      // The first message's own guidance, as its own card would wait for it.
+      await ctx.deps.reportItem?.(db, head)
+      let end = at + 1
+      while (
+        first &&
+        end < batch.length &&
+        !solo(head) &&
+        !solo(batch[end]!) &&
+        ready(batch[end]!.id)
+      ) {
+        end++
+      }
+      const card = end - at > 1 && (await idle().catch(() => false)) ? batch.slice(at, end) : [head]
+      first = false
+      at += card.length
+      let step = await admit(card)
+      for (const message of step === 'split' ? card : []) {
+        step = await admit([message])
+        if (step === 'park') {
+          break
+        }
+      }
       if (step === 'park') {
-        break
+        return step
       }
     }
-    if (step === 'park') {
-      return step
-    }
+  } finally {
+    stop()
   }
   return 'next'
 }

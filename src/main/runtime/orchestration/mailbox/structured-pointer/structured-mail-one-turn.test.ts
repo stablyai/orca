@@ -8,7 +8,11 @@ import '../../db/dispatch-row-writer'
 import type { MessageType } from '../../db/orchestration-records'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { StructuredMailboxPointerHost } from './structured-mailbox-pointer-host-contract'
+import type {
+  StructuredMailboxPointerHost,
+  StructuredMailReportItem
+} from './structured-mailbox-pointer-host-contract'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
 
@@ -29,6 +33,8 @@ class Chat {
   crash: 'before' | 'after' | null = null
   /** Cards wait in the chat's queue instead of being handed over at once. */
   queues = false
+  /** A card handed over starts a turn: the chat is working from then on. */
+  startsTurns = false
 
   host(): StructuredMailboxPointerHost {
     const observe = (operationId: string) => {
@@ -52,6 +58,9 @@ class Chat {
         }
         if (this.crash === 'after') {
           return new Promise(() => undefined)
+        }
+        if (this.startsTurns) {
+          this.idle = false
         }
         return this.queues ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
       },
@@ -88,8 +97,9 @@ class Chat {
   }
 }
 
-function lane(db: OrchestrationDb, chat: Chat) {
+function lane(db: OrchestrationDb, chat: Chat, reportItem?: StructuredMailReportItem) {
   return new OrchestrationStructuredMailboxPointerDelivery({
+    ...(reportItem ? { reportItem } : {}),
     getDb: () => db,
     getMessageWaiters: () => undefined,
     resolveStructuredTarget: (handle) =>
@@ -180,6 +190,33 @@ describe('structured mail: one turn per wake', () => {
     delivery.deliverForHandle(MAILBOX)
     await drain()
     expect(chat.handed()).toEqual(ids.map((id) => [id]))
+  })
+
+  it('only the first card folds: once it starts a turn, the rest go one card each', async () => {
+    chat.startsTurns = true
+    const delivery = lane(db, chat)
+    const item = db.insertMessage({
+      from: BOT_ITEM_MAIL_SENDER,
+      to: MAILBOX,
+      subject: 'item changed',
+      orcaAuthored: 'item-mail'
+    }).id
+    const ids = [item, send('b', 'question'), send('c')]
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual(ids.map((id) => [id]))
+  })
+
+  it("a question goes at once though a later message's item read stalls", async () => {
+    let slow = ''
+    const delivery = lane(db, chat, async (_db, message) =>
+      message.id === slow ? new Promise(() => undefined) : null
+    )
+    const question = send('q', 'question')
+    slow = send('report', 'escalation')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()[0]).toEqual([question])
   })
 
   it('a chat that starts working during the window gets the waiting FYIs at once', async () => {
