@@ -36,6 +36,7 @@ import {
 import { McpAgentFileLedger } from './mcp-agent-file-ledger'
 import {
   hasMcpServersTable,
+  hasOwnJsonEntries,
   isEmptyMcpAgentFile,
   mcpAgentFileServerNames,
   mcpAgentFileValue,
@@ -131,6 +132,17 @@ async function syncFile(
   deps.log(`[mcp-servers] ${path} kept changing; it syncs again on the next change`)
 }
 
+/** Unrecorded files already proven to have no orphaned entries for this Orca this run. */
+const checkedUnrecordedClean = new Set<string>()
+const MAX_CHECKED_CLEAN = 64
+
+function markUnrecordedClean(key: string): void {
+  if (checkedUnrecordedClean.size >= MAX_CHECKED_CLEAN) {
+    checkedUnrecordedClean.clear()
+  }
+  checkedUnrecordedClean.add(key)
+}
+
 /** False when the file changed while it was being written, so the caller reads it again. */
 async function syncFileOnce(
   path: string,
@@ -139,18 +151,29 @@ async function syncFileOnce(
   deps: McpAgentFileSyncDeps
 ): Promise<boolean> {
   const record = (await deps.ledger.read()).files[path] ?? null
+  const cleanKey = `${deps.userDataPath}\0${path}`
+  if (record || wanted.size > 0) {
+    checkedUnrecordedClean.delete(cleanKey)
+  }
   const held = mcpAgentFileHeldPath(path, deps.userDataPath)
   if (record) {
     // A removal that stopped mid-way (a quit or crash) left the file held: it goes back first.
     await restoreHeldAgentConfig(held, path)
   }
-  // Without a record a JSON entry can't be told from the user's; a TOML block's markers still can.
   const nothingToDo = !record && wanted.size === 0
-  if (nothingToDo && edit.format === 'json') {
+  if (nothingToDo && checkedUnrecordedClean.has(cleanKey)) {
     return true
   }
   const current = await readAgentConfigText(path)
-  if (nothingToDo && !current?.includes(edit.markers.startMarker)) {
+  if (
+    nothingToDo &&
+    (current === null ||
+      (edit.format === 'toml'
+        ? !current.includes(edit.markers.startMarker)
+        : !current.includes(deps.userDataPath) ||
+          !hasOwnJsonEntries(edit, current, deps.userDataPath)))
+  ) {
+    markUnrecordedClean(cleanKey)
     return true
   }
   if (current !== null && mcpAgentFileServerNames(edit, current) === null) {
@@ -172,7 +195,8 @@ async function syncFileOnce(
             current,
             record?.entries ?? {},
             recognized,
-            record?.addedTable ?? false
+            record?.addedTable ?? false,
+            record ? undefined : deps.userDataPath
           )
   const created = current === null || (record?.created ?? false)
   const taken = before === null ? new Set<string>() : mcpAgentFileServerNames(edit, before)

@@ -67,16 +67,17 @@ export async function signOutMcpServer(
   id: string,
   folder = mcpHostListFolder()
 ): Promise<McpServer> {
+  const before = await storedView(folder, id)
   const key = await mcpServerSignInKey(id, folder)
-  if (key) {
+  if (key && (before.signIn?.state === 'signed-in' || before.signIn?.state === 'lost')) {
     await signOutBotTool(key)
+    return storedView(folder, id)
   }
-  const view = await storedView(folder, id)
   // One whose saved entry doesn't open here has no sign-in to end; an older phone still offers it.
-  if (!key && !botToolSignInUnreadable(view.signIn)) {
+  if (!key && !botToolSignInUnreadable(before.signIn)) {
     throw noSignIn()
   }
-  return view
+  return before
 }
 
 /** Calls `changed` when a sign-in in the host's list changes what its row shows, while the switch is on. */
