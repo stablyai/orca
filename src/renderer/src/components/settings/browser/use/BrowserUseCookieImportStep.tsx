@@ -147,9 +147,11 @@ export function BrowserUseCookieImportStep({
               ) : (
                 <Import className="size-3.5" />
               )}
-              {cookiesImported
-                ? t('auto.components.settings.BrowserUsePane.0462565413', 'Re-import')
-                : t('auto.components.settings.BrowserUsePane.2ccfc9cff8', 'Import')}
+              <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+                {cookiesImported
+                  ? t('auto.components.settings.BrowserUsePane.0462565413', 'Re-import')
+                  : t('auto.components.settings.BrowserUsePane.2ccfc9cff8', 'Import')}
+              </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

@@ -126,7 +126,8 @@ export function SourceControlActionVariableChips({
         return (
           <HoverCard key={variable} openDelay={150} closeDelay={120}>
             <HoverCardTrigger asChild>
-              <span className="inline-flex">
+              {/* In compact Settings a long token wraps (anywhere: it is code) instead of crossing its section's border. */}
+              <span className="inline-flex group-data-[compact]/settings-shell:max-w-full group-data-[compact]/settings-shell:*:h-auto group-data-[compact]/settings-shell:*:min-h-5 group-data-[compact]/settings-shell:*:max-w-full group-data-[compact]/settings-shell:*:whitespace-normal group-data-[compact]/settings-shell:*:break-all group-data-[compact]/settings-shell:*:text-left">
                 <Button
                   type="button"
                   variant="ghost"
