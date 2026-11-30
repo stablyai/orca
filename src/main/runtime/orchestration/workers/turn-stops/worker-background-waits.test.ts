@@ -435,7 +435,7 @@ describe('a worker waiting on its own background task', () => {
       expect(chatBackgroundExitWake('claude')).toBe('guaranteed')
       expect(chatBackgroundExitWake('codex')).toBe('none')
       expect(chatBackgroundExitWake('pi')).toBe('none')
-      expect(chatBackgroundExitWake('opencode')).toBe('none')
+      expect(chatBackgroundExitWake('opencode')).toBe('fallback')
     })
 
     it('lets a reactive ACP chat worker take its own turn without sending a second Orca wake', () => {
