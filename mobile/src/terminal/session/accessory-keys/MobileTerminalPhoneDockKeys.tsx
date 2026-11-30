@@ -36,6 +36,7 @@ import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { phoneDockColumns } from './phone-dock-geometry'
 import type { useKeyboardButtonPresses } from './use-keyboard-button-presses'
+import type { useKeyboardHoldRelease } from './use-keyboard-hold-release'
 import { PHONE_BAR_GAP, PHONE_DOCK_PADDING, terminalDockStylesSheet } from './terminal-dock-styles'
 import { useTerminalKeyRowTouch, type KeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneDockKeyPresses } from './use-phone-dock-key-presses'
@@ -87,6 +88,7 @@ export function MobileTerminalPhoneDockKeys({
   pressProps,
   preparePress,
   keyboardPresses,
+  keyboardHold,
   sendSmartKey,
   moreRef,
   onCollapse
@@ -102,6 +104,8 @@ export function MobileTerminalPhoneDockKeys({
   preparePress: (key: TerminalAccessoryKey) => PreparedPress
   /** The bar's keyboard presses, shared so a press is owned once whichever key it's on. */
   keyboardPresses: ReturnType<typeof useKeyboardButtonPresses>
+  /** The bar's keyboard hold release, which also ends a once key's lost keyboard press. */
+  keyboardHold: ReturnType<typeof useKeyboardHoldRelease>
   sendSmartKey: (key: AgentSmartKey) => void
   moreRef: RefObject<HostInstance | null>
   onCollapse: () => void
@@ -146,6 +150,7 @@ export function MobileTerminalPhoneDockKeys({
   const once = usePhoneDockKeyPresses({
     touch,
     keyboardPresses,
+    keyboardHold,
     cancelAccessoryRepeat,
     ownsDelete: showDelete,
     regionRef,

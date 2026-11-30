@@ -306,6 +306,7 @@ export function MobileSessionAccessoryKeys({
             pressProps={builtInPressProps}
             preparePress={prepareBuiltInPress}
             keyboardPresses={keyboardPresses}
+            keyboardHold={keyboardHold}
             sendSmartKey={sendSmartKey}
             moreRef={moreRef}
             onCollapse={onCollapseDock ?? (() => {})}

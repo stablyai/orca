@@ -289,6 +289,46 @@ it.each([
   expect(sent).toEqual([bytes, bytes])
 })
 
+// A key held from the keyboard whose release the page never hears: the window blurred, or focus
+// moved on first. The bar's keyboard hold release ends it, so the key's next press still sends.
+it.each([' ', 'Enter'])(
+  'frees a shortcut whose %j release is lost, so its next tap sends',
+  async (name) => {
+    const { sent } = renderDock()
+    const ctrlC = key('Control C', dock())
+    act(() => {
+      ctrlC.focus()
+      ctrlC.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+    })
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    // The release lets go of the press after the click it may still bring.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    assistiveClick(ctrlC)
+    expect(sent).toEqual(['\x03', '\x03'])
+  }
+)
+
+it('frees a shortcut whose Space release lands elsewhere, sending nothing there', async () => {
+  const { sent } = renderDock()
+  const ctrlC = key('Control C', dock())
+  const field = document.createElement('input')
+  container?.append(field)
+  act(() => {
+    ctrlC.focus()
+    ctrlC.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+  })
+  act(() => {
+    field.focus()
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+  })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  expect(sent).toEqual(['\x03'])
+  assistiveClick(ctrlC)
+  expect(sent).toEqual(['\x03', '\x03'])
+})
+
 it('sends the other keys with their sequences: Esc, Tab, Shift Tab, Home, F12', () => {
   const { sent } = renderDock()
   for (const label of ['Escape', 'Tab', 'Shift Tab', 'Home', 'Page up', 'F12', 'Space']) {
