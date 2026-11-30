@@ -147,6 +147,7 @@ patchedDependencies:
   serve-sim@0.1.47: config/patches/serve-sim@0.1.47.patch
   ssh2@1.17.0: config/patches/ssh2@1.17.0.patch
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
+  sonner@2.0.7: config/patches/sonner@2.0.7.patch
 permissions:
   agent-browser:
     skills: false

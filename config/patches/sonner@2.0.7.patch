@@ -1,0 +1,434 @@
+diff --git a/dist/index.js b/dist/index.js
+index bd21e898f431298b70e941833c78819a1eb53a36..9babdb1d9bb5cff944c7cbffd8c84331cb1e1ba1 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -126,6 +126,9 @@ const useIsDocumentHidden = ()=>{
+ };
+ 
+ let toastsCounter = 1;
++// Orca patch: each shown toast gets its own instance, so a dismissal or exit timer left over from an
++// earlier toast with the same id can't remove the toast that replaced it.
++let toastInstanceCounter = 1;
+ class Observer {
+     constructor(){
+         // We use arrow functions to maintain the correct `this` reference
+@@ -140,23 +143,28 @@ class Observer {
+             this.subscribers.forEach((subscriber)=>subscriber(data));
+         };
+         this.addToast = (data)=>{
+-            this.publish(data);
++            // A dismissed id starts a new toast, even while the old one is still leaving.
++            const current = this.dismissedToasts.has(data.id) ? undefined : this.toasts.find((toast)=>toast.id === data.id);
++            this.dismissedToasts.delete(data.id);
++            const toast = {
++                ...data,
++                sonnerInstance: current ? current.sonnerInstance : toastInstanceCounter++
++            };
++            this.publish(toast);
+             this.toasts = [
+-                ...this.toasts,
+-                data
++                ...this.toasts.filter((t)=>t.id !== data.id),
++                toast
+             ];
+         };
+         this.create = (data)=>{
+             var _data_id;
+             const { message, ...rest } = data;
+             const id = typeof (data == null ? void 0 : data.id) === 'number' || ((_data_id = data.id) == null ? void 0 : _data_id.length) > 0 ? data.id : toastsCounter++;
+-            const alreadyExists = this.toasts.find((toast)=>{
++            // Don't merge into a dismissed toast: its props would leak into the new one.
++            const alreadyExists = !this.dismissedToasts.has(id) && this.toasts.find((toast)=>{
+                 return toast.id === id;
+             });
+             const dismissible = data.dismissible === undefined ? true : data.dismissible;
+-            if (this.dismissedToasts.has(id)) {
+-                this.dismissedToasts.delete(id);
+-            }
+             if (alreadyExists) {
+                 this.toasts = this.toasts.map((toast)=>{
+                     if (toast.id === id) {
+@@ -189,14 +197,21 @@ class Observer {
+         this.dismiss = (id)=>{
+             if (id) {
+                 this.dismissedToasts.add(id);
++                // Scoped to the toast shown now: one created with this id before the frame is new.
++                const current = this.toasts.find((toast)=>toast.id === id);
++                if (!current) return id;
++                const sonnerInstance = current.sonnerInstance;
+                 requestAnimationFrame(()=>this.subscribers.forEach((subscriber)=>subscriber({
+                             id,
++                            sonnerInstance,
+                             dismiss: true
+                         })));
+             } else {
+                 this.toasts.forEach((toast)=>{
++                    this.dismissedToasts.add(toast.id);
+                     this.subscribers.forEach((subscriber)=>subscriber({
+                             id: toast.id,
++                            sonnerInstance: toast.sonnerInstance,
+                             dismiss: true
+                         }));
+                 });
+@@ -376,6 +391,13 @@ class Observer {
+     }
+ }
+ const ToastState = new Observer();
++// An event without an instance (from outside this patch) matches every toast with its id.
++const isSameToast = (toast, other)=>toast.id === other.id && (other.sonnerInstance === undefined || toast.sonnerInstance === other.sonnerInstance);
++const isCurrentToast = (toast)=>{
++    const current = ToastState.toasts.find((t)=>t.id === toast.id);
++    return current !== undefined && current.sonnerInstance === toast.sonnerInstance;
++};
++const toastRenderKey = (toast)=>`${toast.id}#${toast.sonnerInstance}`;
+ // bind this to the toast function
+ const toastFunction = (message, data)=>{
+     const id = (data == null ? void 0 : data.id) || toastsCounter++;
+@@ -466,7 +488,8 @@ const Toast = (props)=>{
+     const toastClassname = toast.className || '';
+     const toastDescriptionClassname = toast.descriptionClassName || '';
+     // Height index is used to calculate the offset as it gets updated before the toast array, which means we can calculate the new layout faster.
+-    const heightIndex = React__default.default.useMemo(()=>heights.findIndex((height)=>height.toastId === toast.id) || 0, [
++    const heightId = toastRenderKey(toast);
++    const heightIndex = React__default.default.useMemo(()=>heights.findIndex((height)=>height.toastId === heightId) || 0, [
+         heights,
+         toast.id
+     ]);
+@@ -522,13 +545,13 @@ const Toast = (props)=>{
+             setInitialHeight(height);
+             setHeights((h)=>[
+                     {
+-                        toastId: toast.id,
++                        toastId: heightId,
+                         height,
+                         position: toast.position
+                     },
+                     ...h
+                 ]);
+-            return ()=>setHeights((h)=>h.filter((height)=>height.toastId !== toast.id));
++            return ()=>setHeights((h)=>h.filter((height)=>height.toastId !== heightId));
+         }
+     }, [
+         setHeights,
+@@ -544,18 +567,18 @@ const Toast = (props)=>{
+         toastNode.style.height = originalHeight;
+         setInitialHeight(newHeight);
+         setHeights((heights)=>{
+-            const alreadyExists = heights.find((height)=>height.toastId === toast.id);
++            const alreadyExists = heights.find((height)=>height.toastId === heightId);
+             if (!alreadyExists) {
+                 return [
+                     {
+-                        toastId: toast.id,
++                        toastId: heightId,
+                         height: newHeight,
+                         position: toast.position
+                     },
+                     ...heights
+                 ];
+             } else {
+-                return heights.map((height)=>height.toastId === toast.id ? {
++                return heights.map((height)=>height.toastId === heightId ? {
+                         ...height,
+                         height: newHeight
+                     } : height);
+@@ -575,7 +598,11 @@ const Toast = (props)=>{
+         // Save the offset for the exit swipe animation
+         setRemoved(true);
+         setOffsetBeforeRemove(offset.current);
+-        setHeights((h)=>h.filter((height)=>height.toastId !== toast.id));
++        setHeights((h)=>h.filter((height)=>height.toastId !== heightId));
++        // Leaving now: a toast created with this id from here on is new, not an update of this one.
++        if (isCurrentToast(toast)) {
++            ToastState.dismissedToasts.add(toast.id);
++        }
+         setTimeout(()=>{
+             removeToast(toast);
+         }, TIME_BEFORE_UNMOUNT);
+@@ -886,7 +913,7 @@ function useSonner() {
+             if (toast.dismiss) {
+                 setTimeout(()=>{
+                     ReactDOM__default.default.flushSync(()=>{
+-                        setActiveToasts((toasts)=>toasts.filter((t)=>t.id !== toast.id));
++                        setActiveToasts((toasts)=>toasts.filter((t)=>!isSameToast(t, toast)));
+                     });
+                 });
+                 return;
+@@ -897,7 +924,7 @@ function useSonner() {
+                     setActiveToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
+                         // Update the toast if it already exists
+-                        if (indexOfExistingToast !== -1) {
++                        if (indexOfExistingToast !== -1 && isSameToast(toasts[indexOfExistingToast], toast)) {
+                             return [
+                                 ...toasts.slice(0, indexOfExistingToast),
+                                 {
+@@ -953,11 +980,20 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+     const isFocusWithinRef = React__default.default.useRef(false);
+     const removeToast = React__default.default.useCallback((toastToRemove)=>{
+         setToasts((toasts)=>{
+-            var _toasts_find;
+-            if (!((_toasts_find = toasts.find((toast)=>toast.id === toastToRemove.id)) == null ? void 0 : _toasts_find.delete)) {
+-                ToastState.dismiss(toastToRemove.id);
++            const removed = toasts.find((toast)=>isSameToast(toast, toastToRemove));
++            if (removed && !removed.delete) {
++                if (isCurrentToast(toastToRemove)) {
++                    ToastState.dismiss(toastToRemove.id);
++                } else {
++                    // A newer toast took its id; tell subscribers only this one is gone.
++                    ToastState.publish({
++                        id: toastToRemove.id,
++                        sonnerInstance: toastToRemove.sonnerInstance,
++                        dismiss: true
++                    });
++                }
+             }
+-            return toasts.filter(({ id })=>id !== toastToRemove.id);
++            return toasts.filter((toast)=>!isSameToast(toast, toastToRemove));
+         });
+     }, []);
+     React__default.default.useEffect(()=>{
+@@ -965,7 +1001,7 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+             if (toast.dismiss) {
+                 // Prevent batching of other state updates
+                 requestAnimationFrame(()=>{
+-                    setToasts((toasts)=>toasts.map((t)=>t.id === toast.id ? {
++                    setToasts((toasts)=>toasts.map((t)=>isSameToast(t, toast) ? {
+                                 ...t,
+                                 delete: true
+                             } : t));
+@@ -978,7 +1014,7 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                     setToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
+                         // Update the toast if it already exists
+-                        if (indexOfExistingToast !== -1) {
++                        if (indexOfExistingToast !== -1 && isSameToast(toasts[indexOfExistingToast], toast)) {
+                             return [
+                                 ...toasts.slice(0, indexOfExistingToast),
+                                 {
+@@ -1150,7 +1186,7 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+         }, filteredToasts.filter((toast)=>!toast.position && index === 0 || toast.position === position).map((toast, index)=>{
+             var _toastOptions_duration, _toastOptions_closeButton;
+             return /*#__PURE__*/ React__default.default.createElement(Toast, {
+-                key: toast.id,
++                key: toastRenderKey(toast),
+                 icons: icons,
+                 index: index,
+                 toast: toast,
+diff --git a/dist/index.mjs b/dist/index.mjs
+index d0c7a5a1fa1ed8b19c27bea968bb404f2437a07e..5feacb498c6da004d593b6f312c85afff4d55af2 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -119,6 +119,9 @@ const useIsDocumentHidden = ()=>{
+ };
+ 
+ let toastsCounter = 1;
++// Orca patch: each shown toast gets its own instance, so a dismissal or exit timer left over from an
++// earlier toast with the same id can't remove the toast that replaced it.
++let toastInstanceCounter = 1;
+ class Observer {
+     constructor(){
+         // We use arrow functions to maintain the correct `this` reference
+@@ -133,23 +136,28 @@ class Observer {
+             this.subscribers.forEach((subscriber)=>subscriber(data));
+         };
+         this.addToast = (data)=>{
+-            this.publish(data);
++            // A dismissed id starts a new toast, even while the old one is still leaving.
++            const current = this.dismissedToasts.has(data.id) ? undefined : this.toasts.find((toast)=>toast.id === data.id);
++            this.dismissedToasts.delete(data.id);
++            const toast = {
++                ...data,
++                sonnerInstance: current ? current.sonnerInstance : toastInstanceCounter++
++            };
++            this.publish(toast);
+             this.toasts = [
+-                ...this.toasts,
+-                data
++                ...this.toasts.filter((t)=>t.id !== data.id),
++                toast
+             ];
+         };
+         this.create = (data)=>{
+             var _data_id;
+             const { message, ...rest } = data;
+             const id = typeof (data == null ? void 0 : data.id) === 'number' || ((_data_id = data.id) == null ? void 0 : _data_id.length) > 0 ? data.id : toastsCounter++;
+-            const alreadyExists = this.toasts.find((toast)=>{
++            // Don't merge into a dismissed toast: its props would leak into the new one.
++            const alreadyExists = !this.dismissedToasts.has(id) && this.toasts.find((toast)=>{
+                 return toast.id === id;
+             });
+             const dismissible = data.dismissible === undefined ? true : data.dismissible;
+-            if (this.dismissedToasts.has(id)) {
+-                this.dismissedToasts.delete(id);
+-            }
+             if (alreadyExists) {
+                 this.toasts = this.toasts.map((toast)=>{
+                     if (toast.id === id) {
+@@ -182,14 +190,21 @@ class Observer {
+         this.dismiss = (id)=>{
+             if (id) {
+                 this.dismissedToasts.add(id);
++                // Scoped to the toast shown now: one created with this id before the frame is new.
++                const current = this.toasts.find((toast)=>toast.id === id);
++                if (!current) return id;
++                const sonnerInstance = current.sonnerInstance;
+                 requestAnimationFrame(()=>this.subscribers.forEach((subscriber)=>subscriber({
+                             id,
++                            sonnerInstance,
+                             dismiss: true
+                         })));
+             } else {
+                 this.toasts.forEach((toast)=>{
++                    this.dismissedToasts.add(toast.id);
+                     this.subscribers.forEach((subscriber)=>subscriber({
+                             id: toast.id,
++                            sonnerInstance: toast.sonnerInstance,
+                             dismiss: true
+                         }));
+                 });
+@@ -369,6 +384,13 @@ class Observer {
+     }
+ }
+ const ToastState = new Observer();
++// An event without an instance (from outside this patch) matches every toast with its id.
++const isSameToast = (toast, other)=>toast.id === other.id && (other.sonnerInstance === undefined || toast.sonnerInstance === other.sonnerInstance);
++const isCurrentToast = (toast)=>{
++    const current = ToastState.toasts.find((t)=>t.id === toast.id);
++    return current !== undefined && current.sonnerInstance === toast.sonnerInstance;
++};
++const toastRenderKey = (toast)=>`${toast.id}#${toast.sonnerInstance}`;
+ // bind this to the toast function
+ const toastFunction = (message, data)=>{
+     const id = (data == null ? void 0 : data.id) || toastsCounter++;
+@@ -459,7 +481,8 @@ const Toast = (props)=>{
+     const toastClassname = toast.className || '';
+     const toastDescriptionClassname = toast.descriptionClassName || '';
+     // Height index is used to calculate the offset as it gets updated before the toast array, which means we can calculate the new layout faster.
+-    const heightIndex = React.useMemo(()=>heights.findIndex((height)=>height.toastId === toast.id) || 0, [
++    const heightId = toastRenderKey(toast);
++    const heightIndex = React.useMemo(()=>heights.findIndex((height)=>height.toastId === heightId) || 0, [
+         heights,
+         toast.id
+     ]);
+@@ -515,13 +538,13 @@ const Toast = (props)=>{
+             setInitialHeight(height);
+             setHeights((h)=>[
+                     {
+-                        toastId: toast.id,
++                        toastId: heightId,
+                         height,
+                         position: toast.position
+                     },
+                     ...h
+                 ]);
+-            return ()=>setHeights((h)=>h.filter((height)=>height.toastId !== toast.id));
++            return ()=>setHeights((h)=>h.filter((height)=>height.toastId !== heightId));
+         }
+     }, [
+         setHeights,
+@@ -537,18 +560,18 @@ const Toast = (props)=>{
+         toastNode.style.height = originalHeight;
+         setInitialHeight(newHeight);
+         setHeights((heights)=>{
+-            const alreadyExists = heights.find((height)=>height.toastId === toast.id);
++            const alreadyExists = heights.find((height)=>height.toastId === heightId);
+             if (!alreadyExists) {
+                 return [
+                     {
+-                        toastId: toast.id,
++                        toastId: heightId,
+                         height: newHeight,
+                         position: toast.position
+                     },
+                     ...heights
+                 ];
+             } else {
+-                return heights.map((height)=>height.toastId === toast.id ? {
++                return heights.map((height)=>height.toastId === heightId ? {
+                         ...height,
+                         height: newHeight
+                     } : height);
+@@ -568,7 +591,11 @@ const Toast = (props)=>{
+         // Save the offset for the exit swipe animation
+         setRemoved(true);
+         setOffsetBeforeRemove(offset.current);
+-        setHeights((h)=>h.filter((height)=>height.toastId !== toast.id));
++        setHeights((h)=>h.filter((height)=>height.toastId !== heightId));
++        // Leaving now: a toast created with this id from here on is new, not an update of this one.
++        if (isCurrentToast(toast)) {
++            ToastState.dismissedToasts.add(toast.id);
++        }
+         setTimeout(()=>{
+             removeToast(toast);
+         }, TIME_BEFORE_UNMOUNT);
+@@ -879,7 +906,7 @@ function useSonner() {
+             if (toast.dismiss) {
+                 setTimeout(()=>{
+                     ReactDOM.flushSync(()=>{
+-                        setActiveToasts((toasts)=>toasts.filter((t)=>t.id !== toast.id));
++                        setActiveToasts((toasts)=>toasts.filter((t)=>!isSameToast(t, toast)));
+                     });
+                 });
+                 return;
+@@ -890,7 +917,7 @@ function useSonner() {
+                     setActiveToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
+                         // Update the toast if it already exists
+-                        if (indexOfExistingToast !== -1) {
++                        if (indexOfExistingToast !== -1 && isSameToast(toasts[indexOfExistingToast], toast)) {
+                             return [
+                                 ...toasts.slice(0, indexOfExistingToast),
+                                 {
+@@ -946,11 +973,20 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+     const isFocusWithinRef = React.useRef(false);
+     const removeToast = React.useCallback((toastToRemove)=>{
+         setToasts((toasts)=>{
+-            var _toasts_find;
+-            if (!((_toasts_find = toasts.find((toast)=>toast.id === toastToRemove.id)) == null ? void 0 : _toasts_find.delete)) {
+-                ToastState.dismiss(toastToRemove.id);
++            const removed = toasts.find((toast)=>isSameToast(toast, toastToRemove));
++            if (removed && !removed.delete) {
++                if (isCurrentToast(toastToRemove)) {
++                    ToastState.dismiss(toastToRemove.id);
++                } else {
++                    // A newer toast took its id; tell subscribers only this one is gone.
++                    ToastState.publish({
++                        id: toastToRemove.id,
++                        sonnerInstance: toastToRemove.sonnerInstance,
++                        dismiss: true
++                    });
++                }
+             }
+-            return toasts.filter(({ id })=>id !== toastToRemove.id);
++            return toasts.filter((toast)=>!isSameToast(toast, toastToRemove));
+         });
+     }, []);
+     React.useEffect(()=>{
+@@ -958,7 +994,7 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+             if (toast.dismiss) {
+                 // Prevent batching of other state updates
+                 requestAnimationFrame(()=>{
+-                    setToasts((toasts)=>toasts.map((t)=>t.id === toast.id ? {
++                    setToasts((toasts)=>toasts.map((t)=>isSameToast(t, toast) ? {
+                                 ...t,
+                                 delete: true
+                             } : t));
+@@ -971,7 +1007,7 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                     setToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
+                         // Update the toast if it already exists
+-                        if (indexOfExistingToast !== -1) {
++                        if (indexOfExistingToast !== -1 && isSameToast(toasts[indexOfExistingToast], toast)) {
+                             return [
+                                 ...toasts.slice(0, indexOfExistingToast),
+                                 {
+@@ -1143,7 +1179,7 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+         }, filteredToasts.filter((toast)=>!toast.position && index === 0 || toast.position === position).map((toast, index)=>{
+             var _toastOptions_duration, _toastOptions_closeButton;
+             return /*#__PURE__*/ React.createElement(Toast, {
+-                key: toast.id,
++                key: toastRenderKey(toast),
+                 icons: icons,
+                 index: index,
+                 toast: toast,
