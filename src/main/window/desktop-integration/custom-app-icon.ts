@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { nativeImage } from 'electron'
 import {
@@ -41,6 +41,15 @@ export function getCustomAppIconPath(): string {
 
 export function hasCustomAppIcon(): boolean {
   return existsSync(getCustomAppIconPath())
+}
+
+export async function hasCustomAppIconAsync(): Promise<boolean> {
+  try {
+    await access(getCustomAppIconPath())
+    return true
+  } catch {
+    return false
+  }
 }
 
 function isPngOrJpeg(bytes: Uint8Array): boolean {
@@ -138,6 +147,16 @@ export function readCustomAppIconPreview(): string | null {
   }
   const image = nativeImage.createFromPath(getCustomAppIconPath())
   return image.isEmpty() ? null : previewDataUrl(image)
+}
+
+export async function readCustomAppIconPreviewAsync(): Promise<string | null> {
+  try {
+    const bytes = await readFile(getCustomAppIconPath())
+    const image = nativeImage.createFromBuffer(bytes)
+    return image.isEmpty() ? null : previewDataUrl(image)
+  } catch {
+    return null
+  }
 }
 
 export function removeCustomAppIcon(): Promise<void> {

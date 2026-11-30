@@ -1,7 +1,10 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
-import { isSafeDescendCandidate, safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
+import {
+  isSafeDescendCandidate,
+  safeRemoveOverlayAsync
+} from '../../pty/scrollback/overlay-mirror'
 import {
   OPENCODE_OVERLAY_MANIFEST_FILE,
   readOpenCodeOverlayManifest
@@ -19,7 +22,7 @@ export type OpenCodeDirGcOptions = {
   now?: number
   minAgeMs?: number
   maxRemovals?: number
-  removeTree?: (directory: string, root: string) => void
+  removeTree?: (directory: string, root: string) => void | Promise<void>
   yieldBetweenRemovals?: () => Promise<void>
 }
 
@@ -101,7 +104,7 @@ export async function sweepOrphanedOpenCodeDirs(
   const limit = Number.isFinite(requestedLimit)
     ? Math.min(OPENCODE_DIR_GC_MAX_REMOVALS_PER_SWEEP, Math.max(0, Math.floor(requestedLimit)))
     : OPENCODE_DIR_GC_MAX_REMOVALS_PER_SWEEP
-  const removeTree = options.removeTree ?? safeRemoveOverlay
+  const removeTree = options.removeTree ?? safeRemoveOverlayAsync
   const yieldBetween = options.yieldBetweenRemovals ?? yieldToEventLoop
   let entries
   try {
@@ -183,7 +186,7 @@ export async function sweepOrphanedOpenCodeDirs(
         continue
       }
       try {
-        removeTree(directory, options.overlayRoot)
+        await removeTree(directory, options.overlayRoot)
         try {
           await lstat(directory)
           result.failed += 1

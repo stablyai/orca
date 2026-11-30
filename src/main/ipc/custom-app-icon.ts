@@ -7,11 +7,11 @@ import {
 } from '../../shared/app-lifecycle/identity/app-icon'
 import { translateMain } from '../i18n/main-i18n'
 import { showSingleFlightOpenDialog } from './dialogs/single-flight-open-dialog'
-import { applyAppIcon } from '../window/desktop-integration/app-icon'
+import { applyAppIconAsync } from '../window/desktop-integration/app-icon'
 import {
   CUSTOM_APP_ICON_FILE_EXTENSIONS,
   importCustomAppIcon,
-  readCustomAppIconPreview,
+  readCustomAppIconPreviewAsync,
   removeCustomAppIcon
 } from '../window/desktop-integration/custom-app-icon'
 
@@ -40,12 +40,14 @@ export function registerCustomAppIconHandlers(
     const imported = await importCustomAppIcon(sourcePath)
     // Replacing the active custom icon leaves the setting unchanged, so no settings write re-applies it.
     if (imported.ok && store.getSettings().appIcon === CUSTOM_APP_ICON_ID) {
-      applyAppIcon(CUSTOM_APP_ICON_ID)
+      await applyAppIconAsync(CUSTOM_APP_ICON_ID)
     }
     return imported
   })
 
-  ipc.handle('appIcon:readCustomPreview', (): string | null => readCustomAppIconPreview())
+  ipc.handle('appIcon:readCustomPreview', (): Promise<string | null> =>
+    readCustomAppIconPreviewAsync()
+  )
 
   ipc.handle('appIcon:removeCustom', async (): Promise<void> => {
     await removeCustomAppIcon()

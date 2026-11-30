@@ -18,7 +18,12 @@ import {
   normalizeAppIconId,
   type BuiltInAppIconId
 } from '../../../shared/app-lifecycle/identity/app-icon'
-import { getCustomAppIconPath, getCustomAppIconRevision, hasCustomAppIcon } from './custom-app-icon'
+import {
+  getCustomAppIconPath,
+  getCustomAppIconRevision,
+  hasCustomAppIcon,
+  hasCustomAppIconAsync
+} from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
 
 const isMac = process.platform === 'darwin'
@@ -88,6 +93,14 @@ export function getAppIconPath(value: unknown): string {
   if (iconId === CUSTOM_APP_ICON_ID) {
     // A missing import (removed file, copied settings) falls back instead of showing a blank tile.
     return hasCustomAppIcon() ? getCustomAppIconPath() : APP_ICON_PATHS.classic
+  }
+  return APP_ICON_PATHS[iconId]
+}
+
+async function getAppIconPathAsync(value: unknown): Promise<string> {
+  const iconId = normalizeAppIconId(value)
+  if (iconId === CUSTOM_APP_ICON_ID) {
+    return (await hasCustomAppIconAsync()) ? getCustomAppIconPath() : APP_ICON_PATHS.classic
   }
   return APP_ICON_PATHS[iconId]
 }
@@ -324,6 +337,33 @@ export function persistMacDockIcon(value: unknown, options: PersistMacDockIconOp
 
 export function applyAppIcon(value: unknown): void {
   const image = createAppIconImage(value)
+  if (image.isEmpty()) {
+    return
+  }
+  if (process.platform === 'darwin') {
+    app.dock?.setIcon(image)
+  }
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.setIcon(image)
+    }
+  }
+  persistMacDockIcon(value)
+}
+
+export async function applyAppIconAsync(value: unknown): Promise<void> {
+  const iconPath = await getAppIconPathAsync(value)
+  let image: Electron.NativeImage
+  if (iconPath !== getCustomAppIconPath()) {
+    image = nativeImage.createFromPath(iconPath)
+  } else {
+    const revision = getCustomAppIconRevision()
+    if (customAppIconImageCache?.revision !== revision) {
+      const shaped = fitAppIconToPlatformShape(nativeImage.createFromPath(iconPath))
+      customAppIconImageCache = { revision, image: shaped }
+    }
+    image = customAppIconImageCache.image
+  }
   if (image.isEmpty()) {
     return
   }

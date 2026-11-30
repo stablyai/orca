@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 
 /** What a secure-path cache entry remembers, so a later change to the path is detectable. */
 export type HardenedPathCacheEntry = {
@@ -28,6 +29,30 @@ export function getHardenedPathCacheEntry(
       ino: stats.ino,
       size: stats.size,
       // Special bits included: a setuid/setgid/sticky bit is drift that hardening must clear.
+      mode: stats.mode & 0o7777,
+      ctimeMs: stats.ctimeMs,
+      mtimeMs: stats.mtimeMs,
+      birthtimeMs: stats.birthtimeMs
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function getHardenedPathCacheEntryAsync(
+  targetPath: string,
+  isDirectory: boolean
+): Promise<HardenedPathCacheEntry | null> {
+  try {
+    const stats = await stat(targetPath)
+    if (stats.isDirectory() !== isDirectory) {
+      return null
+    }
+    return {
+      isDirectory,
+      dev: stats.dev,
+      ino: stats.ino,
+      size: stats.size,
       mode: stats.mode & 0o7777,
       ctimeMs: stats.ctimeMs,
       mtimeMs: stats.mtimeMs,

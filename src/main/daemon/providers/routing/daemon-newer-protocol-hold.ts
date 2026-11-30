@@ -7,7 +7,7 @@ import {
   classifyDaemonGeneration,
   listDaemonPidFileProtocols
 } from '../../launch/daemon-generation-liveness'
-import { getDaemonHistoryDir, getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
+import { getDaemonHistoryDirAsync, getDaemonRuntimeDirAsync } from '../../launch/daemon-launch-paths'
 import { readFile } from 'node:fs/promises'
 import {
   getDaemonPidPath,
@@ -64,9 +64,10 @@ export function heldNewerDaemonGenerations(): {
 /** Read the held session's saved screen without spawning. */
 export async function readNewerDaemonHeldScreen(
   sessionId: string,
-  historyPath = getDaemonHistoryDir()
+  historyPath?: string
 ): Promise<NewerDaemonHeldScreen | null> {
-  const restoreInfo = await new HistoryReader(historyPath)
+  const resolvedHistoryPath = historyPath ?? (await getDaemonHistoryDirAsync())
+  const restoreInfo = await new HistoryReader(resolvedHistoryPath)
     .detectColdRestore(sessionId)
     .catch(() => null)
   const payload = restoreInfo ? coldRestorePayloadFromInfo(restoreInfo) : null
@@ -114,10 +115,11 @@ export function newerDaemonStopping(protocolVersion: number): boolean {
  * stopping it would end those chats' agents.
  */
 export function reopenNewerDaemonTerminals(
-  runtimeDir = getDaemonRuntimeDir()
+  runtimeDir?: string
 ): Promise<NewerDaemonReopenResult> {
   // Cleared on the stored promise: a pass that never awaits (every daemon relaying) must not stay cached.
   reopenInFlight ??= (async () => {
+    const resolvedRuntimeDir = runtimeDir ?? (await getDaemonRuntimeDirAsync())
     const remaining: number[] = []
     for (const protocolVersion of heldProtocols) {
       // Fenced before the check: an attach can't slip in while the stop inspects the process.
@@ -125,7 +127,7 @@ export function reopenNewerDaemonTerminals(
       try {
         if (
           relayingChats(protocolVersion) ||
-          !(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))
+          !(await stopNewerProtocolDaemon(resolvedRuntimeDir, protocolVersion))
         ) {
           remaining.push(protocolVersion)
         }

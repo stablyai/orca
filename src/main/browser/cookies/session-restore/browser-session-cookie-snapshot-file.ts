@@ -3,7 +3,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
-import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '../../../../shared/secure-storage/secure-file'
 import type { CdpCookie } from '../browser-cdp-cookie'
 
 const SNAPSHOT_FORMAT = 'orca-browser-session-cookies-v1'
@@ -107,7 +107,7 @@ export async function writeSessionCookieSnapshot(
     format: SNAPSHOT_FORMAT,
     cookies: getSecretStore().encryptString(JSON.stringify(cookies)).toString('base64')
   }
-  writeSecureFile(filePath, JSON.stringify(persisted))
+  await writeSecureFileAsync(filePath, JSON.stringify(persisted))
 }
 
 export async function removeSessionCookieSnapshot(filePath: string): Promise<void> {

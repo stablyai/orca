@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
@@ -120,6 +120,15 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
   }
 }
 
+export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null> {
+  try {
+    const content = await readFile(orcaYamlPath(repoPath), 'utf-8')
+    return parseOrcaYaml(content)
+  } catch {
+    return null
+  }
+}
+
 export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
 }
@@ -130,6 +139,14 @@ export function getEffectiveHooks(
 ): OrcaHooks | null {
   const hooksRoot = worktreePath ?? repo.path
   return getEffectiveHooksFromConfig(repo, loadHooks(hooksRoot))
+}
+
+export async function getEffectiveHooksAsync(
+  repo: WorkspaceHookOwner,
+  worktreePath?: string
+): Promise<OrcaHooks | null> {
+  const hooksRoot = worktreePath ?? repo.path
+  return getEffectiveHooksFromConfig(repo, await loadHooksAsync(hooksRoot))
 }
 
 export function getSetupCommandSource(
@@ -160,7 +177,7 @@ export function getSetupCommandSource(
   return null
 }
 
-export function runHook(
+export async function runHook(
   hookName: 'setup' | 'archive',
   cwd: string,
   repo: WorkspaceHookOwner,
@@ -171,11 +188,11 @@ export function runHook(
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
-  const hooks = options.hooks ?? getEffectiveHooks(repo, hooksPath)
+  const hooks = options.hooks ?? (await getEffectiveHooksAsync(repo, hooksPath))
   const script = hooks?.scripts[hookName]
 
   if (!script) {
-    return Promise.resolve({ success: true, output: '' })
+    return { success: true, output: '' }
   }
 
   const runtimeTarget = getHookRuntimeTarget(projectRuntime)

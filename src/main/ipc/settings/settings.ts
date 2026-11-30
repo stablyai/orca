@@ -72,8 +72,8 @@ export function registerSettingsHandlers(
       args
     )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
-      const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
-      applyAppIcon(result.appIcon)
+      const { applyAppIconAsync } = await import('../../window/desktop-integration/app-icon')
+      await applyAppIconAsync(result.appIcon)
     }
     if ('aiVaultSearch' in sanitizedArgs) {
       const { applySessionSearchSettingsChange } =

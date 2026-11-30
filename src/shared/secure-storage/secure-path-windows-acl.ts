@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { reportSecurePathHardening as report } from './secure-path-hardening-report'
 import { loadWindowsSecurity, type WindowsSecurity } from './windows-security-addon'
 import {
@@ -92,6 +93,36 @@ export function writeRestrictedWindowsFile(
   }
   // r+ opens the verified file as is, keeping its DACL.
   writeFileSync(targetPath, data, { flag: 'r+' })
+  return true
+}
+
+export async function writeRestrictedWindowsFileAsync(
+  targetPath: string,
+  contents: string | Buffer,
+  strict = false,
+  options: { ownerOnly?: boolean } = {}
+): Promise<boolean> {
+  const security = securityFor(targetPath)
+  if (!security) {
+    if (strict) {
+      throw new Error('Private Windows credential-file protection is unavailable.')
+    }
+    if (!options.ownerOnly) {
+      await writeFile(targetPath, contents, { encoding: 'utf-8', mode: 0o600 })
+    }
+    return false
+  }
+  const data = typeof contents === 'string' ? Buffer.from(contents, 'utf-8') : contents
+  const sddl = hardenedDaclSddl(security.userSid, false)
+  if (!options.ownerOnly) {
+    security.addon.createFileWithDacl(targetPath, sddl, data, strict)
+    return verifyAfterApply(security, targetPath, false)
+  }
+  security.addon.createFileWithDacl(targetPath, sddl, Buffer.alloc(0), strict)
+  if (!verifyAfterApply(security, targetPath, false)) {
+    return false
+  }
+  await writeFile(targetPath, data, { flag: 'r+' })
   return true
 }
 

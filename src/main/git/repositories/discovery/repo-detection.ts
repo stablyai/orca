@@ -1,4 +1,3 @@
-import { existsSync, statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
 import {
@@ -6,12 +5,13 @@ import {
   parseWslUncPath,
   toWindowsWslPath
 } from '../../../../shared/file-access/wsl-paths'
-import { scanGitMarkerSync } from './repo-git-marker-scan'
-import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { isLocalGitRuntimeRouterInstalled } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
+  gitRepoIsDirectory,
   gitRepoOutput,
+  gitRepoResolveRealPath,
+  gitRepoScanMarker,
   runGitRepoCommands,
   runGitRepoCommandsSync,
   type GitRepoCommands
@@ -41,19 +41,18 @@ export type GitRepoRegistrationInfo = GitRepoAccess & {
 let warnedMarkerFallbackThisSession = false
 
 function* inspectGitRepoAccessCommands(path: string): GitRepoCommands<GitRepoAccess> {
-  try {
-    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
-      return { isRepo: false }
-    }
-  } catch {
+  if (!(yield* gitRepoIsDirectory(path))) {
     return { isRepo: false }
   }
 
   const probe = yield* probeGitRepo(path)
-  return { isRepo: isGitRepoFromProbe(path, probe), ownershipError: probe.ownershipError }
+  return { isRepo: yield* isGitRepoFromProbe(path, probe), ownershipError: probe.ownershipError }
 }
 
-function isGitRepoFromProbe(path: string, { result, ownershipError }: GitRepoProbe): boolean {
+function* isGitRepoFromProbe(
+  path: string,
+  { result, ownershipError }: GitRepoProbe
+): GitRepoCommands<boolean> {
   if (result === 'repo') {
     return true
   }
@@ -62,7 +61,7 @@ function isGitRepoFromProbe(path: string, { result, ownershipError }: GitRepoPro
     return false
   }
 
-  const markerScan = scanGitMarkerSync(path)
+  const markerScan = yield* gitRepoScanMarker(path)
   if (markerScan.status === 'valid' && !warnedMarkerFallbackThisSession) {
     warnedMarkerFallbackThisSession = true
     console.warn('[isGitRepo] git rev-parse could not confirm repo; accepted via .git marker', {
@@ -118,15 +117,11 @@ function readGitOwnershipError(path: string, error: unknown): string | undefined
 function* inspectGitRepoForRegistrationCommands(
   path: string
 ): GitRepoCommands<GitRepoRegistrationInfo> {
-  try {
-    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
-      return { isRepo: false, rootPath: path, mainRepoPath: null }
-    }
-  } catch {
+  if (!(yield* gitRepoIsDirectory(path))) {
     return { isRepo: false, rootPath: path, mainRepoPath: null }
   }
   const probe = yield* probeGitRepo(path)
-  const isRepo = isGitRepoFromProbe(path, probe)
+  const isRepo = yield* isGitRepoFromProbe(path, probe)
   let rootPath = path
   let mainRepoPath: string | null = null
   if (isRepo && probe.insideWorkTree) {
@@ -157,30 +152,30 @@ function* inspectGitRepoForRegistrationCommands(
               }
         if (location.toplevel) {
           rootPath = normalizeGitRepoRootForInputPath(path, location.toplevel)
-          const mainCheckout = mainRepoPathFromProbe(path, {
+          const mainCheckout = yield* mainRepoPathFromProbe(path, {
             result: 'repo',
             insideWorkTree: true,
             ...location
           })
           mainRepoPath = mainCheckout ? yield* getGitRepoRootCommands(mainCheckout) : null
         } else {
-          rootPath = rootPathFromMarker(path)
+          rootPath = yield* rootPathFromMarker(path)
         }
       } else {
-        rootPath = rootPathFromMarker(path)
+        rootPath = yield* rootPathFromMarker(path)
       }
     } catch {
-      rootPath = rootPathFromMarker(path)
+      rootPath = yield* rootPathFromMarker(path)
     }
   } else if (isRepo) {
-    rootPath = rootPathFromMarker(path)
+    rootPath = yield* rootPathFromMarker(path)
   }
   return { isRepo, ownershipError: probe.ownershipError, rootPath, mainRepoPath }
 }
 
 function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
   try {
-    if (!existsSync(path) || !statSync(path).isDirectory()) {
+    if (!(yield* gitRepoIsDirectory(path))) {
       return path
     }
     // A bare repo has no toplevel; keep its marker fallback separate from the boolean probes.
@@ -195,7 +190,7 @@ function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
       }
     }
   } catch {}
-  return rootPathFromMarker(path)
+  return yield* rootPathFromMarker(path)
 }
 
 function readGitPathOutput(output: string): string {
@@ -213,38 +208,38 @@ function* readGitRepoDirectories(
   }
 }
 
-function rootPathFromMarker(path: string): string {
-  const markerScan = scanGitMarkerSync(path)
+function* rootPathFromMarker(path: string): GitRepoCommands<string> {
+  const markerScan = yield* gitRepoScanMarker(path)
   if (markerScan.status === 'valid') {
     return normalizeGitRepoRootForInputPath(path, markerScan.rootPath)
   }
   return path
 }
 
-function canonicalizeGitDirPath(path: string): string {
-  return resolveRealPathSync(path) ?? path
+function* canonicalizeGitDirPath(path: string): GitRepoCommands<string> {
+  return (yield* gitRepoResolveRealPath(path)) ?? path
 }
 
 /** Return the main-checkout path only when `path` is a linked worktree. */
 function* getLinkedWorktreeMainRepoRootCommands(path: string): GitRepoCommands<string | null> {
   try {
-    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+    if (!(yield* gitRepoIsDirectory(path))) {
       return null
     }
-    const mainRepoPath = mainRepoPathFromProbe(path, yield* probeGitRepo(path, true))
+    const mainRepoPath = yield* mainRepoPathFromProbe(path, yield* probeGitRepo(path, true))
     return mainRepoPath ? yield* getGitRepoRootCommands(mainRepoPath) : null
   } catch {
     return null
   }
 }
 
-function mainRepoPathFromProbe(path: string, probe: GitRepoProbe): string | null {
+function* mainRepoPathFromProbe(path: string, probe: GitRepoProbe): GitRepoCommands<string | null> {
   if (!probe.insideWorkTree || !probe.gitDir || !probe.commonDir) {
     return null
   }
-  const absoluteCommonDir = canonicalizeGitDirPath(resolve(path, probe.commonDir))
+  const absoluteCommonDir = yield* canonicalizeGitDirPath(resolve(path, probe.commonDir))
   if (
-    canonicalizeGitDirPath(resolve(path, probe.gitDir)) === absoluteCommonDir ||
+    (yield* canonicalizeGitDirPath(resolve(path, probe.gitDir))) === absoluteCommonDir ||
     basename(absoluteCommonDir) !== '.git'
   ) {
     return null

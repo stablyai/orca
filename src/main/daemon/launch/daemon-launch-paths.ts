@@ -2,7 +2,10 @@ import { existsSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { ensurePrivateDir } from '../endpoint/publication/daemon-private-file-modes'
+import {
+  ensurePrivateDir,
+  ensurePrivateDirAsync
+} from '../endpoint/publication/daemon-private-file-modes'
 import { scheduleTerminalHistoryPermissionRepair } from '../history/storage/terminal-history-permission-repair'
 import { getDaemonLogFilePath } from '../../observability/logs-directory'
 import { daemonRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
@@ -18,10 +21,23 @@ export function getDaemonRuntimeDir(): string {
   return dir
 }
 
+export async function getDaemonRuntimeDirAsync(): Promise<string> {
+  const dir = daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
+  await ensurePrivateDirAsync(dir)
+  return dir
+}
+
 export function getDaemonHistoryDir(): string {
   const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
   ensurePrivateDir(dir)
   // Schedule one deferred permission sweep per host, including WSL and SSH servers.
+  void scheduleTerminalHistoryPermissionRepair(dir)
+  return dir
+}
+
+export async function getDaemonHistoryDirAsync(): Promise<string> {
+  const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  await ensurePrivateDirAsync(dir)
   void scheduleTerminalHistoryPermissionRepair(dir)
   return dir
 }

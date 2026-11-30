@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
 import {
   endpointIsProvenDead,
   probeSocketConnect
@@ -21,9 +22,9 @@ function namedProtocols(names: readonly string[], pattern: RegExp): number[] {
 }
 
 /** Names in a dir; a missing dir has none, any other failure is null. */
-function readDirNames(dir: string): string[] | null {
+async function readDirNames(dir: string): Promise<string[] | null> {
   try {
-    return readdirSync(dir)
+    return await readdir(dir)
   } catch (error) {
     return hasErrorCode(error, 'ENOENT') ? [] : null
   }
@@ -61,7 +62,7 @@ export async function classifyDaemonGeneration(
     endpointIsProvenDead(await probeDaemonEndpoint(socketPath)) ? 'exited' : 'unverifiable'
   let contents: string
   try {
-    contents = readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
+    contents = await readFile(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
   } catch (error) {
     return hasErrorCode(error, 'ENOENT') ? 'exited' : byEndpoint()
   }
@@ -92,7 +93,7 @@ export async function listLiveDaemonProtocols(
   const dirs = [runtimeDir, ...(uid === undefined ? [] : [shortDaemonSocketDir(runtimeDir, uid)])]
   const protocols = new Set(knownProtocols)
   for (const dir of dirs) {
-    const names = readDirNames(dir)
+    const names = await readDirNames(dir)
     if (!names) {
       // An unreadable dir could hide a generation this build does not know to probe.
       return null
