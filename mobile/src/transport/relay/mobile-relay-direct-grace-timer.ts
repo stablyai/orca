@@ -13,6 +13,8 @@ export class MobileRelayDirectGraceTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
   // Unknown until the path memory is read; the head start is kept meanwhile.
   private directHeadStart: boolean | null = null
+  // Monotonic counter so a connection or newer network change wins over an in-flight storage read.
+  private pathReadGeneration = 0
 
   constructor(
     private readonly dependencies: DirectGraceTimerDependencies,
@@ -27,16 +29,16 @@ export class MobileRelayDirectGraceTimer {
       this.onConnected()
       return
     }
-    const directHere = await this.dependencies.lastGoodPathWasDirectHere(this.hostId)
-    // A connection made during the read is fresher than the stored record.
-    this.directHeadStart ??= directHere
-    if (!this.directHeadStart && this.timer) {
-      this.clear()
-      this.arm()
-    }
+    await this.readLastGoodPath()
+  }
+
+  // Leaving or switching networks invalidates the cached head start even while a stale socket still reports connected.
+  async refreshLastGoodPath(): Promise<void> {
+    await this.readLastGoodPath()
   }
 
   onConnected(): void {
+    this.pathReadGeneration += 1
     this.clear()
     const path = this.logical.getActivePath() === 'relay' ? 'relay' : 'direct'
     this.directHeadStart = path === 'direct'
@@ -64,6 +66,25 @@ export class MobileRelayDirectGraceTimer {
     if (this.timer) {
       this.dependencies.clearTimer(this.timer)
       this.timer = null
+    }
+  }
+
+  private async readLastGoodPath(): Promise<void> {
+    const generation = ++this.pathReadGeneration
+    let directHere: boolean
+    try {
+      directHere = await this.dependencies.lastGoodPathWasDirectHere(this.hostId)
+    } catch {
+      return
+    }
+    // A connection or newer network read settled meanwhile is fresher than this stored record.
+    if (generation !== this.pathReadGeneration) {
+      return
+    }
+    this.directHeadStart = directHere
+    if (!this.directHeadStart && this.timer) {
+      this.clear()
+      this.arm()
     }
   }
 }

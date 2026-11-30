@@ -18,6 +18,7 @@ export class MobileEndpointNudgeRouter {
       setForeground: (foreground: boolean) => void
       scheduleDirectProbe: () => void
       readLocalNetwork: () => Promise<string | null>
+      onNetworkChange: () => void
       onLocalNetworkArrival: () => void
     }
   ) {
@@ -75,6 +76,7 @@ export class MobileEndpointNudgeRouter {
       return
     }
     this.lastLocalNetwork = network
+    this.args.onNetworkChange()
     if (network === null) {
       this.args.scheduleDirectProbe()
     } else {
