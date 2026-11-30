@@ -15,6 +15,10 @@ import {
 
 const RESUBSCRIBE_DELAY_MS = 5_000
 
+// A cold scan of many worktrees runs well past the 30s RPC default; match the server's
+// 5-minute scan worker budget with a minute of headroom.
+const SCAN_RPC_TIMEOUT_MS = 6 * 60_000
+
 const listeners = new Set<(progress: WorkspaceSpaceScanProgress) => void>()
 let stream: { unsubscribe: () => void } | null = null
 let streamStarting = false
@@ -105,7 +109,12 @@ function stopStream(): void {
 
 export function createWebWorkspaceSpaceApi(): NonNullable<Partial<PreloadApi>['workspaceSpace']> {
   return {
-    analyze: () => callRuntimeResult<WorkspaceSpaceAnalyzeResult>('workspaceSpace.analyze'),
+    analyze: () =>
+      callRuntimeResult<WorkspaceSpaceAnalyzeResult>(
+        'workspaceSpace.analyze',
+        null,
+        SCAN_RPC_TIMEOUT_MS
+      ),
     getCachedAnalysis: () =>
       callRuntimeResult<WorkspaceSpaceAnalysis | null>('workspaceSpace.getCachedAnalysis'),
     cancel: async () =>
