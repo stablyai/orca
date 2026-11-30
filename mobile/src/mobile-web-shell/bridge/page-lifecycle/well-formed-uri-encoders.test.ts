@@ -57,10 +57,13 @@ describe('installWellFormedUriEncoders', () => {
   it('matches native coercion once for non-strings and still throws TypeError for Symbol', () => {
     const host = createEncoderHost()
     installWellFormedUriEncoders(host)
+    const callRaw = (fn: (value: string) => string, value: unknown): string =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: testing runtime JS coercion of non-string inputs and Symbol TypeError passthrough.
+      fn(value as string)
 
-    expect(Reflect.apply(host.encodeURIComponent, undefined, [undefined])).toBe('undefined')
+    expect(callRaw(host.encodeURIComponent, undefined)).toBe('undefined')
     expect(host.encodeURIComponent(42)).toBe('42')
-    expect(Reflect.apply(host.encodeURI, undefined, [undefined])).toBe('undefined')
+    expect(callRaw(host.encodeURI, undefined)).toBe('undefined')
     let calls = 0
     const stateful = {
       toString: () => {
@@ -68,12 +71,10 @@ describe('installWellFormedUriEncoders', () => {
         return calls === 1 ? 'foo\uD83Dbar' : 'other'
       }
     }
-    expect(Reflect.apply(host.encodeURIComponent, undefined, [stateful])).toBe('foo%EF%BF%BDbar')
+    expect(callRaw(host.encodeURIComponent, stateful)).toBe('foo%EF%BF%BDbar')
     expect(calls).toBe(1)
-    expect(() => Reflect.apply(host.encodeURIComponent, undefined, [Symbol('bad')])).toThrow(
-      TypeError
-    )
-    expect(() => Reflect.apply(host.encodeURI, undefined, [Symbol('bad')])).toThrow(TypeError)
+    expect(() => callRaw(host.encodeURIComponent, Symbol('bad'))).toThrow(TypeError)
+    expect(() => callRaw(host.encodeURI, Symbol('bad'))).toThrow(TypeError)
   })
 
   it('preserves function metadata, descriptor attributes, and installs idempotently', () => {

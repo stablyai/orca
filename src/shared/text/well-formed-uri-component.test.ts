@@ -36,9 +36,10 @@ describe('well-formed-uri-component', () => {
   })
 
   it('rethrows non-URIError failures such as Symbol coercion TypeError', () => {
-    expect(() => Reflect.apply(encodeWellFormedURIComponent, undefined, [Symbol('x')])).toThrow(
-      TypeError
-    )
-    expect(() => Reflect.apply(encodeWellFormedURI, undefined, [Symbol('x')])).toThrow(TypeError)
+    const callRaw = (fn: (value: string) => string, value: unknown): string =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: testing runtime JS TypeError when a Symbol reaches string URI encoders.
+      fn(value as string)
+    expect(() => callRaw(encodeWellFormedURIComponent, Symbol('x'))).toThrow(TypeError)
+    expect(() => callRaw(encodeWellFormedURI, Symbol('x'))).toThrow(TypeError)
   })
 })
