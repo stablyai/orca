@@ -73,11 +73,12 @@ async function answerPrompt<K extends BrowserPagePromptKind>(
   signal: AbortSignal
 ): Promise<void> {
   // Why: a hidden page's alert/confirm must not cover the window or take a keystroke meant elsewhere.
-  if (
-    request.kind === 'javascript-dialog' &&
-    !(await waitForBrowserGuestVisible(request.browserPageId, signal))
-  ) {
-    return
+  if (request.kind === 'javascript-dialog') {
+    // Load first so nothing async sits between seeing the page visible and opening the dialog.
+    await loadBrowserPagePromptHandlers()
+    if (!(await waitForBrowserGuestVisible(request.browserPageId, signal))) {
+      return
+    }
   }
   const answer = await askBrowserPagePrompt(confirm, request, signal)
   if (signal.aborted) {
