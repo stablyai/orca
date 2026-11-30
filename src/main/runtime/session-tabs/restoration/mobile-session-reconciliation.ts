@@ -19,7 +19,11 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withAcceptedBrowserPageInventory } from '../inventory/mobile-session-inventory-base'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
+import {
+  collectRendererTabIdentityKeys,
+  collectTitlePublisherSurfaceIds,
+  indexPublishedSnapshotsByWorktree
+} from './mobile-session-reconciliation-index'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWithWriteOrchestrationPointerPty {
@@ -205,15 +209,9 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       this.authoritativeWindowId !== null &&
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID &&
       typeof rendererGeneration === 'string'
-    let publishedByWorktree: Map<string, RuntimeMobileSessionTabsPublication> | undefined
-    if (includeTitlePublisher && publishedSnapshots?.length) {
-      publishedByWorktree = new Map()
-      for (const published of publishedSnapshots) {
-        if (!publishedByWorktree.has(published.worktree)) {
-          publishedByWorktree.set(published.worktree, published)
-        }
-      }
-    }
+    const publishedByWorktree = includeTitlePublisher
+      ? indexPublishedSnapshotsByWorktree(publishedSnapshots)
+      : undefined
     for (const frame of acceptedSnapshots) {
       nextWorktrees.add(frame.worktree)
       const existing = this.mobileSessionTabsByWorktree.get(frame.worktree)
@@ -254,44 +252,29 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
           ? nextSnapshot
           : { ...nextSnapshot, snapshotVersion: storedVersion }
       )
-      const rendererTabIdentityKeys = new Set<string>()
-      for (const tab of fencedSnapshot.tabs) {
-        for (const key of getMobileSessionSnapshotTabIdentityKeys(tab)) {
-          rendererTabIdentityKeys.add(key)
-        }
-      }
-      let titlePublisher:
-        | { windowId: number; rendererGeneration: string; surfaceIds: Set<string> }
-        | undefined
-      if (includeTitlePublisher) {
-        const surfaceIds = new Set<string>()
-        const publishedTabs = publishedByWorktree?.get(snapshot.worktree)?.tabs
-        if (publishedTabs) {
-          for (const tab of publishedTabs) {
-            if (tab.type === 'terminal' && tab.resolvesSessionTitle) {
-              surfaceIds.add(tab.id)
-            }
-          }
-        }
-        titlePublisher = {
-          windowId: this.authoritativeWindowId!,
-          rendererGeneration: rendererGeneration!,
-          // Main's merge can add rows the window never published or resolved.
-          surfaceIds
-        }
-      }
       this.acceptedRendererMobileSnapshotByWorktree.set(snapshot.worktree, {
         publicationEpoch: snapshot.publicationEpoch,
         rendererVersion: snapshot.snapshotVersion,
         rendererTabCount: fencedSnapshot.tabs.length,
-        rendererTabIdentityKeys,
+        rendererTabIdentityKeys: collectRendererTabIdentityKeys(fencedSnapshot.tabs),
         ...(snapshot.worktreeInstanceId !== undefined
           ? { worktreeInstanceId: snapshot.worktreeInstanceId }
           : {}),
         ...(snapshot.browserPageInventory !== undefined
           ? { browserPageInventory: snapshot.browserPageInventory }
           : {}),
-        ...(titlePublisher ? { titlePublisher } : {})
+        ...(includeTitlePublisher
+          ? {
+              titlePublisher: {
+                windowId: this.authoritativeWindowId!,
+                rendererGeneration: rendererGeneration!,
+                // Main's merge can add rows the window never published or resolved.
+                surfaceIds: collectTitlePublisherSurfaceIds(
+                  publishedByWorktree?.get(snapshot.worktree)
+                )
+              }
+            }
+          : {})
       })
     }
     const absentWorktrees: [string, RuntimeMobileSessionTabsSnapshot][] = []

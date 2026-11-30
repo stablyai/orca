@@ -10,22 +10,24 @@ function createPublication(
   terminalId = `term-${index}`,
   resolvesSessionTitle = true
 ): RuntimeMobileSessionTabsPublication {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields read by syncMobileSessionTabs.
+  const tab = {
+    id: terminalId,
+    type: 'terminal',
+    title: `Terminal ${index}`,
+    resolvesSessionTitle
+  } as unknown as RuntimeMobileSessionTabsSnapshot['tabs'][number]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields read by syncMobileSessionTabs.
   return {
     worktree: `repo::/wt-${index}`,
     snapshotVersion: 1,
     publicationEpoch: 'gen-1',
-    tabs: [
-      {
-        id: terminalId,
-        type: 'terminal',
-        title: `Terminal ${index}`,
-        resolvesSessionTitle
-      } as unknown as RuntimeMobileSessionTabsSnapshot['tabs'][number]
-    ]
+    tabs: [tab]
   } as unknown as RuntimeMobileSessionTabsPublication
 }
 
 function createReconciliationHost() {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prototype host invokes the real syncMobileSessionTabs with minimal collaborators.
   const host = Object.create(OrcaRuntimeWithSyncMobileSessionTabs.prototype) as {
     syncMobileSessionTabs: (
       snapshots: RuntimeMobileSessionTabsPublication[] | undefined,
