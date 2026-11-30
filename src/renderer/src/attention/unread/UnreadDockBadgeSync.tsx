@@ -25,7 +25,8 @@ export function UnreadDockBadgeSync({
     () => (enabled ? createUnreadBadgeCountSelector() : null),
     [enabled]
   )
-  const unreadWorkspaceCount = useAppStore((s) => selectUnreadBadgeCount?.(s) ?? 0)
+  // Why capped here: past 99+ the Dock cannot show a change, so this component need not rerender for one.
+  const unreadWorkspaceCount = useAppStore((s) => Math.min(100, selectUnreadBadgeCount?.(s) ?? 0))
   // Why: the floating terminal has no workspace flag, so it counts exactly while its launcher shows the dot.
   const floatingTerminalHasUnread = useAppStore(
     (s) =>

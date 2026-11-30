@@ -9,6 +9,9 @@ import {
   status
 } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
 import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 
 // Perf contract (#46026): activity stamps and host health writes arrive several times a second at 100+ agents.
 // Neither may cost the Dock any row reads, at N and 10N worktrees, folders and paired hosts alike, and a stamp
@@ -103,7 +106,10 @@ it.each([100, 1_000])(
     expect(flagReadsAfter(store, () => before.bumpWorktreeActivity('repo-0::/wt-1'))).toBe(0)
     const after = store.getState()
     expect(after.worktreesByRepo).toBe(before.worktreesByRepo)
-    expect(after.workspaceActivityAtByKey['repo-0::/wt-1']).toBeGreaterThan(0)
+    const row = before.worktreesByRepo['repo-0']![1]!
+    expect(Object.keys(after.workspaceActivityAtByKey)).toEqual([
+      composeWorktreeHostIdentity(row.hostId, row.id)
+    ])
   }
 )
 
@@ -116,9 +122,30 @@ it.each([100, 1_000])(
     expect(flagReadsAfter(store, () => before.bumpWorktreeActivity(key))).toBe(0)
     const after = store.getState()
     expect(after.folderWorkspaces).toBe(before.folderWorkspaces)
-    expect(after.workspaceActivityAtByKey[key]).toBeGreaterThan(0)
+    expect(Object.keys(after.workspaceActivityAtByKey)).toEqual([
+      getFolderWorkspaceHostIdentity(before.folderWorkspaces[1]!)
+    ])
   }
 )
+
+it('stamps of removed workspaces are dropped on the next stamp', () => {
+  const store = storeOfSize(100)
+  store.getState().bumpWorktreeActivity('repo-0::/wt-1')
+  store.setState((s) => ({ worktreesByRepo: { ...s.worktreesByRepo, 'repo-0': [] } }))
+  store.getState().bumpWorktreeActivity('repo-1::/wt-11')
+  const row = store.getState().worktreesByRepo['repo-1']![1]!
+  expect(Object.keys(store.getState().workspaceActivityAtByKey)).toEqual([
+    composeWorktreeHostIdentity(row.hostId, row.id)
+  ])
+})
+
+it('agent activity inside the throttle window after a stamp writes nothing', () => {
+  const store = storeOfSize(100)
+  store.getState().bumpWorktreeActivity('repo-0::/wt-1')
+  const after = store.getState()
+  noteWorktreeAgentActivity(after, 'repo-0::/wt-1')
+  expect(store.getState()).toBe(after)
+})
 
 it.each([100, 1_000])('a same-pairing host status write keeps the pairing slot at %i', (size) => {
   const store = storeOfSize(size)

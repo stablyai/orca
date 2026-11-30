@@ -9,6 +9,23 @@ export type PairedDeviceIdState = {
   pairedDeviceIdByEnvironmentId: ReadonlyMap<string, string>
 }
 
+const environmentIndexes = new WeakMap<
+  readonly PublicKnownRuntimeEnvironment[],
+  ReadonlyMap<string, PublicKnownRuntimeEnvironment>
+>()
+
+/** Built once per catalog array, so a status write for an unknown or unreachable host looks up one row. */
+function environmentsById(
+  environments: readonly PublicKnownRuntimeEnvironment[]
+): ReadonlyMap<string, PublicKnownRuntimeEnvironment> {
+  let index = environmentIndexes.get(environments)
+  if (!index) {
+    index = new Map(environments.map((environment) => [environment.id, environment]))
+    environmentIndexes.set(environments, index)
+  }
+  return index
+}
+
 function samePairings(previous: ReadonlyMap<string, string>, next: ReadonlyMap<string, string>) {
   if (previous.size !== next.size) {
     return false
@@ -56,7 +73,7 @@ export function stagePairedDeviceIds(
     if (fromStatus && fromStatus === known) {
       continue
     }
-    const environment = next.runtimeEnvironments.find((row) => row.id === environmentId)
+    const environment = environmentsById(next.runtimeEnvironments).get(environmentId)
     const deviceId = environment
       ? (fromStatus ?? environment.pairedDeviceId) || undefined
       : undefined

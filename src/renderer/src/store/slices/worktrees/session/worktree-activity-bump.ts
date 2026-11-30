@@ -4,7 +4,12 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-sli
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import {
+  applyDetectedWorktreeUpdates,
+  findKnownWorktreeById
+} from '../listing/detected-worktree-meta'
+import { stampWorkspaceActivity } from './workspace-activity-stamps'
+import { selectDetectedWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { getFolderWorkspaceActivityPersistence } from './folder-workspace-activity'
 import { warnAmbiguousOwnerOnce } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import { persistWorktreeMeta } from '../metadata/worktree-meta-persist'
@@ -26,12 +31,13 @@ export function createBumpWorktreeActivity(
       const folderWorkspaceId = workspaceScope.folderWorkspaceId
       let shouldPersist = false
       set((s) => {
-        if (!s.folderWorkspaces.some((workspace) => workspace.id === folderWorkspaceId)) {
+        const workspaceActivityAtByKey = stampWorkspaceActivity(s, worktreeId, now)
+        if (!workspaceActivityAtByKey) {
           return s
         }
         shouldPersist = true
         return {
-          workspaceActivityAtByKey: { ...s.workspaceActivityAtByKey, [worktreeId]: now },
+          workspaceActivityAtByKey,
           // Why: active-workspace PTY events are click side-effects, so they must not reorder it.
           ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
         }
@@ -47,10 +53,25 @@ export function createBumpWorktreeActivity(
         return s
       }
       shouldPersist = true
+      const workspaceActivityAtByKey = stampWorkspaceActivity(s, worktreeId, now)
+      // Why: unlisted checkouts are not sidebar rows, so their record still carries the stamp.
+      const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(s)
+      const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
+        detectedWorktreesByRepo,
+        worktreeId,
+        { lastActivityAt: now }
+      )
       return {
-        workspaceActivityAtByKey: { ...s.workspaceActivityAtByKey, [worktreeId]: now },
-        // Active-worktree PTY side effects must not reorder selection; persist activity for the next background sort (PR #209).
-        ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
+        ...(workspaceActivityAtByKey
+          ? {
+              workspaceActivityAtByKey,
+              // Active-worktree PTY side effects must not reorder selection; persist activity for the next background sort (PR #209).
+              ...(s.activeWorktreeId === worktreeId ? {} : { sortEpoch: s.sortEpoch + 1 })
+            }
+          : {}),
+        ...(nextDetectedWorktrees !== detectedWorktreesByRepo
+          ? { detectedWorktreesByRepo: nextDetectedWorktrees }
+          : {})
       }
     })
 

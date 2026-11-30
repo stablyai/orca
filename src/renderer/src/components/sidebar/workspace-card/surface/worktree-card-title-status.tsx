@@ -98,8 +98,12 @@ export function WorktreeCardTitleStatusProvider({
   const hiddenDescendants = lineageCollapsed ? descendants : NO_DESCENDANTS
   const lineage = useLineageSlotSummary(descendants, lineageCollapsed)
   const collapsedLineage = lineage.exceptions
+  const activityKey = useMemo(
+    () => composeWorktreeHostIdentity(worktree.hostId, worktree.id),
+    [worktree.hostId, worktree.id]
+  )
   const activityAt = useAppStore((s) =>
-    selectWorkspaceLastActivityAt(s.workspaceActivityAtByKey, worktree)
+    selectWorkspaceLastActivityAt(s.workspaceActivityAtByKey, worktree, activityKey)
   )
   const lastActivityAt = activityAt > 0 ? activityAt : null
   const visibleAgentTargets = useMemo(

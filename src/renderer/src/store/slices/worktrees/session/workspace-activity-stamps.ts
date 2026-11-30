@@ -1,14 +1,81 @@
-/** Live activity stamps by workspace key, kept out of worktree and folder records so a stamp replaces no bucket or folder list. */
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { selectFolderWorkspaceCopies } from '../../../folder-workspaces/folder-workspace-record-index'
+import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
+import type { AppState } from '../../../types'
+import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+
+/** Live activity stamps by host identity, kept out of worktree and folder records so a stamp replaces no bucket or folder list. */
 export type WorkspaceActivityStamps = Readonly<Record<string, number>>
 
-type ActivityRow = { id: string; lastActivityAt: number }
+type ActivityRow = { id: string; hostId?: ExecutionHostId; lastActivityAt: number }
+
+type StampState = Pick<
+  AppState,
+  'worktreesByRepo' | 'folderWorkspaces' | 'repos' | 'projectGroups' | 'workspaceActivityAtByKey'
+>
+
+/** Each loaded copy of a workspace id as [host identity, persisted activity], from the catalog's id indexes. */
+function workspaceCopies(state: StampState, workspaceId: string): [string, number][] {
+  const scope = parseWorkspaceKey(workspaceId)
+  if (scope?.type === 'folder') {
+    // Why the guard: the index is typed to host fields, but its rows are the catalog's own records.
+    return selectFolderWorkspaceCopies(state, scope.folderWorkspaceId).map((copy) => [
+      getFolderWorkspaceHostIdentity(copy),
+      'lastActivityAt' in copy && typeof copy.lastActivityAt === 'number' ? copy.lastActivityAt : 0
+    ])
+  }
+  return getIndexedWorktreesById(selectWorktreesByRepo(state), workspaceId).map((row) => [
+    composeWorktreeHostIdentity(row.hostId, row.id),
+    row.lastActivityAt
+  ])
+}
+
+/**
+ * Stamps every copy loaded now (a copy that loads later keeps its own record), and drops stamps whose copy is
+ * gone or whose record caught up, so the map stays bounded by live workspaces. Null when nothing is loaded.
+ */
+export function stampWorkspaceActivity(
+  state: StampState,
+  workspaceId: string,
+  at: number
+): WorkspaceActivityStamps | null {
+  const stamped = workspaceCopies(state, workspaceId)
+  if (stamped.length === 0) {
+    return null
+  }
+  const next: Record<string, number> = {}
+  const checked = new Map<string, [string, number][]>()
+  for (const key in state.workspaceActivityAtByKey) {
+    const stamp = state.workspaceActivityAtByKey[key]!
+    const id = getWorktreeIdFromHostIdentity(key)
+    let copies = checked.get(id)
+    if (!copies) {
+      copies = workspaceCopies(state, id)
+      checked.set(id, copies)
+    }
+    if (copies.some(([identity, recorded]) => identity === key && recorded < stamp)) {
+      next[key] = stamp
+    }
+  }
+  for (const [identity] of stamped) {
+    next[identity] = at
+  }
+  return next
+}
 
 /** A row's activity: its live stamp when newer than the persisted record, else the record. */
 export function selectWorkspaceLastActivityAt(
   stamps: WorkspaceActivityStamps,
-  row: ActivityRow
+  row: ActivityRow,
+  key: string = composeWorktreeHostIdentity(row.hostId, row.id)
 ): number {
-  const stamp = stamps[row.id]
+  const stamp = stamps[key]
   return stamp !== undefined && stamp > row.lastActivityAt ? stamp : row.lastActivityAt
 }
 
