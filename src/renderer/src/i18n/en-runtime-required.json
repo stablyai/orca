@@ -1824,7 +1824,13 @@
     "items": {
       "activity": {
         "anotherAgent": "Another agent",
-        "onPr": "on PR #{{number}}"
+        "onPr": "on PR #{{number}}",
+        "setWait": "set wait {{name}}",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}"
       },
       "link": {
         "automation": "Automation",

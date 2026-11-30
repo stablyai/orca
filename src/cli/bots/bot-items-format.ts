@@ -1,4 +1,8 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
+import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
+import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
+import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
+import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
 import {
   botItemCommentImages,
@@ -187,14 +191,22 @@ function eventLine(event: BotItemEvent): string {
         const images = botItemCommentImages(data).map(({ path }) => path)
         return `${String(data.text ?? '')}${images.length > 0 ? `\n    images: ${images.join(', ')}` : ''}`
       }
-      case 'linked':
-        return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}`
+      case 'linked': {
+        const names = linkedWaitFacts(data).map((facts) => ` (${facts.name})`)
+        return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
+      }
       case 'snoozed':
         return typeof data.until === 'number'
           ? `snoozed until ${formatLocalTime(data.until)}`
           : 'snoozed'
       case 'unsnoozed':
         return data.early ? 'back from snooze early' : 'unsnoozed'
+      case 'wait_ended': {
+        const ended = itemWaitEnded(data)
+        return ended
+          ? `${itemWaitEndedText(ended, ended.name, englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · chat ${ended.chatId}` : ''}`
+          : 'a wait ended'
+      }
     }
   })()
   return `${event.id}  ${who}${words}`
