@@ -93,11 +93,16 @@ it.skipIf(process.platform === 'win32')(
       })
       await inventory.listKeptProviderRelays(async () => [client])
       const batched = (n: number) => 1 + Math.ceil((n - 1) / 1_024)
-      // The launch's held-chat pass (all at once) shares named listings: each row once.
+      // The launch's held-chat pass reads the launch listing, however many chats were saved: ten
+      // times as many saved runs as live agents ask the daemon nothing more.
       const launch = counts()
-      await Promise.all(relays.map((_, index) => liveness.providerRelayRunLiveness(record(index))))
-      expect(counts().lists - launch.lists).toBeLessThanOrEqual(batched(chats))
-      expect(counts().rows - launch.rows).toBe(chats)
+      const saved = await Promise.all(
+        Array.from({ length: chats * 10 }, (_, index) =>
+          liveness.providerRelayRunLiveness(record(index), { atLaunch: true })
+        )
+      )
+      expect(saved.filter((verdict) => verdict === 'kept')).toHaveLength(chats)
+      expect(counts()).toEqual(launch)
       const held = counts()
       // The startup batch asks fresh, four at a time, as the launch continuation does.
       const verdicts = await mapWithConcurrency(relays, 4, (_, index) =>
