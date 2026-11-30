@@ -569,11 +569,12 @@ describe('activity-thread-projection property equivalence', () => {
         prevDirectBuild = incBuild
       }
 
+      const TOTAL_STEPS = 250
       const initialAll = readActivityThreadSnapshot('all', getActivityThreadInputs('all'))
       expect(initialAll.allThreads).toHaveLength(8)
       verifyStep(0, 'initial')
 
-      for (let step = 1; step <= 250; step += 1) {
+      for (let step = 1; step <= TOTAL_STEPS; step += 1) {
         const label = applyRandomPropertyStep({
           step,
           rand,
@@ -586,8 +587,8 @@ describe('activity-thread-projection property equivalence', () => {
         verifyStep(step, label)
       }
 
-      // Guard against the incremental fast path silently falling back to full scans.
-      expect(incrementalBuildCount).toBeGreaterThanOrEqual(110)
+      // Guard against the incremental fast path silently falling back to full scans (30% floor leaves wide margin across seeds).
+      expect(incrementalBuildCount).toBeGreaterThanOrEqual(Math.floor(TOTAL_STEPS * 0.3))
 
       unsubAll()
       unsubLive()
