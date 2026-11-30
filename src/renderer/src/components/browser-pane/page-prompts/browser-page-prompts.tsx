@@ -3,8 +3,10 @@ import type {
   BrowserPagePromptAnswer,
   BrowserPagePromptDetails,
   BrowserPagePromptKind,
-  BrowserPagePromptRequest
+  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt
 } from '../../../../../shared/browser/prompts/browser-page-prompt'
+import { waitForBrowserGuestVisible } from '../host-guest/browser-guest-activity'
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
@@ -67,9 +69,16 @@ export function reportBrowserPagePromptFailed<K extends BrowserPagePromptKind>(
 
 async function answerPrompt<K extends BrowserPagePromptKind>(
   confirm: ConfirmationDialogContextValue,
-  request: BrowserPagePromptRequest<K>,
+  request: BrowserLocalPagePrompt<K>,
   signal: AbortSignal
 ): Promise<void> {
+  // Why: a hidden page's alert/confirm must not cover the window or take a keystroke meant elsewhere.
+  if (
+    request.kind === 'javascript-dialog' &&
+    !(await waitForBrowserGuestVisible(request.browserPageId, signal))
+  ) {
+    return
+  }
   const answer = await askBrowserPagePrompt(confirm, request, signal)
   if (signal.aborted) {
     return

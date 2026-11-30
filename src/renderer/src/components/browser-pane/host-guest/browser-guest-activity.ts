@@ -53,6 +53,29 @@ export function unregisterBrowserGuestActivity(pageId: string): void {
   }
 }
 
+/** Resolves true once the page is on screen, or false if `signal` aborts first. */
+export function waitForBrowserGuestVisible(pageId: string, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = (visible: boolean): void => {
+      unsubscribe()
+      signal.removeEventListener('abort', onAbort)
+      resolve(visible)
+    }
+    const onAbort = (): void => settle(false)
+    const unsubscribe = onBrowserGuestActivity((changedPageId) => {
+      if (changedPageId === pageId && browserGuestActivity.get(pageId)?.visible === true) {
+        settle(true)
+      }
+    })
+    signal.addEventListener('abort', onAbort, { once: true })
+    if (signal.aborted) {
+      settle(false)
+    } else if (browserGuestActivity.get(pageId)?.visible === true) {
+      settle(true)
+    }
+  })
+}
+
 export function setBrowserGuestVisible(pageId: string, visible: boolean): void {
   const entry = browserGuestActivity.get(pageId)
   if (!entry || entry.visible === visible) {

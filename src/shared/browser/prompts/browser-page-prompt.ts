@@ -35,6 +35,10 @@ export type BrowserPagePromptRequest<K extends BrowserPagePromptKind = BrowserPa
   [P in K]: { requestId: string; kind: P; details: BrowserPagePromptDetails<P> }
 }[K]
 
+/** A prompt sent to the window that shows the page, so it can wait until that page is visible. */
+export type BrowserLocalPagePrompt<K extends BrowserPagePromptKind = BrowserPagePromptKind> =
+  BrowserPagePromptRequest<K> & { browserPageId: string }
+
 export type BrowserPagePromptResponse = {
   requestId: string
   /** Null: the user declined or dismissed it. */
