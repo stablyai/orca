@@ -1,6 +1,9 @@
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveGuestNativeProgram } from '../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  resolveGuestNativeProgram,
+  resolveGuestNativeProgramAsync
+} from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
 import { isAbsolute } from 'node:path'
 import {
@@ -48,10 +51,12 @@ export function resolveCodexCommand(options: ResolveCommandOptions = {}): string
 
 /** Per-spawn lookup (#35565): only Windows' per-candidate stats are slow enough to move off the event loop. */
 export async function resolveCodexCommandForSpawn(): Promise<string> {
-  // win32 has no WSL drive mounts, so the guest-native skip would be a no-op there.
-  return process.platform === 'win32'
-    ? orUseManagedCopy('codex', await resolveCliCommandAsync('codex'))
-    : resolveCodexCommand()
+  if (process.platform === 'win32') {
+    return orUseManagedCopy('codex', await resolveCliCommandAsync('codex'))
+  }
+  const resolved =
+    (await resolveGuestNativeProgramAsync('codex', {})) ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/codex`
+  return orUseManagedCopy('codex', resolved)
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {

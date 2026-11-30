@@ -1,3 +1,4 @@
+import type { CodexHookHashes } from '../hooks/codex-hook-trust-derivation'
 import type {
   CodexHookPassWorkerRequest,
   CodexHookPassWorkerResult
@@ -15,6 +16,12 @@ export type CodexProjectTrustWorkerRequest =
   | { id: number; kind: 'removeOwned'; configPath: string; projectPath: string; ledgerPath: string }
   | { id: number; kind: 'removeAntigravityOwned'; workspacePath: string; ledgerPath: string }
   | ({ id: number; kind: 'hookPass' } & CodexHookPassWorkerRequest)
+  | {
+      id: number
+      kind: 'reconcileRealHomeHooks'
+      hashes: CodexHookHashes | null
+      convertOlderForms: boolean
+    }
 
 export type CodexProjectTrustWorkerFailure = { name: string; message: string; code?: string }
 

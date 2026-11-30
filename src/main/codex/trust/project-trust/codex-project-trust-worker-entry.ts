@@ -3,6 +3,7 @@ import {
   runCodexHookPassRequest,
   toTransportedError
 } from '../../hooks/installation/codex-hook-pass-worker'
+import { reconcileRealHomeCodexHookEntries } from '../../hooks/reconciliation/codex-real-home-hook-install'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
 import {
   grantCodexProjectTrust,
@@ -23,6 +24,15 @@ export function handleCodexProjectTrustRequest(
       case 'hookPass':
         return runCodexHookPassRequest(request).then(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),
+          (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
+        )
+      case 'reconcileRealHomeHooks':
+        return reconcileRealHomeCodexHookEntries({
+          hashes: request.hashes,
+          isEnabled: () => true,
+          convertOlderForms: request.convertOlderForms
+        }).then(
+          () => ({ id: request.id, ok: true }),
           (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
         )
       case 'grant':

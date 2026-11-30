@@ -23,6 +23,7 @@ import {
   withPrivateFilesHiddenFromWebAccessibleResources,
   withStaticWebAccessibleResources
 } from './browser-extension-web-accessible-resources'
+import { getBrowserExtensionInstallStore } from './browser-extension-install-store'
 import { resolveInsideExtensionDirectory } from './browser-extension-manifest'
 import { getBrowserExtensionWorkerToken } from '../api-runtime/browser-extension-worker-api-host'
 import {

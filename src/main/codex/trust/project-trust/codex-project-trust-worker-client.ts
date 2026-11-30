@@ -4,6 +4,7 @@ import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
 import { spawnCodexProjectTrustWorker } from './codex-project-trust-worker-spawn'
 import { getAntigravityTrustLedgerPath } from '../../../agent-launch/trust/antigravity-workspace-trust-ownership'
+import type { CodexHookHashes } from '../hooks/codex-hook-trust-derivation'
 import type {
   CodexHookPassWorkerRequest,
   CodexHookPassWorkerResult
@@ -99,6 +100,18 @@ export async function runCodexHookPassOnTrustWorker(
         }
       : {})
   }
+}
+
+export async function reconcileRealHomeCodexHookEntriesOnTrustWorker(args: {
+  hashes: CodexHookHashes | null
+  convertOlderForms: boolean
+}): Promise<void> {
+  await request((id) => ({
+    id,
+    kind: 'reconcileRealHomeHooks',
+    hashes: args.hashes,
+    convertOlderForms: args.convertOlderForms
+  }))
 }
 
 /** Call with every config's mutation lock held, in hook-installer order. */

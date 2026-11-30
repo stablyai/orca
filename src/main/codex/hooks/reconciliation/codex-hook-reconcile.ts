@@ -1,12 +1,13 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
-  readKnownCodexHookAnswer,
+  readKnownCodexHookAnswerAsync,
   resolveAppCodexPath,
   resolveCodexHookAnswer,
   startCodexHookHashLookup
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
+import { reconcileRealHomeCodexHookEntriesOnTrustWorker } from '../../trust/project-trust/codex-project-trust-worker-client'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type ReconcileConfig = {
@@ -155,11 +156,20 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   }
   const convertOlderForms = convertRequested
   convertRequested = false
-  await reconcileRealHomeCodexHookEntries({
-    hashes: answer?.kind === 'hashes' ? answer.hashes : null,
-    isEnabled: () => current.isEnabled(),
-    convertOlderForms
-  })
+  const hashes = answer?.kind === 'hashes' ? answer.hashes : null
+  if (!current.isEnabled()) {
+    return
+  }
+  try {
+    await reconcileRealHomeCodexHookEntriesOnTrustWorker({ hashes, convertOlderForms })
+  } catch {
+    // Fallback to in-process only when the worker cannot start (e.g. unit tests without built worker).
+    await reconcileRealHomeCodexHookEntries({
+      hashes,
+      isEnabled: () => current.isEnabled(),
+      convertOlderForms
+    })
+  }
 }
 
 async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer | null> {
@@ -172,7 +182,7 @@ async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer
     void lookup.then(() => reconcileCodexHooks({ realHomeLaunch }))
   }
   // Reuse Codex's saved answer so a slow startup probe does not disturb existing hooks.
-  return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswer(codexPath)
+  return live && live.kind !== 'pending' ? live : readKnownCodexHookAnswerAsync(codexPath)
 }
 
 export const _internals = {
