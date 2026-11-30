@@ -105,7 +105,8 @@ function stalledStretch(): TerminalModelWait {
     // No transcriptPath, so the transcript is never read: the generic wording, as before.
     toolReturn: () => undefined,
     setToolReturn: () => {},
-    outputSeen: () => {}
+    outputSeen: () => {},
+    suspendUntilTranscriptChanges: () => {}
   }
 }
 
@@ -281,15 +282,22 @@ describe('a terminal Codex worker waiting on its model', () => {
   function codexStretch(
     transcriptPath: string,
     since: number,
-    startScreen?: string
-  ): TerminalModelWait & { seen: string[] } {
+    startScreen?: string,
+    outputSeenAt?: number
+  ): TerminalModelWait & { seen: string[]; suspended: () => boolean } {
     let read: TranscriptToolReturn | undefined
+    let suspended = false
     const seen: string[] = []
     return {
       seen,
+      suspended: () => suspended,
       ...(startScreen !== undefined ? { startScreen } : {}),
+      ...(outputSeenAt !== undefined ? { outputSeenAt } : {}),
       outputSeen: (screen) => {
         seen.push(screen)
+      },
+      suspendUntilTranscriptChanges: () => {
+        suspended = true
       },
       agent: 'codex',
       since,
@@ -373,5 +381,23 @@ describe('a terminal Codex worker waiting on its model', () => {
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
     // The stopwatch starts again from the reply's screen.
     expect(wait.seen).toEqual(['• Ran make\n• Here is what I found so far'])
+  })
+
+  it('tells nothing for a tool whose reply was seen after it, and suspends a read that found no stall', async () => {
+    db = new OrchestrationDb(':memory:')
+    const { runId } = localRoute(db)
+    const watcher = observer(db, ['• Here is what I found so far'])
+    // The reply streamed after the tool returned and then paused: output resumed.
+    const resumed = codexStretch(rollout(stuck()), Date.now() - 2 * MINUTE, undefined, Date.now() - 2 * MINUTE)
+    expect(await look(watcher, resumed)).toBe(true)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
+    // An open call: nothing to tell until the rollout changes, so no timer keeps waking.
+    const running = codexStretch(
+      rollout([item(30 * MINUTE, { type: 'custom_tool_call', call_id: 'call_b' })]),
+      Date.now() - 30 * MINUTE
+    )
+    expect(await look(watcher, running)).toBe(true)
+    expect(running.suspended()).toBe(true)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
   })
 })

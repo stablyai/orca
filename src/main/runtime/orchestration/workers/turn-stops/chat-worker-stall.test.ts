@@ -233,8 +233,8 @@ it('starts no restarted stall while a parallel root tool still runs', async () =
   const after = worker.watch()
   after.observe(SESSION, 'working')
   await vi.advanceTimersByTimeAsync(30 * MINUTE)
-  const stalls = worker.mail().filter((m) => m.subject === 'Worker looks stuck after a tool call')
-  expect(stalls).toEqual([])
+  // Not even the generic notice: the restored watch knows tool A is still running.
+  expect(worker.mail()).toEqual([])
   after.dispose()
   worker.db.close()
 })
@@ -252,6 +252,30 @@ it('seeds a restarted stall from the latest turn even when its turn row is out o
 
   // A long turn: the read's rows begin after its turn row, which comes back as the latest turn.
   worker.hideTurnRow()
+  const after = worker.watch()
+  after.observe(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(30 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  after.dispose()
+  worker.db.close()
+})
+
+it('keys a stall on the same tool live and after a restart when a parallel call streams output', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-a', toolCall('running'))
+  await worker.write('tool-b', toolCall('running'))
+  await worker.write('tool-b', toolCall('completed'))
+  // Tool A streams more output, then finishes: the newest-created finished call (B) keys it.
+  await worker.write('tool-a', { ...toolCall('running'), input: { command: 'make all' } })
+  await worker.write('tool-a', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+  before.dispose()
+
   const after = worker.watch()
   after.observe(SESSION, 'working')
   await vi.advanceTimersByTimeAsync(30 * MINUTE)

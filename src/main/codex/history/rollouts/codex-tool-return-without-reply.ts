@@ -36,7 +36,7 @@ export function codexToolReturnWithoutReply(rollout: string): number | null {
       open.clear()
     } else if (row.type === 'compacted') {
       returnedAt = null
-    } else if (row.type === 'response_item' && kind.endsWith('_call_output')) {
+    } else if (row.type === 'response_item' && kind.endsWith('_output')) {
       if (callId) {
         open.delete(callId)
       }

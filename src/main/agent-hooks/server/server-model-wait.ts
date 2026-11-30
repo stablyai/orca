@@ -1,6 +1,10 @@
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { PaneTimers } from './program-status/pane-timers'
+import {
+  createTranscriptNativeWatcher,
+  type TranscriptNativeWatcher
+} from '../../../shared/agent-hook-listener/transcripts/transcript-native-watcher'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
 import type { NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
@@ -23,6 +27,10 @@ export type TerminalModelWait = {
   startScreen?: string
   /** The reply area moved since `startScreen` (a reply streamed): the stopwatch starts again from now. */
   outputSeen: (screen: string) => void
+  /** When a reply was last seen on screen: a tool that returned before it is no stall. */
+  outputSeenAt?: number
+  /** Nothing to tell, and nothing new without a change to the transcript: no timer until one comes. */
+  suspendUntilTranscriptChanges: () => void
   /** The lead agent's transcript, as its last hook named it. */
   transcriptPath?: string
   /** What this stretch's transcript read found (undefined before one): a repeat look needs no read,
@@ -49,6 +57,9 @@ type PaneModelWait = {
   /** The stretch (its `since`) whose transcript was read, and what the read found. */
   transcriptRead?: { since: number; read: TranscriptToolReturn }
   startScreen?: string
+  outputSeenAt?: number
+  suspend?: boolean
+  watcher?: TranscriptNativeWatcher
 }
 
 // Codex draws a finished tool's output right after its hook; the reply area is read after that.
@@ -117,14 +128,8 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     const wait = this.startModelWait(paneKey, now, agent)
     wait.since = now
-    wait.startScreen = undefined
     if (agent === 'codex' && lead) {
-      this.startScreenTimers.defer(paneKey, START_SCREEN_DELAY_MS, (key) => {
-        const current = this.modelWaits.get(key)
-        if (current === wait && wait.since === now) {
-          wait.startScreen = this.terminalPaneLifecycle?.modelWaitScreen?.(key)
-        }
-      })
+      this.readStartScreen(paneKey, wait)
     }
     wait.session = session ?? wait.session
     if (lead) {
@@ -160,8 +165,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
         this.startModelWait(paneKey, now, 'claude').tools.add('')
       } else if (row.payload.agentType === 'codex' && row.providerSession?.transcriptPath) {
         // Codex's rollout decides: a tool still open there is no stall.
-        this.startModelWait(paneKey, now, 'codex').transcriptPath =
-          row.providerSession.transcriptPath
+        const wait = this.startModelWait(paneKey, now, 'codex')
+        wait.transcriptPath = row.providerSession.transcriptPath
+        this.readStartScreen(paneKey, wait)
       }
     }
   }
@@ -209,6 +215,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   }
 
   protected clearModelWaits(): void {
+    for (const wait of this.modelWaits.values()) {
+      wait.watcher?.dispose()
+    }
     this.modelWaits.clear()
     this.modelWaitTimers.clear()
     this.startScreenTimers.clear()
@@ -224,13 +233,58 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
       turnKey: `${paneKey}:${now}`
     }
     this.modelWaits.set(paneKey, wait)
+    // A hook is the news a suspended wait waited for: back to its timer.
+    wait.watcher?.dispose()
+    wait.watcher = undefined
     this.modelWaitTimers.deferUnlessPending(paneKey, TERMINAL_MODEL_WAIT_MS, (key) => {
       void this.modelWaitElapsed(key)
     })
     return wait
   }
 
+  /** The stretch's Codex reply area, a few seconds after its hook drew the tool's end. */
+  private readStartScreen(paneKey: string, wait: PaneModelWait): void {
+    const { since } = wait
+    wait.startScreen = undefined
+    this.startScreenTimers.defer(paneKey, START_SCREEN_DELAY_MS, (key) => {
+      if (this.modelWaits.get(key) === wait && wait.since === since) {
+        wait.startScreen = this.terminalPaneLifecycle?.modelWaitScreen?.(key)
+      }
+    })
+  }
+
+  /** One native watch on the transcript instead of a timer; a change brings the timer back, set for
+   *  when that change could be ten quiet minutes old. False where the watch can't bind (remote). */
+  private suspendModelWait(wait: PaneModelWait): boolean {
+    if (!wait.transcriptPath || wait.watcher) {
+      return Boolean(wait.watcher)
+    }
+    const resume = (): void => {
+      watcher.dispose()
+      if (wait.watcher !== watcher) {
+        return
+      }
+      wait.watcher = undefined
+      const key = [...this.modelWaits].find(([, value]) => value === wait)?.[0]
+      if (key) {
+        this.modelWaitTimers.deferUnlessPending(key, TERMINAL_MODEL_WAIT_MS, (k) => {
+          void this.modelWaitElapsed(k)
+        })
+      }
+    }
+    const watcher = createTranscriptNativeWatcher(wait.transcriptPath, resume, resume, {
+      watchParent: false
+    })
+    if (!watcher.bind()) {
+      watcher.dispose()
+      return false
+    }
+    wait.watcher = watcher
+    return true
+  }
+
   private endModelWait(paneKey: string): void {
+    this.modelWaits.get(paneKey)?.watcher?.dispose()
     this.modelWaits.delete(paneKey)
     this.modelWaitTimers.cancel(paneKey)
     this.startScreenTimers.cancel(paneKey)
@@ -254,7 +308,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     // A background task keeps the row working (monitoring) after the lead's turn is done.
     const status = this.state.lastStatusByPaneKey.get(paneKey)?.payload
     if (status?.state !== 'working' || status.workingMode === 'monitoring') {
-      this.modelWaits.delete(paneKey)
+      this.endModelWait(paneKey)
       return
     }
     // Codex's PostToolUse comes only for a call that succeeded: its rollout says what is open.
@@ -277,7 +331,12 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
           ...(wait.startScreen !== undefined ? { startScreen: wait.startScreen } : {}),
           outputSeen: (screen) => {
             wait.since = Date.now()
+            wait.outputSeenAt = wait.since
             wait.startScreen = screen
+          },
+          ...(wait.outputSeenAt !== undefined ? { outputSeenAt: wait.outputSeenAt } : {}),
+          suspendUntilTranscriptChanges: () => {
+            wait.suspend = true
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
           toolReturn: () =>
@@ -290,11 +349,13 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     if (this.modelWaits.get(paneKey) !== wait) {
       return
     }
+    const suspend = wait.suspend === true
+    wait.suspend = false
     // No worker on the pane: nothing to tell anyone until its next hook.
-    if (keep) {
+    if (!keep) {
+      this.endModelWait(paneKey)
+    } else if (!suspend || !this.suspendModelWait(wait)) {
       rearm(TERMINAL_MODEL_WAIT_MS)
-    } else {
-      this.modelWaits.delete(paneKey)
     }
   }
 

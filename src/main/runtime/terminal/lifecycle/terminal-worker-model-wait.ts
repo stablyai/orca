@@ -19,7 +19,6 @@ import type { WorkerTurnStopDispatch } from '../../orchestration/workers/turn-st
 // Claude draws a streaming reply a line at a time: a slow stream (rig: about 3 tokens a second)
 // drew no new line within 4 s, so the second look waits long enough for one.
 const SCREEN_RECHECK_MS = 20_000
-const CODEX_QUIET_MS = WORKER_MODEL_WAIT_MS - 60_000
 // A command's whole output can sit in one rollout row; the row before it must still be in view.
 const CODEX_TAIL_BYTES = 2 * 1024 * 1024
 
@@ -121,13 +120,23 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
         wait.setToolReturn({ at, stamp })
       }
     }
-    // A call with no PostToolUse (it failed) can return well after the hook that started the
-    // stopwatch: a return still too recent is looked at again next time, not kept as none.
-    // The allowance: Codex writes a tool's output just after its PostToolUse hook.
-    if (!wait.stillWaiting() || (at !== null && Date.now() - at < CODEX_QUIET_MS)) {
+    // A reply seen on screen after the tool returned: output resumed, so that call is no stall.
+    if (at !== null && wait.outputSeenAt !== undefined && at <= wait.outputSeenAt) {
+      at = null
+    }
+    if (!wait.stillWaiting()) {
       return true
     }
+    // Nothing to tell from a rollout read in full: nothing new until it changes or a hook comes.
     if (at === null) {
+      if (stamp !== undefined && wait.toolReturn()?.stamp === stamp) {
+        wait.suspendUntilTranscriptChanges()
+      }
+      return true
+    }
+    // A call with no PostToolUse (it failed) can return well after the hook that started the
+    // stopwatch: a return still too recent is looked at again next time.
+    if (Date.now() - at < WORKER_MODEL_WAIT_MS) {
       return true
     }
     // Told: the stretch retires. One not written (a stop asked for, a failed write) is tried again

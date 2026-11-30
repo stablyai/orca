@@ -7,7 +7,13 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { journalRowAfter, seedTool, type ChatJournalTail } from './chat-worker-stall-seed'
+import {
+  journalRowAfter,
+  journalRowRef,
+  seedChatWatch,
+  type ChatJournalTail,
+  type JournalRowRef
+} from './chat-worker-stall-seed'
 import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS,
@@ -73,7 +79,7 @@ type Watch = {
   retried: boolean
   /** The newest-created root tool call finished with nothing since; its journal id keys the stall.
    *  `at` is when it was seen finishing, unknown for one read at a restart. */
-  tool?: { row: AgentJournalRenderItem; at?: number }
+  tool?: { row: JournalRowRef; at?: number }
   /** A change was seen since the watch began: the newest row read at start is older news. */
   changed: boolean
   /** Bumped by a journal reset: a read begun before it describes the replaced journal. */
@@ -158,15 +164,16 @@ export class ChatWorkerModelWait {
     void this.journal
       .tail(sessionId)
       .then((tail) => {
-        const item = seedTool(tail)
+        const { tool, open } = seedChatWatch(tail)
         // The stopwatch still runs from this watch's start: a row doesn't say when it was revised.
-        if (
-          item &&
-          !watch.changed &&
-          this.watches.get(sessionId) === watch &&
-          watch.generation === generation
-        ) {
-          watch.tool = { row: item }
+        if (!watch.changed && this.watches.get(sessionId) === watch && watch.generation === generation) {
+          // Their next change classifies them again, which ends the pause.
+          for (const itemId of open) {
+            watch.paused.add(itemId)
+          }
+          if (tool) {
+            watch.tool = { row: tool }
+          }
         }
       })
       .catch((error: unknown) => {
@@ -244,11 +251,13 @@ export class ChatWorkerModelWait {
     }
     watch.activityAt = at
     watch.lastRetry = undefined
-    const output = body.kind !== 'turn' && body.kind !== 'status'
-    if (body.kind === 'tool-call' && isRootAgentJournalItem(item) && body.state !== 'running') {
+    // A running root tool's output is tool time: the finished call it runs beside still keys the stall.
+    const rootTool = body.kind === 'tool-call' && isRootAgentJournalItem(item)
+    const output = body.kind !== 'turn' && body.kind !== 'status' && !(rootTool && body.state === 'running')
+    if (rootTool && body.state !== 'running') {
       // Parallel calls finish in any order: the newest-created one keys the stall, as at a restart.
       const { tool } = watch
-      watch.tool = { row: !tool || journalRowAfter(item, tool.row) ? item : tool.row, at }
+      watch.tool = { row: !tool || journalRowAfter(item, tool.row) ? journalRowRef(item) : tool.row, at }
     } else if (output) {
       watch.tool = undefined
     }
