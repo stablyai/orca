@@ -1,4 +1,7 @@
-use crate::protocol::{TerminalModes, TerminalOscLinkRange, TerminalSnapshot};
+use crate::protocol::{
+    RuntimeTerminalProjection, TerminalModes, TerminalOscLinkRange, TerminalSnapshot,
+    TerminalVisibleProjectionSnapshot,
+};
 use alacritty_terminal::event::{Event as TermEvent, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line};
@@ -67,6 +70,7 @@ pub struct HeadlessEmulator {
     in_osc: bool,
     osc_esc_pending: bool,
     suppress_color_query_replies: bool,
+    saved_normal_scrollback_ansi: String,
 }
 
 impl HeadlessEmulator {
@@ -95,6 +99,7 @@ impl HeadlessEmulator {
             in_osc: false,
             osc_esc_pending: false,
             suppress_color_query_replies: false,
+            saved_normal_scrollback_ansi: String::new(),
         }
     }
 
@@ -105,7 +110,31 @@ impl HeadlessEmulator {
     /// Feeds raw PTY output bytes into the VT emulator and returns any terminal replies to write back.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<String> {
         self.scan_osc_cwd(bytes);
-        self.processor.advance(&mut self.term, bytes);
+        let was_alt = self.term.mode().contains(TermMode::ALT_SCREEN);
+        if !was_alt {
+            if let Some(pos) = find_alt_screen_enter(bytes) {
+                self.processor.advance(&mut self.term, &bytes[..pos]);
+                if !self.term.mode().contains(TermMode::ALT_SCREEN) {
+                    let grid = self.term.grid();
+                    let (normal_ansi, _) = serialize_grid_range(
+                        grid,
+                        -(grid.history_size() as i32),
+                        grid.screen_lines() as i32,
+                        grid.columns(),
+                        true,
+                    );
+                    self.saved_normal_scrollback_ansi = normal_ansi;
+                }
+                self.processor.advance(&mut self.term, &bytes[pos..]);
+            } else {
+                self.processor.advance(&mut self.term, bytes);
+            }
+        } else {
+            self.processor.advance(&mut self.term, bytes);
+        }
+        if !self.term.mode().contains(TermMode::ALT_SCREEN) {
+            self.saved_normal_scrollback_ansi.clear();
+        }
         let mut replies = self
             .sink
             .pty_replies
@@ -216,11 +245,16 @@ impl HeadlessEmulator {
             None
         };
 
+        let scrollback_ansi = if modes.alternate_screen {
+            self.saved_normal_scrollback_ansi.clone()
+        } else {
+            String::new()
+        };
         let last_title = self.sink.title.lock().ok().and_then(|t| t.clone());
         TerminalSnapshot {
             snapshot_ansi,
             pending_escape_tail_ansi: None,
-            scrollback_ansi: String::new(),
+            scrollback_ansi,
             osc_links: if osc_links.is_empty() {
                 None
             } else {
@@ -235,6 +269,47 @@ impl HeadlessEmulator {
             scrollback_lines: history_size,
             last_title,
             output_sequence: Some(output_sequence),
+        }
+    }
+
+    pub fn get_visible_projection_snapshot(
+        &self,
+        output_sequence: u64,
+    ) -> TerminalVisibleProjectionSnapshot {
+        let modes = self.modes();
+        let grid = self.term.grid();
+        let screen_lines = grid.screen_lines();
+        let cols = grid.columns();
+        let mut lines = Vec::with_capacity(screen_lines);
+        for line_idx in 0..(screen_lines as i32) {
+            let row = &grid[Line(line_idx)];
+            let mut text = String::with_capacity(cols);
+            for c in 0..cols {
+                let cell = &row[Column(c)];
+                if cell.flags.contains(CellFlags::WIDE_CHAR_SPACER) {
+                    continue;
+                }
+                text.push(cell.c);
+                if let Some(zw) = cell.zerowidth() {
+                    for &ch in zw {
+                        text.push(ch);
+                    }
+                }
+            }
+            lines.push(text.trim_end_matches(' ').to_string());
+        }
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        let last_title = self.sink.title.lock().ok().and_then(|t| t.clone());
+        TerminalVisibleProjectionSnapshot {
+            cols: self.cols,
+            rows: self.rows,
+            cwd: self.cwd.clone(),
+            modes,
+            last_title,
+            visible_projection: RuntimeTerminalProjection { lines },
+            output_sequence,
         }
     }
 
@@ -287,6 +362,17 @@ impl HeadlessEmulator {
         }
         self.osc_buf.clear();
     }
+}
+
+fn find_alt_screen_enter(bytes: &[u8]) -> Option<usize> {
+    const SEQS: &[&[u8]] = &[b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h"];
+    let mut best: Option<usize> = None;
+    for seq in SEQS {
+        if let Some(pos) = bytes.windows(seq.len()).position(|w| w == *seq) {
+            best = Some(best.map_or(pos, |b| b.min(pos)));
+        }
+    }
+    best
 }
 
 fn parse_osc7_file_uri(uri: &str) -> Option<String> {
@@ -588,11 +674,21 @@ mod tests {
         assert_eq!(links[0].uri, "https://example.com");
         assert_eq!(snap.output_sequence, Some(123));
 
-        // Switch to alternate screen and verify frameRestoreAnsi is emitted.
+        // Switch to alternate screen and verify frameRestoreAnsi + scrollbackAnsi are emitted.
         emu.feed(b"\x1b[?1049hALT SCREEN");
         let alt_snap = emu.get_snapshot(140);
         assert!(alt_snap.modes.alternate_screen);
         assert!(alt_snap.frame_restore_ansi.is_some());
         assert!(alt_snap.snapshot_ansi.contains("ALT SCREEN"));
+        assert!(alt_snap.scrollback_ansi.contains("hello"));
+
+        // Visible projection snapshot returns trimmed screen lines.
+        let proj = emu.get_visible_projection_snapshot(140);
+        assert_eq!(proj.output_sequence, 140);
+        assert!(proj
+            .visible_projection
+            .lines
+            .iter()
+            .any(|l| l.contains("ALT SCREEN")));
     }
 }

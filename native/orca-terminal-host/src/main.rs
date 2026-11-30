@@ -2,6 +2,7 @@ mod cli;
 mod emulator;
 mod endpoint;
 mod framing;
+mod process_inspect;
 mod protocol;
 mod server;
 mod session;

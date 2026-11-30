@@ -1,5 +1,6 @@
 use crate::endpoint::{DaemonListener, DaemonStream, DaemonWriteHalf};
 use crate::framing::{encode_stream_data, encode_stream_event, write_ndjson_line, StreamFraming};
+use crate::process_inspect;
 use crate::protocol::{
     CreateOrAttachPayload, DaemonEndpointIdentity, HelloMessage, HelloResponse, RpcEnvelope,
     RpcResponseErr, RpcResponseOk, BINARY_STREAM_FRAMING, NOTIFY_PREFIX, PROTOCOL_VERSION,
@@ -58,6 +59,20 @@ impl DaemonState {
                         "payload": {
                             "code": code,
                             "incarnationId": incarnation_id
+                        }
+                    });
+                    encode_stream_event(client.framing, &payload)
+                }
+                StreamEvent::SessionBackgroundMarker {
+                    session_id,
+                    background,
+                } => {
+                    let payload = json!({
+                        "type": "event",
+                        "event": "sessionBackgroundMarker",
+                        "sessionId": session_id,
+                        "payload": {
+                            "background": background
                         }
                     });
                     encode_stream_event(client.framing, &payload)
@@ -265,7 +280,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 retryable: None,
                 daemon_identity: Some(state.identity.clone()),
                 stream_framing: None,
-                visible_projection_snapshots: None,
+                visible_projection_snapshots: Some(true),
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
                 if let Ok(mut set) = state.control_clients.lock() {
@@ -391,7 +406,12 @@ fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Re
         "setSessionBackground" => {
             if let Ok(session) = get_session(state, payload) {
                 let bg = payload["background"].as_bool().unwrap_or(false);
-                session.set_background(bg);
+                if session.set_background(bg) {
+                    state.broadcast(StreamEvent::SessionBackgroundMarker {
+                        session_id: session.session_id.clone(),
+                        background: bg,
+                    });
+                }
             }
             Ok(json!({ "ok": true }))
         }
@@ -443,10 +463,18 @@ fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Re
             Ok(json!({ "cols": cols, "rows": rows }))
         }
         "getSnapshot" => {
-            let snap = get_session(state, payload)
-                .ok()
-                .map(|s| s.get_snapshot());
-            Ok(json!({ "snapshot": snap }))
+            let visible_projection = payload["visibleProjection"].as_bool().unwrap_or(false);
+            if visible_projection {
+                let snap = get_session(state, payload)
+                    .ok()
+                    .map(|s| s.get_visible_projection_snapshot());
+                Ok(json!({ "snapshot": snap }))
+            } else {
+                let snap = get_session(state, payload)
+                    .ok()
+                    .map(|s| s.get_snapshot());
+                Ok(json!({ "snapshot": snap }))
+            }
         }
         "takePendingOutput" => {
             let session = get_session(state, payload)?;
@@ -490,10 +518,42 @@ fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Re
             }
             Ok(json!({ "ok": true }))
         }
-        "getForegroundProcess" => Ok(json!({ "processName": Value::Null })),
-        "confirmForegroundProcess" => Ok(json!({ "confirmed": false })),
-        "confirmShellForeground" => Ok(json!({ "confirmed": false })),
-        "inspectProcess" => Ok(json!({ "exists": false })),
+        "getForegroundProcess" => {
+            let name = get_session(state, payload)
+                .ok()
+                .and_then(|s| s.foreground_process_name());
+            Ok(json!({ "processName": name }))
+        }
+        "confirmForegroundProcess" => {
+            let expected = payload["processName"].as_str().unwrap_or("");
+            let actual = get_session(state, payload)
+                .ok()
+                .and_then(|s| s.foreground_process_name());
+            let confirmed = !expected.is_empty()
+                && actual
+                    .as_deref()
+                    .is_some_and(|a| a.eq_ignore_ascii_case(expected));
+            Ok(json!({ "confirmed": confirmed, "processName": actual }))
+        }
+        "confirmShellForeground" => {
+            let actual = get_session(state, payload)
+                .ok()
+                .and_then(|s| s.foreground_process_name());
+            let confirmed = actual
+                .as_deref()
+                .is_some_and(process_inspect::is_known_shell_name);
+            Ok(json!({ "confirmed": confirmed, "processName": actual }))
+        }
+        "inspectProcess" => {
+            let pid = payload["pid"].as_u64().map(|p| p as u32);
+            let exists = pid.is_some_and(process_inspect::process_exists);
+            let name = if exists {
+                pid.and_then(process_inspect::process_name_for_pid)
+            } else {
+                None
+            };
+            Ok(json!({ "exists": exists, "processName": name }))
+        }
         "shutdown" => {
             let kill_sessions = payload["killSessions"].as_bool().unwrap_or(false);
             if kill_sessions {

@@ -133,6 +133,7 @@ mod unix_tests {
         );
         let hello_ctrl = read_json_line(&mut ctrl_r);
         assert_eq!(hello_ctrl["ok"], true);
+        assert_eq!(hello_ctrl["visibleProjectionSnapshots"], true);
         assert_eq!(hello_ctrl["daemonIdentity"]["launchNonce"], "test-nonce-1");
 
         // 2. Connect stream socket with binary-v1 framing
@@ -251,6 +252,44 @@ mod unix_tests {
         send_json(&mut ctrl_w, &json!({ "id": "6", "type": "listSessions" }));
         let list = read_json_line(&mut ctrl_r);
         assert_eq!(list["payload"]["sessions"].as_array().unwrap().len(), 1);
+
+        // Visible projection snapshot + foreground process inspection + pause/resume + takePendingOutput
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6b", "type": "getSnapshot", "payload": { "sessionId": "s1", "visibleProjection": true } }),
+        );
+        let proj = read_json_line(&mut ctrl_r);
+        assert_eq!(proj["ok"], true);
+        assert!(proj["payload"]["snapshot"]["visibleProjection"]["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l.as_str().unwrap_or("").contains("ORCA_RUST_OK")));
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c", "type": "confirmShellForeground", "payload": { "sessionId": "s1" } }),
+        );
+        let fg = read_json_line(&mut ctrl_r);
+        assert_eq!(fg["payload"]["confirmed"], true);
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6d", "type": "takePendingOutput", "payload": { "sessionId": "s1", "includeSnapshot": true } }),
+        );
+        let pending = read_json_line(&mut ctrl_r);
+        assert_eq!(pending["ok"], true);
+        assert!(pending["payload"]["drainedRecords"].is_array());
+        assert!(pending["payload"]["snapshot"].is_object());
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "notify_p1", "type": "pausePty", "payload": { "sessionId": "s1" } }),
+        );
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "notify_r1", "type": "resumePty", "payload": { "sessionId": "s1" } }),
+        );
 
         send_json(
             &mut ctrl_w,

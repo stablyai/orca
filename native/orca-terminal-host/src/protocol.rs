@@ -167,6 +167,25 @@ pub struct TerminalSnapshot {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RuntimeTerminalProjection {
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalVisibleProjectionSnapshot {
+    pub cols: u16,
+    pub rows: u16,
+    pub cwd: Option<String>,
+    pub modes: TerminalModes,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_title: Option<String>,
+    pub visible_projection: RuntimeTerminalProjection,
+    pub output_sequence: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
     pub session_id: String,
     pub incarnation_id: String,

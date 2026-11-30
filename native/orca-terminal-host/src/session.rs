@@ -1,18 +1,22 @@
 use crate::emulator::HeadlessEmulator;
+use crate::process_inspect;
 use crate::protocol::{
     CreateOrAttachPayload, PendingOutputRecord, SessionInfo, TakePendingOutputResult,
-    TerminalSnapshot,
+    TerminalSnapshot, TerminalVisibleProjectionSnapshot,
 };
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
+#[cfg(unix)]
+use std::os::unix::io::RawFd;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 const MAX_PENDING_OUTPUT_BYTES: usize = 256 * 1024;
+const PAUSE_FAILSAFE: Duration = Duration::from_secs(5);
 
 pub type StreamSink = Arc<dyn Fn(StreamEvent) + Send + Sync>;
 
@@ -27,6 +31,10 @@ pub enum StreamEvent {
         session_id: String,
         code: i32,
         incarnation_id: String,
+    },
+    SessionBackgroundMarker {
+        session_id: String,
+        background: bool,
     },
 }
 
@@ -46,9 +54,11 @@ pub struct PtySession {
     pub pane_key: Option<String>,
     launch_note: Mutex<Option<Value>>,
     is_alive: AtomicBool,
-    paused: AtomicBool,
+    pause_gate: (Mutex<bool>, Condvar),
     background: AtomicBool,
     output_seq: AtomicU64,
+    #[cfg(unix)]
+    master_fd: Option<RawFd>,
     emulator: Mutex<HeadlessEmulator>,
     pending: Mutex<PendingOutputState>,
     master: Mutex<Box<dyn MasterPty + Send>>,
@@ -115,6 +125,9 @@ impl PtySession {
             .take_writer()
             .map_err(|err| format!("take PTY writer failed: {err}"))?;
 
+        #[cfg(unix)]
+        let master_fd = pair.master.as_raw_fd();
+
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -129,9 +142,11 @@ impl PtySession {
             pane_key,
             launch_note: Mutex::new(None),
             is_alive: AtomicBool::new(true),
-            paused: AtomicBool::new(false),
+            pause_gate: (Mutex::new(false), Condvar::new()),
             background: AtomicBool::new(false),
             output_seq: AtomicU64::new(0),
+            #[cfg(unix)]
+            master_fd,
             emulator: Mutex::new(HeadlessEmulator::new(cols, rows, req.cwd.clone())),
             pending: Mutex::new(PendingOutputState {
                 records: Vec::new(),
@@ -152,6 +167,21 @@ impl PtySession {
                 let mut buf = [0u8; 16 * 1024];
                 let mut utf8_carry: Vec<u8> = Vec::new();
                 loop {
+                    {
+                        let (lock, cv) = &session_ref.pause_gate;
+                        if let Ok(mut paused) = lock.lock() {
+                            if *paused && session_ref.is_alive.load(Ordering::Acquire) {
+                                let (guard, timeout) = cv
+                                    .wait_timeout(paused, PAUSE_FAILSAFE)
+                                    .unwrap_or_else(|e| e.into_inner());
+                                paused = guard;
+                                if timeout.timed_out() {
+                                    // 5s failsafe prevents lost resumePty from freezing the PTY forever.
+                                    *paused = false;
+                                }
+                            }
+                        }
+                    }
                     match reader.read(&mut buf) {
                         Ok(0) | Err(_) => break,
                         Ok(n) => {
@@ -264,10 +294,11 @@ impl PtySession {
     }
 
     pub fn kill(&self) {
+        self.is_alive.store(false, Ordering::Release);
+        self.set_paused(false);
         if let Ok(mut killer) = self.killer.lock() {
             let _ = killer.kill();
         }
-        self.is_alive.store(false, Ordering::Release);
     }
 
     pub fn send_signal(&self, sig_name: &str) {
@@ -293,11 +324,28 @@ impl PtySession {
     }
 
     pub fn set_paused(&self, paused: bool) {
-        self.paused.store(paused, Ordering::Release);
+        let (lock, cv) = &self.pause_gate;
+        if let Ok(mut guard) = lock.lock() {
+            *guard = paused;
+            if !paused {
+                cv.notify_all();
+            }
+        }
     }
 
-    pub fn set_background(&self, bg: bool) {
-        self.background.store(bg, Ordering::Release);
+    pub fn set_background(&self, bg: bool) -> bool {
+        self.background.swap(bg, Ordering::AcqRel) != bg
+    }
+
+    pub fn foreground_process_name(&self) -> Option<String> {
+        #[cfg(unix)]
+        {
+            process_inspect::foreground_process_name(self.master_fd, self.pid)
+        }
+        #[cfg(not(unix))]
+        {
+            process_inspect::foreground_process_name(self.pid)
+        }
     }
 
     pub fn set_suppress_color_query_replies(&self, suppress: bool) {
@@ -353,6 +401,19 @@ impl PtySession {
                 e.get_snapshot(seq)
             })
             .unwrap_or_else(|_| HeadlessEmulator::new(80, 24, None).get_snapshot(seq))
+    }
+
+    pub fn get_visible_projection_snapshot(&self) -> TerminalVisibleProjectionSnapshot {
+        let seq = self.output_seq.load(Ordering::Acquire);
+        self.emulator
+            .lock()
+            .map(|mut e| {
+                e.scroll_to_bottom();
+                e.get_visible_projection_snapshot(seq)
+            })
+            .unwrap_or_else(|_| {
+                HeadlessEmulator::new(80, 24, None).get_visible_projection_snapshot(seq)
+            })
     }
 
     pub fn take_pending_output(&self, include_snapshot: bool) -> TakePendingOutputResult {

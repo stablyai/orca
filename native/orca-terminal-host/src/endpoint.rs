@@ -138,6 +138,11 @@ mod unix_impl {
                             // Another daemon replaced the socket while we probed; re-probe.
                             continue;
                         }
+                        // Re-probe once after inode continuity check to guard against recycled inodes.
+                        if UnixStream::connect(&canonical).is_ok() {
+                            let _ = fs::remove_file(&private_path);
+                            return Err(EndpointError::Occupied);
+                        }
                         if let Err(rename_err) = fs::rename(&private_path, &canonical) {
                             let _ = fs::remove_file(&private_path);
                             return Err(EndpointError::Io(rename_err));
