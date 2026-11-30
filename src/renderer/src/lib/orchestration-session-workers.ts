@@ -134,7 +134,11 @@ async function readFeed(feed: Feed): Promise<void> {
     }
   } finally {
     feed.reading = false
-    if (feed.rereadQueued) {
+    // Disposed while reading: a removed chat polls no more.
+    const disposed = feeds.get(feedKey(feed.target, feed.sessionId)) !== feed
+    if (disposed) {
+      feed.rereadQueued = false
+    } else if (feed.rereadQueued) {
       feed.rereadQueued = false
       void readFeed(feed)
     } else {
