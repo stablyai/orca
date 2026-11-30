@@ -1221,12 +1221,6 @@
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
           },
-          "ResourceUsageStatusSegment": {
-            "endOrphanTerminals_one": "End {{count}} orphan terminal",
-            "endOrphanTerminals_other": "End {{count}} orphan terminals",
-            "orphanCount_one": "{{count}} orphan",
-            "orphanCount_other": "{{count}} orphans"
-          },
           "SkillUpdateStatusSegment": {
             "runningSkills_one": "Updating {{count}} skill…",
             "runningSkills_other": "Updating {{count}} skills…"
@@ -1823,7 +1817,18 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "onPr": "on PR #{{number}}",
+        "setWait": "set wait {{name}}",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}"
+      },
+      "link": {
+        "automation": "Automation",
+        "watchingPr": "Watching PR #{{number}}"
       },
       "pill": {
         "moveCount_one": "Move {{count}} item to",
@@ -2604,7 +2609,6 @@
         "updatedAutomation": "Updated automation",
         "waitOver": "Wait over",
         "waiting": "Waiting",
-        "waitsFor": "Waits for",
         "webhook": "Webhook",
         "webhookCall": "Webhook call",
         "what": {
@@ -3585,10 +3589,16 @@
     }
   },
   "resourceManager": {
+    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
+    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "pty": {
+      "localOwnedCountShort_one": "{{count}} Orca PTY",
+      "localOwnedCountShort_other": "{{count}} Orca PTYs",
       "localOwnedCount_one": "{{count}} Orca PTY on this computer",
       "localOwnedCount_other": "{{count}} Orca PTYs on this computer"
-    }
+    },
+    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
+    "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
   "runtime": {
     "remoteServerPairingErrors": {

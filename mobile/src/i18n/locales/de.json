@@ -3296,7 +3296,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Warnung zur Erstellung des Arbeitsbereichs ausblenden",
-      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig."
+      "setupNeedsNewerOrca": "Die Einrichtung wurde genehmigt. Um sie hier auszuführen, ist eine neuere Version nötig.",
+      "dismissSetupUpdateNotice": "Update-Hinweis schließen"
     },
     "diffLineRow": {
       "addNoteLabel": "Notiz zu Zeile {{line}} hinzufügen",
@@ -6554,6 +6555,14 @@
         "madeNeedsYou": "· Eintrag mit Status „Braucht dich“ hinzugefügt",
         "made": "· Eintrag hinzugefügt",
         "linked": "· Verknüpft: {{links}}",
+        "openChat": "Chat öffnen",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "onPr": "auf PR #{{number}}",
         "workerStarted": "Worker gestartet:",
         "workerFailed": "Worker gestoppt:",
         "workerFinished": "Worker beendet:",
@@ -6598,7 +6607,7 @@
         "fileOutside": "{{path}} liegt nicht im Ordner dieses Bots",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für diesen Eintrag",
-        "automationEnded": "Beendet"
+        "watchingPr": "Beobachtet PR #{{number}}"
       },
       "open": {
         "failed": "Dieser Eintrag konnte nicht geöffnet werden.",

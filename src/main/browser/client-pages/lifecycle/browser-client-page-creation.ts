@@ -121,7 +121,7 @@ export async function createReservedBrowserClientPage(
     })
     guestBound = true
     assertAvailable()
-    const { initialUrl: _initialUrl, ...createCommand } = event.command
+    const { initialUrl: _initialUrl, deferred: _deferred, ...createCommand } = event.command
     const retainedPage = {
       generation: event.pageHostGeneration,
       createEvent: { ...event, command: createCommand },
