@@ -31,6 +31,7 @@ type WorkspaceSelection = {
   activeWorkspaceExecutionHostId: string | null
   /** A pending-creation row shows its own panel over the workspace selection, which stays put. */
   activePendingCreationId: string | null
+  activeTabId?: string | null
 }
 
 function workspaceKey(state: WorkspaceSelection): string {
@@ -38,7 +39,8 @@ function workspaceKey(state: WorkspaceSelection): string {
     state.activeView,
     state.activeWorkspaceKey ?? state.activeWorktreeId,
     state.activeWorkspaceExecutionHostId,
-    state.activePendingCreationId
+    state.activePendingCreationId,
+    state.activeTabId
   ].join('\0')
 }
 

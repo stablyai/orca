@@ -340,10 +340,13 @@ export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Pr
     await useAppStore
       .getState()
       .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
-    if (intent.moved() || !openBotHome(bot)) {
+    if (intent.moved()) {
       return false
     }
     intent.stop()
+    if (!openBotHome(bot)) {
+      return false
+    }
     if (chatSessionId) {
       const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
       // An open Home switches here; one not in this window yet opens when the host's activation arrives.
@@ -362,7 +365,7 @@ export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Pr
         })
       }
     }
-    return !intent.moved()
+    return true
   } finally {
     intent.stop()
   }

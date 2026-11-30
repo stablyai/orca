@@ -14,7 +14,8 @@ const selection = {
   activeWorkspaceKey: 'folder:one',
   activeWorktreeId: 'folder:one',
   activeWorkspaceExecutionHostId: 'local',
-  activePendingCreationId: null
+  activePendingCreationId: null,
+  activeTabId: 'thread-a'
 }
 
 beforeEach(() => {
@@ -37,5 +38,21 @@ describe('bot open intent', () => {
     beginBotHomeOpen()
 
     expect(first.moved()).toBe(true)
+  })
+
+  it('keeps a newer chat selection ahead of an in-flight Home open', () => {
+    let listener = (): void => {}
+    const intent = watchBotOpenIntent({
+      getState: () => selection,
+      subscribe: (next) => {
+        listener = next
+        return () => {}
+      }
+    })
+
+    selection.activeTabId = 'thread-b'
+    listener()
+
+    expect(intent.moved()).toBe(true)
   })
 })
