@@ -109,8 +109,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
       // Every list's: the detector feeds orchestration, and splits the owner's feeds itself.
       { consumesTerminalSideEffects: true, tabLists: 'every' }
     )
-    // A Done may re-tier.
-    this.onWorkspaceRecordsWritten(() => this.sortStamps.noteRecordsWritten())
+    // A Done may re-tier when the workspace's unread flag changes.
+    this.onUnreadStateWritten(() => this.sortStamps.noteRecordsWritten())
   }
 
   getSidebarTemporalSnapshot(): SidebarTemporalSnapshot {

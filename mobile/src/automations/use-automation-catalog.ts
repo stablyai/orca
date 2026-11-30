@@ -1,3 +1,4 @@
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   useCallback,
   useEffect,
@@ -18,7 +19,11 @@ import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import { readViewBase } from '../query/host-read-client'
 import { automationListRead } from './automation-operations'
-import { automationOutcomeUnknownMessage, automationErrorMessage } from './automation-error'
+import {
+  automationErrorMessage,
+  automationOutcomeUnknownMessage,
+  automationUpdateRefusal
+} from './automation-error'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 type AutomationCatalog = {
@@ -62,12 +67,16 @@ const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, Automation
   signal: undefined
 })
 
+const OUTCOME_UNKNOWN = 'outcome-unknown'
+type ActionWarning = { failure: unknown } | typeof OUTCOME_UNKNOWN
+
 export function useAutomationCatalog(
   hostId: string,
   client: RpcClient | null,
   executionHost?: ExecutionHostId
 ) {
   const queryClient = useQueryClient()
+  const t = useMobileTranslation()
   const server = executionHost !== undefined
   const queryKey = useMemo(
     () =>
@@ -87,7 +96,8 @@ export function useAutomationCatalog(
     NO_INPUT,
     { refetchInterval: server ? SERVER_POLL_MS : false }
   )
-  const [actionError, setActionError] = useState<string | null>(null)
+  // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
+  const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
   const [busy, setBusy] = useState(false)
   const [connected, setConnected] = useState(client?.getState() === 'connected')
   const latestClient = useRef(client)
@@ -96,9 +106,9 @@ export function useAutomationCatalog(
   }, [client])
   const epoch = useRef(0)
   const warningAuthority = useRef(0)
-  const setActionWarning = useCallback((value: SetStateAction<string | null>) => {
+  const setActionWarning = useCallback((value: ActionWarning | null) => {
     warningAuthority.current++
-    setActionError(value)
+    setActionWarningState(value)
   }, [])
   const locked = useRef(false)
   const mounted = useRef(false)
@@ -179,13 +189,11 @@ export function useAutomationCatalog(
       if (current()) {
         accept(value)
       } else if (mounted.current) {
-        setActionWarning(automationOutcomeUnknownMessage())
+        setActionWarning(OUTCOME_UNKNOWN)
       }
     } catch (failure) {
       if (mounted.current) {
-        setActionWarning(
-          current() ? automationErrorMessage(failure) : automationOutcomeUnknownMessage()
-        )
+        setActionWarning(current() ? { failure } : OUTCOME_UNKNOWN)
       }
     } finally {
       locked.current = false
@@ -197,16 +205,29 @@ export function useAutomationCatalog(
     }
   }
   // Reads while disconnected fail fast; the screen already says it is offline.
-  const readError =
-    catalog.error && !isHostNotConnectedError(catalog.error)
-      ? automationErrorMessage(catalog.error)
-      : null
+  const readFailure =
+    catalog.error && !isHostNotConnectedError(catalog.error) ? catalog.error : null
+  const readError = readFailure ? automationErrorMessage(readFailure, t) : null
+  const actionError =
+    actionWarning === null
+      ? null
+      : actionWarning === OUTCOME_UNKNOWN
+        ? automationOutcomeUnknownMessage(t)
+        : automationErrorMessage(actionWarning.failure, t)
+  const shownFailure =
+    actionWarning === null
+      ? readFailure
+      : actionWarning === OUTCOME_UNKNOWN
+        ? null
+        : actionWarning.failure
   return {
     rows: catalog.data?.rows ?? NO_ROWS,
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,
     error: actionError ?? readError,
+    /** The shown error is a computer too old for phone automations. */
+    hostOutdated: automationUpdateRefusal(shownFailure) === 'host',
     setError: setActionWarning,
     busy,
     connected,

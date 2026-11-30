@@ -42,10 +42,7 @@ import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../shared/brows
 import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { installHookStatusSessionTabsRepublish } from '../../agent-hooks/runtime/hook-status-session-tabs-republish'
 import type { AgentHookStatusRowMutation } from '../../agent-hooks/server/server-types'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 
 afterEach(async () => {
   setRuntimeBrowserCommandsFactory(null)
@@ -287,7 +284,7 @@ it('keeps a hook status from a teammate’s terminal or chat out of the owner’
   // Mate's chat runs a turn.
   matesBefore = matesFrames.length
   hooks.report({
-    paneKey: structuredAgentSessionPaneKey(structuredAgentSessionTabId(matesChat), matesChat),
+    paneKey: chatPaneKey(matesChat),
     worktreeId: r.workspace
   })
   await vi.waitFor(() => expect(matesFrames.length).toBeGreaterThan(matesBefore))

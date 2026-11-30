@@ -60,10 +60,10 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   orchestrationSessionWorkersChanged: 'host',
   peerMailReturned: 'host',
   mcpServersChanged: 'host',
+  accountSelectedElsewhere: 'host',
   workspaceCleanupRunFinished: 'host',
   restartOffersChanged: 'host',
   sleepingMailChanged: 'host',
-  claudeAccountSelected: 'host',
   // The owner's Agents-list read marks, across workspaces; a teammate writes none (teammate-rules.ts).
   applyAgentPaneActivity: 'host',
   activateWorktree: act((_repoId, worktreeId) => ({ worktreeId })),

@@ -221,8 +221,11 @@ export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
       throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} names an unsafe asset path: ${String(path)}`)
     }
     const slotPath = `${ORCAD_MOBILE_WEB_DIR}/${path}`
-    // The asset's brotli copy, served to phones that inflate it; mirrors mobileWebBundleBrotliPath.
-    return 'brotliByteLength' in entry ? [slotPath, `${slotPath}.br`] : [slotPath]
+    // Compressed non-entrypoint assets ship only as .br; entrypoint stays raw for direct HTML checks.
+    if ('brotliByteLength' in entry) {
+      return path === 'index.html' ? [slotPath, `${slotPath}.br`] : [`${slotPath}.br`]
+    }
+    return [slotPath]
   })
   return filenames.sort(compareCodeUnits)
 }

@@ -26,6 +26,7 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
+import { keepExistingBrowserDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
@@ -50,10 +51,7 @@ export function getStoredSettings(): GlobalSettings {
   const hasStoredSettings = isStoredSettingsObject(rawStoredSettings)
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const migratedStored = migrateStoredWebSettings(stored)
-  if (hasStoredSettings && typeof migratedStored.experimentalAppRail !== 'boolean') {
-    // Existing browser profiles keep the app rail off unless they explicitly chose it.
-    migratedStored.experimentalAppRail = false
-  }
+  keepExistingBrowserDefaults(migratedStored, rawStoredSettings)
   delete migratedStored.nativeChatAutoContinueAfterUsageLimit
   if (
     hasStoredSettings &&
@@ -73,6 +71,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.pluginAppThemeLight !== migratedStored.pluginAppThemeLight ||
       stored.pluginAppThemeDark !== migratedStored.pluginAppThemeDark ||
       stored.experimentalAppRail !== migratedStored.experimentalAppRail ||
+      stored.showMobileButton !== migratedStored.showMobileButton ||
       needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {
@@ -272,6 +271,9 @@ export async function syncRuntimeBackedSettings(
         delete runtimeSettings.voice
         // The host's own switches, not this browser's notification settings.
         Reflect.deleteProperty(runtimeSettings, 'hostNotifications')
+        // Paired web keeps + menu layouts browser-local, so unrelated host saves must not overwrite them.
+        delete runtimeSettings.newTabMenuLayout
+        delete runtimeSettings.floatingTerminalNewTabMenuLayout
         if (requireActiveEnvironmentOrNull()?.id !== requestedEnvironment.id) {
           delete runtimeSettings.worktreeCardDetailsRow
         }

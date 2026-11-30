@@ -1,5 +1,6 @@
 import { agentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { selectAgentSessionCurrentRequests } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import { useCallback } from 'react'
 import { runningStructuredAgentSessionTurnId } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
@@ -118,6 +119,8 @@ export function useMobileStructuredSendWithOutcome(args: {
   } = args
   const takesSkills = hostSupport?.sendSkills === true
   const fenceless = hostSupport?.sendsWithoutFence === true
+  // A refusal only a newer Orca fixes names the chat's computer.
+  const hostUpdate = useHostUpdateToast().message
   return useCallback(
     async (
       text: string,
@@ -200,7 +203,8 @@ export function useMobileStructuredSendWithOutcome(args: {
                 ),
               onError: onSendError,
               onClearSent,
-              timeoutMs
+              timeoutMs,
+              hostUpdate
             })
       if (commandOutcome !== null) {
         return commandOutcome
@@ -264,7 +268,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         deadline,
         clientMessageId: send.clientMessageId,
         onAccepted: (cursor) => acknowledge(send.clientMessageId, cursor),
-        onError: onSendError
+        onError: onSendError,
+        hostUpdate
       })
       if (outcome === 'rejected' || outcome === 'queued') {
         reject(send.clientMessageId)
@@ -283,6 +288,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       commandsWait,
       controller,
       enabled,
+      hostUpdate,
       onClearSent,
       reject,
       holdUnconfirmed,

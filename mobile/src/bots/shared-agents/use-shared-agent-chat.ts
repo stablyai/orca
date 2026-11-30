@@ -53,6 +53,10 @@ export function useSharedAgentChat(args: {
   const sendError = useMobileNativeChatSendError({ scopeKey, showToast })
   const terminalRef = useRef<string | null>(null)
   const deviceTokenRef = useRef<string | null>(null)
+  const tabIdRef = useRef<string | null>(tabId)
+  useEffect(() => {
+    tabIdRef.current = tabId
+  }, [tabId])
   // What the host said it supports when last reached; sends need no read of it first.
   const hostSupport = useMemo(
     () => ({
@@ -89,6 +93,8 @@ export function useSharedAgentChat(args: {
     agent,
     activeHandle: null,
     activeHandleRef: terminalRef,
+    activeTabId: tabId,
+    activeTabIdRef: tabIdRef,
     canSend: false,
     connState,
     deviceTokenRef,

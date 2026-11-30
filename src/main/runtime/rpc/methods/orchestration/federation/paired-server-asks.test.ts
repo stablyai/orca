@@ -12,7 +12,10 @@ import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { listeningClients } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
+import {
+  connectedClientRosters,
+  listeningClients
+} from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import {
   allowServer,
   holdPairedServerAsk,
@@ -390,6 +393,28 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(await cards()).toEqual([])
   })
 
+  it("names this computer and only the agents it always lets the server ask, for the server's bot list", async () => {
+    vi.mocked(computer.runtime.bots.list).mockReturnValue([
+      makeTestBot({ id: 'docs', name: 'Docs' }),
+      makeTestBot({ id: 'notes', name: 'Notes' }),
+      makeTestBot({ id: 'quiet', name: 'Quiet', paused: true })
+    ])
+    await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'docs' })
+    await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'quiet' })
+    await listening()
+
+    // Notes was never allowed, and Quiet is paused: an ask to either would not be taken.
+    const listed = {
+      name: "Alice's Mac",
+      onClient: 'install_a',
+      bots: [{ id: 'docs', name: 'Docs' }]
+    }
+    await vi.waitFor(() => expect(connectedClientRosters(server.runtime)).toEqual([listed]))
+
+    // Removed: the next pull stops naming it.
+    await call('pairedServerAsks.disallow', { botId: 'docs', serverKey: 'fingerprint_s' })
+    await vi.waitFor(() => expect(connectedClientRosters(server.runtime)[0]?.bots).toEqual([]))
+  })
   it("holds a teammate's turn on the server to the teammate on this computer", async () => {
     journals[RANGER_THREAD] = runningTurnItems(DANA_OPENER)
     try {
@@ -725,7 +750,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await listening()
     // An ask straight to Docs's chat address, which nothing lets in.
     await importItem({
-      conversationId: 'c_victim',
+      conversationId: 'peerconv_000000000001',
       messageId: 'm_victim',
       kind: 'client_ask',
       payload: {
@@ -736,10 +761,10 @@ describe('agents on a paired server messaging an agent on this computer', () => 
         rootSession: ASKER
       }
     })
-    expect(declined('c_victim', 'm_victim')).toBe(true)
+    expect(declined('peerconv_000000000001', 'm_victim')).toBe(true)
 
     await importItem({
-      conversationId: 'c_victim',
+      conversationId: 'peerconv_000000000001',
       messageId: 'forged_after_decline',
       kind: 'client_reply',
       payload: {
@@ -773,10 +798,10 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     }
 
     await importItem(
-      { conversationId: 'c_x', messageId: 'm_x', kind: 'client_ask', payload },
+      { conversationId: 'peerconv_000000000002', messageId: 'm_x', kind: 'client_ask', payload },
       impostor
     )
-    expect(declined('c_x', 'm_x')).toBe(true)
+    expect(declined('peerconv_000000000002', 'm_x')).toBe(true)
 
     settleRemovedPairedServer(computer.runtime, computer.db, 'env_s', 'Build Box')
     expect(isServerAllowed(computer.db, 'fingerprint_s', 'docs')).toBe(false)
@@ -819,7 +844,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await call('pairedServerAsks.allow', { environmentId: 'env_s', botId: 'docs' })
     await listening()
     await importItem({
-      conversationId: 'c_plain',
+      conversationId: 'peerconv_000000000003',
       messageId: 'm_plain',
       kind: 'client_ask',
       payload: {

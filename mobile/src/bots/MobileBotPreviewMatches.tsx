@@ -4,10 +4,10 @@ import {
   splitBotSearchText,
   type BotSearchRange
 } from '../../../src/shared/bots/bot-sidebar-search'
-import { colors } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 export function BoldMatches({ text, ranges }: { text: string; ranges: readonly BotSearchRange[] }) {
+  const styles = useThemedStyles(stylesSheet)
   const parts = splitBotSearchText(text, ranges)
   const starts = parts.map((_, at) =>
     parts.slice(0, at).reduce((length, part) => length + part.text.length, 0)
@@ -27,6 +27,6 @@ export function BoldMatches({ text, ranges }: { text: string; ranges: readonly B
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   previewMatch: { fontWeight: '600', color: colors.textPrimary }
 }))

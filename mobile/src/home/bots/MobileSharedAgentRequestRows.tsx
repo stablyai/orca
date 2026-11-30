@@ -17,9 +17,9 @@ import { MobileConnectorSourceIcon, MobileGoogleMark } from '../../bots/MobileCo
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
 import { watchPhoneSharedAgents } from '../../bots/shared-agents/phone-shared-agent-watch'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type HostRequest = { pairedHostId: string; request: SharedBotPhoneRequest }
 
@@ -87,6 +87,8 @@ function InviteSheetContent({
   onClose: () => void
 }) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const owner = ownerShortName(request.ownerName)
   const services = agentCardServices(request.agentCard)
   return (
@@ -151,6 +153,8 @@ const SERVICE_NAMES: Record<AgentCardService, string> = {
 
 function RequestRow({ pairedHostId, request, divider }: HostRequest & { divider: boolean }) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const [open, setOpen] = useState(false)
   const [answering, setAnswering] = useState(false)
   const answer = async (accept: boolean): Promise<void> => {
@@ -230,7 +234,6 @@ function RequestRow({ pairedHostId, request, divider }: HostRequest & { divider:
 
 /** The requests first in the Bots tab; nothing when there are none. */
 export function MobileSharedAgentRequestRows({ requests }: { requests: readonly HostRequest[] }) {
-  useMobileColorScheme()
   return requests.map(({ pairedHostId, request }, index) => (
     <RequestRow
       key={`${pairedHostId}:${request.shareId}`}
@@ -241,7 +244,7 @@ export function MobileSharedAgentRequestRows({ requests }: { requests: readonly 
   ))
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

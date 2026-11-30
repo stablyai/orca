@@ -23,6 +23,7 @@ import {
   type RuntimePtyWorktreeRecord,
   teammateOfPty
 } from '../../terminal/records/runtime-terminal-state-records'
+import { touchMobileSessionStatus } from './mobile-session-status-touch'
 
 export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal {
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
@@ -42,6 +43,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
 
   abstract getTerminalPtyIdForHandle(handle: string): string | null
   protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
+  protected abstract hasPaneStatusListeners(paneKey: string): boolean
 
   abstract getTerminalWorktreeIdForPaneKey(
     ...args: Parameters<GetTerminalInteractiveWaitMethods['getTerminalWorktreeIdForPaneKey']>
@@ -84,21 +86,27 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
   /** The one touch for a tab list that reads differently. A teammate's own list redraws alone; the
    *  host's bumps snapshotVersion before emitting (coalesced and owed until a client frame unless
    *  immediate), and clients discard re-emits at the same version. */
-  touchSessionTabList(list: TabListRef, options: { immediate?: boolean } = {}): void {
+  touchSessionTabList(
+    list: TabListRef,
+    options: { immediate?: boolean; statusPaneKeys?: readonly string[] } = {}
+  ): void {
     const worktreeId = tabListOfPty({ worktreeId: list.workspaceId, holder: list.holder })
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!snapshot) {
       return
     }
-    this.mobileSessionTabsAgentStatusHeartbeat.observeWorktreeRefresh(worktreeId)
     if (!options.immediate && snapshot.worktree === worktreeId) {
-      // Status bursts bump once per client frame, and only build one when someone listens.
-      this.mobileSessionTabsByWorktree.oweVersion(worktreeId)
-      if (this.mobileSessionTabListeners.size > 0) {
-        this.scheduleMobileSessionTabsChanged(worktreeId)
-      }
+      const listened = options.statusPaneKeys
+        ? options.statusPaneKeys.some((paneKey) => this.hasPaneStatusListeners(paneKey))
+        : this.mobileSessionTabListeners.size > 0
+      touchMobileSessionStatus(worktreeId, listened, {
+        heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
+        snapshots: this.mobileSessionTabsByWorktree,
+        schedule: (id) => this.scheduleMobileSessionTabsChanged(id)
+      })
       return
     }
+    this.mobileSessionTabsAgentStatusHeartbeat.observeWorktreeRefresh(worktreeId)
     this.storeMobileSessionSnapshot(worktreeId, {
       ...snapshot,
       snapshotVersion: snapshot.snapshotVersion + 1
@@ -132,8 +140,13 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
 
   /** Agent status reads stale on a timer, so the host's list refreshes while a hook is alive. A
    *  teammate's terminal row shows no agent status: their list has nothing to refresh. */
-  scheduleSessionTabListAgentStatusHeartbeat(list: TabListRef): void {
-    if (list.holder || this.mobileSessionTabListeners.size === 0) {
+  scheduleSessionTabListAgentStatusHeartbeat(list: TabListRef, paneKey?: string): void {
+    if (
+      list.holder ||
+      (paneKey === undefined
+        ? this.mobileSessionTabListeners.size === 0
+        : !this.hasPaneStatusListeners(paneKey))
+    ) {
       return
     }
     this.mobileSessionTabsAgentStatusHeartbeat.scheduleWorktreeHeartbeat(list.workspaceId)

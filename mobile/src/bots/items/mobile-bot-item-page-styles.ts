@@ -1,7 +1,7 @@
-import { colors, spacing, typography, radii } from '../../theme/mobile-theme'
+import { spacing, typography, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const styles = themedStyleSheet(() => ({
+export const styles = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   hidden: { display: 'none' },
   // As chat caps its card: the activity stays in view and a tall card scrolls inside.

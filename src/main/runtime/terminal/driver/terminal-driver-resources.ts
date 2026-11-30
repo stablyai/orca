@@ -15,12 +15,16 @@ import type {
 import type { ExactWorkerProviderSession } from '../../../../shared/orchestration/workers/orchestration-worker-output'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
 import { OrcaRuntimeWithFitOverrideListeners } from '../lifecycle/terminal-view-resources'
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeTerminalDriverState
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ApplyLayoutResult,
-  PtyLayoutTarget,
   LayoutQueueEntry,
-  PtyLayoutState
+  PtyLayoutState,
+  PtyLayoutTarget,
+  TerminalResizeEvent
 } from '../layout/terminal-layout-state'
 
 import { RuntimeTerminalDriverController } from './runtime-terminal-driver-controller'
@@ -31,7 +35,6 @@ import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser
 
 import { RuntimeBrowserDriverController } from '../../browser/driver/runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../layout/remote-desktop-terminal-floor'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { StatsCollector } from '../../../stats/collector'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { RuntimeWorktreeBaseReconciliation } from '../../workspaces/metadata/runtime-worktree-base-reconciliation'
@@ -47,8 +50,10 @@ import { readSavedBrowserPageAnnotations } from '../../browser/tabs/browser-tab-
 import type { ServeBrowserPageState } from '../../browser/headless/serve-browser-tab-layout'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { EmulatorBridge } from '../../../emulator/emulator-bridge'
 
 export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitOverrideListeners {
+  abstract ensureEmulatorBridge(): Promise<EmulatorBridge | null>
   abstract currentLocalStructuredSessionPresentation(
     ...args: Parameters<ChatPresentation['currentLocalStructuredSessionPresentation']>
   ): ReturnType<ChatPresentation['currentLocalStructuredSessionPresentation']>
@@ -179,6 +184,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     this.serveBrowserTabs.navigated(page)
   }
 
+  abstract ensureAgentBrowserBridge(): Promise<typeof this.agentBrowserBridge>
+
   protected readonly edgeCommands = new RuntimeEdgeCommandController({
     jiraHost: {
       getSettings: () => this.requireStore().getSettings(),
@@ -187,6 +194,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     browserHost: {
       getRuntimeId: () => this.getRuntimeId(),
       getAgentBrowserBridge: () => this.agentBrowserBridge,
+      ensureAgentBrowserBridge: () => this.ensureAgentBrowserBridge(),
       resolveWorkspaceSelector: (selector) =>
         resolveBrowserHostWorkspaceSelector(
           selector,
@@ -231,6 +239,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     getBrowserCommands: () => this.browserCommands,
     emulatorHost: {
       getEmulatorBridge: () => this.emulatorBridge,
+      ensureEmulatorBridge: () => this.ensureEmulatorBridge(),
       resolveEmulatorWorkspaceId: (selector) => this.resolveEmulatorWorkspaceId(selector),
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
@@ -302,18 +311,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   >()
 
   // Inline resized events carry fresh scrollback and monotonic layout seq so mobile drops stale transitions (docs/mobile-terminal-layout-state-machine.md).
-  protected resizeListeners = new Map<
-    string,
-    Set<
-      (event: {
-        cols: number
-        rows: number
-        displayMode: string
-        reason: string
-        seq?: number
-      }) => void
-    >
-  >()
+  protected resizeListeners = new Map<string, Set<(event: TerminalResizeEvent) => void>>()
 
   // applyLayout alone writes layout, fit overrides and PTY resize; triggers enter enqueueLayout (docs/mobile-terminal-layout-state-machine.md).
   protected layouts = new Map<string, PtyLayoutState>()

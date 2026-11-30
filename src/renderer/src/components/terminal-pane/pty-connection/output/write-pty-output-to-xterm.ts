@@ -9,7 +9,10 @@ import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { FOREGROUND_SYNCHRONIZED_FRAME_INTERACTIVE_WINDOW_MS } from './foreground-output-budgets'
 import { scanSynchronizedOutput } from '../../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
-import { containsCursorRestore } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+import {
+  containsCursorRestore,
+  containsCursorVisibilityToggle
+} from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import { containsHiddenStartupRendererQuery } from './hidden-startup-renderer-query'
 import { collectDiscardedBacklogQueries } from './hidden-startup-renderer-query-write'
 import {
@@ -61,6 +64,18 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         synchronizedOutputStarted ||
         synchronizedOutputEnded)
     const nextSynchronizedForegroundOutputActive = synchronizedForegroundScan?.active === true
+    const trailingFrameContentOffset = synchronizedOutputEnded
+      ? (synchronizedForegroundScan?.openFrameContentOffset ?? null)
+      : null
+    // Why: a delivery can close one frame and open the next, which has its own cursor state.
+    const synchronizedFrameTogglesCursor =
+      synchronizedForegroundOutput &&
+      ((session.synchronizedForegroundOutputActive &&
+        session.synchronizedForegroundFrameTogglesCursor) ||
+        containsCursorVisibilityToggle(
+          trailingFrameContentOffset === null ? data : data.slice(0, trailingFrameContentOffset),
+          session.synchronizedForegroundOutputActive ? session.synchronizedForegroundMarkerTail : ''
+        ))
     // Why: xterm's DOM renderer draws the cursor as row content, so Windows cursor-only restores need row invalidation even outside DEC 2026.
     const nativeWindowsCursorRestore =
       session.shouldProtectNativeWindowsSynchronizedOutput &&
@@ -98,6 +113,11 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       session.synchronizedForegroundInteractivePresentPending = false
     }
     session.synchronizedForegroundOutputActive = nextSynchronizedForegroundOutputActive
+    session.synchronizedForegroundFrameTogglesCursor =
+      nextSynchronizedForegroundOutputActive &&
+      (trailingFrameContentOffset === null
+        ? synchronizedFrameTogglesCursor
+        : containsCursorVisibilityToggle(data.slice(trailingFrameContentOffset)))
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
@@ -107,6 +127,11 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           forceFullViewportPresent(session.pane.terminal)
         }
       : startupWrite?.onParsed
+    const latencySensitive =
+      !foreground ||
+      parseHiddenStartupOutput ||
+      synchronizedFrameLatencySensitive ||
+      session.isLatencySensitiveForegroundOutput(data)
     writeTerminalOutput(session.pane.terminal, data, {
       foreground: foregroundOutput,
       beforeWrite: startupWrite
@@ -133,10 +158,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           )
         }
       },
-      latencySensitive:
-        !foreground || parseHiddenStartupOutput
-          ? true
-          : synchronizedFrameLatencySensitive || session.isLatencySensitiveForegroundOutput(data),
+      latencySensitive,
       forceForegroundRefresh:
         foregroundOutput &&
         (synchronizedForegroundOutput ||
@@ -146,7 +168,13 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       // Merge repairs into xterm's queued frame except for Windows DOM compatibility.
       shouldRefreshForegroundSynchronously,
       stripTransientCursorShows: session.shouldProtectNativeWindowsSynchronizedOutput && foreground,
-      coalesceForeground: synchronizedForegroundOutput && synchronizedOutputEnded,
+      // Why: an unknown start may owe a restore, and interactive output needs the queued drain.
+      coalesceForeground:
+        synchronizedForegroundOutput &&
+        synchronizedOutputEnded &&
+        (latencySensitive ||
+          synchronizedForegroundScan.unmatchedEnd ||
+          synchronizedFrameTogglesCursor),
       holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
     })
   }

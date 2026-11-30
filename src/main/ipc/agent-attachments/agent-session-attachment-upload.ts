@@ -1,8 +1,8 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
 import { randomUUID } from 'node:crypto'
-import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
+import { lstat } from '../../filesystem/asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,

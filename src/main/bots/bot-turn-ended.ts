@@ -1,24 +1,19 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import {
-  settleBotRequestFailure,
-  settleBotRequestTurn
-} from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import { noteBotGroupMemberReply } from './bot-group-latest'
-import { type BotRecentChatsSection, readBotRecentChats } from './bot-recent-chats'
+import type { BotRecentChatsSection } from './bot-recent-chats'
 import type { BotTurnNoteRead } from './bot-active-work'
-import { readBotActiveWork } from './bot-active-work-read'
+import { isRegisteredLookOpening } from './bot-look-around-runtime'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../shared/bot-types'
+import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
-import { readBotChats } from '../runtime/rpc/methods/bots-chats'
-import { sendBotItemMail } from '../runtime/rpc/methods/bots-items-mail'
 import type { BotItemMail } from './bot-items-schema'
-import { requireStructuredHost } from './bot-chat-session'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 
 /** A bot session's turn ended: settle the request it answered, and raise its group room. */
 export function botTurnEnded(
@@ -28,12 +23,14 @@ export function botTurnEnded(
   ended?: TurnEndedVerdict
 ): void {
   markBotGroupRoomUnread(runtime, sessionId)
-  void noteBotGroupMemberReply(runtime, sessionId, turnId).catch((error: unknown) =>
-    console.warn('[bot-groups] could not note a reply for the sidebar', error)
-  )
-  void settleBotRequestTurn(runtime, sessionId, turnId, ended).catch((error: unknown) =>
-    console.warn('[bots] could not settle a bot request turn', error)
-  )
+  void import('./bot-group-latest')
+    .then(({ noteBotGroupMemberReply }) => noteBotGroupMemberReply(runtime, sessionId, turnId))
+    .catch((error: unknown) =>
+      console.warn('[bot-groups] could not note a reply for the sidebar', error)
+    )
+  void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
+    .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
+    .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
 }
 
 /** Bot session work the runtime base needs but only the whole runtime can do. */
@@ -53,6 +50,8 @@ export type BotSessionHooks = {
 }
 
 export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
+  const bots = createBotLookupIndex(() => runtime.bots.list())
+  const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       getOrchestrationDb: () => runtime.getOrchestrationDb(),
@@ -63,22 +62,49 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         botOfTidyUp: (sessionId) => runtime.lookAround.botOfTidyUp(sessionId)
       }
     }),
-    recentChats: (botId, sessionId) => readBotRecentChats(runtime, botId, sessionId),
-    activeWork: (botId, scope) => readBotActiveWork(runtime, botId, scope),
+    recentChats: (botId, sessionId) =>
+      import('./bot-recent-chats').then(({ readBotRecentChats }) =>
+        readBotRecentChats(runtime, botId, sessionId)
+      ),
+    activeWork: (botId, scope) =>
+      import('./bot-active-work-read').then(({ readBotActiveWork }) =>
+        readBotActiveWork(runtime, botId, scope)
+      ),
     endedTurns: async (sessionId) =>
-      (await (await requireStructuredHost(runtime)).journalReads(sessionId)).endedTurnCount(),
-    bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null
+      (
+        await (
+          await (await import('./bot-chat-session')).requireStructuredHost(runtime)
+        ).journalReads(sessionId)
+      ).endedTurnCount(),
+    bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
+    routeIdleItems: (botId, sessionId, candidates) => {
+      const bot = bots.byId(botId)
+      const records = bot ? readAgentSessionRecordStore() : null
+      return bot && records
+        ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
+        : undefined
+    },
+    isLookOpening: (botId, sessionId, clientMessageId) =>
+      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
     requestFailed: (failure) =>
-      void settleBotRequestFailure(runtime, failure).catch((error: unknown) =>
-        console.warn('[bots] could not settle a failed bot request', error)
-      ),
+      void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
+        .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
+        .catch((error: unknown) =>
+          console.warn('[bots] could not settle a failed bot request', error)
+        ),
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,
-    chatsOf: (bot, sessionId) => readBotChats(runtime, bot, sessionId, true),
-    sendItemMail: (mail) => sendBotItemMail(runtime, mail)
+    chatsOf: async (bot, sessionId) => {
+      const { readBotChats } = await import('../runtime/rpc/methods/bots-chats')
+      return readBotChats(runtime, bot, sessionId, true)
+    },
+    sendItemMail: async (mail) => {
+      const { sendBotItemMail } = await import('../runtime/rpc/methods/bots-items-mail')
+      return sendBotItemMail(runtime, mail)
+    }
   }
 }

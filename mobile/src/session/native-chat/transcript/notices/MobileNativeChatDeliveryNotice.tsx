@@ -3,9 +3,9 @@ import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { CircleAlert, Clock } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
   MobileNativeChatDeliveryContext,
   type MobileNativeChatDeliveryNotice as Notice
@@ -13,6 +13,7 @@ import {
 
 /** The word under a sent message the chat's view holds one for (`MobileNativeChatDeliveryContext`). */
 export function MobileNativeChatMessageDelivery({ messageId }: { messageId: string }) {
+  const styles = useThemedStyles(stylesSheet)
   const notice = useContext(MobileNativeChatDeliveryContext)?.notices.get(messageId)
   return notice ? (
     <View style={styles.under}>
@@ -23,7 +24,8 @@ export function MobileNativeChatMessageDelivery({ messageId }: { messageId: stri
 
 export function MobileNativeChatDeliveryNotice({ notice }: { notice: Notice }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const [sending, setSending] = useState(false)
   const { onSendAgain } = notice
   return (
@@ -53,7 +55,7 @@ export function MobileNativeChatDeliveryNotice({ notice }: { notice: Notice }) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   under: { marginTop: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   pill: {

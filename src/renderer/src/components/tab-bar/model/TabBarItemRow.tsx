@@ -24,12 +24,8 @@ import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-st
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import { useBotForWorkspace } from '../../bots/bot-workspace'
-import {
-  isBotHomeTab,
-  isBotSideChatTab,
-  isHostedBotChatTab
-} from '../../../../../shared/bots/bot-home-tab'
+import { useBotForChatTab } from '../../bots/bot-workspace'
+import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
 import {
   botHomeOfSession,
   botSharePersonName,
@@ -38,10 +34,14 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
+import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
+import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
+import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -98,10 +98,12 @@ function TabBarItemRow({
   const namingFailure = useStructuredChatTabNamingFailure(
     item.type === 'agent-session' ? item.data : undefined
   )
-  const bot = useBotForWorkspace(
+  const bot = useBotForChatTab(
     worktreeId,
     item.type === 'agent-session' ? item.data.executionHostId : undefined
   )
+  // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
+  // records own the workspace; the session then names its Home, as the close command tests it.
   const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
   const homeRule = useBotHomeRuleApplies(bot)
   const ownHome = item.type === 'agent-session' && isOwnBotHome(bot, item.data.entityId)
@@ -115,14 +117,14 @@ function TabBarItemRow({
       : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
-  const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
-  const ruledHome = useAppStore(
+  const conversationName =
+    ownHome && chatNaming.name === 'Home' ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
+  const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && ownHome)
+  const ruledSideChat = useAppStore(
     (state) =>
-      state.workspaceSessionReady &&
       homeRule &&
       item.type === 'agent-session' &&
-      isBotChat &&
-      isHostedBotChatTab(item.data, bot)
+      isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
@@ -231,7 +233,7 @@ function TabBarItemRow({
         fork={fork}
         closable={!isBotChat}
         sizing={isBotChat ? 'content' : 'terminal'}
-        canPin={!(homeRule && isBotSideChatTab(item.data, bot))}
+        canPin={!ruledSideChat}
         isBotHome={ruledHome}
         canContinueInTerminal={bot === null}
         identityIcon={
@@ -279,6 +281,14 @@ function TabBarItemRow({
         onActivate={actions.activateAgentSession}
         onToggleExpand={() => {}}
         canSplitTerminal={false}
+        // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
+        onSetCustomTitle={(_tabId, name) => {
+          renameBotGroupRoom(
+            item.data.entityId,
+            name,
+            item.data.customLabel ?? item.data.label
+          ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
+        }}
         identityIcon={<BotGroupTabIcon members={roomMembers} />}
         identityDetail={
           roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : undefined

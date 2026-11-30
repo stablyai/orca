@@ -32,7 +32,7 @@ import {
 import { keptBotHomes } from './bot-host-kept-homes'
 import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
-import { noteBotHostCameBack } from './bot-host-link-read'
+import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-read'
 import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
 import { sharedBotPlaceholder } from './shared-bot-placeholder'
 import {
@@ -49,9 +49,9 @@ type BotHostListingStoreState = Pick<
 export type BotHostListingInput = BotHostListingStoreState & {
   runtimeStatusByEnvironmentId: RuntimeStatuses
   /** Agents other people shared with this account: listed live while their relay link is. */
-  sharedBotHosts: readonly SharedBotHostView[]
+  sharedBotHosts?: readonly SharedBotHostView[]
   /** Whether `sharedBotHosts` is main's answer yet; before it, no shared agent's kept list is dropped. */
-  sharedBotHostsHydrated: boolean
+  sharedBotHostsHydrated?: boolean
 }
 
 type HostRead = {
@@ -91,7 +91,8 @@ export function computeBotHostListing(
       updateNeeded.push(hostId)
     }
   }
-  for (const shared of input.sharedBotHosts) {
+  const sharedBotHosts = input.sharedBotHosts ?? []
+  for (const shared of sharedBotHosts) {
     hosts.push({
       hostId: toRuntimeExecutionHostId(shared.environmentId),
       state: shared.link === 'live' ? 'live' : shared.accepting ? 'connecting' : 'offline',
@@ -106,7 +107,7 @@ export function computeBotHostListing(
  * re-reads through its own bots-changed event, so every bot view reads that one server again.
  */
 export function syncBotHostListing(input: BotHostListingInput, webClient: boolean): void {
-  if (input.runtimeEnvironmentCatalogHydrated && input.sharedBotHostsHydrated) {
+  if (input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)) {
     retainKeptBotHostLists(
       new Map([
         ...(input.runtimeEnvironments ?? []).map((env): [ExecutionHostId, string] => [
@@ -114,7 +115,7 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
           // The server's key and its pairing: a re-pair to another server under the same id changes it.
           `${env.hostKeyFingerprint ?? ''}|${env.pairingRevision ?? ''}`
         ]),
-        ...input.sharedBotHosts.map((shared): [ExecutionHostId, string] => [
+        ...(input.sharedBotHosts ?? []).map((shared): [ExecutionHostId, string] => [
           toRuntimeExecutionHostId(shared.environmentId),
           `share|${shared.shareId}`
         ])
@@ -131,11 +132,12 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
     },
     { webClient }
   )
-  const becameLive = setBotHostListing(listing)
+  // It may have changed while away: no view acts on a read from before, or one still out from then.
+  // Counted before the listing shows it live, so a read sent as it publishes is one of this return.
+  const becameLive = setBotHostListing(listing, (hosts) => hosts.forEach(advanceBotHostGeneration))
   retainListedBotGroupHosts()
   for (const hostId of becameLive) {
-    // It may have changed while away: no view acts on a read from before, or one still out from then.
-    noteBotHostCameBack(hostId)
+    noteBotHostCameBack(hostId, true)
     emitBotsChangedWindowEvent(hostId)
   }
 }

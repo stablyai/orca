@@ -73,6 +73,17 @@ export type PairingOfferUnavailable = {
   relayFailure?: MobileRelayMintFailure
 }
 
+export const RELAY_PAIRING_REQUEST_SUPERSEDED: PairingOfferUnavailable = {
+  available: false,
+  reason: 'relay_mint_failed',
+  guidance: 'The Relay pairing request was replaced by a newer connection choice.',
+  relayFailure: {
+    code: 'relay_request_superseded',
+    stage: 'binding_failed',
+    message: 'Relay pairing request superseded'
+  }
+}
+
 export type MobilePairingOfferAvailable = {
   available: true
   pairingUrl: string

@@ -15,9 +15,7 @@ import {
   type MobileNativeChatDeliveryNotice
 } from '../../session/native-chat/transcript/notices/mobile-native-chat-delivery'
 import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
-import { colors } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { botSessionStart } from '../bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
@@ -40,7 +38,7 @@ const noop = () => {}
 
 export function MobileSharedAgentChat() {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const router = useRouteHandoff()
   const params = useLocalSearchParams<{
@@ -196,7 +194,7 @@ export function MobileSharedAgentChat() {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bgBase },
   chat: { flex: 1 }
 }))

@@ -23,7 +23,7 @@ export function useSharedAgentDictation(args: {
   tab: NonNullable<MobileSessionFeedbackCapabilitiesModel['activeSessionTab']>
   connState: ConnectionState
   controller: MobileNativeChatController
-  showToast: (message: string) => void
+  showToast: MobileScreenDictationScope['showToast']
   href: string
 }) {
   const router = useRouteHandoff()
