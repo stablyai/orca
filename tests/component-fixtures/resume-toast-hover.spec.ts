@@ -164,7 +164,7 @@ for (const theme of ['dark', 'light'] as const) {
           return value
         }
         const close = report.querySelector('[data-close-button]')!
-        const details = report.querySelector('[data-toast-inline-action]')!
+        const details = report.querySelector('[data-toast-details="inline"]')!
         return {
           closeWidth: close.getBoundingClientRect().width,
           closeIcon: close.querySelector('svg')!.getBoundingClientRect().width,

@@ -731,7 +731,8 @@
 /* Why: buttons, text and inner panels paint from these; foregrounds pair with the popover the surface lifts,
    and every remapped foreground keeps its surface (outline buttons paint text-foreground on bg-background). */
 [data-sonner-toaster],
-.notification-card-stack {
+.notification-card-stack,
+.toast-standard-controls {
   --popover: var(--notice-surface);
   --card: var(--notice-surface);
   --background: var(--notice-surface);
@@ -748,12 +749,11 @@
 }
 
 /* Why inset outline: an edge for themes that leave secondary buttons unfilled, without moving layout. */
-:is([data-sonner-toaster], .notification-card-stack)
+:is([data-sonner-toaster], .notification-card-stack, .toast-standard-controls)
   :is(
     [data-slot='button'][data-variant='secondary'],
     [data-sonner-toast] [data-button][data-cancel],
-    [data-sonner-toast]:not(:has(> [data-cancel])) [data-button][data-action],
-    .toast-standard-controls [data-toast-inline-action]
+    [data-sonner-toast]:not(:has(> [data-cancel]), .toast-footer-action) [data-button][data-action]
   ) {
   outline: 1px solid var(--notice-secondary-edge);
   outline-offset: -1px;
@@ -797,18 +797,29 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   box-shadow: var(--notice-shadow);
 }
 
-/* Sonner stretches every toast across the window at 600px and below; keep the corner card there too.
-   revert-layer drops only sonner's narrow-window width, so a custom card's own width class still applies. */
+/* Keep the right-hand corner at narrow widths without moving left or centered toasters. */
 @media (max-width: 600px) {
-  [data-sonner-toaster][data-x-position='right'] {
+  [data-sonner-toaster][data-sonner-theme][data-x-position='right'] {
     left: auto;
     width: var(--width);
   }
 
-  /* Why the theme attribute: sonner injects its styles after this sheet, so a tie goes to sonner. */
-  [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] {
+  [data-sonner-toaster][data-x-position='right'] > [data-sonner-toast] {
     left: auto;
+  }
+
+  [data-sonner-toaster][data-x-position='right'] > [data-sonner-toast][data-styled='false'] {
+    /* Keep custom width utilities when dropping Sonner's full-width rule. */
     width: revert-layer;
+    max-width: calc(100vw - 2rem);
+  }
+
+  [data-sonner-toaster][data-x-position='right']
+    > [data-sonner-toast][data-styled='false']
+    > [data-content]
+    > [data-title]
+    > * {
+    max-width: 100%;
   }
 }
 
@@ -851,39 +862,29 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
 /* Folded toasts take the front toast's width (use-front-toast-width.ts) so the peeks line up. Not while
    sonner re-measures a toast at height: auto, so its expanded height matches its own width. */
 [data-sonner-toaster]
-  [data-sonner-toast][data-styled='true'][data-expanded='false'][data-front='false']:not(
+  [data-sonner-toast][data-expanded='false'][data-front='false']:not(
     [style^='height: auto'],
     [style*=' height: auto']
   ) {
   width: var(--front-toast-width, fit-content);
   min-width: 0;
-  max-width: none;
+  max-width: calc(100vw - 2rem);
 }
 
-/* Why: sonner fades a folded toast's content only for styled toasts; a custom card is its own surface, so fade its rows. */
-@media (prefers-reduced-motion: no-preference) {
-  [data-sonner-toaster] [data-toast-card] > * {
-    transition:
-      opacity 400ms,
-      visibility 0s;
-  }
-
-  [data-sonner-toaster]
-    [data-sonner-toast][data-expanded='false'][data-front='false']
-    [data-toast-card]
-    > * {
-    transition:
-      opacity 400ms,
-      visibility 0s 400ms;
-  }
-}
-
-/* Why visibility: hidden rows also leave the tab order, so focus can't land on an invisible control. */
+/* Use the common surface for folded custom peeks, irrespective of the card inside. */
 [data-sonner-toaster]
-  [data-sonner-toast][data-expanded='false'][data-front='false']
-  [data-toast-card]
+  [data-sonner-toast][data-styled='false'][data-expanded='false'][data-front='false'] {
+  background: var(--notice-surface);
+  border-radius: var(--border-radius);
+  box-shadow:
+    inset 0 0 0 1px var(--notice-border),
+    var(--notice-shadow);
+}
+
+/* Keep folded custom controls out of the tab order. */
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='false'][data-expanded='false'][data-front='false']
   > * {
-  opacity: 0;
   visibility: hidden;
 }
 
@@ -892,16 +893,10 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   overflow: clip;
 }
 
-/* An action sits on the title row as a small secondary button; Why the boosted selector: it must beat
-   sonner's :first-of-type button margin. Custom cards (the resume report) opt in with .toast-standard-controls
-   on their surface and data-toast-inline-action on the button. */
-[data-sonner-toaster][data-sonner-theme]
-  :is(
-    [data-sonner-toast][data-styled='true'] [data-button],
-    [data-sonner-toast] .toast-standard-controls [data-toast-inline-action]
-  ) {
+/* An action sits on the title row as a small secondary button. */
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] > [data-button],
+.toast-standard-controls [data-toast-details='inline'] {
   height: 24px;
-  margin: -3px 0;
   padding: 0 8px;
   border-radius: 6px;
   font-size: 13px;
@@ -914,6 +909,11 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
     background-color 150ms;
 }
 
+/* Offset the taller Sonner button to center it against the 18px title line. */
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] > [data-button] {
+  margin: -3px 0;
+}
+
 /* Why: sonner's dark theme paints cancel buttons white at 30% with the same specificity as the rule above. */
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
@@ -923,36 +923,42 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  :is(
-    [data-sonner-toast][data-styled='true'] [data-button],
-    [data-sonner-toast] .toast-standard-controls [data-toast-inline-action]
-  ):is(:hover, [aria-expanded='true']) {
+  [data-sonner-toast][data-styled='true']
+  > [data-button]:hover,
+.toast-standard-controls [data-toast-details='inline']:hover,
+.toast-standard-controls [data-toast-details][aria-expanded='true'] {
   background: var(--accent);
   color: var(--accent-foreground);
 }
 
-/* A two-way choice (an action and a cancel) moves its buttons under the copy, on the copy's left edge. */
-[data-sonner-toaster] [data-sonner-toast][data-styled='true']:has(> [data-cancel]) [data-content] {
+/* Two-way choices and notices with interactive bodies keep their buttons in a footer. */
+[data-sonner-toaster]
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action)
+  > [data-content] {
   flex-basis: calc(100% - 24px);
 }
 
 [data-sonner-toaster]
-  [data-sonner-toast][data-styled='true']:has(> [data-cancel]):has(> [data-close-button]) {
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action):has(
+    > [data-close-button]
+  ) {
   padding-right: 12px;
 }
 
 /* The close button stays on the title row; the buttons below keep the card's own right edge.
    Why the smaller basis: flex lines wrap on the unshrunk size, margin included. */
 [data-sonner-toaster]
-  [data-sonner-toast][data-styled='true']:has(> [data-cancel]):has(> [data-close-button])
-  [data-content] {
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action):has(
+    > [data-close-button]
+  )
+  > [data-content] {
   flex-basis: calc(100% - 50px);
   margin-right: 26px;
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
-  [data-button] {
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action)
+  > [data-button] {
   height: 28px;
   margin: 0;
   padding: 0 10px;
@@ -960,37 +966,36 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
-  [data-icon]
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action)
+  > [data-icon]
   ~ [data-button] {
   margin-left: 24px;
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
-  [data-button]
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action)
+  > [data-button]
   ~ [data-button] {
   margin-left: 0;
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
-  [data-button][data-action] {
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action)
+  > [data-button][data-action] {
   background: var(--primary);
   color: var(--primary-foreground);
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']:has(> [data-cancel])
-  [data-button][data-action]:hover {
+  [data-sonner-toast][data-styled='true']:is(:has(> [data-cancel]), .toast-footer-action)
+  > [data-button][data-action]:hover {
   background: color-mix(in oklab, var(--primary) 90%, transparent);
 }
 
-[data-sonner-toaster]
-  :is(
-    [data-sonner-toast][data-styled='true'] [data-button],
-    [data-sonner-toast] .toast-standard-controls [data-toast-inline-action]
-  ):focus-visible {
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  > [data-button]:focus-visible,
+.toast-standard-controls [data-toast-details='inline']:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 
@@ -1032,11 +1037,12 @@ body[data-modal-overlay-open]
 }
 
 /* One quiet × for every toast; custom cards (the resume report) opt in with .toast-standard-controls. */
-[data-sonner-toaster][data-sonner-theme]
-  :is(
-    [data-sonner-toast][data-styled='true'] [data-close-button],
-    [data-sonner-toast] .toast-standard-controls [data-close-button]
-  ) {
+:is(
+  [data-sonner-toaster][data-sonner-theme]
+    [data-sonner-toast][data-styled='true']
+    [data-close-button],
+  .toast-standard-controls [data-close-button]
+) {
   width: 24px;
   height: 24px;
   border: 0;
@@ -1045,20 +1051,22 @@ body[data-modal-overlay-open]
   background: transparent;
 }
 
-[data-sonner-toaster][data-sonner-theme]
-  :is(
-    [data-sonner-toast][data-styled='true'] [data-close-button],
-    [data-sonner-toast] .toast-standard-controls [data-close-button]
-  ):hover {
+:is(
+  [data-sonner-toaster][data-sonner-theme]
+    [data-sonner-toast][data-styled='true']
+    [data-close-button],
+  .toast-standard-controls [data-close-button]
+):hover {
   color: var(--popover-foreground);
   background: var(--secondary);
 }
 
-[data-sonner-toaster][data-sonner-theme]
-  :is(
-    [data-sonner-toast][data-styled='true'] [data-close-button],
-    [data-sonner-toast] .toast-standard-controls [data-close-button]
-  ):focus-visible {
+:is(
+  [data-sonner-toaster][data-sonner-theme]
+    [data-sonner-toast][data-styled='true']
+    [data-close-button],
+  .toast-standard-controls [data-close-button]
+):focus-visible {
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 

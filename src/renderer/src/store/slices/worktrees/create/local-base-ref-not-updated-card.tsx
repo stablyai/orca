@@ -33,7 +33,6 @@ export function LocalBaseRefNotUpdatedCard({
   return (
     <div
       ref={cardRef}
-      data-toast-card
       className="flex w-full flex-col gap-1 rounded-[var(--radius)] border border-[var(--notice-border)] bg-[var(--notice-surface)] p-3 text-[13px] leading-5 text-popover-foreground shadow-notice"
     >
       <div className="flex items-center gap-2">

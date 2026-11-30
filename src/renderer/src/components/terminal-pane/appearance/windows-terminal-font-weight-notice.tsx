@@ -7,6 +7,7 @@ import { buildFontFamily } from '../../../../../shared/styles/monospace-font-fam
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { FOOTER_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { DEFAULT_TERMINAL_FONT_WEIGHT } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { WINDOWS_TERMINAL_FONT_WEIGHT } from '../../../../../shared/terminal/appearance/terminal-platform-defaults'
 
@@ -146,8 +147,7 @@ export function useWindowsTerminalFontWeightNotice(persistedUIReady: boolean): v
         id: TOAST_ID,
         description: <TerminalFontWeightChoice />,
         duration: Infinity,
-        // The global footer rule indents actions past a status icon; this toast has none and keeps Okay at the end.
-        classNames: { actionButton: '!ml-auto' },
+        classNames: FOOTER_ACTION_CLASS_NAMES,
         onDismiss: finishNotice,
         action: {
           label: translate('terminal.windowsFontWeight.okay', 'Okay'),

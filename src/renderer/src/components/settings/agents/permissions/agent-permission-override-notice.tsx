@@ -135,7 +135,6 @@ export function useAgentPermissionOverrideNotice() {
             {more(vanished.length)}
           </div>
         ),
-        classNames: { content: '!basis-0', actionButton: '!m-0 !self-start' },
         ...(retained.length
           ? {
               action: {

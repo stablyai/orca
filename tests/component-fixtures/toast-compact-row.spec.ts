@@ -135,11 +135,16 @@ test('folded toasts take the front toast width, and fan out at their own widths'
     expect(Math.abs(layoutWidths[index]! - front.box.width), toast.title).toBeLessThanOrEqual(1)
   }
 
-  await openFixture(page, 'compactStackExpanded', 600)
+  const frontToast = page.locator('[data-sonner-toast][data-front="true"]')
+  await frontToast.hover()
+  await expect(frontToast).toHaveAttribute('data-expanded', 'true')
   const expanded = await readToasts(page)
-  expect(byTitle(expanded.toasts, "Couldn't sync").box.width).toBeGreaterThan(
-    byTitle(expanded.toasts, 'Link copied').box.width + 100
-  )
+  const retry = byTitle(expanded.toasts, "Couldn't sync")
+  const copied = byTitle(expanded.toasts, 'Link copied')
+  const error = byTitle(expanded.toasts, "Couldn't open Home")
+  expect(retry.box.width).toBeGreaterThan(copied.box.width + 100)
+  expect(error.box.bottom).toBeLessThan(retry.box.top)
+  expect(retry.box.bottom).toBeLessThan(copied.box.top)
 })
 
 test('a two-way choice puts both buttons under the copy, ending at the right edge', async ({

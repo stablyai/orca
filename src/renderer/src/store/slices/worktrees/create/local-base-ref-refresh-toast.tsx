@@ -333,7 +333,7 @@ export function showLocalBaseRefRefreshToast(
             onResize={onResize}
           />
         ),
-        // Why a width on the toast: sonner sizes only styled toasts on wide screens; its narrow-screen width still wins.
+        // Why a width on the toast: Sonner only sizes styled toasts.
         // Why every field: an open toast switches variant in place, and sonner merges updates into it.
         {
           id,

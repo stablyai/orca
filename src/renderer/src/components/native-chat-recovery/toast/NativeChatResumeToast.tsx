@@ -185,11 +185,10 @@ export function NativeChatResumeToast({
   const showDetails = resumeToastShowsDetails(view)
   const showDismissAll = onDismissAll !== undefined && offering
   const detailsButton = showDetails && (
-    // Styled like every toast's inline action (main.css), so the close button never outranks it.
     <Button
-      variant="ghost"
+      variant="secondary"
       size="xs"
-      data-toast-inline-action
+      data-toast-details={offering ? 'footer' : 'inline'}
       aria-expanded={expanded}
       aria-controls={listId}
       onClick={() => {
@@ -205,7 +204,6 @@ export function NativeChatResumeToast({
   return (
     <section
       aria-labelledby={titleId}
-      // toast-standard-controls: its close button and Details take every toast's styles (main.css).
       className="toast-standard-controls w-full overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-floating"
     >
       <div
@@ -279,7 +277,7 @@ export function NativeChatResumeToast({
           )}
         </div>
         {showRetry && (
-          <Button variant="theme-accent" size="xs-compact" onClick={() => onResume(view.retryable)}>
+          <Button variant="theme-accent" size="xs-notice" onClick={() => onResume(view.retryable)}>
             {t('auto.components.NativeChatResumeToast.retry', 'Retry')}
           </Button>
         )}

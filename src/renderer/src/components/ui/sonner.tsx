@@ -17,11 +17,14 @@ import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notifica
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useFrontToastWidth } from './use-front-toast-width'
 
-// A single action sits on the title row (main.css); a toast with a cancel puts both buttons under the copy.
-// Why: a two-way choice ends at the right edge, the way the Windows terminal weight notice keeps Okay
-// at the end; the global footer rule otherwise starts actions under the copy.
+// Align the two footer buttons of a choice to the right edge.
 export const TRAILING_ACTIONS_CLASS_NAMES = {
   cancelButton: '!ml-auto'
+}
+
+export const FOOTER_ACTION_CLASS_NAMES = {
+  toast: 'toast-footer-action',
+  actionButton: '!ml-auto'
 }
 
 // Why: scope to real modals; Radix menus/selects also set body pointer-events:none.
