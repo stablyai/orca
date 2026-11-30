@@ -22726,6 +22726,24 @@
           "didNotStart": "{{agent}} no se inició. Revisa el terminal y vuelve a intentarlo.",
           "suspended": "{{agent}} está suspendido en este terminal. Recupéralo con fg en lugar de reanudarlo otra vez."
         }
+      },
+      "agentWatchdog": {
+        "killedOom": "{{agent}} se cerró porque el sistema se quedó sin memoria.",
+        "killed": "{{agent}} se cerró (salida {{code}}).",
+        "crashed": "{{agent}} se detuvo inesperadamente (salida {{code}}).",
+        "clean": "{{agent}} terminó.",
+        "interrupted": "{{agent}} se detuvo con Ctrl+C.",
+        "gone": "{{agent}} ya no se está ejecutando.",
+        "restarting": "{{cause}} Reanudándolo en la misma sesión (intento {{attempt}} de {{max}})…",
+        "cannotResume": "{{cause}} Su sesión no se puede reanudar: el archivo de historial ya no existe o pertenece a otra cuenta.",
+        "gaveUp": "{{cause}} Se detuvo {{count}} veces en {{minutes}} minutos, así que Orca dejó de reiniciarlo.",
+        "exited": "{{cause}} El envío está en pausa para que no se escriba nada en la shell.",
+        "held": "Tus mensajes en espera se envían cuando {{agent}} vuelva a ejecutarse.",
+        "stopRetrying": "Dejar de reintentar",
+        "restartWithHistory": "Reiniciar con historial",
+        "startFresh": "Empezar de cero",
+        "discardHeld": "Descartar mensajes en espera",
+        "closeChat": "Cerrar chat"
       }
     },
     "tab": {
@@ -23238,7 +23256,12 @@
         "promptSuggestionsTitle": "Prompts sugeridos",
         "promptSuggestionsCopy": "Cuando Claude o Codex responde, su sugerencia para tu próximo mensaje aparece en el cuadro de mensaje vacío. Pulsa Tab para usarla. Cada sugerencia es una solicitud adicional que cuenta para tu uso de ese agente.",
         "promptSuggestionsSearchNext": "siguiente prompt",
-        "promptSuggestionsSearchGhost": "texto fantasma"
+        "promptSuggestionsSearchGhost": "texto fantasma",
+        "agentAutoRestartTitle": "Reiniciar agentes de chat detenidos",
+        "agentAutoRestartCopy": "Si el agente de un chat se cierra o falla, Orca lo reanuda en la misma sesión con la misma configuración, hasta 3 veces en 10 minutos. Nunca tras /exit o Ctrl+C.",
+        "agentAutoRestartToggle": "Activar o desactivar el reinicio automático de agentes de chat",
+        "agentAutoRestartSearchCrash": "fallo",
+        "agentAutoRestartSearchMemory": "sin memoria"
       },
       "TerminalInteraction": {
         "copyTrimsGutterDescription": "Elimina el margen izquierdo tras el que se dibuja la salida del agente, para que el texto copiado no quede indentado. Solo se quita la indentación que comparten todas las líneas seleccionadas.",

@@ -22930,6 +22930,24 @@
           "didNotStart": "{{agent}} 未啟動。請檢查終端機，然後再試一次。",
           "suspended": "{{agent}} 在此終端機中已暫停。請用 fg 將其帶回，而不是再次繼續工作階段。"
         }
+      },
+      "agentWatchdog": {
+        "killedOom": "系統記憶體不足，{{agent}} 已被終止。",
+        "killed": "{{agent}} 已被終止（結束代碼 {{code}}）。",
+        "crashed": "{{agent}} 意外停止（結束代碼 {{code}}）。",
+        "clean": "{{agent}} 已結束。",
+        "interrupted": "{{agent}} 已被 Ctrl+C 停止。",
+        "gone": "{{agent}} 已不在執行。",
+        "restarting": "{{cause}} 正在同一工作階段中恢復（第 {{attempt}} 次，共 {{max}} 次）…",
+        "cannotResume": "{{cause}} 無法恢復此工作階段：記錄檔已不存在或屬於其他帳號。",
+        "gaveUp": "{{cause}} 它在 {{minutes}} 分鐘內停止了 {{count}} 次，因此 Orca 不再重新啟動它。",
+        "exited": "{{cause}} 已暫停傳送，避免任何內容輸入到 shell。",
+        "held": "等待中的訊息會在 {{agent}} 再次執行後送出。",
+        "stopRetrying": "停止重試",
+        "restartWithHistory": "帶記錄重新啟動",
+        "startFresh": "重新開始",
+        "discardHeld": "捨棄等待中的訊息",
+        "closeChat": "關閉聊天"
       }
     },
     "tab": {
@@ -23460,7 +23478,12 @@
         "promptSuggestionsTitle": "建議的提示詞",
         "promptSuggestionsCopy": "Claude 或 Codex 回覆後，它對你下一則訊息的猜測會顯示在空白的訊息框中。按 Tab 即可使用。每次猜測都是一次額外請求，會計入該代理程式的用量。",
         "promptSuggestionsSearchNext": "下一個提示詞",
-        "promptSuggestionsSearchGhost": "幽靈文字"
+        "promptSuggestionsSearchGhost": "幽靈文字",
+        "agentAutoRestartTitle": "重新啟動已停止的聊天代理",
+        "agentAutoRestartCopy": "聊天的代理被終止或當機時，Orca 會以相同設定在同一工作階段中恢復它，10 分鐘內最多 3 次。/exit 或 Ctrl+C 之後不會。",
+        "agentAutoRestartToggle": "切換聊天代理自動重新啟動",
+        "agentAutoRestartSearchCrash": "當機",
+        "agentAutoRestartSearchMemory": "記憶體不足"
       },
       "voice": {
         "dictationLanguage": {

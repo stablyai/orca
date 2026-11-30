@@ -26,6 +26,8 @@ export type ChatAgentWatchdogState = {
   phase: ChatAgentWatchdogPhase
   agent: string
   sessionId: string | null
+  /** The session's history file, for a restart that seeds a new session from it. */
+  transcriptPath?: string
   /** Only set once the agent has left. */
   exit?: {
     at: number

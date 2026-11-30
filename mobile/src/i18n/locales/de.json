@@ -577,7 +577,8 @@
       "waitingFor": "Wird gesendet, wenn {{host}} wieder erreichbar ist",
       "waiting": "Wird gesendet, wenn der Desktop wieder erreichbar ist",
       "behind": "Wartet – eine Nachricht davor braucht Aufmerksamkeit",
-      "closed": "Nicht gesendet, bevor Orca geschlossen wurde"
+      "closed": "Nicht gesendet, bevor Orca geschlossen wurde",
+      "waitingForAgent": "Wird gesendet, sobald der Agent wieder läuft"
     },
     "receipt": {
       "cancelled": "Abgebrochen",
@@ -1365,6 +1366,22 @@
         "didNotStart": "{{agent}} wurde nicht gestartet. Prüfe das Terminal und versuche es erneut.",
         "suspended": "{{agent}} ist in diesem Terminal angehalten. Hole es mit fg zurück, statt es erneut fortzusetzen."
       }
+    },
+    "agentWatchdog": {
+      "killedOom": "{{agent}} wurde beendet, weil dem System der Arbeitsspeicher ausging.",
+      "killed": "{{agent}} wurde beendet (Exit {{code}}).",
+      "crashed": "{{agent}} wurde unerwartet beendet (Exit {{code}}).",
+      "clean": "{{agent}} wurde beendet.",
+      "interrupted": "{{agent}} wurde mit Strg+C gestoppt.",
+      "gone": "{{agent}} läuft nicht mehr.",
+      "restarting": "{{cause}} Er wird in derselben Sitzung fortgesetzt (Versuch {{attempt}} von {{max}})…",
+      "cannotResume": "{{cause}} Seine Sitzung kann nicht fortgesetzt werden: Die Verlaufsdatei fehlt oder gehört zu einem anderen Konto.",
+      "gaveUp": "{{cause}} Er wurde {{count}}-mal in {{minutes}} Minuten beendet, daher startet Orca ihn nicht mehr neu.",
+      "exited": "{{cause}} Senden ist pausiert, damit nichts in die Shell getippt wird.",
+      "stopRetrying": "Nicht mehr versuchen",
+      "restartWithHistory": "Mit Verlauf neu starten",
+      "startFresh": "Neu beginnen",
+      "closeChat": "Chat schließen"
     }
   },
   "common": {

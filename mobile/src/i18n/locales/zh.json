@@ -577,7 +577,8 @@
       "waitingFor": "{{host}} 恢复连接后发送",
       "waiting": "桌面端恢复连接后发送",
       "behind": "等待中 — 前面的消息需要处理",
-      "closed": "Orca 关闭前未发送"
+      "closed": "Orca 关闭前未发送",
+      "waitingForAgent": "代理再次运行后发送"
     },
     "receipt": {
       "cancelled": "取消",
@@ -1361,6 +1362,22 @@
       "always": "始终允许 {{server}}",
       "deny": "拒绝",
       "thisServer": "此服务器"
+    },
+    "agentWatchdog": {
+      "killedOom": "系统内存不足，{{agent}} 已被终止。",
+      "killed": "{{agent}} 已被终止（退出码 {{code}}）。",
+      "crashed": "{{agent}} 意外停止（退出码 {{code}}）。",
+      "clean": "{{agent}} 已退出。",
+      "interrupted": "{{agent}} 已被 Ctrl+C 停止。",
+      "gone": "{{agent}} 已不在运行。",
+      "restarting": "{{cause}} 正在同一会话中恢复（第 {{attempt}} 次，共 {{max}} 次）…",
+      "cannotResume": "{{cause}} 无法恢复此会话：历史文件已不存在或属于其他账号。",
+      "gaveUp": "{{cause}} 它在 {{minutes}} 分钟内停止了 {{count}} 次，因此 Orca 不再重新启动它。",
+      "exited": "{{cause}} 已暂停发送，避免任何内容输入到 shell。",
+      "stopRetrying": "停止重试",
+      "restartWithHistory": "带历史重新启动",
+      "startFresh": "重新开始",
+      "closeChat": "关闭聊天"
     }
   },
   "common": {

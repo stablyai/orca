@@ -12,6 +12,7 @@ import type {
   ChatAgentWatchdogPane,
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
+import { ClosedChatPaneSweep } from './closed-chat-pane-sweep'
 
 /** A restart that has not shown its agent by then failed, even when its terminal started. */
 const RESTART_PROOF_MS = 45_000
@@ -19,15 +20,13 @@ const RESTART_PROOF_MS = 45_000
 const FINISH_CONFIRM_DELAY_MS = 400
 const LAST_FINISH_MAX_AGE_MS = 30_000
 
-const FORGET_AFTER_MISSED_TICKS = 30
-
 /** One per host: watches every chat pane's agent, records why it left, and resumes it. */
 export class ChatAgentWatchdog {
   private readonly records = new Map<string, ChatAgentWatchdogRecord>()
   private readonly restartTimers = new Map<string, () => void>()
   private readonly restartsInFlight = new Set<string>()
   private readonly restartProofDeadline = new Map<string, number>()
-  private readonly missedTicks = new Map<string, number>()
+  private readonly closedPanes = new ClosedChatPaneSweep()
   /** The shell's last reported exit code per terminal, for an exit a later read confirms. */
   private readonly lastFinish = new Map<string, { exitCode: number | null; at: number }>()
   private ticking = false
@@ -166,6 +165,9 @@ export class ChatAgentWatchdog {
         phase: 'running',
         agent: pane.agent,
         sessionId: pane.sessionId ?? record?.state.sessionId ?? null,
+        ...((pane.transcriptPath ?? record?.state.transcriptPath)
+          ? { transcriptPath: pane.transcriptPath ?? record?.state.transcriptPath }
+          : {}),
         attempts: recentChatAgentRestarts(record?.state.attempts ?? [], now)
       }
     }
@@ -174,6 +176,7 @@ export class ChatAgentWatchdog {
       record.state.phase === 'running' &&
       record.seenPtyId === next.seenPtyId &&
       record.state.sessionId === next.state.sessionId &&
+      record.state.transcriptPath === next.state.transcriptPath &&
       record.launchConfig === next.launchConfig
     ) {
       return
@@ -305,24 +308,16 @@ export class ChatAgentWatchdog {
     this.scheduleRestart(paneKey)
   }
 
-  /** A pane missing for a while was closed; a short gap is a terminal still reattaching after a restart. */
   private forgetClosedPanes(open: ReadonlySet<string>): void {
-    let changed = false
-    for (const paneKey of this.records.keys()) {
-      if (open.has(paneKey) || this.restartsInFlight.has(paneKey)) {
-        this.missedTicks.delete(paneKey)
-        continue
-      }
-      const missed = (this.missedTicks.get(paneKey) ?? 0) + 1
-      this.missedTicks.set(paneKey, missed)
-      if (missed >= FORGET_AFTER_MISSED_TICKS) {
-        this.missedTicks.delete(paneKey)
-        this.cancelTimer(paneKey)
-        this.records.delete(paneKey)
-        changed = true
-      }
+    const closed = this.closedPanes.sweep(
+      this.records.keys(),
+      (paneKey) => open.has(paneKey) || this.restartsInFlight.has(paneKey)
+    )
+    for (const paneKey of closed) {
+      this.cancelTimer(paneKey)
+      this.records.delete(paneKey)
     }
-    if (changed) {
+    if (closed.length > 0) {
       this.deps.save(this.records)
     }
   }

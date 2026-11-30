@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { nativeChatTerminalAgentRestart } from '../../../terminal/session/mobile-session-terminal-operations'
+import {
+  nativeChatAgentRestartsStop,
+  nativeChatTerminalAgentRestart,
+  sessionTerminalClose
+} from '../../../terminal/session/mobile-session-terminal-operations'
 import { isResumableTuiAgent } from '../../../../../src/shared/agent-session/lifecycle/agent-session-resume'
 import type {
   PaneAgentRestartMode,
@@ -34,6 +38,10 @@ export type MobileNativeChatAgentRestart = {
   /** The phone knows a session to name; the host can still refuse it. */
   canResume: boolean
   restart: (mode: PaneAgentRestartMode) => void
+  /** Stops the host's automatic resumes of this chat's agent. */
+  stopRetrying: () => void
+  /** Closes the chat's terminal, and with it the chat. */
+  close: () => void
 }
 
 /** Asks the host to restart the chat's agent in its own terminal, then waits for it to run. */
@@ -142,7 +150,26 @@ export function useMobileNativeChatAgentRestart(args: {
     }
   }, [phase, readNow])
   const canResume = sessionId !== null && agent !== null && isResumableTuiAgent(agent)
-  return useMemo(() => ({ phase, canResume, restart }), [phase, canResume, restart])
+  const stopRetrying = useCallback(() => {
+    if (client && terminal) {
+      void nativeChatAgentRestartsStop
+        .request(
+          client,
+          { terminal, cancelRestart: true },
+          { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
+        )
+        .then(readNow, () => {})
+    }
+  }, [client, terminal, readNow])
+  const close = useCallback(() => {
+    if (client && terminal) {
+      void sessionTerminalClose.request(client, { terminal }).catch(() => {})
+    }
+  }, [client, terminal])
+  return useMemo(
+    () => ({ phase, canResume, restart, stopRetrying, close }),
+    [phase, canResume, restart, stopRetrying, close]
+  )
 }
 
 /** The chat's agent presence, with the restart its notice offers. */

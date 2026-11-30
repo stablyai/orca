@@ -49,6 +49,11 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithPa
     return chatAgent ? { ...status, chatAgent } : status
   }
 
+  /** A window's own chat pane, which it names by pane key rather than by terminal handle. */
+  chatAgentStateForPaneKey(paneKey: string): ChatAgentWatchdogState | null {
+    return this.chatAgentWatchdogInstance?.stateOf(paneKey) ?? null
+  }
+
   chatAgentStateForHandle(handle: string): ChatAgentWatchdogState | null {
     const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
     const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
@@ -70,6 +75,10 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithPa
     if (pane) {
       this.chatAgentWatchdogInstance?.cancelRestart(pane.paneKey)
     }
+  }
+
+  cancelChatAgentAutoRestartForPaneKey(paneKey: string): void {
+    this.chatAgentWatchdogInstance?.cancelRestart(paneKey)
   }
 
   private startChatAgentWatchdog(): ChatAgentWatchdog | null {
@@ -143,6 +152,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithPa
           ptyId: tab.ptyId,
           agent,
           sessionId: row?.providerSession?.id ?? null,
+          ...(row?.providerSession?.transcriptPath
+            ? { transcriptPath: row.providerSession.transcriptPath }
+            : {}),
           ...(launchConfig ? { launchConfig } : {})
         })
       }

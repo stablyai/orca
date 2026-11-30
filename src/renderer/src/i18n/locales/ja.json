@@ -22200,6 +22200,24 @@
           "didNotStart": "{{agent}} は起動しませんでした。ターミナルを確認してから、もう一度お試しください。",
           "suspended": "{{agent}} はこのターミナルで一時停止しています。再開し直す代わりに fg で戻してください。"
         }
+      },
+      "agentWatchdog": {
+        "killedOom": "システムのメモリ不足により {{agent}} が強制終了されました。",
+        "killed": "{{agent}} が強制終了されました (終了コード {{code}})。",
+        "crashed": "{{agent}} が予期せず停止しました (終了コード {{code}})。",
+        "clean": "{{agent}} が終了しました。",
+        "interrupted": "{{agent}} は Ctrl+C で停止されました。",
+        "gone": "{{agent}} は実行されていません。",
+        "restarting": "{{cause}} 同じセッションで再開しています ({{max}} 回中 {{attempt}} 回目)…",
+        "cannotResume": "{{cause}} このセッションは再開できません。履歴ファイルが存在しないか、別のアカウントのものです。",
+        "gaveUp": "{{cause}} {{minutes}} 分間に {{count}} 回停止したため、Orca は再起動を中止しました。",
+        "exited": "{{cause}} シェルに入力されないよう送信を一時停止しています。",
+        "held": "待機中のメッセージは {{agent}} が再び実行されると送信されます。",
+        "stopRetrying": "再試行を中止",
+        "restartWithHistory": "履歴付きで再起動",
+        "startFresh": "新しく始める",
+        "discardHeld": "待機中のメッセージを破棄",
+        "closeChat": "チャットを閉じる"
       }
     },
     "tab": {
@@ -22736,7 +22754,12 @@
         "promptSuggestionsTitle": "プロンプトの提案",
         "promptSuggestionsCopy": "Claude または Codex が返信すると、次のメッセージの候補が空のメッセージ欄に表示されます。Tab キーで入力できます。候補ごとに追加のリクエストが発生し、その Agent の使用量に含まれます。",
         "promptSuggestionsSearchNext": "次のプロンプト",
-        "promptSuggestionsSearchGhost": "ゴーストテキスト"
+        "promptSuggestionsSearchGhost": "ゴーストテキスト",
+        "agentAutoRestartTitle": "停止したチャットエージェントを再起動",
+        "agentAutoRestartCopy": "チャットのエージェントが強制終了またはクラッシュした場合、Orca は同じ設定で同じセッションを再開します (10 分間に最大 3 回)。/exit や Ctrl+C の後は再開しません。",
+        "agentAutoRestartToggle": "チャットエージェントの自動再起動を切り替え",
+        "agentAutoRestartSearchCrash": "クラッシュ",
+        "agentAutoRestartSearchMemory": "メモリ不足"
       },
       "voice": {
         "dictationLanguage": {

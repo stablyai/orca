@@ -8,6 +8,7 @@ export type ChatAgentWatchdogPane = {
   ptyId: string
   agent: TuiAgent
   sessionId: string | null
+  transcriptPath?: string
   /** The launch recipe while the launch is still held; gone once the agent exits. */
   launchConfig?: SleepingAgentLaunchConfig
 }

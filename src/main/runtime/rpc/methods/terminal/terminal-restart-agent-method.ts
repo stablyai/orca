@@ -1,5 +1,8 @@
 import { defineMethod } from '../../core'
-import { TerminalRestartAgent } from '../../../../../shared/rpc-contract/terminal/terminal-viewport-schemas-params'
+import {
+  TerminalChatAgentState,
+  TerminalRestartAgent
+} from '../../../../../shared/rpc-contract/terminal/terminal-viewport-schemas-params'
 import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-surface'
 import type {
   PaneAgentRestartReply,
@@ -10,6 +13,26 @@ const PANE_AGENT_RESTART_TIMEOUT_MS = 15_000
 
 // A window restarts a pane it has mounted, as an account switch does; any other pane the host restarts.
 export const TERMINAL_RESTART_AGENT_METHODS = [
+  // A chat's watchdog verdict, by a window's pane key or a client's terminal handle; also stops automatic resumes.
+  defineMethod({
+    name: 'terminal.chatAgentState',
+    permission: 'workspace',
+    params: TerminalChatAgentState,
+    handler: async (params, { runtime }) => {
+      if (params.cancelRestart) {
+        if (params.terminal) {
+          runtime.cancelChatAgentAutoRestart(params.terminal)
+        } else if (params.paneKey) {
+          runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey)
+        }
+      }
+      return {
+        chatAgent: params.terminal
+          ? runtime.chatAgentStateForHandle(params.terminal)
+          : runtime.chatAgentStateForPaneKey(params.paneKey ?? '')
+      }
+    }
+  }),
   defineMethod({
     name: 'terminal.restartAgent',
     permission: 'workspace',

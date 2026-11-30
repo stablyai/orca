@@ -577,7 +577,8 @@
       "waitingFor": "{{host}} に再接続すると送信されます",
       "waiting": "デスクトップに再接続すると送信されます",
       "behind": "待機中 — 前のメッセージに対応が必要です",
-      "closed": "Orca が閉じる前に送信されませんでした"
+      "closed": "Orca が閉じる前に送信されませんでした",
+      "waitingForAgent": "エージェントが再び実行されると送信されます"
     },
     "receipt": {
       "cancelled": "キャンセル",
@@ -1361,6 +1362,22 @@
         "didNotStart": "{{agent}} が起動しませんでした。ターミナルを確認してから、もう一度お試しください。",
         "suspended": "{{agent}} はこのターミナルで一時停止しています。再開し直す代わりに fg で戻してください。"
       }
+    },
+    "agentWatchdog": {
+      "killedOom": "システムのメモリ不足により {{agent}} が強制終了されました。",
+      "killed": "{{agent}} が強制終了されました (終了コード {{code}})。",
+      "crashed": "{{agent}} が予期せず停止しました (終了コード {{code}})。",
+      "clean": "{{agent}} が終了しました。",
+      "interrupted": "{{agent}} は Ctrl+C で停止されました。",
+      "gone": "{{agent}} は実行されていません。",
+      "restarting": "{{cause}} 同じセッションで再開しています ({{max}} 回中 {{attempt}} 回目)…",
+      "cannotResume": "{{cause}} このセッションは再開できません。履歴ファイルが存在しないか、別のアカウントのものです。",
+      "gaveUp": "{{cause}} {{minutes}} 分間に {{count}} 回停止したため、Orca は再起動を中止しました。",
+      "exited": "{{cause}} シェルに入力されないよう送信を一時停止しています。",
+      "stopRetrying": "再試行を中止",
+      "restartWithHistory": "履歴付きで再起動",
+      "startFresh": "新しく始める",
+      "closeChat": "チャットを閉じる"
     }
   },
   "common": {

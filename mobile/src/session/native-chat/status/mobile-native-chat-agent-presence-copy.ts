@@ -9,6 +9,10 @@ import {
 } from '../../../../../src/shared/native-chat/agent-presence/native-chat-agent-presence'
 import type { MobileNativeChatAgentRestart } from './use-mobile-native-chat-agent-restart'
 import { mobileNativeChatAgentRestartFailureText } from './mobile-native-chat-agent-restart-copy'
+import { mobileNativeChatAgentWatchdogText } from './mobile-native-chat-agent-watchdog-copy'
+import { mobileNativeChatAgentExitActions } from './mobile-native-chat-agent-exit-actions'
+import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/terminal-reply-schema'
+import { holdMobileNativeChatSendFirst } from '../composer/delivery/mobile-native-chat-offline-sends'
 
 export type MobileNativeChatAgentNoticeAction = {
   label: string
@@ -30,6 +34,10 @@ export function mobileNativeChatAgentNotice(args: {
   onShowTerminal: (() => void) | undefined
   onDismissRestart: () => void
   restart?: MobileNativeChatAgentRestart
+  /** The host's watchdog verdict; null on older hosts. */
+  watchdog?: MobileChatAgentWatchdog | null
+  /** Queues the history prompt ahead of the chat's waiting messages, for Restart with history. */
+  holdFirst?: (text: string) => void
   t: Translate
 }): MobileNativeChatAgentNotice | null {
   const { presence, restart, t } = args
@@ -52,30 +60,30 @@ export function mobileNativeChatAgentNotice(args: {
           }
         ]
       : []
-    const resume = {
-      label: t('chat.agentPresence.resumeSession', 'Resume session'),
-      onPress: () => restart?.restart('resume'),
-      primary: true,
-      disabled: restarting
-    }
-    const fresh = {
-      label: t('chat.agentPresence.startNewSession', 'Start new session'),
-      onPress: () => restart?.restart('fresh'),
-      primary: !restart?.canResume,
-      disabled: restarting
-    }
+    const watchdog = args.watchdog ?? null
+    const hostText = mobileNativeChatAgentWatchdogText(watchdog, agent, t)
     return {
       text:
         progress ??
         failure ??
-        // The host's presence read carries no exit code, so the phone names none.
+        hostText ??
+        // An older host's presence read carries no exit code, so the phone names none.
         t(
           'chat.agentPresence.exited',
           '{{agent}} is no longer running in this terminal. Sending is paused so nothing is typed into the shell.',
           { agent }
         ),
       actions: restart
-        ? [...(restart.canResume ? [resume] : []), fresh, ...showTerminal]
+        ? [
+            ...mobileNativeChatAgentExitActions({
+              restart,
+              watchdog,
+              restarting,
+              holdFirst: args.holdFirst,
+              t
+            }),
+            ...showTerminal
+          ]
         : showTerminal
     }
   }
@@ -114,13 +122,13 @@ export function mobileNativeChatAgentNotice(args: {
 export function useMobileNativeChatAgentNotice(
   controller: Pick<
     MobileNativeChatController,
-    'nativeChatAgentPresence' | 'nativeChatAgent' | 'setTabView'
+    'nativeChatAgentPresence' | 'nativeChatAgent' | 'setTabView' | 'chatDraftKey'
   >,
   activeSessionTabId: string | null | undefined,
   sessionId: string | null
 ): MobileNativeChatAgentNotice | null {
   const t = useMobileTranslation()
-  const { nativeChatAgentPresence: tracked, nativeChatAgent, setTabView } = controller
+  const { nativeChatAgentPresence: tracked, nativeChatAgent, setTabView, chatDraftKey } = controller
   return useMemo(
     () =>
       tracked
@@ -133,9 +141,13 @@ export function useMobileNativeChatAgentNotice(
               : undefined,
             onDismissRestart: tracked.dismissRestart,
             restart: tracked.restart,
+            watchdog: tracked.watchdog,
+            holdFirst: chatDraftKey
+              ? (text: string) => holdMobileNativeChatSendFirst(chatDraftKey, text)
+              : undefined,
             t
           })
         : null,
-    [tracked, nativeChatAgent, sessionId, activeSessionTabId, setTabView, t]
+    [tracked, nativeChatAgent, sessionId, activeSessionTabId, setTabView, chatDraftKey, t]
   )
 }

@@ -12,6 +12,11 @@ import type { NativeChatComposerNotice } from '../../composer/controls/native-ch
 import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
 import type { NativeChatAgentRestart } from './use-native-chat-agent-restart'
 import { nativeChatAgentRestartFailureText } from './native-chat-agent-restart-copy'
+import { nativeChatAgentWatchdogText } from './native-chat-agent-watchdog-copy'
+import {
+  nativeChatAgentExitActionList,
+  type NativeChatAgentWatchdogControls
+} from './native-chat-agent-exit-actions'
 
 /** The composer's status line for an agent that exited or came back in this terminal. */
 export function nativeChatAgentPresenceNotices(args: {
@@ -21,6 +26,8 @@ export function nativeChatAgentPresenceNotices(args: {
   onShowTerminal?: () => void
   onDismissRestart: () => void
   restart?: NativeChatAgentRestart
+  /** The host's watchdog, the messages kept for the agent, and the actions beyond Resume / Start new. */
+  watchdog?: NativeChatAgentWatchdogControls
   t?: Translate
 }): NativeChatComposerNotice[] {
   const t = args.t ?? translate
@@ -37,14 +44,26 @@ export function nativeChatAgentPresenceNotices(args: {
         })
     : null
   if (args.presence.exit) {
-    const text = progress ?? failure ?? nativeChatAgentExitText(args.presence.exit, agent, t)
+    const watchdog = args.watchdog
+    const hostText = nativeChatAgentWatchdogText(watchdog?.state ?? null, agent, t)
+    const held = watchdog?.heldCount
+      ? t(
+          'components.native-chat.agentWatchdog.held',
+          'Your waiting messages are sent once {{agent}} is running again.',
+          { agent }
+        )
+      : null
+    const text =
+      progress ?? failure ?? hostText ?? nativeChatAgentExitText(args.presence.exit, agent, t)
     return [
       {
         key: 'agent-exited',
         kind: 'host',
         tone: 'warning',
-        text,
-        ...exitActions(args.restart, restarting, args.onShowTerminal, t)
+        text: held ? `${text} ${held}` : text,
+        ...(watchdog?.state?.phase === 'restarting' && !restarting
+          ? hostRestartingActions(watchdog, args.onShowTerminal, t)
+          : exitActions(args.restart, restarting, args.onShowTerminal, t, watchdog))
       }
     ]
   }
@@ -91,11 +110,32 @@ export function nativeChatAgentPresenceNotices(args: {
   ]
 }
 
+/** While the host resumes the agent on its own: only stopping that, or a look at the terminal. */
+function hostRestartingActions(
+  watchdog: NativeChatAgentWatchdogControls,
+  onShowTerminal: (() => void) | undefined,
+  t: Translate
+): Pick<NativeChatComposerNotice, 'action'> {
+  return {
+    action: {
+      label: t('components.native-chat.agentWatchdog.stopRetrying', 'Stop retrying'),
+      onClick: watchdog.onStopRetrying,
+      status: onShowTerminal ? (
+        <NativeChatActionButton
+          label={t('components.native-chat.toggle.showTerminal', 'Show terminal')}
+          onClick={onShowTerminal}
+        />
+      ) : null
+    }
+  }
+}
+
 function exitActions(
   restart: NativeChatAgentRestart | undefined,
   restarting: boolean,
   onShowTerminal: (() => void) | undefined,
-  t: Translate
+  t: Translate,
+  watchdog?: NativeChatAgentWatchdogControls
 ): Pick<NativeChatComposerNotice, 'action'> {
   const showTerminal = onShowTerminal ? (
     <NativeChatActionButton
@@ -114,24 +154,24 @@ function exitActions(
         }
       : {}
   }
-  const resumeLabel = t('components.native-chat.agentPresence.resumeSession', 'Resume session')
-  const freshLabel = t('components.native-chat.agentPresence.startNewSession', 'Start new session')
-  const primaryMode = restart.canResume ? 'resume' : 'fresh'
+  const actions = nativeChatAgentExitActionList(restart, watchdog, t)
+  const [primary, ...rest] = actions
   return {
     action: {
-      label: primaryMode === 'resume' ? resumeLabel : freshLabel,
-      onClick: () => restart.restart(primaryMode),
+      label: primary.label,
+      onClick: primary.onClick,
       primary: true,
       disabled: restarting,
       status: (
         <>
-          {restart.canResume ? (
+          {rest.map((action) => (
             <NativeChatActionButton
-              label={freshLabel}
-              disabled={restarting}
-              onClick={() => restart.restart('fresh')}
+              key={action.label}
+              label={action.label}
+              disabled={restarting && action.restarts}
+              onClick={action.onClick}
             />
-          ) : null}
+          ))}
           {showTerminal}
         </>
       )

@@ -273,6 +273,7 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.ackOutput',
   'terminal.adoptOrphans',
   'terminal.agentStatus',
+  'terminal.chatAgentState',
   'terminal.clearBuffer',
   'terminal.close',
   'terminal.closeAll',

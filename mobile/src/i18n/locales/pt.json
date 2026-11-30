@@ -586,7 +586,8 @@
       "waitingFor": "Será enviada quando {{host}} voltar",
       "waiting": "Será enviada quando o computador voltar",
       "behind": "Aguardando — uma mensagem anterior precisa de atenção",
-      "closed": "Não enviada antes de o Orca fechar"
+      "closed": "Não enviada antes de o Orca fechar",
+      "waitingForAgent": "Envia quando o agente voltar a rodar"
     },
     "receipt": {
       "cancelled": "Cancelado",
@@ -1409,6 +1410,22 @@
         "didNotStart": "{{agent}} não iniciou. Verifique o terminal e tente novamente.",
         "suspended": "{{agent}} está suspenso neste terminal. Traga-o de volta com fg em vez de retomá-lo novamente."
       }
+    },
+    "agentWatchdog": {
+      "killedOom": "{{agent}} foi encerrado porque o sistema ficou sem memória.",
+      "killed": "{{agent}} foi encerrado (saída {{code}}).",
+      "crashed": "{{agent}} parou inesperadamente (saída {{code}}).",
+      "clean": "{{agent}} saiu.",
+      "interrupted": "{{agent}} foi parado com Ctrl+C.",
+      "gone": "{{agent}} não está mais em execução.",
+      "restarting": "{{cause}} Retomando na mesma sessão (tentativa {{attempt}} de {{max}})…",
+      "cannotResume": "{{cause}} A sessão não pode ser retomada: o arquivo de histórico sumiu ou pertence a outra conta.",
+      "gaveUp": "{{cause}} Ele parou {{count}} vezes em {{minutes}} minutos, então o Orca deixou de reiniciá-lo.",
+      "exited": "{{cause}} O envio está pausado para que nada seja digitado no shell.",
+      "stopRetrying": "Parar de tentar",
+      "restartWithHistory": "Reiniciar com histórico",
+      "startFresh": "Começar do zero",
+      "closeChat": "Fechar chat"
     }
   },
   "common": {
