@@ -63,6 +63,8 @@ export type ClaudeFollowedFork = {
   turnScope: AgentJournalTurnScope
   linkage: AgentJournalProducerLinkage
   startedAt: number
+  /** Ends its share of the parent lookup. */
+  abort: AbortController
   revoked: boolean
   reading: boolean
   path: string | null
@@ -98,6 +100,7 @@ export function createClaudeFollowedFork(
 ): ClaudeFollowedFork {
   return {
     ...fields,
+    abort: new AbortController(),
     revoked: false,
     reading: false,
     path: null,
@@ -160,6 +163,7 @@ export async function readClaudeFollowedFork(
 /** Ends one follow's reads, timer, watcher and descriptor, and drops what it held. */
 export function closeClaudeFollowedFork(followed: ClaudeFollowedFork): void {
   followed.revoked = true
+  followed.abort.abort()
   followed.cancelTimer?.()
   followed.cursor?.close()
   followed.cursor = null

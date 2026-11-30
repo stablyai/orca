@@ -83,6 +83,7 @@ export function createClaudeSessionJournalTranslator(
       })
     : null
   attempt.delivery.onDisposed = () => translator?.forkedCommands?.dispose()
+  attempt.delivery.onDrained = () => translator?.forkedCommands?.retryHeld()
   return translator
 }
 

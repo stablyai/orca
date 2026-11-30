@@ -33,8 +33,13 @@ export function claudeFollowedForkDelay(
     : Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.idleReads, BACKOFF_MAX_MS)
 }
 
-export function claudeFollowedForkBlockedDelay(followed: ClaudeFollowedFork): number {
-  return Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.blockedRetries++, BACKOFF_MAX_MS)
+/** Writes journal pressure turned away are retried this many times before waiting for a drain. */
+const BLOCKED_RETRIES = 6
+
+export function claudeFollowedForkBlockedDelay(followed: ClaudeFollowedFork): number | null {
+  return followed.blockedRetries < BLOCKED_RETRIES
+    ? Math.min(CLAUDE_FORKED_REREAD_MS * 2 ** followed.blockedRetries++, BACKOFF_MAX_MS)
+    : null
 }
 
 export function defaultClaudeForkedTimer(run: () => void, ms: number): () => void {

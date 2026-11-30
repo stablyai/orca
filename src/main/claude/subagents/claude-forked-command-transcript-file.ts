@@ -67,40 +67,6 @@ export function claudeForkedChildTranscript(
     : null
 }
 
-/** One acquisition's parent transcript, found once and shared by its forks; a long cwd's projects
- *  listing is streamed twice at most. */
-export class ClaudeForkedParentTranscript {
-  private found: string | null = null
-  private search: Promise<string | null> | null = null
-  private scans = 0
-  private readonly lookup = new AbortController()
-
-  async locate(
-    route: { projectsDir: string; cwd: string; providerSessionId: string },
-    taskId: string,
-    scan: boolean
-  ): Promise<string | null> {
-    if (!this.found) {
-      if (!this.search) {
-        const wide = scan && this.scans < 2
-        this.scans += wide ? 1 : 0
-        this.search = locateClaudeForkedParentTranscript(
-          { projectsDir: route.projectsDir, cwd: route.cwd, sessionId: route.providerSessionId },
-          { scan: wide, signal: this.lookup.signal }
-        ).finally(() => {
-          this.search = null
-        })
-      }
-      this.found = await this.search
-    }
-    return this.found && claudeForkedChildTranscript(this.found, route.providerSessionId, taskId)
-  }
-
-  dispose(): void {
-    this.lookup.abort()
-  }
-}
-
 /** The child file's path beside the parent transcript in the cwd's own bucket, or null. */
 export async function locateClaudeForkedCommandTranscript(
   location: ClaudeForkedTranscriptLocation,
@@ -124,7 +90,7 @@ async function findInCutBuckets(
   try {
     // Streamed: nothing but the match is kept.
     for await (const entry of await opendir(projectsDir)) {
-      // Leaving the loop closes the listing; a retired acquisition stops scanning at once.
+      // Leaving the loop closes the listing; an abandoned search stops at once.
       if (signal?.aborted) {
         return null
       }

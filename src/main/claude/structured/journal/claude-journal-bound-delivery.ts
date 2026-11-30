@@ -16,6 +16,8 @@ export class ClaudeJournalBoundDelivery {
   onFailure?: (error: Error) => void
   /** Ownership ended: optional work bound to it stops at once. */
   onDisposed?: () => void
+  /** Queued provider deliveries were drained: optional writes held behind them may retry. */
+  onDrained?: () => void
 
   constructor(
     private sink?: StructuredAgentSessionEventSink,
@@ -123,6 +125,9 @@ export class ClaudeJournalBoundDelivery {
     } finally {
       this.draining = false
       this.updateReading()
+    }
+    if (!this.disposed) {
+      this.onDrained?.()
     }
   }
 

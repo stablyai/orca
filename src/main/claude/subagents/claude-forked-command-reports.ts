@@ -34,7 +34,7 @@ import {
   isSameClaudeForkedStart,
   sameClaudeForkedRoute
 } from './claude-forked-command-pacing'
-import { ClaudeForkedParentTranscript } from './claude-forked-command-transcript-file'
+import { ClaudeForkedParentTranscript } from './claude-forked-command-parent-transcript'
 
 export type { ClaudeForkedCommandRoute } from './claude-forked-command-follow'
 
@@ -226,9 +226,11 @@ export class ClaudeForkedCommandReports {
     )
   }
 
-  private schedule(followed: ClaudeFollowedFork, ms: number): void {
+  /** `null` parks it, untimed, until a wake. */
+  private schedule(followed: ClaudeFollowedFork, ms: number | null): void {
     followed.cancelTimer?.()
-    if (followed.revoked) {
+    followed.parked = ms === null
+    if (followed.revoked || ms === null) {
       return
     }
     followed.cancelTimer = (this.deps.setTimer ?? defaultClaudeForkedTimer)(() => {
@@ -251,14 +253,12 @@ export class ClaudeForkedCommandReports {
     }
     // Behind a Stop decision or another fork's batch it waits, untimed, for that to clear.
     if (this.holds > 0 || (this.held !== null && this.held !== followed)) {
-      followed.parked = true
+      this.schedule(followed, null)
       return
     }
     if (followed.pending !== null && !this.write(followed)) {
-      // Journal pressure: backed-off retries, and the drain's own retry.
-      if (!followed.revoked) {
-        this.schedule(followed, claudeFollowedForkBlockedDelay(followed))
-      }
+      // Journal pressure: a few backed-off retries, then it waits, untimed, for a drain's retry.
+      this.schedule(followed, claudeFollowedForkBlockedDelay(followed))
       return
     }
     if (followed.finished) {
@@ -266,7 +266,7 @@ export class ClaudeForkedCommandReports {
       return
     }
     const read = await readClaudeFollowedFork(followed, (scan) =>
-      this.parent.locate(followed.route, followed.taskId, scan)
+      this.parent.locate(followed.route, followed.taskId, scan, followed.abort.signal)
     )
     if (followed.revoked) {
       return
@@ -294,7 +294,6 @@ export class ClaudeForkedCommandReports {
   private wakeParked(): void {
     for (const followed of this.followed.values()) {
       if (followed.parked) {
-        followed.parked = false
         this.schedule(followed, 0)
       }
     }
