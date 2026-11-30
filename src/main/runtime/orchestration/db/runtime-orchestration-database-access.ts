@@ -12,6 +12,7 @@ import { committedHandBackTypes, type MailHandBack } from './messages/helper-mai
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
@@ -81,11 +82,22 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
-   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
+   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here.
+   *  Only chats whose agent runs, or was kept running across the restart: a delivery can start an agent,
+   *  and this pass must start none (an idle chat gets its mail on its next start, as before). */
   redriveRestoredStructuredMail(): void {
     const db = this._orchestrationDb
-    if (!db || this.orchestrationDbClosedForQuit) {
+    const host = getStructuredAgentSessionHost()
+    if (!db || !host || this.orchestrationDbClosedForQuit) {
       return
+    }
+    const agentRuns = (handle: string): boolean => {
+      const sessionId = this.resolveStructuredMailboxTarget(handle)?.sessionId
+      return (
+        sessionId !== undefined &&
+        (host.agentRunning(sessionId) ||
+          (host.deps.store.getRecord(sessionId)?.lease?.ownerProcess ?? null) !== null)
+      )
     }
     try {
       // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
@@ -100,7 +112,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
           isStructuredWorkerHandle(handle)
         ) {
-          this.mailPointerRepointScheduler.schedule(handle)
+          if (agentRuns(handle)) {
+            this.mailPointerRepointScheduler.schedule(handle)
+          }
         }
       }
     } catch (error) {
