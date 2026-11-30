@@ -18,9 +18,7 @@ export const BOT_ITEM_GROUP_ROWS = 5
 
 /** The desktop's Show more step: first the rest of the loaded rows, then a loaded page's worth. */
 export function botItemGroupPageStep(shown: number, loaded: number): number {
-  return shown + BOT_ITEM_GROUP_ROWS <= loaded
-    ? loaded - shown
-    : Math.max(BOT_ITEM_GROUP_ROWS, loaded)
+  return shown < loaded ? loaded - shown : Math.max(BOT_ITEM_GROUP_ROWS, loaded)
 }
 
 /** A group's "Show N more": the rows it shows next, and whether the host must send more first,

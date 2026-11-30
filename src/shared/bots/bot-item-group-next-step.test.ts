@@ -11,6 +11,9 @@ describe("a group's Show more", () => {
     expect(desktop(5, 50, 500)).toEqual({ shown: 50, read: false })
     expect(desktop(50, 50, 500)).toEqual({ shown: 100, read: true })
     expect(desktop(5, 50, 52)).toEqual({ shown: 50, read: false })
+    // Back's row near the page's end: the loaded rows left show before any read.
+    expect(desktop(48, 50, 500)).toEqual({ shown: 50, read: false })
+    expect(desktop(48, 50, 51)).toEqual({ shown: 50, read: true })
   })
 
   it('reads the next closed page when the step would otherwise stop one row short', () => {
