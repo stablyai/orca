@@ -752,7 +752,8 @@
   :is(
     [data-slot='button'][data-variant='secondary'],
     [data-sonner-toast] [data-button][data-cancel],
-    [data-sonner-toast]:not(:has(> [data-cancel])) [data-button][data-action]
+    [data-sonner-toast]:not(:has(> [data-cancel])) [data-button][data-action],
+    .toast-standard-controls [data-toast-inline-action]
   ) {
   outline: 1px solid var(--notice-secondary-edge);
   outline-offset: -1px;
@@ -892,8 +893,13 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
 }
 
 /* An action sits on the title row as a small secondary button; Why the boosted selector: it must beat
-   sonner's :first-of-type button margin. */
-[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-button] {
+   sonner's :first-of-type button margin. Custom cards (the resume report) opt in with .toast-standard-controls
+   on their surface and data-toast-inline-action on the button. */
+[data-sonner-toaster][data-sonner-theme]
+  :is(
+    [data-sonner-toast][data-styled='true'] [data-button],
+    [data-sonner-toast] .toast-standard-controls [data-toast-inline-action]
+  ) {
   height: 24px;
   margin: -3px 0;
   padding: 0 8px;
@@ -908,9 +914,19 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
     background-color 150ms;
 }
 
+/* Why: sonner's dark theme paints cancel buttons white at 30% with the same specificity as the rule above. */
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
-  [data-button]:hover {
+  [data-button][data-cancel] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  :is(
+    [data-sonner-toast][data-styled='true'] [data-button],
+    [data-sonner-toast] .toast-standard-controls [data-toast-inline-action]
+  ):is(:hover, [aria-expanded='true']) {
   background: var(--accent);
   color: var(--accent-foreground);
 }
@@ -970,7 +986,11 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   background: color-mix(in oklab, var(--primary) 90%, transparent);
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:focus-visible {
+[data-sonner-toaster]
+  :is(
+    [data-sonner-toast][data-styled='true'] [data-button],
+    [data-sonner-toast] .toast-standard-controls [data-toast-inline-action]
+  ):focus-visible {
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 
@@ -1008,25 +1028,37 @@ body[data-modal-overlay-open]
   top: 7px;
   right: 6px;
   left: auto;
+  transform: none;
+}
+
+/* One quiet × for every toast; custom cards (the resume report) opt in with .toast-standard-controls. */
+[data-sonner-toaster][data-sonner-theme]
+  :is(
+    [data-sonner-toast][data-styled='true'] [data-close-button],
+    [data-sonner-toast] .toast-standard-controls [data-close-button]
+  ) {
   width: 24px;
   height: 24px;
   border: 0;
   border-radius: 6px;
-  transform: none;
   color: var(--notice-description);
   background: transparent;
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']
-  [data-close-button]:hover {
+  :is(
+    [data-sonner-toast][data-styled='true'] [data-close-button],
+    [data-sonner-toast] .toast-standard-controls [data-close-button]
+  ):hover {
   color: var(--popover-foreground);
   background: var(--secondary);
 }
 
 [data-sonner-toaster][data-sonner-theme]
-  [data-sonner-toast][data-styled='true']
-  [data-close-button]:focus-visible {
+  :is(
+    [data-sonner-toast][data-styled='true'] [data-close-button],
+    [data-sonner-toast] .toast-standard-controls [data-close-button]
+  ):focus-visible {
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent);
 }
 

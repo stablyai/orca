@@ -150,6 +150,38 @@ for (const theme of ['dark', 'light'] as const) {
       expect(Math.abs(report.right - toaster.right)).toBeLessThanOrEqual(TOLERANCE)
     })
 
+    test('the report uses the standard toast close button and inline action', async ({ page }) => {
+      await openScene(page, 'corner', theme)
+      const styles = await page.locator(REPORT).evaluate((report) => {
+        // Probes painted with the tokens every styled toast uses, inside the same card.
+        const probe = (css: string): string => {
+          const element = document.createElement('span')
+          element.style.cssText = css
+          report.append(element)
+          const style = getComputedStyle(element)
+          const value = css.startsWith('color') ? style.color : style.backgroundColor
+          element.remove()
+          return value
+        }
+        const close = report.querySelector('[data-close-button]')!
+        const details = report.querySelector('[data-toast-inline-action]')!
+        return {
+          closeWidth: close.getBoundingClientRect().width,
+          closeIcon: close.querySelector('svg')!.getBoundingClientRect().width,
+          closeColor: getComputedStyle(close).color,
+          quietColor: probe('color: var(--notice-description)'),
+          detailsHeight: details.getBoundingClientRect().height,
+          detailsFill: getComputedStyle(details).backgroundColor,
+          secondaryFill: probe('background: var(--secondary)')
+        }
+      })
+      expect(styles.closeWidth).toBe(24)
+      expect(styles.closeIcon).toBe(12)
+      expect(styles.closeColor).toBe(styles.quietColor)
+      expect(styles.detailsHeight).toBe(24)
+      expect(styles.detailsFill).toBe(styles.secondaryFill)
+    })
+
     test('hovering the report alone leaves it in place through expand and leave', async ({
       page
     }) => {

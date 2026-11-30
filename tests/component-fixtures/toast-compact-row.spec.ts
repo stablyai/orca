@@ -20,9 +20,14 @@ type ToastReading = {
   buttons: Box[]
 }
 
-async function openFixture(page: Page, name: string, width: number): Promise<void> {
+async function openFixture(
+  page: Page,
+  name: string,
+  width: number,
+  theme: 'light' | 'dark' = 'light'
+): Promise<void> {
   await page.setViewportSize({ width, height: 560 })
-  await page.goto(`/fixtures.html?id=ui/sonner:${name}&theme=light`)
+  await page.goto(`/fixtures.html?id=ui/sonner:${name}&theme=${theme}`)
   await expect(page.locator('html')).toHaveAttribute('data-fixture-state', 'ready', {
     timeout: LOAD_TIMEOUT
   })
@@ -153,4 +158,20 @@ test('a two-way choice puts both buttons under the copy, ending at the right edg
   expect(choice.close).not.toBeNull()
   // Loading toasts have no close button and keep the card's own right padding.
   expect(byTitle(toasts, 'Cloning').close).toBeNull()
+})
+
+test('in dark theme a cancel button keeps the toast secondary fill, not sonner white', async ({
+  page
+}) => {
+  await openFixture(page, 'compactKinds', 800, 'dark')
+  const fills = await page.locator('[data-sonner-toast] [data-cancel]').evaluate((cancel) => {
+    // A probe painted with the toaster's secondary fill, inside the same toast.
+    const probe = document.createElement('span')
+    probe.style.background = 'var(--secondary)'
+    cancel.parentElement!.append(probe)
+    const expected = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return { actual: getComputedStyle(cancel).backgroundColor, expected }
+  })
+  expect(fills.actual).toBe(fills.expected)
 })

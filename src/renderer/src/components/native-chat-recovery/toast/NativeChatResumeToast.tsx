@@ -185,10 +185,11 @@ export function NativeChatResumeToast({
   const showDetails = resumeToastShowsDetails(view)
   const showDismissAll = onDismissAll !== undefined && offering
   const detailsButton = showDetails && (
+    // Styled like every toast's inline action (main.css), so the close button never outranks it.
     <Button
-      variant={offering ? 'ghost' : 'ghost-muted-disclosure'}
-      size={offering ? 'xs' : 'xs-compact'}
-      className={offering && !showResume ? '-ml-2' : undefined}
+      variant="ghost"
+      size="xs"
+      data-toast-inline-action
       aria-expanded={expanded}
       aria-controls={listId}
       onClick={() => {
@@ -204,7 +205,8 @@ export function NativeChatResumeToast({
   return (
     <section
       aria-labelledby={titleId}
-      className="w-full overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-floating"
+      // toast-standard-controls: its close button and Details take every toast's styles (main.css).
+      className="toast-standard-controls w-full overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-floating"
     >
       <div
         className={`flex min-w-0 py-2 pr-1 pl-3 ${offering ? 'items-start gap-2' : 'items-center gap-1.5'}`}
@@ -289,7 +291,8 @@ export function NativeChatResumeToast({
           onClick={onClose}
           aria-label={t('auto.components.NativeChatResumeToast.close', 'Close')}
         >
-          <X className="size-3.5" />
+          {/* The same 12px × as every other toast (main.css owns its color). */}
+          <X className="size-3" strokeWidth={1.5} />
         </Button>
       </div>
       {showDetails && (
