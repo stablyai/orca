@@ -171,4 +171,12 @@ describe('isWorkspaceRelativeRepo', () => {
     expect(isWorkspaceRelativeRepo('a/../../b')).toBe(false)
     expect(isWorkspaceRelativeRepo('C:\\abs')).toBe(false)
   })
+
+  it('rejects a repo path that is not already normalised', () => {
+    // Why: readers strip this prefix from a workspace-relative path, so `pkg/sub/` would look
+    // like a different repository than `pkg/sub` and the stripped path would not match.
+    expect(isWorkspaceRelativeRepo('packages/app/')).toBe(false)
+    expect(isWorkspaceRelativeRepo('./packages/app')).toBe(false)
+    expect(isWorkspaceRelativeRepo('packages//app')).toBe(false)
+  })
 })
