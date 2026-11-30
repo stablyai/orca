@@ -104,7 +104,9 @@ export async function cleanUpCodexAccountCopies(
     // shows nothing wrote to it since. A process that opened it meanwhile without writing is
     // found by the open check before the delete.
     const paths = unshared.map((copy) => copy.copy)
-    const probe = await settle(findOpen(paths, { shouldStop: args.shouldStop }))
+    const probe = await settle(
+      findOpen(paths, { shouldStop: args.shouldStop, signal: args.stopSignal })
+    )
     if (!probe || args.shouldStop()) {
       return null
     }
@@ -200,7 +202,9 @@ export async function cleanUpCodexAccountCopies(
     // macOS: the originals too, as a writer's shared mapping can change one without changing its
     // key. Not on Windows, where the exclusive-open check could fail a starting Codex.
     const originals = platform === 'darwin' ? compared.passed.map((copy) => copy.original) : []
-    const probe = await settle(findOpen([...paths, ...originals], { shouldStop: args.shouldStop }))
+    const probe = await settle(
+      findOpen([...paths, ...originals], { shouldStop: args.shouldStop, signal: args.stopSignal })
+    )
     const aclProbe = probe?.value ? await settle(findAcl(paths)) : { value: null }
     if (!probe || !aclProbe || args.shouldStop()) {
       return false

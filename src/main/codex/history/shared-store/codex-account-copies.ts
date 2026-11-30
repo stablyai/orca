@@ -152,6 +152,10 @@ export function listCodexAccountCopies(args: {
   assertOwnedHome(args)
   const tally = emptyTally()
   putBackLeftovers(args.accountHome, tally)
+  // Before any notes are read. A quiet home remembers no oversized copy (finding one isn't quiet).
+  if (skipQuietHome(args.accountHome)) {
+    return { candidates: [], tally }
+  }
   const kept = readKeptCopies(args.accountHome)
   const inside = {
     home: insideHomeCheck(args.accountHome),
@@ -167,9 +171,6 @@ export function listCodexAccountCopies(args: {
       kept.oversized = kept.oversized.filter((name) => name !== big.name)
       writeOversizedCopies(args.accountHome, kept.oversized)
     }
-  }
-  if (skipQuietHome(args.accountHome)) {
-    return { candidates: [], tally }
   }
   const candidates: CopyCandidate[] = []
   const stillKept: KeptCopies = {}

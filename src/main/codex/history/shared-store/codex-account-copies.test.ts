@@ -594,6 +594,25 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(walked).toEqual([1, 0, 1])
   })
 
+  it('reads no notes for a quiet home', () => {
+    writeKeptCopies(home, { differs: { 'old/a.jsonl': 'key-a' }, oversized: [] })
+    writeFileSync(join(home, '.orca-history-copies-quiet'), '')
+    const read: string[] = []
+    lstatHook.beforeReadFile = (path) => read.push(path)
+
+    listCodexAccountCopies({
+      accountHome: home,
+      storeHome: store,
+      managedAccountsRoot: join(root, 'codex-accounts'),
+      maxBytes: 4 * 1024 ** 3,
+      launchBytes: 4 * 1024 ** 3,
+      oversizedTurn: true,
+      deadline: Infinity
+    })
+
+    expect(read.filter((path) => path.includes('.orca-history-copies'))).toEqual([])
+  })
+
   it('keeps a copy on macOS when its original is open at the delete', async () => {
     put(storeFile(), LINE_1)
     const copy = put(conflictCopy(), LINE_1)

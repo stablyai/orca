@@ -28,6 +28,7 @@ export class CodexAccountCopiesCleanupRun {
   private worker: CodexAccountCopiesWorker | null = null
   private running: Promise<void> | null = null
   private holding = false
+  private stopRun: AbortController | null = null
 
   constructor(
     private readonly deps: {
@@ -60,6 +61,8 @@ export class CodexAccountCopiesCleanupRun {
   async stop(): Promise<void> {
     const worker = this.worker
     this.worker = null
+    this.stopRun?.abort()
+    this.stopRun = null
     // Only a move holds Codex's lock; the checks before it hold nothing, so a pass never waits.
     await stopCopiesWorker(worker, this.holding ? this.running : null, STOP_WAIT_MS)
   }
@@ -83,6 +86,8 @@ export class CodexAccountCopiesCleanupRun {
     }
     const worker = startCodexAccountCopiesWorker()
     this.worker = worker
+    const stopRun = new AbortController()
+    this.stopRun = stopRun
     let deletedAny = false
     try {
       const tally = await cleanUpCodexAccountCopies({
@@ -90,6 +95,7 @@ export class CodexAccountCopiesCleanupRun {
         storeHome: getSystemCodexHomePath(),
         moveOutcome: (home) => (this.worker === worker ? this.deps.moveOutcome(home) : null),
         shouldStop: () => this.worker !== worker || isCodexAccountHistoryWorkStopping(),
+        stopSignal: stopRun.signal,
         worker,
         managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
         onHold: (holding) => {

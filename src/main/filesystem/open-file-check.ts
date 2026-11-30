@@ -18,7 +18,8 @@ type Target = { path: string; ino: bigint }
 // callers also keep files others could write.
 async function openOnMac(
   targets: Target[],
-  shouldStop: () => boolean
+  shouldStop: () => boolean,
+  signal?: AbortSignal
 ): Promise<Set<string> | null> {
   // Batched well under ARG_MAX (1 MiB on macOS), so a long list never fails to start.
   const found = new Set<string>()
@@ -26,7 +27,7 @@ async function openOnMac(
   let bytes = 0
   for (const target of [...targets, null]) {
     if (target === null || (batch.length > 0 && bytes + target.path.length > LSOF_ARGS_BYTES)) {
-      const open = shouldStop() ? null : await openOnMacBatch(batch)
+      const open = shouldStop() ? null : await openOnMacBatch(batch, signal)
       if (!open) {
         return null
       }
@@ -42,7 +43,10 @@ async function openOnMac(
   return found
 }
 
-async function openOnMacBatch(targets: Target[]): Promise<Set<string> | null> {
+async function openOnMacBatch(
+  targets: Target[],
+  signal: AbortSignal | undefined
+): Promise<Set<string> | null> {
   if (targets.length === 0) {
     return new Set()
   }
@@ -51,9 +55,11 @@ async function openOnMacBatch(targets: Target[]): Promise<Set<string> | null> {
     // Warnings left on: any complaint means the answer is incomplete.
     args: ['-F', 'i', '--', ...targets.map((target) => target.path)],
     timeoutMs: LSOF_TIMEOUT_MS,
-    maxOutputBytes: 4 * 1024 * 1024
+    maxOutputBytes: 4 * 1024 * 1024,
+    // A caller that stops meanwhile gets lsof killed rather than waited for.
+    signal
   }).catch(() => null)
-  if (!result || result.timedOut || result.outputTruncated) {
+  if (!result || result.timedOut || result.outputTruncated || signal?.aborted) {
     return null
   }
   const inodes = new Set(
@@ -113,6 +119,9 @@ async function resolveTargets(
     }
     try {
       const path = await realpath(file)
+      if (shouldStop()) {
+        return null
+      }
       const stats = await lstat(path, { bigint: true })
       if (stats.isFile() && stats.nlink > 1n) {
         linked.push(file)
@@ -131,8 +140,13 @@ async function resolveTargets(
 
 async function findFiles(
   files: string[],
-  check: (targets: Target[], shouldStop: () => boolean) => Promise<Set<string> | null>,
-  shouldStop: () => boolean
+  check: (
+    targets: Target[],
+    shouldStop: () => boolean,
+    signal?: AbortSignal
+  ) => Promise<Set<string> | null>,
+  shouldStop: () => boolean,
+  signal?: AbortSignal
 ): Promise<Set<string> | null> {
   const resolved = await resolveTargets(files, shouldStop)
   if (!resolved) {
@@ -141,7 +155,7 @@ async function findFiles(
   if (resolved.targets.length === 0) {
     return new Set(resolved.linked)
   }
-  const found = await check(resolved.targets, shouldStop)
+  const found = await check(resolved.targets, shouldStop, signal)
   return (
     found &&
     new Set([...resolved.linked, ...[...found].map((path) => resolved.original.get(path) ?? path)])
@@ -152,7 +166,8 @@ async function findFiles(
 // another PID or mount namespace hides the process itself. So the answer there is always unknown.
 function openOnThisPlatform(): (
   targets: Target[],
-  shouldStop: () => boolean
+  shouldStop: () => boolean,
+  signal?: AbortSignal
 ) => Promise<Set<string> | null> {
   return process.platform === 'win32'
     ? openOnWindows
@@ -167,9 +182,9 @@ function openOnThisPlatform(): (
  */
 export async function findOpenFiles(
   files: string[],
-  options: { shouldStop?: () => boolean } = {}
+  options: { shouldStop?: () => boolean; signal?: AbortSignal } = {}
 ): Promise<Set<string> | null> {
-  const shouldStop = options.shouldStop ?? (() => false)
-  const open = await findFiles(files, openOnThisPlatform(), shouldStop)
+  const shouldStop = (): boolean => !!options.shouldStop?.() || !!options.signal?.aborted
+  const open = await findFiles(files, openOnThisPlatform(), shouldStop, options.signal)
   return shouldStop() ? null : open
 }

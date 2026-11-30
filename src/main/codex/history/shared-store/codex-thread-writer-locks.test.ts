@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -31,4 +31,23 @@ describe('holdThreadLockFolders', () => {
     expect(existsSync(join(locks, `${MINE}.lock`))).toBe(false)
     expect(existsSync(join(locks, `${OTHER}.lock`))).toBe(true)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'reaches the named threads without listing the folder',
+    async () => {
+      writeFileSync(join(locks, `${MINE}.lock`), '')
+      writeFileSync(join(locks, '.coordination.lock'), '')
+      // Searchable but not listable: only locks looked up by name can be reached.
+      chmodSync(locks, 0o300)
+      try {
+        const hold = await holdThreadLockFolders([locks], undefined, [MINE])
+        expect(hold).not.toBeNull()
+        await hold?.release()
+      } finally {
+        chmodSync(locks, 0o700)
+      }
+
+      expect(existsSync(join(locks, `${MINE}.lock`))).toBe(false)
+    }
+  )
 })

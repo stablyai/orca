@@ -12,6 +12,8 @@ export type CleanUpCopiesArgs = {
    */
   moveOutcome: (accountHome: string) => CodexHistoryMoveOutcome | null
   shouldStop: () => boolean
+  /** Aborted when the run is stopped: kills a running open-file probe at once. */
+  stopSignal?: AbortSignal
   worker: CodexAccountCopiesWorker
   findOpen?: typeof findOpenFiles
   findAcl?: typeof findFilesWithAcl
