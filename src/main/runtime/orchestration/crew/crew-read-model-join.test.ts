@@ -149,31 +149,6 @@ it('shows mail for a run created after the host cached the coordinator’s runs'
   expect(latest(crew.model.read('term_peer'))).toEqual(expected)
 })
 
-it('refreshes a run named by a pane whose leaf is shown under another tab', () => {
-  const address = 'term_peer'
-  const crew = crewJoinFixture()
-  const leaf = '00000000-0000-4000-8000-000000000001'
-  crew.handles.set(address, `current-tab:${leaf}`)
-  onTestFinished(crew.model.subscribe(() => {}, 'term_coord'))
-  crew.model.read('term_coord')
-  expect(latest(crew.model.read(address))).toEqual([])
-  const run = crew.db.createRun({
-    objective: 'Moved pane',
-    coordinatorHandle: null,
-    coordinatorPaneKey: `past-tab:${leaf}`
-  })
-  crew.db.insertMessage({
-    from: 'term_outbound',
-    to: `run:${run.id}`,
-    subject: 'Ready',
-    body: 'Ready'
-  })
-  onTestFinished(crew.model.subscribe(() => {}, address))
-  const expected = latest(buildCrewSnapshot(address, crew.readDependencies()))
-  expect(expected).toEqual(['Ready'])
-  expect(latest(crew.model.read(address))).toEqual(expected)
-})
-
 it('refreshes skipped mail when a previously mounted coordinator returns', () => {
   const crew = startCrew()
   const stop = crew.mount()

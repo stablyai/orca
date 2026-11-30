@@ -336,3 +336,19 @@ it.each([2, 100, 1_000])('refills mailbox entries on demand beside %i Crew strea
   expect(mailboxQueries()).toBe(6)
   expect(crew.wake).not.toHaveBeenCalled()
 })
+
+it('rebuilds when a joined party shows the skipped pane under another tab', () => {
+  const crew = crewJoinFixture()
+  const wake = vi.fn()
+  const leaf = '00000000-0000-4000-8000-000000000001'
+  crew.handles.set('term_peer', `current-tab:${leaf}`)
+  onTestFinished(crew.model.subscribe(wake, 'term_coord'))
+  crew.model.read('term_coord')
+  crew.db.crewChanges.notify(
+    scopedCrewChange(['topology'], { parties: new Set([`past-tab:${leaf}`]) })
+  )
+  onTestFinished(crew.model.subscribe(() => {}, 'term_peer'))
+  crew.model.read('term_peer')
+  expect(builds).toBe(2)
+  expect(wake).not.toHaveBeenCalled()
+})
