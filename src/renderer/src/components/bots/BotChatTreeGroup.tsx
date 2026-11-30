@@ -13,10 +13,10 @@ import { usageLimitStopText } from '../../../../shared/bots/bot-usage-limit-stop
 import type { Bot } from '../../../../shared/bot-types'
 import {
   CHAT_TREE_CAPS,
+  CHAT_COUNT_ORDER,
   chatFoldCounts,
   chatFoldSummary,
-  chatRunningCount,
-  chatWaitingCount,
+  chatLiveWork,
   type BotChatTreeChat
 } from '../../../../shared/bots/bot-chat-tree'
 import {
@@ -76,7 +76,8 @@ export function BotChatLine({
   liveAtEnd?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const stop = useBotUsageLimitStopIndex().bySession.get(chat.chatId)
+  const { bySession, chats: chatStops } = useBotUsageLimitStopIndex()
+  const stop = bySession.get(chat.chatId)
   if (liveAtEnd) {
     return <BotChatPreview bot={bot} chat={chat} />
   }
@@ -95,7 +96,7 @@ export function BotChatLine({
       </>
     )
   }
-  const counts = folded ? chatFoldCounts(chat) : null
+  const counts = folded ? chatFoldCounts(chat, chatStops) : null
   if (counts) {
     return <>{chatFoldSummary(t, counts)}</>
   }
@@ -140,61 +141,57 @@ function ChatRowLive({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
 
 const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums'
 
-/** The preview line's end while workers wait or run: "N needs you" with its dot and "N running"
- *  with its spinner (their glyphs alone when narrow), and how many stopped on a usage limit. */
+/** The preview line's end while workers wait or run: "N needs you" with its dot, how many stopped on
+ *  a usage limit, and "N running" with its spinner (glyphs alone when narrow), in the folded line's
+ *  order. */
 function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
-  const waiting = chatWaitingCount(chat)
-  const { byWorkspace } = useBotUsageLimitStopIndex()
-  // A worker stopped on its limit counts as stopped, not running; one asking the owner still waits.
-  const stoppedWorkers = [...chat.running, ...chat.finished].filter(
-    (worker) =>
-      worker.state !== 'needs-you' && worker.worktreeId && byWorkspace.has(worker.worktreeId)
-  )
-  const stopped = stoppedWorkers.map((worker) => byWorkspace.get(worker.worktreeId!)!)
-  const running =
-    chatRunningCount(chat) -
-    stoppedWorkers.filter(
-      (worker) => chat.running.includes(worker) && worker.state !== 'unreachable'
-    ).length
-  if (waiting + running + stopped.length > 0) {
-    const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
-    const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })
-    return (
-      <span className="flex shrink-0 items-center gap-2">
-        {stopped.length > 0 ? (
-          <span className={cn(META, 'text-status-warning-text')}>
-            <UsageLimitStopMark stop={stopped[0]!} />
-            <span aria-hidden>{stopped.length}</span>
-            <span className="sr-only">
-              {t('bots.usageLimit.stoppedCount', '{{count}} stopped', { count: stopped.length })}
-            </span>
+  const { byWorkspace, chats } = useBotUsageLimitStopIndex()
+  // The folded line says these same counts.
+  const { counts, stoppedWorkspaces } = chatLiveWork(chat, chats)
+  const firstStop = stoppedWorkspaces.flatMap((id) => byWorkspace.get(id) ?? [])[0]
+  const parts = {
+    waiting: () => {
+      const label = t('bots.chats.needsYouCount', '{{count}} needs you', { count: counts.waiting })
+      return (
+        <span key="waiting" className={META}>
+          <span
+            role="img"
+            aria-label={label}
+            className="block size-[7px] rounded-full bg-agent-question"
+          />
+          <span aria-hidden className="text-agent-question-text @max-[240px]:hidden">
+            {label}
           </span>
-        ) : null}
-        {waiting > 0 ? (
-          <span className={META}>
-            <span
-              role="img"
-              aria-label={waitingLabel}
-              className="block size-[7px] rounded-full bg-agent-question"
-            />
-            <span aria-hidden className="text-agent-question-text @max-[240px]:hidden">
-              {waitingLabel}
-            </span>
+        </span>
+      )
+    },
+    stopped: () =>
+      firstStop ? (
+        <span key="stopped" className={cn(META, 'text-status-warning-text')}>
+          <UsageLimitStopMark stop={firstStop} />
+          <span aria-hidden>{counts.stopped}</span>
+          <span className="sr-only">
+            {t('bots.usageLimit.stoppedCount', '{{count}} stopped', { count: counts.stopped })}
           </span>
-        ) : null}
-        {running > 0 ? (
-          <span className={META}>
-            <StatusIndicator status="working" showTooltip={false} aria-label={runningLabel} />
-            <span aria-hidden className="@max-[240px]:hidden">
-              {runningLabel}
-            </span>
+        </span>
+      ) : null,
+    running: () => {
+      const label = t('bots.chats.runningCount', '{{count}} running', { count: counts.running })
+      return (
+        <span key="running" className={META}>
+          <StatusIndicator status="working" showTooltip={false} aria-label={label} />
+          <span aria-hidden className="@max-[240px]:hidden">
+            {label}
           </span>
-        ) : null}
-      </span>
-    )
+        </span>
+      )
+    }
   }
-  return null
+  const shown = CHAT_COUNT_ORDER.filter((kind) => counts[kind] > 0)
+  return shown.length > 0 ? (
+    <span className="flex shrink-0 items-center gap-2">{shown.map((kind) => parts[kind]())}</span>
+  ) : null
 }
 
 export function BotChatTreeGroup({

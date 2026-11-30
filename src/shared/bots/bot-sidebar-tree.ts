@@ -3,7 +3,11 @@
 import {
   CHAT_TREE_CAPS,
   chatFoldCounts,
+  chatTreeStops,
+  NO_CHAT_TREE_STOPS,
   type BotChatFold,
+  type ChatTreeStops,
+  type StoppedWorkspaces,
   type BotChatTranslate,
   type BotChatTreeChat,
   type ChatFoldCounts
@@ -77,9 +81,14 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   /** "Show more" steps taken per chat id. */
   stepsOf: (chatId: string) => number
   activeLineId: string | null
+  /** Workspaces stopped on their usage limit, so a folded chat counts them as its open row does. */
+  stoppedWorkspaces?: StoppedWorkspaces
 }): BotSidebarTree<T> {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
+  const stops = input.stoppedWorkspaces
+    ? chatTreeStops(input, input.stoppedWorkspaces)
+    : NO_CHAT_TREE_STOPS
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
@@ -89,7 +98,7 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
       chat,
       foldable,
       open,
-      trailing: chatTrailing(chat, foldable && !open),
+      trailing: chatTrailing(chat, foldable, open, stops),
       lines: workspaces.filter(
         (line, index) => index < page.shown || line.id === input.activeLineId
       ),
@@ -113,12 +122,23 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   }
 }
 
-/** Folded: what runs or waits, else when it last moved. A replying chat's spinner says enough. */
-function chatTrailing(chat: BotChatTreeChat, folded: boolean): BotSidebarChatTrailing | null {
+/** Folded: what waits, is stopped or runs, else when it last moved; so too a row with no workspace
+ *  of its own that holds a stop (a handed-over worker in another chat's workspace). A replying
+ *  chat's spinner says enough. */
+function chatTrailing(
+  chat: BotChatTreeChat,
+  foldable: boolean,
+  open: boolean,
+  stops: ChatTreeStops
+): BotSidebarChatTrailing | null {
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
-  if (folded) {
-    const counts = chatFoldCounts(chat)
-    return counts ? { kind: 'summary', counts } : time
+  const counts = open ? null : chatFoldCounts(chat, stops)
+  // A row with no workspace of its own keeps its time unless it holds a stop.
+  if (counts && (foldable || counts.stopped > 0)) {
+    return { kind: 'summary', counts }
+  }
+  if (foldable && !open) {
+    return time
   }
   return chat.live === 'replying' ? null : time
 }

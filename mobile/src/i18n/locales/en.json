@@ -8114,7 +8114,8 @@
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
       "continues": "Continues {{time}}",
-      "hitLimit": "Hit limit · resets {{time}}"
+      "hitLimit": "Hit limit · resets {{time}}",
+      "stoppedCount": "{{count}} stopped"
     },
     "upcoming": {
       "needsSignIn": "Needs sign-in"

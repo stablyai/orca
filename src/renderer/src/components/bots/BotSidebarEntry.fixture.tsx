@@ -3,6 +3,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { chat, clickText, fixtureFor, HOUR, NOW, worker } from './bot-sidebar-entry-fixture'
+import { stubUsageLimitFeed } from '../../component-fixtures/fixture-usage-limit-feed'
 
 const HOME_WORKERS = [
   worker('paired-bots-relay-auth', 'needs-you'),
@@ -197,3 +198,21 @@ export const runListed = runFixture(false)
 
 /** Opened from a notification: the same row, selected in place. */
 export const runOpen = runFixture(true)
+
+/** Folded chats with a worker stopped on its usage limit: Home's beside others, and Slack's alone. */
+const limitBase = fixtureFor(normalDay(HOME_WORKERS), { home: 'folded', 'slack-1': 'folded' })
+export const limitStopped = defineFixture({
+  ...limitBase,
+  setup: () => {
+    limitBase.setup?.()
+    const resetsAt = NOW + 40 * 60_000
+    stubUsageLimitFeed(
+      ['phone-one-bots-list', 'fix-reply-routing'].map((name) => ({
+        sessionId: name,
+        workspaceId: `repo-1::/${name}`,
+        resetsAt,
+        auto: false
+      }))
+    )
+  }
+})
