@@ -52,6 +52,8 @@ export type StoreRuntimeOptions = {
   dataFile?: string
   storageAuthority?: AutomationStorageAuthority
   profileStateAuthority?: ProfileStatePersistenceAuthority
+  /** Orca profile this store holds; window writes must name it to be admitted. */
+  profileId?: string
   paneShellPath?: (defaultShell: string | undefined) => string
 }
 
@@ -60,6 +62,7 @@ export class StoreRuntimeState {
   readonly dataFile: string
   readonly storageAuthority: AutomationStorageAuthority
   readonly profileStateAuthority: ProfileStatePersistenceAuthority | undefined
+  readonly profileId: string | undefined
   readonly paneShellPath: (defaultShell: string | undefined) => string
   readonly deferredShellHistoryWorktreeIds = new Set<string>()
   automationListProjectionCache: AutomationListProjectionCache | null = null
@@ -137,6 +140,7 @@ export class StoreRuntimeState {
     this.dataFile = options.dataFile ?? getDataFile()
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
+    this.profileId = options.profileId
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath
     this.staleProfileStateTempCleanup = this.profileStateAuthority
       ? removeStaleDurableWriteTempFiles(this.dataFile, {

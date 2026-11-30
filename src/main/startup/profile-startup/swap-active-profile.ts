@@ -14,6 +14,7 @@ import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
 import { flushActiveProfileBeforeRelaunch } from '../../orca-profiles/storage/profile-persistence-deadline'
+import { runExclusiveProfileStoreOperation } from './profile-store-exclusion'
 import { swapStore } from '../../persistence/loading-store/store-swap'
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { setDefaultWslDistroOverride } from '../../git/command-runner/host-routing/wsl-command-resolution'
@@ -28,10 +29,8 @@ export type SwapActiveProfileOptions = {
   onBeforeSwap?: () => void | Promise<void>
 }
 
-// Serializes concurrent swapActiveProfile calls so a second switch cannot start
-// while the first is between its index write and its store swap (see review:
-// interleaved switches can leave the index and the live store on different profiles).
-let swapChain: Promise<void> = Promise.resolve()
+// Every profile-moving operation is serialized through one lock (see
+// profile-store-exclusion.ts) so a switch cannot interleave with a transfer.
 
 /**
  * In-process profile switch: opens the new profile's SQLite database BEFORE
@@ -54,10 +53,7 @@ export async function swapActiveProfile(
   newProfileId: string,
   options: SwapActiveProfileOptions = {}
 ): Promise<void> {
-  const run = swapChain.then(() => doSwap(newProfileId, options))
-  // Keep the chain alive even if this attempt fails, so the next queued call still runs.
-  swapChain = run.catch(() => undefined)
-  return run
+  return runExclusiveProfileStoreOperation(() => doSwap(newProfileId, options))
 }
 
 async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): Promise<void> {
@@ -108,31 +104,24 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
   })
 
   // 4. New store opened successfully: commit the index.
+  const previousProfileId = activeProfileId
   setActiveOrcaProfile(newProfileId, userDataPath)
   const newProfile = ensureActiveOrcaProfile(userDataPath)
 
-  // 5. A write can have been scheduled on the outgoing store while step 3 was
-  // awaiting the destination's open (e.g. a renderer action); flush it before
-  // closing the writer, or freezeWritesAsync would cancel its timer and drop
-  // it (a reviewer-flagged data-loss ordering issue).
+  // 5. Writes queued on the outgoing store while step 3 awaited the
+  // destination's open must be durable before its writer is closed. If that
+  // flush fails, the outgoing profile is still live and authoritative, so roll
+  // the index back and discard the speculative store instead of freezing it.
   try {
     await flushActiveProfileBeforeRelaunch(currentStore)
   } catch (error) {
-    console.warn(
-      '[profile-swap] Final pre-freeze flush of the outgoing profile failed; continuing:',
-      error instanceof Error ? error.name : typeof error
-    )
+    setActiveOrcaProfile(previousProfileId, userDataPath)
+    await newProfileState.store.freezeWritesAsync().catch(() => undefined)
+    throw error
   }
-  // Close the outgoing store's writer before redirecting the proxy — the
-  // proxy still delegates to the outgoing store at this point.
-  try {
-    await currentStore.freezeWritesAsync()
-  } catch (error) {
-    console.warn(
-      '[profile-swap] Failed to close the outgoing profile writer:',
-      error instanceof Error ? error.name : typeof error
-    )
-  }
+  // Close the outgoing store's writer before redirecting the proxy: its flush
+  // has just succeeded, so a freeze failure cannot drop acknowledged writes.
+  await currentStore.freezeWritesAsync()
 
   // 6. Swap the proxy — all existing IPC handlers now read from the new store.
   swapStore(newProfileState.store)
