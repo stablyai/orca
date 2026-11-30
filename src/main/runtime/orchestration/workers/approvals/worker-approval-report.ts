@@ -59,10 +59,9 @@ export function recentOpenApprovalReports(
     .array()
     .parse(
       db.db
-        // Both sides read only Orca's stop reports through partial indexes, never all mail; the outer
-        // walks escalations newest first, so it stops at the bound instead of reading every one.
+        // Both sides read only Orca's stop reports through their partial index, never all mail.
         .prepare(`SELECT o.id, o.payload, o.from_handle
-          FROM messages o INDEXED BY idx_messages_stop_escalations
+          FROM messages o INDEXED BY idx_messages_stop_reports
           WHERE o.type = 'escalation' AND o.id LIKE 'msg\\_stop\\_%' ESCAPE '\\'
             AND json_valid(o.payload) AND json_extract(o.payload, '$.approval.state') = 'open'
             -- A closed approval keeps its open report; leave it out before the bound.
