@@ -11,6 +11,7 @@ const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'linksTo',
   'itemsLinking',
   'reportFact',
+  'madeActsFor',
   'linkedDispatchRefs',
   'workingDispatchItemUids',
   'usageLimitWaitUids',
