@@ -165,10 +165,9 @@ function RepositoryAgentDefaultsEditor({
                   value === 'inherit'
                     ? undefined
                     : (agents.find((candidate) => candidate.id === value)?.id ?? 'blank')
-                // A new concrete default moves the model editor to it; inherit or blank keeps the agent being inspected.
-                if (next && next !== 'blank') {
-                  setEditingAgent(null)
-                }
+                // A new concrete default moves the model editor to it; inherit or blank pins the agent on screen,
+                // since the fallback it was resolved from changes with this save.
+                setEditingAgent(next && next !== 'blank' ? null : modelAgent)
                 void save({ ...defaults, defaultTuiAgent: next })
               }}
             >
