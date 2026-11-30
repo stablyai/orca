@@ -45,13 +45,15 @@ export function localizeProjectHeaderToShownHosts(
   if (hostIds.length === 0) {
     return row
   }
-  const withRows = hostIds.filter((hostId) => (row.hostWorktreeCounts?.get(hostId) ?? 0) > 0)
-  const shown = withRows.length > 0 ? withRows : hostIds
-  if (shown.length === 1) {
-    return localizeProjectHeader(row, shown[0])
+  if (hostIds.length === 1) {
+    return localizeProjectHeader(row, hostIds[0])
   }
-  const repo = row.hostRepos?.get(shown[0])
-  return !repo || shown.includes(getRepoExecutionHostIdOrDefault(row.repo, defaultHostId))
-    ? row
-    : { ...row, repo, anchorRepo: row.repo }
+  // Several shown hosts: keep them all (Hide acts on each), anchored on a shown one.
+  if (hostIds.includes(getRepoExecutionHostIdOrDefault(row.repo, defaultHostId))) {
+    return row
+  }
+  const anchorHostId =
+    hostIds.find((hostId) => (row.hostWorktreeCounts?.get(hostId) ?? 0) > 0) ?? hostIds[0]
+  const repo = row.hostRepos?.get(anchorHostId)
+  return repo ? { ...row, repo, anchorRepo: row.repo } : row
 }

@@ -4,10 +4,9 @@ import {
 } from '../../execution-host/execution-host'
 import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
-import {
-  getExpandedWorktreeOccurrences,
-  type WorktreeOccurrence,
-  type WorktreeOccurrencePlan
+import type {
+  WorktreeOccurrence,
+  WorktreeOccurrencePlan
 } from '../lineage/worktree-occurrence-plan'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY, getWorktreeLineageGroupKey } from '../sections/group-keys'
@@ -105,13 +104,16 @@ export function countHostSectionWorkspaces(
     if (!occurrences) {
       continue
     }
-    const shown =
-      collapsedGroups.size > 0
-        ? getExpandedWorktreeOccurrences(occurrences, (worktree) =>
-            collapsedGroups.has(getWorktreeLineageGroupKey(worktree))
-          )
-        : occurrences
-    for (const occurrence of shown) {
+    // Lineage disclosure inline: a collapsed parent hides the deeper occurrences that follow it.
+    let hiddenBelowDepth = Number.POSITIVE_INFINITY
+    for (const occurrence of occurrences) {
+      if (occurrence.depth > hiddenBelowDepth) {
+        continue
+      }
+      hiddenBelowDepth =
+        occurrence.childCount > 0 && collapsedGroups.has(getWorktreeLineageGroupKey(occurrence.row))
+          ? occurrence.depth
+          : Number.POSITIVE_INFINITY
       const hostId = hosts.hostOf(occurrence)
       if (!hosts.isFolder(occurrence)) {
         let ids = countedIds.get(hostId)
