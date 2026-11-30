@@ -190,7 +190,7 @@ it('a released bulk wait stops rechecking WAL pressure', async () => {
   // Each recheck relieves WAL pressure once; that is the repeated work a stale wait would keep doing.
   const rechecks = vi.spyOn(owner as unknown as { relieve(): void }, 'relieve')
   // Past the bulk ceiling and below the send ceiling.
-  writer.prepare('INSERT INTO writes VALUES(1, zeroblob(6000000))').run()
+  writer.prepare('INSERT INTO writes VALUES(1, zeroblob(20000000))').run()
   owner.afterCommit()
   const waiting = owner.beforeWrite(false)
   // The owner's 100 ms recheck runs on real timers.
