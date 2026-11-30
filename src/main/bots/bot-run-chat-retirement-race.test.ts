@@ -8,6 +8,7 @@ import {
   B,
   authorityProfile,
   openAuthorityRuntime,
+  root,
   savedIds
 } from '../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -19,6 +20,11 @@ import {
   retireCapturedStructuredSessionSurface
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { chatTabCommandsSettled } from '../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { withTestAgentSessionDatabase } from '../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
+import { createQueuedRigProvider } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { BOT_CHATS_REOPEN_METHOD } from '../runtime/rpc/methods/bots-chats-reopen'
+import { runChatClosePublicationClaimed } from '../runtime/agent-session/agent-session-publication-fence'
+import { requireRunChatMailAdmission } from '../runtime/rpc/methods/orchestration/messaging/run-chat-mail-admission'
 
 it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
   'keeps a chat open with %s',
@@ -83,7 +89,7 @@ it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
       ])
       expect(sessionAwaitsMail(db, [B])).toBe(false)
     }
-    const closer = startBotRunChatCloser(rig.runtime, rig.profile)
+    const closer = startBotRunChatCloser(rig.runtime, rig.profile, () => true)
     rig.runtime.botRunChatCloser = closer
     expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
     const at = Date.now()
@@ -200,8 +206,149 @@ it('keeps the raw and saved tab when automatic retirement cannot commit', async 
       false,
       () => true
     )
-  ).toEqual({ committed: false, error })
+  ).toEqual({ committed: false, refusal: 'unconfirmed', error })
   expect(captureStructuredSessionSurface(rig.host, B, rig.runtime)).toEqual(captured)
   expect(savedIds(rig)).toContain(B)
   expect(rig.store.isSessionTabVisible(B)).toBe(true)
 })
+
+it.each(['commit', 'rollback'] as const)(
+  'keeps accepted Run mail in the inbox before visibility adoption after %s',
+  async (outcome) => {
+    const rig = await openAuthorityRuntime(
+      await authorityProfile([], { records: [B], visible: [] }),
+      undefined,
+      false,
+      true
+    )
+    const provider = createQueuedRigProvider(rig.store, { restartable: true }, () => rig.host)
+    rig.acquire.mockImplementation(provider.adapter.acquire)
+    vi.spyOn(rig.host.deps.adapter, 'open').mockImplementation(provider.adapter.open)
+    vi.spyOn(rig.host.deps.adapter, 'dispatch').mockImplementation(provider.adapter.dispatch)
+    vi.spyOn(rig.host.deps.adapter, 'disposeSession').mockImplementation(provider.closeSession)
+    await rig.store.setSessionTabVisibility(B, false, undefined, { background: true })
+    expect(await rig.host.history({ sessionId: B, direction: 'tail' })).toMatchObject({ ok: true })
+    await rig.host.close(B, 'evict')
+    expect(rig.host.hasSession(B)).toBe(false)
+    expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
+    const bot = BotSchema.parse({
+      id: 'seeded-bot',
+      name: 'Builder',
+      hostId: 'local',
+      folder: 'builder',
+      folderWorkspaceId: rig.folderId,
+      agent: 'codex',
+      avatar: null,
+      paused: false,
+      runChatsCloseAfter: '24h',
+      notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
+      members: [],
+      slack: null,
+      createdAt: 1,
+      updatedAt: 1
+    })
+    vi.spyOn(rig.runtime.bots, 'list').mockReturnValue([bot])
+    const db = rig.runtime.getOrchestrationDb()
+    const run = db.createRun({
+      objective: 'Receive the original result',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId(B)
+    })
+    const mailbox = `run:${run.id}`
+    if (outcome === 'rollback') {
+      await withTestAgentSessionDatabase(root, (journalDb) =>
+        journalDb.exec(`
+        CREATE TRIGGER fail_visibility BEFORE DELETE ON agent_session_store_meta
+        WHEN OLD.key = 'background_sessions'
+        BEGIN SELECT RAISE(ABORT, 'fixture visibility rollback'); END;
+      `)
+      )
+    }
+    const closer = startBotRunChatCloser(rig.runtime, rig.profile, () => true)
+    rig.runtime.botRunChatCloser = closer
+    const start = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+    closer.arm(bot, B)
+    const writerAnswered = Promise.withResolvers<void>()
+    const adopt = Promise.withResolvers<void>()
+    const journal = rig.host.deps.journalDatabase
+    const effects = journal.effects.bind(journal)
+    vi.spyOn(journal, 'effects').mockImplementation(async (batch) => {
+      if (
+        !batch.some(
+          (effect) =>
+            effect.kind === 'store' &&
+            effect.mutation.input.kind === 'command' &&
+            effect.mutation.input.command.kind === 'tab-visibility' &&
+            !effect.mutation.input.command.visible
+        )
+      ) {
+        return effects(batch)
+      }
+      try {
+        return await effects(batch)
+      } finally {
+        writerAnswered.resolve()
+        await adopt.promise
+      }
+    })
+    clock.mockReturnValue(start + 25 * 60 * 60 * 1000)
+    const sweep = closer.sweep()
+    try {
+      await Promise.race([
+        writerAnswered.promise,
+        sweep.then(() => {
+          throw new Error('hide never reached the journal')
+        })
+      ])
+      expect(runChatClosePublicationClaimed(B)).toBe(true)
+      expect(rig.store.isSessionInBackground(B)).toBe(true)
+      expect(() => requireRunChatMailAdmission(db, mailbox)).toThrow(
+        expect.objectContaining({ code: 'run_chat_close_pending' })
+      )
+      const result = db.insertMessage({
+        from: 'worker',
+        to: mailbox,
+        runId: run.id,
+        subject: 'Connected result',
+        body: 'The worker result stays on its original Run.'
+      })
+      rig.runtime.notifyMessageArrived(mailbox, 'status')
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(db.getMessageById(result.id)?.delivered_at).toBeNull()
+      expect(provider.dispatch).not.toHaveBeenCalled()
+      adopt.resolve()
+      await sweep
+      if (outcome === 'commit') {
+        expect(rig.store.isSessionTabRetired(B)).toBe(true)
+        expect(db.getMessageById(result.id)?.delivered_at).toBeNull()
+        expect(
+          await BOT_CHATS_REOPEN_METHOD.handler(
+            { chatId: B },
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: implicit local reopen uses only the runtime.
+            { runtime: rig.runtime } as never
+          )
+        ).toEqual({ reopened: true, chatId: B })
+      } else {
+        expect(rig.store.isSessionInBackground(B)).toBe(true)
+      }
+      await vi.waitFor(() => expect(provider.dispatch).toHaveBeenCalledTimes(1), { timeout: 7000 })
+      const input = provider.dispatch.mock.calls[0]![0]
+      expect(input.sessionId).toBe(B)
+      expect(input.body.from).toMatchObject({
+        orchestration: { mailbox, messages: [{ messageId: result.id }] }
+      })
+      expect(JSON.stringify(input.body.blocks)).toContain(
+        'The worker result stays on its original Run.'
+      )
+      rig.runtime.notifyMessageArrived(mailbox, 'status')
+      await rig.host.flushStreamedEvents(B)
+      expect(provider.dispatch).toHaveBeenCalledTimes(1)
+    } finally {
+      adopt.resolve()
+      await sweep
+      closer.clear()
+    }
+  }
+)

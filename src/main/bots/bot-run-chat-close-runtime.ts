@@ -19,17 +19,16 @@ import { botConversationCleanupRun } from '../runtime/orchestration/db/bot-reque
 import type { Store } from '../persistence/loading-store/store'
 import {
   lineageLiveSession,
-  readAgentSessionRecordStore
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionAwaitsMail } from '../runtime/orchestration/db/bot-requests/bot-request-sender-pending'
 import { structuredSessionMailReach } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { botTurns } from './bot-automation-sessions'
-import { closeBotSession } from './bot-chat-session'
 import { BotRunChatCloser } from './bot-run-chat-close'
 import { runChatQueueAtRest } from './bot-run-chat-queued-hold'
 import { botOfSession } from './bot-session-tabs'
-import { retireCapturedStructuredSessionSurface } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import { structuredSessionCloseSettled } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { closeRunChat } from './bot-run-chat-close-publication'
 
 /** The session a chat runs in now; a /clear moves it on while the chat keeps its first id. */
 function liveSession(sessionId: string): string {
@@ -55,7 +54,21 @@ function rootOf(sessionId: string): string {
 }
 
 /** Starts the closer on this host's runtime and keeps its timer in step with Close after. */
-export function startBotRunChatCloser(runtime: OrcaRuntimeService, store: Store): BotRunChatCloser {
+export function startBotRunChatCloser(
+  runtime: OrcaRuntimeService,
+  store: Store,
+  hasCompatibleWriters: () => boolean
+): BotRunChatCloser
+export function startBotRunChatCloser(runtime: OrcaRuntimeService, store: Store): null
+export function startBotRunChatCloser(
+  runtime: OrcaRuntimeService,
+  store: Store,
+  hasCompatibleWriters?: () => boolean
+): BotRunChatCloser | null {
+  // Released writers can bypass a profile-only compatibility stamp after a restore.
+  if (!hasCompatibleWriters) {
+    return null
+  }
   const closer: BotRunChatCloser = new BotRunChatCloser({
     path: () => join(getProfileUserDataPath(), 'bot-run-chat-close.jsonl'),
     read: async (path) => {
@@ -148,9 +161,12 @@ export function startBotRunChatCloser(runtime: OrcaRuntimeService, store: Store)
         : 'busy'
     },
     owesReply: (sessionId) =>
-      sessionAwaitsMail(runtime.getOrchestrationDb(), [sessionId, liveSession(sessionId)]),
+      sessionAwaitsMail(
+        runtime.getOrchestrationDb(),
+        resolveLineageRunningSession(readAgentSessionRecordStore(), sessionId).lineage
+      ),
     close: (sessionId, admit, beforeRetire) =>
-      closeRunChat(runtime, liveSession(sessionId), admit, beforeRetire)
+      closeRunChat(runtime, sessionId, admit, beforeRetire, hasCompatibleWriters)
   })
   onAgentSessionViewerLeft((sessionId) => wakeRunChat(runtime, sessionId))
   let stop: (() => void) | undefined
@@ -176,38 +192,6 @@ export function startBotRunChatCloser(runtime: OrcaRuntimeService, store: Store)
     console.warn('[bots] could not recover finished run chat countdowns', error)
   )
   return closer
-}
-
-async function closeRunChat(
-  runtime: OrcaRuntimeService,
-  sessionId: string,
-  admit: () => boolean,
-  beforeRetire: () => Promise<(() => boolean) | null>
-): Promise<boolean> {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return false
-  }
-  const sends = () => host.deps.store.admittedSendCount(sessionId)
-  const startingCount = sends()
-  const current = () => host === getStructuredAgentSessionHost() && sends() === startingCount
-  const outcome = await closeBotSession(runtime, sessionId, {
-    admitClose: (work) => work.state === 'idle' && current() && admit(),
-    retireSurface: async (authority, id, surface, tabRuntime) => {
-      const check = await beforeRetire()
-      return check && structuredSessionCloseSettled(id)
-        ? retireCapturedStructuredSessionSurface(
-            authority,
-            id,
-            surface,
-            tabRuntime,
-            false,
-            () => current() && check()
-          )
-        : { committed: false }
-    }
-  })
-  return outcome.stopped
 }
 
 async function recoverRunChatCountdowns(

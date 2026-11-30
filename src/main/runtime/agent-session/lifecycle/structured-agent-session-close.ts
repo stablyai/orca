@@ -85,6 +85,7 @@ export async function closeStructuredAgentSessionChild(
   }
   if (
     admitted &&
+    !options.retireSurface &&
     // A start may also have registered after that read, before this close's lane cut it.
     (wasStarting || startingOrWindingDown()) &&
     closeFailure === undefined &&
@@ -211,12 +212,14 @@ export async function retireCapturedStructuredSessionSurface(
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
   background = false,
-  admit?: () => boolean
-): Promise<{ committed: boolean; error?: unknown }> {
+  admit?: () => boolean,
+  writerFence?: Int32Array
+): Promise<{ committed: boolean; refusal?: 'changed' | 'unconfirmed'; error?: unknown }> {
   const current = (hidden = false) =>
     structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, hidden)
+  const changed = () => ({ committed: false, ...(admit ? { refusal: 'changed' as const } : {}) })
   if (!current() || admit?.() === false) {
-    return { committed: false }
+    return changed()
   }
   let committed = false
   let failure: unknown
@@ -224,6 +227,7 @@ export async function retireCapturedStructuredSessionSurface(
   try {
     await host.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
+      writerFence,
       ...(background ? { background } : {}),
       check: () => {
         if (!current() || admit?.() === false) {
@@ -234,7 +238,7 @@ export async function retireCapturedStructuredSessionSurface(
     committed = true
   } catch (error) {
     if (error === obsolete || !current()) {
-      return { committed: false }
+      return changed()
     }
     failure = error
     host.deps.logger.warn('recording a closed chat tab failed', {
@@ -244,11 +248,11 @@ export async function retireCapturedStructuredSessionSurface(
     })
     // Automatic retirement needs a committed hide before touching the tab's presentation.
     if (admit) {
-      return { committed: false, error }
+      return { committed: false, refusal: 'unconfirmed', error }
     }
   }
   if (!current(committed)) {
-    return { committed: false }
+    return changed()
   }
   const presentation = surface?.presentation
   try {

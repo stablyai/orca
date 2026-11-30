@@ -19,6 +19,7 @@ import { sendToBot } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
+import { requireRunChatMailAdmission } from './run-chat-mail-admission'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
 export const BOT_NEW_CHAT = 'new'
@@ -101,6 +102,7 @@ async function chatForItem(
       `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot "${bot.name}"\` lists.`
     )
   }
+  requireRunChatMailAdmission(() => runtime.getOrchestrationDb(), record.chatId)
   return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
 }
 
@@ -133,5 +135,6 @@ export async function botChatAddress(
       message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot "${bot.name}"\` lists.`
     })
   }
+  requireRunChatMailAdmission(() => runtime.getOrchestrationDb(), sessionId)
   return formatOrcaSessionAddress(sessionId)
 }

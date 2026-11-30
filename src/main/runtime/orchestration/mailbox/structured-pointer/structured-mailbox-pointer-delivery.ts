@@ -25,6 +25,7 @@ import { StructuredMailboxParking } from '../structured-mail/structured-mailbox-
 import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import { StructuredMailSettledState } from '../structured-mail/structured-mail-settled-state'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
+import { admitRunChatCloseSource } from '../../../agent-session/agent-session-publication-fence'
 
 export type StructuredPointerTarget = {
   sessionId: string
@@ -73,8 +74,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     return target !== null
   }
 
-  /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, and
-   *  isn't holding agent mail. Null when a pass would park it instead. */
   receiving(mailboxHandle: string): string | null {
     const sessionId = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
     return sessionId &&
@@ -84,8 +83,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       : null
   }
 
-  /** A pass is handing this mailbox's mail to its chat now: what it sends isn't in the chat's
-   *  journal yet. Ends with the pass, however it ends. */
   handingOver(mailboxHandle: string): boolean {
     return this.passes.has(mailboxHandle)
   }
@@ -99,7 +96,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     }
   }
 
-  /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
   statusChanged(sessionId: string, status: string | null): boolean {
     const fence = this.deps.host.currentFence(sessionId)
     return this.settledState.statusChanged(sessionId, status, fence)
@@ -271,7 +267,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       ? await this.deps.reportItem(db, message).catch(() => null)
       : null
     const fence = this.deps.host.currentFence(sessionId)
-    if (fence === null) {
+    if (fence === null || !admitRunChatCloseSource(sessionId)) {
       return 'park'
     }
     const { body } = structuredMailMessage({

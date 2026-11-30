@@ -14,6 +14,11 @@ import { OrchestrationDb } from '../orchestration-db'
 import { closeRemoteRunLinksOfRemovedServer } from '../remote-owned/remote-run-links'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { sessionAwaitsMail, sessionAwaitsMailSql } from './bot-request-sender-pending'
+import { installRunChatCloseWriteNotice } from './run-chat-close-write-notice'
+import {
+  commitAgentSessionPublicationFence,
+  holdRunChatClosePublication
+} from '../../../agent-session/agent-session-publication-fence'
 
 // A finished run chat closes only once nothing it asked is owed back: an open local bot request
 // from it, or a question or handoff still out on a paired computer, keeps it, across a restart.
@@ -44,6 +49,49 @@ function ask(from: string, purpose: 'status' | 'handoff' | 'question'): string {
   }
   return admitted.message.id
 }
+
+it('covers every SQLite hold-query table and revokes on a rolled-back source deletion', () => {
+  installRunChatCloseWriteNotice(db.db)
+  const tables = new Map(
+    db.db
+      .prepare('SELECT rootpage, tbl_name FROM main.sqlite_schema WHERE rootpage > 0')
+      .all()
+      .map((row) => [Number(row.rootpage), String(row.tbl_name)])
+  )
+  const readTables = new Set(
+    db.db
+      .prepare(`EXPLAIN ${sessionAwaitsMailSql(1)}`)
+      .all(...Array<string>(9).fill('chat'))
+      .filter((row) => row.opcode === 'OpenRead' && row.p3 === 0)
+      .map((row) => tables.get(Number(row.p2)))
+  )
+  readTables.add('run_coordinator_handles')
+  const triggers = db.db
+    .prepare(`SELECT tbl_name, sql FROM sqlite_temp_schema
+    WHERE type = 'trigger' AND name LIKE 'orca_run_chat_close_source_write_%'`)
+    .all()
+  expect(new Set(triggers.map((row) => row.tbl_name))).toEqual(readTables)
+  for (const table of readTables) {
+    expect(
+      triggers
+        .filter((row) => row.tbl_name === table)
+        .map((row) => String(row.sql).match(/AFTER (INSERT|UPDATE|DELETE)/)?.[1])
+        .sort()
+    ).toEqual(['DELETE', 'INSERT', 'UPDATE'])
+  }
+
+  const messageId = ask('chat', 'question')
+  const hold = holdRunChatClosePublication(['chat'])!
+  try {
+    db.db.exec('SAVEPOINT fixture')
+    db.db.prepare('DELETE FROM messages WHERE id = ?').run(messageId)
+    db.db.exec('ROLLBACK TO fixture; RELEASE fixture')
+    expect(db.getMessageById(messageId)?.id).toBe(messageId)
+    expect(() => commitAgentSessionPublicationFence(hold.fence)).toThrow('bot_link_target_changed')
+  } finally {
+    hold.release()
+  }
+})
 
 it('a chat waits on mail from its open requests, paired asks and undelivered mail, until each ends', async () => {
   ask('status-only', 'status')

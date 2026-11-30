@@ -1,0 +1,114 @@
+import { closeBotSession } from './bot-chat-session'
+import {
+  getStructuredAgentSessionHost,
+  onStructuredAgentSessionHostChanged
+} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  lineageLiveSession,
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { retireCapturedStructuredSessionSurface } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { structuredSessionCloseSettled } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import {
+  holdRunChatClosePublication,
+  revokeRunChatClosePublications,
+  runChatClosePublicationClaimed
+} from '../runtime/agent-session/agent-session-publication-fence'
+import { installRunChatCloseWriteNotice } from '../runtime/orchestration/db/bot-requests/run-chat-close-write-notice'
+import { deliverReopenedChatMail } from '../runtime/orchestration/mailbox/notifications/reopened-chat-mail'
+
+export async function closeRunChat(
+  runtime: OrcaRuntimeService,
+  rootId: string,
+  admit: () => boolean,
+  beforeRetire: () => Promise<(() => boolean) | null>,
+  hasCompatibleWriters: () => boolean
+): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  if (!host || !hasCompatibleWriters()) {
+    return false
+  }
+  const lineage = resolveLineageRunningSession(readAgentSessionRecordStore(), rootId)
+  if (lineage.kind !== 'here') {
+    return false
+  }
+  const { sessionId } = lineage
+  const db = runtime.getOrchestrationDb()
+  installRunChatCloseWriteNotice(db.db)
+  const sends = () => host.deps.store.admittedSendCount(sessionId)
+  const startingCount = sends()
+  const current = () =>
+    host === getStructuredAgentSessionHost() &&
+    db === runtime.getExistingOrchestrationDb() &&
+    lineageLiveSession(host.deps.store, rootId)?.sessionId === sessionId &&
+    sends() === startingCount &&
+    hasCompatibleWriters()
+  const outcome = await closeBotSession(runtime, sessionId, {
+    admitClose: (work) => work.state === 'idle' && current() && admit(),
+    retireSurface: async (authority, id, surface, tabRuntime) => {
+      const publication = holdRunChatClosePublication(lineage.lineage)
+      if (!publication) {
+        return { committed: false }
+      }
+      const closeDb = db.onClose(revokeRunChatClosePublications)
+      let unconfirmed = false
+      let rolledBack = false
+      const changeHost = onStructuredAgentSessionHostChanged(() => {
+        revokeRunChatClosePublications()
+        if (unconfirmed && getStructuredAgentSessionHost() !== host) {
+          publication.release()
+          changeHost()
+        }
+      })
+      try {
+        const check = await beforeRetire()
+        const result =
+          check && structuredSessionCloseSettled(id)
+            ? await retireCapturedStructuredSessionSurface(
+                authority,
+                id,
+                surface,
+                tabRuntime,
+                false,
+                () => current() && check(),
+                publication.fence
+              )
+            : { committed: false }
+        if (!result.committed && runChatClosePublicationClaimed(id)) {
+          unconfirmed = true
+          try {
+            const { sessionTabs } = await authority.deps.journalDatabase.loadRecords()
+            const openInJournal =
+              !!sessionTabs &&
+              (sessionTabs.tabIdFor(id) !== undefined || sessionTabs.isInBackground(id))
+            rolledBack = openInJournal && current() && !authority.deps.store.isSessionTabRetired(id)
+            unconfirmed = !rolledBack
+          } catch {
+            // Hold until authority changes when the writer and reader cannot establish the outcome.
+          }
+        }
+        return result
+      } finally {
+        closeDb()
+        if (!unconfirmed || getStructuredAgentSessionHost() !== host) {
+          changeHost()
+          publication.release()
+        }
+        if (rolledBack) {
+          deliverReopenedChatMail(runtime, id)
+          void runtime.botItems
+            .sendOwedMail()
+            .catch((error: unknown) =>
+              console.warn(
+                '[bots] retrying item mail after a refused automatic close failed',
+                error
+              )
+            )
+        }
+      }
+    }
+  })
+  return outcome.stopped
+}

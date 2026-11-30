@@ -1,6 +1,7 @@
 // Which Dispatches any item links, held on the main side so a Dispatch row change no item links costs
 // no bots DB worker call. Every write through the store drops it; the next read reloads it from the file.
 import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-ops'
+import { revokeRunChatClosePublications } from '../runtime/agent-session/agent-session-publication-fence'
 
 const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'get',
@@ -60,6 +61,7 @@ export function trackDispatchLinks(
     if (READ_OPS.has(op)) {
       return run()
     }
+    revokeRunChatClosePublications()
     generation++
     writing++
     try {

@@ -46,6 +46,7 @@ import { runtimeBotItems } from '../bots/runtime-bot-items'
 import type { BotRunChatCloser } from '../bots/bot-run-chat-close'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
+import { revokeRunChatClosePublications } from './agent-session/agent-session-publication-fence'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
@@ -53,6 +54,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   protected servedOrcaProfileId: string | null = null
 
   serveOrcaProfile(profileId: string): void {
+    if (this.servedOrcaProfileId !== profileId) {
+      revokeRunChatClosePublications()
+    }
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */

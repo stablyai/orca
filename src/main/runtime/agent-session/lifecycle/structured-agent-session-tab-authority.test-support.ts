@@ -142,7 +142,8 @@ export type AuthorityRig = AuthorityProfile & {
 export async function openAuthorityRuntime(
   rig: AuthorityProfile,
   runtime = new AuthorityRuntime(rig.profile),
-  installFirst = false
+  installFirst = false,
+  keepDelivery = false
 ): Promise<AuthorityRig> {
   await openTestAgentSessionRecordStoreSlot({
     stateDirectory: root,
@@ -160,7 +161,9 @@ export async function openAuthorityRuntime(
   if (!host) {
     throw new Error('the production host must be installed')
   }
-  host.stopDelivery()
+  if (!keepDelivery) {
+    host.stopDelivery()
+  }
   host.deps.onSessionStatusChanged = undefined
   host.deps.conversationNaming = undefined
   host.deps.statusSink = { publish: vi.fn(), forget: vi.fn() }

@@ -25,6 +25,7 @@ import {
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
 import type { z } from 'zod'
+import { requireRunChatMailAdmission } from './run-chat-mail-admission'
 
 type SendParamsInput = z.infer<typeof SendParams>
 type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
@@ -63,6 +64,10 @@ export function sendPointToPointMessage(args: {
   } = args
   revalidateLegacyCoordinator?.()
   const messageType = (params.type ?? 'status') as MessageType
+  if (!dispatchId && !isDispatchMutationMessageType(messageType)) {
+    requireRunChatMailAdmission(db, to)
+    requireRunChatMailAdmission(db, from)
+  }
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined

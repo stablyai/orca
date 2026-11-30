@@ -28,6 +28,7 @@ import {
 } from '../../../bots/bot-items-mail-text'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { admitRunChatCloseSource } from '../../agent-session/agent-session-publication-fence'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
@@ -129,6 +130,9 @@ export async function sendBotItemMail(
   const id = botItemMailId(owed.id)
   if (db.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
+  }
+  if (!admitRunChatCloseSource(owed.chatId)) {
+    return false
   }
   const mail = botItemChangeMail(owed.changes)
   const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
