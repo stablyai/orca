@@ -41,6 +41,8 @@ export function fakeCodex(
     unsubscribeFails?: boolean
     interruptRefused?: boolean
     windowsJob?: () => CodexSharedServerWindowsJob
+    /** What the server's initialize names as its build; absent: none. */
+    userAgent?: string
   } = {}
 ) {
   const servers: FakeServer[] = []
@@ -132,7 +134,9 @@ export function fakeCodex(
           server.terminals.get(threadId)?.delete(String(params?.processId))
         }
         let result: unknown = {}
-        if (method === 'thread/start') {
+        if (method === 'initialize' && codex.userAgent !== undefined) {
+          result = { userAgent: codex.userAgent }
+        } else if (method === 'thread/start') {
           const id = `thread-${nextThread++}`
           // Codex announces the thread before it answers the start.
           handlers.onNotification?.('thread/started', { thread: { id } })
@@ -189,6 +193,7 @@ export function fakeCodex(
   return {
     servers,
     sweep,
+    connect,
     pool: withKnownVersion(
       new CodexSharedServerPool(
         connect,
