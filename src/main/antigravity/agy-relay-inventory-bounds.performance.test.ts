@@ -99,7 +99,7 @@ describe('chat temp folder sweeps', () => {
       // An earlier run's agent the daemons still list keeps a sweep from finishing.
       const keptFolder = join(dataRoot, nativeChatScratchFolderName('kept-chat').slice(0, 16))
       await mkdir(keptFolder, { recursive: true })
-      await writeFile(join(keptFolder, '.orca-chat'), 'kept-chat')
+      await writeFile(join(keptFolder, '.orca-chat'), 'kept-chat\nkept-relay')
       runningChats.mockImplementation(async () => new Set(['kept-chat']))
       const launch = (sessionId: string) =>
         acpPrivateTempConnect(
@@ -111,7 +111,9 @@ describe('chat temp folder sweeps', () => {
       const first = await launch(`launch-${launches}-0`)
       await vi.waitFor(() => expect(runningChats).toHaveBeenCalledTimes(1))
       // Asked about the one earlier chat, whatever else the daemons run.
-      expect(runningChats.mock.calls[0][0]).toEqual([{ chatKey: 'kept-chat' }])
+      expect(runningChats.mock.calls[0][0]).toEqual([
+        { chatKey: 'kept-chat', relayId: 'kept-relay' }
+      ])
       for (let index = 1; index < launches; index++) {
         await launch(`launch-${launches}-${index}`)
       }
