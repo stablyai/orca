@@ -311,6 +311,10 @@ export function useHostWorktreeCatalog(args: {
   const [refreshing, setRefreshing] = useState(false)
   const onRefresh = useCallback(async () => {
     if (!hostId || connState !== 'connected') {
+      // Pull-to-refresh on a down host redials it now and restarts backoff; a dial in flight is left alone.
+      if (connState === 'disconnected' || connState === 'reconnecting') {
+        clientRef.current?.notifyForeground('app-resume')
+      }
       return
     }
     setRefreshing(true)
