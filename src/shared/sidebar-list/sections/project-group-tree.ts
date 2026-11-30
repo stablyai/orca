@@ -22,9 +22,17 @@ type GroupedProjectEntry = ProjectSectionEntry<
   ProjectSectionRepo & Partial<Pick<Repo, 'projectGroupId' | 'projectGroupOrder'>>
 >
 
+/** A group with its nested groups: their project entries and group ids. */
+export type ProjectGroupSubtree<V> = { entries: [string, V][]; groupIds: string[] }
+
 export type ProjectGroupTreeVisitor<V extends GroupedProjectEntry> = {
   /** Lists a group header; returns whether its contents follow (false when collapsed). */
-  group: (group: ProjectGroup, depth: number, count: number) => boolean
+  group: (
+    group: ProjectGroup,
+    depth: number,
+    count: number,
+    subtree: ProjectGroupSubtree<V>
+  ) => boolean
   projects: (entries: [string, V][], depth: number) => void
 }
 
@@ -87,19 +95,23 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     )
   }
 
-  const getProjectGroupSubtreeCount = (groupId: string): number => {
-    const directCount = groupByProjectGroupId.get(groupId)?.length ?? 0
-    const folderWorkspaceCount = folderCountByGroupId.get(groupId) ?? 0
-    const children = childGroupsByParentId.get(groupId) ?? []
-    return children.reduce(
-      (count, child) => count + getProjectGroupSubtreeCount(child.id),
-      directCount + folderWorkspaceCount
-    )
+  const collectProjectGroupSubtree = (groupId: string, subtree: ProjectGroupSubtree<V>): void => {
+    subtree.entries.push(...(groupByProjectGroupId.get(groupId) ?? []))
+    subtree.groupIds.push(groupId)
+    for (const child of childGroupsByParentId.get(groupId) ?? []) {
+      collectProjectGroupSubtree(child.id, subtree)
+    }
   }
 
   const walkProjectGroup = (projectGroup: ProjectGroup, depth: number): void => {
     const repoEntries = sortRepoEntriesWithinGroup(groupByProjectGroupId.get(projectGroup.id) ?? [])
-    if (visit.group(projectGroup, depth, getProjectGroupSubtreeCount(projectGroup.id))) {
+    const subtree: ProjectGroupSubtree<V> = { entries: [], groupIds: [] }
+    collectProjectGroupSubtree(projectGroup.id, subtree)
+    const count = subtree.groupIds.reduce(
+      (total, groupId) => total + (folderCountByGroupId.get(groupId) ?? 0),
+      subtree.entries.length
+    )
+    if (visit.group(projectGroup, depth, count, subtree)) {
       visit.projects(withRepoSectionDisplayLabels(repoEntries), depth + 1)
       for (const childGroup of childGroupsByParentId.get(projectGroup.id) ?? []) {
         walkProjectGroup(childGroup, depth + 1)
