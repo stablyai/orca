@@ -19,7 +19,11 @@ import {
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
-import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
+import {
+  BOT_ITEM_OPEN_QUESTION_BLOCK,
+  BOT_ITEM_OPEN_QUESTION_TEXT,
+  BotItemQuickReplyRows
+} from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 /** An answer's Markdown on its line: its first paragraph runs on after the arrow. */
@@ -232,8 +236,8 @@ export function BotItemQuestionStep({
         )
       })}
       {shown !== undefined ? (
-        <div className="mt-1.5">
-          <div className="font-semibold [&_p]:font-semibold">
+        <div className={cn('mt-1.5', BOT_ITEM_OPEN_QUESTION_BLOCK)}>
+          <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
             <BotItemMarkdown text={shape.decisions[shown]!.question} />
           </div>
           <BotItemQuickReplyRows

@@ -27,7 +27,8 @@ export function useShellPageStorageRefresh(refresh: () => Promise<unknown>, publ
               'orca:terminalTextScale',
               'orca:composerUsageWindow',
               'orca:composerUsageDisplay',
-              'orca:composerUsagePosition'
+              'orca:composerUsagePosition',
+              'orca:usagePaceColorThresholds'
             ] as readonly string[]
           ).includes(key)
           if (focused && (source === 'persisted' || echoesPageWrite)) {

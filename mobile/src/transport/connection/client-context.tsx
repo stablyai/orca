@@ -43,6 +43,11 @@ type StoreEntry = HostClientStoreEntry
 
 const Ctx = createContext<RpcClientContextValue | null>(null)
 
+function holdEntry(entry: StoreEntry, acquisitionCount: number): void {
+  entry.refCount = acquisitionCount
+  entry.client.setHeld?.(acquisitionCount > 0)
+}
+
 export function RpcClientProvider({ children }: { children: ReactNode }) {
   // Propagate through per-host listeners; storing entries in React state would rerender the whole tree.
   const storeRef = useRef<Map<string, StoreEntry>>(new Map())
@@ -137,7 +142,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       const acquisitionCount = acquisitionsRef.current.acquire(hostId, acquisition)
       const existing = storeRef.current.get(hostId)
       if (existing) {
-        existing.refCount = acquisitionCount
+        holdEntry(existing, acquisitionCount)
+        existing.client.notifyDemand?.()
         return existing.client
       }
       pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
@@ -184,7 +190,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     }
     const entry = storeRef.current.get(hostId)
     if (entry) {
-      entry.refCount = acquisitionCount
+      holdEntry(entry, acquisitionCount)
       return
     }
     if (acquisitionCount > 0) {
@@ -209,7 +215,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       }
       const entry = storeRef.current.get(hostId)
       if (entry) {
-        entry.refCount = acquisitionCount
+        holdEntry(entry, acquisitionCount)
         if (entry.refCount === 0) {
           closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
         }
