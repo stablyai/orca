@@ -17,7 +17,7 @@ import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 const FOLDER = '/home/me/.orca/bots/scout'
 const SOUL = join(FOLDER, 'SOUL.md')
 const WRITE_SOUL = 'Then write SOUL.md'
-const APPEND_SOUL = "SOUL.md is your owner's: change nothing in it"
+const APPEND_SOUL = "SOUL.md is your owner's: keep everything already in it as it is"
 const KICKOFF: AgentJournalMessageItem = {
   kind: 'message',
   role: 'user',
@@ -29,8 +29,8 @@ const OWNER: AgentJournalMessageItem = {
   blocks: [{ type: 'text', text: 'Is the build green?' }]
 }
 
-/** A first-run Home chat. SOUL.md is the given text; null: missing, or unreadable when said so. */
-function firstRunChat(soul: string | null, unreadable = false) {
+/** A first-run Home chat. SOUL.md is the given text; null: missing or unreadable. */
+function firstRunChat(soul: string | null) {
   const files = new Map([[join(FOLDER, 'MEMORY.md'), '']])
   if (soul !== null) {
     files.set(SOUL, soul)
@@ -41,7 +41,6 @@ function firstRunChat(soul: string | null, unreadable = false) {
       reads.push(path)
       return files.get(path) ?? null
     },
-    missing: async (path: string) => !unreadable && !files.has(path),
     replaceText: async () => true,
     writeText: async () => true
   }
@@ -89,12 +88,8 @@ function firstRunChat(soul: string | null, unreadable = false) {
 }
 
 /** The rules a first-run Chat turn is sent, by a person's words or by an uncarried turn. */
-async function firstRunTurn(
-  soul: string | null,
-  carried: boolean,
-  unreadable = false
-): Promise<string> {
-  return firstRunChat(soul, unreadable).turn(carried ? OWNER : null)
+async function firstRunTurn(soul: string | null, carried: boolean): Promise<string> {
+  return firstRunChat(soul).turn(carried ? OWNER : null)
 }
 
 const OWNERS_SOULS = [
@@ -103,6 +98,7 @@ const OWNERS_SOULS = [
     '# Scout\n\nI triage the queue.\n\n## Nightly\n\n1. Read new issues.\n2. Label them.\n'
   ],
   ['the starter with notes added', `${starterSoul('Scout')}\n## Nightly\n\n1. Read new issues.\n`],
+  ['written right under its heading', '# Scout\r\nI triage the queue.\r\n'],
   [
     'from a template with a section added',
     `${proposalSoul('Scout', templateProposal(BOT_TEMPLATES[0]))}\n## Nightly\n\n1. Read new issues.\n`
@@ -122,13 +118,9 @@ describe('first run and SOUL.md', () => {
     }
   )
 
-  it('asks to write a missing SOUL.md, and never touches one it cannot read', async () => {
+  it('asks to write a missing or unreadable SOUL.md', async () => {
     for (const carried of [true, false]) {
       expect(await firstRunTurn(null, carried)).toContain(WRITE_SOUL)
-      const unreadable = await firstRunTurn(null, carried, true)
-      expect(unreadable).toContain('## First run')
-      expect(unreadable).not.toContain(WRITE_SOUL)
-      expect(unreadable).not.toContain(APPEND_SOUL)
     }
   })
 

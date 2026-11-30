@@ -9,7 +9,6 @@ import { runProcess } from '@orca/process-host'
 import { botFirstRunRules, buildBotPreamble } from '../../main/bots/bot-preamble'
 import { parseClaude, parseCodex } from './bot-orchestration-eval-agent-stream'
 import { isBotCreatedKickoff } from '../../shared/bot-created-kickoff'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ConnectorVerdict } from '../bot-automation-eval/bot-automation-eval-connector'
 import {
   agentArgs,
@@ -194,16 +193,11 @@ export async function runBotThread(input: {
         (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
       )
       // As in the app: the rules follow SOUL.md as it is now. Only the bot writes it after the seed.
-      const soul = await readFile(join(home, 'SOUL.md'), 'utf8').then(
-        (text) => ({ text, missing: false, botWrote: text !== (input.soul ?? '') }),
-        (error: unknown) => ({
-          text: null,
-          missing: errnoCodeOrUnknown(error) === 'ENOENT',
-          botWrote: false
-        })
+      const rules = await readFile(join(home, 'SOUL.md'), 'utf8').then(
+        (text) => botFirstRunRules(text, text !== (input.soul ?? '')),
+        () => botFirstRunRules(null, false)
       )
-      const message =
-        inFirstRun && typeof words === 'string' ? `${botFirstRunRules(soul)}\n\n${words}` : words
+      const message = inFirstRun && typeof words === 'string' ? `${rules}\n\n${words}` : words
       inFirstRun &&= isBotCreatedKickoff(turn.message)
       // A turn the harness couldn't build ends the thread as an infrastructure failure.
       if (message instanceof Error) {

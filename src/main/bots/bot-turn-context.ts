@@ -50,7 +50,7 @@ const NO_FIRST_RUN: BotFirstRun = { active: () => false, ownerTurnEnded: () => {
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
-    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory' | 'missing'>>,
+    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
   firstRun: BotFirstRun = NO_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
@@ -136,13 +136,11 @@ export function createBotTurnContext(
         return null
       }
       const receiptVersion = record.version(stored.botId)
-      // SOUL.md is read only in first run, for its rules.
-      const [entry, memory, topics, unanswered, rules] = await Promise.all([
+      const [entry, memory, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
         fs.readText(join(stored.folder, 'MEMORY.md')),
         readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId).catch(() => null),
-        botTurnFirstRunRules(fs, firstRun, sessionId, stored)
+        unansweredQuestionNote(sessionId, stored.botId).catch(() => null)
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(memory),
@@ -150,6 +148,8 @@ export function createBotTurnContext(
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
+      // SOUL.md is read only in first run, for its rules.
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry)
       const skillsNow = skillsUpdate(entry)
       const text = [rules, skillsNow?.text, unanswered?.text].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
@@ -182,7 +182,7 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const skillsNow = skillsUpdate(entry)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, [files.soul, soul])
       const memoryNow =
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null

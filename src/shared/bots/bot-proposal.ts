@@ -196,9 +196,7 @@ const PROPOSAL_SOUL = new RegExp(
 
 /** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
 export function isProposalSoul(soul: string): boolean {
-  const text = soul.trim()
-  // Its last line is fixed, so nearly every edited file is ruled out without a scan.
-  return text.endsWith(READ_ONLY_START) && PROPOSAL_SOUL.test(text)
+  return PROPOSAL_SOUL.test(soul.trim())
 }
 
 // ---- The card a bot shows with `orca bot create --offer` ----

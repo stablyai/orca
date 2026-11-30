@@ -98,7 +98,7 @@ const botRules = (agent: BotAgent): string[] => [
 const WRITE_SOUL_RULE =
   '- Then write SOUL.md from what you know: read it first and add to it, never replace it; only a "Describe ... here" placeholder line goes. It should open with what you are for in one sentence, then "## How I work" with where you look and where you report; when either is already there, add to it rather than writing it again. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.'
 const APPEND_SOUL_RULE =
-  '- SOUL.md is your owner\'s: change nothing in it. If it has no "## How I work" section, append one at its end with where you look and where you report, and tell your owner in one line what you added and that they can change it by telling you.'
+  '- SOUL.md is your owner\'s: keep everything already in it as it is; if it has no "## How I work" section, append one at its end with where you look and where you report, and tell your owner in one line what you added and that they can change it by telling you.'
 
 // Until the owner's first turn in a new bot's Chat is handled: greet and ask, then one small real result.
 // Sent with each turn rather than at launch, so they stop the moment first run ends. Placeholder copy,
@@ -123,22 +123,12 @@ const WRITE_FIRST_RUN_RULES = firstRunText(FIRST_RUN_RULES)
 const APPEND_FIRST_RUN_RULES = firstRunText(
   FIRST_RUN_RULES.map((rule) => (rule === WRITE_SOUL_RULE ? APPEND_SOUL_RULE : rule))
 )
-const UNREAD_FIRST_RUN_RULES = firstRunText(
-  FIRST_RUN_RULES.filter((rule) => rule !== WRITE_SOUL_RULE)
-)
 
-/** SOUL.md as a first-run turn starts. `text` null: missing or unreadable, which `missing` tells
- *  apart. `botWrote`: the text is what the bot itself wrote during first run. */
-export type BotFirstRunSoul = { text: string | null; missing: boolean; botWrote: boolean }
-
-/** What a new bot's Chat turn carries while first run lasts. The bot writes SOUL.md only when it is
- *  missing, still as Orca seeded it, or its own; any other is the owner's, which it may only add
- *  "## How I work" to. An unreadable one gets no SOUL.md step. */
-export function botFirstRunRules(soul: BotFirstRunSoul): string {
-  if (soul.text === null) {
-    return soul.missing ? WRITE_FIRST_RUN_RULES : UNREAD_FIRST_RUN_RULES
-  }
-  return soul.botWrote || isStarterSoul(soul.text) || isProposalSoul(soul.text)
+/** What a new bot's Chat turn carries while first run lasts, from SOUL.md as the turn starts (null:
+ *  missing or unreadable). The bot writes SOUL.md only when it is missing, still as Orca seeded it,
+ *  or its own (`ownWrite`); any other is the owner's, which it may only add "## How I work" to. */
+export function botFirstRunRules(text: string | null, ownWrite: boolean): string {
+  return text === null || ownWrite || isStarterSoul(text) || isProposalSoul(text)
     ? WRITE_FIRST_RUN_RULES
     : APPEND_FIRST_RUN_RULES
 }
