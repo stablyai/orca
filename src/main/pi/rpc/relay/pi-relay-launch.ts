@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   launchRelayedProviderProcess,
@@ -131,8 +132,18 @@ export async function preparePiLaunch(
   const spec = buildPiRpcLaunch(launch)
   const relayed = relays ? await launchRelayedPi(chatKey, launch, spec, generation) : null
   if (signal.aborted) {
-    // The chat closed meanwhile: its agent ends here (during quit, a kept one goes back instead).
-    void relayed?.relayed.managed.close().catch(() => undefined)
+    // The chat closed meanwhile: its agent ends here (during quit, a kept one goes back instead),
+    // and no session is left to remove its bridge folder.
+    const folder = relayed?.backgroundDirectory
+    void relayed?.relayed.managed
+      .close()
+      .then(() => {
+        if (folder && relayed?.relayed.child.handedOff !== true) {
+          return rm(folder, { recursive: true, force: true })
+        }
+        return undefined
+      })
+      .catch(() => undefined)
     throw new AgentSessionPreSpawnError(new Error('Pi closed while starting'))
   }
   return { launch, spec, relayed }
