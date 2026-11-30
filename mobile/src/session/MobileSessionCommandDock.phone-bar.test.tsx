@@ -67,10 +67,10 @@ vi.mock('../terminal/session/accessory-keys/terminal-dock-styles', () => ({
   PHONE_BAR_KEY_SIZE: 48,
   PHONE_BAR_PADDING: 8,
   PHONE_DOCK_BORDER_WIDTH: 1,
+  PHONE_DOCK_HEADING_GAP: 4,
+  PHONE_DOCK_HEADING_HEIGHT: 20,
   PHONE_DOCK_PADDING: 8,
-  PHONE_DOCK_SHORTCUT_COLUMNS: 3,
-  PHONE_DOCK_SHORTCUT_HEADING_GAP: 4,
-  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT: 20
+  TERMINAL_KEY_FONT_SIZE: 13
 }))
 vi.mock('../components/composer-input/TextField', () => ({ TextField: 'TextField' }))
 vi.mock('../terminal/session/input-controls/MobileTerminalLiveInputStatus', () => ({
@@ -195,6 +195,7 @@ afterEach(() => {
   Object.assign(screen, { width: 375, height: 667, keysInRail: false, keyboardLift: 0 })
   Object.assign(route, { back: null, focusEffects: [] })
   vi.clearAllMocks()
+  vi.useRealTimers()
 })
 
 function renderDock(inApp: boolean) {
@@ -260,6 +261,7 @@ function renderPhoneDock(overrides: Partial<DockFields> = {}, terminalHeight = 5
       return Object.assign({}, ...dock.props.style.flat()).marginTop
     },
     more: () => act(() => bar().props.onMoreKeys()),
+    refocus: () => act(() => tree!.root.find((node) => isHost(node, 'TextField')).props.onFocus()),
     sheetVisible: (): boolean =>
       tree!.root.findAll((node) => isHost(node, 'Sheet'))[0]?.props.visible ?? false,
     update: (next: Partial<DockFields> = {}, height = terminalHeight) =>
@@ -282,27 +284,51 @@ it('opens the keys under the bar at their cap, taking no room from the terminal 
 })
 
 it('keeps three terminal rows above the keyboard and the open keys', () => {
-  screen.keyboardLift = 190
+  screen.keyboardLift = 150
   const dock = renderPhoneDock()
   dock.more()
-  expect(dock.dockHeight()).toBe(500 - 190 - 3 * 20)
+  expect(dock.dockHeight()).toBe(290)
   expect(fields.dismissSoftwareKeyboard).not.toHaveBeenCalled()
 })
 
-it('puts the keyboard away when only part of the grid fits, then opens once it has gone', () => {
+it.each([
+  ['opens on keyboard dismissal while pending', null, 440],
+  ['stays closed after keyboard dismissal times out', 'timeout', null],
+  ['stays closed after the live field refocuses', 'refocus', null],
+  ['stays closed after a second More tap', 'more', null]
+] as const)('%s', (_name, cancel, expectedHeight) => {
+  vi.useFakeTimers()
   screen.keyboardLift = 270
   const dock = renderPhoneDock()
   dock.more()
   expect(fields.dismissSoftwareKeyboard).toHaveBeenCalledTimes(1)
   expect(dock.dockHeight()).toBeNull()
   expect(route.back).toBeNull()
+  if (cancel === 'timeout') {
+    act(() => vi.advanceTimersByTime(800))
+  } else if (cancel) {
+    dock[cancel]()
+  }
   screen.keyboardLift = 0
   dock.update()
-  expect(dock.dockHeight()).toBe(500 - 3 * 20)
+  expect(dock.dockHeight()).toBe(expectedHeight)
+})
+
+it('uses height-only measurements to open, refit, and close without reopening', () => {
+  const dock = renderPhoneDock()
+  dock.update({}, 350)
+  dock.more()
+  expect(dock.dockHeight()).toBe(290)
+  dock.update({}, 370)
+  expect(dock.dockHeight()).toBe(310)
+  dock.update({}, 348)
+  expect(dock.dockHeight()).toBeNull()
+  dock.update({}, 350)
+  expect(dock.dockHeight()).toBeNull()
 })
 
 it('offers the sheet where there is no room even with the keyboard down', () => {
-  const dock = renderPhoneDock({}, 230)
+  const dock = renderPhoneDock({}, 348)
   dock.more()
   expect(dock.dockHeight()).toBeNull()
   expect(dock.sheetVisible()).toBe(true)

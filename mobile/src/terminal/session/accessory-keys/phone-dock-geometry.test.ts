@@ -12,10 +12,10 @@ vi.mock('./terminal-dock-styles', () => ({
   PHONE_BAR_KEY_SIZE: 48,
   PHONE_BAR_PADDING: 8,
   PHONE_DOCK_BORDER_WIDTH: 1,
+  PHONE_DOCK_HEADING_GAP: 4,
+  PHONE_DOCK_HEADING_HEIGHT: 20,
   PHONE_DOCK_PADDING: 8,
-  PHONE_DOCK_SHORTCUT_COLUMNS: 3,
-  PHONE_DOCK_SHORTCUT_HEADING_GAP: 4,
-  PHONE_DOCK_SHORTCUT_HEADING_HEIGHT: 20
+  TERMINAL_KEY_FONT_SIZE: 13
 }))
 vi.mock('../../../theme/mobile-theme', () => ({ spacing: { sm: 8 } }))
 
@@ -38,8 +38,8 @@ it('caps the open keys and keeps three rows of terminal above them', () => {
 
 it('counts the keyboard once, from its lift over the dock', () => {
   // The full grid and scroll viewport still fit with a shorter keyboard.
-  expect(phoneDockHeight({ terminalHeight: 380, keyboardLift: 76, metrics: metrics(21, 18) })).toBe(
-    250
+  expect(phoneDockHeight({ terminalHeight: 380, keyboardLift: 36, metrics: metrics(21, 18) })).toBe(
+    290
   )
 })
 
@@ -60,7 +60,7 @@ it('has no room when only some rows fit and opens at the full threshold', () => 
       keyboardLift: 0,
       metrics: metrics(5, 18)
     })
-  ).toBe(249)
+  ).toBe(289)
 })
 
 it('works from the row count, or a default pitch, before the terminal reports one', () => {
