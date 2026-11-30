@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { chmod, lstat, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 export {
   resolveClaudeGlobalConfigFileAsync,
@@ -317,7 +317,21 @@ export async function grantClaudeWorkspaceTrust(
   target: ClaudeTrustConfigTarget,
   workspacePath: string
 ): Promise<ClaudeFolderTrustOutcome> {
-  const folderKeys = claudeTrustKeysForHostPath(workspacePath, target.keyStyle, target.toClaudePath)
+  const forms = [resolve(workspacePath)]
+  try {
+    forms.push(await realpath(workspacePath))
+  } catch {
+    // The resolved form alone still matches an unsymlinked path.
+  }
+  const toClaudePath = target.toClaudePath ?? ((hostPath: string) => hostPath)
+  const keys = new Set<string>()
+  for (const form of forms) {
+    const claudePath = toClaudePath(form)
+    if (claudePath) {
+      keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+    }
+  }
+  const folderKeys = [...keys]
   return folderKeys.length === 0
     ? 'unchanged'
     : grantClaudeFolderTrust({ configFile: target.configFile, folderKeys })
