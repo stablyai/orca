@@ -64,6 +64,8 @@ export type CachedActivityEventsResult = {
   output: ActivityEventsBuildOutput
   history: ActivityEvent[]
   working: ActivityEvent[]
+  /** True if any status key differed from `entry.paneKey` or collided, forcing full dedup assembly. */
+  hasAliasedOrDuplicatePaneKey: boolean
 }
 
 export type LiveSlotIndexHost = {
@@ -108,36 +110,100 @@ export function deleteCachedLivePaneSlot(cache: LiveSlotIndexHost, paneKey: stri
   return cache.live.delete(paneKey)
 }
 
-export type LiveSlotReuseContext = {
+/** Shared input comparison used by both incremental dirty collection and per-slot reuse so they cannot drift. */
+export type ActivityBuildInputDiff = {
   args: BuildActivityEventsArgs
   tabContext: Map<string, ActivityTabContext>
   representedTabs: ReadonlyMap<string, StructuredTab>
   ptyIdsByTabId: Record<string, string[]>
+  rowOwnersRevision: number
   ownerGeneration: number
+  hasUnsupported: boolean
+  hasReadMarkAliases: boolean
+  knownChangedTabIds: ReadonlySet<string> | null
+  sameProjection: boolean
+  sameRowOwnersRevision: boolean
+  sameOwnerGeneration: boolean
   sameRepresentedTabs: boolean
   sameOrchestration: boolean
+  sameMigrationUnsupported: boolean
   samePtyIds: boolean
   sameAck: boolean
   sameCleared: boolean
   sameTabs: boolean
-  knownChangedTabIds: ReadonlySet<string> | null
   forwardClock: boolean
+}
+
+export function diffActivityBuildInputs(params: {
+  args: BuildActivityEventsArgs
+  previousLive: LiveBuildSnapshot | undefined
+  tabContext: Map<string, ActivityTabContext>
+  representedTabs: ReadonlyMap<string, StructuredTab>
+  ptyIdsByTabId: Record<string, string[]>
+  rowOwnersRevision: number
+  ownerGeneration: number
+  hasUnsupported: boolean
+  hasReadMarkAliases: boolean
+  changedTabIds: ReadonlySet<string> | null
+}): ActivityBuildInputDiff {
+  const { args, previousLive } = params
+  const knownChangedTabIds = previousLive !== undefined ? params.changedTabIds : null
+  return {
+    args,
+    tabContext: params.tabContext,
+    representedTabs: params.representedTabs,
+    ptyIdsByTabId: params.ptyIdsByTabId,
+    rowOwnersRevision: params.rowOwnersRevision,
+    ownerGeneration: params.ownerGeneration,
+    hasUnsupported: params.hasUnsupported,
+    hasReadMarkAliases: params.hasReadMarkAliases,
+    knownChangedTabIds,
+    sameProjection:
+      previousLive !== undefined &&
+      previousLive.projection === args.agentStatusByPaneKey.projection,
+    sameRowOwnersRevision:
+      previousLive !== undefined && previousLive.rowOwnersRevision === params.rowOwnersRevision,
+    sameOwnerGeneration:
+      previousLive !== undefined && previousLive.ownerGeneration === params.ownerGeneration,
+    sameRepresentedTabs:
+      previousLive !== undefined && previousLive.representedTabs === params.representedTabs,
+    sameOrchestration:
+      previousLive !== undefined &&
+      previousLive.orchestration === args.runtimeAgentOrchestrationByPaneKey,
+    sameMigrationUnsupported:
+      previousLive !== undefined &&
+      previousLive.migrationUnsupportedByPtyId === args.migrationUnsupportedByPtyId,
+    samePtyIds: previousLive !== undefined && previousLive.ptyIdsByTabId === params.ptyIdsByTabId,
+    sameAck:
+      previousLive !== undefined && previousLive.acknowledged === args.acknowledgedAgentsByPaneKey,
+    sameCleared:
+      previousLive !== undefined &&
+      previousLive.cleared === args.activityClearedAtByPaneKey &&
+      !params.hasReadMarkAliases,
+    sameTabs:
+      previousLive !== undefined &&
+      ((previousLive.tabsByWorktree === args.tabsByWorktree &&
+        previousLive.unifiedTabsByWorktree === args.unifiedTabsByWorktree &&
+        previousLive.chatNames === args.chatNames) ||
+        (knownChangedTabIds !== null && knownChangedTabIds.size === 0)),
+    forwardClock: previousLive !== undefined && args.now >= previousLive.now
+  }
 }
 
 /** True when every input `buildLiveActivityPaneSlot` reads for `paneKey` matches `slot`, skipping owner and event rebuilds. */
 export function canReuseLivePaneSlot(
-  ctx: LiveSlotReuseContext,
+  diff: ActivityBuildInputDiff,
   paneKey: string,
   entry: AgentStatusEntry,
   slot: LivePaneCacheSlot
 ): boolean {
-  const { args } = ctx
+  const { args } = diff
   if (slot.entry !== entry) {
     return false
   }
-  const representedTab = ctx.sameRepresentedTabs
+  const representedTab = diff.sameRepresentedTabs
     ? slot.representedTab
-    : ctx.representedTabs.get(paneKey)
+    : diff.representedTabs.get(paneKey)
   if (slot.representedTab !== representedTab) {
     return false
   }
@@ -158,11 +224,11 @@ export function canReuseLivePaneSlot(
   if (
     !(
       slot.fromTabContext &&
-      (ctx.sameTabs ||
-        (ctx.knownChangedTabIds !== null && !ctx.knownChangedTabIds.has(slot.parsedTabId)))
+      (diff.sameTabs ||
+        (diff.knownChangedTabIds !== null && !diff.knownChangedTabIds.has(slot.parsedTabId)))
     )
   ) {
-    const contextFromTab = ctx.tabContext.get(slot.parsedTabId)
+    const contextFromTab = diff.tabContext.get(slot.parsedTabId)
     if (contextFromTab) {
       if (
         !slot.fromTabContext ||
@@ -184,32 +250,32 @@ export function canReuseLivePaneSlot(
       }
     }
   }
-  if (slot.tab === null || slot.ownerGeneration !== ctx.ownerGeneration) {
+  if (slot.tab === null || slot.ownerGeneration !== diff.ownerGeneration) {
     return false
   }
   if (
-    !ctx.sameOrchestration &&
+    !diff.sameOrchestration &&
     args.runtimeAgentOrchestrationByPaneKey?.[paneKey] !== slot.orchestration
   ) {
     return false
   }
-  const hasLivePty = ctx.samePtyIds
+  const hasLivePty = diff.samePtyIds
     ? slot.hasLivePty
-    : tabHasLivePty(ctx.ptyIdsByTabId, slot.tab.id)
+    : tabHasLivePty(diff.ptyIdsByTabId, slot.tab.id)
   if (hasLivePty !== slot.hasLivePty) {
     return false
   }
-  if (!ctx.sameAck && (args.acknowledgedAgentsByPaneKey[paneKey] ?? 0) !== slot.acknowledgedAt) {
+  if (!diff.sameAck && (args.acknowledgedAgentsByPaneKey[paneKey] ?? 0) !== slot.acknowledgedAt) {
     return false
   }
   if (
-    !ctx.sameCleared &&
+    !diff.sameCleared &&
     (readWebChatMark(args, 'activityClearedAtByPaneKey', paneKey) ?? 0) !== slot.clearedAt
   ) {
     return false
   }
   if (
-    !(ctx.forwardClock && (slot.decaysAfter === undefined || args.now <= slot.decaysAfter)) &&
+    !(diff.forwardClock && (slot.decaysAfter === undefined || args.now <= slot.decaysAfter)) &&
     activityLiveAgentState(entry, args.now, hasLivePty) !== slot.liveState
   ) {
     return false

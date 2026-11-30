@@ -15,7 +15,7 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { ActivityEvent, ActivityLiveAgentSnapshot } from '../threads/activity-thread-types'
+import type { ActivityLiveAgentSnapshot } from '../threads/activity-thread-types'
 import { capActivityEventsWithHistory } from './activity-event-cap'
 import './activity-pane-events'
 import {
@@ -27,13 +27,15 @@ import {
   applyIncrementalActivityPaneUpdates,
   collectIncrementalDirtyPaneKeys
 } from './activity-event-incremental-pass'
+import { createActivityEventCollector } from './activity-event-collector'
 import {
   canReuseLivePaneSlot,
   deleteCachedLivePaneSlot,
+  diffActivityBuildInputs,
   setCachedLivePaneSlot,
   type ActivityEventsBuildOutput,
-  type LiveBuildSnapshot,
-  type LiveSlotReuseContext
+  type CachedActivityEventsResult,
+  type LiveBuildSnapshot
 } from './activity-live-pane-slot-cache'
 import { buildLiveActivityPaneSlot, type LivePaneBuildContext } from './activity-live-pane-builder'
 import { appendUnsupportedEvents } from './activity-event-builder-sources'
@@ -104,32 +106,20 @@ export function buildActivityEvents(
   const ptyIdsByTabId = args.ptyIdsByTabId ?? EMPTY_PTY_IDS_BY_TAB_ID
   const hasReadMarkAliases = hasLoadedChatReadMarkAliases()
 
-  const sameRepresentedTabs =
-    previousLive !== undefined && previousLive.representedTabs === representedTabs
-  const sameOrchestration =
-    previousLive !== undefined &&
-    previousLive.orchestration === args.runtimeAgentOrchestrationByPaneKey
-  const samePtyIds = previousLive !== undefined && previousLive.ptyIdsByTabId === ptyIdsByTabId
-  const sameAck =
-    previousLive !== undefined && previousLive.acknowledged === args.acknowledgedAgentsByPaneKey
-  const sameCleared =
-    previousLive !== undefined &&
-    previousLive.cleared === args.activityClearedAtByPaneKey &&
-    !hasReadMarkAliases
-  const knownChangedTabIds = previousLive !== undefined ? changedTabIds : null
-  const sameTabs =
-    previousLive !== undefined &&
-    ((previousLive.tabsByWorktree === args.tabsByWorktree &&
-      previousLive.unifiedTabsByWorktree === args.unifiedTabsByWorktree &&
-      previousLive.chatNames === args.chatNames) ||
-      (knownChangedTabIds !== null && knownChangedTabIds.size === 0))
-  const forwardClock = previousLive !== undefined && args.now >= previousLive.now
+  const diff = diffActivityBuildInputs({
+    args,
+    previousLive,
+    tabContext,
+    representedTabs,
+    ptyIdsByTabId,
+    rowOwnersRevision,
+    ownerGeneration,
+    hasUnsupported,
+    hasReadMarkAliases,
+    changedTabIds
+  })
 
-  const commitCache = (
-    output: ActivityEventsBuildOutput,
-    history: ActivityEvent[],
-    working: ActivityEvent[]
-  ): ActivityEventsBuildOutput => {
+  const commitCache = (result: CachedActivityEventsResult): ActivityEventsBuildOutput => {
     if (cache) {
       const nextLive: LiveBuildSnapshot = {
         projection: statuses.projection,
@@ -148,9 +138,9 @@ export function buildActivityEvents(
         now: args.now
       }
       cache.lastLive = nextLive
-      cache.lastResult = { output, history, working }
+      cache.lastResult = result
     }
-    return output
+    return result.output
   }
 
   const paneBuildCtx: LivePaneBuildContext = {
@@ -172,80 +162,32 @@ export function buildActivityEvents(
 
   const incrementalDirty =
     cache && previousLive && previousResult
-      ? collectIncrementalDirtyPaneKeys({
-          cache,
-          previousLive,
-          args,
-          ptyIdsByTabId,
-          rowOwnersRevision,
-          ownerGeneration,
-          sameRepresentedTabs,
-          sameOrchestration,
-          hasUnsupported,
-          hasReadMarkAliases,
-          knownChangedTabIds,
-          forwardClock
-        })
+      ? collectIncrementalDirtyPaneKeys(cache, previousLive, previousResult, diff)
       : null
   if (cache && previousResult && incrementalDirty !== null) {
-    const updated = applyIncrementalActivityPaneUpdates({
-      cache,
-      previousResult,
-      args,
-      dirtyPaneKeys: incrementalDirty,
-      buildLivePane
-    })
-    return commitCache(updated.output, updated.history, updated.working)
+    return commitCache(
+      applyIncrementalActivityPaneUpdates({
+        cache,
+        previousResult,
+        args,
+        dirtyPaneKeys: incrementalDirty,
+        buildLivePane
+      })
+    )
   }
 
-  const events: ActivityEvent[] = []
-  const paneEntryByPaneKey: Record<string, AgentStatusEntry> = {}
-  let seenEventIds: Set<string> | null = null
+  const collector = createActivityEventCollector()
   const liveAgentByPaneKey: Record<string, ActivityLiveAgentSnapshot> = {}
   // Live entries evict via deleteCachedLivePaneSlot and `!slot.build`; sweep `cache.panes` only when unsupported entries exist or changed.
   const seenCacheKeys =
-    cache &&
-    (previousLive === undefined ||
-      hasUnsupported ||
-      previousLive.migrationUnsupportedByPtyId !== args.migrationUnsupportedByPtyId)
+    cache && (previousLive === undefined || hasUnsupported || !diff.sameMigrationUnsupported)
       ? new Set<string>()
       : null
-  const reuseCtx: LiveSlotReuseContext = {
-    args,
-    tabContext,
-    representedTabs,
-    ptyIdsByTabId,
-    ownerGeneration,
-    sameRepresentedTabs,
-    sameOrchestration,
-    samePtyIds,
-    sameAck,
-    sameCleared,
-    sameTabs,
-    knownChangedTabIds,
-    forwardClock
-  }
-
-  const pushPaneEvents = (paneEvents: ActivityEvent[], rowEntry: AgentStatusEntry): void => {
-    if (paneEntryByPaneKey[rowEntry.paneKey] === undefined) {
-      paneEntryByPaneKey[rowEntry.paneKey] = rowEntry
-    } else {
-      seenEventIds ??= new Set(events.map((event) => event.id))
-    }
-    for (const event of paneEvents) {
-      if (seenEventIds) {
-        if (seenEventIds.has(event.id)) {
-          continue
-        }
-        seenEventIds.add(event.id)
-      }
-      events.push(event)
-    }
-  }
+  let hasAliasedPaneKey = false
 
   for (const [paneKey, entry] of statuses.entries()) {
     let slot = cache?.live.get(paneKey)
-    if (!slot || !canReuseLivePaneSlot(reuseCtx, paneKey, entry, slot)) {
+    if (!slot || !canReuseLivePaneSlot(diff, paneKey, entry, slot)) {
       slot = buildLivePane(paneKey, entry, seenCacheKeys)
       if (cache) {
         setCachedLivePaneSlot(cache, paneKey, slot)
@@ -260,10 +202,13 @@ export function buildActivityEvents(
     if (!slot.build) {
       continue
     }
+    if (entry.paneKey !== paneKey || slot.build.rowEntry.paneKey !== paneKey) {
+      hasAliasedPaneKey = true
+    }
     if (slot.build.live) {
       liveAgentByPaneKey[paneKey] = slot.build.live
     }
-    pushPaneEvents(slot.build.events, slot.build.rowEntry)
+    collector.push(slot.build.events, slot.build.rowEntry)
   }
 
   appendUnsupportedEvents({
@@ -274,7 +219,7 @@ export function buildActivityEvents(
     tabContext,
     resolveOwner: (context, entry, terminalPtyId) =>
       resolveActivityEventOwner(args, context, entry, terminalPtyId, tabHostIndex, ownerCache, t),
-    pushPaneEvents
+    pushPaneEvents: collector.push
   })
 
   if (cache && cache.live.size !== statuses.size) {
@@ -292,10 +237,15 @@ export function buildActivityEvents(
       }
     }
   }
-  const capped = capActivityEventsWithHistory(events)
-  return commitCache(
-    { events: capped.events, liveAgentByPaneKey, paneEntryByPaneKey },
-    capped.history,
-    capped.working
-  )
+  const capped = capActivityEventsWithHistory(collector.events)
+  return commitCache({
+    output: {
+      events: capped.events,
+      liveAgentByPaneKey,
+      paneEntryByPaneKey: collector.paneEntryByPaneKey
+    },
+    history: capped.history,
+    working: capped.working,
+    hasAliasedOrDuplicatePaneKey: hasAliasedPaneKey || collector.hasDuplicatePaneKey
+  })
 }

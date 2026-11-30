@@ -5,7 +5,14 @@ import type { ActivityEventBuildCache } from './activity-event-build-cache'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
 import { capActivityEventsWithHistory, mergeActivityEventsWithHistory } from './activity-event-cap'
 import {
+  assembleFromCachedSlots,
+  createActivityEventCollector,
+  patchLiveAgentRecord,
+  patchPaneEntryRecord
+} from './activity-event-collector'
+import {
   setCachedLivePaneSlot,
+  type ActivityBuildInputDiff,
   type ActivityEventsBuildOutput,
   type CachedActivityEventsResult,
   type LiveBuildSnapshot,
@@ -65,46 +72,42 @@ function addressedRecordKeys(
 }
 
 /** Returns the exact set of dirty pane keys when status membership, owners and global inputs hold; null otherwise. */
-export function collectIncrementalDirtyPaneKeys(params: {
-  cache: ActivityEventBuildCache
-  previousLive: LiveBuildSnapshot
-  args: BuildActivityEventsArgs
-  ptyIdsByTabId: Record<string, string[]>
-  rowOwnersRevision: number
-  ownerGeneration: number
-  sameRepresentedTabs: boolean
-  sameOrchestration: boolean
-  hasUnsupported: boolean
-  hasReadMarkAliases: boolean
-  knownChangedTabIds: ReadonlySet<string> | null
-  forwardClock: boolean
-}): Set<string> | null {
-  const { cache, previousLive, args } = params
+export function collectIncrementalDirtyPaneKeys(
+  cache: ActivityEventBuildCache,
+  previousLive: LiveBuildSnapshot,
+  previousResult: CachedActivityEventsResult,
+  diff: ActivityBuildInputDiff
+): Set<string> | null {
+  const { args } = diff
   const statuses = args.agentStatusByPaneKey
   if (
-    statuses.projection !== previousLive.projection ||
-    params.rowOwnersRevision !== previousLive.rowOwnersRevision ||
+    previousResult.hasAliasedOrDuplicatePaneKey ||
+    !diff.sameProjection ||
+    !diff.sameRowOwnersRevision ||
     statuses.replacementCount !== 0 ||
     statuses.refreshKeys.length !== 0 ||
-    !params.forwardClock ||
-    params.ownerGeneration !== previousLive.ownerGeneration ||
-    !params.sameRepresentedTabs ||
-    !params.sameOrchestration ||
-    params.hasUnsupported ||
-    previousLive.migrationUnsupportedByPtyId !== args.migrationUnsupportedByPtyId ||
-    params.knownChangedTabIds === null ||
-    params.hasReadMarkAliases ||
+    !diff.forwardClock ||
+    !diff.sameOwnerGeneration ||
+    !diff.sameRepresentedTabs ||
+    !diff.sameOrchestration ||
+    diff.hasUnsupported ||
+    !diff.sameMigrationUnsupported ||
+    diff.knownChangedTabIds === null ||
+    diff.hasReadMarkAliases ||
     cache.live.size !== statuses.size
   ) {
     return null
   }
   const statusChanges = statuses.projection.changesSince(previousLive.cursor)
-  const ackChanges = addressedRecordKeys(
-    args.acknowledgedAgentsByPaneKey,
-    previousLive.acknowledged
-  )
-  const clearedChanges = addressedRecordKeys(args.activityClearedAtByPaneKey, previousLive.cleared)
-  const ptyChanges = addressedRecordKeys(params.ptyIdsByTabId, previousLive.ptyIdsByTabId)
+  const ackChanges = diff.sameAck
+    ? EMPTY_KEY_SET
+    : addressedRecordKeys(args.acknowledgedAgentsByPaneKey, previousLive.acknowledged)
+  const clearedChanges = diff.sameCleared
+    ? EMPTY_KEY_SET
+    : addressedRecordKeys(args.activityClearedAtByPaneKey, previousLive.cleared)
+  const ptyChanges = diff.samePtyIds
+    ? EMPTY_KEY_SET
+    : addressedRecordKeys(diff.ptyIdsByTabId, previousLive.ptyIdsByTabId)
   if (
     statusChanges === null ||
     ackChanges === null ||
@@ -117,7 +120,7 @@ export function collectIncrementalDirtyPaneKeys(params: {
   for (const paneKey of cache.deadlines.takeDue(args.now)) {
     dirty.add(paneKey)
   }
-  for (const tabId of params.knownChangedTabIds) {
+  for (const tabId of diff.knownChangedTabIds) {
     for (const paneKey of cache.liveByTabId.get(tabId) ?? EMPTY_KEY_SET) {
       dirty.add(paneKey)
     }
@@ -162,6 +165,7 @@ export function applyIncrementalActivityPaneUpdates(params: {
   const dirtyWorkingByPaneKey = new Map<string, ActivityEvent[]>()
   let anyEventsChanged = false
   let historyChanged = false
+  let hasAliasedPaneKey = false
 
   for (const paneKey of dirtyPaneKeys) {
     const entry = statuses.get(paneKey)
@@ -178,6 +182,9 @@ export function applyIncrementalActivityPaneUpdates(params: {
     cache.deadlines.set(paneKey, nextSlot.build ? nextSlot.decaysAfter : undefined)
     const prevBuild = prevSlot?.build ?? null
     const nextBuild = nextSlot.build
+    if (entry.paneKey !== paneKey || (nextBuild && nextBuild.rowEntry.paneKey !== paneKey)) {
+      hasAliasedPaneKey = true
+    }
     if (prevBuild?.rowEntry !== nextBuild?.rowEntry) {
       rowEntryUpdates.push([paneKey, nextBuild?.rowEntry])
     }
@@ -204,29 +211,22 @@ export function applyIncrementalActivityPaneUpdates(params: {
     }
   }
 
-  let paneEntryByPaneKey = previousResult.output.paneEntryByPaneKey
-  if (rowEntryUpdates.length > 0) {
-    paneEntryByPaneKey = { ...paneEntryByPaneKey }
-    for (const [paneKey, rowEntry] of rowEntryUpdates) {
-      if (rowEntry === undefined) {
-        delete paneEntryByPaneKey[paneKey]
-      } else {
-        paneEntryByPaneKey[paneKey] = rowEntry
-      }
-    }
+  if (hasAliasedPaneKey) {
+    return assembleFromCachedSlots(cache, args, true)
   }
 
-  let liveAgentByPaneKey = previousResult.output.liveAgentByPaneKey
-  if (liveUpdates.length > 0) {
-    liveAgentByPaneKey = { ...liveAgentByPaneKey }
-    for (const [paneKey, live] of liveUpdates) {
-      if (live === null) {
-        delete liveAgentByPaneKey[paneKey]
-      } else {
-        liveAgentByPaneKey[paneKey] = live
-      }
-    }
-  }
+  const paneEntryByPaneKey = patchPaneEntryRecord(
+    previousResult.output.paneEntryByPaneKey,
+    rowEntryUpdates,
+    cache,
+    statuses
+  )
+  const liveAgentByPaneKey = patchLiveAgentRecord(
+    previousResult.output.liveAgentByPaneKey,
+    liveUpdates,
+    cache,
+    statuses
+  )
 
   let events = previousResult.output.events
   let history = previousResult.history
@@ -254,16 +254,14 @@ export function applyIncrementalActivityPaneUpdates(params: {
       working = nextWorking
       events = mergeActivityEventsWithHistory(history, working)
     } else {
-      const allEvents: ActivityEvent[] = []
+      const collector = createActivityEventCollector()
       for (const paneKey of statuses.keys()) {
         const build = cache.live.get(paneKey)?.build
         if (build) {
-          for (const event of build.events) {
-            allEvents.push(event)
-          }
+          collector.push(build.events, build.rowEntry)
         }
       }
-      const capped = capActivityEventsWithHistory(allEvents)
+      const capped = capActivityEventsWithHistory(collector.events)
       events = capped.events
       history = capped.history
       working = capped.working
@@ -276,5 +274,5 @@ export function applyIncrementalActivityPaneUpdates(params: {
     paneEntryByPaneKey === previousResult.output.paneEntryByPaneKey
       ? previousResult.output
       : { events, liveAgentByPaneKey, paneEntryByPaneKey }
-  return { output, history, working }
+  return { output, history, working, hasAliasedOrDuplicatePaneKey: false }
 }
