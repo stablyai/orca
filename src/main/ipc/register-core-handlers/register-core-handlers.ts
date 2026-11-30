@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { registerAppHandlers } from '../app'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
@@ -26,6 +27,7 @@ import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/br
 import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
+import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
 import {
   registerLazySkillDeleteIpcHandlers,
   registerLazySkillsHandlers
@@ -43,8 +45,8 @@ import { registerLazyCodexAccountHandlers } from '../accounts/lazy-codex-account
 import { registerAgentHookHandlers } from '../agent-hooks/agent-hooks'
 import { getPtyIdForPaneKey } from '../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
-import { registerUpdaterHandlers } from '../../updater/lifecycle/main-window-updater'
-import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
+import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
+import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
 import { setTrustedClipboardRendererWebContentsId } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -54,13 +56,8 @@ import type { AutomationService } from '../../automations/automation-service'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
-import {
-  ensurePersistedStructuredAgentSessionHostUnlessRefused,
-  ensureStructuredAgentSessionHostUnlessRefused
-} from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
-import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginMarketplaceHandlerServices } from '../plugins/plugin-marketplaces'
+import type { PluginMarketplaceHandlerServicesSource } from '../plugins/lazy-plugin-marketplaces-ipc'
 import {
   closeNotificationDismissalsBeforeRelaunch,
   type CoreHandlerLifecycleOptions
@@ -87,7 +84,7 @@ export async function registerCoreHandlers(
   keybindings?: KeybindingService,
   lifecycleOptions: CoreHandlerLifecycleOptions = {},
   pluginService?: PluginService,
-  marketplaceServices?: PluginMarketplaceHandlerServices
+  marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): Promise<void> {
   // macOS activation can replace the window without ending the app; refresh trusted IDs but register IPC once.
   setTrustedBrowserRendererWebContentsId(mainWindowWebContentsId)
@@ -117,7 +114,7 @@ export async function registerCoreHandlers(
     registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
     registerGitHubHandlers(store, stats, runtime)
     registerLazyGitLabHandlers(store)
-    registerLazySecondaryIpcHandlers(store, stats, runtime)
+    registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
     registerLazyLinearHandlers()
     registerLazyJiraHandlers(store, commitMessageAgentEnv)
     if (crashReports) {
@@ -135,6 +132,15 @@ export async function registerCoreHandlers(
       registerLazyKeybindingHandlers(keybindings, () => {
         void pluginService?.reconcileActivationState()
       })
+      // Registration runs once per app; quitting stops the listener with the store it watches.
+      app.once(
+        'will-quit',
+        installFloatingWorkspaceKeybindingSync({
+          store,
+          keybindings,
+          onChanged: () => pluginService?.reconcileActivationState()
+        })
+      )
     }
     if (pluginService) {
       registerPluginHandlers(store, pluginService, marketplaceServices)
@@ -168,18 +174,28 @@ export async function registerCoreHandlers(
     installProjectRuntimeGitRouter(store)
     registerLazyEphemeralVmHandlers(store, pluginService)
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.
-    const ensureStructuredSessionOwnership = () =>
-      ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+    const ensureStructuredSessionOwnership = async () => {
+      const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
+        await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
+      return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
         runtime.ensureStructuredAgentSessionHost()
       )
+    }
     registerLazyAiVaultHandlers({
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers()
-    registerClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
+    registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {
+        const [
+          { ensureStructuredAgentSessionHostUnlessRefused },
+          { getAgentSessionAttachmentStore }
+        ] = await Promise.all([
+          import('../../runtime/agent-session/installation/structured-agent-session-host-refusal'),
+          import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
+        ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
           runtime.ensureStructuredAgentSessionHost()
         )

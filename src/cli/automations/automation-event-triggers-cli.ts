@@ -1,4 +1,4 @@
-// The CLI side of bot automations' event triggers: --on, --trigger none, and trigger-options.
+// The CLI side of bot automations' event triggers: --on, the event-only create schedule, and trigger-options.
 import {
   EVENT_ONLY_SCHEDULE,
   type AutomationEventTrigger
@@ -71,24 +71,12 @@ export function getCreateScheduleFlag(
 ): { rrule: string; dtstart: number } {
   // A wait's only time is its --by.
   const startsWithoutSchedule = Boolean(on?.length) || once?.by !== undefined
-  const schedule = getScheduleFlag(flags, !startsWithoutSchedule)
+  const schedule = getScheduleFlag(flags)
   if (schedule) {
     return schedule
   }
   if (!startsWithoutSchedule) {
     throw new RuntimeClientError('invalid_argument', 'Missing required --trigger')
-  }
-  return { ...EVENT_ONLY_SCHEDULE }
-}
-
-/** `--trigger none` on edit leaves only the automation's events to start it. */
-export function getEditScheduleFlag(flags: Flags): { rrule: string; dtstart: number } | undefined {
-  const raw = getOptionalStringFlag(flags, 'trigger') ?? getOptionalStringFlag(flags, 'schedule')
-  if (raw !== 'none') {
-    return getScheduleFlag(flags, false)
-  }
-  if (flags.has('time') || flags.has('day')) {
-    throw new RuntimeClientError('invalid_argument', '--time and --day need a schedule')
   }
   return { ...EVENT_ONLY_SCHEDULE }
 }

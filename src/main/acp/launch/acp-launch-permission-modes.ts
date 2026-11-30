@@ -17,14 +17,25 @@ function acpLaunchPermissionModes(
   return fullAccess ? { 'full-access': fullAccessMode } : others
 }
 
-export function acpFullAccessForLaunch(
+export function assertAcpLaunchPermission(
   spec: Pick<AcpLaunchSpec, 'agent' | 'autonomousTools'>,
   choice: AgentChatPermissionChoice | undefined
-): boolean {
+): void {
   if (spec.autonomousTools && choice && choice !== 'own') {
     throw new Error(`${spec.agent} only supports its own tool permissions`)
   }
-  return choice === 'full-access'
+}
+
+export function recordAcpLaunchPermission(
+  applied: Map<string, string>,
+  spec: Pick<AcpLaunchSpec, 'autonomousTools' | 'permissionModeConfig'>,
+  fullAccess: boolean
+): void {
+  if (spec.autonomousTools) {
+    applied.set('permissionMode', 'own')
+  } else if (!spec.permissionModeConfig) {
+    applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
+  }
 }
 
 /** A launch's permission facts: Orca's session modes, the starting choice, and whether the agent's

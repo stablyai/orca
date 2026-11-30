@@ -9,6 +9,7 @@ import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
+  sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
   sessionMcpLaunchTools,
@@ -190,11 +191,12 @@ export function botStructuredSessionWiring(deps: {
       }
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory) => {
+    resolveSessionToolServers: async (record, launchDirectory, relays) => {
       const { tools, launched } = await sessionMcpLaunchTools(
         botOfRecord(record),
         record,
-        launchDirectory
+        launchDirectory,
+        { relays }
       )
       if (launched) {
         launchedTools.set(record.sessionId, launched)
@@ -214,6 +216,12 @@ export function botStructuredSessionWiring(deps: {
       outdated: (sessionId) => {
         const launched = launchedTools.get(sessionId)
         return launched !== undefined && sessionLaunchToolsOutdated(launched)
+      },
+      hostChanges: async (sessionId) => {
+        const launched = launchedTools.get(sessionId)
+        return launched
+          ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
+          : new Map()
       }
     },
     prepareSessionLinkedSkills: async (record) => {
