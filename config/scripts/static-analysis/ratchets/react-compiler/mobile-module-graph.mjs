@@ -5,11 +5,17 @@ import { isShadowed } from '../../../localization/reactive-translate/render-path
 // How mobile modules refer to each other and which of their functions run a call synchronously.
 
 export function moduleId(fromRel, specifier) {
-  if (!specifier.startsWith('.')) {
+  // mobile/tsconfig.json maps @/* to ./src/*.
+  const target = specifier.startsWith('@/')
+    ? path.posix.join('mobile/src', specifier.slice(2))
+    : specifier.startsWith('.')
+      ? path.posix.join(path.posix.dirname(fromRel), specifier)
+      : null
+  if (!target) {
     return null
   }
   return path.posix
-    .normalize(path.posix.join(path.posix.dirname(fromRel), specifier))
+    .normalize(target)
     .replace(/\.(?:web|ios|android|native)$/, '')
     .replace(/\/index$/, '')
 }

@@ -1,6 +1,7 @@
 import ts from 'typescript-api'
 import {
   evaluatesDuringRender,
+  functionName,
   isShadowed,
   owningReactFunction,
   scopeDeclares
@@ -73,14 +74,18 @@ export function pascalFunctionNames(sf) {
   return names
 }
 
-// A component whose only output is another component's call has no JSX of its own.
+// A component whose only output is another component's call has no JSX of its own: a PascalCase
+// function (declared, or an arrow bound to a PascalCase name) or an anonymous default export.
 function pascalOwner(node) {
   for (let current = node.parent; current; current = current.parent) {
-    if (ts.isFunctionDeclaration(current)) {
-      return current.name && /^[A-Z]/.test(current.name.text) ? current : null
-    }
-    if (ts.isFunctionExpression(current) || ts.isArrowFunction(current)) {
-      return null
+    if (isFunctionNode(current)) {
+      const name = functionName(current)
+      const anonymousDefault =
+        (ts.isFunctionDeclaration(current) &&
+          !current.name &&
+          hasModifier(current, ts.SyntaxKind.DefaultKeyword)) ||
+        ts.isExportAssignment(current.parent)
+      return (name && /^[A-Z]/.test(name)) || anonymousDefault ? current : null
     }
   }
   return null

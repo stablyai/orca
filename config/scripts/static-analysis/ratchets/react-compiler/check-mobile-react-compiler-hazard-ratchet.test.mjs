@@ -39,13 +39,15 @@ afterEach(() => {
 })
 
 describe('mobile React Compiler hazards', () => {
-  it('counts a component called during render under an alias, a default or a namespace import', () => {
+  it('counts a component called during render under an alias, a default, a namespace or an @/ import', () => {
     expect(
       hazards({
         'mobile/src/child.tsx': CHILD,
         'mobile/src/parent.tsx': `import { View } from 'react-native'
 import Anonymous, { Child as Renamed } from './child'
 import * as Children from './child'
+import { Child } from '@/child'
+export const Wrapper = () => Child()
 export function Parent() {
   return (
     <View>
@@ -57,7 +59,7 @@ export function Parent() {
 }
 `
       })
-    ).toEqual({ 'mobile/src/parent.tsx': 3 })
+    ).toEqual({ 'mobile/src/parent.tsx': 4 })
   })
 
   it('counts helpers that call a component during render, here, imported or re-exported, not factories', () => {
