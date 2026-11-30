@@ -248,7 +248,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
           programPane: true
         })
       },
-      paneExists: (worktreeId, tabId) =>
+      paneExists: (worktreeId, tabId, ptyId) =>
+        this.ptysById.get(ptyId)?.connected === true ||
         this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.some(
           (tab) => tab.id === tabId
         ) === true ||

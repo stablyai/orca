@@ -59,7 +59,8 @@ export type AgentSignInHost = {
   }): Promise<{ ptyId: string; tabId: string }>
   /** Shows an existing pane (live or finished) in the caller's view. */
   revealPane(record: { worktreeId: string; tabId: string; leafId: string; ptyId: string; title: string }, focused: boolean): Promise<void>
-  paneExists(worktreeId: string, tabId: string): boolean
+  /** The tab is in a viewer's layout, or its process still runs while that layout catches up. */
+  paneExists(worktreeId: string, tabId: string, ptyId: string): boolean
   /** Keeps the PTY's screen model through its exit until released. */
   holdModelThroughExit(ptyId: string): () => void
   /** Called once with the PTY's exit, including an exit before the create replied. */
@@ -207,7 +208,11 @@ export class AgentSignInPanes {
           env: recipe.env,
           envToDelete: recipe.envToDelete
         })
-        record.ptyId = started.ptyId
+        if (started.ptyId !== record.ptyId) {
+          this.byPtyId.delete(record.ptyId)
+          this.byPtyId.set(started.ptyId, record)
+          record.ptyId = started.ptyId
+        }
         record.tabId = started.tabId
       } catch (error) {
         if (!record.exit) {
@@ -278,7 +283,10 @@ export class AgentSignInPanes {
 
   /** A committed pane is current while its tab is open; closing the tab ends it for every viewer. */
   private isCurrent(record: PaneRecord): boolean {
-    if (!record.committed || this.host.paneExists(record.worktreeId, record.tabId)) {
+    if (
+      !record.committed ||
+      this.host.paneExists(record.worktreeId, record.tabId, record.ptyId)
+    ) {
       return true
     }
     this.forget(record)
