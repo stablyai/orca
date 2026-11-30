@@ -78,7 +78,7 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   rehypeSlug
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
-  [rehypeHighlight, { languages: MARKDOWN_CODE_LANGUAGES }],
+  [rehypeHighlight, { languages: MARKDOWN_CODE_LANGUAGES, plainText: ['carousel'] }],
   rehypeKatex
 ]
 

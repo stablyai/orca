@@ -1,4 +1,5 @@
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
+import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { getMobileTerminalActionSheetActions } from '../../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { isTerminalPhoneDisplayMode } from '../../terminal/session/pane-layout/terminal-phone-display-mode'
@@ -18,6 +19,7 @@ export function MobileTerminalTabActionSheet({
   controller: MobileSessionController
 }) {
   const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
   const { actionTarget, setActionTarget, sessionTabs } = controller
   const workerActions = useMobileAllowAutoCloseActions(
     controller.client,
@@ -31,7 +33,8 @@ export function MobileTerminalTabActionSheet({
       hostCapabilities: controller.hostCapabilities
     }),
     onDismiss: () => setActionTarget(null),
-    onContinue: (continuation) => void continueMobileTerminalInChat(controller, continuation),
+    onContinue: (continuation) =>
+      void continueMobileTerminalInChat(controller, continuation, hostUpdateLine),
     t
   }).map((action) => ({
     ...action,
