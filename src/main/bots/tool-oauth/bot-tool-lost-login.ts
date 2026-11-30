@@ -39,7 +39,8 @@ export function lostBotToolLogin(
 // read and its problems check don't probe an unreachable server back to back.
 const FIX_TTL_MS = 10 * 60_000
 const FAILURE_TTL_MS = 30_000
-// One probe is shared by every caller, so none of their signals stop it: its own deadline does.
+// One probe is shared by every caller, so none of their signals stop it: its own deadline does,
+// counted from when it is asked for, so a queue for a slot can't stretch it.
 const PROBE_DEADLINE_MS = 10_000
 const probeSlots = new PrioritySemaphore(4)
 type CachedFix = {
@@ -50,23 +51,25 @@ type CachedFix = {
   answer?: BotToolLostLoginFix
   /** What lists show until it settles: the answer before this probe. */
   shown: BotToolLostLoginFix
-  /** Tools folders listed with `shown`, re-read when the answer differs. */
+  /** Tools folders that listed this address, re-read when the answer differs from `shown`. */
   listed: Set<string>
 }
 const fixes = new BoundedMap<string, CachedFix>({ maxEntries: 256 })
 
 async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
-  const release = await probeSlots.acquire(0)
+  const deadline = AbortSignal.timeout(PROBE_DEADLINE_MS)
+  let release: (() => void) | undefined
   try {
+    release = await probeSlots.acquire(0, deadline)
     const need = await discoverBotToolAuth(url, {
-      ...discoveryOptions(AbortSignal.timeout(PROBE_DEADLINE_MS)),
+      ...discoveryOptions(deadline),
       clientRefusalIsUnsupported: true
     })
     return need.kind === 'oauth' ? 'sign-in' : need.kind === 'unavailable' ? null : 'key'
   } catch {
     return null
   } finally {
-    release()
+    release?.()
   }
 }
 
@@ -75,13 +78,14 @@ function cachedFix(url: string): CachedFix {
   if (kept && now() - kept.at < kept.ttl) {
     return kept
   }
-  const shown = kept ? (kept.answer ?? kept.shown) : null
+  // A settled null is an answer too: only a probe still running falls back to what it showed.
+  const shown = !kept ? null : kept.answer !== undefined ? kept.answer : kept.shown
   const entry: CachedFix = {
     at: now(),
     ttl: FIX_TTL_MS,
     fix: probeLostBotToolLoginFix(url),
     shown,
-    listed: new Set()
+    listed: new Set(kept?.listed)
   }
   fixes.set(url, entry)
   void entry.fix.then((answer) => {
@@ -140,11 +144,8 @@ export function knownLostBotToolLogins(
   return new Map(
     lostLogins(reader, servers).map(([id, url]) => {
       const entry = cachedFix(url)
-      if (entry.answer !== undefined) {
-        return [id, entry.answer]
-      }
       entry.listed.add(folder)
-      return [id, entry.shown]
+      return [id, entry.answer !== undefined ? entry.answer : entry.shown]
     })
   )
 }
