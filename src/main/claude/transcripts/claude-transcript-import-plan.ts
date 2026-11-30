@@ -35,7 +35,7 @@ import {
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import {
-  isClaudeTranscriptFinalReply,
+  createClaudeRunningTurnTracker,
   type ClaudeTranscriptTurnEnd
 } from './claude-transcript-turn-end'
 import { idleClaudeJournalTurn } from '../structured/turns/claude-session-state-turn-over'
@@ -61,15 +61,17 @@ export function createClaudeTranscriptImportPlan(input: {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
-  let historicalScope: AgentJournalTurnScope | null = null
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
   const running = input.runningTurn
   // Only rows after the running turn's own prompt can end it, never an earlier turn's trailing end.
-  let inRunningTurn = running?.prompted === true
-  let runningTurnEnd: ClaudeTranscriptTurnEnd | null = null
-  const stamp = () => (sourceObservedAt === undefined ? {} : { at: sourceObservedAt })
+  const tracker = createClaudeRunningTurnTracker(running?.prompted === true)
+  if (running?.prompted) {
+    saved(running.itemId)
+  }
+  let historicalScope: AgentJournalTurnScope | null =
+    running?.prompted === true ? { kind: 'turn', turnItemId: running.itemId } : null
   const matchSource = (identities: AgentJournalItemIdentity[]) => {
     const matches = identities.flatMap((identity) => saved(agentJournalItemKey(identity)) ?? [])
     if (new Set(matches.map((item) => item.itemId)).size > 1) {
@@ -159,12 +161,8 @@ export function createClaudeTranscriptImportPlan(input: {
         const mainChain = row.isSidechain !== true
         if (!envelope && !queued && !boundary) {
           if (row.type === 'system' && row.subtype === 'turn_duration') {
-            if (inRunningTurn && mainChain) {
-              const { durationMs } = row
-              runningTurnEnd = {
-                ...stamp(),
-                ...(typeof durationMs === 'number' && durationMs >= 0 ? { durationMs } : {})
-              }
+            if (mainChain) {
+              tracker.onTurnDuration(row, sourceObservedAt)
             }
             idle(sourceObservedAt)
           }
@@ -204,10 +202,7 @@ export function createClaudeTranscriptImportPlan(input: {
         uuids.push(uuid)
         if (mainChain) {
           // Anything Claude does after an end (a tool result, a steer, a new prompt) reopens it.
-          runningTurnEnd =
-            inRunningTurn && !decoded && !internalTurnStart && isClaudeTranscriptFinalReply(row)
-              ? stamp()
-              : null
+          tracker.onRow(row, sourceObservedAt, !decoded && !internalTurnStart)
         }
         if (!decoded) {
           if (hasWork && sourceObservedAt !== undefined) {
@@ -240,11 +235,12 @@ export function createClaudeTranscriptImportPlan(input: {
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
         const scope = existing ? promptScope(existing, queued) : undefined
         if (!queued && mainChain) {
-          inRunningTurn =
+          tracker.setInTurn(
             !!running &&
-            !!existing &&
-            (existing.itemId === running.userItemId ||
-              (scope?.kind === 'turn' && scope.turnItemId === running.itemId))
+              !!existing &&
+              (existing.itemId === running.userItemId ||
+                (scope?.kind === 'turn' && scope.turnItemId === running.itemId))
+          )
         }
         if (existing) {
           compactions.sawSavedHistory()
@@ -291,7 +287,7 @@ export function createClaudeTranscriptImportPlan(input: {
       })
     },
     /** Where the running turn ended in the rows read, if it did. */
-    runningTurnEnd: () => runningTurnEnd,
+    runningTurnEnd: (): ClaudeTranscriptTurnEnd | null => tracker.end(),
     dispose: () => translator.dispose()
   }
 }

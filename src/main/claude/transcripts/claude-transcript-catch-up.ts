@@ -226,7 +226,12 @@ export async function catchUpClaudeTranscript(input: {
             : undefined
         return [row.uuid, source].filter((uuid): uuid is string => typeof uuid === 'string')
       }),
-      (tail?.rows ?? []).flatMap((row) => claudeTranscriptItemKeys(row, input.providerSessionId)),
+      [
+        ...(tail?.rows ?? []).flatMap((row) =>
+          claudeTranscriptItemKeys(row, input.providerSessionId)
+        ),
+        ...(input.runningTurn ? [input.runningTurn.itemId] : [])
+      ],
       input.runningTurn?.itemId
     )
     const staging = createClaudeTranscriptImportPlan({

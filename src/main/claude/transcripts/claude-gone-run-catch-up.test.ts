@@ -75,7 +75,11 @@ afterEach(async () => {
   }
 })
 
-async function relaunchAfter(transcript: Record<string, unknown>[]) {
+async function relaunchAfter(
+  transcript: Record<string, unknown>[],
+  options: { leafUuid?: string | null; savePartialReply?: boolean } = {}
+) {
+  const { leafUuid = 'a0', savePartialReply = true } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
@@ -84,7 +88,7 @@ async function relaunchAfter(transcript: Record<string, unknown>[]) {
     join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`),
     `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
   )
-  const base = claudeRecord('a0', PROVIDER)
+  const base = claudeRecord(leafUuid, PROVIDER)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record fixture with this test's account home and its run's death.
   const record = {
     ...base,
@@ -109,11 +113,11 @@ async function relaunchAfter(transcript: Record<string, unknown>[]) {
       acquisition: true
     })
   ).session.journal
-  const options = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  const appendOptions = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   const userItem = await live.appendItem(
     { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Count to 600' }] },
-    options
+    appendOptions
   )
   const turn = await live.appendItem(
     { provider: 'orca', clientMessageId: 'turn-1' },
@@ -124,13 +128,15 @@ async function relaunchAfter(transcript: Record<string, unknown>[]) {
       startedAt: NOW + 3000,
       userItemId: userItem.itemId
     },
-    options
+    appendOptions
   )
-  await live.appendItem(
-    { provider: 'claude', sessionId: PROVIDER, uuid: 'a1' },
-    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: numbers(1, 120) }] },
-    { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
-  )
+  if (savePartialReply) {
+    await live.appendItem(
+      { provider: 'claude', sessionId: PROVIDER, uuid: 'a1' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: numbers(1, 120) }] },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
+    )
+  }
   await live.close()
 
   const store = {
@@ -163,6 +169,11 @@ async function relaunchAfter(transcript: Record<string, unknown>[]) {
       : ''
   return {
     warnings: entries.map((entry) => `${entry.message} ${JSON.stringify(entry.fields)}`),
+    turnItemId: turn.itemId,
+    turns: items.filter((item) => item.body.kind === 'turn'),
+    assistantItems: items.filter(
+      (item) => item.body.kind === 'message' && item.body.role === 'assistant'
+    ),
     state: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.state,
     stopRows: items.filter((item) => item.body.kind === 'status' && item.body.tone === 'error'),
     replies: items.map(text).filter(Boolean),
@@ -212,4 +223,49 @@ it("the turn before's end never finishes a prompt Claude never wrote down", asyn
 
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.offer?.activity?.state).toBe('working')
+})
+
+it('an auth or API error reply with stop_sequence stays interrupted and continuable', async () => {
+  const authError = row('a-auth-err', 'u1', 5, {
+    type: 'assistant',
+    error: 'authentication_failed',
+    is_api_error_message: true,
+    message: {
+      id: 'msg-auth-err',
+      role: 'assistant',
+      model: '<synthetic>',
+      content: [{ type: 'text', text: 'Not logged in · Please run /login' }],
+      stop_reason: 'stop_sequence',
+      stop_sequence: ''
+    }
+  })
+  const relaunched = await relaunchAfter([...before, asked, authError], {
+    savePartialReply: false
+  })
+  expect(relaunched.warnings).toEqual([])
+
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.stopRows.length).toBeGreaterThan(0)
+  expect(relaunched.offer?.activity?.state).toBe('working')
+})
+
+it('a first turn with no saved reply lands its reply inside that original turn', async () => {
+  const firstPrompt = prompt('u1', null, 3, 'Count to 600')
+  const firstReply = reply('a-first', 'u1', 5, numbers(1, 600), 'end_turn')
+  const relaunched = await relaunchAfter([firstPrompt, firstReply], {
+    leafUuid: null,
+    savePartialReply: false
+  })
+  expect(relaunched.warnings).toEqual([])
+
+  expect(relaunched.turns).toHaveLength(1)
+  expect(relaunched.turns[0]?.itemId).toBe(relaunched.turnItemId)
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.assistantItems).toHaveLength(1)
+  expect(relaunched.assistantItems[0]?.turnScope).toEqual({
+    kind: 'turn',
+    turnItemId: relaunched.turnItemId
+  })
+  expect(relaunched.stopRows).toEqual([])
+  expect(relaunched.offer).toBeNull()
 })
