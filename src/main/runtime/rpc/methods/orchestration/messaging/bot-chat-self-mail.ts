@@ -24,7 +24,7 @@ export function toOtherChat(receiving: ReceivingBot, senderSessionId: string | n
 /** A background job's exit wake to its own chat is that chat's mail, not a request: sent as the chat
  *  (bound to its own chat), or by a local helper with no identity, to an unpaused bot's chat by address. */
 export function isOwnBackgroundWake(
-  { from, pairedSender }: ActingMail,
+  { from, pairedSender, pairedDevice }: ActingMail,
   receiving: ReceivingBot,
   callerSessionId: string | undefined
 ): boolean {
@@ -33,5 +33,5 @@ export function isOwnBackgroundWake(
   }
   return callerSessionId
     ? receiving.chat !== null && !toOtherChat(receiving, callerSessionId)
-    : !pairedSender && !receiving.bot.paused
+    : !pairedSender && !pairedDevice && !receiving.bot.paused
 }

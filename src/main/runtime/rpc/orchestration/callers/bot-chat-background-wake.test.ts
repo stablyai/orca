@@ -118,6 +118,19 @@ describe("a background job's exit wake to the bot chat that started it", () => {
     expect(wakes).toEqual([])
   })
 
+  it('keeps the bot policy for a paired device claiming the helper name', async () => {
+    const response = await h.dispatchStreaming(
+      orchestrationRequest('orchestration.send', {
+        to: run,
+        type: 'question',
+        subject: 'WAKE: CI (exit 0)',
+        from: 'orca-bg-wake'
+      }),
+      'device-1'
+    )
+    expect(h.db.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
+  })
+
   it('keeps a paused bot paused for a helper with no identity', async () => {
     vi.spyOn(h.runtime.bots, 'list').mockReturnValue([
       makeTestBot({ id: 'docs', name: 'Docs', paused: true })

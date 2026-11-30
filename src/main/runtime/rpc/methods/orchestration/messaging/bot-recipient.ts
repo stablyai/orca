@@ -186,8 +186,9 @@ export type ActingMail = {
   sender: OrchestrationCallerIdentity
   /** The declared sender; a background-wake name here marks a job's exit wake. */
   from?: string
-  /** Set when the mail came from an agent on a paired computer. */
+  /** Set when the mail came from an agent on a paired computer, or over a paired device's connection. */
   pairedSender?: PairedSender
+  pairedDevice?: boolean
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
 }
