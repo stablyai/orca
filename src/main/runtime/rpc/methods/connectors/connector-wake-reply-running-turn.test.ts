@@ -318,9 +318,12 @@ describe('a turn no Slack request opened', () => {
 describe('a Slack request steered into a turn the agent began on its own', () => {
   it('names its place to a worker that turn starts', async () => {
     const chat = await linkedBotChat('T1:D0X:D0X:UBOT', 'D0X')
-    const ask = await idOf(await chat.deliver('ask'))
-    // A background wake starts the turn; the agent takes the request into it.
+    // A background wake starts the turn; the request arrives while it runs and the agent takes it in.
     await chat.startTurn('wake-turn', null)
+    const ask = await idOf(await chat.deliver('ask'))
+    await eventually(async () =>
+      expect((await chat.rig.submission(ask))?.handedOverAt).toBeDefined()
+    )
     const turn = { provider: 'claude' as const, sessionId: HOST_TEST_THREAD, uuid: 'wake-turn' }
     await chat.rig.host.settleLateDispatch({
       sessionId: CHAT,
