@@ -142,9 +142,10 @@ export class ProviderRelayHost {
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    // An agent outside its job would outlive this daemon; the app launches it as today instead.
+    // An agent outside its job would outlive this daemon; the app launches it as today instead,
+    // once this one is gone, so the chat never has two writers.
     if (job?.unassigned) {
-      void managed.terminateTree()
+      await waitAtMost(managed.terminateTree(), DISPOSE_WAIT_MS)
       job.terminate()
       return { refused: 'unavailable' }
     }
@@ -307,11 +308,19 @@ export class ProviderRelayHost {
     this.retention.dispose()
     const relays = [...this.relays.values()]
     this.relays.clear()
-    await waitAtMost(Promise.all(relays.map((relay) => relay.dispose())), DISPOSE_WAIT_MS)
-    for (const { job } of this.windowsJobs.values()) {
+    const jobs = [...this.windowsJobs.values()]
+    this.windowsJobs.clear()
+    // Each agent's own close runs first; its job then ends what it left, or the agent if it hangs.
+    await waitAtMost(
+      Promise.all([
+        ...relays.map((relay) => relay.dispose()),
+        ...jobs.map(({ exited }) => exited)
+      ]),
+      DISPOSE_WAIT_MS
+    )
+    for (const { job } of jobs) {
       job.terminate()
     }
-    this.windowsJobs.clear()
   }
 
   private requireRelay(relayId: unknown): ProviderRelay {
