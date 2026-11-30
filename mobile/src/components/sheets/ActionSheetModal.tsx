@@ -261,15 +261,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingBottom: spacing.sm
   },
+  // Centred like an iOS action sheet's title.
   title: {
     fontSize: 13,
     fontWeight: '500',
-    color: colors.textSecondary
+    color: colors.textSecondary,
+    textAlign: 'center'
   },
   message: {
     fontSize: typography.metaSize,
     color: colors.textMuted,
-    marginTop: 2
+    marginTop: 2,
+    textAlign: 'center'
   },
   subjectHeader: {
     flexDirection: 'row',
