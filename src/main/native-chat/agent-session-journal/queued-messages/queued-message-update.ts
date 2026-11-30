@@ -6,6 +6,10 @@ import {
   queuedMessageWithEdit,
   type QueuedMessageEdit
 } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+import {
+  botItemMailOwner,
+  normalizeBotItemOwner
+} from '../../../../shared/bots/bot-item-owner'
 import { isUnsettledQueuedMessage, type QueuedMessageRow } from './queued-message-table'
 
 export type QueuedMessageUpdate = QueuedMessageEdit & {
@@ -46,10 +50,19 @@ export function queuedMessageUpdateDecision(
   if (row.fingerprint !== input.expectedBodyFingerprint) {
     return { status: 'changed', messageId }
   }
+  const preservedItemOwner =
+    botItemMailOwner(row.body.from) ??
+    (row.body.itemOwner
+      ? normalizeBotItemOwner(row.body.itemOwner.botId, row.body.itemOwner.name)
+      : null)
   const { from: _sender, typedBy: _typedBefore, ...body } = edited.body
   return {
     status: 'ready',
-    body: { ...body, ...(input.typedBy ? { typedBy: input.typedBy } : {}) },
+    body: {
+      ...body,
+      ...(preservedItemOwner ? { itemOwner: preservedItemOwner } : {}),
+      ...(input.typedBy ? { typedBy: input.typedBy } : {})
+    },
     previous: row.body,
     fingerprint
   }

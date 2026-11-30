@@ -139,9 +139,22 @@ export function useCardBot(botId: string): { bot: Bot | null; ref: BotRef } {
   return { bot, ref }
 }
 
+const hostBotNamesByList = new WeakMap<readonly Bot[], Map<string, string>>()
+
+function hostBotName(hostId: ExecutionHostId, botId: string): string | undefined {
+  const list = readHostBots(hostId)
+  let index = hostBotNamesByList.get(list)
+  if (!index) {
+    index = new Map(list.map((entry) => [entry.id, entry.name]))
+    hostBotNamesByList.set(list, index)
+  }
+  return index.get(botId)
+}
+
 /**
  * The current display name of an item's owning bot on the chat's host, falling back to the saved
- * snapshot name when the catalog does not hold that bot. Subscribes only when `owner` is present.
+ * snapshot name when the catalog does not hold that bot. Selects only that bot's primitive name so
+ * unrelated bot-catalog changes never re-render the row.
  */
 export function useBotItemOwnerName(
   owner: BotItemOwner | null | undefined,
@@ -150,12 +163,9 @@ export function useBotItemOwnerName(
   const contextTarget = useContext(NativeChatVisualOwnerContext)?.target
   const resolvedTarget = target ?? contextTarget
   const hostId = resolvedTarget ? getRuntimeTargetHostId(resolvedTarget) : ownBotHost().hostId
-  const bots = useBots(Boolean(owner))
-  if (!owner) {
-    return null
-  }
-  const live = bots.find((entry) => entry.id === owner.botId && entry.hostId === hostId)
-  return resolveBotItemOwnerName(owner, live?.name)
+  const read = (): string | null =>
+    owner ? resolveBotItemOwnerName(owner, hostBotName(hostId, owner.botId)) : null
+  return useSyncExternalStore(owner ? subscribe : subscribeToNothing, read, read)
 }
 
 /** `readHasBot`, or null while `enabled` is false. */

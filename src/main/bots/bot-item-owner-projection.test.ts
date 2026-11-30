@@ -3,6 +3,8 @@ import { readAgentMessageSource } from '../../shared/agent-session/journal/agent
 import { AgentJournalRenderItemSchema } from '../../shared/agent-session/journal/agent-session-journal-schemas'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { storedItem } from '../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
+import { queuedMessageUpdateDecision } from '../native-chat/agent-session-journal/queued-messages/queued-message-update'
+import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   botItemOwnerOfMail,
   projectBotItemOwnerHistory,
@@ -10,7 +12,10 @@ import {
   projectBotItemOwnerSubscribeEvent,
   type BotItemOwnerProjectionDeps
 } from './bot-item-owner-projection'
-import type { AgentSessionHistoryResult } from '../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionHistoryResult,
+  AgentSessionSubscribeEvent
+} from '../../shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
@@ -27,7 +32,9 @@ function makeMessageRow(overrides: Partial<MessageRow>): MessageRow {
     type: 'status',
     priority: 'normal',
     thread_id: null,
-    payload: JSON.stringify({ botItems: [{ uid: 'item-1', number: 42, eventId: 'e10', kind: 'commented' }] }),
+    payload: JSON.stringify({
+      botItems: [{ uid: 'item-1', number: 42, eventId: 'e10', kind: 'commented' }]
+    }),
     sender_pane_key: null,
     answer_sender_snapshot: null,
     reply_to: null,
@@ -42,22 +49,35 @@ function makeDeps(options: {
   ownerByUid: Record<string, string>
   bots: { id: string; name: string }[]
   messages?: Record<string, MessageRow>
-}): BotItemOwnerProjectionDeps {
-  return {
-    existingStore: async () => ({
-      ownerBotIds: async (uids) =>
-        Object.fromEntries(
-          uids.flatMap((uid) => (options.ownerByUid[uid] ? [[uid, options.ownerByUid[uid]!]] : []))
-        )
-    }),
-    bots: () => options.bots,
-    getOrchestrationDb: () => ({
-      getMessageById: (id) => options.messages?.[id] ?? null
-    })
+}) {
+  let mailReads = 0
+  let ownerCalls = 0
+  const store = {
+    ownerBotIds: async (uids: readonly string[]) => {
+      ownerCalls++
+      return Object.fromEntries(
+        uids.flatMap((uid) => (options.ownerByUid[uid] ? [[uid, options.ownerByUid[uid]!]] : []))
+      )
+    }
   }
+  const db = {
+    getMessageById: (id: string) => {
+      mailReads++
+      return options.messages?.[id] ?? null
+    }
+  }
+  const deps: BotItemOwnerProjectionDeps = {
+    existingStore: async () => store,
+    bots: () => options.bots,
+    getOrchestrationDb: () => db
+  }
+  return { deps, counts: () => ({ mailReads, ownerCalls }) }
 }
 
-function makeQueuedItemMail(messageId: string, itemOwner?: { botId: string; name: string }): AgentSessionQueuedMessage {
+function makeQueuedItemMail(
+  messageId: string,
+  itemOwner?: { botId: string; name: string }
+): AgentSessionQueuedMessage {
   return {
     messageId: `q-${messageId}`,
     position: 0,
@@ -88,7 +108,7 @@ function makeQueuedItemMail(messageId: string, itemOwner?: { botId: string; name
 
 function makeItemNote(
   uid: string,
-  by: 'owner' | 'bot' | 'other-agent',
+  by: 'owner' | 'bot' | 'other-agent' | 'other-chat',
   owner?: { botId: string; name: string }
 ): AgentJournalRenderItem {
   return {
@@ -101,7 +121,15 @@ function makeItemNote(
       noteId: `m-${uid}`,
       by,
       entries: [
-        { uid, number: 38, title: 'Review empty state', status: 'in_progress', event: 'status', from: 'needs_you', to: 'in_progress' }
+        {
+          uid,
+          number: 38,
+          title: 'Review empty state',
+          status: 'in_progress',
+          event: 'status',
+          from: 'needs_you',
+          to: 'in_progress'
+        }
       ],
       ...(owner ? { owner } : {})
     }
@@ -113,7 +141,10 @@ describe('bot item owner codecs and projections', () => {
     const source = readAgentMessageSource({
       kind: 'agent',
       senders: [
-        { party: { address: BOT_ITEM_MAIL_SENDER, terminalHandle: null, orcaSessionId: null }, name: null }
+        {
+          party: { address: BOT_ITEM_MAIL_SENDER, terminalHandle: null, orcaSessionId: null },
+          name: null
+        }
       ],
       orchestration: {
         message: 'mail-notice',
@@ -123,7 +154,9 @@ describe('bot item owner codecs and projections', () => {
         itemOwner: { botId: 'bot-review', name: '  Review\nBot  ' }
       }
     })
-    expect(source?.orchestration?.message === 'mail-notice' && source.orchestration.itemOwner).toEqual({
+    expect(
+      source?.orchestration?.message === 'mail-notice' && source.orchestration.itemOwner
+    ).toEqual({
       botId: 'bot-review',
       name: 'Review Bot'
     })
@@ -156,7 +189,7 @@ describe('bot item owner codecs and projections', () => {
   })
 
   it('resolves single common owner at admission and refuses mixed, missing, or non-item mail', async () => {
-    const deps = makeDeps({
+    const { deps } = makeDeps({
       ownerByUid: { 'item-1': 'bot-review', 'item-2': 'bot-review', 'item-3': 'bot-other' },
       bots: [
         { id: 'bot-review', name: 'Review Bot' },
@@ -188,27 +221,37 @@ describe('bot item owner codecs and projections', () => {
     ).resolves.toBeNull()
   })
 
-  it('recovers legacy queued item mail and legacy owner notes on read without mutating or guessing', async () => {
-    const row = makeMessageRow({ id: 'msg_item_e10' })
-    const missingRow = makeMessageRow({
-      id: 'msg_item_e11',
+  it('recovers legacy queued item mail and legacy notes on read, caches immutable lookups, and advances past batch cap', async () => {
+    const messages: Record<string, MessageRow> = {}
+    const ownerByUid: Record<string, string> = { 'item-1': 'bot-review' }
+    const cards: AgentSessionQueuedMessage[] = []
+    for (let i = 0; i < 101; i++) {
+      const id = `msg_item_e${i}`
+      const uid = `item-q-${i}`
+      messages[id] = makeMessageRow({
+        id,
+        payload: JSON.stringify({ botItems: [{ uid, number: i, eventId: `e${i}`, kind: 'commented' }] })
+      })
+      ownerByUid[uid] = 'bot-review'
+      cards.push(makeQueuedItemMail(id))
+    }
+    messages['msg_item_missing'] = makeMessageRow({
+      id: 'msg_item_missing',
       payload: JSON.stringify({ botItems: [{ uid: 'item-deleted' }] })
     })
-    const deps = makeDeps({
-      ownerByUid: { 'item-1': 'bot-review' },
+    const { deps, counts } = makeDeps({
+      ownerByUid,
       bots: [{ id: 'bot-review', name: 'Review Bot' }],
-      messages: { msg_item_e10: row, msg_item_e11: missingRow }
+      messages
     })
 
-    const legacyCard = makeQueuedItemMail('msg_item_e10')
-    const unrecoverableCard = makeQueuedItemMail('msg_item_e11')
     const legacyOwnerNote = makeItemNote('item-1', 'owner')
     const selfBotNote = makeItemNote('item-1', 'bot')
     const history: AgentSessionHistoryResult = {
       ok: true,
       page: {
         items: [legacyOwnerNote, selfBotNote],
-        queuedMessages: [legacyCard, unrecoverableCard],
+        queuedMessages: [cards[0]!, makeQueuedItemMail('msg_item_missing')],
         submissions: [],
         hasMore: false,
         cursor: { epoch: 1, sequence: 1 }
@@ -228,28 +271,78 @@ describe('bot item owner codecs and projections', () => {
         ? secondCardFrom.orchestration.itemOwner
         : 'unexpected'
     ).toBeUndefined()
+    expect(
+      projected.page.items[0]!.body.kind === 'bot-item-note' ? projected.page.items[0]!.body.owner : null
+    ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+    expect(
+      projected.page.items[1]!.body.kind === 'bot-item-note'
+        ? projected.page.items[1]!.body.owner
+        : 'unexpected'
+    ).toBeUndefined()
 
-    const projectedOwnerNote = projected.page.items[0]!.body
-    const projectedBotNote = projected.page.items[1]!.body
-    expect(projectedOwnerNote.kind === 'bot-item-note' ? projectedOwnerNote.owner : null).toEqual({
-      botId: 'bot-review',
-      name: 'Review Bot'
-    })
-    expect(projectedBotNote.kind === 'bot-item-note' ? projectedBotNote.owner : 'unexpected').toBeUndefined()
+    // Second pass over the same unresolvable/resolved records uses cache with zero extra DB reads.
+    const afterFirst = counts()
+    await projectBotItemOwnerHistory(history, deps)
+    expect(counts()).toEqual(afterFirst)
 
-    // Already-attributed records take the zero-allocation fast path.
-    const pub = {
-      queuedMessages: [makeQueuedItemMail('msg_item_e10', { botId: 'bot-review', name: 'Review Bot' })],
-      queuePause: null,
-      nextQueuedMessageId: null
+    // Batch subscribe event uses event.batch.items.
+    const legacyBatch: AgentSessionSubscribeEvent = {
+      type: 'batch',
+      sessionId: 'sess-1',
+      batch: {
+        fence: 1,
+        items: [makeItemNote('item-1', 'other-chat')],
+        submissions: [],
+        cursor: { epoch: 1, sequence: 2 },
+        hasMore: false
+      }
     }
-    expect(await projectBotItemOwnerQueuePublication(pub, deps)).toBe(pub)
+    const projectedBatch = await projectBotItemOwnerSubscribeEvent(legacyBatch, deps)
+    expect(
+      projectedBatch.type === 'batch' &&
+        projectedBatch.batch.items[0]?.body.kind === 'bot-item-note'
+        ? projectedBatch.batch.items[0].body.owner
+        : null
+    ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
 
-    const batch = {
-      type: 'batch' as const,
-      items: [makeItemNote('item-1', 'owner', { botId: 'bot-review', name: 'Review Bot' })],
-      cursor: { epoch: 1, sequence: 2 }
+    // >100 legacy queued cards make forward progress across publications instead of stranding #101.
+    const pub = { queuedMessages: cards, queuePause: null, nextQueuedMessageId: null }
+    await projectBotItemOwnerQueuePublication(pub, deps)
+    const secondPub = await projectBotItemOwnerQueuePublication(pub, deps)
+    const lastFrom = secondPub.queuedMessages[100]?.body.from
+    expect(
+      lastFrom?.orchestration?.message === 'mail-notice' ? lastFrom.orchestration.itemOwner : null
+    ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+  })
+
+  it('preserves itemOwner when saving a human edit to a queued item-mail card', () => {
+    const card = makeQueuedItemMail('msg_item_e10', { botId: 'bot-review', name: 'Review Bot' })
+    const fingerprint = agentSessionSendBodyFingerprint('sess-1', card.body)
+    const decision = queuedMessageUpdateDecision(
+      {
+        messageId: card.messageId,
+        position: 0,
+        body: card.body,
+        fingerprint,
+        state: 'returned',
+        deliveryMode: 'queue',
+        unattended: false,
+        holdReason: null,
+        returnedReason: 'failed',
+        returnedRejection: null,
+        createdAt: 1000
+      },
+      'sess-1',
+      {
+        messageId: card.messageId,
+        expectedBodyFingerprint: fingerprint,
+        text: 'Edited answer text'
+      }
+    )
+    expect(decision.status).toBe('ready')
+    if (decision.status === 'ready') {
+      expect(decision.body.from).toBeUndefined()
+      expect(decision.body.itemOwner).toEqual({ botId: 'bot-review', name: 'Review Bot' })
     }
-    expect(await projectBotItemOwnerSubscribeEvent(batch, deps)).toBe(batch)
   })
 })

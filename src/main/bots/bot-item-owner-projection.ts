@@ -1,5 +1,5 @@
 // Authoritative owning-bot projection for Orca-authored item mail (at admission and on legacy reads)
-// and legacy passive item notes. Bounded, deduplicated, never mutates stored records or blocks delivery.
+// and legacy passive item notes. Bounded, deduplicated, cached on immutable IDs, never mutates storage.
 import type { Bot } from '../../shared/bot-types'
 import type {
   AgentSessionHistoryResult,
@@ -28,11 +28,46 @@ import type { BotItemsRemote } from './bot-items-ops'
 const ITEM_OWNER_READ_TIMEOUT_MS = 2_000
 const MAX_LEGACY_MAIL_IDS = 100
 const MAX_LEGACY_ITEM_UIDS = 200
+const MAX_CACHED_MAIL_UIDS = 500
+const MAX_CACHED_ITEM_OWNERS = 1_000
 
 export type BotItemOwnerProjectionDeps = {
   existingStore: () => Promise<Pick<BotItemsRemote, 'ownerBotIds'> | null>
   bots: () => readonly Pick<Bot, 'id' | 'name'>[]
   getOrchestrationDb: () => Pick<OrchestrationDb, 'getMessageById'> | null
+}
+
+/** Immutable mailId -> item UIDs cache scoped per orchestration DB instance. */
+const mailUidsCacheByDb = new WeakMap<object, Map<string, readonly string[]>>()
+/** Immutable item UID -> ownerBotId (or null when absent) cache scoped per items store instance. */
+const ownerBotIdCacheByStore = new WeakMap<object, Map<string, string | null>>()
+
+function boundedSet<K, V>(cache: Map<K, V>, key: K, value: V, max: number): void {
+  if (!cache.has(key) && cache.size >= max) {
+    const oldest = cache.keys().next()
+    if (!oldest.done) {
+      cache.delete(oldest.value)
+    }
+  }
+  cache.set(key, value)
+}
+
+function mailUidsCacheFor(db: object): Map<string, readonly string[]> {
+  let cache = mailUidsCacheByDb.get(db)
+  if (!cache) {
+    cache = new Map()
+    mailUidsCacheByDb.set(db, cache)
+  }
+  return cache
+}
+
+function ownerBotIdCacheFor(store: object): Map<string, string | null> {
+  let cache = ownerBotIdCacheByStore.get(store)
+  if (!cache) {
+    cache = new Map()
+    ownerBotIdCacheByStore.set(store, cache)
+  }
+  return cache
 }
 
 function botCatalogIndex(bots: readonly Pick<Bot, 'id' | 'name'>[]): Map<string, BotItemOwner> {
@@ -49,7 +84,7 @@ function botCatalogIndex(bots: readonly Pick<Bot, 'id' | 'name'>[]): Map<string,
 /** Single owning bot only when every referenced item resolves to the exact same bot in the catalog. */
 function singleOwnerForUids(
   uids: readonly string[],
-  ownerByUid: Record<string, string>,
+  ownerByUid: ReadonlyMap<string, string | null>,
   catalog: ReadonlyMap<string, BotItemOwner>
 ): BotItemOwner | null {
   if (uids.length === 0) {
@@ -57,7 +92,7 @@ function singleOwnerForUids(
   }
   let botId: string | null = null
   for (const uid of uids) {
-    const found = ownerByUid[uid]
+    const found = ownerByUid.get(uid)
     if (!found) {
       return null
     }
@@ -70,20 +105,41 @@ function singleOwnerForUids(
   return botId ? (catalog.get(botId) ?? null) : null
 }
 
+/** Single bounded timeout covering store open and batch lookup; caches immutable uid -> ownerBotId. */
 async function readOwnerByUid(
   existingStore: BotItemOwnerProjectionDeps['existingStore'],
   uids: readonly string[]
-): Promise<Record<string, string> | null> {
+): Promise<Map<string, string | null> | null> {
   if (uids.length === 0) {
     return null
   }
   try {
-    const store = await withTimeout(existingStore(), ITEM_OWNER_READ_TIMEOUT_MS, null)
-    if (!store) {
-      return null
-    }
     return await withTimeout(
-      (async () => store.ownerBotIds(uids))(),
+      (async () => {
+        const store = await existingStore()
+        if (!store) {
+          return null
+        }
+        const cache = ownerBotIdCacheFor(store)
+        const result = new Map<string, string | null>()
+        const uncached: string[] = []
+        for (const uid of uids) {
+          if (cache.has(uid)) {
+            result.set(uid, cache.get(uid) ?? null)
+          } else if (uncached.length < MAX_LEGACY_ITEM_UIDS) {
+            uncached.push(uid)
+          }
+        }
+        if (uncached.length > 0) {
+          const fetched = await store.ownerBotIds(uncached)
+          for (const uid of uncached) {
+            const ownerBotId = fetched[uid] ?? null
+            boundedSet(cache, uid, ownerBotId, MAX_CACHED_ITEM_OWNERS)
+            result.set(uid, ownerBotId)
+          }
+        }
+        return result
+      })(),
       ITEM_OWNER_READ_TIMEOUT_MS,
       null
     )
@@ -131,7 +187,7 @@ function isLegacyNoteMissingOwner(item: AgentJournalRenderItem): boolean {
   return (
     item.body.kind === 'bot-item-note' &&
     item.body.owner === undefined &&
-    (item.body.by === 'owner' || item.body.by === 'other-agent') &&
+    (item.body.by === 'owner' || item.body.by === 'other-agent' || item.body.by === 'other-chat') &&
     item.body.entries.length > 0
   )
 }
@@ -139,22 +195,32 @@ function isLegacyNoteMissingOwner(item: AgentJournalRenderItem): boolean {
 function resolveMailUids(
   db: Pick<OrchestrationDb, 'getMessageById'> | null,
   mailIds: readonly string[]
-): Map<string, string[]> {
-  const result = new Map<string, string[]>()
+): Map<string, readonly string[]> {
+  const result = new Map<string, readonly string[]>()
   if (!db || mailIds.length === 0) {
     return result
   }
-  for (const id of mailIds.slice(0, MAX_LEGACY_MAIL_IDS)) {
+  const cache = mailUidsCacheFor(db)
+  let dbReads = 0
+  for (const id of mailIds) {
     if (result.has(id)) {
       continue
     }
+    const cached = cache.get(id)
+    if (cached !== undefined) {
+      result.set(id, cached)
+      continue
+    }
+    if (dbReads >= MAX_LEGACY_MAIL_IDS) {
+      continue
+    }
+    dbReads++
     try {
       const row = db.getMessageById(id)
-      if (row && row.from_handle === BOT_ITEM_MAIL_SENDER) {
-        result.set(id, botItemMailPayloadUids(row.payload))
-      } else {
-        result.set(id, [])
-      }
+      const uids =
+        row && row.from_handle === BOT_ITEM_MAIL_SENDER ? botItemMailPayloadUids(row.payload) : []
+      boundedSet(cache, id, uids, MAX_CACHED_MAIL_UIDS)
+      result.set(id, uids)
     } catch {
       result.set(id, [])
     }
@@ -165,7 +231,7 @@ function resolveMailUids(
 function collectQueuedMailUids(
   cards: readonly AgentSessionQueuedMessage[],
   db: Pick<OrchestrationDb, 'getMessageById'> | null
-): { mailUids: Map<string, string[]>; cardIds: Map<string, string[]> } {
+): { mailUids: Map<string, readonly string[]>; cardIds: Map<string, string[]> } {
   const cardIds = new Map<string, string[]>()
   const uniqueMailIds = new Set<string>()
   for (const card of cards) {
@@ -175,9 +241,7 @@ function collectQueuedMailUids(
     }
     cardIds.set(card.messageId, ids)
     for (const id of ids) {
-      if (uniqueMailIds.size < MAX_LEGACY_MAIL_IDS) {
-        uniqueMailIds.add(id)
-      }
+      uniqueMailIds.add(id)
     }
   }
   return { mailUids: resolveMailUids(db, [...uniqueMailIds]), cardIds }
@@ -186,8 +250,8 @@ function collectQueuedMailUids(
 function withQueuedItemOwners(
   cards: readonly AgentSessionQueuedMessage[],
   cardIds: ReadonlyMap<string, string[]>,
-  mailUids: ReadonlyMap<string, string[]>,
-  ownerByUid: Record<string, string>,
+  mailUids: ReadonlyMap<string, readonly string[]>,
+  ownerByUid: ReadonlyMap<string, string | null>,
   catalog: ReadonlyMap<string, BotItemOwner>
 ): AgentSessionQueuedMessage[] | null {
   let changed = false
@@ -229,7 +293,7 @@ function withQueuedItemOwners(
 
 function withNoteOwners(
   items: readonly AgentJournalRenderItem[],
-  ownerByUid: Record<string, string>,
+  ownerByUid: ReadonlyMap<string, string | null>,
   catalog: ReadonlyMap<string, BotItemOwner>
 ): AgentJournalRenderItem[] | null {
   let changed = false
@@ -267,13 +331,11 @@ export async function projectBotItemOwnerHistory(
   }
   const { mailUids, cardIds } = legacyCards
     ? collectQueuedMailUids(cards, deps.getOrchestrationDb())
-    : { mailUids: new Map<string, string[]>(), cardIds: new Map<string, string[]>() }
+    : { mailUids: new Map<string, readonly string[]>(), cardIds: new Map<string, string[]>() }
   const uids = new Set<string>()
   for (const list of mailUids.values()) {
     for (const uid of list) {
-      if (uids.size < MAX_LEGACY_ITEM_UIDS) {
-        uids.add(uid)
-      }
+      uids.add(uid)
     }
   }
   if (legacyNotes) {
@@ -282,9 +344,7 @@ export async function projectBotItemOwnerHistory(
         continue
       }
       for (const entry of item.body.entries) {
-        if (uids.size < MAX_LEGACY_ITEM_UIDS) {
-          uids.add(entry.uid)
-        }
+        uids.add(entry.uid)
       }
     }
   }
@@ -328,9 +388,7 @@ export async function projectBotItemOwnerQueuePublication(
   const uids = new Set<string>()
   for (const list of mailUids.values()) {
     for (const uid of list) {
-      if (uids.size < MAX_LEGACY_ITEM_UIDS) {
-        uids.add(uid)
-      }
+      uids.add(uid)
     }
   }
   if (uids.size === 0) {
@@ -356,7 +414,11 @@ export async function projectBotItemOwnerSubscribeEvent(
   deps: Pick<BotItemOwnerProjectionDeps, 'existingStore' | 'bots'>
 ): Promise<AgentSessionSubscribeEvent> {
   const items =
-    event.type === 'snapshot' ? event.page.items : event.type === 'batch' ? event.items : null
+    event.type === 'snapshot'
+      ? event.page.items
+      : event.type === 'batch'
+        ? event.batch.items
+        : null
   if (!items || !items.some(isLegacyNoteMissingOwner)) {
     return event
   }
@@ -366,9 +428,7 @@ export async function projectBotItemOwnerSubscribeEvent(
       continue
     }
     for (const entry of item.body.entries) {
-      if (uids.size < MAX_LEGACY_ITEM_UIDS) {
-        uids.add(entry.uid)
-      }
+      uids.add(entry.uid)
     }
   }
   if (uids.size === 0) {
@@ -384,5 +444,5 @@ export async function projectBotItemOwnerSubscribeEvent(
   }
   return event.type === 'snapshot'
     ? { ...event, page: { ...event.page, items: nextItems } }
-    : { ...event, items: nextItems }
+    : { ...event, batch: { ...event.batch, items: nextItems } }
 }

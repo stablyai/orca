@@ -29345,7 +29345,11 @@
           "linked": "{{chat}} · {{link}} 연결함: {{items}}"
         },
         "anotherChat": "다른 채팅",
-        "anotherAgent": "다른 에이전트"
+        "anotherAgent": "다른 에이전트",
+        "forBotLead": "대상:",
+        "forBot": "{{name}} 대상",
+        "itemUpdate": "항목 업데이트",
+        "itemUpdateForBot": "항목 업데이트, {{name}} 대상"
       },
       "chatFallback": "채팅",
       "comment": {

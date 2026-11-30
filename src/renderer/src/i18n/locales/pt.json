@@ -29595,7 +29595,11 @@
           "linkedMany": "{{chat}} vinculou {{count}} links a {{items}}",
           "linked": "{{chat}} vinculou {{link}} a {{items}}"
         },
-        "anotherChat": "Outro chat"
+        "anotherChat": "Outro chat",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Atualização do item",
+        "itemUpdateForBot": "Atualização do item, para {{name}}"
       },
       "comment": {
         "add": "Adicione um comentário…",

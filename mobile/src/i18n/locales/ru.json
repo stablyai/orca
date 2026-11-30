@@ -7204,7 +7204,11 @@
           "linked": "{{chat}} привязал {{link}} к {{items}}"
         },
         "anotherChat": "Другой чат",
-        "anotherAgent": "Другой агент"
+        "anotherAgent": "Другой агент",
+        "forBotLead": "Для",
+        "forBot": "Для {{name}}",
+        "itemUpdate": "Обновление элемента",
+        "itemUpdateForBot": "Обновление элемента, для {{name}}"
       },
       "status": {
         "planned": "Запланировано",

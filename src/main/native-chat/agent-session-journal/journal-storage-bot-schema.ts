@@ -257,9 +257,10 @@ export const storedBotItemNote = {
   owner: lazyZodSchema(() =>
     z
       .object({
-        botId: z.string(),
-        name: z.string()
+        botId: z.unknown().optional(),
+        name: z.unknown().optional()
       })
+      .nullable()
       .optional()
   )
 }

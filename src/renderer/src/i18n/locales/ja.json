@@ -28651,7 +28651,11 @@
           "linked": "{{chat}} が {{link}} を {{items}} にリンクしました"
         },
         "anotherChat": "別のチャット",
-        "anotherAgent": "別の Agent"
+        "anotherAgent": "別の Agent",
+        "forBotLead": "担当:",
+        "forBot": "{{name}} 宛て",
+        "itemUpdate": "項目の更新",
+        "itemUpdateForBot": "項目の更新、{{name}} 宛て"
       },
       "chatFallback": "チャット",
       "comment": {

@@ -176,7 +176,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
     ) : null
   const spokenHead = isItemMail
     ? itemOwnerName
-      ? `${itemUpdateLabel} ${t('bots.items.chat.forBot', 'For {{name}}', { name: itemOwnerName })}`
+      ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', { name: itemOwnerName })
       : itemUpdateLabel
     : `${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${
         items.length > 0

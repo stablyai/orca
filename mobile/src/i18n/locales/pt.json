@@ -6678,7 +6678,11 @@
           "linked": "{{chat}} vinculou {{link}} a {{items}}"
         },
         "anotherChat": "Outro chat",
-        "anotherAgent": "Outro agente"
+        "anotherAgent": "Outro agente",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Atualização do item",
+        "itemUpdateForBot": "Atualização do item, para {{name}}"
       },
       "status": {
         "planned": "Planejado",

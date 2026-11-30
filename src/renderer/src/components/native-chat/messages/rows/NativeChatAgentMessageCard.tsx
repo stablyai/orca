@@ -150,12 +150,18 @@ export function NativeChatAgentMessageCard({
       }
       badge={isItemMail ? null : agentMessageBadge(worker, view.dot)}
       kind={isItemMail ? null : kindWord(heading, t)}
-      lead={isItemMail ? itemUpdateLabel : words}
-      spokenNames={
+      lead={
         isItemMail
           ? itemOwnerName
-            ? t('bots.items.chat.forBot', 'For {{name}}', { name: itemOwnerName })
-            : ''
+            ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', {
+                name: itemOwnerName
+              })
+            : itemUpdateLabel
+          : words
+      }
+      spokenNames={
+        isItemMail
+          ? ''
           : `${label}${shown.length + more > 1 ? ` +${shown.length + more - 1}` : ''}${items.length > 0 ? ` ${forItems} ${items.map((item) => item.title).join(', ')}` : ''}`
       }
       names={(spoken) =>

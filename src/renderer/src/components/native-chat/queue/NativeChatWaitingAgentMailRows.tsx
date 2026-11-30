@@ -113,11 +113,10 @@ function heldRowLabel(
 ): string {
   const notSent = t('components.native-chat.agentMessage.row.notSentYet', 'not sent yet')
   if (isBotItemMailSource(from)) {
-    const itemUpdate = t('bots.items.chat.itemUpdate', 'Item update')
     const ownerName = resolveBotItemOwnerName(botItemMailOwner(from))
     const head = ownerName
-      ? `${itemUpdate} ${t('bots.items.chat.forBot', 'For {{name}}', { name: ownerName })}`
-      : itemUpdate
+      ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', { name: ownerName })
+      : t('bots.items.chat.itemUpdate', 'Item update')
     return `${head}, ${notSent}`
   }
   const heading = agentMessageHeading(from, message)
