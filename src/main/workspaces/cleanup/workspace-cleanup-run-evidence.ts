@@ -16,6 +16,7 @@ import {
 import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
+import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -245,6 +246,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       return needsGitEvidence(summary, rules, now)
     })
     .map((summary) => summary.worktreeId)
+  if (gitTargets.length > 0) {
+    await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: gitTargets, signal })
+  }
   const candidates = await scanTargets(store, runtime, gitTargets, signal)
   const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
   const scanned = new Set(gitTargets)
