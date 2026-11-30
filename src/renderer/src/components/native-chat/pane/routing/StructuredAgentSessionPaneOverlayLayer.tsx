@@ -224,16 +224,18 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}
-        {roomTabs.map((tab) => (
-          <RoomOverlaySlot
-            key={tab.id}
-            tab={tab}
-            isActive={isActive(tab)}
-            isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
-            hasSplitGroups={groups.length > 1}
-            onFocusOwningGroup={focusOwningGroup}
-          />
-        ))}
+        {roomTabs.map((tab) =>
+          isActive(tab) ? (
+            <RoomOverlaySlot
+              key={tab.id}
+              tab={tab}
+              isActive
+              isFocusedGroup={tab.groupId === activeGroupId}
+              hasSplitGroups={groups.length > 1}
+              onFocusOwningGroup={focusOwningGroup}
+            />
+          ) : null
+        )}
       </>
     )
   }
