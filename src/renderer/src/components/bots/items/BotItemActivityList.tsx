@@ -280,13 +280,14 @@ export function BotItemActivityList({
     []
   )
   // The rail runs through the event glyphs; each glyph and card sits on the panel fill over it.
+  // The list is its own width container, so an event's time wraps by the room its line really has.
   return (
     <>
       <div
         ref={list}
         // Comments and events quote into the item's comment box, as replies do into chat's composer.
         {...NATIVE_CHAT_QUOTE_SOURCE_PROPS}
-        className="relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
+        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
       >
         {entries.map((entry) => {
           // An answer reads on its question's lines.
@@ -332,11 +333,15 @@ export function BotItemActivityList({
                   <EventBody event={entry.event} item={item} />
                 )}
               </div>
-              <NativeChatMessageTimestamp
-                timestamp={entry.at}
-                // A narrow pane puts the time under the line, so dates don't squeeze it.
-                className="shrink-0 text-2xs text-muted-foreground @max-[340px]:basis-full @max-[340px]:pl-7"
-              />
+              {/* A narrow list (under 320px: a pane of about 340px) puts the time under the line, so
+                  dates don't squeeze it. The wrapper takes the full row, so the time's hover area and
+                  tooltip stay on the date itself. */}
+              <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
+                <NativeChatMessageTimestamp
+                  timestamp={entry.at}
+                  className="text-2xs text-muted-foreground"
+                />
+              </span>
             </div>
           )
         })}

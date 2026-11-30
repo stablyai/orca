@@ -10,6 +10,20 @@ import type {
 
 export const BOT_REQUEST_CARD_PRESENTATION = 'bot-request'
 
+/** How long an ask waits for its result after it is sent; the asked bot often accepts at once and
+ *  reports hours later. */
+export const BOT_ASK_WAIT_HOURS = 24
+
+/** Whether a request card still rereads its outcome: until it has one, and for the wait after it was
+ *  sent, since a result can follow the acceptance. An older answered card stays as it is. */
+export function botRequestCardRereads(
+  settled: boolean,
+  sentAt: number | null,
+  now: number
+): boolean {
+  return !settled || sentAt === null || now - sentAt < BOT_ASK_WAIT_HOURS * 3_600_000
+}
+
 export const BotRequestCardSchema = lazyZodSchema(() =>
   z.object({
     toBotId: z.string().min(1),
