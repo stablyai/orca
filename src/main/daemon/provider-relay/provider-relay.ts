@@ -54,6 +54,7 @@ export class ProviderRelay {
     const stdout = options.managed.child.stdout
     this.input = new ProviderRelayInput(options.managed.child.stdin)
     this.pending.toAgent = (line) => this.attachment === null && this.input.writeLine(line)
+    this.pending.onDialogExpired = () => this.updateReading()
     this.spool = new ProviderRelaySpool({
       path: options.spoolPath,
       deliver: (record) => this.deliver(record),

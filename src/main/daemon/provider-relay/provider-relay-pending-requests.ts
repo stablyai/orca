@@ -98,7 +98,9 @@ export class ProviderRelayPendingRequests {
     return this.pending.size
   }
 
-  private readonly dialogAsks = new ProviderRelayDialogAsks()
+  private readonly dialogAsks = new ProviderRelayDialogAsks(() => this.onDialogExpired())
+  /** A held ask timed out: the relay reads its table again, since it may have freed it. */
+  onDialogExpired: () => void = () => {}
 
   private readonly starts = new ProviderRelayStartApprovals()
 
@@ -121,6 +123,7 @@ export class ProviderRelayPendingRequests {
     this.pending.clear()
     this.writing.clear()
     this.starts.clear()
+    this.dialogAsks.clear()
     this.pendingChars = 0
   }
 

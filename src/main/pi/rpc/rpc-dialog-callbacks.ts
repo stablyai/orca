@@ -11,7 +11,12 @@ import { PiRpcBackgroundWork } from './background-work/rpc-background-work'
 import { PiRpcSubagents } from './rpc-subagents'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 
-type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
+type Callback = {
+  presentation: PiRpcDialogPresentation
+  claimed: boolean
+  bytes: number
+  timer?: ReturnType<typeof setTimeout>
+}
 const DECORATION = new Set(['notify', 'setStatus', 'setWidget', 'setTitle', 'setEditorText'])
 
 export class PiRpcDialogCallbacks {
@@ -79,8 +84,19 @@ export class PiRpcDialogCallbacks {
     ) {
       throw new Error('Pi dialog identity or capacity violation')
     }
-    this.pending.set(key, { presentation, claimed: false, bytes })
+    const callback: Callback = { presentation, claimed: false, bytes }
+    this.pending.set(key, callback)
     this.pendingBytes += bytes
+    // Pi drops a question its timeout ends without a word; the chat lets it go then too.
+    if (typeof frame.timeout === 'number' && Number.isFinite(frame.timeout) && frame.timeout > 0) {
+      callback.timer = setTimeout(() => {
+        if (this.pending.get(key) === callback && !callback.claimed) {
+          this.forget(key, callback)
+          this.lane.apply([{ type: 'request.withdrawn', request: key }])
+        }
+      }, frame.timeout)
+      callback.timer.unref?.()
+    }
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
   }
 
@@ -112,16 +128,22 @@ export class PiRpcDialogCallbacks {
       if (answer) {
         await this.send({ type: 'extension_ui_response', id: callback.presentation.id, ...reply })
       }
-      this.pending.delete(key)
-      this.pendingBytes -= callback.bytes
+      this.forget(key, callback)
     } catch (error) {
       callback.claimed = false
       throw error
     }
   }
 
+  private forget(key: string, callback: Callback): void {
+    clearTimeout(callback.timer)
+    this.pending.delete(key)
+    this.pendingBytes -= callback.bytes
+  }
+
   cancelAll(): void {
     for (const [key, callback] of this.pending) {
+      clearTimeout(callback.timer)
       this.lane.apply([{ type: 'request.withdrawn', request: key }])
       void this.send({
         type: 'extension_ui_response',
