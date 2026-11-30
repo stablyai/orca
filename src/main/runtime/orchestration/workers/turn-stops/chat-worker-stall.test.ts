@@ -270,7 +270,12 @@ it('keys a stall on the same tool live and after a restart when a parallel call 
   await worker.write('tool-b', toolCall('running'))
   await worker.write('tool-b', toolCall('completed'))
   // Tool A streams more output, then finishes: the newest-created finished call (B) keys it.
-  await worker.write('tool-a', { ...toolCall('running'), input: { command: 'make all' } })
+  await worker.write('tool-a', {
+    kind: 'tool-call',
+    name: 'Bash',
+    input: { command: 'make all' },
+    state: 'running'
+  })
   await worker.write('tool-a', toolCall('completed'))
   await vi.advanceTimersByTimeAsync(12 * MINUTE)
   expect(worker.mail()).toHaveLength(1)

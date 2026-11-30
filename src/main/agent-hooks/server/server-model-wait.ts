@@ -1,10 +1,8 @@
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { PaneTimers } from './program-status/pane-timers'
-import {
-  createTranscriptNativeWatcher,
-  type TranscriptNativeWatcher
-} from '../../../shared/agent-hook-listener/transcripts/transcript-native-watcher'
+import type { TranscriptNativeWatcher } from '../../../shared/agent-hook-listener/transcripts/transcript-native-watcher'
+import { watchTranscriptOnce } from './model-wait-transcript-watch'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
 import type { NormalizedLocalHook } from './server-types'
 import { isValidPaneKey, paneCacheKeyMatchesTab } from './server-status-identity'
@@ -256,31 +254,22 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   /** One native watch on the transcript instead of a timer; a change brings the timer back, set for
    *  when that change could be ten quiet minutes old. False where the watch can't bind (remote). */
   private suspendModelWait(wait: PaneModelWait): boolean {
-    if (!wait.transcriptPath || wait.watcher) {
-      return Boolean(wait.watcher)
+    if (!wait.watcher && wait.transcriptPath) {
+      const watcher = watchTranscriptOnce(wait.transcriptPath, () => {
+        if (wait.watcher !== watcher) {
+          return
+        }
+        wait.watcher = undefined
+        const key = [...this.modelWaits].find(([, value]) => value === wait)?.[0]
+        if (key) {
+          this.modelWaitTimers.deferUnlessPending(key, TERMINAL_MODEL_WAIT_MS, (k) => {
+            void this.modelWaitElapsed(k)
+          })
+        }
+      })
+      wait.watcher = watcher ?? undefined
     }
-    const resume = (): void => {
-      watcher.dispose()
-      if (wait.watcher !== watcher) {
-        return
-      }
-      wait.watcher = undefined
-      const key = [...this.modelWaits].find(([, value]) => value === wait)?.[0]
-      if (key) {
-        this.modelWaitTimers.deferUnlessPending(key, TERMINAL_MODEL_WAIT_MS, (k) => {
-          void this.modelWaitElapsed(k)
-        })
-      }
-    }
-    const watcher = createTranscriptNativeWatcher(wait.transcriptPath, resume, resume, {
-      watchParent: false
-    })
-    if (!watcher.bind()) {
-      watcher.dispose()
-      return false
-    }
-    wait.watcher = watcher
-    return true
+    return wait.watcher !== undefined
   }
 
   private endModelWait(paneKey: string): void {
