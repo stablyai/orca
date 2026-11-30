@@ -21,11 +21,12 @@ export type MobileDictationAutoSendCountdown = {
   readonly conversation: string
   readonly deadline: number
   readonly delayMs: number
-  /** The draft its dictation left; null when its composer can't say. */
-  readonly draft: string | null
+  /** The draft its dictation left. */
+  readonly draft: string
 }
 
-type AutoSendSender = { readonly send: () => void; readonly readDraft?: () => string }
+type AutoSendSender = { readonly send: () => void; readonly readDraft: () => string }
+type WatchDrafts = (onChange: () => void) => () => void
 
 // One dictation, at most one send.
 export class MobileDictationAutoSend {
@@ -39,6 +40,13 @@ export class MobileDictationAutoSend {
   private timer: ReturnType<typeof setTimeout> | null = null
   private readonly senders = new Map<string, AutoSendSender>()
   private readonly listeners = new Set<() => void>()
+  private readonly watchDrafts: WatchDrafts
+  private stopWatchingDrafts: (() => void) | null = null
+
+  // Every draft write reaches the store's listeners, so it is watched only while a countdown runs.
+  constructor(watchDrafts: WatchDrafts) {
+    this.watchDrafts = watchDrafts
+  }
 
   arm(chatScope: string | null, delayMs: number | null): void {
     this.withdraw()
@@ -70,8 +78,9 @@ export class MobileDictationAutoSend {
   start({ partial }: { partial: boolean }): MobileDictationAutoSendCountdown | null {
     const armed = this.armed
     this.armed = null
+    const draftOwner = armed && this.senders.get(armed.scope)
     // A failure that hands over the words heard so far leaves them a draft.
-    if (partial || !armed || !this.senders.has(armed.scope)) {
+    if (partial || !armed || !draftOwner) {
       return null
     }
     const countdown = {
@@ -79,7 +88,7 @@ export class MobileDictationAutoSend {
       conversation: armed.conversation,
       deadline: Date.now() + armed.delayMs,
       delayMs: armed.delayMs,
-      draft: this.senders.get(armed.scope)?.readDraft?.() ?? null
+      draft: draftOwner.readDraft()
     }
     this.timer = setTimeout(() => {
       this.timer = null
@@ -96,7 +105,7 @@ export class MobileDictationAutoSend {
   }
 
   /** `readDraft` lets any edit to the draft besides its own dictation (a Reply's mention) take over. */
-  register(scope: string, send: () => void, readDraft?: () => string): () => void {
+  register(scope: string, send: () => void, readDraft: () => string): () => void {
     const sender: AutoSendSender = { send, readDraft }
     this.senders.set(scope, sender)
     return () => {
@@ -112,15 +121,15 @@ export class MobileDictationAutoSend {
   }
 
   /** The countdown's chat may have had its draft edited; if so, it stays a draft. */
-  readonly draftChanged = (): void => {
+  private readonly draftChanged = (): void => {
     if (this.countdown && this.draftMoved(this.countdown)) {
       this.withdraw()
     }
   }
 
   private draftMoved(countdown: MobileDictationAutoSendCountdown): boolean {
-    const readDraft = this.senders.get(countdown.scope)?.readDraft
-    return countdown.draft !== null && readDraft !== undefined && readDraft() !== countdown.draft
+    const sender = this.senders.get(countdown.scope)
+    return sender !== undefined && sender.readDraft() !== countdown.draft
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -137,6 +146,12 @@ export class MobileDictationAutoSend {
       return
     }
     this.countdown = next
+    if (next && !this.stopWatchingDrafts) {
+      this.stopWatchingDrafts = this.watchDrafts(this.draftChanged)
+    } else if (!next && this.stopWatchingDrafts) {
+      this.stopWatchingDrafts()
+      this.stopWatchingDrafts = null
+    }
     for (const listener of this.listeners) {
       listener()
     }

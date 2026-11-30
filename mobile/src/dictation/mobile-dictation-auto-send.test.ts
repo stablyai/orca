@@ -7,6 +7,8 @@ import {
   subscribeMobileNativeChatDrafts
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 
+const readChatA = () => readMobileNativeChatDraftText('chat-a')
+
 describe('MobileDictationAutoSend', () => {
   let autoSend: MobileDictationAutoSend
   let sent: string[]
@@ -14,9 +16,9 @@ describe('MobileDictationAutoSend', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    autoSend = new MobileDictationAutoSend()
+    autoSend = new MobileDictationAutoSend(subscribeMobileNativeChatDrafts)
     sent = []
-    stale = autoSend.register('chat-a', () => sent.push('chat-a'))
+    stale = autoSend.register('chat-a', () => sent.push('chat-a'), readChatA)
     autoSend.sendsTo('session-1')
   })
 
@@ -49,7 +51,7 @@ describe('MobileDictationAutoSend', () => {
   })
 
   it("keeps the countdown when a newer composer for the same chat replaces the old one's Send", () => {
-    const replaced = autoSend.register('chat-a', () => sent.push('newer'))
+    const replaced = autoSend.register('chat-a', () => sent.push('newer'), readChatA)
     autoSend.arm('chat-a', 2000)
     autoSend.start({ partial: false })
     stale()
@@ -64,7 +66,6 @@ describe('MobileDictationAutoSend', () => {
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])
   })
-
   it("keeps the draft when something besides the field edits it mid-countdown, like a transcript's Reply", () => {
     const room = 'host\0bot-groups:group-1\0group-1'
     autoSend.register(
@@ -72,7 +73,6 @@ describe('MobileDictationAutoSend', () => {
       () => sent.push(readMobileNativeChatDraftText(room)),
       () => readMobileNativeChatDraftText(room)
     )
-    const unsubscribe = subscribeMobileNativeChatDrafts(autoSend.draftChanged)
     setMobileNativeChatDraftText(room, 'what was dictated')
     autoSend.arm(room, 2000)
     autoSend.start({ partial: false })
@@ -81,6 +81,5 @@ describe('MobileDictationAutoSend', () => {
     expect(autoSend.getSnapshot()).toBeNull()
     vi.advanceTimersByTime(2000)
     expect(sent).toEqual([])
-    unsubscribe()
   })
 })
