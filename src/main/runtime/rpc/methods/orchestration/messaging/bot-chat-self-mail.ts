@@ -24,11 +24,16 @@ export function toOtherChat(receiving: ReceivingBot, senderSessionId: string | n
 /** A background job's exit wake to its own chat is that chat's mail, not a request: sent as the chat
  *  (bound to its own chat), or by a local helper with no identity, to an unpaused bot's chat by address. */
 export function isOwnBackgroundWake(
-  { from, pairedSender, pairedDevice }: ActingMail,
+  { from, pairedSender, pairedDevice, params }: ActingMail,
   receiving: ReceivingBot,
   callerSessionId: string | undefined
 ): boolean {
+  const type = params?.type ?? 'status'
   if (!isBackgroundWakeSender(from) || receiving.via !== 'address' || receiving.newChat) {
+    return false
+  }
+  // A wake tells the chat its job ended; a handoff or new work goes through the bot's policy.
+  if (type !== 'question' && type !== 'status') {
     return false
   }
   return callerSessionId

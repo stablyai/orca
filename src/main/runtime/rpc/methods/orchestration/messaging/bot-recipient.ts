@@ -189,6 +189,7 @@ export type ActingMail = {
   /** Set when the mail came from an agent on a paired computer, or over a paired device's connection. */
   pairedSender?: PairedSender
   pairedDevice?: boolean
+  params?: { type?: string }
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
   carriedAskers?: readonly BotRequestAsker[]
 }
