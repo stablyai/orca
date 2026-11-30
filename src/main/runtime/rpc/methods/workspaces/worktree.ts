@@ -38,7 +38,6 @@ import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-r
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
-import { WORKSPACE_CLEANUP_SCAN_METHOD } from './workspace-cleanup-scan-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
@@ -90,7 +89,6 @@ export const WORKTREE_METHODS = [
   }),
   WORKTREE_SHOW_METHOD,
   WORKTREE_SLEEP_METHOD,
-  WORKSPACE_CLEANUP_SCAN_METHOD,
   defineMethod({
     name: 'worktree.activate',
     permission: 'workspace',
