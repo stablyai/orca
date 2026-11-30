@@ -24,7 +24,7 @@ describe('RelayReconnectController held retries', () => {
     return { reconnect, onRetry, onRetryPaused }
   }
 
-  it('stops timed offline retries while unheld and resumes at the original due time', () => {
+  it('stops timed offline retries while unheld and redials once when held again', () => {
     const { reconnect, onRetry, onRetryPaused } = controller()
     reconnect.registerFailure(hostOffline())
     reconnect.setHeld(false)

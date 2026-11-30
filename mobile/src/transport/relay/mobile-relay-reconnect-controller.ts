@@ -56,7 +56,8 @@ export class RelayReconnectController {
   // Gate reprobes already escalate to 15 min, so only the fast cooldown retry pauses.
   setHeld(held: boolean): void {
     if (this.retryTimer.setHeld(held, this.recoveryGate !== null)) {
-      // Goes through deferral(), so a cooldown still pending keeps its due time.
+      // A screen opening the host dials now; owed only once per pause, so navigation cannot spin it.
+      this.nextAttemptAt = 0
       this.onRetry()
     }
   }
