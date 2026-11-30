@@ -1,3 +1,4 @@
+import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-relay-placed-records'
 import {
   detachProviderRelayForQuit,
   detachProviderRelayToDaemon,
@@ -74,6 +75,13 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
   /** Chats whose close here proved their part ended (until one opens here again): their run is
    *  over though the server runs on for others. */
   readonly endedChats = new Set<string>()
+
+  /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
+   *  sharing off opens it on its own server. */
+  partEnded(sessionId: string, workload: string): void {
+    this.endedChats.add(sessionId)
+    void endProviderRelayPooledRunPart(sessionId, workload)
+  }
 
   /** Every metadata read on this server (hand-offs, close's turn reads) shares these permits. */
   private readonly readPermits = new PrioritySemaphore(CODEX_SHARED_METADATA_READS)

@@ -21,7 +21,6 @@ import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { stopCodexLeaseWriter } from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
-import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-relay-placed-records'
 
 const RELEASE_REQUEST_TIMEOUT_MS = 5_000
 const NO_OWNER_ERROR_CODE = -32000
@@ -174,9 +173,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       } else {
         this.leases.delete(lease)
         if (lease.sessionId !== null && result.writerStopped && result.workloadGone) {
-          this.keep.endedChats.add(lease.sessionId)
-          // Saved too, so a restart with sharing off opens the chat on its own server.
-          void endProviderRelayPooledRunPart(lease.sessionId, lease.id)
+          this.keep.partEnded(lease.sessionId, lease.id)
         }
         this.turns.changed()
         this.router.openSettled()
