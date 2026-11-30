@@ -49,7 +49,7 @@ export class StructuredAgentSessionHost {
     (sessionId) => this.background.read(sessionId),
     (sessionId) => this.runtimeState?.startFlights.projectsStarting(sessionId) ?? false,
     this.sessions,
-    (sessionId, cut) => this.usageLimitContinue?.readState(sessionId, cut),
+    (sessionId, cut) => usageLimit.published(this, sessionId, cut),
     (sessionId, readers) => this.runtimeState?.currentEventSink(sessionId)?.liveText(readers) ?? []
   )
   private readonly tasks = new StructuredAgentSessionTaskQueue()
@@ -74,8 +74,7 @@ export class StructuredAgentSessionHost {
       this.clientDelivery.subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
       this.clientDelivery.readCurrentWork,
-      this.clientDelivery.readChildWork,
-      this.clientDelivery.childWorkIncomplete
+      this.clientDelivery
     )
     this.runtimeState = new StructuredAgentSessionHostRuntimeState(
       deps,
@@ -153,6 +152,7 @@ export class StructuredAgentSessionHost {
   attentionReads = this.reads.attentionReads
   readModelCatalog = this.reads.readModelCatalog
   childAccountHome = this.reads.childAccountHome
+  agentRunning = this.reads.agentRunning
   releaseOffAccount = (...a: [string, () => boolean]) => this.conversationDelivery.offAccount(...a)
 
   handleAdapterEvent = (e: Parameters<EventRecovery['handle']>[0]) => this.eventRecovery.handle(e)
@@ -222,13 +222,13 @@ export class StructuredAgentSessionHost {
   attach = this.entry.attach
   create = this.entry.create
 
-  /** Test-only barrier for streamed event writes. */
-  flushStreamedEvents = (id: string) => this.runtimeState.flushEventSink(id)
+  /** Barrier for streamed event writes; `landed` waits for admitted writes only (relay acks). */
+  flushStreamedEvents = (id: string, landed?: true) => this.runtimeState.flushEventSink(id, landed)
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {
     this.sessions.endPublications()
-    ;[this.conversationDelivery, this.queued.drain].forEach((d) => d.dispose())
+    ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
     this.usageLimitContinue.dispose()
   }
 
@@ -270,7 +270,7 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  private mutations = mutationWiring.structuredAgentSessionMutationDelegates(
+  readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
     () => this.mutationContext(),
     () => this.attachContext()
   )
@@ -325,6 +325,7 @@ export class StructuredAgentSessionHost {
   settleLateDispatch = this.mutations.settleLateDispatch
   publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
   publishBackgroundTasks = (sessionId: string): void => this.background.publish(sessionId)
+  commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
 
   publishChildWorkEvidence = this.clientDelivery.publishChildWork
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)

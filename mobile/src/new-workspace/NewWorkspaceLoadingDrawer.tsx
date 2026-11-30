@@ -10,15 +10,15 @@ import {
   useWindowDimensions
 } from 'react-native'
 import { BOTTOM_DRAWER_SHOW_DURATION_MS } from '../components/bottom-drawer/bottom-drawer-constants'
-import { bottomDrawerStyles } from '../components/bottom-drawer/bottom-drawer-styles'
+import { bottomDrawerStylesSheet } from '../components/bottom-drawer/bottom-drawer-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { NewWorkspaceLoadProgress } from './new-workspace-load-progress'
 import type { ShellOverlayDownload } from '../mobile-web-shell/presentation/shell-overlay-load'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 const CANCEL_DRAG_DISTANCE = 40
 // Longer than the page cover's fade: the overlay WebView itself is still taking its first frames.
@@ -35,7 +35,9 @@ export function NewWorkspaceLoadingDrawer({
   onCancel: () => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const bottomDrawerStyles = useThemedStyles(bottomDrawerStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   const insets = useWindowSafeAreaInsets()
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const { height: screenHeight } = useWindowDimensions()
@@ -126,7 +128,7 @@ export function NewWorkspaceLoadingDrawer({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   body: {
     height: 96,
     alignItems: 'center',

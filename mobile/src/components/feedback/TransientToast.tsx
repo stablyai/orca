@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { AccessibilityInfo, Animated, Pressable, Text, View } from 'react-native'
-import { transientToastStyles } from './transient-toast-styles'
+import { transientToastStylesSheet } from './transient-toast-styles'
+import { toastContent, type ToastContent, type TransientToastAction } from './toast-content'
 import { spacing } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-
-/** One thing to do about the message, such as Restart, beside it in the toast. */
-export type TransientToastAction = { label: string; onPress: () => void }
+import { useThemedStyles } from '../../theme/themed-styles'
 
 /** A message that shows for three seconds (five with an action), for surfaces that cover the session's own toast. */
 export function useTransientToast() {
@@ -27,7 +25,13 @@ export function useTransientToast() {
       next ? 5_000 : 3_000
     )
   }, [])
-  const showToast = useCallback((text: string) => show(text), [show])
+  const showToast = useCallback(
+    (toast: string | ToastContent) => {
+      const { message: text, action: next } = toastContent(toast)
+      show(text, next ?? undefined)
+    },
+    [show]
+  )
   return { message, action, showToast, showActionToast: show }
 }
 
@@ -40,7 +44,7 @@ export function TransientToast({
   bottomInset: number
   action?: TransientToastAction | null
 }) {
-  useMobileColorScheme()
+  const transientToastStyles = useThemedStyles(transientToastStylesSheet)
   // The live region stays mounted so a screen reader hears the message appear; the page has no announceForAccessibility.
   return (
     <View
@@ -55,7 +59,10 @@ export function TransientToast({
             onPress={action.onPress}
             hitSlop={12}
             accessibilityRole="button"
-            style={({ pressed }) => pressed && transientToastStyles.actionPressed}
+            style={({ pressed }) => [
+              transientToastStyles.actionPress,
+              pressed && transientToastStyles.actionPressed
+            ]}
           >
             <Text style={transientToastStyles.action}>{action.label}</Text>
           </Pressable>
@@ -67,13 +74,41 @@ export function TransientToast({
   )
 }
 
+function AnimatedToast({
+  toast: { message, action },
+  animatedStyle
+}: {
+  toast: ToastContent
+  animatedStyle: ComponentProps<typeof Animated.View>['style']
+}) {
+  const styles = useThemedStyles(transientToastStylesSheet)
+  return (
+    <Animated.View
+      pointerEvents={action ? 'box-none' : 'none'}
+      style={[styles.toast, animatedStyle]}
+    >
+      {action ? (
+        <View style={[styles.toastText, styles.withAction]}>
+          <Text style={styles.message}>{message}</Text>
+          <Pressable
+            onPress={action.onPress}
+            hitSlop={12}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.actionPress, pressed && styles.actionPressed]}
+          >
+            <Text style={styles.action}>{action.label}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Text style={styles.toastText}>{message}</Text>
+      )}
+    </Animated.View>
+  )
+}
+
 export function renderAnimatedToast(
-  message: string | null,
+  toast: string | ToastContent | null,
   animatedStyle: ComponentProps<typeof Animated.View>['style']
 ) {
-  return message ? (
-    <Animated.View pointerEvents="none" style={[transientToastStyles.toast, animatedStyle]}>
-      <Text style={transientToastStyles.toastText}>{message}</Text>
-    </Animated.View>
-  ) : null
+  return toast ? <AnimatedToast toast={toastContent(toast)} animatedStyle={animatedStyle} /> : null
 }

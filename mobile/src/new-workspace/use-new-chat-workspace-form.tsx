@@ -1,3 +1,4 @@
+import { createdWorkspaceWarning } from '../host-new-worktree-session-route'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -8,13 +9,13 @@ import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { TextField } from '../components/composer-input/TextField'
 import { AutoHeight } from '../components/motion/AutoHeight'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
 import { optionalSettingsRead } from '../settings/mobile-settings-read-operations'
 import { useNewWorkspaceExecutionTarget } from './creation/runtime/use-new-workspace-execution-target'
 import { useNewWorkspaceAgentSelection } from './creation/runtime/use-new-workspace-agent-selection'
 import type { NewWorktreeRuntimeSettings } from './creation/runtime/new-worktree-agent-selection'
 import type { NewWorktreeModalProps } from './creation/forms/new-worktree-modal-types'
-import { newWorktreeFormStyles as styles } from './creation/forms/new-worktree-form-styles'
+import { newWorktreeFormStylesSheet } from './creation/forms/new-worktree-form-styles'
 import { useNewWorktreeDrawerNavigation } from './creation/modal/use-new-worktree-drawer-navigation'
 import { newChatWorkspaceSubmission } from './create-chat-workspace'
 import { WorkspaceCreationTabs } from './WorkspaceCreationTabs'
@@ -22,7 +23,7 @@ import { durableDraftRowKey } from '../drafts/durable-draft-rows'
 import { useDurableDraftField } from '../drafts/durable-draft-fields'
 
 export function useNewChatWorkspaceForm(props: NewWorktreeModalProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const [settings, setSettings] = useState<NewWorktreeRuntimeSettings | null>(null)
   const target = useNewWorkspaceExecutionTarget({
@@ -89,7 +90,7 @@ export function useNewChatWorkspaceForm(props: NewWorktreeModalProps) {
         setNote((current) => (current.trim() === result.savedNote ? '' : current))
       }
       props.onClose()
-      props.onCreated(result.worktreeId, result.name, result.warning)
+      props.onCreated(result.worktreeId, result.name, createdWorkspaceWarning(result.warning))
     } catch (failure) {
       setError(
         failure instanceof Error

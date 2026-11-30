@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, View } from 'react-native'
-import { bottomDrawerStyles } from '../components/bottom-drawer/bottom-drawer-styles'
+import { bottomDrawerStylesSheet } from '../components/bottom-drawer/bottom-drawer-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { NewWorkspaceLoadProgress } from './new-workspace-load-progress'
 import type { ShellOverlayDownload } from '../mobile-web-shell/presentation/shell-overlay-load'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 const EXIT_FADE_MS = 220
 
@@ -20,8 +20,10 @@ export function NewWorkspaceLoadingCover({
   download: ShellOverlayDownload | null
   onCancel: () => void
 }) {
+  const bottomDrawerStyles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const { modalMaxWidth } = useResponsiveLayout()
   const [presence] = useState(() => new Animated.Value(1))
   useEffect(() => {
@@ -65,7 +67,7 @@ export function NewWorkspaceLoadingCover({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: {
     alignItems: 'center',

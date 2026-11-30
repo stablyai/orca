@@ -227,9 +227,11 @@ export function useMcpServerActions(args: {
     (server: PhoneMcpServer, onRemoved: () => void) =>
       setConfirm({
         title: t('mcpServers.removeTitle', 'Remove {{name}}?', { name: mcpServerTitle(server) }),
+        // One line for every server: what goes depends on host state the phone can't see for sure
+        // (a credential another entry shares, one this host can't open, a read still pending).
         message: t(
-          'mcpServers.removeMessage',
-          'New sessions won’t have it. You can add it again any time.'
+          'mcpServers.removeMessageSavedData',
+          'Sessions using it may lose access now. This can delete any saved headers, environment variables or sign-in for it. If so, you may need to re-enter them or sign in again to get that access back.'
         ),
         confirmLabel: t('mcpServers.remove', 'Remove'),
         destructive: true,
@@ -259,7 +261,7 @@ export function useMcpServerActions(args: {
         title: t('mcpServers.moveTitle', 'Move {{name}} to Orca?', { name: entry.name }),
         message: t(
           'mcpServers.moveMessage',
-          'Orca removes it from {{agents}} settings and keeps a backup.',
+          'Orca uses a new or existing entry on this host’s MCP server list. It tries to remove eligible copies from the settings for {{agents}}. Before removing entries from a settings file, Orca backs up that file.',
           {
             agents: new Intl.ListFormat(getUiIntlLocale(), { type: 'conjunction' }).format(
               mcpMoveRemovesFrom(entry).map(mcpAgentName)

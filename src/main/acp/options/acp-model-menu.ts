@@ -73,3 +73,18 @@ export function withFastModeOption<T extends Pick<AgentSessionOptionsResult, 'mo
     }
   }
 }
+
+/** The chat server's id for a model value, so one write sets a `#variant` model and its effort. */
+export function acpChatModel(
+  dialect: Pick<AcpDialect, 'chatModelIds' | 'chatModelSplitsVariant'>,
+  value: string,
+  modelOption: SelectOption | null
+): string {
+  const model = dialect.chatModelIds?.get(value) ?? value
+  const hash = dialect.chatModelSplitsVariant ? model.indexOf('#') : -1
+  // A listed id that contains `#` is that model, not a selector.
+  if (hash <= 0 || (modelOption && acpSelectChoices(modelOption).some((c) => c.value === model))) {
+    return model
+  }
+  return `${model.slice(0, hash)}/${model.slice(hash + 1)}`
+}

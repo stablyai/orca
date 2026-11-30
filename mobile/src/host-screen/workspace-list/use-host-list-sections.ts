@@ -32,9 +32,12 @@ import type { HostSidebarFeed } from '../sidebar-feed/use-host-sidebar-feed'
 import type { HostScreenState } from '../use-host-screen-state'
 import { isProjectListRow, type HostBotListing } from '../../bots/host-bot-sections'
 import { useHostBotSections } from '../../bots/use-host-bot-sections'
+import { useHostBotsShownAll } from '../../bots/host-bots-shown-all-store'
+import { drawnHostBotSections } from '../../bots/host-bots-cap'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 export type HostListSectionsInputs = {
   client: RpcClient | null
@@ -53,6 +56,8 @@ export type HostListSectionsInputs = {
   state: HostScreenState
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
+  /** A phone's list caps its Bots section so workspaces start on screen one; a sidebar lists every bot. */
+  capBots: boolean
 }
 
 // What the list builders read beyond the screen's inputs: the rows the Bots sections take, and this phone's highlight.
@@ -84,9 +89,10 @@ function useFilterRepos(
   catalogRepos: readonly SectionRepo[],
   displayWorktrees: Worktree[]
 ): WorkspaceSectionRepo[] {
+  const t = useMobileTranslation()
   return useMemo(
-    () => buildFilterRepos(catalogRepos, displayWorktrees),
-    [catalogRepos, displayWorktrees]
+    () => buildFilterRepos(catalogRepos, displayWorktrees, t),
+    [catalogRepos, displayWorktrees, t]
   )
 }
 
@@ -283,6 +289,7 @@ export function useHostListSections(
     lastVisited,
     lineageStores
   })
+  const shownAll = useHostBotsShownAll(inputs.hostId)
   const { search } = state
   const showPausedBots = useCallback(() => setShowPausedFor(search), [search])
   // Left out before the list is planned, as the desktop's are, so counts and empty sections follow its rules.
@@ -306,13 +313,14 @@ export function useHostListSections(
     const paused = botSections.pausedMatches
       ? { pausedBotMatches: botSections.pausedMatches, showPausedBots }
       : {}
+    const drawnBots = drawnHostBotSections(botSections, inputs.capBots, shownAll)
     return {
       ...base,
       ...paused,
       chatRepos: scoped.chatRepos,
-      sections: [...botSections.sections, ...chats.sections, ...base.sections],
+      sections: [...drawnBots, ...chats.sections, ...base.sections],
       rawSections: [...botSections.sections, ...chats.rawSections, ...base.rawSections],
       repoById: new Map([...base.repoById, ...chats.repoById])
     }
-  }, [base, botSections, chats, scoped.chatRepos, showPausedBots])
+  }, [base, botSections, chats, scoped.chatRepos, showPausedBots, inputs.capBots, shownAll])
 }

@@ -6,6 +6,7 @@ import {
   BotGroupStop,
   BotGroupDelete,
   BotGroupNewThread,
+  BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
@@ -68,6 +69,7 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupReorder,
     handler: (params, context) => {
       assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
       const groups = runtimeBotGroups(context.runtime)
       groups.store.get(params.groupId)
       groups.store.setSidebarOrder(params.groupId, params.sidebarOrder)
@@ -81,6 +83,7 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupRead,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
       return runtimeBotGroups(context.runtime).read(
         params.groupId,
         params.beforeSequence,
@@ -122,7 +125,18 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupNewThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
       return runtimeBotGroups(context.runtime).newThread(params.groupId)
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.renameThread',
+    permission: 'workspace',
+    params: BotGroupRenameThread,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
+      return { group: await runtimeBotGroups(context.runtime).renameThread(params) }
     }
   }),
   defineMethod({

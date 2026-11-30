@@ -1,13 +1,14 @@
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { Text } from 'react-native'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import {
   DownloadProgressBar,
   downloadedMegabytesCaption
 } from '../mobile-web-shell/presentation/DownloadProgressBar'
 import type { ShellOverlayDownload } from '../mobile-web-shell/presentation/shell-overlay-load'
-import { colors, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { typography } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 export function NewWorkspaceLoadProgress({
   download,
@@ -17,7 +18,9 @@ export function NewWorkspaceLoadProgress({
   onBackdrop?: boolean
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const locale = intlLocaleFor(useMobileUiLocale())
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <DownloadProgressBar
@@ -30,14 +33,19 @@ export function NewWorkspaceLoadProgress({
       />
       <Text style={[styles.caption, onBackdrop && { color: colors.onAccent }]}>
         {t('newWorkspace.loadingDrawer.downloadProgress', 'Downloading… {{progress}}', {
-          progress: downloadedMegabytesCaption(download.receivedBytes, download.totalBytes, t)
+          progress: downloadedMegabytesCaption(
+            download.receivedBytes,
+            download.totalBytes,
+            t,
+            locale
+          )
         })}
       </Text>
     </>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   caption: {
     fontSize: typography.metaSize,
     color: colors.textSecondary,

@@ -1,10 +1,12 @@
+import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
+import { AddProjectView } from '../../../project-admission/AddProjectView'
 import { Text, View } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { WorkspaceCreationTabs } from '../../WorkspaceCreationTabs'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import {
@@ -15,14 +17,18 @@ import {
 } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
-import { newWorktreeFormStyles as styles } from './new-worktree-form-styles'
+import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import type { WorkspaceCreationKind, SetupRunPolicy } from './new-worktree-modal-types'
 import { NewWorktreeFormOptions } from './NewWorktreeFormOptions'
 import { NewWorktreeProjectTargetFields } from './NewWorktreeProjectTargetFields'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
-import { WorkspaceCreationTabs } from '../../WorkspaceCreationTabs'
 import { SmartWorkspaceSourceField } from '../../source-selection/presentation/SmartWorkspaceSourceField'
+import { useThemedStyles } from '../../../theme/themed-styles'
+import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
+import { BRANCH_CHOICE_NEEDS_NEWER_HOST } from '../worktree-create-retry'
+import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 type Selection = { label: string; detail?: string }
@@ -35,6 +41,10 @@ export function NewWorktreeForm(props: {
   hasRepos: boolean
   loadError: string | null
   onRetryLoad: () => void
+  /** Add project, shown in this drawer in place of the form (one drawer, never a sheet over it). */
+  addFlow: AddProjectFlow<undefined> | null
+  /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
+  onAddProject: ((way: AddProjectWay) => void) | null
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
@@ -55,6 +65,8 @@ export function NewWorktreeForm(props: {
   error: string
   creating: boolean
   canCreate: boolean
+  /** False for a group's workspace, which takes no branch, note or repo setup. */
+  optionsAvailable: boolean
   onClose: () => void
   onOpenExternalUrl: (url: string) => void
   onOpenProject: () => void
@@ -70,16 +82,17 @@ export function NewWorktreeForm(props: {
   onWaitForSetupChange: (wait: boolean) => void
   onCreate: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const gated = props.sshGate.requiresConnection
-  // Desktop's rule: a git project makes a worktree, a folder project a plain workspace.
-  const title = props.selectedRepoIsGit
-    ? t('components.newWorktreeFormSheet.createWorktree', 'Create worktree')
-    : t('components.newWorktreeFormSheet.createWorkspace', 'Create workspace')
+  // One name with the + that opens it; the project row says whether it makes a worktree.
+  const title = t('components.newWorktreeFormSheet.newWorkspace', 'New workspace')
   const agentLabel = gated
     ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
     : props.selectedAgent.label
+  if (props.addFlow) {
+    return <AddProjectView flow={props.addFlow} />
+  }
   return (
     <>
       <View style={styles.header}>
@@ -114,10 +127,19 @@ export function NewWorktreeForm(props: {
           <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
         </View>
       ) : !props.hasRepos ? (
-        <MobileStateView
-          icon={FolderGit2}
-          title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
-        />
+        props.onAddProject ? (
+          <MobileStateView
+            icon={FolderGit2}
+            title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+          >
+            <AddProjectChoices onPick={props.onAddProject} />
+          </MobileStateView>
+        ) : (
+          <MobileStateView
+            icon={FolderGit2}
+            title={t('components.newWorktreeFormSheet.noProjectsFound', 'No projects found')}
+          />
+        )
       ) : (
         <>
           <NewWorktreeProjectTargetFields
@@ -167,29 +189,49 @@ export function NewWorktreeForm(props: {
             />
           </ListGroup>
 
-          <NewWorktreeFormOptions
-            expanded={props.showAdvanced}
-            composer={props.composer}
-            selectedRepoIsGit={props.selectedRepoIsGit}
-            note={props.note}
-            setupCommand={props.setupCommand}
-            setupSource={props.setupSource}
-            setupRunPolicy={props.setupRunPolicy}
-            setupDecisionChoice={props.setupDecisionChoice}
-            runSetup={props.runSetup}
-            waitForSetup={props.waitForSetup}
-            onExpandedChange={props.onShowAdvancedChange}
-            onNoteChange={props.onNoteChange}
-            onSetupDecisionChange={props.onSetupDecisionChange}
-            onRunSetupChange={props.onRunSetupChange}
-            onWaitForSetupChange={props.onWaitForSetupChange}
-          />
+          {props.optionsAvailable ? (
+            <NewWorktreeFormOptions
+              expanded={props.showAdvanced}
+              composer={props.composer}
+              selectedRepoIsGit={props.selectedRepoIsGit}
+              note={props.note}
+              setupCommand={props.setupCommand}
+              setupSource={props.setupSource}
+              setupRunPolicy={props.setupRunPolicy}
+              setupDecisionChoice={props.setupDecisionChoice}
+              runSetup={props.runSetup}
+              waitForSetup={props.waitForSetup}
+              onExpandedChange={props.onShowAdvancedChange}
+              onNoteChange={props.onNoteChange}
+              onSetupDecisionChange={props.onSetupDecisionChange}
+              onRunSetupChange={props.onRunSetupChange}
+              onWaitForSetupChange={props.onWaitForSetupChange}
+            />
+          ) : null}
 
-          {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
+          {props.error === BRANCH_CHOICE_NEEDS_NEWER_HOST ? (
+            <ListGroup>
+              <HostUpdateNotice
+                variant="row"
+                feature={t(
+                  'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
+                  'Choosing a branch needs a newer version.'
+                )}
+                {...(props.runTarget &&
+                parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'
+                  ? { serverName: props.runTarget.label }
+                  : {})}
+              />
+            </ListGroup>
+          ) : props.error ? (
+            <Text style={styles.error}>{props.error}</Text>
+          ) : null}
           <View style={styles.footer}>
             <SheetPrimaryButton
               label={
-                gated ? t('components.newWorktreeFormSheet.connectTarget', 'Connect target') : title
+                gated
+                  ? t('components.newWorktreeFormSheet.connectTarget', 'Connect target')
+                  : t('components.newWorktreeFormSheet.create', 'Create')
               }
               busy={props.creating}
               disabled={!props.canCreate}

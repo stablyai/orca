@@ -22,3 +22,5 @@ export function worktreeViewportContainerLayout(
         }
   }
 }
+
+export const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()

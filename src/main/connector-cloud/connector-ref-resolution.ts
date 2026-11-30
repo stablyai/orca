@@ -1,11 +1,13 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { ConnectorTransport } from './connector-machine'
 import { postConnectorAction } from './connector-actions'
 import { isConnectorWorkspaceRef } from '../../shared/connector-action-contract'
 import { isRefOf } from '../../shared/connector-place-names'
 
-/** place: a channel, repo or Linear team; subject: a thread, issue or pull request. */
-export type ConnectorRefRole = 'place' | 'subject'
+/** place: a channel, repo or Linear team; subject: a thread, issue or pull request; project: a
+ *  Linear project. */
+export type ConnectorRefRole = 'place' | 'subject' | 'project'
 /** key: the id or key an older peer names it by (C0123ABCD, ENG-42), when the cloud says. */
 export type ResolvedConnectorRef = { ref: string; label: string; key?: string }
 
@@ -33,16 +35,18 @@ function notFound(source: string, input: string): ConnectorRefNotFoundError {
   )
 }
 
-const Matches = z.object({
-  matches: z.array(
-    z.object({
-      ref: z.string(),
-      label: z.string(),
-      exact: z.literal(true).optional(),
-      key: z.string().optional()
-    })
-  )
-})
+const Matches = lazyZodSchema(() =>
+  z.object({
+    matches: z.array(
+      z.object({
+        ref: z.string(),
+        label: z.string(),
+        exact: z.literal(true).optional(),
+        key: z.string().optional()
+      })
+    )
+  })
+)
 
 /**
  * Through the cloud's find, which alone reads links, #names and keys; only one exact match is taken.

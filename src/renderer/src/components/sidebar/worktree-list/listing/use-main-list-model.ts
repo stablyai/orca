@@ -45,13 +45,19 @@ import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-mode
 import { withWindowCreations } from './window-worktree-creations'
 export { withWindowCreations } from './window-worktree-creations'
 import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
-import { collectRenderedSidebarRowKeys } from './rendered-row-keys'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
-import { indexSidebarWindowRecords } from './sidebar-window-records'
+import {
+  indexFoldersByKey,
+  indexWorktreesByIdentity,
+  overlayWindowSectionRows,
+  windowFolderRecordOf,
+  windowRecordOf
+} from './window-record-overlay'
 
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 // The window renders its own collapse, so planning never re-runs on a toggle.
 const PLANNED_UNCOLLAPSED: ReadonlySet<string> = new Set()
 
@@ -79,7 +85,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations, 'hidden'))
   )
   const workspaceHostOrder = useAppStore((s) => s.workspaceHostOrder)
-  const setWorkspaceHostOrder = useAppStore((s) => s.setWorkspaceHostOrder)
+  const { setWorkspaceHostOrder } = getAppStoreState()
   const domains = useMemo(
     () =>
       withWindowCreations(
@@ -194,20 +200,34 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     ]
   )
 
-  const windowRecords = useMemo(
-    () => indexSidebarWindowRecords(args.allWorktrees, args.folderWorkspaces, args.projectGroups),
-    [args.allWorktrees, args.folderWorkspaces, args.projectGroups]
+  const worktreeByIdentity = useMemo(
+    () => indexWorktreesByIdentity(args.allWorktrees),
+    [args.allWorktrees]
+  )
+  const folderByKey = useMemo(
+    () => indexFoldersByKey(args.folderWorkspaces, args.projectGroups),
+    [args.folderWorkspaces, args.projectGroups]
   )
   const visibleWorktrees = useReusedArrayIdentity(
     useMemo(
-      () => planned.visibleWorktrees.map(windowRecords.worktree),
-      [planned.visibleWorktrees, windowRecords]
+      () =>
+        planned.visibleWorktrees.length === 0 || worktreeByIdentity.size === 0
+          ? [...planned.visibleWorktrees]
+          : planned.visibleWorktrees.map((worktree) =>
+              windowRecordOf(worktreeByIdentity, worktree)
+            ),
+      [planned.visibleWorktrees, worktreeByIdentity]
     )
   )
   const visibleFolderWorkspacesForRows = useReusedArrayIdentity(
     useMemo(
-      () => planned.visibleFolderWorkspaces.map(windowRecords.folder),
-      [planned.visibleFolderWorkspaces, windowRecords]
+      () =>
+        planned.visibleFolderWorkspaces.length === 0 || folderByKey.size === 0
+          ? [...planned.visibleFolderWorkspaces]
+          : planned.visibleFolderWorkspaces.map((folder) =>
+              windowFolderRecordOf(folderByKey, folder)
+            ),
+      [planned.visibleFolderWorkspaces, folderByKey]
     )
   )
 
@@ -237,12 +257,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [planned, view, effectiveCollapsedGroups, hostDragActive]
   )
   const sectionRows = useMemo(
-    () => rendered.sectionRows.map(windowRecords.sectionRow),
-    [rendered.sectionRows, windowRecords]
-  )
-  const renderedSidebarRowKeys = useMemo(
-    () => collectRenderedSidebarRowKeys(sectionRows),
-    [sectionRows]
+    () => overlayWindowSectionRows(rendered.sectionRows, worktreeByIdentity, folderByKey),
+    [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
   const { orderedHostOptions } = planned
@@ -272,7 +288,6 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       effectiveCollapsedGroups,
       rows: rendered.rows,
       sectionRows,
-      renderedSidebarRowKeys,
       allRepoIds,
       placeholderRepoIds: planned.placeholderRepoIds,
       handleReorderHostSections,
