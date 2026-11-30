@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { BotSchema } from '../../shared/bot-types'
 import {
@@ -17,8 +18,62 @@ import { JournalSqlReaderPool } from '../native-chat/agent-session-journal/journ
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from '../native-chat/agent-session-journal/database/journal-domain-migrations'
 import { botItemMailId, sendBotItemMail } from '../runtime/rpc/methods/bots-items-mail'
 import Database from '../sqlite/sync-database'
+import { acquireProfileStateMaintenance } from '../persistence/profile-state/access/profile-state-access'
+import { bootstrapProfileStateAuthority } from '../persistence/profile-state/startup/profile-state-authority-bootstrap'
+import { migrateProfileStateToSqlite } from '../persistence/profile-state/startup/profile-state-migration'
+import {
+  createProfileStateDatabaseBackupId,
+  profileStateDatabaseBackupPath
+} from '../persistence/profile-state/backup/profile-state-backup-path'
+import { rollbackProfileState } from '../persistence/profile-state/recovery/profile-state-recovery-command'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
+
+function restoreProfileWhileChatRemainsRetired(kind: 'json' | 'sqlite'): void {
+  const profileId = 'seeded-profile'
+  const dir = join(root, 'profiles', profileId)
+  const dataFile = join(dir, 'orca-data.json')
+  const databaseFile = join(dir, 'profile-state.db')
+  const profile = { userDataPath: root, dataFile, databaseFile, profileId }
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(root, 'orca-profile-index.json'),
+    JSON.stringify({ activeProfileId: profileId, profiles: [{ id: profileId }] })
+  )
+  const original = JSON.stringify({ settings: { theme: 'dark' } })
+  writeFileSync(dataFile, original)
+  migrateProfileStateToSqlite({
+    ...profile,
+    expectedLegacyJson: original,
+    serializedState: original
+  }).authority.close()
+
+  const backupId = createProfileStateDatabaseBackupId()
+  const db = new Database(databaseFile)
+  try {
+    db.prepare('VACUUM INTO ?').run(profileStateDatabaseBackupPath(databaseFile, backupId))
+    db.pragma('user_version = 4')
+  } finally {
+    db.close()
+  }
+  expect(() => bootstrapProfileStateAuthority(profile)).toThrow(
+    expect.objectContaining({ code: 'newer-schema' })
+  )
+
+  const maintenance = acquireProfileStateMaintenance(root)
+  try {
+    const selection =
+      kind === 'json' ? ({ kind: 'current-json' } as const) : ({ kind, backupId } as const)
+    expect(rollbackProfileState(root, selection, maintenance)).toMatchObject({ storage: kind })
+  } finally {
+    maintenance.release()
+  }
+  const restored = bootstrapProfileStateAuthority(profile)
+  expect(JSON.parse(restored.authority?.readSerializedState() ?? 'null')).toEqual(
+    JSON.parse(original)
+  )
+  restored.authority?.close()
+}
 
 describe('legacy item mail on a profile with an automatically retired chat', () => {
   it.each([
@@ -26,10 +81,12 @@ describe('legacy item mail on a profile with an automatically retired chat', () 
     { journalNewer: false, itemsNewer: true, preTombstoneHost: false },
     { journalNewer: true, itemsNewer: false, preTombstoneHost: false },
     { journalNewer: true, itemsNewer: true, preTombstoneHost: false },
-    { journalNewer: true, itemsNewer: true, preTombstoneHost: true }
+    { journalNewer: true, itemsNewer: true, preTombstoneHost: true },
+    { journalNewer: false, itemsNewer: false, preTombstoneHost: false, restore: 'json' as const },
+    { journalNewer: false, itemsNewer: false, preTombstoneHost: false, restore: 'sqlite' as const }
   ])(
     'retains custody only when the old chat host is refused (versions: %j)',
-    async ({ journalNewer, itemsNewer, preTombstoneHost }) => {
+    async ({ journalNewer, itemsNewer, preTombstoneHost, restore }) => {
       const profile = await authorityProfile([C], { records: [B, C], visible: [C] })
       await withTestAgentSessionDatabase(root, (db) => {
         // The old journal reader ignores an additive retirement marker.
@@ -56,6 +113,9 @@ describe('legacy item mail on a profile with an automatically retired chat', () 
       )
       writableItems.ownerComment(uid, 'Keep the result in this chat', { kind: 'owner' })
       writableItems.dispose()
+      if (restore) {
+        restoreProfileWhileChatRemainsRetired(restore)
+      }
       if (itemsNewer) {
         const versionSetter = new Database(itemPath)
         versionSetter.pragma(`user_version = ${BOT_ITEMS_MIGRATIONS.length + 1}`)
