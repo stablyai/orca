@@ -1,4 +1,3 @@
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -206,6 +205,7 @@ async function cancelAndNote(
       } catch (error) {
         return refuseWorkerChatInterrupt(
           ctx,
+          input.workerInterrupt,
           input.turnId,
           error instanceof Error ? error.message : 'The worker changed before the interrupt.'
         )
@@ -232,6 +232,7 @@ async function cancelAndNote(
     if (input.workerInterrupt && refusal?.unsupported) {
       return refuseWorkerChatInterrupt(
         ctx,
+        input.workerInterrupt,
         input.turnId,
         'This chat provider does not support turn interruption.'
       )
@@ -341,6 +342,7 @@ async function cancelAndNote(
 
 async function refuseWorkerChatInterrupt(
   ctx: AgentSessionTurnContext,
+  interrupt: StructuredWorkerInterrupt,
   turnId: string | undefined,
   message: string
 ): Promise<TurnOutcome<AgentSessionCancelResult>> {
@@ -348,8 +350,6 @@ async function refuseWorkerChatInterrupt(
     { reason: 'worker-interrupt-refused', ...(turnId !== undefined ? { turnId } : {}) },
     ctx.fence
   )
-  return {
-    ok: false,
-    refusal: refuse('agent_session_operation_invalid', { reason: 'stopFailed' }, message)
-  }
+  interrupt.onResult({ state: 'refused', message })
+  return { ok: true, value: { turnId, cancelled: false } }
 }

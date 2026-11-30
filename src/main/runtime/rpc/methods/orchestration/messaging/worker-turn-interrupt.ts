@@ -260,30 +260,40 @@ async function prepareChatInterrupt(
             }
           },
           onResult: (outcome) => {
-            receipt =
-              outcome.state === 'settled'
-                ? INTERRUPTED
-                : {
-                    state: 'interrupted',
-                    message: `The turn didn’t settle within ${outcome.graceMs / 1_000} seconds. Orca stopped the provider so it can restart on the next message. The worker and its edits are kept.`
-                  }
+            switch (outcome.state) {
+              case 'settled':
+                receipt = INTERRUPTED
+                break
+              case 'restarting':
+                receipt = {
+                  state: 'interrupted',
+                  message: `The turn didn’t settle within ${outcome.graceMs / 1_000} seconds. Orca stopped the provider so it can restart on the next message. The worker and its edits are kept.`
+                }
+                break
+              case 'refused':
+                receipt = unconfirmedChatInterrupt(dispatchId, outcome.message)
+            }
           }
         }
       }
     )
+    if (receipt) {
+      return receipt
+    }
     if (!result.ok) {
-      return {
-        state: 'unconfirmed',
-        message: `The message was saved. ${result.refusal.message} Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
-      }
+      return unconfirmedChatInterrupt(dispatchId, result.refusal.message)
     }
     if (!result.value.cancelled) {
       return IDLE
     }
-    if (!receipt) {
-      throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')
-    }
-    return receipt
+    throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')
+  }
+}
+
+function unconfirmedChatInterrupt(dispatchId: string, detail: string): WorkerInterruptReceipt {
+  return {
+    state: 'unconfirmed',
+    message: `The message was saved. ${detail} Check the worker with orca orchestration worker-show --dispatch ${dispatchId}.`
   }
 }
 
