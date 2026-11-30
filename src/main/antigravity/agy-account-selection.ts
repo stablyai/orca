@@ -30,6 +30,8 @@ export class AgyAccountSelection {
   private readVault: (() => Promise<unknown>) | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
+  /** How many tracked processes run on each account, so a check never walks them all. */
+  private readonly perAccount = new Map<string, number>()
   /** A chat's relayed agy whose exit the host couldn't prove: counted until that chat's next agy
    *  spawns or every terminal host lists none running for the chat. */
   private readonly unproven = new Map<string, Process>()
@@ -114,7 +116,7 @@ export class AgyAccountSelection {
 
   /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
   readonly started = (process: Process): void => {
-    this.processes.set(process, this.current() ?? NONE)
+    this.track(process, this.current() ?? NONE)
     process.onExit((exit) => {
       const chat = this.chats.get(process)
       this.chats.delete(process)
@@ -176,7 +178,7 @@ export class AgyAccountSelection {
 
   private ended(process: Process): void {
     const key = this.processes.get(process)
-    this.processes.delete(process)
+    this.untrack(process)
     if (key !== undefined && key !== this.current() && !this.otherAccountRunning()) {
       this.oldLoginsGone.forEach((listener) => listener())
     }
@@ -199,9 +201,9 @@ export class AgyAccountSelection {
     }
     // One on a login no saved account names (another home or store, a key) writes none of theirs back.
     if (chat.key === undefined) {
-      this.processes.delete(process)
+      this.untrack(process)
     } else if (this.processes.has(process)) {
-      this.processes.set(process, chat.key)
+      this.track(process, chat.key)
     }
     if (earlier && earlier !== process) {
       this.ended(earlier)
@@ -238,9 +240,30 @@ export class AgyAccountSelection {
     }
   }
 
+  private track(process: Process, key: string): void {
+    this.untrack(process)
+    this.processes.set(process, key)
+    this.perAccount.set(key, (this.perAccount.get(key) ?? 0) + 1)
+  }
+
+  private untrack(process: Process): void {
+    const key = this.processes.get(process)
+    if (key === undefined) {
+      return
+    }
+    this.processes.delete(process)
+    const left = (this.perAccount.get(key) ?? 1) - 1
+    if (left > 0) {
+      this.perAccount.set(key, left)
+    } else {
+      this.perAccount.delete(key)
+    }
+  }
+
   private otherAccountRunning(): boolean {
     const current = this.current()
-    return [...this.processes.values()].some((key) => key !== current)
+    // Unknown selection: every running agy is on another account.
+    return this.perAccount.size > (current !== null && this.perAccount.has(current) ? 1 : 0)
   }
 
   private notify(): void {

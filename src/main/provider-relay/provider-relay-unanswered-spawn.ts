@@ -8,6 +8,8 @@ const UNANSWERED_SPAWN_ENDED_MS = 2 * 60_000
 
 /** Chats whose spawn went unanswered and may still have an agent no app took, until when. */
 const unresolved = new Map<string, number>()
+/** Orphans whose close is under way. */
+const closing = new Set<string>()
 
 /**
  * An unanswered spawn may still have started the agent, and nothing may start beside it. The
@@ -28,8 +30,13 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
   if (!unresolved.has(chatKey)) {
     unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
   }
-  if (orphan && channel) {
-    void channel.close(orphan.relayId).catch(() => {})
+  // One close per orphan at a time: a retry while it's slow sends no second one.
+  if (orphan && channel && !closing.has(orphan.relayId)) {
+    closing.add(orphan.relayId)
+    void channel
+      .close(orphan.relayId)
+      .catch(() => {})
+      .finally(() => closing.delete(orphan.relayId))
   }
   throw new KeptProviderRelayUnreachableError(chatKey)
 }
