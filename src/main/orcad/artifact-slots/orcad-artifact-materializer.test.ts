@@ -459,6 +459,8 @@ describe('packaged template lookup', () => {
     }
     writeFileSync(manifestPath, JSON.stringify(manifest))
 
-    await expect(materializeOrcadArtifact(TARGET)).rejects.toThrow()
+    await expect(materializeOrcadArtifact(TARGET)).rejects.toThrow(
+      /invalid packagedCommonPaths entry/
+    )
   })
 })
