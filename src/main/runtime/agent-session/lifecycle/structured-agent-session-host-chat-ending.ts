@@ -7,6 +7,8 @@ import type { ProviderRelayInfo } from '../../../daemon/protocol/daemon-provider
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 
+/** Closes admitted at once; a cohort's process-tree captures share one table. */
+const CLOSE_CONCURRENCY = 8
 /** A start's reattach of its kept chats replays their unread output; ending waits this long for it. */
 const REATTACH_WAIT_MS = 20_000
 let reattached: () => Promise<unknown> = async () => {}
@@ -33,7 +35,9 @@ export async function endStructuredAgentSessionHostChats(): Promise<OrcadEndHost
   const host = getStructuredAgentSessionHost()
   const chats = host?.loadedSessionIds() ?? []
   if (host) {
-    await Promise.allSettled(chats.map((sessionId) => host.close(sessionId, 'user-close')))
+    await mapWithConcurrency(chats, CLOSE_CONCURRENCY, (sessionId) =>
+      host.close(sessionId, 'user-close').catch(() => {})
+    )
   }
   const clients =
     (await providerRelayRoute()
@@ -64,14 +68,13 @@ export async function endStructuredAgentSessionHostChats(): Promise<OrcadEndHost
   }
   // Every other agent's record goes; one still holding output nothing could replay stays with
   // the daemon (its census still counts what it keeps), never deleted unread.
-  let relays = 0
-  await Promise.allSettled(
-    (await listAll()).flatMap(({ channel, relays: listed }) => {
-      relays += listed.length
-      return listed
-        .filter((relay) => !undrained(relay))
-        .map((relay) => channel.close(relay.relayId))
-    })
+  const listed = await listAll()
+  const closing = listed.flatMap(({ channel, relays }) =>
+    relays.filter((relay) => !undrained(relay)).map((relay) => ({ channel, relay }))
   )
+  await mapWithConcurrency(closing, CLOSE_CONCURRENCY, ({ channel, relay }) =>
+    channel.close(relay.relayId).catch(() => {})
+  )
+  const relays = listed.reduce((count, { relays }) => count + relays.length, 0)
   return { chats: chats.length, relays }
 }

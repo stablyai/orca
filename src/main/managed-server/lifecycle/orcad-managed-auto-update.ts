@@ -2,6 +2,7 @@ import {
   planManagedOrcadAutoUpdate,
   type ManagedOrcadAutoUpdateSkip
 } from './orcad-managed-update-decision'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { OrcadCrashLoopError } from './orcad-managed-crash-loop'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
@@ -110,7 +111,8 @@ export async function autoUpdateManagedOrcadEnvironment(
 type OrcadTarget = Parameters<typeof materializeOrcadArtifact>[0]
 
 /** Slots this session already topped up, so a reconnect doesn't probe the host each time. */
-const toppedUp = new Set<string>()
+// Bounded: a removed host's entry ages out, and a forgotten one only costs another probe.
+const toppedUp = new BoundedMap<string, true>({ maxEntries: 256 })
 
 /**
  * A host already running this build may have been installed by one without the optional browser
@@ -127,7 +129,7 @@ async function topUpCurrentSlot(
     return
   }
   // The bundle this session already verified for its version: no second hash per connection.
-  const localOrcadDir = await bundledOrcadArtifact(context.serverTarget).catch(() => null)
+  const localOrcadDir = bundledDirs.get(context.serverTarget)
   if (!localOrcadDir) {
     return
   }
@@ -137,39 +139,35 @@ async function topUpCurrentSlot(
   ).catch(() => false)
   // Only a slot proven complete is skipped next time; a failed delivery retries on reconnect.
   if (complete) {
-    toppedUp.add(key)
+    toppedUp.set(key, true)
   }
 }
 
 // Packaged templates cannot change during this session; avoid repeated hashing.
 const bundledVersions = new Map<OrcadTarget, Promise<string | null>>()
 
-const bundledArtifacts = new Map<OrcadTarget, Promise<string>>()
-
-/** This build's verified orcad bundle for `target`, materialized once per session. */
-function bundledOrcadArtifact(target: OrcadTarget): Promise<string> {
-  let artifact = bundledArtifacts.get(target)
-  if (!artifact) {
-    artifact = materializeOrcadArtifact(target)
-    artifact.catch(() => bundledArtifacts.delete(target))
-    bundledArtifacts.set(target, artifact)
-  }
-  return artifact
-}
+// The verified bundle each version came from, for topping up a current slot without re-verifying.
+const bundledDirs = new Map<OrcadTarget, string>()
 
 /** This build's orcad version for `target`; null when the build bundles none for it. */
 export function bundledManagedOrcadVersion(target: OrcadTarget): Promise<string | null> {
   let version = bundledVersions.get(target)
   if (!version) {
-    version = bundledOrcadArtifact(target).then(readLocalFullVersion, (error: unknown) => {
-      if (
-        error instanceof OrcadHostUnsupportedError ||
-        error instanceof OrcadArtifactsUnavailableError
-      ) {
-        return null
+    version = materializeOrcadArtifact(target).then(
+      (dir) => {
+        bundledDirs.set(target, dir)
+        return readLocalFullVersion(dir)
+      },
+      (error: unknown) => {
+        if (
+          error instanceof OrcadHostUnsupportedError ||
+          error instanceof OrcadArtifactsUnavailableError
+        ) {
+          return null
+        }
+        throw error
       }
-      throw error
-    })
+    )
     // A transient local failure must not stick for the session.
     version.catch(() => bundledVersions.delete(target))
     bundledVersions.set(target, version)
