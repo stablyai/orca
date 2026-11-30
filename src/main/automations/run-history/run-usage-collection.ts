@@ -126,7 +126,7 @@ export async function writeAutomationRunUsage(input: {
     codexUsage: input.codexUsage
   })
   // Retention may prune the finalized run while usage collection awaits.
-  if (!store.listAutomationRuns(run.automationId).some((entry) => entry.id === run.id)) {
+  if (store.getAutomationRun(run.id)?.automationId !== run.automationId) {
     return run
   }
   return input.runs.updateRun({
