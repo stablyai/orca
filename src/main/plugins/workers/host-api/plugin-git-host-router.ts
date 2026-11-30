@@ -99,7 +99,11 @@ export function resolveWorkspaceAddress(
   )
 }
 
-/** Whether `repo` is a workspace-root-relative path a plugin may name. */
+/**
+ * Whether `repo` is a workspace-root-relative path a plugin may name. The path must already be
+ * normalised: readers strip it as a prefix from a workspace-relative file path, so `pkg/sub/` and
+ * `pkg/sub` must not both pass as the same repository.
+ */
 export function isWorkspaceRelativeRepo(repo: string): boolean {
   if (repo === '') {
     return true
@@ -107,8 +111,9 @@ export function isWorkspaceRelativeRepo(repo: string): boolean {
   if (repo.startsWith('/') || /^[A-Za-z]:[\\/]/.test(repo) || repo.includes('\\')) {
     return false
   }
-  const normalized = posix.normalize(repo)
-  return normalized !== '..' && !normalized.startsWith('../')
+  // posix.normalize keeps a trailing slash, so compare against a slash-free copy too.
+  const normalized = posix.normalize(repo).replace(/\/+$/, '')
+  return normalized === repo && normalized !== '..' && !normalized.startsWith('../')
 }
 
 /**
