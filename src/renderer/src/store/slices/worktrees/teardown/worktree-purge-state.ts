@@ -16,6 +16,7 @@ import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import {
   cancelStructuredLaunchesForWorktrees,
+  releasePurgedChatSendEchoes,
   retirePurgedTabLaunches
 } from './purged-structured-launch-retirement'
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
@@ -162,7 +163,7 @@ export function buildFullWorktreePurgeState(
     ...omitSleepingAgentSessionsForWorktrees(tabPrefixedSleeping, worktreeIdSet)
   }
 
-  return {
+  const patch: Partial<AppState> = {
     editorBufferKeepRequest,
     ...removeWorkspaceUnreadState(
       s,
@@ -237,4 +238,6 @@ export function buildFullWorktreePurgeState(
         : s.activeWorkspaceKey
     })()
   }
+  releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, worktreeIdSet)
+  return patch
 }

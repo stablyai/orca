@@ -4,7 +4,10 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { randomUUID } from 'node:crypto'
-import { narrowStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import {
+  narrowStructuredLaunchSeedOptions,
+  structuredLaunchModelSeedOptions
+} from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -65,7 +68,20 @@ export function agentLaunchSurfaceFactory(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
-      const seeded = chatOptions ?? (Object.keys(supported).length > 0 ? supported : undefined)
+      const seeded =
+        chatOptions ??
+        (supported.model
+          ? supportedStructuredSeedOptions(
+              agent,
+              structuredLaunchModelSeedOptions(
+                context.runtime.requireStore().getSettings(),
+                agent,
+                { ...supported, model: supported.model }
+              )
+            )
+          : Object.keys(supported).length > 0
+            ? supported
+            : undefined)
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||
@@ -91,7 +107,7 @@ export function agentLaunchSurfaceFactory(
         },
         worktree: `id:${worktreeId}`,
         agent,
-        ...(chatOptions?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
+        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),

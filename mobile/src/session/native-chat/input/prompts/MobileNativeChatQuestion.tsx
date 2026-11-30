@@ -14,7 +14,8 @@ export function MobileNativeChatQuestion({
   onAnswer,
   onCancel,
   onCollapse,
-  notice
+  notice,
+  autoFocus
 }: {
   question: MobileChatQuestion
   /** A grouped question's answer is the shared encoding, sent with the prompt it was picked on. */
@@ -23,6 +24,7 @@ export function MobileNativeChatQuestion({
   // Collapse writes nothing to the agent.
   onCollapse?: () => void
   notice?: string | null
+  autoFocus?: boolean
 }): React.JSX.Element {
   const cancel = onCancel && (() => onCancel(question.prompt))
   // Picks and step belong to one question: a caller that keeps the card mounted for the next starts fresh.
@@ -36,6 +38,7 @@ export function MobileNativeChatQuestion({
         onCancel={cancel}
         onCollapse={onCollapse}
         notice={notice}
+        autoFocus={autoFocus}
       />
     )
   }
@@ -74,6 +77,7 @@ export function MobileNativeChatQuestion({
       onCancel={cancel}
       onCollapse={onCollapse}
       notice={notice}
+      autoFocus={autoFocus}
     />
   )
 }

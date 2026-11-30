@@ -39,6 +39,14 @@ export type RemoteServerUpdateRestartImpact = {
   chats: RemoteServerUpdateStoppedChat[]
   /** `terminal.list` ptyIds the terminal daemon doesn't hold, including spawns in flight; their shells end. */
   terminalPtyIds: string[]
+  /** Plain SSH terminals open or opening; they are not in `terminal.list` and quit ends them. Absent from older hosts. */
+  plainSshTerminals?: RemoteServerUpdateStoppedSshTerminal[]
+}
+
+export type RemoteServerUpdateStoppedSshTerminal = {
+  targetId: string
+  /** The saved SSH host's name; null when the host is gone from the list. */
+  label: string | null
 }
 
 export type RemoteServerUpdateStoppedChat = {
