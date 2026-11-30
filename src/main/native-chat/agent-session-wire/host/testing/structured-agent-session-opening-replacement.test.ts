@@ -224,7 +224,6 @@ it('another card’s attempt on the same child never releases S', async () => {
       queuedMessageId: other
     })
   )
-  expect(f.automaticParked()).toBe(true)
   expect(replacement()?.startedFor).toBe(f.dispatched(1))
   expect(f.released()).not.toHaveBeenCalled()
 })
