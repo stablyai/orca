@@ -128,10 +128,15 @@ async function startWorker({
   const quit = () => {
     timers.length = 0
   }
-  const restart = () => {
+  /** `listed: false`: the restart could not list its open Dispatches. */
+  const restart = ({ listed = true } = {}) => {
     quit()
     stalls = startStalls()
-    stalls.arm(dispatch.id)
+    if (listed) {
+      stalls.arm(dispatch.id)
+    } else {
+      stalls.rescanLater()
+    }
   }
   const armedStalls = () => stalls.size
   const pendingTimers = () => timers.length
@@ -545,6 +550,16 @@ it('keeps owing a reminder whose records could not be read when it was armed', a
     return read(id)
   }
   worker.restart()
+  await worker.advanceTo(NOW + 60 * 60_000)
+  await worker.advanceTo(NOW + 60 * 60_000)
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
+it('keeps owing reminders when a restart could not list the held workers', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  worker.restart({ listed: false })
   await worker.advanceTo(NOW + 60 * 60_000)
   await worker.advanceTo(NOW + 60 * 60_000)
   expect(await worker.readReports()).toHaveLength(2)

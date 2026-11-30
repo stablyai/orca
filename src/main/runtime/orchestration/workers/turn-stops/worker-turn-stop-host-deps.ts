@@ -42,6 +42,7 @@ export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): Usa
     },
     release: (dispatchId) => stalls?.release(dispatchId),
     retire: (dispatchId) => stalls?.retire(dispatchId),
+    rescanLater: () => get().rescanLater(),
     dispose: () => stalls?.dispose()
   }
 }

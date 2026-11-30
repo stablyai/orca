@@ -29,6 +29,8 @@ export type RestartWorkerStopReportDeps = {
   armBackgroundWait?: (dispatchId: string) => void
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
+  /** The open Dispatches could not be listed for that: they are listed and armed again later. */
+  armUsageLimitStallsLater?: () => void
   /** A terminal worker resuming after the restart reports for itself once it runs again. */
   resuming?: (dispatchId: string) => boolean
   /** Opens a chat so its status is read from its journal; null when this host runs no chats. */
@@ -51,7 +53,7 @@ const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
   update: 'Orca restarted to update during its turn'
 }
 
-function openDispatchIds(db: OrchestrationDb): string[] {
+export function openDispatchIds(db: OrchestrationDb): string[] {
   return db.db
     .prepare("SELECT id FROM dispatch_contexts WHERE status IN ('pending', 'dispatched')")
     .all()
@@ -176,8 +178,11 @@ export async function reportWorkerStopsAcrossRestart(
     )
   }
   // Armed first, each on its own, so no later read failing here strands a held worker's reminder.
-  for (const dispatchId of openDispatchIds(db)) {
-    deps.armUsageLimitStall?.(dispatchId)
+  try {
+    openDispatchIds(db).forEach((dispatchId) => deps.armUsageLimitStall?.(dispatchId))
+  } catch (error) {
+    deps.armUsageLimitStallsLater?.()
+    throw error
   }
   // Fenced before the offers are read: a continuation that starts during the read supersedes its cut.
   const seen = new Map(
