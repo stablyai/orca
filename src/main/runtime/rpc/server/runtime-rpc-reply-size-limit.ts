@@ -150,9 +150,7 @@ export function limitRuntimeRpcReplySize(
   reply: (response: string) => void,
   buildError: (id: string, code: string, message: string) => RpcResponse,
   /** Keeps an oversize reply for a client that reads it in parts; returns the reply naming it. */
-  stageReply?: ((response: string, bytes: number) => RpcResponse | null) & {
-    maxBytes?: () => number
-  },
+  stageReply?: (response: string, bytes: number) => RpcResponse | null,
   /** Only agent-session chat methods can carry display-only bot-item owner metadata. */
   mayTrimBotItemOwners = false
 ): (response: string, responseObject?: RpcResponse) => void {

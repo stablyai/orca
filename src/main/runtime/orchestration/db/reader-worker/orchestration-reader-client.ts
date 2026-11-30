@@ -132,6 +132,7 @@ export class OrchestrationReaderClient {
 
 let shared: OrchestrationReaderClient | null = null
 let attributionReader: OrchestrationReaderClient | null = null
+let pendingAttributionClose: Promise<void> | null = null
 
 /** The process's one orchestration reader for worker/connector inventory. */
 export function orchestrationReader(): OrchestrationReaderClient {
@@ -149,16 +150,32 @@ export function attributionOrchestrationReader(): OrchestrationReaderClient {
 export async function closeAttributionOrchestrationReader(): Promise<void> {
   const client = attributionReader
   attributionReader = null
-  if (client) {
-    await client.close().catch(() => {})
+  const activeClose = client ? client.close().catch(() => {}) : null
+  if (activeClose) {
+    const previous = pendingAttributionClose
+    const joined = (
+      previous ? Promise.all([previous, activeClose]).then(() => {}) : activeClose
+    ).finally(() => {
+      if (pendingAttributionClose === joined) {
+        pendingAttributionClose = null
+      }
+    })
+    pendingAttributionClose = joined
+    await joined
+    return
+  }
+  if (pendingAttributionClose) {
+    await pendingAttributionClose
   }
 }
 
 /** At quit, before the file is replaced: idle connections would otherwise keep it open. */
 export async function closeOrchestrationReader(): Promise<void> {
-  const clients = [shared, attributionReader]
+  const client = shared
   shared = null
-  attributionReader = null
   // A thread that failed to retire may still hold the file; the swap then finds it busy.
-  await Promise.all(clients.flatMap((client) => (client ? [client.close().catch(() => {})] : [])))
+  await Promise.all([
+    ...(client ? [client.close().catch(() => {})] : []),
+    closeAttributionOrchestrationReader()
+  ])
 }

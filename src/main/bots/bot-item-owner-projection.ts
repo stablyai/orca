@@ -1,5 +1,6 @@
 // Owning-bot projection for Orca-authored item mail (admission, legacy history/queue, legacy edit)
 // and legacy passive item notes. Bounded, deduplicated, never mutates stored records.
+import type { Bot } from '../../shared/bot-types'
 import type {
   AgentSessionHistoryResult,
   AgentSessionSubscribeEvent
@@ -25,9 +26,9 @@ import {
   coalesceNoteItemsProjection,
   coalesceQueueProjection,
   hasActiveQueueProjection,
-  readProjectedNoteItemsMemo,
+  readCachedNoteItemsProjection,
   readProjectedQueueMemo,
-  writeProjectedNoteItemsMemo,
+  writeCachedNoteItemsProjection,
   writeProjectedQueueMemo
 } from './bot-item-owner-projection-cache'
 import {
@@ -259,27 +260,23 @@ export async function projectBotItemOwnerSubscribeEvent(
       : event.type === 'batch'
         ? event.batch.items
         : null
-  if (!items) {
+  if (!items || !items.some(isLegacyNoteMissingOwner)) {
     return event
   }
-  const currentBots = deps.bots()
-  const memoized = readProjectedNoteItemsMemo(items, currentBots)
-  if (memoized) {
-    if (memoized === items) {
-      return event
-    }
-    return event.type === 'batch'
-      ? { ...event, batch: { ...event.batch, items: [...memoized] } }
-      : event.type === 'snapshot' || event.type === 'reset'
-        ? { ...event, page: { ...event.page, items: [...memoized] } }
-        : event
-  }
-  if (!items.some(isLegacyNoteMissingOwner)) {
-    return event
+  const withItems = (nextItems: AgentJournalRenderItem[]): AgentSessionSubscribeEvent =>
+    nextItems === items
+      ? event
+      : event.type === 'batch'
+        ? { ...event, batch: { ...event.batch, items: nextItems } }
+        : event.type === 'snapshot' || event.type === 'reset'
+          ? { ...event, page: { ...event.page, items: nextItems } }
+          : event
+  const cached = readCachedNoteItemsProjection(items, deps.bots)
+  if (cached) {
+    return withItems(cached)
   }
   const projectedItems = await coalesceNoteItemsProjection(
     items,
-    currentBots,
     async (sharedSignal) => {
       const uids = new Set<string>()
       collectLegacyNoteUids(items, uids)
@@ -289,28 +286,16 @@ export async function projectBotItemOwnerSubscribeEvent(
         return items
       }
       const noteBotIds = finalizeNoteOwnerBotIds(items, ownerByUid)
-      const nextItems = applyNoteOwners(
-        items,
-        noteBotIds,
-        resolveCatalogOwners(deps.bots, noteBotIds.values())
-      )
-      const result = nextItems ?? items
-      const allResolved = items.every(
-        (item) => !isLegacyNoteMissingOwner(item) || noteBotIds.has(item.body)
-      )
-      if (allResolved) {
-        writeProjectedNoteItemsMemo(items, deps.bots(), result)
-      }
+      let currentBots: readonly Pick<Bot, 'id' | 'name'>[] | null = null
+      const catalog = resolveCatalogOwners(() => {
+        currentBots ??= deps.bots()
+        return currentBots
+      }, noteBotIds.values())
+      const result = applyNoteOwners(items, noteBotIds, catalog) ?? items
+      writeCachedNoteItemsProjection(items, result, noteBotIds, currentBots)
       return result
     },
     signal
   )
-  if (projectedItems === items) {
-    return event
-  }
-  return event.type === 'batch'
-    ? { ...event, batch: { ...event.batch, items: [...projectedItems] } }
-    : event.type === 'snapshot' || event.type === 'reset'
-      ? { ...event, page: { ...event.page, items: [...projectedItems] } }
-      : event
+  return withItems(projectedItems)
 }

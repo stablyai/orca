@@ -3,14 +3,17 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { QueuePublication } from '../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
 import { awaitWithAbort } from './bot-item-owner-batch-queue'
+import { isLegacyNoteMissingOwner } from './bot-item-owner-store-lookup'
+
+type BotsList = readonly Pick<Bot, 'id' | 'name'>[]
 
 type ProjectedMemoEntry<T> = {
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
+  botsList: BotsList | null
   projected: T
 }
 
 type InFlightProjectionEntry<T> = {
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
+  botsList: BotsList | null
   promise: Promise<T>
   abort: AbortController
   waiters: number
@@ -26,26 +29,30 @@ const inFlightQueueProjection = new WeakMap<
 >()
 const projectedNoteItemsByList = new WeakMap<
   readonly AgentJournalRenderItem[],
-  ProjectedMemoEntry<readonly AgentJournalRenderItem[]>
+  ProjectedMemoEntry<AgentJournalRenderItem[]>
 >()
 const inFlightNoteItemsProjection = new WeakMap<
   readonly AgentJournalRenderItem[],
-  InFlightProjectionEntry<readonly AgentJournalRenderItem[]>
+  InFlightProjectionEntry<AgentJournalRenderItem[]>
+>()
+const projectedNoteItemByRow = new WeakMap<
+  AgentJournalRenderItem,
+  ProjectedMemoEntry<AgentJournalRenderItem>
 >()
 
 function readWeakProjectionMemo<T extends object>(
   map: WeakMap<T, ProjectedMemoEntry<T>>,
   key: T,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
+  botsList: BotsList
 ): T | null {
   const entry = map.get(key)
-  return entry && entry.botsList === botsList ? entry.projected : null
+  return entry && (entry.botsList === null || entry.botsList === botsList) ? entry.projected : null
 }
 
 async function coalesceWeakProjection<T extends object>(
   map: WeakMap<T, InFlightProjectionEntry<T>>,
   key: T,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[],
+  botsList: BotsList | null,
   compute: (signal: AbortSignal) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
@@ -80,14 +87,14 @@ async function coalesceWeakProjection<T extends object>(
 
 export function readProjectedQueueMemo(
   publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
+  botsList: BotsList
 ): QueuePublication | null {
   return readWeakProjectionMemo(projectedQueueByPublication, publication, botsList)
 }
 
 export function writeProjectedQueueMemo(
   publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[],
+  botsList: BotsList,
   projected: QueuePublication
 ): void {
   projectedQueueByPublication.set(publication, { botsList, projected })
@@ -95,7 +102,7 @@ export function writeProjectedQueueMemo(
 
 export function hasActiveQueueProjection(
   publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
+  botsList: BotsList
 ): boolean {
   const entry = inFlightQueueProjection.get(publication)
   return Boolean(entry && entry.botsList === botsList && !entry.abort.signal.aborted)
@@ -104,34 +111,84 @@ export function hasActiveQueueProjection(
 /** Coalesce concurrent cold subscribers projecting the exact same canonical QueuePublication. */
 export function coalesceQueueProjection(
   publication: QueuePublication,
-  botsList: readonly Pick<Bot, 'id' | 'name'>[],
+  botsList: BotsList,
   compute: (signal: AbortSignal) => Promise<QueuePublication>,
   signal?: AbortSignal
 ): Promise<QueuePublication> {
   return coalesceWeakProjection(inFlightQueueProjection, publication, botsList, compute, signal)
 }
 
-export function readProjectedNoteItemsMemo(
-  items: readonly AgentJournalRenderItem[],
-  botsList: readonly Pick<Bot, 'id' | 'name'>[]
-): readonly AgentJournalRenderItem[] | null {
-  return readWeakProjectionMemo(projectedNoteItemsByList, items, botsList)
+/** Reuse cached per-array or per-row note projections across subscribers without reading the bot catalog unless an entry actually needs it. */
+export function readCachedNoteItemsProjection(
+  items: AgentJournalRenderItem[],
+  readBots: () => BotsList
+): AgentJournalRenderItem[] | null {
+  let cachedBots: BotsList | undefined
+  const getBots = (): BotsList => {
+    cachedBots ??= readBots()
+    return cachedBots
+  }
+  const arrayEntry = projectedNoteItemsByList.get(items)
+  if (arrayEntry && (arrayEntry.botsList === null || arrayEntry.botsList === getBots())) {
+    return arrayEntry.projected
+  }
+  let changed = false
+  let next: AgentJournalRenderItem[] | null = null
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (!isLegacyNoteMissingOwner(item)) {
+      continue
+    }
+    const rowEntry = projectedNoteItemByRow.get(item)
+    if (!rowEntry || (rowEntry.botsList !== null && rowEntry.botsList !== getBots())) {
+      return null
+    }
+    if (rowEntry.projected !== item) {
+      if (!next) {
+        next = items.slice()
+      }
+      next[i] = rowEntry.projected
+      changed = true
+    }
+  }
+  const result = changed && next ? next : items
+  projectedNoteItemsByList.set(items, { botsList: cachedBots ?? null, projected: result })
+  return result
 }
 
-export function writeProjectedNoteItemsMemo(
-  items: readonly AgentJournalRenderItem[],
-  botsList: readonly Pick<Bot, 'id' | 'name'>[],
-  projected: readonly AgentJournalRenderItem[]
+/** Record per-row and per-array note projections so fresh subscriber arrays sharing cached rows skip store/catalog work. */
+export function writeCachedNoteItemsProjection(
+  items: AgentJournalRenderItem[],
+  projected: AgentJournalRenderItem[],
+  noteBotIds: ReadonlyMap<AgentJournalRenderItem['body'], string | null>,
+  botsList: BotsList | null
 ): void {
-  projectedNoteItemsByList.set(items, { botsList, projected })
+  let allResolved = true
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (!isLegacyNoteMissingOwner(item)) {
+      continue
+    }
+    if (!noteBotIds.has(item.body)) {
+      allResolved = false
+      continue
+    }
+    const resolvedBotId = noteBotIds.get(item.body)
+    projectedNoteItemByRow.set(item, {
+      botsList: resolvedBotId ? botsList : null,
+      projected: projected[i] ?? item
+    })
+  }
+  if (allResolved) {
+    projectedNoteItemsByList.set(items, { botsList, projected })
+  }
 }
 
 /** Coalesce concurrent subscribers projecting legacy notes on the same canonical items array. */
 export function coalesceNoteItemsProjection(
-  items: readonly AgentJournalRenderItem[],
-  botsList: readonly Pick<Bot, 'id' | 'name'>[],
-  compute: (signal: AbortSignal) => Promise<readonly AgentJournalRenderItem[]>,
+  items: AgentJournalRenderItem[],
+  compute: (signal: AbortSignal) => Promise<AgentJournalRenderItem[]>,
   signal?: AbortSignal
-): Promise<readonly AgentJournalRenderItem[]> {
-  return coalesceWeakProjection(inFlightNoteItemsProjection, items, botsList, compute, signal)
+): Promise<AgentJournalRenderItem[]> {
+  return coalesceWeakProjection(inFlightNoteItemsProjection, items, null, compute, signal)
 }

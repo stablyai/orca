@@ -3,7 +3,6 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { BotItemsRemote } from './bot-items-ops'
 import {
   awaitWithAbort,
   createCoalescedBatchState,
@@ -18,7 +17,9 @@ const MAX_LEGACY_ITEM_UIDS = 200
 const MAX_CACHED_ITEM_OWNERS = 20_000
 const MAX_REMEMBERED_MAIL_OWNERS = 2_000
 
-type OwnerLookupStore = Pick<BotItemsRemote, 'ownerBotIds'>
+type OwnerLookupStore = {
+  ownerBotIds: (uids: readonly string[], signal?: AbortSignal) => Promise<Record<string, string>>
+}
 
 const storeLookupStateByStore = new WeakMap<OwnerLookupStore, CoalescedBatchState<string | null>>()
 const catalogOwnersByList = new WeakMap<
@@ -188,8 +189,8 @@ export async function readOwnerByUid(
   return readCoalescedBatches(
     storeLookupStateFor(store),
     uids,
-    async (batchUids) => {
-      const fetched = await store.ownerBotIds(batchUids)
+    async (batchUids, batchSignal) => {
+      const fetched = await store.ownerBotIds(batchUids, batchSignal)
       const mapped = new Map<string, string | null>()
       for (const uid of batchUids) {
         mapped.set(uid, fetched[uid] ?? null)

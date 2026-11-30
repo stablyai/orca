@@ -62,32 +62,22 @@ export class RuntimeRpcStagedReplies {
     deviceId: string,
     // A caller whose socket closed can't read parts, so its reply isn't kept.
     signal: AbortSignal | undefined
-  ):
-    | (((response: string, bytes: number) => RpcResponse | null) & { maxBytes?: () => number })
-    | undefined {
+  ): ((response: string, bytes: number) => RpcResponse | null) | undefined {
     if (!clientCapabilities?.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)) {
       return undefined
     }
-    return Object.assign(
-      (response: string, bytes: number): RpcResponse | null => {
-        const handle = signal?.aborted ? null : this.stage(deviceId, response, bytes)
-        return handle
-          ? errorResponse(
-              requestId,
-              this.meta(),
-              RUNTIME_RPC_REPLY_STAGED_CODE,
-              `The result is too large for one reply; read it with ${RUNTIME_RPC_READ_STAGED_REPLY_METHOD}.`,
-              handle
-            )
-          : null
-      },
-      {
-        maxBytes: () =>
-          signal?.aborted
-            ? 0
-            : Math.min(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES, MAX_STAGED_BYTES - this.stagedBytes)
-      }
-    )
+    return (response, bytes) => {
+      const handle = signal?.aborted ? null : this.stage(deviceId, response, bytes)
+      return handle
+        ? errorResponse(
+            requestId,
+            this.meta(),
+            RUNTIME_RPC_REPLY_STAGED_CODE,
+            `The result is too large for one reply; read it with ${RUNTIME_RPC_READ_STAGED_REPLY_METHOD}.`,
+            handle
+          )
+        : null
+    }
   }
 
   /** Answers a part read; false when the request is some other method. */
