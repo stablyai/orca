@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 
 // Endpoint security can hold a recently used release for seconds on Windows.
@@ -11,7 +11,11 @@ export async function publishRuntimeRelease(
   previous: string,
   signal: AbortSignal
 ): Promise<void> {
-  if (!existsSync(folder)) {
+  const hasPrevious = await stat(folder).then(
+    () => true,
+    () => false
+  )
+  if (!hasPrevious) {
     await publishRename(release, folder, signal)
     return
   }
