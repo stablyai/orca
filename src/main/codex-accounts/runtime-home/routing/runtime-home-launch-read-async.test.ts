@@ -18,6 +18,10 @@ import type { CodexHomeReadJob } from '../../managed-homes/codex-home-read-worke
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.userDataDir } }))
 beforeEach(() => installFakeAppEnvironment({ getPath: () => testState.userDataDir }))
+vi.mock(import('node:os'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, homedir: () => testState.fakeHomeDir }
+})
 
 function asStore(store: ReturnType<typeof createStore>): Store {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime-home service reads only getSettings and updateSettings, which the double implements; Store is a class, so a structural double cannot satisfy it without the cast.
