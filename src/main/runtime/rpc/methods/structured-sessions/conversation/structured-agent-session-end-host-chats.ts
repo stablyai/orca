@@ -19,7 +19,9 @@ export const STRUCTURED_AGENT_SESSION_END_HOST_CHATS_METHOD = defineMethod({
   handler: async (): Promise<OrcadEndHostChatsResult> => {
     const host = getStructuredAgentSessionHost()
     const chats = host?.loadedSessionIds() ?? []
-    await Promise.allSettled(chats.map((sessionId) => host?.close(sessionId, 'user-close')))
+    if (host) {
+      await Promise.allSettled(chats.map((sessionId) => host.close(sessionId, 'user-close')))
+    }
     const clients =
       (await providerRelayRoute()
         ?.all()
