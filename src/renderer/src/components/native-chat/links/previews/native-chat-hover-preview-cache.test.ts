@@ -15,9 +15,11 @@ it('publishes recovered and refreshed previews only to observers of the same key
   expect(seen).toEqual([])
 
   await cache.load('pr', async () => 'open')
+  const open = cache.readSnapshot('pr')
+  expect(open?.value).toBe('open')
   cache.expire('pr')
   await cache.load('pr', async () => null)
-  expect(cache.read('pr')).toBe('open')
+  expect(cache.readSnapshot('pr')).toBe(open)
   await cache.load('pr', async () => 'merged')
   expect(seen).toEqual(['open', 'merged'])
 

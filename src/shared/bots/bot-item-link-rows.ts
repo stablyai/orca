@@ -65,6 +65,21 @@ export type BotItemGitHubRow = {
   showRepo: boolean
 }
 
+export function botItemWithNewerPrState(
+  row: BotItemGitHubRow,
+  preview: { state: NonNullable<BotItemGitHubRow['state']>; fetchedAt: number } | null
+): BotItemGitHubRow {
+  if (
+    row.type !== 'pr' ||
+    !preview ||
+    preview.state === row.state ||
+    (row.checkedAt !== null && preview.fetchedAt <= row.checkedAt)
+  ) {
+    return row
+  }
+  return { ...row, state: preview.state, checks: null }
+}
+
 const BRAND_HOSTS: readonly [RegExp, BotItemLinkBrand][] = [
   [/(^|\.)github\.com$/, 'github'],
   [/(^|\.)linear\.app$/, 'linear'],

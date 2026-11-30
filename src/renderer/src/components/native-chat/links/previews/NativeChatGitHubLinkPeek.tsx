@@ -27,7 +27,7 @@ import {
   githubLinkPreviewKey,
   loadGitHubLinkPreview,
   loadRoutedGitHubLinkPreview,
-  readCachedGitHubLinkPreviewByKey,
+  readGitHubLinkPreviewSnapshot,
   routedGitHubLinkPreviewKey,
   subscribeGitHubLinkPreview
 } from './native-chat-github-link-preview'
@@ -39,6 +39,8 @@ import {
 import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
+import { loadBackgroundGitHubPreview } from './github-background-preview-admission'
+import type { HoverPreviewSnapshot } from './native-chat-hover-preview-cache'
 
 const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
@@ -97,6 +99,7 @@ export type GitHubPeekSource =
 type PeekLookup = {
   key: string
   read: () => GitHubWorkItem | null
+  readSnapshot: () => HoverPreviewSnapshot<GitHubWorkItem> | null
   load: () => Promise<GitHubWorkItem | null>
   subscribe: (listener: () => void) => () => void
 }
@@ -126,9 +129,11 @@ function useGitHubPeekLookup(
       source.kind === 'repo'
         ? githubLinkPreviewKey(source.repo, link)
         : routedGitHubLinkPreviewKey(source.authorityKey, link, routedRepo)
+    const readSnapshot = () => readGitHubLinkPreviewSnapshot(key)
     return {
       key,
-      read: () => readCachedGitHubLinkPreviewByKey(key),
+      read: () => readSnapshot()?.value ?? null,
+      readSnapshot,
       subscribe: (listener) => subscribeGitHubLinkPreview(key, listener),
       load: () =>
         source.kind === 'repo'
@@ -138,22 +143,19 @@ function useGitHubPeekLookup(
   }, [source, link, route, routedRepo])
 }
 
-/** Keeps a visible chip in sync with reads from its hover card and background refreshes. */
-export function useGitHubLinkPeekPrState(
-  href: string,
-  enabled: boolean
-): GitHubWorkItem['state'] | null {
+/** Shares successful reads between visible PR links, hover cards and background refreshes. */
+export function useGitHubLinkPeekPr(
+  href: string | null,
+  eager: boolean
+): HoverPreviewSnapshot<GitHubWorkItem> | null {
   const peek = useContext(NativeChatLinkPeekContext)
-  const target = useMemo(
-    () => (enabled ? githubPeekTarget(peek, href) : null),
-    [enabled, peek, href]
-  )
+  const target = useMemo(() => (href ? githubPeekTarget(peek, href) : null), [peek, href])
   const lookup = useGitHubPeekLookup(target?.source ?? null, target?.link ?? null)
-  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
-    const item = lookup?.read()
-    return item?.type === 'pr' ? item.state : null
+  const cached = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
+    const snapshot = lookup?.readSnapshot()
+    return snapshot?.value.type === 'pr' ? snapshot : null
   })
-  const refreshable = state !== 'merged'
+  const refreshable = eager && cached?.value.state !== 'merged'
   useEffect(() => {
     if (!lookup || !refreshable) {
       return
@@ -161,15 +163,18 @@ export function useGitHubLinkPeekPrState(
     let timer: ReturnType<typeof setTimeout>
     let delay = GITHUB_LINK_PREVIEW_FRESH_MS
     let pending = false
-    let cancelled = false
+    const controller = new AbortController()
     const refresh = async (): Promise<void> => {
       if (pending || document.visibilityState !== 'visible') {
         return
       }
       pending = true
-      const item = await lookup.load().catch(() => null)
+      const item = await loadBackgroundGitHubPreview(
+        () => (document.visibilityState === 'visible' ? lookup.load() : Promise.resolve(null)),
+        controller.signal
+      ).catch(() => null)
       pending = false
-      if (!cancelled) {
+      if (!controller.signal.aborted && document.visibilityState === 'visible') {
         delay = item ? GITHUB_LINK_PREVIEW_FRESH_MS : Math.min(delay * 2, MAX_PREVIEW_RETRY_MS)
         timer = setTimeout(() => void refresh(), delay)
       }
@@ -181,12 +186,12 @@ export function useGitHubLinkPeekPrState(
     void refresh()
     document.addEventListener('visibilitychange', resume)
     return () => {
-      cancelled = true
+      controller.abort()
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', resume)
     }
   }, [lookup, refreshable])
-  return state
+  return cached
 }
 
 export function NativeChatGitHubPeekBody({
@@ -229,7 +234,12 @@ function GitHubPeekContent({
   failedFallback?: ReactNode
 }): ReactNode {
   const t = useTranslate()
-  const { state, retry } = useNativeChatHoverPreview(lookup.key, lookup.read, lookup.load)
+  const { state, retry } = useNativeChatHoverPreview(
+    lookup.key,
+    lookup.read,
+    lookup.load,
+    lookup.subscribe
+  )
   const retryKey = useContext(LinkPeekRetryContext)
   // A retry keeps the failed card's layout until it answers: the card must not shrink or lose its
   // focused Retry from under the pointer or the key that asked, or another link's card takes over.
