@@ -26810,13 +26810,15 @@
     "killFailed": "The terminal could not be ended. Last-observed sessions are retained.",
     "owner": {
       "orca": "Orca",
+      "browser": "Browser",
       "agents": "Agents",
       "otherTerminals": "Other terminals",
-      "privateBytes": "Committed by Orca, agents and terminals"
+      "privateBytes": "Committed by Orca, browser, agents and terminals"
     },
     "chatRow": {
       "tooltip": "{{agent}} chat, including the processes running under it"
     },
+    "browserProcesses": "Browser tabs",
     "sharedAgentProcesses": "Shared agent processes"
   },
   "browserExtensions": {
