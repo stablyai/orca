@@ -187,7 +187,10 @@ export function useAutomationCatalog(
       }
     } catch (failure) {
       if (mounted.current) {
-        triggerError()
+        // An unknown outcome may have landed, so only a known failure buzzes.
+        if (current()) {
+          triggerError()
+        }
         setActionWarning(
           current()
             ? automationErrorMessage(failure, translate)

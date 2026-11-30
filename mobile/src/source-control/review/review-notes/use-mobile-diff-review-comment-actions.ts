@@ -231,15 +231,16 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   // Resolves whether the file is now viewed: on GitHub for a PR file, otherwise in the phone's review state.
   const setItemViewed = useCallback(
     async (item: MobileDiffReviewQueueItem, viewed: boolean): Promise<boolean> => {
-      triggerSelection()
       const remote = remoteViewed(item, viewed)
       if (remote) {
+        triggerSelection()
         return remote
       }
       const descriptor = reviewDescriptorFromItem(item)
       if (!descriptor || screenState.kind !== 'ready') {
         return false
       }
+      triggerSelection()
       const now = Date.now()
       let nextReviewState = viewed
         ? markMobileDiffReviewFileReviewed(screenState.reviewState, descriptor, now)
