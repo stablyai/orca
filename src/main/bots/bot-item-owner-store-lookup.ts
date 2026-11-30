@@ -3,9 +3,9 @@ import type { Bot } from '../../shared/bot-types'
 import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-item-owner'
 import type { BotItemsRemote } from './bot-items-ops'
 
-const ITEM_OWNER_READ_TIMEOUT_MS = 2_000
+const ITEM_OWNER_READ_TIMEOUT_MS = 150
 const MAX_LEGACY_ITEM_UIDS = 200
-const MAX_CACHED_ITEM_OWNERS = 2_000
+const MAX_CACHED_ITEM_OWNERS = 20_000
 const MAX_CONCURRENT_OWNER_BATCHES = 4
 
 type SharedUidLookup = {
@@ -32,7 +32,9 @@ type StoreLookupState = {
   queue: Set<PendingOwnerBatch>
 }
 
-const storeLookupStateByStore = new WeakMap<object, StoreLookupState>()
+type OwnerLookupStore = Pick<BotItemsRemote, 'ownerBotIds'>
+
+const storeLookupStateByStore = new WeakMap<OwnerLookupStore, StoreLookupState>()
 
 export function lruGet<K, V>(cache: Map<K, V>, key: K): V | undefined {
   if (!cache.has(key)) {
@@ -56,7 +58,7 @@ export function lruSet<K, V>(cache: Map<K, V>, key: K, value: V, max: number): v
   cache.set(key, value)
 }
 
-function storeLookupStateFor(store: object): StoreLookupState {
+function storeLookupStateFor(store: OwnerLookupStore): StoreLookupState {
   let state = storeLookupStateByStore.get(store)
   if (!state) {
     state = { cache: new Map(), inFlight: new Map(), activeBatches: 0, queue: new Set() }

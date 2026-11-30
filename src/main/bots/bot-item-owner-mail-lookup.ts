@@ -14,13 +14,17 @@ import type { BotItemsRemote } from './bot-items-ops'
 import { lruGet, lruSet, singleOwnerBotIdForUids } from './bot-item-owner-store-lookup'
 
 const MAIL_READ_CHUNK_SIZE = 100
-const MAX_CACHED_MAIL_UIDS = 2_000
-const MAX_CACHED_SESSIONS = 200
-const MAIL_READ_TIMEOUT_MS = 2_000
+const MAX_CACHED_MAIL_UIDS = 20_000
+const MAX_CACHED_SESSIONS = 2_000
+const MAIL_READ_TIMEOUT_MS = 150
+
+export type BotItemOwnerMailDbKey = {
+  getMessageById: (id: string) => Pick<MessageRow, 'from_handle' | 'payload'> | null | undefined
+}
 
 export type BotItemOwnerMailReader = {
   /** Stable identity of the backing DB for cache scoping. */
-  key: object
+  key: BotItemOwnerMailDbKey
   getMessageById: (id: string) => Pick<MessageRow, 'from_handle' | 'payload'> | null
 }
 
@@ -47,13 +51,16 @@ export function botItemOwnerDepsForRuntime(
   }
 }
 
-const mailUidsCacheByDb = new WeakMap<object, Map<string, readonly string[]>>()
+const mailUidsCacheByDb = new WeakMap<BotItemOwnerMailDbKey, Map<string, readonly string[]>>()
 /** Per-session live-queue memo keyed by messageId, pruned to live queue IDs on every publication. */
-const sessionQueueOwnersByDb = new WeakMap<object, Map<string, Map<string, string | null>>>()
+const sessionQueueOwnersByDb = new WeakMap<
+  BotItemOwnerMailDbKey,
+  Map<string, Map<string, string | null>>
+>()
 /** Tracks sessions that currently hold a legacy-queue memo so ordinary sessions skip DB access. */
 const sessionsWithLegacyMemo = new Set<string>()
 
-function mailUidsCacheFor(dbKey: object): Map<string, readonly string[]> {
+function mailUidsCacheFor(dbKey: BotItemOwnerMailDbKey): Map<string, readonly string[]> {
   let cache = mailUidsCacheByDb.get(dbKey)
   if (!cache) {
     cache = new Map()
@@ -62,7 +69,10 @@ function mailUidsCacheFor(dbKey: object): Map<string, readonly string[]> {
   return cache
 }
 
-function sessionQueueCacheFor(dbKey: object, sessionId: string): Map<string, string | null> {
+function sessionQueueCacheFor(
+  dbKey: BotItemOwnerMailDbKey,
+  sessionId: string
+): Map<string, string | null> {
   let bySession = sessionQueueOwnersByDb.get(dbKey)
   if (!bySession) {
     bySession = new Map()
@@ -92,11 +102,12 @@ export function clearDrainedSessionLegacyMemo(
   if (!sessionId || !sessionsWithLegacyMemo.has(sessionId)) {
     return
   }
-  sessionsWithLegacyMemo.delete(sessionId)
   const db = getDb()
-  if (db) {
-    sessionQueueOwnersByDb.get(db.key)?.delete(sessionId)
+  if (!db) {
+    return
   }
+  sessionsWithLegacyMemo.delete(sessionId)
+  sessionQueueOwnersByDb.get(db.key)?.delete(sessionId)
 }
 
 export function pruneSessionQueueOwners(

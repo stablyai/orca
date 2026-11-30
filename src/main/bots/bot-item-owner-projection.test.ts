@@ -25,6 +25,7 @@ function makeMessageRow(overrides: Partial<MessageRow>): MessageRow {
   return {
     id: 'msg_item_e10',
     run_id: 'run_1',
+    sequence: 1,
     delivery_contract: 'current_delivery',
     from_handle: BOT_ITEM_MAIL_SENDER,
     to_handle: 'orca_session_id:sess-1',
@@ -46,6 +47,25 @@ function makeMessageRow(overrides: Partial<MessageRow>): MessageRow {
   }
 }
 
+function makeHistoryPage(
+  items: AgentJournalRenderItem[],
+  queuedMessages?: AgentSessionQueuedMessage[]
+): AgentSessionHistoryResult['page'] {
+  const cursor = { epoch: '1', sequence: 1 }
+  return {
+    sessionId: 'sess-1',
+    epoch: '1',
+    direction: 'tail',
+    items,
+    removedItemIds: [],
+    submissions: [],
+    window: { oldest: cursor, newest: cursor, nextCursor: cursor },
+    hasOlder: false,
+    hasNewer: false,
+    ...(queuedMessages !== undefined ? { queuedMessages } : {})
+  }
+}
+
 function makeDeps(options: {
   ownerByUid: Record<string, string>
   bots: { id: string; name: string }[]
@@ -61,14 +81,12 @@ function makeDeps(options: {
       )
     }
   }
-  const dbKey = {}
-  const db = {
-    key: dbKey,
-    getMessageById: (id: string) => {
-      mailReads++
-      return options.messages?.[id] ?? null
-    }
+  const getMessageById = (id: string) => {
+    mailReads++
+    return options.messages?.[id] ?? null
   }
+  const dbKey = { getMessageById }
+  const db = { key: dbKey, getMessageById }
   const deps: BotItemOwnerProjectionDeps = {
     existingStore: async () => store,
     bots: () => options.bots,
@@ -128,10 +146,10 @@ function makeItemNote(
           uid,
           number: 38,
           title: 'Review empty state',
-          status: 'in_progress',
+          status: 'working',
           event: 'status',
           from: 'needs_you',
-          to: 'in_progress'
+          to: 'working'
         }
       ],
       ...(owner ? { owner } : {})
@@ -254,13 +272,10 @@ describe('bot item owner codecs and projections', () => {
     const selfBotNote = makeItemNote('item-1', 'bot')
     const history: AgentSessionHistoryResult = {
       ok: true,
-      page: {
-        items: [legacyOwnerNote, selfBotNote],
-        queuedMessages: [cards[0]!, makeQueuedItemMail('msg_item_missing')],
-        submissions: [],
-        hasMore: false,
-        cursor: { epoch: 1, sequence: 1 }
-      }
+      page: makeHistoryPage(
+        [legacyOwnerNote, selfBotNote],
+        [cards[0]!, makeQueuedItemMail('msg_item_missing')]
+      )
     }
 
     const projected = await projectBotItemOwnerHistory(history, deps)
@@ -296,12 +311,12 @@ describe('bot item owner codecs and projections', () => {
     const legacyBatch: AgentSessionSubscribeEvent = {
       type: 'batch',
       sessionId: 'sess-1',
+      fence: 1,
       batch: {
-        fence: 1,
         items: [makeItemNote('item-1', 'other-chat')],
+        removedItemIds: [],
         submissions: [],
-        cursor: { epoch: 1, sequence: 2 },
-        hasMore: false
+        cursor: { epoch: '1', sequence: 2 }
       }
     }
     const projectedBatch = await projectBotItemOwnerSubscribeEvent(legacyBatch, deps)
@@ -336,7 +351,8 @@ describe('bot item owner codecs and projections', () => {
         holdReason: null,
         returnedReason: 'failed',
         returnedRejection: null,
-        createdAt: 1000
+        consumedAs: null,
+        queuedAt: null
       },
       'sess-1',
       {
@@ -374,7 +390,8 @@ describe('bot item owner codecs and projections', () => {
         holdReason: null,
         returnedReason: 'failed',
         returnedRejection: null,
-        createdAt: 1000
+        consumedAs: null,
+        queuedAt: null
       },
       'sess-1',
       {
@@ -396,43 +413,46 @@ describe('bot item owner codecs and projections', () => {
   it('handles reset events, coalesces concurrent cold misses, skips catalog on absent owners, and honors abort', async () => {
     let botListReads = 0
     let ownerCalls = 0
+    let releaseLookup!: () => void
+    const lookupGate = new Promise<void>((resolve) => {
+      releaseLookup = resolve
+    })
     const store = {
       ownerBotIds: async (uids: readonly string[]) => {
         ownerCalls++
-        await new Promise((resolve) => setTimeout(resolve, 10))
+        if (ownerCalls === 1) {
+          await lookupGate
+        }
         return Object.fromEntries(
           uids.flatMap((uid) => (uid === 'item-coalesce' ? [[uid, 'bot-review']] : []))
         )
       }
     }
+    const getMessageById = () => makeMessageRow({ id: 'msg_item_e99' })
+    const dbKey = { getMessageById }
     const deps: BotItemOwnerProjectionDeps = {
       existingStore: async () => store,
       bots: () => {
         botListReads++
         return [{ id: 'bot-review', name: 'Review Bot' }]
       },
-      getOrchestrationDb: () => ({
-        key: {},
-        getMessageById: () => makeMessageRow({ id: 'msg_item_e99' })
-      })
+      getOrchestrationDb: () => ({ key: dbKey, getMessageById })
     }
 
-    const resetEvent: AgentSessionSubscribeEvent = {
+    const resetEvent: Extract<AgentSessionSubscribeEvent, { type: 'reset' }> = {
       type: 'reset',
       sessionId: 'sess-1',
-      page: {
-        fence: 1,
-        items: [makeItemNote('item-coalesce', 'owner')],
-        submissions: [],
-        cursor: { epoch: 1, sequence: 3 },
-        hasMore: false
-      }
+      fence: 1,
+      reason: 'cursor_stale',
+      page: makeHistoryPage([makeItemNote('item-coalesce', 'owner')])
     }
-    const [r1, r2, r3] = await Promise.all([
+    const pendingCoalesced = Promise.all([
       projectBotItemOwnerSubscribeEvent(resetEvent, deps),
       projectBotItemOwnerSubscribeEvent(resetEvent, deps),
       projectBotItemOwnerSubscribeEvent(resetEvent, deps)
     ])
+    releaseLookup()
+    const [r1, r2, r3] = await pendingCoalesced
     expect(ownerCalls).toBe(1)
     for (const projected of [r1, r2, r3]) {
       expect(
@@ -446,7 +466,7 @@ describe('bot item owner codecs and projections', () => {
     const absentBefore = botListReads
     const absentEvent: AgentSessionSubscribeEvent = {
       ...resetEvent,
-      page: { ...resetEvent.page, items: [makeItemNote('item-absent', 'owner')] }
+      page: makeHistoryPage([makeItemNote('item-absent', 'owner')])
     }
     await projectBotItemOwnerSubscribeEvent(absentEvent, deps)
     expect(botListReads).toBe(absentBefore)
@@ -458,7 +478,7 @@ describe('bot item owner codecs and projections', () => {
     await projectBotItemOwnerSubscribeEvent(
       {
         ...resetEvent,
-        page: { ...resetEvent.page, items: [makeItemNote('item-aborted', 'owner')] }
+        page: makeHistoryPage([makeItemNote('item-aborted', 'owner')])
       },
       deps,
       abort.signal
@@ -534,11 +554,19 @@ describe('bot item owner codecs and projections', () => {
       'sess-ordinary-never-legacy'
     )
     expect(dbLookups).toBe(0)
+    // Draining sess-fleet-0 deletes its memo (and touches DB once); a second drain is a no-op (0 DB lookups).
     await projectBotItemOwnerQueuePublication(
       { queuedMessages: [], queuePause: null, nextQueuedMessageId: null },
-      deps,
+      ordinaryDeps,
       'sess-fleet-0'
     )
+    expect(dbLookups).toBe(1)
+    await projectBotItemOwnerQueuePublication(
+      { queuedMessages: [], queuePause: null, nextQueuedMessageId: null },
+      ordinaryDeps,
+      'sess-fleet-0'
+    )
+    expect(dbLookups).toBe(1)
 
     // Transient worker errors are not negative-cached; a subsequent retry resolves cleanly.
     let flakyAttempts = 0
@@ -559,13 +587,9 @@ describe('bot item owner codecs and projections', () => {
     const flakyEvent: AgentSessionSubscribeEvent = {
       type: 'reset',
       sessionId: 'sess-flaky',
-      page: {
-        fence: 1,
-        items: [makeItemNote('item-flaky', 'owner')],
-        submissions: [],
-        cursor: { epoch: 1, sequence: 1 },
-        hasMore: false
-      }
+      fence: 1,
+      reason: 'cursor_stale',
+      page: makeHistoryPage([makeItemNote('item-flaky', 'owner')])
     }
     const firstTry = await projectBotItemOwnerSubscribeEvent(flakyEvent, flakyDeps)
     expect(
@@ -598,13 +622,9 @@ describe('bot item owner codecs and projections', () => {
       {
         type: 'reset',
         sessionId: 'sess-slow',
-        page: {
-          fence: 1,
-          items: [makeItemNote('item-slow', 'owner')],
-          submissions: [],
-          cursor: { epoch: 1, sequence: 1 },
-          hasMore: false
-        }
+        fence: 1,
+        reason: 'cursor_stale',
+        page: makeHistoryPage([makeItemNote('item-slow', 'owner')])
       },
       slowDeps,
       controller.signal

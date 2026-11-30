@@ -178,7 +178,7 @@ export async function projectBotItemOwnerHistory(
   const cards = result.page.queuedMessages ?? []
   const legacyCards = cards.some((card) => legacyQueuedMailIds(card.body.from) !== null)
   const legacyNotes = result.page.items.some(isLegacyNoteMissingOwner)
-  if (!legacyCards) {
+  if (result.page.queuedMessages !== undefined && !legacyCards) {
     clearDrainedSessionLegacyMemo(deps.getOrchestrationDb, sessionId)
   }
   if (!legacyCards && !legacyNotes) {

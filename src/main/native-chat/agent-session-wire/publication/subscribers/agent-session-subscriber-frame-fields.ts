@@ -9,7 +9,7 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
-import { boundedFrames } from '../history/agent-session-bounded-frames'
+import { boundedFrames, fitsBoundedSnapshotPage } from '../history/agent-session-bounded-frames'
 import { rememberSubscriberHostWork } from './agent-session-subscriber-live-text'
 // Deduplicate against last sent values only; withheld fields must not suppress final replacements.
 
@@ -109,7 +109,14 @@ async function buildSubscriberFrame(
       )) ?? event)
     : event
   if (subscriber.projectSubscribeEvent && (!isActive || isActive())) {
-    event = await subscriber.projectSubscribeEvent(event, subscriber.stopped)
+    const projected = await subscriber.projectSubscribeEvent(event, subscriber.stopped)
+    event =
+      projected !== event &&
+      subscriber.boundedFrames &&
+      (projected.type === 'snapshot' || projected.type === 'reset') &&
+      !fitsBoundedSnapshotPage(projected.page)
+        ? event
+        : projected
   }
   const backgroundTasks = subscriberBackgroundTasks(hooks, subscriber, event)
   const sideQueued =
