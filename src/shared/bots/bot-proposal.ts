@@ -237,9 +237,10 @@ export function botCreateOfferBody(
 
 /** The offer on a journal item, or null when it carries none or one this build can't read. */
 export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | null {
+  const keyed: { botCreateOffer?: unknown; botCreateOfferWithAgent?: unknown } = body
   for (const key of BOT_CREATE_OFFER_KEYS) {
     if (key in body) {
-      const parsed = BotCreateOfferSchema.safeParse(Reflect.get(body, key))
+      const parsed = BotCreateOfferSchema.safeParse(keyed[key])
       return parsed.success ? parsed.data : null
     }
   }

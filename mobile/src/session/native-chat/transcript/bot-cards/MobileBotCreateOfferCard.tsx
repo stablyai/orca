@@ -1,6 +1,7 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is made until
 // the owner presses Create bot (or creates from Edit); the card then reads Created, from the bots there are.
 import { useEffect, useMemo, useState } from 'react'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
@@ -74,7 +75,9 @@ function offerAgentCheck(
       ? t('chat.botCards.offer.checkFailed', 'Couldn’t check {{computer}}', { computer })
       : said === 'off'
         ? t('chat.botCards.offer.agentOff', 'Off in Agent settings on {{computer}}', { computer })
-        : t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', { computer })
+        : said === undefined || said === 'not-installed' || said === 'not-on-host'
+          ? t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', { computer })
+          : t('chat.botCards.offer.cantRunOn', 'Can’t run on {{computer}}', { computer })
   return { kind: 'unavailable', reason }
 }
 
@@ -145,8 +148,14 @@ export function MobileBotCreateOfferCard({
   const asked = offer.proposal.agent
   // Tapping a card that can't run its agent asks again (an agent installed, a computer back since).
   const [askedAgain, setAskedAgain] = useState(0)
-  const read = useMemo(() => (from: RpcClient) => readOfferAgentChoices(from), [askedAgain])
-  const choices = useNewBotAgentChoices(asked && state?.kind === 'open' ? client : null, read)
+  const read = useMemo(
+    () => recomputeOn([askedAgain], () => (from: RpcClient) => readOfferAgentChoices(from)),
+    [askedAgain]
+  )
+  const choices = useNewBotAgentChoices(
+    asked && (state?.kind === 'open' || state?.kind === 'nameTaken') ? client : null,
+    read
+  )
   if (!proposer || !state || !host) {
     return (
       <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>

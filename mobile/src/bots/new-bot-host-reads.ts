@@ -73,7 +73,9 @@ export function readOfferAgentChoices(client: RpcClient): Promise<NewBotAgentCho
     offerChoiceReads,
     client,
     () => readNewBotAgentChoices(client),
-    (choices) => !choices.failed
+    // A failed read, or one where the host couldn't check an agent in time, is asked again.
+    (choices) =>
+      !choices.failed && !Object.values(choices.unavailable ?? {}).includes('check-failed')
   )
 }
 

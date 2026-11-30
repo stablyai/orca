@@ -46,7 +46,8 @@ function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswe
         }),
         () => null
       ),
-    (answer) => answer !== null
+    // A failed read, or one where the host couldn't check an agent in time, is asked again.
+    (answer) => answer !== null && !Object.values(answer.unavailable).includes('check-failed')
   )
 }
 
