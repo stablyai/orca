@@ -24,6 +24,7 @@ import { DaemonRouterRetirement } from './daemon-router-retirement'
 import { routeSpawnOrHold } from './daemon-router-newer-daemon-hold'
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
+import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
@@ -36,10 +37,12 @@ export class DaemonPtyRouter implements IPtyProvider {
   private readonly subscriptions: DaemonPtyAdapterSubscriptionFanout
   private readonly legacyExitProof = new LegacyDaemonExitProof()
   readonly retirement = new DaemonRouterRetirement(() => this.allAdapters())
+  private readonly drainedLegacy: DaemonDrainedLegacyRetirement
 
   constructor(opts: { current: DaemonPtyAdapter; legacy: DaemonPtyAdapter[] }) {
     this.current = opts.current
-    this.legacy = opts.legacy
+    // Drop generations that finished retiring during an async restart handoff before mounting them.
+    this.legacy = opts.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
     for (const adapter of this.allAdapters()) {
       // A close that finds no session asks every daemon this router knows before ending history.
       if (typeof adapter.shareSessionListingWith === 'function') {
@@ -61,15 +64,27 @@ export class DaemonPtyRouter implements IPtyProvider {
       // Another generation's exit for a reused ID must not unroute its live owner.
       (id, adapter) => {
         this.ownerResolver.forgetRoute(id, adapter)
+        this.drainedLegacy?.noteLegacySessionExited(adapter)
       },
       (adapter) => this.ownerResolver.invalidateProvider(adapter)
+    )
+    this.drainedLegacy = new DaemonDrainedLegacyRetirement(
+      this.current,
+      this.legacy,
+      this.sessionAdapters,
+      this.retirement,
+      this.subscriptions,
+      this.ownerResolver
     )
     this.legacyExitProof.record(this.legacy)
   }
 
   async discoverLegacySessions(): Promise<void> {
+    this.drainedLegacy.dropAlreadyRetired()
     await this.ownerResolver.discoverRoutes()
+    this.drainedLegacy.dropAlreadyRetired()
     this.legacyExitProof.record(this.legacy)
+    this.drainedLegacy.retireAll()
   }
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
@@ -80,6 +95,7 @@ export class DaemonPtyRouter implements IPtyProvider {
     this.retirement.spawnInFlight++
     try {
       if (opts.attachOnly && opts.sessionId) {
+        this.drainedLegacy.dropAlreadyRetired()
         return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
       }
       const adapter =
@@ -93,6 +109,8 @@ export class DaemonPtyRouter implements IPtyProvider {
       return result
     } finally {
       this.retirement.spawnInFlight--
+      // A no-op while other spawns are still in flight.
+      this.drainedLegacy.noteSpawnsDrained()
     }
   }
 
@@ -156,30 +174,15 @@ export class DaemonPtyRouter implements IPtyProvider {
     return await this.ownerResolver.probe(id)
   }
 
-  write(id: string, data: string): boolean {
-    return this.adapterFor(id).write(id, data)
-  }
-
-  writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return this.adapterFor(id).writeWithSettlement(id, data)
-  }
-
-  resize(id: string, cols: number, rows: number): void {
+  write = (id: string, data: string): boolean => this.adapterFor(id).write(id, data)
+  writeWithSettlement = (id: string, data: string): Promise<WriteSettlement> =>
+    this.adapterFor(id).writeWithSettlement(id, data)
+  resize = (id: string, cols: number, rows: number): void =>
     this.adapterFor(id).resize(id, cols, rows)
-  }
-
-  pauseProducer(id: string): void {
-    this.adapterFor(id).pauseProducer(id)
-  }
-
-  resumeProducer(id: string): void {
-    this.adapterFor(id).resumeProducer(id)
-  }
-
-  setPtyBackgrounded(id: string, background: boolean): void {
+  pauseProducer = (id: string): void => this.adapterFor(id).pauseProducer(id)
+  resumeProducer = (id: string): void => this.adapterFor(id).resumeProducer(id)
+  setPtyBackgrounded = (id: string, background: boolean): void =>
     this.adapterFor(id).setPtyBackgrounded(id, background)
-  }
-
   shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
     shutdownRoutedDaemonSession(
       id,
@@ -189,63 +192,32 @@ export class DaemonPtyRouter implements IPtyProvider {
       this.sessionAdapters,
       this.ownerResolver
     )
-
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.adapterFor(id).sendSignal(id, signal)
-  }
-
-  async getCwd(id: string): Promise<string> {
-    return this.adapterFor(id).getCwd(id)
-  }
-
-  async getInitialCwd(id: string): Promise<string> {
-    return this.adapterFor(id).getInitialCwd(id)
-  }
-
-  async getAppliedSize(id: string): Promise<{ cols: number; rows: number } | null> {
-    return (await this.adapterFor(id).getAppliedSize?.(id)) ?? null
-  }
-
-  async getBufferSnapshot(id: string, opts?: PtyProviderBufferSnapshotOptions) {
-    return await this.adapterFor(id).getBufferSnapshot(id, opts)
-  }
-
-  supportsVisibleProjectionSnapshot(id: string): boolean {
-    return this.adapterFor(id).supportsVisibleProjectionSnapshot()
-  }
-
-  canProvideAuthoritativeBufferSnapshot(id: string): boolean {
-    return this.adapterFor(id).canProvideAuthoritativeBufferSnapshot(id)
-  }
-
-  async clearBuffer(id: string): Promise<void> {
-    await this.adapterFor(id).clearBuffer(id)
-  }
-
-  async resetInputModes(id: string): Promise<void> {
-    await this.adapterFor(id).resetInputModes(id)
-  }
-
+  sendSignal = async (id: string, signal: string): Promise<void> =>
+    this.adapterFor(id).sendSignal(id, signal)
+  getCwd = (id: string): Promise<string> => this.adapterFor(id).getCwd(id)
+  getInitialCwd = (id: string): Promise<string> => this.adapterFor(id).getInitialCwd(id)
+  getAppliedSize = async (id: string): Promise<{ cols: number; rows: number } | null> =>
+    (await this.adapterFor(id).getAppliedSize?.(id)) ?? null
+  getBufferSnapshot = (id: string, opts?: PtyProviderBufferSnapshotOptions) =>
+    this.adapterFor(id).getBufferSnapshot(id, opts)
+  supportsVisibleProjectionSnapshot = (id: string): boolean =>
+    this.adapterFor(id).supportsVisibleProjectionSnapshot()
+  canProvideAuthoritativeBufferSnapshot = (id: string): boolean =>
+    this.adapterFor(id).canProvideAuthoritativeBufferSnapshot(id)
+  clearBuffer = async (id: string): Promise<void> => this.adapterFor(id).clearBuffer(id)
+  resetInputModes = async (id: string): Promise<void> => this.adapterFor(id).resetInputModes(id)
   reportFocusLost = async (id: string): Promise<void> => this.adapterFor(id).reportFocusLost?.(id)
   requestRepaint = async (id: string): Promise<void> => this.adapterFor(id).requestRepaint?.(id)
-
-  async closeStartupQueryAuthority(id: string): Promise<number> {
-    return (await this.adapterFor(id).closeStartupQueryAuthority?.(id)) ?? 0
-  }
-
-  setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
+  closeStartupQueryAuthority = async (id: string): Promise<number> =>
+    (await this.adapterFor(id).closeStartupQueryAuthority?.(id)) ?? 0
+  setColorQueryReplyColors = (colors: TerminalOscColorQueryReplyColors): void => {
     for (const adapter of this.allAdapters()) {
       adapter.setColorQueryReplyColors(colors)
     }
   }
-
-  acknowledgeDataEvent(id: string, charCount: number): void {
+  acknowledgeDataEvent = (id: string, charCount: number): void =>
     this.adapterFor(id).acknowledgeDataEvent(id, charCount)
-  }
-
-  async hasChildProcesses(id: string): Promise<boolean> {
-    return this.adapterFor(id).hasChildProcesses(id)
-  }
+  hasChildProcesses = (id: string): Promise<boolean> => this.adapterFor(id).hasChildProcesses(id)
 
   async getForegroundProcess(id: string): Promise<string | null> {
     return this.adapterFor(id).getForegroundProcess(id)
@@ -332,10 +304,17 @@ export class DaemonPtyRouter implements IPtyProvider {
   async reconcileOnStartup(
     validWorktreeIds: Set<string>
   ): Promise<{ alive: string[]; killed: string[] }> {
-    return reconcileDaemonRouterSessions(this.allAdapters(), this.ownerResolver, validWorktreeIds)
+    const result = await reconcileDaemonRouterSessions(
+      this.allAdapters(),
+      this.ownerResolver,
+      validWorktreeIds
+    )
+    this.drainedLegacy.retireAll()
+    return result
   }
 
   dispose(): void {
+    this.drainedLegacy.dispose()
     this.subscriptions.dispose()
     for (const adapter of this.allAdapters()) {
       adapter.dispose()
@@ -344,10 +323,12 @@ export class DaemonPtyRouter implements IPtyProvider {
 
   // Restart reuses legacy adapters; detach subscriptions without disposing those adapters.
   disposeRouterOnly(): void {
+    this.drainedLegacy.dispose()
     this.subscriptions.dispose()
   }
 
   async disconnectOnly(): Promise<void> {
+    this.drainedLegacy.dispose()
     this.subscriptions.dispose()
     await Promise.all([...this.allAdapters()].map((adapter) => adapter.disconnectOnly()))
   }

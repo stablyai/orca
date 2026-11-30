@@ -7,6 +7,7 @@ import {
 } from './migration-dial-state-forwarder'
 import { waitForAuthenticated } from '../relay/replacement-session-authentication'
 import { projectMobileRpcRequestParams } from '../rpc/mobile-rpc-request-projection'
+import { readMobileStagedReply } from '../rpc/rpc-staged-reply-read'
 import { LogicalClientConnectionPath } from './logical-client-connection-path'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
@@ -80,6 +81,8 @@ export function createStableLogicalRpcClient(
       return new Promise<RpcResponse>((resolve, reject) => {
         void session
           .sendRequest(method, projectMobileRpcRequestParams(method, params), options)
+          // A staged reply's parts live on the host that answered, so they are read on this session.
+          .then((response) => readMobileStagedReply(response, session, options))
           .then(
             (response) => {
               // A correlated response is definitive even if close/cutover won the

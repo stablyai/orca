@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import {
+  isTasksGitHubUpdateRefusal,
+  TasksGitHubUpdateNotice
+} from './item-detail/mobile-tasks-error-text'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import {
   MobileTasksOfflineBanner,
@@ -26,6 +30,7 @@ import {
 } from './hosted-review/mobile-tasks-hosted-review'
 import { renderMobileTasksChrome } from './screen/mobile-tasks-screen-chrome'
 import { renderMobileTasksListSurface } from './task-list/mobile-tasks-list-surface'
+import { renderMobileTasksJiraConnectDrawer } from './providers/jira/MobileTasksJiraConnectDrawer'
 import { renderMobileTasksSearchControl } from './screen/mobile-tasks-search-control'
 import { MobileTasksFilterSheet } from './screen/mobile-tasks-filter-sheet'
 import {
@@ -53,11 +58,10 @@ import {
   renderMobileTasksSetupTrustDrawer,
   renderMobileTasksOrcaYamlTrustDrawer
 } from './workspace-creation/mobile-tasks-workspace-trust-drawers'
-import {
-  renderMobileTasksProjectMissingRepoDrawer,
-  renderMobileTasksProjectDetailDrawer
-} from './project-board/mobile-tasks-project-detail-drawer'
+import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
+import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
+import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
 export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentationModel }) {
   const colorScheme = useMobileColorScheme()
@@ -65,6 +69,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
+  const addProject = useMobileTasksAddProject(model)
   const {
     error,
     githubMode,
@@ -98,7 +103,9 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
         <View style={styles.container}>
           {renderMobileTasksChrome(model)}
 
-          {error && !mobileTasksListShowsError(model) ? (
+          {error && !mobileTasksListShowsError(model) && isTasksGitHubUpdateRefusal(error) ? (
+            <TasksGitHubUpdateNotice message={error} model={model} />
+          ) : error && !mobileTasksListShowsError(model) ? (
             <View style={styles.errorBanner}>
               <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
             </View>
@@ -207,6 +214,8 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
 
         {renderMobileTasksLinearConnectDrawer(model)}
 
+        {renderMobileTasksJiraConnectDrawer(model)}
+
         {renderMobileTasksWorkspaceCreateTargetPicker(model)}
 
         {renderMobileTasksWorkspaceCreateDrawer(model, colorScheme)}
@@ -225,7 +234,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
 
         {renderMobileTasksOrcaYamlTrustDrawer(model)}
 
-        {renderMobileTasksProjectMissingRepoDrawer(model)}
+        {renderMobileTasksProjectMissingRepoDrawer(model, addProject)}
 
         {renderMobileTasksProjectDetailDrawer(model)}
 

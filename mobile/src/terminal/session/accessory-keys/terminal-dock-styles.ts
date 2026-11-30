@@ -5,6 +5,11 @@ import { themedStyleSheet } from '../../../theme/themed-styles'
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
 const KEY_GAP = spacing.sm
+// The phone's fixed bar: each key's touch box is the key itself, with no hit slop to overlap.
+export const PHONE_BAR_KEY_SIZE = 48
+export const PHONE_BAR_KEY_PADDING = spacing.sm
+export const PHONE_BAR_PADDING = spacing.sm
+export const PHONE_BAR_GAP = KEY_GAP
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -65,6 +70,44 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   keyScroll: {
     flex: 1,
     minWidth: 0
+  },
+  phoneBar: {
+    height: PHONE_BAR_KEY_SIZE + spacing.sm,
+    paddingHorizontal: PHONE_BAR_PADDING,
+    // On a phone too narrow for ⌫, it shows clipped for the first frame, before the bar is measured.
+    overflow: 'hidden'
+  },
+  // Every bar key looks alike and shares the spare width, so Enter stays as compact as its neighbours.
+  phoneBarKey: {
+    height: PHONE_BAR_KEY_SIZE,
+    minWidth: PHONE_BAR_KEY_SIZE,
+    paddingHorizontal: PHONE_BAR_KEY_PADDING,
+    flexGrow: 1
+  },
+  // Enter's word gives way down to a full-size key when even five keys run out of room.
+  phoneBarWord: {
+    flexShrink: 1
+  },
+  // The menu key's faint outline, the composer's border, sets it apart from the keys it opens.
+  phoneBarMore: {
+    borderColor: colors.composerBorder
+  },
+  // Enter's hidden copy, laid out at full width so the bar can tell whether ⌫ fits.
+  phoneBarMeasure: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    opacity: 0
+  },
+  phoneBarLabel: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600'
+  },
+  // The scrolling row inside ⋯ on the phone sits on the sheet, not the dock.
+  sheetKeyRow: {
+    borderTopWidth: 0,
+    backgroundColor: 'transparent'
   },
   keyScrollContent: {
     alignItems: 'center',

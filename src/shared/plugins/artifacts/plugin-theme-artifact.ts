@@ -1,12 +1,22 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { PLUGIN_MANIFEST_V2_SINCE, pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import {
   tolerantPluginThemeBackgroundRegistration,
   pluginThemeBackgroundSchema,
   tolerantPluginThemeBackground,
   type PluginThemeBackgroundArtifact
 } from './plugin-theme-background'
+import {
+  pluginThemeTokenColorsSchema,
+  tolerantPluginThemeTokenColors,
+  type PluginThemeTokenColorRule
+} from './plugin-theme-token-colors'
+import {
+  hasThemeColorValueSyntax,
+  isPaintableThemeColorValue
+} from '../../theme/theme-color-value-policy'
+
+export type { PluginThemeTokenColorRule }
 
 // Why: this is a public, additive-only theme API. Exposing every main.css
 // variable would make internal renderer refactors plugin-breaking changes.
@@ -27,6 +37,8 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--accent',
   '--accent-foreground',
   '--border',
+  '--floating-border',
+  '--menu-separator',
   '--input',
   '--ring',
   '--chart-1',
@@ -47,6 +59,7 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--worktree-sidebar-accent',
   '--worktree-sidebar-accent-foreground',
   '--worktree-sidebar-border',
+  '--worktree-sidebar-section-divider',
   '--worktree-sidebar-ring',
   '--worktree-sidebar-active',
   '--worktree-sidebar-active-border',
@@ -65,6 +78,7 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--chat-muted-foreground',
   '--chat-inline-code',
   '--chat-inline-code-foreground',
+  '--chat-inline-code-border',
   '--chat-code-block',
   '--chat-selection',
   '--chat-selection-foreground',
@@ -111,6 +125,8 @@ const DERIVED_TOKENS: Record<string, PluginThemeDerivationRule> = {
   '--secondary': ['--muted'],
   '--muted-foreground': { mixForeground: 70 },
   '--border': { mixForeground: 16 },
+  '--floating-border': ['--border'],
+  '--menu-separator': ['--border'],
   '--accent': { mixForeground: 12 },
   '--accent-foreground': ['--foreground'],
   '--secondary-foreground': ['--foreground'],
@@ -181,62 +197,40 @@ function isThemeColorValue(value: string): boolean {
   )
 }
 
-const themeFields = {
-  base: z.enum(['light', 'dark']),
-  tokens: z.record(
-    z.string().refine((token) => THEME_TOKEN_SET.has(token), 'is not a public theme token'),
-    z.string().refine(isThemeColorValue, 'must be a color value')
+// Why: `transparent` is how a theme removes this border; other tokens must paint a color.
+const TRANSPARENT_TOKENS = new Set(['--chat-inline-code-border'])
+
+function isAllowedThemeTokenValue(token: string, value: string): boolean {
+  return (
+    (TRANSPARENT_TOKENS.has(token) && value.trim().toLowerCase() === 'transparent') ||
+    isThemeColorValue(value)
   )
 }
 
-// Why VS Code's shape: authors can paste a VS Code theme's `tokenColors` unchanged.
-const TOKEN_FONT_STYLE =
-  /^(?:(?:italic|bold|underline|strikethrough)(?: (?:italic|bold|underline|strikethrough))*)?$/
-const tokenColorScope = lazyZodSchema(() => z.string().min(1).max(512))
-const tokenColorRuleFields = {
-  name: z.string().max(256).optional(),
-  scope: z.union([tokenColorScope, z.array(tokenColorScope).min(1).max(64)]),
-  settings: z.strictObject({
-    foreground: z
-      .string()
-      .regex(/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i, 'must be a hex color')
-      .optional(),
-    fontStyle: z
-      .string()
-      .regex(TOKEN_FONT_STYLE, 'must be italic, bold, underline or strikethrough')
-      .optional()
-  })
-}
-const tokenColorRuleSchema = lazyZodSchema(() => z.strictObject(tokenColorRuleFields))
-const MAX_TOKEN_COLOR_RULES = 512
-const tokenColorsSchema = lazyZodSchema(() =>
-  z
-    .array(tokenColorRuleSchema)
-    .max(MAX_TOKEN_COLOR_RULES)
-    .meta(
-      pluginFieldDoc(
-        "Code colors by TextMate scope, in VS Code's `tokenColors` shape.",
-        PLUGIN_MANIFEST_V2_SINCE
-      )
-    )
-)
-export type PluginThemeTokenColorRule = z.infer<typeof tokenColorRuleSchema>
+const themeBaseSchema = z.enum(['light', 'dark'])
 
-/** Runtime keeps the rules it understands, so one malformed or newer rule never drops the theme. */
-function tolerantTokenColors(value: unknown): PluginThemeTokenColorRule[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined
-  }
-  const ruleSchema = z.object({
-    ...tokenColorRuleFields,
-    settings: z.object(tokenColorRuleFields.settings.shape)
-  })
-  return value.slice(0, MAX_TOKEN_COLOR_RULES).flatMap((rule) => {
-    const parsed = ruleSchema.safeParse(rule)
-    return parsed.success
-      ? [{ scope: parsed.data.scope, settings: { ...parsed.data.settings } }]
-      : []
-  })
+const UNPAINTABLE_COLOR =
+  'must be a fixed color: system colors, currentColor and light-dark() change with the color scheme'
+
+function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
+  const record = z
+    .record(
+      z.string().refine((token) => THEME_TOKEN_SET.has(token), 'is not a public theme token'),
+      z.string()
+    )
+    .superRefine((tokens, ctx) => {
+      for (const [token, value] of Object.entries(tokens)) {
+        if (!isAllowedThemeTokenValue(token, value)) {
+          ctx.addIssue({ code: 'custom', path: [token], message: 'must be a color value' })
+        } else if (strictness === 'strict' && !isPaintableThemeColorValue(value)) {
+          // Why strict only: installed themes keep loading and the renderer drops such a token.
+          ctx.addIssue({ code: 'custom', path: [token], message: UNPAINTABLE_COLOR })
+        }
+      }
+    })
+  return strictness === 'strict'
+    ? record
+    : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), record)
 }
 
 const hasRequiredTokens = (theme: { tokens: Record<string, string> }): boolean =>
@@ -257,14 +251,11 @@ export function pickKnownArtifactKeys(known: ReadonlySet<string>) {
 function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
   const fields = {
     schemaVersion: z.literal(1).optional(),
-    base: themeFields.base,
-    tokens:
-      strictness === 'strict'
-        ? themeFields.tokens
-        : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), themeFields.tokens),
+    base: themeBaseSchema,
+    tokens: pluginThemeTokensSchema(strictness),
     tokenColors: (strictness === 'strict'
-      ? tokenColorsSchema
-      : z.unknown().transform(tolerantTokenColors)
+      ? pluginThemeTokenColorsSchema
+      : z.unknown().transform(tolerantPluginThemeTokenColors)
     ).optional(),
     background: (strictness === 'strict'
       ? pluginThemeBackgroundSchema
@@ -281,23 +272,20 @@ function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
 export const pluginContentIdSchema = lazyZodSchema(() => z.templateLiteral(['plugin:', z.string()]))
 
 // Why looser values here: the host adds derived color-mix() values; the renderer still accepts
-// only what CSS parses as a color and checks contrast before painting.
+// only paintable colors that CSS parses and checks contrast before painting.
 const registrationTokenValueSchema = lazyZodSchema(() =>
-  z
-    .string()
-    .max(256)
-    .refine((value) => !/url\(|var\(|[;{}\\]/i.test(value), 'must be a color value')
+  z.string().refine(hasThemeColorValueSyntax, 'must be a color value')
 )
 
 const pluginThemeRegistrationSchema = lazyZodSchema(() =>
   z
     .object({
-      base: themeFields.base,
+      base: themeBaseSchema,
       tokens: z.record(
         z.string().refine((token) => THEME_TOKEN_SET.has(token)),
         registrationTokenValueSchema
       ),
-      tokenColors: tokenColorsSchema.optional(),
+      tokenColors: pluginThemeTokenColorsSchema.optional(),
       background: tolerantPluginThemeBackgroundRegistration,
       id: pluginContentIdSchema,
       /** Changes whenever the theme's content does, so a cached paint can be checked. */
