@@ -53,7 +53,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
     positionalArgs: ['id', 'text'],
     notes: [
-      'Sends <text> to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Terminal agents are refused; send to their terminal with `orca terminal send`.',
+      'Sends <text> to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Terminal agents are refused; message one with `orca orchestration send` to its terminal handle, which `orca agent show` lists.',
       "A busy chat queues the message behind its current turn, as a person's message would; --now steers the running turn instead.",
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
       'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'

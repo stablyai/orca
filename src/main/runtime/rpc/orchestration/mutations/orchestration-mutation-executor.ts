@@ -257,7 +257,8 @@ export class OrchestrationMutationExecutor {
       // Keep completed receipts when post-commit notification fails; retries replay the durable effect.
       effectPossible = true
     }
-    let effectPossible = false
+    // A resumed checkpoint may already have been applied before the restart.
+    let effectPossible = pendingCheckpoint !== undefined
     const active = Promise.resolve().then(() =>
       invoke({
         identity,

@@ -122,7 +122,7 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       .catch((error: unknown) => {
         throw agentMethodMissing(error, client, 'wait', '')
       })
-    printResult(response, json, formatAgentWait)
+    printResult(response, json, (result) => formatAgentWait(result, environmentFlag(client)))
     process.exitCode =
       response.result.status === 'done' ? 0 : response.result.status === 'timed_out' ? 2 : 1
   }
@@ -149,7 +149,9 @@ function agentMethodMissing(
   verb: 'send' | 'wait',
   tail: string
 ): unknown {
-  return error instanceof RuntimeClientError && error.code === 'method_not_found'
+  // An older host also refuses a replay-only retry's contract before looking the method up.
+  return error instanceof RuntimeClientError &&
+    (error.code === 'method_not_found' || error.code === 'orchestration_migration_required')
     ? new RuntimeClientError(
         'incompatible_runtime',
         `This Orca host doesn't have \`orca agent ${verb}\` yet. Update Orca on ${hostName(client)}.${tail}`
@@ -174,7 +176,7 @@ function agentSendError(error: unknown, client: RuntimeClient): unknown {
   return requestId && SEND_OUTCOME_UNKNOWN_CODES.has(error.code)
     ? new RuntimeClientError(
         error.code,
-        `${error.message} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,
+        `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,
         data
       )
     : error
@@ -189,9 +191,7 @@ function formatAgentSend(result: AgentSendResult, client: RuntimeClient): string
     receipt.delivery === 'admitted_queued'
       ? 'queued behind its current turn'
       : 'handed to the agent'
-  const environment = client.environmentSelector
-    ? ` --environment ${JSON.stringify(client.environmentSelector)}`
-    : ''
+  const environment = environmentFlag(client)
   return [
     `Accepted by ${ORCA_SESSION_ADDRESS_PREFIX}${receipt.orcaSessionId} (${where}). That doesn't mean the agent has read it yet.`,
     `request ID: ${receipt.requestId}`,
@@ -199,14 +199,24 @@ function formatAgentSend(result: AgentSendResult, client: RuntimeClient): string
   ].join('\n')
 }
 
-function formatAgentWait(result: AgentWaitResult): string {
+/** The same `--environment` the command ran with, for the next command it suggests. */
+function environmentFlag(client: RuntimeClient): string {
+  return client.environmentSelector
+    ? ` --environment ${JSON.stringify(client.environmentSelector)}`
+    : ''
+}
+
+function formatAgentWait(result: AgentWaitResult, environment: string): string {
+  const read = result.orcaSessionId
+    ? `\`orca agent read ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}${environment}\``
+    : null
   switch (result.status) {
     case 'done':
-      return `done: the turn that took the message ended (${result.outcome}${result.turn === 'shared' ? ', shared with another message' : ''}).${result.outcome === 'success' && result.orcaSessionId ? ` Read the reply with \`orca agent read ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}\`.` : ''}`
+      return `done: the turn that took the message ended (${result.outcome}${result.turn === 'shared' ? ', shared with another message' : ''}).${result.outcome === 'success' && read ? ` Read the reply with ${read}.` : ''}`
     case 'timed_out':
       return `timed_out: ${result.stage === 'queued' ? 'the message is still queued' : result.stage === 'submitted' ? "the agent hasn't started a turn for it yet" : 'its turn is still running'}${result.blockedOn ? `, waiting for a person to answer a ${result.blockedOn === 'permission' ? 'permission request' : 'question'}` : ''}. Run the same wait again to keep waiting.`
     case 'unproven':
-      return `unproven (${result.reason}): Orca can't tell from this host's records whether the message's turn ended.${result.orcaSessionId ? ` Check with \`orca agent read ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}\`.` : ''}`
+      return `unproven (${result.reason}): Orca can't tell from this host's records whether the message's turn ended.${read ? ` Check with ${read}.` : ''}`
     case 'fenced':
       return `fenced (${result.reason}): the chat's conversation was replaced after it took the message, so Orca can't follow that turn.`
     case 'refused':

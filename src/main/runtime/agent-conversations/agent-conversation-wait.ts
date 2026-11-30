@@ -19,9 +19,10 @@ import {
   type StructuredSendObservationHost
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { createKeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
+import { agentSendCallerKey } from './agent-conversation-send'
 
 export type AgentSendWaitHost = StructuredSendObservationHost &
-  Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions' | 'subscribe'> & {
+  Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions' | 'observeJournalPublications'> & {
     deps: {
       store: Pick<StructuredAgentSessionHost['deps']['store'], 'getRecord' | 'readCommandReceipt'>
     }
@@ -59,17 +60,19 @@ export async function waitForAgentSend(
   const verdict = await watchAgentSend(
     host,
     chat,
+    agentSendCallerKey(callerFingerprint),
     Math.min(request.timeoutMs ?? AGENT_WAIT_DEFAULT_MS, AGENT_WAIT_MAX_MS),
     ctx.signal
   )
   return { requestId, orcaSessionId, ...verdict }
 }
 
-/** Subscribed before the first read, so an end between a read and the wait still wakes it. Every
+/** Listens before the first read, so an end between a read and the wait still wakes it. Every
  *  exit releases both listeners. */
 export async function watchAgentSend(
   host: AgentSendWaitHost,
   chat: AgentSendChatTarget,
+  callerKey: string,
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<WaitVerdict> {
@@ -93,45 +96,27 @@ export async function watchAgentSend(
     }
   })
   const journalChanged = createKeyedTrailingEdgeCoalescer(bump, JOURNAL_WAKE)
-  let stopJournal = (): void => {}
+  // A bare notice of each publication: nothing is projected for this listener.
+  const stopJournal = host.observeJournalPublications(chat.sessionId, () =>
+    journalChanged.schedule(chat.sessionId)
+  )
   try {
-    stopJournal = await host
-      .subscribe({
-        id: `agent-wait:${randomUUID()}`,
-        sessionId: chat.sessionId,
-        emit: (event) => {
-          if (event.type === 'batch' || event.type === 'reset') {
-            journalChanged.schedule(chat.sessionId)
-          }
-        }
-      })
-      .catch(() => () => {})
-    const fenced = await admissionFence(host, chat)
+    const fenced = await admissionFence(host, chat, callerKey)
     if (fenced) {
       return fenced
     }
     for (;;) {
       const before = changes
-      // A journal that can't be read can't tell which turn was this send's.
-      const verdict = await readAgentSendVerdict(host, chat).catch((): WaitVerdict => ({
-        status: 'unproven',
-        reason: 'unread'
-      }))
+      const verdict = await readOrUnread(host, chat, false)
       if (verdict.status !== 'timed_out') {
         return verdict
       }
       if (ended) {
         return { status: 'unproven', reason: 'host_stopped' }
       }
-      if (
-        !(await changed(
-          () => changes !== before,
-          deadline,
-          signal,
-          (next) => (wake = next)
-        ))
-      ) {
-        return verdict
+      if (!(await changed(() => changes !== before, deadline, signal, (next) => (wake = next)))) {
+        // The deadline won: answer from the records as they are now, with what blocks the turn.
+        return signal?.aborted ? verdict : await readOrUnread(host, chat, true)
       }
     }
   } finally {
@@ -142,10 +127,23 @@ export async function watchAgentSend(
   }
 }
 
-/** The receipt's chat must still hold the admission it recorded, in the context it entered. */
+/** A journal that can't be read can't tell which turn was this send's. */
+function readOrUnread(
+  host: StructuredSendObservationHost,
+  chat: AgentSendChatTarget,
+  final: boolean
+): Promise<WaitVerdict> {
+  return readAgentSendVerdict(host, chat, final).catch(
+    (): WaitVerdict => ({ status: 'unproven', reason: 'unread' })
+  )
+}
+
+/** The receipt's chat must still hold the admission it recorded, for this caller, in the
+ *  session that took it. */
 async function admissionFence(
   host: AgentSendWaitHost,
-  chat: AgentSendChatTarget
+  chat: AgentSendChatTarget,
+  callerKey: string
 ): Promise<WaitVerdict | null> {
   if (!host.deps.store.getRecord(chat.sessionId)) {
     return { status: 'unproven', reason: 'session_gone' }
@@ -157,21 +155,30 @@ async function admissionFence(
   if (admitted.verdict === 'unreadable') {
     return { status: 'unproven', reason: 'admission_unreadable' }
   }
-  return admitted.receipt.sessionId === chat.sessionId
+  const { receipt } = admitted
+  if (receipt.sessionId !== chat.sessionId) {
+    return { status: 'fenced', reason: 'session_replaced' }
+  }
+  return receipt.method === 'agentSession.send' &&
+    receipt.callerKey === callerKey &&
+    receipt.status === 'accepted'
     ? null
-    : { status: 'fenced', reason: 'session_replaced' }
+    : { status: 'unproven', reason: 'admission_mismatch' }
 }
 
-/** This send's own verdict now; `timed_out` while its card waits or its turn runs. */
+/** This send's own verdict now; `timed_out` while its card waits or its turn runs. `final` also
+ *  reads what the person is being asked, which only a timed-out answer reports. */
 export async function readAgentSendVerdict(
   host: StructuredSendObservationHost,
-  chat: AgentSendChatTarget
+  chat: AgentSendChatTarget,
+  final = true
 ): Promise<WaitVerdict> {
   const { sessionId, operationId, fingerprint } = chat
+  // Only the rows that say who opened and ran each turn: the turn's tool output never matters here.
   const observed = await observeStructuredSend(
     host,
     { sessionId, clientMessageId: operationId },
-    { throughAnchoredTurns: true, withoutToolOutput: true }
+    { throughAnchoredTurns: true, withoutToolOutput: true, turnShape: true }
   )
   if (observed.journal.cursor.epoch !== chat.epoch) {
     return { status: 'fenced', reason: 'context_replaced' }
@@ -182,10 +189,15 @@ export async function readAgentSendVerdict(
       ? { status: 'timed_out', stage: 'queued' }
       : { status: 'unproven', reason: 'edited' }
   }
-  const placed = structuredAgentSessionSendTurn(currentHandoff(observed.journal, operationId), {
-    clientMessageId: operationId,
-    fingerprint
-  })
+  const journal = currentHandoff(observed.journal, operationId)
+  if (
+    journal.submissions.some(
+      (entry) => entry.clientMessageId === operationId && entry.payloadFingerprint !== fingerprint
+    )
+  ) {
+    return { status: 'unproven', reason: 'edited' }
+  }
+  const placed = structuredAgentSessionSendTurn(journal, { clientMessageId: operationId, fingerprint })
   switch (placed.kind) {
     case 'unsent':
       // Gone from a queue that could be read; an unreadable queue may still hold it.
@@ -210,16 +222,11 @@ export async function readAgentSendVerdict(
     return { status: 'unproven', reason: 'shared_unattributed' }
   }
   const outcome = readAgentJournalTurnOutcome(sent.turn)
-  if (sent.turn.state === 'running' || outcome === 'success') {
-    // A turn stopped on a question or permission for the person has not finished.
-    const asking = await observed.asking(sent.itemId)
-    if (sent.turn.state === 'running' || asking) {
-      return {
-        status: 'timed_out',
-        stage: 'turn_running',
-        ...(asking ? { blockedOn: asking } : {})
-      }
-    }
+  const running = sent.turn.state === 'running'
+  // A turn stopped on a question or permission for the person has not finished.
+  const asking = (running && final) || outcome === 'success' ? await observed.asking(sent.itemId) : null
+  if (running || asking) {
+    return { status: 'timed_out', stage: 'turn_running', ...(asking ? { blockedOn: asking } : {}) }
   }
   switch (outcome) {
     case 'success':
@@ -254,19 +261,20 @@ function currentHandoff(
     : journal
 }
 
-/** Resolves true on a change, false at the deadline or abort. */
+/** Resolves true on a change before the deadline, false at the deadline or abort. */
 function changed(
   seen: () => boolean,
   deadline: number,
   signal: AbortSignal | undefined,
   onWake: (wake: () => void) => void
 ): Promise<boolean> {
-  if (seen()) {
-    return Promise.resolve(true)
-  }
+  // The deadline and the caller's departure win over a journal that never stops changing.
   const remaining = deadline - Date.now()
   if (remaining <= 0 || signal?.aborted) {
     return Promise.resolve(false)
+  }
+  if (seen()) {
+    return Promise.resolve(true)
   }
   return new Promise((resolve) => {
     const finish = (value: boolean): void => {

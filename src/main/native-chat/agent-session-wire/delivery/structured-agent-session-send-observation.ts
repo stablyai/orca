@@ -31,19 +31,29 @@ export async function observeStructuredSend(
   const card = history.ok
     ? (history.page.queuedMessages?.find((entry) => entry.messageId === clientMessageId) ?? null)
     : undefined
-  const { snapshot } = await (
-    await host.journalReads(sessionId)
-  ).operationWindow({ ...window, operationIds: [clientMessageId] })
+  const reads = await host.journalReads(sessionId)
+  const { snapshot } = await reads.operationWindow({ ...window, operationIds: [clientMessageId] })
   return {
     card,
     journal: snapshot,
     // Only the live agent's questions count: one left by an agent that has since stopped gets no answer.
     asking: async (turnItemId) => {
       const work = await host.currentWork(sessionId)
+      // A turn-shape read leaves out the prompt rows, so the question is read when asked.
+      const items =
+        work === null || !window.turnShape
+          ? snapshot.items
+          : (
+              await reads.operationWindow({
+                ...window,
+                turnShape: false,
+                operationIds: [clientMessageId]
+              })
+            ).snapshot.items
       const prompt =
         work === null
           ? undefined
-          : snapshot.items.find(
+          : items.find(
               (item) =>
                 item.turnScope?.kind === 'turn' &&
                 item.turnScope.turnItemId === turnItemId &&

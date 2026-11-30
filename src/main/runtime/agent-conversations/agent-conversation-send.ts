@@ -47,16 +47,16 @@ export async function sendToAgentConversation(
   }
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
   const resumed = readCheckpoint(ctx.pendingMutationCheckpoint)
+  if (ctx.pendingMutationCheckpoint !== undefined && !resumed) {
+    // A checkpoint this host can't read may name an admitted operation; minting anew could send twice.
+    throw unknownOutcome(mutation.requestId)
+  }
   const target = resumed ?? (await admitTarget(ctx, request.id, body))
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   if (resumed) {
     if (agentSessionSendBodyFingerprint(sessionId, body) !== resumed.chat.fingerprint) {
-      throw new OrchestrationError(
-        'operation_unknown',
-        `Agent send ${mutation.requestId} may already have reached the chat; it was not sent again.`,
-        { requestId: mutation.requestId }
-      )
+      throw unknownOutcome(mutation.requestId)
     }
   } else {
     checkpoint(target)
@@ -66,7 +66,7 @@ export async function sendToAgentConversation(
     kind: 'structured-session',
     host,
     sessionId,
-    callerKey: `agent-send:${createHash('sha256').update(mutation.callerFingerprint).digest('hex').slice(0, 32)}`,
+    callerKey: agentSendCallerKey(mutation.callerFingerprint),
     admissionOnly: true,
     turn: {
       body,
@@ -75,6 +75,10 @@ export async function sendToAgentConversation(
       delivery: request.now ? 'now' : 'queue'
     }
   })
+  if (outcome.kind === 'refused' && OUTCOME_UNKNOWN_REFUSALS.has(outcome.refusal.code)) {
+    // The chat can't say whether it took the message: keep the pending receipt for a replay.
+    throw unknownOutcome(mutation.requestId)
+  }
   const result: AgentSendResult =
     outcome.kind === 'refused'
       ? { status: 'refused', code: outcome.refusal.code, message: outcome.refusal.message }
@@ -91,6 +95,27 @@ export async function sendToAgentConversation(
   return result
 }
 
+/** Chat refusals that leave open whether an earlier attempt was admitted. */
+const OUTCOME_UNKNOWN_REFUSALS: ReadonlySet<string> = new Set([
+  'agent_session_operation_unknown',
+  'agent_session_ownership_unknown',
+  'agent_session_journal_unreadable',
+  'agent_session_owner_restart_failed'
+])
+
+/** Scopes the chat's operation ledger to this caller, so one caller can't exhaust another's. */
+export function agentSendCallerKey(callerFingerprint: string): string {
+  return `agent-send:${createHash('sha256').update(callerFingerprint).digest('hex').slice(0, 32)}`
+}
+
+function unknownOutcome(requestId: string): OrchestrationError {
+  return new OrchestrationError(
+    'operation_unknown',
+    `Agent send ${requestId} may already have reached the chat; it was not sent again. Retry with the same request ID, or check the chat with \`orca agent read\`.`,
+    { requestId }
+  )
+}
+
 async function admitTarget(
   ctx: RpcContext,
   id: string,
@@ -100,7 +125,7 @@ async function admitTarget(
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
-      `Agent ${resolved.orcaSessionId} is a terminal agent. This Orca host can't send to terminal agents by ID yet; use \`orca terminal send\` on its terminal from \`orca agent show\`. Nothing was sent.`
+      `Agent ${resolved.orcaSessionId} is a terminal agent. This Orca host can't send to terminal agents by ID yet; message it with \`orca orchestration send\` to its terminal handle, which \`orca agent show\` lists. Nothing was sent.`
     )
   }
   const { record, store, orcaSessionId } = resolved

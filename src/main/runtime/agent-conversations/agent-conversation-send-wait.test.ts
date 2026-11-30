@@ -512,10 +512,10 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
       stop()
     }
   })
-  const subscribe = current.host.subscribe
-  vi.spyOn(current.host, 'subscribe').mockImplementation(async (input) => {
+  const observe = current.host.observeJournalPublications
+  vi.spyOn(current.host, 'observeJournalPublications').mockImplementation((id, observer) => {
     live += 1
-    const stop = await subscribe(input)
+    const stop = observe(id, observer)
     return () => {
       live -= 1
       stop()
