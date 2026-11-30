@@ -446,6 +446,25 @@ describe('protected Antigravity account snapshots', () => {
     })
   })
 
+  it('merges a login saved before Google named it into the saved account Google later names it as', async () => {
+    const h = harness(refreshedWithoutIdToken(1))
+    const unnamed = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
+    h.setNative(credential('a', 2))
+    const named = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(unnamed)
+    // agy refreshes the first grant and its token now names the same account.
+    h.setNative(credential('a', 1))
+    expect(await h.service.listAccounts()).toMatchObject({
+      activeAccountId: named,
+      selectedAccountId: named
+    })
+    expect(h.getVault().accounts).toMatchObject([
+      { id: named, subject: 'a', credentials: credential('a', 1) }
+    ])
+    await h.service.prepareForLaunch()
+    expect(h.getNative()).toBe(credential('a', 1))
+  })
+
   it('lists a keychain login saved without a name as its saved account after a restart', async () => {
     const h = harness(refreshedWithoutIdToken(1), { keychain: true })
     const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))

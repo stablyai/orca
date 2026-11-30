@@ -69,20 +69,33 @@ export function refreshSavedAntigravityLogin(
 ): boolean {
   const account = vault.accounts.find(matches)
   const subject = current.identity?.subject ?? null
-  // An unchanged login still names a saved account Google hadn't named when it was saved, unless
-  // another saved account already has that name: two can't hold one login.
-  const named =
-    account?.subject === null &&
-    subject !== null &&
-    !vault.accounts.some(
-      (other) => other.subject === subject && other.authMethod === account.authMethod
-    )
+  // An unchanged login still names a saved account Google hadn't named when it was saved.
+  const named = account?.subject === null && subject !== null
   if (!account || (account.credentials === current.contents && !named)) {
     return false
   }
+  const owner = named
+    ? vault.accounts.find(
+        (other) => other.subject === subject && other.authMethod === account.authMethod
+      )
+    : undefined
+  if (owner) {
+    // The same Google account saved twice, once before Google named it: one row keeps agy's login.
+    owner.credentials = current.contents
+    owner.email = current.identity?.email ?? owner.email
+    owner.updatedAt = now
+    vault.accounts = vault.accounts.filter((entry) => entry !== account)
+    if (vault.selectedAccountId === account.id) {
+      vault.selectedAccountId = owner.id
+    }
+    if (vault.verifiedLogin?.accountId === account.id) {
+      vault.verifiedLogin = { ...vault.verifiedLogin, accountId: owner.id }
+    }
+    return true
+  }
   account.credentials = current.contents
   account.email = current.identity?.email ?? account.email
-  account.subject ??= named ? subject : null
+  account.subject ??= subject
   account.updatedAt = now
   return true
 }
