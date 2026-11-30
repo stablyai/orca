@@ -23,6 +23,8 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   orcaProfilesMultiProfileUi: boolean
   orcaProfilesLoading: boolean
   orcaProfileSwitching: boolean
+  /** True from the moment a create starts until it settles; a second create is refused. */
+  orcaProfileCreating: boolean
   fetchOrcaProfiles: () => Promise<void>
   fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
   createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
@@ -44,6 +46,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   orcaProfilesMultiProfileUi: false,
   orcaProfilesLoading: false,
   orcaProfileSwitching: false,
+  orcaProfileCreating: false,
 
   fetchOrcaProfiles: async () => {
     set({ orcaProfilesLoading: true })
@@ -77,6 +80,10 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   },
 
   createLocalOrcaProfile: async (name) => {
+    if (get().orcaProfileCreating) {
+      return null
+    }
+    set({ orcaProfileCreating: true })
     try {
       const state = await window.api.orcaProfiles.createLocal({ name })
       set({
@@ -93,7 +100,8 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
           description: err instanceof Error ? err.message : String(err)
         }
       )
-      return null
+    } finally {
+      set({ orcaProfileCreating: false })
     }
   },
 
