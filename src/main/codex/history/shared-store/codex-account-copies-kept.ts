@@ -1,9 +1,9 @@
 import {
   appendFileSync,
-  existsSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -51,17 +51,30 @@ export function addKeptCopies(accountHome: string, noted: KeptCopies): void {
   const lines = Object.entries(noted).map((entry) => `${JSON.stringify(entry)}\n`)
   if (lines.length > 0) {
     try {
-      appendFileSync(join(accountHome, ADDED_FILE), lines.join(''))
+      // From a fresh line: a torn earlier append can't swallow the first of these.
+      appendFileSync(join(accountHome, ADDED_FILE), `\n${lines.join('')}`)
     } catch {
       // Only a hint: those copies are compared again.
     }
   }
 }
 
-/** Takes the added notes into the record: once per home and launch, not once per batch. */
+/**
+ * Takes the added notes into the record once they are as large as it: each note is then rewritten
+ * a bounded number of times in all, however many launches add to it.
+ */
 export function foldKeptCopies(accountHome: string): void {
-  if (existsSync(join(accountHome, ADDED_FILE))) {
+  const added = sizeOf(join(accountHome, ADDED_FILE))
+  if (added > 0 && added >= sizeOf(join(accountHome, KEPT_COPIES_FILE))) {
     writeKeptCopies(accountHome, readKeptCopies(accountHome))
+  }
+}
+
+function sizeOf(path: string): number {
+  try {
+    return statSync(path).size
+  } catch {
+    return 0
   }
 }
 

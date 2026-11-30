@@ -390,25 +390,32 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(events).not.toContain('trash')
   })
 
-  it('notes differing copies without rewriting the record, until the home is done', () => {
+  it('notes differing copies without rewriting the record until the notes are as large as it', () => {
     const many = Object.fromEntries(
       Array.from({ length: 1000 }, (_, n) => [`old/${n}.jsonl`, `key-${n}`])
     )
     writeKeptCopies(home, { differs: many, oversized: [] })
     const record = join(home, '.orca-history-copies-kept.json')
+    const added = join(home, '.orca-history-copies-kept.added.jsonl')
     const before = lstatSync(record)
+    // An append torn by a crash: the next one still keeps its first note.
+    writeFileSync(added, '["torn","ke')
 
     addKeptCopies(home, { 'new/a.jsonl': 'key-a' })
     addKeptCopies(home, { 'new/b.jsonl': 'key-b' })
+    foldKeptCopies(home)
 
     expect(lstatSync(record).ino).toBe(before.ino)
-    expect(lstatSync(join(home, '.orca-history-copies-kept.added.jsonl')).size).toBe(
-      '["new/a.jsonl","key-a"]\n["new/b.jsonl","key-b"]\n'.length
+    expect(lstatSync(added).size).toBe(
+      '["torn","ke\n["new/a.jsonl","key-a"]\n\n["new/b.jsonl","key-b"]\n'.length
     )
     expect(Object.keys(readKeptCopies(home).differs)).toHaveLength(1002)
+
+    addKeptCopies(home, Object.fromEntries(Object.entries(many).map(([k, v]) => [`more/${k}`, v])))
     foldKeptCopies(home)
-    expect(existsSync(join(home, '.orca-history-copies-kept.added.jsonl'))).toBe(false)
-    expect(readKeptCopies(home).differs['new/b.jsonl']).toBe('key-b')
+
+    expect(existsSync(added)).toBe(false)
+    expect(Object.keys(readKeptCopies(home).differs)).toHaveLength(2002)
   })
 
   it('offers the oversized turn to the next home when the first remembers no such pair', async () => {
