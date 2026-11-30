@@ -436,7 +436,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       [{ kind: 'pr', ref: 'stablyai/orca#42' }],
       OTHER_BOT_ACTOR,
       {},
-      Date.now(),
+      undefined,
       [],
       { allowOtherBotItem: true }
     )
