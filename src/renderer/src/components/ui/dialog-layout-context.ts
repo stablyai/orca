@@ -7,9 +7,15 @@ export type DialogLayout = {
   unified: boolean
   /** Work is running; the dialog cannot be dismissed. */
   busy: boolean
+  /** The absolute close button is drawn, so the header keeps its width clear. */
+  closeButton: boolean
 }
 
-export const DialogLayoutContext = createContext<DialogLayout>({ unified: false, busy: false })
+export const DialogLayoutContext = createContext<DialogLayout>({
+  unified: false,
+  busy: false,
+  closeButton: false
+})
 
 export function useDialogLayout(): DialogLayout {
   return useContext(DialogLayoutContext)
