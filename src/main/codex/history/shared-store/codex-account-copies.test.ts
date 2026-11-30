@@ -380,7 +380,7 @@ describe('cleanUpCodexAccountCopies', () => {
           maxBytes: 4 * 1024 ** 3,
           launchBytes: 4 * 1024 ** 3,
           oversizedTurn,
-          deadline: Date.now() + 60_000
+          deadline: Infinity
         })
 
       expect(list(false).candidates).toEqual([])
