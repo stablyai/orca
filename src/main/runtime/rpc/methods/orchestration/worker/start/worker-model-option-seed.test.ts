@@ -289,7 +289,8 @@ it.each<Scenario>([
         getOperationRow: () => null
       },
       agents: {
-        definition: (provider: string) => structuredAgentRuntimeMetadata(provider)?.definition ?? null
+        definition: (provider: string) =>
+          structuredAgentRuntimeMetadata(provider)?.definition ?? null
       }
     }
   }

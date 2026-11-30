@@ -167,7 +167,11 @@ export function structuredLaunchModelSeedOptions(
   requested: Readonly<Record<string, string>> & { model: string }
 ): Record<string, string> {
   const remembered = narrowStructuredLaunchSeedOptions(
-    resolveNativeChatSessionOptionDefaults(settings?.nativeChatSessionOptions, agent, requested.model)
+    resolveNativeChatSessionOptionDefaults(
+      settings?.nativeChatSessionOptions,
+      agent,
+      requested.model
+    )
   )
   const agentDefaults = isTuiAgent(agent) ? settings?.agentLaunchChoices?.[agent] : undefined
   const defaults =
