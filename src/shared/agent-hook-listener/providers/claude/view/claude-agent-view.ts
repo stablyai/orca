@@ -41,6 +41,9 @@ export const CLAUDE_AGENT_VIEW_SHORTCUTS = [
   { chord: 'ctrl+alt+v', input: '\u001b[118;7u' }
 ] as const
 
+/** `unsupported` because the pane's launch left Orca's plugin out: managed settings refuse it. */
+export const CLAUDE_AGENT_VIEW_PLUGIN_REFUSED = 'plugin-refused'
+
 export type ClaudeAgentViewResult = {
   status: 'viewed' | 'unsupported' | 'busy' | 'permission' | 'unavailable' | 'denied' | 'timeout'
   reason?: string

@@ -2,6 +2,7 @@ import { delimiter } from 'node:path'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import type { BuildPtyHostEnvOptions } from './types'
+import { markClaudePluginRefusedPane } from '../../../claude/agent-view/claude-plugin-refused-panes'
 
 /** Drop an inherited Orca plugin path (named by `markerKey`) so a nested Orca's panes don't load another Orca's plugin. */
 export function stripInheritedClaudePluginDir(
@@ -26,6 +27,7 @@ export function applyClaudeAgentViewEnv(
   stripInheritedClaudePluginDir(env, 'ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR')
   delete env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   delete env.ORCA_CLAUDE_CONFIG_DIR
+  markClaudePluginRefusedPane(env.ORCA_PANE_KEY, false)
   if (
     !opts.agentStatusHooksEnabled ||
     opts.claudeSubagentNavigationEnabled === false ||

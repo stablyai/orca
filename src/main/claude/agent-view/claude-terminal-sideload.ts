@@ -20,6 +20,7 @@ import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
 import { claudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
+import { markClaudePluginRefusedPane } from './claude-plugin-refused-panes'
 
 const TIMEOUT_MS = 5_000
 
@@ -115,7 +116,9 @@ export function prepareClaudeTerminalSideload(
     return
   }
   const launch = claudeTerminalAccountContext(input, false)
-  if (!launch || !support.sideloadRefused?.(launch)) {
+  const refused = launch !== null && support.sideloadRefused?.(launch) === true
+  markClaudePluginRefusedPane(input.env.ORCA_PANE_KEY, refused)
+  if (!refused) {
     return
   }
   const paths = input.env.CLAUDE_CODE_PLUGIN_DIRS

@@ -11,7 +11,11 @@ import {
   assertTerminalSendExactPtyBinding,
   terminalInputSourceForClient
 } from './terminal-input-delivery'
-import type { ClaudeAgentViewResult } from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import {
+  CLAUDE_AGENT_VIEW_PLUGIN_REFUSED,
+  type ClaudeAgentViewResult
+} from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { claudePluginRefusedForPane } from '../../../../claude/agent-view/claude-plugin-refused-panes'
 
 export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
   defineStreamingMethod({
@@ -106,6 +110,9 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
             return result.accepted
           }
         })
+        if (view.status === 'unsupported' && claudePluginRefusedForPane(paneKey)) {
+          return { view: { status: 'unsupported', reason: CLAUDE_AGENT_VIEW_PLUGIN_REFUSED } }
+        }
         return { view }
       } catch (error) {
         if (error instanceof Error && error.message === 'terminal_guard_permission') {

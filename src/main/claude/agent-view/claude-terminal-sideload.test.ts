@@ -14,12 +14,13 @@ const refusal =
 const noInput =
   'Error: Input must be provided either through stdin or as a prompt argument when using --print'
 
-function fixture(stderr = refusal) {
+function fixture(stderr = refusal, now = () => performance.now()) {
   const support = createClaudeCliFlagSupport({
     probe: async () => '2.1.325',
     keyOf: async (command, cwd) => `${command}:${cwd}`,
     budgetMs: 1000,
-    now: () => performance.now()
+    now,
+    managedRefusalTtlMs: 60_000
   })
   const run = vi.fn(async (_options: unknown) => ({
     code: 1,
@@ -93,6 +94,29 @@ describe('terminal Claude under managed sideload policy', () => {
     await prewarmClaudeTerminalSideload(other, deps)
     prepareClaudeTerminalSideload(other, support)
     expect(other.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
+  })
+
+  it('keeps the plugin out after a refusal expires until a fresh probe shows the policy lifted', async () => {
+    let now = 0
+    const { deps, support, run } = fixture(refusal, () => now)
+    await prewarmClaudeTerminalSideload(input(), deps)
+    now = 120_000
+    const expired = input()
+    prepareClaudeTerminalSideload(expired, support)
+    expect(expired.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
+
+    run.mockResolvedValueOnce({
+      code: 1,
+      stdout: '',
+      stderr: noInput,
+      timedOut: false,
+      signal: null,
+      environmentResolved: true
+    })
+    await prewarmClaudeTerminalSideload(input(), deps)
+    const lifted = input()
+    prepareClaudeTerminalSideload(lifted, support)
+    expect(lifted.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
   })
 
   it('honors a native-chat refusal without executing another policy probe and preserves user folders', async () => {
