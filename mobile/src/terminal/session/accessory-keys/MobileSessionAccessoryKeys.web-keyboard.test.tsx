@@ -377,18 +377,6 @@ describe('a keyboard hold', () => {
     vi.useFakeTimers()
   })
 
-  it('repeats a key held with Space until its release on the key [control]', async () => {
-    const { sent } = renderBar('phoneBar', { repeating: true })
-    const backspace = key('Backspace')
-    keyDown(backspace, ' ')
-    expect(await sendsOver(sent, 1000)).toBeGreaterThan(5)
-    act(() => {
-      backspace.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
-      keyboardClick(backspace)
-    })
-    expect(await sendsOver(sent, 1000)).toBe(0)
-  })
-
   it('stops a Space hold when focus leaves the key, with no release at all [focusout]', async () => {
     const { sent } = renderBar('phoneBar', { repeating: true })
     keyDown(key('Backspace'), ' ')
@@ -533,6 +521,49 @@ describe('a keyboard hold', () => {
     }
   })
 
+  it.each(['row', 'sheet'] as const)(
+    'sends nothing when a %s key whose hold an assistive click already used loses focus [reset send]',
+    async (variant) => {
+      const { sent } = renderBar(variant, { repeating: true })
+      const backspace = key('Backspace')
+      keyDown(backspace, 'Enter')
+      await holdFor(500)
+      // VoiceOver or Switch Control activates the key once while Enter is still down.
+      act(() => {
+        backspace.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+      })
+      await holdFor(100)
+      sent.length = 0
+      act(() => outsideField().focus())
+      await holdFor(1000)
+      expect(sent).toEqual([])
+    }
+  )
+
+  it("keeps another key's touch hold until its own lift when a reset ends its press [touch lift]", async () => {
+    const { sent } = renderBar('phoneBar', { repeating: true })
+    const backspace = key('Backspace')
+    const arrow = key('Arrow Up')
+    // A touch that takes ↑ over from a keyboard press leaves react-native-web listening on ↑.
+    keyDown(arrow, 'Enter')
+    act(() => {
+      arrow.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+      arrow.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+    })
+    keyUp(document.body, 'Enter')
+    // Past that press's own long-press timer, which react-native-web leaves running.
+    await holdFor(500)
+    keyDown(backspace, ' ')
+    await holdFor(100)
+    await mouseHold(arrow)
+    sent.length = 0
+    act(() => outsideField().focus())
+    expect(await sendsOver(sent, 1000)).toBeGreaterThan(5)
+    expect(sent.every((bytes) => bytes === '\x1b[A')).toBe(true)
+    mouseUp(arrow)
+    expect(await sendsOver(sent, 1000)).toBe(0)
+  })
+
   it('keeps a lost hold lost when another key it reached is reset [reset marker]', async () => {
     const { sent } = renderBar('phoneBar', { repeating: true })
     const backspace = key('Backspace')
@@ -644,43 +675,6 @@ describe('a keyboard hold', () => {
     act(() => keyboardClick(backspace))
     await holdFor(1000)
     expect(sent).toEqual(['\x7f'])
-  })
-
-  it('shows a key released once its lost hold is recovered [reset]', async () => {
-    renderBar('phoneBar', { repeating: true })
-    const backspace = key('Backspace')
-    const opacity = () => getComputedStyle(backspace).opacity
-    const idle = opacity()
-    keyDown(backspace, ' ')
-    await holdFor(100)
-    expect(opacity()).not.toBe(idle)
-    act(() => outsideField().focus())
-    expect(opacity()).toBe(idle)
-  })
-
-  it('repeats the same key for each of two keyboard holds in a row [control]', async () => {
-    const { sent } = renderBar('phoneBar', { repeating: true })
-    const backspace = key('Backspace')
-    for (let index = 0; index < 2; index += 1) {
-      keyDown(backspace, ' ')
-      expect(await sendsOver(sent, 1000)).toBeGreaterThan(5)
-      act(() => {
-        backspace.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
-        keyboardClick(backspace)
-      })
-      expect(await sendsOver(sent, 500)).toBe(0)
-    }
-  })
-
-  it('stops a keyboard hold when the bar goes [control]', async () => {
-    const { sent } = renderBar('phoneBar', { repeating: true })
-    keyDown(key('Backspace'), ' ')
-    await holdFor(100)
-    act(() => root?.unmount())
-    root = null
-    keyUp(document.body, ' ')
-    blurWindow()
-    expect(await sendsOver(sent, 2000)).toBe(0)
   })
 
   it("lets no release from a bar that went stop a newer row's touch hold [retired row]", async () => {

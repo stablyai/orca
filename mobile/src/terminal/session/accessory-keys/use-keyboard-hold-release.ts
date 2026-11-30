@@ -20,6 +20,9 @@ const repeatOwners = new WeakMap<() => void, { latest: number }>()
 // The releases this hook shows react-native-web, which no gesture may take for its own.
 const resetKeyups = new WeakSet<Event>()
 
+// A touch press lifts with any of these; a window blur ends it too.
+const TOUCH_LIFTS = ['touchend', 'touchcancel', 'mouseup', 'pointerup', 'pointercancel'] as const
+
 const hasDom = () => typeof document !== 'undefined' && typeof window !== 'undefined'
 const isSpace = (key: string) => key === ' ' || key === 'Spacebar'
 const sameKey = (a: string, b: string) => a === b || (isSpace(a) && isSpace(b))
@@ -52,6 +55,7 @@ export function useKeyboardHoldRelease(
   disarm: (id: string) => void
 ) {
   const gesturesRef = useRef(new Map<string, Gesture>())
+  const liftWatchesRef = useRef(new Set<() => void>())
   const mountedRef = useRef(false)
   // Stable, so the ⌫ fit effect that depends on it runs only when ⌫ comes or goes.
   const drop = useCallback(
@@ -65,6 +69,7 @@ export function useKeyboardHoldRelease(
   )
   useEffect(() => {
     const gestures = gesturesRef.current
+    const liftWatches = liftWatchesRef.current
     mountedRef.current = true
     return () => {
       mountedRef.current = false
@@ -72,6 +77,9 @@ export function useKeyboardHoldRelease(
         gesture.detach()
       }
       gestures.clear()
+      for (const unwatch of liftWatches) {
+        unwatch()
+      }
     }
   }, [])
   const owner = repeatOwner(stopRepeat)
@@ -82,24 +90,49 @@ export function useKeyboardHoldRelease(
   }
   // An untrusted keyup has no default action; react-native-web sees a valid release on the key.
   // The gesture stays recorded and marked meanwhile, so the onPressOut it causes stops nothing,
-  // and the key's click suppression outlasts it.
-  const resetResponder = (gesture: Gesture) => {
+  // and the key is held as a keyboard press through it, so the onPress a row key gets for that
+  // release sends nothing either.
+  const resetResponder = (id: string, gesture: Gesture) => {
     if (!gesture.element.isConnected) {
       return
     }
     const keyup = new KeyboardEvent('keyup', { key: gesture.key, bubbles: true })
     resetKeyups.add(keyup)
     gesture.resetting = true
+    keyboardPresses.start(id)
     try {
       gesture.element.dispatchEvent(keyup)
     } finally {
       gesture.resetting = false
     }
   }
+  // That release can also end another key's live touch press, through the listener an earlier
+  // keyboard press left on it. Its finger lift then goes unheard, so its hold ends at that lift.
+  const stopAtTouchLift = () => {
+    const claim = owner.latest
+    const lift = () => {
+      unwatch()
+      if (owner.latest === claim) {
+        stopRepeat()
+      }
+    }
+    const unwatch = () => {
+      liftWatchesRef.current.delete(unwatch)
+      for (const type of TOUCH_LIFTS) {
+        document.removeEventListener(type, lift, true)
+      }
+      window.removeEventListener('blur', lift)
+    }
+    for (const type of TOUCH_LIFTS) {
+      document.addEventListener(type, lift, true)
+    }
+    window.addEventListener('blur', lift)
+    liftWatchesRef.current.add(unwatch)
+  }
   // Ends a press that react-native-web lost; the row's stale press was used up by the reset.
   const recover = (id: string, gesture: Gesture) => {
     stopIfLatest(gesture)
-    resetResponder(gesture)
+    resetResponder(id, gesture)
     keyboardPresses.release(id)
     gesture.forget()
     disarm(id)
@@ -117,15 +150,19 @@ export function useKeyboardHoldRelease(
       owner.latest += 1
     },
     /** onPressOut. A row that has gone (its keys' listeners outlive it) stops nothing. */
-    end: (id: string) => {
+    end: (id: string, event: unknown) => {
       if (!mountedRef.current) {
         return
       }
       const gesture = gesturesRef.current.get(id)
       if (!gesture) {
         // A touch press, even one a stale keyboard release ended.
-        stopRepeat()
         keyboardPresses.release(id)
+        if (event instanceof Event && resetKeyups.has(event)) {
+          stopAtTouchLift()
+        } else {
+          stopRepeat()
+        }
         return
       }
       if (gesture.resetting || gesture.abandoned) {

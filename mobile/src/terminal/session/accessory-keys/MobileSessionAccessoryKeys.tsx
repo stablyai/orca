@@ -168,9 +168,9 @@ export function MobileSessionAccessoryKeys({
         prepared.hold(TERMINAL_ACCESSORY_REPEAT_DELAY_MS)
       }
     },
-    onPressOut: () => {
+    onPressOut: (event: GestureResponderEvent) => {
       if (key.repeatable) {
-        keyboardHold.end(key.id)
+        keyboardHold.end(key.id, event)
       }
     },
     onPress: (event: GestureResponderEvent) => {
