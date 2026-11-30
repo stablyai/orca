@@ -1,7 +1,6 @@
 // Startup opens and migrates orchestration.db on a worker thread before main's first use. Main still runs
 // the same open on its own connection afterwards, now with nothing to do, so a failure here only logs and
 // main's own open then fails or recovers exactly as it would without this.
-import { existsSync } from 'node:fs'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import {
@@ -24,11 +23,8 @@ export type OrchestrationDbStartupOpen = {
   waitSync(): void
 }
 
-/** Null when there is no file yet: a first launch creates it on first use, as before. */
+/** Null when the thread cannot start; main then opens as before. */
 export function startOrchestrationDbStartupOpen(path: string): OrchestrationDbStartupOpen | null {
-  if (!existsSync(path)) {
-    return null
-  }
   const done = new Int32Array(new SharedArrayBuffer(4))
   let worker: Worker
   try {
