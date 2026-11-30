@@ -20,6 +20,7 @@ import {
 import { UNSEEN_SCROLL_PX, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
 import {
+  measureNativeChatRowElement,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   useNativeChatKeptRowSizesState
@@ -126,6 +127,7 @@ export function useNativeChatTranscriptWindow({
     estimateSize,
     getItemKey,
     initialMeasurementsCache,
+    measureElement: measureNativeChatRowElement,
     rangeExtractor,
     overscan: NATIVE_CHAT_WINDOW_OVERSCAN,
     gap: scaledGapPx,
@@ -150,10 +152,18 @@ export function useNativeChatTranscriptWindow({
     }
   })
   syncVirtualizerKeptRowSizesOnSwap(virtualizer, transcriptKey, kept)
+  const virtualItems = virtualizer.getVirtualItems()
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
-  useNativeChatKeptRowSizesEffects({ kept, keepRows, transcriptKey, scrollRef, virtualizer })
+  useNativeChatKeptRowSizesEffects({
+    kept,
+    keepRows,
+    transcriptKey,
+    scrollRef,
+    virtualizer,
+    virtualItems
+  })
   const finishReaderTakeover = useCallback(() => {
     if (readerTakeoverFrameRef.current !== null) {
       window.cancelAnimationFrame(readerTakeoverFrameRef.current)
@@ -294,7 +304,7 @@ export function useNativeChatTranscriptWindow({
   }, [isAlignHeld, reconcileReaderScroll])
 
   return {
-    virtualItems: virtualizer.getVirtualItems(),
+    virtualItems,
     totalSize: virtualizer.getTotalSize(),
     scrollMargin,
     sizerRef,
