@@ -17,8 +17,9 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
 }
 
 export type BotFirstRun = {
-  /** The first-run rules for this session's next turn; null when its bot isn't in first run there. */
-  rules: (botId: string, sessionId: string) => string | null
+  /** The first-run rules for this session's next turn, given SOUL.md now; null when its bot isn't in
+   *  first run there. */
+  rules: (botId: string, sessionId: string, soul: string | null) => string | null
   /** A turn there ended that the owner started. */
   ownerTurnEnded: (botId: string, sessionId: string) => void
 }

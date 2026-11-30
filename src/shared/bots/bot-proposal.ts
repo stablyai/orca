@@ -16,6 +16,7 @@ import {
   isLegacyBotTemplateId
 } from './bot-templates'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from './bot-made-for-workspaces'
+import { escapeRegex } from '../text/regex-escaping'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
@@ -186,6 +187,18 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
     ...(how.length ? [`## How I work\n\n${how.join('\n')}`] : []),
     `## Never\n\n${READ_ONLY_START}`
   ].join('\n\n')}\n`
+}
+
+const NL = '\\r?\\n'
+const PROPOSAL_SOUL = new RegExp(
+  `^# .+${NL}${NL}.+${NL}${NL}(?:## How I work${NL}${NL}(?:- (?:Watches|Does|Reports|Automations to set up once my owner agrees): .+${NL}|- Started from the .+ template\\.${NL})+${NL})?## Never${NL}${NL}${escapeRegex(READ_ONLY_START)}$`
+)
+
+/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
+export function isProposalSoul(soul: string): boolean {
+  const text = soul.trim()
+  // Its last line is fixed, so nearly every edited file is ruled out without a scan.
+  return text.endsWith(READ_ONLY_START) && PROPOSAL_SOUL.test(text)
 }
 
 // ---- The card a bot shows with `orca bot create --offer` ----

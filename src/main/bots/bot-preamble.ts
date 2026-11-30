@@ -2,6 +2,8 @@
 import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { join } from 'node:path'
 import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
+import { isStarterSoul } from '../../shared/bot-soul'
+import { isProposalSoul } from '../../shared/bots/bot-proposal'
 import { BOT_MEMORY_INDEX_LINE_CAP, loadedBotMemoryLines } from '../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
@@ -93,6 +95,9 @@ const botRules = (agent: BotAgent): string[] => [
   '- Orca may later send "[Orca rules update]" with your name and new Tools and Rules: that copy replaces your name and the Tools and Rules here. It never changes SOUL.md, MEMORY.md or what your owner asks now.'
 ]
 
+const WRITE_SOUL_RULE =
+  '- Then write SOUL.md from what you know: read it first and add to it, never replace it; only a "Describe ... here" placeholder line goes. What you are for in one sentence first, then "## How I work" with where you look and where you report. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.'
+
 // Until the owner's first turn in a new bot's Chat is handled: greet and ask, then one small real result.
 // Sent with each turn rather than at launch, so they stop the moment first run ends. Placeholder copy,
 // pending sign-off.
@@ -102,15 +107,28 @@ const FIRST_RUN_RULES = [
   "- When Orca's first message says your owner just handed you a workspace, that hand-over is your setup: follow it instead of greeting.",
   "- When your owner answers, work from what they said. If you can't tell where to look (which project, channel or team), ask that one question. Otherwise look only at what the answer needs, do one small real piece of the work now, and show the result in a few lines.",
   `- Offer only what the work needs, one at a time: when it needs Slack, Linear, GitHub or Google and \`${BOT_ORCA_CLI} bot connectors\` shows it isn't connected, run \`${BOT_ORCA_CLI} bot connectors --offer <service>\`; when the work should repeat, ask once in one line, and on yes create the automation. When Orca's first message names workspaces your owner made you for, offer to take them over now, in one line.`,
-  '- Then write SOUL.md from what you know: read it first and add to it, never replace it. What you are for in one sentence first, then "## How I work" with where you look and where you report. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.',
+  WRITE_SOUL_RULE,
   "- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up."
 ]
 
-/** What a new bot's Chat turn carries while first run lasts. */
-export const BOT_FIRST_RUN_RULES = [
-  "[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]",
-  `## First run\n\n${FIRST_RUN_RULES.join('\n')}`
-].join('\n\n')
+const firstRunText = (rules: readonly string[]): string =>
+  [
+    "[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]",
+    `## First run\n\n${rules.join('\n')}`
+  ].join('\n\n')
+
+const SEEDED_FIRST_RUN_RULES = firstRunText(FIRST_RUN_RULES)
+const SET_UP_FIRST_RUN_RULES = firstRunText(
+  FIRST_RUN_RULES.filter((rule) => rule !== WRITE_SOUL_RULE)
+)
+
+/** What a new bot's Chat turn carries while first run lasts, given SOUL.md now (null: unreadable).
+ *  Only a SOUL.md still as Orca seeded it is written: any other is the owner's (#52596). */
+export function botFirstRunRules(soul: string | null): string {
+  return soul !== null && (isStarterSoul(soul) || isProposalSoul(soul))
+    ? SEEDED_FIRST_RUN_RULES
+    : SET_UP_FIRST_RUN_RULES
+}
 
 /** Keeps the first `cap` lines and says how many were left out. */
 export function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {

@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { BOT_FIRST_RUN_RULES, buildBotPreamble } from '../../main/bots/bot-preamble'
+import { botFirstRunRules, buildBotPreamble } from '../../main/bots/bot-preamble'
 import { parseClaude, parseCodex } from './bot-orchestration-eval-agent-stream'
 import { isBotCreatedKickoff } from '../../shared/bot-created-kickoff'
 import type { ConnectorVerdict } from '../bot-automation-eval/bot-automation-eval-connector'
@@ -193,7 +193,9 @@ export async function runBotThread(input: {
         (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
       )
       const message =
-        inFirstRun && typeof words === 'string' ? `${BOT_FIRST_RUN_RULES}\n\n${words}` : words
+        inFirstRun && typeof words === 'string'
+          ? `${botFirstRunRules(input.soul ?? '')}\n\n${words}`
+          : words
       inFirstRun &&= isBotCreatedKickoff(turn.message)
       // A turn the harness couldn't build ends the thread as an infrastructure failure.
       if (message instanceof Error) {
