@@ -146,7 +146,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     record?.gaveUp &&
     record.build === identify(options.executable) &&
     (options.appImageUpdate?.inspect() ?? 'current') === 'current' &&
-    !options.tarballUpdate?.isCurrentSuperseded()
+    !(await options.tarballUpdate?.isCurrentSuperseded())
   ) {
     return refuseGaveUp(record.gaveUp)
   }
@@ -205,6 +205,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
 
   let appImageUpdate = options.appImageUpdate ?? null
   const tarballUpdate = options.tarballUpdate ?? null
+  const releaseTarballLease = tarballUpdate ? await tarballUpdate.acquireLease() : null
   try {
     let standbyAttempt = 0
     const hold: { current: { reason: string; since: number; reportedStuck: boolean } | null } = {
@@ -256,7 +257,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         log(`[serve] Kept the running build: ${reason}.`)
         continue
       }
-      if (tarballUpdate?.isCurrentSuperseded()) {
+      if (tarballUpdate && (await tarballUpdate.isCurrentSuperseded())) {
         const reason = await tarballUpdate.reexecIfSuperseded(() => stopped)
         if (stopped) {
           break
@@ -281,7 +282,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (tarballUpdate?.isCurrentSuperseded()) {
+      if (await tarballUpdate?.isCurrentSuperseded()) {
         // An update or rollback switched `current`; re-exec immediately without tripping the crash brake.
         standbyAttempt = 0
         continue
@@ -326,5 +327,6 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     removeStopListener()
     resetSupervisedServeStop()
     parkWatch?.close()
+    await releaseTarballLease?.()
   }
 }

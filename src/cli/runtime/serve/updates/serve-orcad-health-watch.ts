@@ -1,4 +1,4 @@
-import type { ChildProcess } from 'node:child_process'
+import type { EventEmitter } from 'node:events'
 import { parseServeSupervisorMessage } from '../../../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
 import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
 import { trackServeChild, untrackServeChild } from '../supervision/serve-supervised-stop'
@@ -12,9 +12,14 @@ export type OrcadPendingUpdateHealthWatch = {
   onInterrupted?: () => Promise<void> | void
 }
 
+export type HealthWatchedChild = Pick<EventEmitter, 'on' | 'off' | 'once'> & {
+  readonly pid?: number
+  kill: (signal?: NodeJS.Signals | number) => boolean
+}
+
 /** Monitor a freshly updated orcad child until it reports healthy over IPC, or trigger rollback on crash/timeout. */
 export function waitForOrcadChildWithHealthCheck(
-  child: ChildProcess,
+  child: HealthWatchedChild,
   watch: OrcadPendingUpdateHealthWatch
 ): Promise<number> {
   return new Promise((resolveWait, rejectWait) => {

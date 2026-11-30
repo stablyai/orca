@@ -15,6 +15,7 @@ import { configureRemoteServerUpdater } from '../../runtime/hosts/management/rem
 import { OrcadRemoteUpdater } from '../updates/orcad-remote-updater'
 import { settlePendingOrcadUpdateHealth } from '../updates/orcad-update-health'
 import { detectOrcadTarballInstall } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
+import { acquireOrcadReleaseLease } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-lock'
 import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
@@ -27,18 +28,15 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   // Capture before daemon startup consumes this one-shot marker.
   const supervised = process.env[ORCA_SERVE_SUPERVISED_ENV] === '1'
   const slotRoot = resolveOrcadInstallRoot()
-  const tarballInstall = detectOrcadTarballInstall(dirname(slotRoot))
-  // Fire-and-forget startup work can reject before its first await completes.
-  installOrcadProcessErrorGuards(() => shutdownTrigger)
-  const startup = startOrcad(options)
-  const requestShutdown = installOrcadShutdownSignals(async () => (await startup).stop())
-  shutdownTrigger = requestShutdown
+  const tarballInstall = await detectOrcadTarballInstall(dirname(slotRoot))
+  let releaseLease: (() => Promise<void>) | null = null
   let updater: OrcadRemoteUpdater | null = null
   if (tarballInstall) {
-    updater = new OrcadRemoteUpdater({
+    releaseLease = await acquireOrcadReleaseLease(tarballInstall)
+    updater = await OrcadRemoteUpdater.create({
       install: tarballInstall,
       supervised,
-      requestRestart: () => requestShutdown('remote update')
+      requestRestart: () => shutdownTrigger?.('remote update') ?? false
     })
     const advertises = updater.canAdvertise()
     configureRemoteServerUpdater(
@@ -47,6 +45,17 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       advertises
     )
   }
+  // Fire-and-forget startup work can reject before its first await completes.
+  installOrcadProcessErrorGuards(() => shutdownTrigger)
+  const startup = startOrcad(options)
+  const requestShutdown = installOrcadShutdownSignals(async () => {
+    try {
+      await (await startup).stop()
+    } finally {
+      await releaseLease?.()
+    }
+  })
+  shutdownTrigger = requestShutdown
   const handle = await startup
   if (tarballInstall) {
     const settled = await settlePendingOrcadUpdateHealth({

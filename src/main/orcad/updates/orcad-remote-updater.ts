@@ -1,5 +1,4 @@
-import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, constants } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type {
@@ -10,22 +9,18 @@ import {
   ORCAD_TARBALL_LAUNCHER_REL,
   ORCAD_TARBALL_RELEASES_DIR,
   isOrcadTarballWritable,
-  isOrcadTarballWritableSync,
   orcadTarballAssetName,
-  safeRealpathSync,
   switchOrcadCurrentRelease,
   type OrcadTarballInstall
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
-import { migrateFlatOrcadInstall } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
-import {
-  clearOrcadUpdateState,
-  readOrcadUpdateStateSync,
-  writeOrcadUpdateState
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
+import { withOrcadInstallLock } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-lock'
+import { migrateFlatOrcadInstallUnlocked } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
+import { writeOrcadUpdateState } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
 import { getMainHttpClient, type MainHttpClient } from '../../network/http-client'
 import type { extractRuntimeArchive } from '../../node-runtime/runtime-archive-download'
 import { resolveLatestStableOrcadRelease, type OrcadReleaseCandidate } from './orcad-release-source'
 import { stageOrcadTarballRelease, type StagedOrcadRelease } from './orcad-release-staging'
+import { consumePreviousOrcadRollbackStatus } from './orcad-update-health'
 
 const DEFAULT_RESTART_DELAY_MS = 150
 const BUSY_MESSAGE = 'This server is already updating. Check again once it finishes.'
@@ -44,6 +39,9 @@ export type OrcadRemoteUpdaterInput = {
   releaseBaseUrl?: string
   env?: NodeJS.ProcessEnv
   restartDelayMs?: number
+  initialWritable?: boolean
+  initialStatus?: UpdateStatus
+  checkAlive?: (pid: number) => boolean
 }
 
 function manualSupport(
@@ -53,7 +51,8 @@ function manualSupport(
 }
 
 export class OrcadRemoteUpdater {
-  private status: UpdateStatus = { state: 'idle' }
+  private status: UpdateStatus
+  private cachedWritable: boolean
   private candidate: OrcadReleaseCandidate | null = null
   private pending: StagedOrcadRelease | null = null
   private downloadTask: Promise<void> | null = null
@@ -61,29 +60,25 @@ export class OrcadRemoteUpdater {
   private migratedPreviousRelease: string | null = null
 
   constructor(private readonly input: OrcadRemoteUpdaterInput) {
-    this.loadPreviousRollbackStatus()
+    this.cachedWritable = input.initialWritable ?? true
+    this.status = input.initialStatus ?? { state: 'idle' }
   }
 
-  private loadPreviousRollbackStatus(): void {
-    const state = readOrcadUpdateStateSync(this.input.install.installRoot)
-    if (state?.phase !== 'rolled-back') {
-      return
-    }
-    const previousPath = safeRealpathSync(
-      join(this.input.install.installRoot, ...state.previousRelease.split('/'))
-    )
-    if (previousPath !== safeRealpathSync(this.input.install.releaseRoot)) {
-      return
-    }
-    this.status = {
-      state: 'error',
-      version: state.targetVersion,
-      message: `Update to ${state.targetVersion} failed health check and was rolled back: ${state.reason}`,
-      failurePhase: 'install',
-      retryable: true
-    }
-    console.error(`[orcad] ${this.status.message}`)
-    void clearOrcadUpdateState(this.input.install.installRoot)
+  /** Probe install writability and consume any rollback notice once at startup without blocking the event loop. */
+  static async create(input: OrcadRemoteUpdaterInput): Promise<OrcadRemoteUpdater> {
+    const [initialWritable, rollbackStatus] = await Promise.all([
+      input.initialWritable !== undefined
+        ? Promise.resolve(input.initialWritable)
+        : isOrcadTarballWritable(input.install.installRoot),
+      input.initialStatus !== undefined
+        ? Promise.resolve(input.initialStatus)
+        : consumePreviousOrcadRollbackStatus(input.install)
+    ])
+    return new OrcadRemoteUpdater({
+      ...input,
+      initialWritable,
+      initialStatus: rollbackStatus ?? { state: 'idle' }
+    })
   }
 
   private isSupportedPlatform(): boolean {
@@ -92,30 +87,31 @@ export class OrcadRemoteUpdater {
     return orcadTarballAssetName(platform, arch) !== null
   }
 
-  canAdvertise(): boolean {
-    return (
-      this.input.supervised &&
-      this.isSupportedPlatform() &&
-      isOrcadTarballWritableSync(this.input.install.installRoot)
-    )
-  }
-
-  private async support(): Promise<RemoteServerUpdaterSnapshot['support']> {
-    if (
-      !this.input.supervised ||
-      !this.isSupportedPlatform() ||
-      !(await isOrcadTarballWritable(this.input.install.installRoot))
-    ) {
+  private cachedSupport(): RemoteServerUpdaterSnapshot['support'] {
+    if (!this.input.supervised || !this.isSupportedPlatform() || !this.cachedWritable) {
       return manualSupport('manual-service-update-required')
     }
     return { installMode: 'supervised-headless-serve', automatic: true, reason: 'available' }
   }
 
-  private async snapshot(runtimeId: string): Promise<RemoteServerUpdaterSnapshot> {
+  /** Revalidate filesystem writability at update admission and refresh the cached support snapshot. */
+  private async refreshSupport(): Promise<RemoteServerUpdaterSnapshot['support']> {
+    if (!this.input.supervised || !this.isSupportedPlatform()) {
+      return manualSupport('manual-service-update-required')
+    }
+    this.cachedWritable = await isOrcadTarballWritable(this.input.install.installRoot)
+    return this.cachedSupport()
+  }
+
+  canAdvertise(): boolean {
+    return this.cachedSupport().automatic
+  }
+
+  private snapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
     return {
       appVersion: this.input.install.version,
       runtimeId,
-      support: await this.support(),
+      support: this.cachedSupport(),
       status: this.status
     }
   }
@@ -139,8 +135,9 @@ export class OrcadRemoteUpdater {
 
   isIdle = (): boolean => this.activeOperation === null && this.pending === null
 
+  /** Pure in-memory status read so status.get and updater.getStatus do not hit disk. */
   getSnapshot = (runtimeId: string): Promise<RemoteServerUpdaterSnapshot> =>
-    this.snapshot(runtimeId)
+    Promise.resolve(this.snapshot(runtimeId))
 
   check = async (
     runtimeId: string,
@@ -148,7 +145,7 @@ export class OrcadRemoteUpdater {
   ): Promise<RemoteServerUpdaterSnapshot> => {
     this.acquireOperation('check')
     try {
-      if (!(await this.support()).automatic) {
+      if (!(await this.refreshSupport()).automatic) {
         throw new Error('remote_update_manual_required')
       }
       this.status = { state: 'checking', userInitiated: true }
@@ -167,20 +164,20 @@ export class OrcadRemoteUpdater {
           retryable: true,
           userInitiated: true
         }
-        return await this.snapshot(runtimeId)
+        return this.snapshot(runtimeId)
       }
       if (lookup.kind === 'not-available') {
         this.candidate = null
         this.pending = null
         this.status = { state: 'not-available', userInitiated: true }
-        return await this.snapshot(runtimeId)
+        return this.snapshot(runtimeId)
       }
       this.candidate = lookup.candidate
       if (this.pending && this.pending.version !== lookup.candidate.version) {
         this.pending = null
       }
       this.status = { state: 'available', version: lookup.candidate.version, changelog: null }
-      return await this.snapshot(runtimeId)
+      return this.snapshot(runtimeId)
     } finally {
       this.activeOperation = null
     }
@@ -190,7 +187,7 @@ export class OrcadRemoteUpdater {
     this.acquireOperation('download')
     let handedOff = false
     try {
-      if (!(await this.support()).automatic) {
+      if (!(await this.refreshSupport()).automatic) {
         throw new Error('remote_update_manual_required')
       }
       if (this.status.state !== 'available' || !this.candidate) {
@@ -206,6 +203,7 @@ export class OrcadRemoteUpdater {
         fetcher: this.input.fetcher ?? getMainHttpClient().fetch,
         extractArchive: this.input.extractArchive,
         probeLauncher: this.input.probeLauncher,
+        checkAlive: this.input.checkAlive,
         onProgress: (percent) => {
           if (this.status.state === 'downloading' && percent > this.status.percent) {
             this.status = { state: 'downloading', version: candidate.version, percent }
@@ -235,7 +233,7 @@ export class OrcadRemoteUpdater {
         })
       this.downloadTask = task
       handedOff = true
-      return await this.snapshot(runtimeId)
+      return this.snapshot(runtimeId)
     } finally {
       if (!handedOff) {
         this.activeOperation = null
@@ -247,7 +245,7 @@ export class OrcadRemoteUpdater {
     this.acquireOperation('install')
     let committed = false
     try {
-      if (!(await this.support()).automatic) {
+      if (!(await this.refreshSupport()).automatic) {
         throw new Error('remote_update_manual_required')
       }
       if (this.status.state !== 'downloaded' || !this.pending) {
@@ -256,29 +254,34 @@ export class OrcadRemoteUpdater {
       const pending = this.pending
       const installRoot = this.input.install.installRoot
       const targetDir = join(installRoot, ...pending.releaseRelative.split('/'))
-      await access(join(targetDir, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')), constants.X_OK)
-
-      let previousRelease: string
-      if (this.input.install.layout === 'flat') {
-        previousRelease =
-          this.migratedPreviousRelease ??
-          (await migrateFlatOrcadInstall(installRoot, this.input.install.version))
-        this.migratedPreviousRelease = previousRelease
-      } else {
-        previousRelease = `${ORCAD_TARBALL_RELEASES_DIR}/${basename(this.input.install.releaseRoot)}`
-      }
-
-      await writeOrcadUpdateState(installRoot, {
-        schemaVersion: 1,
-        phase: 'pending-health',
-        fromVersion: this.input.install.version,
-        targetVersion: pending.version,
-        previousRelease,
-        targetRelease: pending.releaseRelative,
-        attempts: 0,
-        requestedAtMs: Date.now()
-      })
-      await switchOrcadCurrentRelease(installRoot, pending.releaseRelative)
+      await withOrcadInstallLock(
+        installRoot,
+        async () => {
+          await access(join(targetDir, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')), constants.X_OK)
+          let previousRelease: string
+          if (this.input.install.layout === 'flat') {
+            previousRelease =
+              this.migratedPreviousRelease ??
+              (await migrateFlatOrcadInstallUnlocked(installRoot, this.input.install.version))
+            this.migratedPreviousRelease = previousRelease
+          } else {
+            previousRelease = `${ORCAD_TARBALL_RELEASES_DIR}/${basename(this.input.install.releaseRoot)}`
+          }
+          await writeOrcadUpdateState(installRoot, {
+            schemaVersion: 1,
+            phase: 'pending-health',
+            fromVersion: this.input.install.version,
+            targetVersion: pending.version,
+            previousRelease,
+            targetRelease: pending.releaseRelative,
+            attempts: 0,
+            attemptPid: null,
+            requestedAtMs: Date.now()
+          })
+          await switchOrcadCurrentRelease(installRoot, pending.releaseRelative)
+        },
+        { checkAlive: this.input.checkAlive }
+      )
 
       committed = true
       this.status = { state: 'downloaded', version: pending.version, installing: true }

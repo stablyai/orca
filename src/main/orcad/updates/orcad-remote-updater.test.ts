@@ -25,8 +25,9 @@ import {
   detectOrcadTarballInstall,
   resolveOrcadCurrentReleasePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
-import { readOrcadUpdateStateSync } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
+import { acquireOrcadReleaseLease } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-lock'
 import { cleanupAfterHealthyOrcadUpdate } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
+import { readOrcadUpdateState } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { OrcadRemoteUpdater } from './orcad-remote-updater'
 import { settlePendingOrcadUpdateHealth } from './orcad-update-health'
@@ -105,6 +106,7 @@ async function startReleaseServer(config: {
   sumsText: string
   archiveAsset: string
   archiveBytes: Buffer
+  onArchiveRequest?: () => void
 }): Promise<string> {
   const server = createServer((req, res) => {
     const url = req.url ?? '/'
@@ -119,6 +121,7 @@ async function startReleaseServer(config: {
       return
     }
     if (url === `/releases/download/${config.latestTag}/${config.archiveAsset}`) {
+      config.onArchiveRequest?.()
       res.writeHead(200, {
         'Content-Type': 'application/gzip',
         'Content-Length': String(config.archiveBytes.byteLength)
@@ -173,13 +176,13 @@ function makeReadiness(options: { healthy: boolean; runtimeId?: string }): Serve
 }
 
 describe('OrcadRemoteUpdater', () => {
-  it('gates capability off for unsupervised, read-only, and non-Linux hosts', async () => {
+  it('gates capability off for unsupervised, read-only, and non-Linux hosts and caches support across getSnapshot reads', async () => {
     const root = await makeTempDir('orca-gate-')
     writeReleaseTree(root, '1.4.214')
-    const install = detectOrcadTarballInstall(root)
+    const install = await detectOrcadTarballInstall(root)
     expect(install?.layout).toBe('flat')
 
-    const supervised = new OrcadRemoteUpdater({
+    const supervised = await OrcadRemoteUpdater.create({
       install: install!,
       supervised: true,
       platform: 'linux',
@@ -193,7 +196,7 @@ describe('OrcadRemoteUpdater', () => {
       reason: 'available'
     })
 
-    const unsupervised = new OrcadRemoteUpdater({
+    const unsupervised = await OrcadRemoteUpdater.create({
       install: install!,
       supervised: false,
       platform: 'linux',
@@ -208,7 +211,7 @@ describe('OrcadRemoteUpdater', () => {
     })
     await expect(unsupervised.check('rt_1')).rejects.toThrow('remote_update_manual_required')
 
-    const nonLinux = new OrcadRemoteUpdater({
+    const nonLinux = await OrcadRemoteUpdater.create({
       install: install!,
       supervised: true,
       platform: 'darwin',
@@ -217,16 +220,30 @@ describe('OrcadRemoteUpdater', () => {
     })
     expect(nonLinux.canAdvertise()).toBe(false)
 
-    // Make install root read-only and verify capability turns off and check refuses.
+    // Make install root read-only: cached getSnapshot avoids disk I/O, while check() revalidates and refreshes the cache.
     chmodSync(root, 0o555)
     try {
-      expect(supervised.canAdvertise()).toBe(false)
+      const readOnlyCreated = await OrcadRemoteUpdater.create({
+        install: install!,
+        supervised: true,
+        platform: 'linux',
+        arch: 'x64',
+        requestRestart: () => true
+      })
+      expect(readOnlyCreated.canAdvertise()).toBe(false)
+      expect((await readOnlyCreated.getSnapshot('rt_1')).support).toEqual({
+        installMode: 'unsupported-headless-serve',
+        automatic: false,
+        reason: 'manual-service-update-required'
+      })
+      // Cached snapshot on existing updater stays in-memory until update admission revalidates writability.
+      expect((await supervised.getSnapshot('rt_1')).support.automatic).toBe(true)
+      await expect(supervised.check('rt_1')).rejects.toThrow('remote_update_manual_required')
       expect((await supervised.getSnapshot('rt_1')).support).toEqual({
         installMode: 'unsupported-headless-serve',
         automatic: false,
         reason: 'manual-service-update-required'
       })
-      await expect(supervised.check('rt_1')).rejects.toThrow('remote_update_manual_required')
     } finally {
       chmodSync(root, 0o755)
     }
@@ -235,7 +252,7 @@ describe('OrcadRemoteUpdater', () => {
   it('refuses a tarball whose SHA-256 does not match the checksum manifest before extracting', async () => {
     const root = await makeTempDir('orca-checksum-')
     writeReleaseTree(root, '1.4.214')
-    const install = detectOrcadTarballInstall(root)!
+    const install = (await detectOrcadTarballInstall(root))!
     const tarball = await packTestTarball('1.4.285')
     const badDigest = '0'.repeat(64)
     const releaseBaseUrl = await startReleaseServer({
@@ -245,7 +262,7 @@ describe('OrcadRemoteUpdater', () => {
       archiveBytes: tarball.bytes
     })
     const extractSpy = vi.fn()
-    const updater = new OrcadRemoteUpdater({
+    const updater = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -276,7 +293,7 @@ describe('OrcadRemoteUpdater', () => {
   it('migrates a flat install safely, switches current atomically, and cleans up once healthy', async () => {
     const root = await makeTempDir('orca-flat-migrate-')
     writeReleaseTree(root, '1.4.214')
-    const install = detectOrcadTarballInstall(root)!
+    const install = (await detectOrcadTarballInstall(root))!
     const tarball = await packTestTarball('1.4.285')
     const releaseBaseUrl = await startReleaseServer({
       latestTag: 'v1.4.285',
@@ -285,7 +302,7 @@ describe('OrcadRemoteUpdater', () => {
       archiveBytes: tarball.bytes
     })
     let restartRequested = false
-    const updater = new OrcadRemoteUpdater({
+    const updater = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -313,14 +330,12 @@ describe('OrcadRemoteUpdater', () => {
       targetVersion: '1.4.285',
       runtimeId: 'rt_old'
     })
-    // Wait briefly for deferred restart callback so RPC response could flush first.
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(restartRequested).toBe(true)
+    await vi.waitFor(() => {
+      expect(restartRequested).toBe(true)
+    })
 
-    // Previous version preserved in releases/1.4.214, current points atomically to releases/1.4.285,
-    // and stable launcher delegates to current/bin/orca-ide.
     expect(lstatSync(join(root, ORCAD_TARBALL_CURRENT_LINK)).isSymbolicLink()).toBe(true)
-    expect(resolveOrcadCurrentReleasePath(root)).toBe(
+    expect(await resolveOrcadCurrentReleasePath(root)).toBe(
       realpathSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))
     )
     expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214', 'bin', 'orca-ide'))).toBe(
@@ -329,7 +344,7 @@ describe('OrcadRemoteUpdater', () => {
     expect(readFileSync(join(root, 'bin', 'orca-ide'), 'utf8')).toContain(
       'exec "$root/current/bin/orca-ide" "$@"'
     )
-    expect(readOrcadUpdateStateSync(root)).toMatchObject({
+    expect(await readOrcadUpdateState(root)).toMatchObject({
       phase: 'pending-health',
       fromVersion: '1.4.214',
       targetVersion: '1.4.285',
@@ -338,9 +353,9 @@ describe('OrcadRemoteUpdater', () => {
     })
 
     // Simulate new release booting healthy and settling the update.
-    const nextInstall = detectOrcadTarballInstall(
+    const nextInstall = (await detectOrcadTarballInstall(
       join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285')
-    )!
+    ))!
     expect(nextInstall.layout).toBe('versioned')
     expect(nextInstall.installRoot).toBe(realpathSync(root))
     const notified: { version: string; runtimeId: string }[] = []
@@ -354,8 +369,7 @@ describe('OrcadRemoteUpdater', () => {
     expect(settled.outcome).toBe('confirmed')
     expect(notified).toEqual([{ version: '1.4.285', runtimeId: 'rt_new' }])
     await settled.cleanup
-    expect(readOrcadUpdateStateSync(root)).toBeNull()
-    // Migrated flat leftovers at root are cleaned while previous release stays for rollback.
+    expect(await readOrcadUpdateState(root)).toBeNull()
     expect(existsSync(join(root, 'orcad'))).toBe(false)
     expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))).toBe(true)
     expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))).toBe(true)
@@ -372,7 +386,9 @@ describe('OrcadRemoteUpdater', () => {
     )
     symlinkSync('releases/1.4.214', join(root, ORCAD_TARBALL_CURRENT_LINK))
 
-    const install = detectOrcadTarballInstall(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))!
+    const install = (await detectOrcadTarballInstall(
+      join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214')
+    ))!
     expect(install.layout).toBe('versioned')
     const tarball = await packTestTarball('1.4.285')
     const releaseBaseUrl = await startReleaseServer({
@@ -381,7 +397,7 @@ describe('OrcadRemoteUpdater', () => {
       archiveAsset: tarball.asset,
       archiveBytes: tarball.bytes
     })
-    const updater = new OrcadRemoteUpdater({
+    const updater = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -395,14 +411,13 @@ describe('OrcadRemoteUpdater', () => {
     await updater.download('rt_old')
     await updater.waitForDownload()
     await updater.install('rt_old')
-    expect(resolveOrcadCurrentReleasePath(root)).toBe(
+    expect(await resolveOrcadCurrentReleasePath(root)).toBe(
       realpathSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))
     )
 
-    // New release fails terminal daemon health check -> rolls back pointer and requests non-zero exit.
-    const nextInstall = detectOrcadTarballInstall(
+    const nextInstall = (await detectOrcadTarballInstall(
       join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285')
-    )!
+    ))!
     const failedExit = vi.fn()
     const notifyReady = vi.fn()
     const settled = await settlePendingOrcadUpdateHealth({
@@ -415,18 +430,17 @@ describe('OrcadRemoteUpdater', () => {
     expect(settled.outcome).toBe('rolled-back')
     expect(failedExit).toHaveBeenCalledTimes(1)
     expect(notifyReady).not.toHaveBeenCalled()
-    expect(resolveOrcadCurrentReleasePath(root)).toBe(
+    expect(await resolveOrcadCurrentReleasePath(root)).toBe(
       realpathSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))
     )
-    expect(readOrcadUpdateStateSync(root)).toMatchObject({
+    expect(await readOrcadUpdateState(root)).toMatchObject({
       phase: 'rolled-back',
       fromVersion: '1.4.214',
       targetVersion: '1.4.285'
     })
 
-    // Previous release boots back up and surfaces the rollback error to clients once.
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const recovered = new OrcadRemoteUpdater({
+    const recovered = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -445,7 +459,7 @@ describe('OrcadRemoteUpdater', () => {
   it('reports not-available when already on the latest version and rejects non-loopback HTTP overrides', async () => {
     const root = await makeTempDir('orca-current-')
     writeReleaseTree(root, '1.4.285')
-    const install = detectOrcadTarballInstall(root)!
+    const install = (await detectOrcadTarballInstall(root))!
     const tarball = await packTestTarball('1.4.285')
     const releaseBaseUrl = await startReleaseServer({
       latestTag: 'v1.4.285',
@@ -453,7 +467,7 @@ describe('OrcadRemoteUpdater', () => {
       archiveAsset: tarball.asset,
       archiveBytes: tarball.bytes
     })
-    const upToDate = new OrcadRemoteUpdater({
+    const upToDate = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -466,7 +480,7 @@ describe('OrcadRemoteUpdater', () => {
       userInitiated: true
     })
 
-    const insecure = new OrcadRemoteUpdater({
+    const insecure = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -489,9 +503,10 @@ describe('OrcadRemoteUpdater', () => {
       { mode: 0o755 }
     )
     symlinkSync('releases/1.4.214', join(root, ORCAD_TARBALL_CURRENT_LINK))
-    const install = detectOrcadTarballInstall(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))!
+    const install = (await detectOrcadTarballInstall(
+      join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214')
+    ))!
 
-    // Download 1.4.285 then 1.4.286 without installing -> 1.4.285 is pruned while rollback 1.4.200 stays.
     const t1 = await packTestTarball('1.4.285')
     const url1 = await startReleaseServer({
       latestTag: 'v1.4.285',
@@ -499,7 +514,7 @@ describe('OrcadRemoteUpdater', () => {
       archiveAsset: t1.asset,
       archiveBytes: t1.bytes
     })
-    const u1 = new OrcadRemoteUpdater({
+    const u1 = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -519,7 +534,7 @@ describe('OrcadRemoteUpdater', () => {
       archiveAsset: t2.asset,
       archiveBytes: t2.bytes
     })
-    const u2 = new OrcadRemoteUpdater({
+    const u2 = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -528,7 +543,6 @@ describe('OrcadRemoteUpdater', () => {
       restartDelayMs: 5,
       requestRestart: () => true
     })
-    // Concurrent checks are serialized synchronously.
     const [firstCheck, secondCheck] = await Promise.allSettled([u2.check('rt_1'), u2.check('rt_1')])
     expect(firstCheck.status).toBe('fulfilled')
     expect(secondCheck.status).toBe('rejected')
@@ -539,7 +553,6 @@ describe('OrcadRemoteUpdater', () => {
     expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))).toBe(false)
     expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.200'))).toBe(true)
 
-    // Concurrent installs admit only one caller.
     const [firstInstall, secondInstall] = await Promise.allSettled([
       u2.install('rt_1'),
       u2.install('rt_1')
@@ -547,8 +560,7 @@ describe('OrcadRemoteUpdater', () => {
     expect(firstInstall.status).toBe('fulfilled')
     expect(secondInstall.status).toBe('rejected')
 
-    // HTTPS redirect downgrade to http:// is rejected.
-    const downgradeUpdater = new OrcadRemoteUpdater({
+    const downgradeUpdater = await OrcadRemoteUpdater.create({
       install,
       supervised: true,
       platform: 'linux',
@@ -573,11 +585,10 @@ describe('OrcadRemoteUpdater', () => {
       expect(downgradeCheck.status.message).toContain('HTTPS')
     }
 
-    // Health acknowledgement fires immediately even while background cleanup is still pending.
     let releaseCleanup: (() => void) | null = null
-    const nextInstall = detectOrcadTarballInstall(
+    const nextInstall = (await detectOrcadTarballInstall(
       join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286')
-    )!
+    ))!
     const notified: string[] = []
     const settled = await settlePendingOrcadUpdateHealth({
       install: nextInstall,
@@ -596,21 +607,74 @@ describe('OrcadRemoteUpdater', () => {
     await settled.cleanup
   })
 
-  it('preserves live current and newly accepted releases during concurrent pruning and multi-profile downloads', async () => {
-    const root = await makeTempDir('orca-prune-safety-')
-    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'), '1.4.214')
-    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'), '1.4.285')
-    mkdirSync(join(root, 'bin'), { recursive: true })
+  it('reuses immutable releases across two profiles on the same version and preserves flat root while another profile runs flat', async () => {
+    // 1. Two profiles targeting the same version: Profile 2 reuses Profile 1's valid 1.4.285 without deleting or re-downloading it.
+    const sharedRoot = await makeTempDir('orca-two-profiles-same-ver-')
+    writeReleaseTree(join(sharedRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'), '1.4.214')
+    writeReleaseTree(join(sharedRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'), '1.4.285')
+    const sentinelPath = join(sharedRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.285', '.live-sentinel')
+    writeFileSync(sentinelPath, 'profile-1-active\n')
+    mkdirSync(join(sharedRoot, 'bin'), { recursive: true })
     writeFileSync(
-      join(root, 'bin', 'orca-ide'),
+      join(sharedRoot, 'bin', 'orca-ide'),
       '#!/bin/sh\nroot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)\nexec "$root/current/bin/orca-ide" "$@"\n',
       { mode: 0o755 }
     )
-    // Profile 1 already moved `current` to 1.4.285 while Profile 2 is still serving 1.4.214.
-    symlinkSync('releases/1.4.285', join(root, ORCAD_TARBALL_CURRENT_LINK))
-    const profile2Install = detectOrcadTarballInstall(
-      join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214')
-    )!
+    symlinkSync('releases/1.4.285', join(sharedRoot, ORCAD_TARBALL_CURRENT_LINK))
+
+    const alivePids = new Set<number>([61001, 61002])
+    const checkAlive = (pid: number): boolean => alivePids.has(pid)
+    const profile1Install = (await detectOrcadTarballInstall(
+      join(sharedRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.285')
+    ))!
+    const profile2Install = (await detectOrcadTarballInstall(
+      join(sharedRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.214')
+    ))!
+    await acquireOrcadReleaseLease(profile1Install, 61001)
+    await acquireOrcadReleaseLease(profile2Install, 61002)
+
+    const t285 = await packTestTarball('1.4.285')
+    let archiveDownloads = 0
+    const url285 = await startReleaseServer({
+      latestTag: 'v1.4.285',
+      sumsText: `${t285.sha256}  ${t285.asset}\n`,
+      archiveAsset: t285.asset,
+      archiveBytes: t285.bytes,
+      onArchiveRequest: () => {
+        archiveDownloads += 1
+      }
+    })
+    const profile2Updater = await OrcadRemoteUpdater.create({
+      install: profile2Install,
+      supervised: true,
+      platform: 'linux',
+      arch: 'x64',
+      releaseBaseUrl: url285,
+      restartDelayMs: 5,
+      checkAlive,
+      requestRestart: () => true
+    })
+    await profile2Updater.check('rt_p2')
+    await profile2Updater.download('rt_p2')
+    await profile2Updater.waitForDownload()
+    expect((await profile2Updater.getSnapshot('rt_p2')).status).toEqual({
+      state: 'downloaded',
+      version: '1.4.285'
+    })
+    // Immutable directory preserved untouched and archive was not re-downloaded.
+    expect(archiveDownloads).toBe(0)
+    expect(readFileSync(sentinelPath, 'utf8')).toBe('profile-1-active\n')
+    expect(await resolveOrcadCurrentReleasePath(sharedRoot)).toBe(
+      realpathSync(join(sharedRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))
+    )
+
+    // 2. Flat migration while another profile still runs from the flat root keeps flat root files until that profile exits.
+    const flatRoot = await makeTempDir('orca-flat-multi-profile-')
+    writeReleaseTree(flatRoot, '1.4.214')
+    const flatInstall = (await detectOrcadTarballInstall(flatRoot))!
+    const flatAlivePids = new Set<number>([62001])
+    await acquireOrcadReleaseLease(flatInstall, 62001)
+
     const t286 = await packTestTarball('1.4.286')
     const url286 = await startReleaseServer({
       latestTag: 'v1.4.286',
@@ -618,32 +682,46 @@ describe('OrcadRemoteUpdater', () => {
       archiveAsset: t286.asset,
       archiveBytes: t286.bytes
     })
-    const profile2Updater = new OrcadRemoteUpdater({
-      install: profile2Install,
+    const flatUpdater = await OrcadRemoteUpdater.create({
+      install: flatInstall,
       supervised: true,
       platform: 'linux',
       arch: 'x64',
       releaseBaseUrl: url286,
       restartDelayMs: 5,
+      checkAlive: (pid) => flatAlivePids.has(pid),
       requestRestart: () => true
     })
-    await profile2Updater.check('rt_p2')
-    await profile2Updater.download('rt_p2')
-    await profile2Updater.waitForDownload()
-    // Profile 2 staging 1.4.286 must NOT delete Profile 1's live `current` release (1.4.285).
-    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))).toBe(true)
-    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))).toBe(true)
-    expect(resolveOrcadCurrentReleasePath(root)).toBe(
-      realpathSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))
-    )
+    await flatUpdater.check('rt_f1')
+    await flatUpdater.download('rt_f1')
+    await flatUpdater.waitForDownload()
+    await flatUpdater.install('rt_f1')
 
-    // Now install 1.4.286 (switching current -> 1.4.286) and run delayed cleanup for 1.4.285:
-    // background cleanup must NOT delete the newly accepted 1.4.286 release.
-    await profile2Updater.install('rt_p2')
-    await cleanupAfterHealthyOrcadUpdate(root, '1.4.285', '1.4.214')
-    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))).toBe(true)
-    expect(resolveOrcadCurrentReleasePath(root)).toBe(
-      realpathSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))
-    )
+    const migratedNext = (await detectOrcadTarballInstall(
+      join(flatRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.286')
+    ))!
+    const settledWhileFlatLive = await settlePendingOrcadUpdateHealth({
+      install: migratedNext,
+      readiness: makeReadiness({ healthy: true, runtimeId: 'rt_f1_new' }),
+      appVersion: '1.4.286',
+      requestFailedExit: vi.fn(),
+      notifyReady: vi.fn(),
+      checkAlive: (pid) => flatAlivePids.has(pid)
+    })
+    expect(settledWhileFlatLive.outcome).toBe('confirmed')
+    await settledWhileFlatLive.cleanup
+    // Flat root orcad/ and runtimes/ MUST remain while PID 62001 still runs from the flat root.
+    expect(existsSync(join(flatRoot, 'orcad', 'orcad-server.js'))).toBe(true)
+    expect(existsSync(join(flatRoot, 'runtimes'))).toBe(true)
+
+    // Once PID 62001 exits, subsequent cleanup removes the flat leftovers while preserving versioned releases.
+    flatAlivePids.delete(62001)
+    await cleanupAfterHealthyOrcadUpdate(flatRoot, '1.4.286', '1.4.214', {
+      checkAlive: (pid) => flatAlivePids.has(pid)
+    })
+    expect(existsSync(join(flatRoot, 'orcad'))).toBe(false)
+    expect(existsSync(join(flatRoot, 'runtimes'))).toBe(false)
+    expect(existsSync(join(flatRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))).toBe(true)
+    expect(existsSync(join(flatRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))).toBe(true)
   })
 })

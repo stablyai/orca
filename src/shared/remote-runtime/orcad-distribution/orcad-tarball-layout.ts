@@ -1,14 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import {
-  accessSync,
+  access,
+  chmod,
   constants,
-  existsSync,
-  lstatSync,
-  readFileSync,
-  realpathSync,
-  statSync
-} from 'node:fs'
-import { access, chmod, mkdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { ORCAD_LOCAL_SERVE_SELECTION_ENTRY } from '../serve-supervisor/orcad-local-serve-selection'
@@ -30,6 +34,10 @@ export type OrcadTarballInstall = {
   version: string
   target: string
   arch: OrcadTarballArch
+}
+
+function isEnoent(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 export function isSafeOrcadReleaseVersion(version: string): boolean {
@@ -63,65 +71,102 @@ export function parseOrcadTarballVersionFile(
     return null
   }
   const match = /^linux-(x64|arm64)-glibc$/u.exec(target)
-  if (!match) {
+  const arch: OrcadTarballArch | null =
+    match?.[1] === 'x64' ? 'x64' : match?.[1] === 'arm64' ? 'arm64' : null
+  if (!arch) {
     return null
   }
-  return { version, target, arch: match[1] as OrcadTarballArch }
+  return { version, target, arch }
 }
 
-export function safeRealpathSync(path: string): string {
+export async function safeRealpath(path: string): Promise<string> {
   try {
-    return realpathSync(path)
+    return await realpath(path)
   } catch {
     return resolve(path)
   }
 }
 
-function isDirectorySync(path: string): boolean {
+export async function pathExists(path: string): Promise<boolean> {
   try {
-    return statSync(path).isDirectory()
+    await access(path, constants.F_OK)
+    return true
   } catch {
     return false
   }
 }
 
-export function isSymlinkSync(path: string): boolean {
+async function isDirectory(path: string): Promise<boolean> {
   try {
-    return lstatSync(path).isSymbolicLink()
+    return (await stat(path)).isDirectory()
   } catch {
     return false
   }
 }
 
-export function hasValidOrcadReleaseTreeSync(releaseRoot: string): boolean {
-  return (
-    existsSync(join(releaseRoot, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))) &&
-    existsSync(join(releaseRoot, 'orcad', ORCAD_SERVER_ENTRY_FILENAME)) &&
-    existsSync(join(releaseRoot, 'orcad', ...ORCAD_CLI_ENTRY_FILENAME.split('/'))) &&
-    existsSync(join(releaseRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)) &&
-    isDirectorySync(join(releaseRoot, 'runtimes'))
-  )
+export async function isSymlink(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+export async function hasValidOrcadReleaseTree(releaseRoot: string): Promise<boolean> {
+  const checks = await Promise.all([
+    pathExists(join(releaseRoot, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))),
+    pathExists(join(releaseRoot, 'orcad', ORCAD_SERVER_ENTRY_FILENAME)),
+    pathExists(join(releaseRoot, 'orcad', ...ORCAD_CLI_ENTRY_FILENAME.split('/'))),
+    pathExists(join(releaseRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)),
+    isDirectory(join(releaseRoot, 'runtimes'))
+  ])
+  return checks.every(Boolean)
+}
+
+/** Verify a versioned release directory has matching VERSION, complete tree, and executable launcher. */
+export async function isValidMatchingOrcadRelease(
+  releaseRoot: string,
+  expectedVersion: string,
+  expectedArch: OrcadTarballArch
+): Promise<boolean> {
+  const versionContent = await readFile(join(releaseRoot, 'VERSION'), 'utf8').catch(() => null)
+  if (versionContent === null) {
+    return false
+  }
+  const parsed = parseOrcadTarballVersionFile(versionContent)
+  if (!parsed || parsed.version !== expectedVersion || parsed.arch !== expectedArch) {
+    return false
+  }
+  if (!(await hasValidOrcadReleaseTree(releaseRoot))) {
+    return false
+  }
+  try {
+    await access(join(releaseRoot, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')), constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Identify a Linux server-only tarball install (flat or versioned) from its release directory. */
-export function detectOrcadTarballInstall(releaseRoot: string): OrcadTarballInstall | null {
-  const resolvedRelease = safeRealpathSync(releaseRoot)
-  let versionContent: string
-  try {
-    versionContent = readFileSync(join(resolvedRelease, 'VERSION'), 'utf8')
-  } catch {
+export async function detectOrcadTarballInstall(
+  releaseRoot: string
+): Promise<OrcadTarballInstall | null> {
+  const resolvedRelease = await safeRealpath(releaseRoot)
+  const versionContent = await readFile(join(resolvedRelease, 'VERSION'), 'utf8').catch(() => null)
+  if (versionContent === null) {
     return null
   }
   const parsed = parseOrcadTarballVersionFile(versionContent)
-  if (!parsed || !hasValidOrcadReleaseTreeSync(resolvedRelease)) {
+  if (!parsed || !(await hasValidOrcadReleaseTree(resolvedRelease))) {
     return null
   }
   const parent = dirname(resolvedRelease)
   const installCandidate = dirname(parent)
   if (
     basename(parent) === ORCAD_TARBALL_RELEASES_DIR &&
-    isSymlinkSync(join(installCandidate, ORCAD_TARBALL_CURRENT_LINK)) &&
-    existsSync(join(installCandidate, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')))
+    (await isSymlink(join(installCandidate, ORCAD_TARBALL_CURRENT_LINK))) &&
+    (await pathExists(join(installCandidate, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))))
   ) {
     return {
       layout: 'versioned',
@@ -138,20 +183,6 @@ export function detectOrcadTarballInstall(releaseRoot: string): OrcadTarballInst
   }
 }
 
-export function isOrcadTarballWritableSync(installRoot: string): boolean {
-  try {
-    accessSync(installRoot, constants.W_OK)
-    accessSync(join(installRoot, 'bin'), constants.W_OK)
-    const releasesPath = join(installRoot, ORCAD_TARBALL_RELEASES_DIR)
-    if (existsSync(releasesPath)) {
-      accessSync(releasesPath, constants.W_OK)
-    }
-    return true
-  } catch {
-    return false
-  }
-}
-
 export async function isOrcadTarballWritable(installRoot: string): Promise<boolean> {
   try {
     await access(installRoot, constants.W_OK)
@@ -160,7 +191,7 @@ export async function isOrcadTarballWritable(installRoot: string): Promise<boole
     try {
       await access(releasesPath, constants.W_OK)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (!isEnoent(error)) {
         return false
       }
     }
@@ -170,13 +201,13 @@ export async function isOrcadTarballWritable(installRoot: string): Promise<boole
   }
 }
 
-export function resolveOrcadCurrentReleasePath(installRoot: string): string | null {
+export async function resolveOrcadCurrentReleasePath(installRoot: string): Promise<string | null> {
   const linkPath = join(installRoot, ORCAD_TARBALL_CURRENT_LINK)
-  if (!isSymlinkSync(linkPath)) {
+  if (!(await isSymlink(linkPath))) {
     return null
   }
   try {
-    return realpathSync(linkPath)
+    return await realpath(linkPath)
   } catch {
     return null
   }
@@ -210,16 +241,12 @@ ${STABLE_ORCAD_LAUNCHER_EXEC_LINE}
 `
 }
 
-export function isStableOrcadLauncherSync(installRoot: string): boolean {
-  try {
-    const content = readFileSync(
-      join(installRoot, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')),
-      'utf8'
-    )
-    return content.includes(STABLE_ORCAD_LAUNCHER_EXEC_LINE)
-  } catch {
-    return false
-  }
+export async function isStableOrcadLauncher(installRoot: string): Promise<boolean> {
+  const content = await readFile(
+    join(installRoot, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')),
+    'utf8'
+  ).catch(() => null)
+  return content !== null && content.includes(STABLE_ORCAD_LAUNCHER_EXEC_LINE)
 }
 
 export async function writeStableOrcadLauncher(installRoot: string): Promise<void> {

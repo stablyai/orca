@@ -165,9 +165,9 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
       : serveWithSelectedRuntime(executable, serveArgs, userDataPath, tarballUpdate)
   if (args.supervise) {
     // Successful relocation replaces this process and never resolves.
-    return relocateThisServeSupervisor(resolveAppRoot(), userDataPath).then(() => {
+    return relocateThisServeSupervisor(resolveAppRoot(), userDataPath).then(async () => {
       let attempt = 0
-      const tarballUpdate = supervisedOrcadTarballUpdate(resolveAppRoot())
+      const tarballUpdate = await supervisedOrcadTarballUpdate(resolveAppRoot())
       return superviseServeService({
         userDataPath,
         executable,

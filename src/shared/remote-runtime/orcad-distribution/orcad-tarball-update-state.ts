@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { rename, rm, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   isSafeOrcadReleaseVersion,
@@ -18,6 +17,7 @@ export type OrcadPendingHealthUpdateState = {
   previousRelease: string
   targetRelease: string
   attempts: number
+  attemptPid?: number | null
   requestedAtMs: number
 }
 
@@ -34,77 +34,94 @@ export type OrcadRolledBackUpdateState = {
 
 export type OrcadTarballUpdateState = OrcadPendingHealthUpdateState | OrcadRolledBackUpdateState
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export function orcadUpdateStatePath(installRoot: string): string {
   return join(installRoot, ORCAD_TARBALL_UPDATE_STATE_FILE)
 }
 
 export function parseOrcadUpdateState(value: unknown): OrcadTarballUpdateState | null {
-  if (!value || typeof value !== 'object') {
+  if (!isRecord(value)) {
     return null
   }
-  const raw = value as Record<string, unknown>
   if (
-    raw.schemaVersion !== 1 ||
-    typeof raw.fromVersion !== 'string' ||
-    !isSafeOrcadReleaseVersion(raw.fromVersion) ||
-    typeof raw.targetVersion !== 'string' ||
-    !isSafeOrcadReleaseVersion(raw.targetVersion) ||
-    typeof raw.previousRelease !== 'string' ||
-    !isValidOrcadReleaseRelativeTarget(raw.previousRelease) ||
-    typeof raw.targetRelease !== 'string' ||
-    !isValidOrcadReleaseRelativeTarget(raw.targetRelease)
+    value.schemaVersion !== 1 ||
+    typeof value.fromVersion !== 'string' ||
+    !isSafeOrcadReleaseVersion(value.fromVersion) ||
+    typeof value.targetVersion !== 'string' ||
+    !isSafeOrcadReleaseVersion(value.targetVersion) ||
+    typeof value.previousRelease !== 'string' ||
+    !isValidOrcadReleaseRelativeTarget(value.previousRelease) ||
+    typeof value.targetRelease !== 'string' ||
+    !isValidOrcadReleaseRelativeTarget(value.targetRelease)
   ) {
     return null
   }
-  if (raw.phase === 'pending-health') {
+  if (value.phase === 'pending-health') {
     if (
-      typeof raw.attempts !== 'number' ||
-      !Number.isInteger(raw.attempts) ||
-      raw.attempts < 0 ||
-      typeof raw.requestedAtMs !== 'number' ||
-      !Number.isFinite(raw.requestedAtMs)
+      typeof value.attempts !== 'number' ||
+      !Number.isInteger(value.attempts) ||
+      value.attempts < 0 ||
+      typeof value.requestedAtMs !== 'number' ||
+      !Number.isFinite(value.requestedAtMs)
     ) {
+      return null
+    }
+    let attemptPid: number | null | undefined
+    if (value.attemptPid === undefined || value.attemptPid === null) {
+      attemptPid = value.attemptPid
+    } else if (
+      typeof value.attemptPid === 'number' &&
+      Number.isSafeInteger(value.attemptPid) &&
+      value.attemptPid > 0
+    ) {
+      attemptPid = value.attemptPid
+    } else {
       return null
     }
     return {
       schemaVersion: 1,
       phase: 'pending-health',
-      fromVersion: raw.fromVersion,
-      targetVersion: raw.targetVersion,
-      previousRelease: raw.previousRelease,
-      targetRelease: raw.targetRelease,
-      attempts: raw.attempts,
-      requestedAtMs: raw.requestedAtMs
+      fromVersion: value.fromVersion,
+      targetVersion: value.targetVersion,
+      previousRelease: value.previousRelease,
+      targetRelease: value.targetRelease,
+      attempts: value.attempts,
+      ...(attemptPid !== undefined ? { attemptPid } : {}),
+      requestedAtMs: value.requestedAtMs
     }
   }
-  if (raw.phase === 'rolled-back') {
+  if (value.phase === 'rolled-back') {
     if (
-      typeof raw.reason !== 'string' ||
-      raw.reason.length === 0 ||
-      typeof raw.rolledBackAtMs !== 'number' ||
-      !Number.isFinite(raw.rolledBackAtMs)
+      typeof value.reason !== 'string' ||
+      value.reason.length === 0 ||
+      typeof value.rolledBackAtMs !== 'number' ||
+      !Number.isFinite(value.rolledBackAtMs)
     ) {
       return null
     }
     return {
       schemaVersion: 1,
       phase: 'rolled-back',
-      fromVersion: raw.fromVersion,
-      targetVersion: raw.targetVersion,
-      previousRelease: raw.previousRelease,
-      targetRelease: raw.targetRelease,
-      reason: raw.reason,
-      rolledBackAtMs: raw.rolledBackAtMs
+      fromVersion: value.fromVersion,
+      targetVersion: value.targetVersion,
+      previousRelease: value.previousRelease,
+      targetRelease: value.targetRelease,
+      reason: value.reason,
+      rolledBackAtMs: value.rolledBackAtMs
     }
   }
   return null
 }
 
-export function readOrcadUpdateStateSync(installRoot: string): OrcadTarballUpdateState | null {
+export async function readOrcadUpdateState(
+  installRoot: string
+): Promise<OrcadTarballUpdateState | null> {
   try {
-    return parseOrcadUpdateState(
-      JSON.parse(readFileSync(orcadUpdateStatePath(installRoot), 'utf8'))
-    )
+    const content = await readFile(orcadUpdateStatePath(installRoot), 'utf8')
+    return parseOrcadUpdateState(JSON.parse(content))
   } catch {
     return null
   }

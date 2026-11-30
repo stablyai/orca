@@ -1,18 +1,23 @@
 import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { access, lstat, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises'
+import { access, constants, lstat, mkdir, readdir, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
   ORCAD_TARBALL_LAUNCHER_REL,
   ORCAD_TARBALL_RELEASES_DIR,
-  hasValidOrcadReleaseTreeSync,
+  hasValidOrcadReleaseTree,
+  isValidMatchingOrcadRelease,
   parseOrcadTarballVersionFile,
-  safeRealpathSync,
+  resolveOrcadCurrentReleasePath,
+  safeRealpath,
   type OrcadTarballInstall
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
 import {
-  pruneOrcadReleases,
+  listLiveOrcadLeasedReleases,
+  withOrcadInstallLock
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-lock'
+import {
+  pruneOrcadReleasesUnlocked,
   removeOrphanedOrcadStagingDirs
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
 import type { MainHttpClient } from '../../network/http-client'
@@ -53,7 +58,7 @@ async function defaultProbeLauncher(launcherPath: string): Promise<string | null
   }
 }
 
-/** Download, verify SHA-256, extract, probe, and promote a candidate release into `releases/<version>`. */
+/** Reuse an immutable valid `releases/<version>`, or download, verify SHA-256, extract, probe, and promote it under the install lock. */
 export async function stageOrcadTarballRelease(input: {
   install: OrcadTarballInstall
   candidate: OrcadReleaseCandidate
@@ -61,6 +66,7 @@ export async function stageOrcadTarballRelease(input: {
   extractArchive?: typeof extractRuntimeArchive
   probeLauncher?: (launcherPath: string) => Promise<string | null>
   onProgress?: (percent: number) => void
+  checkAlive?: (pid: number) => boolean
 }): Promise<StagedOrcadRelease> {
   const { install, candidate, fetcher } = input
   const checkedFetcher = createCheckedOrcadUpdateFetcher(fetcher, candidate.allowLoopbackHttp)
@@ -79,8 +85,42 @@ export async function stageOrcadTarballRelease(input: {
     throw new Error(sums.message)
   }
   const releasesDir = join(install.installRoot, ORCAD_TARBALL_RELEASES_DIR)
+  const releaseRelative = `${ORCAD_TARBALL_RELEASES_DIR}/${candidate.version}`
+  const targetDir = join(releasesDir, candidate.version)
+
+  // Immutable release reuse: if another profile already promoted a valid target release, never rebuild or remove it.
+  if (await isValidMatchingOrcadRelease(targetDir, candidate.version, install.arch)) {
+    const existingLauncher = join(targetDir, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))
+    if ((await probe(existingLauncher)) === null) {
+      const reused = await withOrcadInstallLock(
+        install.installRoot,
+        async () => {
+          if (!(await isValidMatchingOrcadRelease(targetDir, candidate.version, install.arch))) {
+            return false
+          }
+          await pruneOrcadReleasesUnlocked(install.installRoot, {
+            activeVersion: install.version,
+            pendingVersion: candidate.version,
+            checkAlive: input.checkAlive
+          })
+          return true
+        },
+        { checkAlive: input.checkAlive }
+      )
+      if (reused) {
+        input.onProgress?.(100)
+        return {
+          tag: candidate.tag,
+          version: candidate.version,
+          releaseRelative,
+          sha256: sums.sha256
+        }
+      }
+    }
+  }
+
   await mkdir(releasesDir, { recursive: true, mode: 0o755 })
-  await removeOrphanedOrcadStagingDirs(releasesDir)
+  await removeOrphanedOrcadStagingDirs(releasesDir, input.checkAlive)
   const stagingDir = join(releasesDir, `.staging-${process.pid}-${randomUUID().slice(0, 8)}`)
   await mkdir(stagingDir, { recursive: true, mode: 0o700 })
   const archivePath = join(stagingDir, candidate.asset)
@@ -123,7 +163,7 @@ export async function stageOrcadTarballRelease(input: {
         `Downloaded archive did not match Orca ${candidate.version} (${install.arch}).`
       )
     }
-    if (!hasValidOrcadReleaseTreeSync(releaseDir)) {
+    if (!(await hasValidOrcadReleaseTree(releaseDir))) {
       throw new Error('Downloaded Orca server archive is missing required runtime files.')
     }
     const candidateLauncher = join(releaseDir, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))
@@ -132,21 +172,41 @@ export async function stageOrcadTarballRelease(input: {
     if (probeError) {
       throw new Error(`Downloaded Orca ${candidate.version} failed preflight check: ${probeError}`)
     }
-    const targetDir = join(releasesDir, candidate.version)
-    if (safeRealpathSync(targetDir) === safeRealpathSync(install.releaseRoot)) {
-      throw new Error(`Orca ${candidate.version} is already the active release.`)
-    }
-    await rm(targetDir, { recursive: true, force: true })
-    await rename(releaseDir, targetDir)
-    // Retire superseded uninstalled downloads so repeated downloads stay bounded on disk.
-    await pruneOrcadReleases(install.installRoot, {
-      activeVersion: install.version,
-      pendingVersion: candidate.version
-    })
+
+    await withOrcadInstallLock(
+      install.installRoot,
+      async () => {
+        // Re-check under lock: if a concurrent profile promoted this version while we downloaded, keep it immutable.
+        if (!(await isValidMatchingOrcadRelease(targetDir, candidate.version, install.arch))) {
+          const [targetResolved, activeResolved, currentResolved, liveLeases] = await Promise.all([
+            safeRealpath(targetDir),
+            safeRealpath(install.releaseRoot),
+            resolveOrcadCurrentReleasePath(install.installRoot),
+            listLiveOrcadLeasedReleases(install.installRoot, input.checkAlive)
+          ])
+          if (
+            targetResolved === activeResolved ||
+            targetResolved === currentResolved ||
+            liveLeases.has(releaseRelative)
+          ) {
+            throw new Error(`Orca ${candidate.version} is currently in use and cannot be replaced.`)
+          }
+          await rm(targetDir, { recursive: true, force: true })
+          await rename(releaseDir, targetDir)
+        }
+        // Retire superseded uninstalled downloads so repeated downloads stay bounded on disk.
+        await pruneOrcadReleasesUnlocked(install.installRoot, {
+          activeVersion: install.version,
+          pendingVersion: candidate.version,
+          checkAlive: input.checkAlive
+        })
+      },
+      { checkAlive: input.checkAlive }
+    )
     return {
       tag: candidate.tag,
       version: candidate.version,
-      releaseRelative: `${ORCAD_TARBALL_RELEASES_DIR}/${candidate.version}`,
+      releaseRelative,
       sha256: sums.sha256
     }
   } finally {
