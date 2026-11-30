@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { SqlAgentSessionJournal } from './journal-sql-store'
 import {
   copyJournalCurrentWorkAuthority,
@@ -42,10 +43,15 @@ export function journalSqlWorkAnswerIsCurrent(
 export async function readJournalSqlWorkAnswer<K extends JournalWorkRead['kind']>(
   journal: WorkAnswerJournal,
   capture: () => JournalCurrentWorkAuthority,
-  operation: Extract<JournalWorkRead, { kind: K }>
+  operation: Extract<JournalWorkRead, { kind: K }>,
+  signal?: AbortSignal
 ): Promise<JournalWorkAnswer<K>> {
   for (;;) {
-    const answer = await readJournalSqlWorkAnswerOnce(journal, capture, operation)
+    signal?.throwIfAborted()
+    const answer = await waitForPromiseWithSignal(
+      readJournalSqlWorkAnswerOnce(journal, capture, operation),
+      signal
+    )
     if (answer) {
       return answer
     }

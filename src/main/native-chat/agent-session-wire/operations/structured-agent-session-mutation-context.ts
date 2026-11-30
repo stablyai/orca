@@ -104,11 +104,12 @@ export function runStructuredAgentSessionMutation<TValue>(
         { store: context.deps.store, sessions: context.sessions },
         envelope.sessionId
       ),
-    readWork: (operation) =>
+    readWork: (operation, signal) =>
       readHostStructuredAgentSessionWork(
         { store: context.deps.store, sessions: context.sessions },
         envelope.sessionId,
-        operation
+        operation,
+        signal
       ),
     prepareSession,
     publish: (journal) => context.publish(envelope.sessionId, journal),

@@ -57,7 +57,8 @@ export type JournalWorkAnswer<K extends JournalWorkRead['kind']> = Extract<
 >
 
 export type JournalWorkReader = <K extends JournalWorkRead['kind']>(
-  operation: Extract<JournalWorkRead, { kind: K }>
+  operation: Extract<JournalWorkRead, { kind: K }>,
+  signal?: AbortSignal
 ) => Promise<JournalWorkAnswer<K>>
 
 export type JournalSqlWorkRead = {

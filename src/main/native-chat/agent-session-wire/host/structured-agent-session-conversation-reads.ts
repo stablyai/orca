@@ -77,10 +77,10 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
   }))
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
-    currentWorkAtRest: async (sessionId: string) => {
+    currentWorkAtRest: async (sessionId: string, signal?: AbortSignal) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()
-      return hostStructuredAgentSessionCurrentWork({ store: deps.store, sessions }, sessionId)
+      return hostStructuredAgentSessionCurrentWork({ store: deps.store, sessions }, sessionId, signal)
     },
     namingPrompt: async (sessionId: string, hostStartedAt?: number) =>
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),

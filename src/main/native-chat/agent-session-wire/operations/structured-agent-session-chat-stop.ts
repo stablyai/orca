@@ -35,6 +35,7 @@ import {
 import { performCancel, type AcceptedChatStop } from './structured-agent-session-turns-cancel'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
+import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import {
   finishStructuredWorkerInterrupt,
   type StructuredWorkerInterrupt
@@ -90,7 +91,8 @@ export function mutateWithChatStop<TValue>(
     ctx: AgentSessionTurnContext,
     target: ChatStopTarget,
     settled: boolean,
-    acceptedStop: AcceptedChatStop
+    acceptedStop: AcceptedChatStop,
+    readAfterInterrupt?: AgentSessionTurnContext['readWork']
   ): Promise<ChatStopOutcome> => {
     // Turns may advance during acceptance; only a replacement child escapes this Stop.
     const current = context.sessions.get(ctx.sessionId)?.child
@@ -177,13 +179,13 @@ export function mutateWithChatStop<TValue>(
           const capturedTurn = target.turnId
           windDown = {
             owed,
-            ctx,
+            ctx: workerInterrupt ? { ...ctx, readWork: readAfterInterrupt } : ctx,
             stopChild:
               workerInterrupt && capturedTurn !== null
                 ? async () => {
                     workerInterrupt.onResult(
                       await finishStructuredWorkerInterrupt(
-                        ctx,
+                        { ...ctx, readWork: readAfterInterrupt },
                         { turnId: capturedTurn, stoppedAt: owed.stoppedAt },
                         stopChild,
                         workerInterrupt
@@ -200,7 +202,15 @@ export function mutateWithChatStop<TValue>(
       }
     )
   }
-  const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
+  const stop = async (contextForTurn: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
+    const readWork = contextForTurn.readWork
+    const ctx: AgentSessionTurnContext =
+      workerInterrupt && readWork
+        ? {
+            ...contextForTurn,
+            readWork: (operation) => readWork(operation, workerInterrupt.signal)
+          }
+        : contextForTurn
     // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
     if (turnId === undefined && !params.workerInterrupt) {
       withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitCut())
@@ -222,7 +232,7 @@ export function mutateWithChatStop<TValue>(
       (params.workerInterrupt &&
         (target.reach !== 'interrupt' ||
           turnId === undefined ||
-          (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId() !== turnId))
+          (await readContextStructuredAgentSessionTurn(ctx)).activeTurnId !== turnId))
     ) {
       return { ok: true, value: { ...named, cancelled: false } }
     }
@@ -274,7 +284,8 @@ export function mutateWithChatStop<TValue>(
         ctx,
         target,
         accepted.value.settled || reached || flight !== undefined,
-        acceptedStop
+        acceptedStop,
+        readWork
       )
     } catch (error) {
       // Note post-commit failure on the most specific turn, then answer from the durable receipt.

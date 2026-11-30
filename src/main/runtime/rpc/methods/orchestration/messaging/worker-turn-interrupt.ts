@@ -81,13 +81,15 @@ export async function sendWithWorkerInterrupt(
   const deadline = performance.now() + INTERRUPT_AND_WAKE_TIMEOUT_MS
   const remaining = () => Math.max(0, deadline - performance.now())
   const waitSeconds = INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000
+  const budget = new AbortController()
   try {
     const preparing = prepareWorkerInterrupt(
       runtime,
       db,
       dispatchId,
       revalidateSender,
-      waitingForMail
+      waitingForMail,
+      budget.signal
     )
     inFlight = preparing
     const prepared = await withTimeoutResult(
@@ -124,7 +126,6 @@ export async function sendWithWorkerInterrupt(
       throw refuseWorkerInterrupt('An interrupt for this worker mailbox is still in progress.')
     }
     let wake: (() => void) | undefined
-    const budget = new AbortController()
     db.interruptingMailboxes.add(mailbox)
     try {
       const sent = send(unconfirmed, (nudge) => {
@@ -142,6 +143,7 @@ export async function sendWithWorkerInterrupt(
       wake?.()
     }
   } finally {
+    budget.abort()
     const release = (): void => {
       active.delete(dispatchId)
     }
@@ -159,7 +161,8 @@ async function prepareWorkerInterrupt(
   db: OrchestrationDb,
   dispatchId: string,
   revalidateSender: (() => string) | undefined,
-  waitingForMail: () => boolean
+  waitingForMail: () => boolean,
+  signal: AbortSignal
 ): Promise<{ stop: InterruptTurn | 'waiting' | null; requireCurrent: () => void }> {
   const { dispatch, assignee } = activeDispatch(db, dispatchId)
   const mailbox = `dispatch:${dispatchId}`
@@ -176,6 +179,7 @@ async function prepareWorkerInterrupt(
   }
 
   await ensureSessionWorkerRecords(runtime, [{ agentTerminalHandle: assignee }])
+  signal.throwIfAborted()
   requireCurrent()
   const custody = structuredMailboxCustody(mailbox, db)
   if (custody === 'unverifiable') {
@@ -190,27 +194,33 @@ async function prepareWorkerInterrupt(
   const stop =
     custody === 'elsewhere'
       ? prepareTerminalInterrupt(runtime, db, dispatchId, requireCurrent)
-      : await prepareChatInterrupt(custody.sessionId, dispatchId, () => {
-          requireCurrent()
-          const current = structuredMailboxCustody(mailbox, db)
-          if (typeof current !== 'object' || current.sessionId !== custody.sessionId) {
-            throw refuseWorkerInterrupt('The worker chat changed before the interrupt.')
-          }
-        })
+      : await prepareChatInterrupt(
+          custody.sessionId,
+          dispatchId,
+          () => {
+            requireCurrent()
+            const current = structuredMailboxCustody(mailbox, db)
+            if (typeof current !== 'object' || current.sessionId !== custody.sessionId) {
+              throw refuseWorkerInterrupt('The worker chat changed before the interrupt.')
+            }
+          },
+          signal
+        )
   return { stop, requireCurrent }
 }
 
 async function prepareChatInterrupt(
   sessionId: string,
   dispatchId: string,
-  requireCurrent: () => void
+  requireCurrent: () => void,
+  preparationSignal: AbortSignal
 ): Promise<InterruptTurn | null> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     throw refuseWorkerInterrupt('The worker chat host is unavailable.')
   }
   const fence = host.deps.store.getConversation(sessionId)?.currentFence
-  const work = await host.currentWorkAtRest(sessionId)
+  const work = await host.currentWorkAtRest(sessionId, preparationSignal)
   requireCurrent()
   if (!work) {
     throw refuseWorkerInterrupt('Orca could not verify the chat worker’s current turn.')
@@ -245,6 +255,7 @@ async function prepareChatInterrupt(
         },
         turnId,
         workerInterrupt: {
+          signal,
           requireCurrent,
           beforeInterrupt: () => {
             signal.throwIfAborted()

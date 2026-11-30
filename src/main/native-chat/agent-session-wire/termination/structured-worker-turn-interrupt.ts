@@ -13,6 +13,7 @@ export type StructuredWorkerInterruptResult =
 
 export type StructuredWorkerInterrupt = {
   beforeInterrupt: () => void
+  signal: AbortSignal
   requireCurrent: () => void
   onResult: (result: StructuredWorkerInterruptResult) => void
 }
