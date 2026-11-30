@@ -8,9 +8,54 @@ export const PROFILE_DIR = process.env.FG_CPU_PROF_DIR ?? null
 function startInMain(intervalUs) {
   const inspector = process.getBuiltinModule('node:inspector')
   const { performance } = process.getBuiltinModule('node:perf_hooks')
+  const fs = process.getBuiltinModule('node:fs')
   const g = globalThis
   if (g.__fgProf) {
     return 'busy'
+  }
+  const readPssKb = (pid) => {
+    try {
+      const text = fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8')
+      const m = /^Pss:\s+(\d+)\s+kB/m.exec(text)
+      return m ? Number(m[1]) : 0
+    } catch {
+      return 0
+    }
+  }
+  const readCpuTicks = (pid) => {
+    try {
+      const text = fs.readFileSync(`/proc/${pid}/stat`, 'utf8')
+      const rparen = text.lastIndexOf(')')
+      if (rparen === -1) return 0
+      const fields = text.slice(rparen + 2).trim().split(/\s+/)
+      return (Number(fields[11]) || 0) + (Number(fields[12]) || 0)
+    } catch {
+      return 0
+    }
+  }
+  const sampleProcessTree = () => {
+    const metrics = typeof g.__fgGetAppMetrics === 'function' ? g.__fgGetAppMetrics() : []
+    const byPid = new Map()
+    for (const m of metrics) {
+      if (m && typeof m.pid === 'number') {
+        byPid.set(m.pid, String(m.type || 'Other'))
+      }
+    }
+    if (!byPid.has(process.pid)) {
+      byPid.set(process.pid, 'Browser')
+    }
+    let totalKb = 0
+    const byTypeKb = {}
+    const cpuTicks = {}
+    for (const [pid, type] of byPid.entries()) {
+      const pssKb = readPssKb(pid)
+      totalKb += pssKb
+      byTypeKb[type] = (byTypeKb[type] ?? 0) + pssKb
+      if (type === 'Browser' || type === 'Tab') {
+        cpuTicks[`${type}:${pid}`] = readCpuTicks(pid)
+      }
+    }
+    return { totalMb: totalKb / 1024, byTypeMb: Object.fromEntries(Object.entries(byTypeKb).map(([k, v]) => [k, v / 1024])), cpuTicks }
   }
   const session = new inspector.Session()
   session.connect()
@@ -28,7 +73,24 @@ function startInMain(intervalUs) {
       longBlocks.push({ atMs: Math.round(now), lateMs: Math.round(late) })
     }
   }, 20)
-  g.__fgProf = { session, post, elu: performance.eventLoopUtilization(), t0: Date.now(), ticker, longBlocks }
+  const pssSamples = []
+  const startTree = sampleProcessTree()
+  pssSamples.push(startTree)
+  const pssTicker = setInterval(() => {
+    pssSamples.push(sampleProcessTree())
+  }, 5000)
+  g.__fgProf = {
+    session,
+    post,
+    elu: performance.eventLoopUtilization(),
+    t0: Date.now(),
+    ticker,
+    pssTicker,
+    longBlocks,
+    pssSamples,
+    startCpuTicks: startTree.cpuTicks,
+    sampleProcessTree
+  }
   return post('Profiler.enable')
     .then(() => post('Profiler.setSamplingInterval', { interval: intervalUs }))
     .then(() => post('Profiler.start'))
@@ -44,16 +106,51 @@ function stopInMain(file) {
   }
   const elu = performance.eventLoopUtilization(p.elu)
   clearInterval(p.ticker)
+  clearInterval(p.pssTicker)
+  const endTree = p.sampleProcessTree()
+  p.pssSamples.push(endTree)
+  const median = (arr) => {
+    if (!arr.length) return 0
+    const s = [...arr].sort((a, b) => a - b)
+    const mid = s.length / 2
+    return Number.isInteger(mid) ? (s[mid - 1] + s[mid]) / 2 : s[Math.floor(mid)]
+  }
+  const round1 = (v) => Math.round(v * 10) / 10
+  const totals = p.pssSamples.map((s) => s.totalMb)
+  const types = new Set(p.pssSamples.flatMap((s) => Object.keys(s.byTypeMb)))
+  const pssByTypeMedianMb = {}
+  for (const t of types) {
+    pssByTypeMedianMb[t] = round1(median(p.pssSamples.map((s) => s.byTypeMb[t] ?? 0)))
+  }
+  let mainCpuTicks = 0
+  let rendererCpuTicks = 0
+  for (const [key, endVal] of Object.entries(endTree.cpuTicks)) {
+    const startVal = p.startCpuTicks[key] ?? 0
+    const delta = Math.max(0, endVal - startVal)
+    if (key.startsWith('Browser:')) mainCpuTicks += delta
+    else if (key.startsWith('Tab:')) rendererCpuTicks += delta
+  }
+  const wallMs = Date.now() - p.t0
+  const mainCpuMs = mainCpuTicks * 10
+  const rendererCpuMs = rendererCpuTicks * 10
+  const totalMainRendererCpuMs = mainCpuMs + rendererCpuMs
   return p.post('Profiler.stop').then(({ profile }) => {
     fs.writeFileSync(file, JSON.stringify(profile))
     p.session.disconnect()
     globalThis.__fgProf = null
     const blocks = [...p.longBlocks].sort((a, b) => b.lateMs - a.lateMs)
     return {
-      wallMs: Date.now() - p.t0,
+      wallMs,
       eluUtilization: elu.utilization,
       activeMs: Math.round(elu.active),
       idleMs: Math.round(elu.idle),
+      mainCpuMs,
+      rendererCpuMs,
+      totalMainRendererCpuMs,
+      mainRendererCpuPct: wallMs > 0 ? round1((totalMainRendererCpuMs / wallMs) * 100) : 0,
+      pssMedianMb: round1(median(totals)),
+      pssMaxMb: round1(Math.max(...totals)),
+      pssByTypeMedianMb,
       blocksOver50: blocks.length,
       blocksOver100: blocks.filter((b) => b.lateMs > 100).length,
       blocksOver500: blocks.filter((b) => b.lateMs > 500).length,
@@ -85,7 +182,10 @@ export async function startMainProfile(app, intervalUs = 500) {
     return null
   }
   return app.evaluate(
-    (_electron, { src, us }) => new Function(`return (${src})(${us})`)(),
+    (electron, { src, us }) => {
+      globalThis.__fgGetAppMetrics = () => electron.app.getAppMetrics()
+      return new Function(`return (${src})(${us})`)()
+    },
     { src: startInMain.toString(), us: intervalUs }
   )
 }

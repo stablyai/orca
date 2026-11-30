@@ -513,9 +513,9 @@ async function switchWorkspaces({ page, windowMs }) {
 // Run by the runner before it resets the probes, so a window never counts its own setup.
 export const SCENARIO_SETUP = { typing: showTerminalWorkspace, switch: dismissOverlays }
 
-// Scratch rig: 25 native chats streaming deltas + 25 hidden terminals running a TUI-like agent that times its queries.
-const AGENT_CHATS = 25
-const AGENT_TERMINALS = 25
+// Scratch rig: native chats streaming deltas + hidden terminals running a TUI-like agent that times its queries.
+const AGENT_CHATS = Number(process.env.FG_AGENT_CHATS ?? 25)
+const AGENT_TERMINALS = Number(process.env.FG_AGENT_TERMINALS ?? 25)
 
 async function startAgents({ page, simLogDir, simScript, seconds }) {
   return page.evaluate(
