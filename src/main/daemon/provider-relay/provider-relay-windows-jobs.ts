@@ -91,12 +91,14 @@ export class ProviderRelayWindowsJobs {
       void this.catchUp(relayId, job, rootPid, rootBorn, log)
     }
     // Something the agent started may hold its stdout open past its exit, so the chat never
-    // hears the exit; ending the job releases it.
+    // hears the exit; ending the job releases it. An agent Orca stopped (an idle stop, the cap)
+    // has what it left ended then too, as its process group is on macOS, not at retirement.
     void managed.exitPromise.then(() => {
       setTimeout(() => {
+        const relay = this.relays.get(relayId)
         if (
           this.held.get(relayId)?.job === job &&
-          this.relays.get(relayId)?.stdoutEnded === false
+          (relay?.stdoutEnded === false || relay?.closeRequested === true)
         ) {
           job.terminate()
         }
