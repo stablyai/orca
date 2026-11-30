@@ -394,19 +394,11 @@ function retainPresentKeys(
   previous: ReadonlySet<string>,
   currentKeys: Iterable<string>
 ): ReadonlySet<string> {
-  const retained = new Set<string>()
-  for (const key of currentKeys) {
-    if (previous.has(key)) {
-      retained.add(key)
-    }
-  }
+  const retained = new Set([...currentKeys].filter((key) => previous.has(key)))
   return retained.size === previous.size ? previous : retained
 }
 
 function toggledSet(previous: ReadonlySet<string>, key: string): ReadonlySet<string> {
   const next = new Set(previous)
-  if (!next.delete(key)) {
-    next.add(key)
-  }
-  return next
+  return next.delete(key) ? next : next.add(key)
 }

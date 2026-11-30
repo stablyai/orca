@@ -1221,12 +1221,6 @@
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
           },
-          "ResourceUsageStatusSegment": {
-            "endOrphanTerminals_one": "End {{count}} orphan terminal",
-            "endOrphanTerminals_other": "End {{count}} orphan terminals",
-            "orphanCount_one": "{{count}} orphan",
-            "orphanCount_other": "{{count}} orphans"
-          },
           "SkillUpdateStatusSegment": {
             "runningSkills_one": "Updating {{count}} skill…",
             "runningSkills_other": "Updating {{count}} skills…"
@@ -1483,6 +1477,8 @@
         "githubRepo": "{{count}} repositories",
         "githubRepo_one": "a repository",
         "githubRepo_other": "{{count}} repositories",
+        "linearProject_one": "a Linear project",
+        "linearProject_other": "{{count}} Linear projects",
         "linearTeam": "{{count}} Linear teams",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
@@ -1491,9 +1487,7 @@
         "people_other": "{{count}} people",
         "slackChannel": "{{count}} Slack channels",
         "slackChannel_one": "a Slack channel",
-        "slackChannel_other": "{{count}} Slack channels",
-        "linearProject_one": "a Linear project",
-        "linearProject_other": "{{count}} Linear projects"
+        "slackChannel_other": "{{count}} Slack channels"
       }
     },
     "extraAgentArgs": {
@@ -1834,6 +1828,10 @@
         "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
         "waitWokeOn": "Wait {{name}} woke when {{event}}"
       },
+      "link": {
+        "automation": "Automation",
+        "watchingPr": "Watching PR #{{number}}"
+      },
       "pill": {
         "moveCount_one": "Move {{count}} item to",
         "moveCount_other": "Move {{count}} items to"
@@ -1849,10 +1847,6 @@
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
         "confirm_other": "Cancel {{count}} stale items?"
-      },
-      "link": {
-        "automation": "Automation",
-        "watchingPr": "Watching PR #{{number}}"
       }
     },
     "new": {
@@ -2617,7 +2611,6 @@
         "updatedAutomation": "Updated automation",
         "waitOver": "Wait over",
         "waiting": "Waiting",
-        "waitsFor": "Waits for",
         "webhook": "Webhook",
         "webhookCall": "Webhook call",
         "what": {
@@ -2959,6 +2952,7 @@
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",
         "continuedOutside": "Continued outside this chat.",
@@ -2971,6 +2965,8 @@
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
         "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
+        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopUnnamedServer": "the remote server",
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
@@ -2979,10 +2975,7 @@
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
         "restartContinued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
         "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
-        "stoppedBeforeStart": "Stopped manually",
-        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
-        "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
-        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress."
+        "stoppedBeforeStart": "Stopped manually"
       },
       "openedPullRequests": {
         "many_one": "Opened {{count}} pull request",
@@ -3601,9 +3594,9 @@
     }
   },
   "resourceManager": {
+    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
+    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "pty": {
-      "localOwnedCount_one": "{{count}} Orca PTY on this computer",
-      "localOwnedCount_other": "{{count}} Orca PTYs on this computer",
       "count_one": "{{count}} PTY",
       "count_other": "{{count}} PTYs",
       "endAllRunningCount_one": "{{count}} session is running an agent or another program.",
@@ -3611,12 +3604,8 @@
       "endAllUnverifiableCount_one": "Couldn't check for running work in {{count}} terminal.",
       "endAllUnverifiableCount_other": "Couldn't check for running work in {{count}} terminals.",
       "endRefusedCount_one": "Could not end {{count}} terminal.",
-      "endRefusedCount_other": "Could not end {{count}} terminals.",
-      "localOwnedCountShort_one": "{{count}} Orca PTY",
-      "localOwnedCountShort_other": "{{count}} Orca PTYs"
+      "endRefusedCount_other": "Could not end {{count}} terminals."
     },
-    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
-    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "terminalsWithNoTab_one": "{{count}} terminal with no tab",
     "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
