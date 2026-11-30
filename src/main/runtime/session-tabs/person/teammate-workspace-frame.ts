@@ -80,9 +80,15 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     includeAgentSenders = true
   ): RuntimeMobileSessionTabsResult {
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list)
+    const existing = this.mobileSessionTabsByWorktree.get(list)
+    if (!existing && !this.teammateListHeldTabs(list) && this.teammateStillShared(list)) {
+      // Home has not opened yet (still opening or failed to open): answer unpublished so the
+      // teammate's desktop never seeds an unwanted first terminal into an empty frame.
+      return this.emptyMobileSessionTabsResult(list, null, includeAgentSenders)
+    }
     // Read empty, it is published empty, so its first tab moves it to a new version, not a new list.
     const snapshot =
-      this.mobileSessionTabsByWorktree.get(list) ??
+      existing ??
       this.storeMobileSessionSnapshot(list, {
         ...this.emptyMobileSessionTabsResult(list, 0, false),
         publicationEpoch: `headless:${Date.now().toString(36)}`

@@ -2,10 +2,17 @@
 // on every first read, so their computer's empty-workspace terminal seeder never fires. Through the
 // real dispatcher, runtime, chat host and record store.
 import { afterEach, expect, it, vi } from 'vitest'
-import { TEAMMATE_HOME_FIRST_WAIT_MS } from './teammate-home-first'
+import { TEAMMATE_HOME_FIRST_WAIT_MS, teammateHomeFirstSettled } from './teammate-home-first'
+import { hostSnapshotAffirmsWorktreeContents } from '../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import {
+  CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
+  UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH
+} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { createSessionTabsTabDeltaDecoder } from '../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
-import { All, C, rig, settleTeammateRig, TEAMMATE, type Tabs } from './teammate-tabs.test-support'
+import { All, C, rig, settleTeammateRig, Tabs, TEAMMATE } from './teammate-tabs.test-support'
 
 afterEach(settleTeammateRig)
 
@@ -129,18 +136,75 @@ it('gives a teammate shared again after removal their Home in their list once mo
 
 it('opens the Home on the next tab call after the first open failed', async () => {
   const r = await rig({ firstOpen: true })
+  const ownerBefore = await r.ownerView()
   vi.spyOn(r.runtime, 'ensureStructuredAgentSessionHost').mockRejectedValueOnce(
     new Error('chat host down')
   )
 
-  expect((await r.list('mate-desk')).tabs).toEqual([])
+  const failed = await r.list('mate-desk')
+  expect(failed.tabs).toEqual([])
+  expect(hostSnapshotAffirmsWorktreeContents(failed)).toBe(false)
   expect(r.homeOf()).toBeNull()
 
   expectHomeSelected(await r.list('mate-desk'), r.homeOf())
+  expect(await r.ownerView()).toBe(ownerBefore)
 })
 
-it('answers a tab call whose first open is stuck, and opens the Home on the next call', async () => {
+it('joins the in-flight open on retry after timeout and withholds authority until Home lands', async () => {
   const r = await rig({ firstOpen: true })
+  const ownerBefore = await r.ownerView()
+  const install = r.runtime.ensureStructuredAgentSessionHost.bind(r.runtime)
+  let unstick = (): void => {}
+  const stuck = new Promise<void>((resolve) => (unstick = resolve))
+  const assertEnabled = vi.spyOn(r.runtime.bots, 'assertEnabled')
+  vi.spyOn(r.runtime, 'ensureStructuredAgentSessionHost').mockImplementationOnce(async () => {
+    await stuck
+    return install()
+  })
+  try {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const first = r.list('mate-desk')
+    await vi.advanceTimersByTimeAsync(TEAMMATE_HOME_FIRST_WAIT_MS)
+    vi.useRealTimers()
+
+    const timedOut = await first
+    expect(timedOut.tabs).toEqual([])
+    expect(timedOut.publicationEpoch).toBe(
+      `${UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH}${CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX}`
+    )
+    expect(hostSnapshotAffirmsWorktreeContents(timedOut)).toBe(false)
+
+    // The settle path stays pending while the timed-out open is still running.
+    let settled = false
+    const settling = teammateHomeFirstSettled(r.runtime).then(() => {
+      settled = true
+    })
+
+    // Retry while the first open is still in-flight: must join it, never start a second open.
+    const retry = r.list('mate-desk')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    expect(assertEnabled).toHaveBeenCalledTimes(1)
+
+    unstick()
+    expectHomeSelected(await retry, r.homeOf())
+    await settling
+    expect(settled).toBe(true)
+    expect(assertEnabled).toHaveBeenCalledTimes(1)
+    expect(terminalsOf(r)).toBe(0)
+    await chatTabCommandsSettled()
+    expect(await r.ownerView()).toBe(ownerBefore)
+  } finally {
+    vi.useRealTimers()
+    unstick()
+    await teammateHomeFirstSettled(r.runtime)
+  }
+})
+
+it('delivers Home on a subscribed stream after a timed-out first open without affirming empty', async () => {
+  const r = await rig({ firstOpen: true })
+  const ownerBefore = await r.ownerView()
   const install = r.runtime.ensureStructuredAgentSessionHost.bind(r.runtime)
   let unstick = (): void => {}
   const stuck = new Promise<void>((resolve) => (unstick = resolve))
@@ -148,16 +212,69 @@ it('answers a tab call whose first open is stuck, and opens the Home on the next
     await stuck
     return install()
   })
-  // Real time still runs, so the rig's own timers fire; the wait is jumped past.
-  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
   try {
-    const answered = r.list('mate-desk')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const rawReplies = r.stream('mate-desk', 'session.tabs.subscribe', {
+      worktree: `id:${r.workspace}`
+    })
     await vi.advanceTimersByTimeAsync(TEAMMATE_HOME_FIRST_WAIT_MS)
-    expect((await answered).tabs).toEqual([])
+    vi.useRealTimers()
+
+    const tabDelta = createSessionTabsTabDeltaDecoder()
+    const frames: Tabs[] = []
+    let decodedCount = 0
+    const decodeNewFrames = () => {
+      while (decodedCount < rawReplies.length) {
+        const reply = rawReplies[decodedCount++]
+        const decoded =
+          typeof reply === 'object' &&
+          reply !== null &&
+          'ok' in reply &&
+          reply.ok === true &&
+          'result' in reply
+            ? tabDelta.decode(reply.result)
+            : null
+        if (decoded?.ok) {
+          frames.push(Tabs.parse(decoded.result))
+        }
+      }
+      return frames
+    }
+
+    await vi.waitFor(() => expect(decodeNewFrames().length).toBeGreaterThan(0))
+    expect(frames[0]!.tabs).toEqual([])
+    expect(hostSnapshotAffirmsWorktreeContents(frames[0]!)).toBe(false)
+
+    unstick()
+    await teammateHomeFirstSettled(r.runtime)
+    await vi.waitFor(() => expect(decodeNewFrames().length).toBeGreaterThan(1))
+    expect(hostSnapshotAffirmsWorktreeContents(frames.at(-1)!)).toBe(true)
+    expectHomeSelected(frames.at(-1)!, r.homeOf())
+    expect(terminalsOf(r)).toBe(0)
+    await chatTabCommandsSettled()
+    expect(await r.ownerView()).toBe(ownerBefore)
   } finally {
     vi.useRealTimers()
+    unstick()
+    await teammateHomeFirstSettled(r.runtime)
   }
+})
 
-  unstick()
-  expectHomeSelected(await r.list('mate-desk'), r.homeOf())
+it('loads an older saved empty teammate list as authoritative empty without opening Home', async () => {
+  const r = await rig({ firstOpen: true })
+  const ownerBefore = await r.ownerView()
+  const saved = r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
+  r.profile.setWorkspaceSession(
+    {
+      ...saved,
+      unifiedTabs: { ...saved?.unifiedTabs, [r.listOf()]: [] }
+    },
+    TEAMMATE_HOMES_SESSION_PARTITION
+  )
+
+  const frame = await r.list('mate-desk')
+  expect(frame.tabs).toEqual([])
+  expect(hostSnapshotAffirmsWorktreeContents(frame)).toBe(true)
+  expect(r.homeOf()).toBeNull()
+  expect(await r.ownerView()).toBe(ownerBefore)
 })

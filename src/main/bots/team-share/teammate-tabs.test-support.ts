@@ -33,6 +33,7 @@ import { teammateOwnWorkspaceReads } from './teammate-own-workspace-reads.test-s
 import { botHome } from '../../../shared/bots/bot-home-of'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { teammateHomeFirstSettled } from './teammate-home-first'
 
 export { B, C }
 
@@ -61,6 +62,7 @@ export const sessions = (tabs: Tabs) => tabs.tabs.flatMap((tab) => tab.sessionId
 let profile: AuthorityRig['profile'] | null = null
 let userData: string | null = null
 export async function settleTeammateRig(): Promise<void> {
+  await teammateHomeFirstSettled()
   // Every write lands before the shared teardown removes the profile's folder (#50219's CI flake).
   await chatTabCommandsSettled()
   await profile?.flushPendingOrThrowAsync()
