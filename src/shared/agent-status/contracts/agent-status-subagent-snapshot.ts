@@ -23,6 +23,8 @@ export type AgentSubagentSnapshot = {
 }
 
 export const AGENT_SUBAGENT_ID_MAX_LENGTH = 64
+/** Bounds per-pane legacy subagent snapshots without truncating realistic live child rosters. */
+export const AGENT_SUBAGENTS_MAX = 64
 
 function normalizeSubagentSnapshot(
   value: unknown,
@@ -72,8 +74,9 @@ function readAgentSubagents(
     return undefined
   }
   const normalized: AgentSubagentSnapshot[] = []
-  for (const item of value) {
-    const snapshot = normalizeSubagentSnapshot(item, allowFutureState)
+  const limit = Math.min(value.length, AGENT_SUBAGENTS_MAX)
+  for (let i = 0; i < limit; i++) {
+    const snapshot = normalizeSubagentSnapshot(value[i], allowFutureState)
     if (snapshot) {
       normalized.push(snapshot)
     }

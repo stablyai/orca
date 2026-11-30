@@ -192,7 +192,7 @@ export function stageProjectionRows(
       worktreeId,
       contribution,
       tabId,
-      ...(accepted && !accepted.paneSleep && liveness !== 'live'
+      ...(accepted && liveness !== 'live'
         ? { candidate: { updatedAt: accepted.updatedAt, dead: liveness === 'dead' } }
         : {})
     })
