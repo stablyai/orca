@@ -23288,6 +23288,17 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "visualAction": {
+        "changed": "The visual changed or is unavailable. Review its current version before sending.",
+        "busy": "Another message is being sent. Try again after it finishes.",
+        "recorded": "Choices added to this conversation.",
+        "unconfirmed": "Delivery is not confirmed. Check the conversation before sending these choices again.",
+        "returned": "Choices were not sent. You can retry or cancel.",
+        "failed": "Could not send these choices. Check the conversation before retrying.",
+        "confirmLabel": "Confirm visual response",
+        "confirm": "Send these values from {{file}} to this conversation?",
+        "send": "Send choices"
       }
     },
     "tab": {

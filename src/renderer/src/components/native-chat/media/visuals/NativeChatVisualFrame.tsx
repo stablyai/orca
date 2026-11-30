@@ -20,6 +20,11 @@ import {
   readNativeChatVisualPong
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shell'
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
+import {
+  NATIVE_CHAT_VISUAL_ACTION_RESULT_TYPE,
+  type NativeChatVisualAction,
+  type NativeChatVisualActionResult
+} from '../../../../../../shared/native-chat/visuals/native-chat-visual-action'
 import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
@@ -36,7 +41,8 @@ export function NativeChatVisualFrame({
   title,
   themeScope,
   onRetired,
-  onReaderGesture
+  onReaderGesture,
+  onAction
 }: {
   document: NativeChatVisualDocument
   title: string
@@ -45,6 +51,10 @@ export function NativeChatVisualFrame({
   onRetired: () => void
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
+  onAction?: (
+    request: NativeChatVisualAction,
+    reply: (status: NativeChatVisualActionResult) => void
+  ) => void
 }): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
@@ -53,15 +63,25 @@ export function NativeChatVisualFrame({
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
+  const onActionRef = useRef(onAction)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
-  }, [onReaderGesture, theme])
+    onActionRef.current = onAction
+  }, [onAction, onReaderGesture, theme])
   const [height, setHeight] = useState(NATIVE_CHAT_VISUAL_RESERVED_HEIGHT)
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
-  const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const unansweredRef = useRef<{
+    id: number
+    channel: string
+    timer: ReturnType<typeof setTimeout>
+  } | null>(null)
 
+  const actionsEnabled =
+    onAction !== undefined &&
+    typeof navigator !== 'undefined' &&
+    navigator.userActivation !== undefined
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
@@ -70,10 +90,11 @@ export function NativeChatVisualFrame({
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
-        theme: themeRef.current
+        theme: themeRef.current,
+        actionsEnabled
       })
     }
-  }, [visual.html])
+  }, [actionsEnabled, visual.html])
 
   useNativeChatPaneLifetimeEffect(
     useCallback(() => {
@@ -111,6 +132,18 @@ export function NativeChatVisualFrame({
         if (!message) {
           return
         }
+        if (message.kind === 'invalid-action') {
+          frame.contentWindow?.postMessage(
+            {
+              type: NATIVE_CHAT_VISUAL_ACTION_RESULT_TYPE,
+              channel: built.channel,
+              requestId: message.requestId,
+              status: 'invalid'
+            },
+            '*'
+          )
+          return
+        }
         if (message.kind === 'size') {
           latestReported = message.height
           if (!deferred) {
@@ -126,13 +159,28 @@ export function NativeChatVisualFrame({
           )
           return
         }
-        // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
+        // Recent input admits a request, not authority; action values still need host confirmation.
         const now = performance.now()
         if (
           window.document.activeElement !== frame ||
           navigator.userActivation?.isActive !== true ||
-          now - lastLinkAt < LINK_COOLDOWN_MS
+          (message.kind === 'open-link' && now - lastLinkAt < LINK_COOLDOWN_MS)
         ) {
+          return
+        }
+        if (message.kind === 'action') {
+          const recipient = frame.contentWindow
+          onActionRef.current?.(message.request, (status) => {
+            recipient?.postMessage(
+              {
+                type: NATIVE_CHAT_VISUAL_ACTION_RESULT_TYPE,
+                channel: built.channel,
+                requestId: message.request.requestId,
+                status
+              },
+              '*'
+            )
+          })
           return
         }
         lastLinkAt = now
@@ -152,7 +200,7 @@ export function NativeChatVisualFrame({
   useNativeChatPaneLifetimeEffect(
     useCallback(
       () => () => {
-        if (unansweredRef.current) {
+        if (unansweredRef.current?.channel === built.channel) {
           clearTimeout(unansweredRef.current.timer)
           unansweredRef.current = null
         }
@@ -196,6 +244,7 @@ export function NativeChatVisualFrame({
             }
             unansweredRef.current = {
               id: loadsRef.current,
+              channel: built.channel,
               timer: setTimeout(onRetired, NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS)
             }
             frameWindow?.postMessage(
