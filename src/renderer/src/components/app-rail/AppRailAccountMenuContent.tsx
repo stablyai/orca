@@ -158,8 +158,21 @@ function ProfileSwitcherMenuItems({ t }: { t: Translate }): React.JSX.Element {
       return
     }
     setCreating(true)
+    // No rename action exists yet; a numbered default at least keeps new profiles tellable
+    // apart in this list, instead of every one reading "New Profile".
+    const newProfileNamePattern = /^New Profile(?: (\d+))?$/
+    const nextNumber =
+      1 +
+      profiles.reduce((max, profile) => {
+        const match = newProfileNamePattern.exec(profile.name)
+        if (!match) {
+          return max
+        }
+        return Math.max(max, match[1] ? Number(match[1]) : 1)
+      }, 0)
+    const name = nextNumber > 1 ? `New Profile ${nextNumber}` : 'New Profile'
     void (async () => {
-      const created = await useAppStore.getState().createLocalOrcaProfile()
+      const created = await useAppStore.getState().createLocalOrcaProfile(name)
       setCreating(false)
       if (created && created.id !== activeProfileId) {
         handleSwitch(created.id)

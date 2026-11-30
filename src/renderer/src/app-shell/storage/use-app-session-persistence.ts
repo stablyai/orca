@@ -110,9 +110,12 @@ export function useAppSessionPersistence(): void {
         isIntentionalAppRestartInProgress() || isWindowCloseCheckpointInProgress(),
       // Relay ids left the snapshots; a stage without them (durable fallback) leaves main's as they are.
       stageBeforeUnloadSync: (args) =>
-        window.api.app.stageBeforeUnloadSync(
-          args.sessions.length > 0 && stagedRelays ? { ...args, desktopRelays: stagedRelays } : args
-        )
+        window.api.app.stageBeforeUnloadSync({
+          ...(args.sessions.length > 0 && stagedRelays
+            ? { ...args, desktopRelays: stagedRelays }
+            : args),
+          activeOrcaProfileId: useAppStore.getState().activeOrcaProfileId ?? undefined
+        })
     })
     const shutdownCheckpoint = createShutdownCheckpointGuard(
       shutdownCheckpointPersist.run,

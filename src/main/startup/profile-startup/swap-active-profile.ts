@@ -111,7 +111,19 @@ async function doSwap(newProfileId: string, options: SwapActiveProfileOptions): 
   setActiveOrcaProfile(newProfileId, userDataPath)
   const newProfile = ensureActiveOrcaProfile(userDataPath)
 
-  // 5. Close the outgoing store's writer before redirecting the proxy — the
+  // 5. A write can have been scheduled on the outgoing store while step 3 was
+  // awaiting the destination's open (e.g. a renderer action); flush it before
+  // closing the writer, or freezeWritesAsync would cancel its timer and drop
+  // it (a reviewer-flagged data-loss ordering issue).
+  try {
+    await flushActiveProfileBeforeRelaunch(currentStore)
+  } catch (error) {
+    console.warn(
+      '[profile-swap] Final pre-freeze flush of the outgoing profile failed; continuing:',
+      error instanceof Error ? error.name : typeof error
+    )
+  }
+  // Close the outgoing store's writer before redirecting the proxy — the
   // proxy still delegates to the outgoing store at this point.
   try {
     await currentStore.freezeWritesAsync()

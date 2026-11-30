@@ -17,12 +17,15 @@ import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycl
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
 import { applyDesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-ownership'
+import { getOrcaProfileListState } from '../orca-profiles/profile-index-store'
 
 export type RendererShutdownCapture = {
   sessions: { state: WorkspaceSessionState; hostId?: ExecutionHostId }[]
   ui: Partial<PersistedUIState>
   /** A window that sends relay ids by ownership leaves them out of `sessions` and sends them here. */
   desktopRelays?: DesktopRelayWrite['hosts']
+  /** The Orca profile this window believed was active when it captured this snapshot. */
+  activeOrcaProfileId?: string
 }
 
 /** Each partition to stage with the window's relay ids applied by ownership, so both commit together. */
@@ -154,6 +157,18 @@ export function createRendererShutdownCheckpointService(
 ): RendererShutdownCheckpointService {
   return {
     stage(capture) {
+      if (
+        capture.activeOrcaProfileId !== undefined &&
+        capture.activeOrcaProfileId !== getOrcaProfileListState().activeProfileId
+      ) {
+        // A window reloading after a profile switch it did not itself request still fires a real
+        // beforeunload; its capture reflects the OUTGOING profile, but the store this service
+        // writes through has already swapped to the new one. Staging it would write stale state
+        // from one profile into another's store, so drop it instead (a genuine no-op, not a
+        // failure: there is nothing of this window's to save that the switch's own checkpoint
+        // did not already cover for the outgoing profile).
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
       try {
         // A window a WSL move rewrote under is stale; main reloads it and keeps what is on disk.
         const sessions = isWslMoveWindowWriteHeld() ? [] : sessionsWithDesktopRelays(store, capture)
