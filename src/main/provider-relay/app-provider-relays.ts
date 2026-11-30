@@ -19,10 +19,12 @@ import {
   keptProviderRelay,
   listKeptProviderRelays,
   providerRelayMayKeep,
+  unsupportedProviderRelayEnded,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
 import { providerRelayRoute } from './provider-relay-route'
+import { spendProviderRelayLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import {
   forgetProviderRelayRunPlacement,
@@ -230,6 +232,7 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     newerRefused = !endedSince && isNewerDaemonRelayClient(channel.client)
   }
   // A failed attach asks the run's daemon start again; only its word (or proof) ends the run.
+  spendProviderRelayLaunchListing(launch.chatKey)
   const verdict =
     info.exit === null && !endedSince
       ? await providerRelayRunGate(launch.chatKey, 'unknown')
@@ -262,7 +265,8 @@ export async function launchRelayedProviderProcess(
   if (relay.attach) {
     return attachSharedRelay(relay.attach, relay)
   }
-  const front = launchProviderRelayFrontPin(relay.chatKey, relay.only)
+  // This attempt's own pin, by the spawn token its environment carries.
+  const front = launchProviderRelayFrontPin(relay, launch.env)
   // An agent given a front runs under its daemon start or not at all (the next send goes app-bound).
   return refuseUnrelayedFront(relay, front, await launchRelayed(launch, relay, front))
 }
@@ -276,6 +280,8 @@ async function launchRelayed(
   if (!installed) {
     return null
   }
+  // An old agent of this chat that this build can't reattach is still ending: never start beside it.
+  await unsupportedProviderRelayEnded(relay.chatKey)
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(relay.chatKey, 'gone')
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
