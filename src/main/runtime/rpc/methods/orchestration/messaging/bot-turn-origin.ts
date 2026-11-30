@@ -70,8 +70,9 @@ async function readNewestTurn(
       readBotActingTurnWithin(items, lookups, submissions, null)!,
       items,
       submissions,
-      lookups
-    ),
+      lookups,
+      null
+    )!,
     ...(last ? { turnItemId: last.itemId } : {})
   }
   const msg = last ? null : snapshot.items.findLast(isRootUserMessage)
