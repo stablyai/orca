@@ -57,6 +57,7 @@ try {
   await once(server, 'listening')
   Object.assign(process.env, {
     ORCA_BACKGROUND_LAUNCH: '1',
+    KAIRO_AGENT_HOOK: '1',
     ORCA_PANE_KEY: 'completion-proof',
     ORCA_TAB_ID: 'proof-tab',
     ORCA_AGENT_HOOK_PORT: String(server.address().port),
