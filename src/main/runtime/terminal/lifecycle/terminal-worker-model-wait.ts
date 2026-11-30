@@ -35,7 +35,12 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     }
     const [first, middle, after] = looks
     // An unreadable screen (a pending hydration) proves nothing either way: look again next time.
-    if (!first || !middle || !after || (grew(first, middle) && grew(middle, after))) {
+    if (!first || !middle || !after) {
+      return true
+    }
+    if (grew(first, middle) && grew(middle, after)) {
+      // A reply after the tool: the transcript's answer for this stretch no longer holds.
+      wait.setToolReturn(undefined)
       return true
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn

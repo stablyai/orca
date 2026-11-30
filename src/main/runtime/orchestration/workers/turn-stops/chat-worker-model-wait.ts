@@ -15,6 +15,7 @@ import {
   BLIND_UNKNOWN,
   labelledTool,
   quietKey,
+  readsOut,
   type ChatModelWait as Watch
 } from './chat-model-wait-state'
 import { journalRowRef } from './journal-row-ref'
@@ -83,20 +84,6 @@ export class ChatWorkerModelWait {
       this.changed(sessionId, watch, ids, cursor)
     )
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
-    void this.journal
-      .latestTurn(sessionId)
-      .then((turn) => {
-        // Its row is written as the turn starts working: one from before, or written well before, is
-        // a restart's.
-        const seenFrom = Math.max(this.processStartedAt, startedAt - TURN_START_SLACK_MS)
-        watch.blindTurn =
-          turn?.turn.state === 'running' && turn.observedAt < seenFrom ? turn.itemId : null
-      })
-      .catch((error: unknown) => {
-        // Unknown: only a turn this watch saw begin can have its quiet told as a stall.
-        watch.blindTurn ??= BLIND_UNKNOWN
-        console.warn('[orchestration] reading a chat model-wait start failed', sessionId, error)
-      })
   }
 
   dispose(): void {
@@ -275,8 +262,9 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, watch.graceUntil - now)
       return
     }
-    // A tool or person ending is itself a change, which restarts the stopwatch from there.
-    if (watch.paused.size > 0) {
+    // A tool or person ending is itself a change, which restarts the stopwatch from there. A paused
+    // row being read again may have ended: that is a read still out, which the bound below covers.
+    if ([...watch.paused].some((itemId) => !watch.reading.has(itemId))) {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       return
     }
@@ -286,12 +274,12 @@ export class ChatWorkerModelWait {
       return
     }
     const quiet = quietKey(watch)
-    // Told: again only once the stall's label is known, which a told look didn't have.
-    const { told } = watch
-    if (told?.activityAt === watch.activityAt && (told.labelled || quiet === told.quiet)) {
+    // Told: again only as another quiet, or once the stall's label is known for a told one.
+    if (watch.told === quiet) {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       return
     }
+    this.readStartTurn(sessionId, watch)
     // It arms its own recheck.
     if (this.settling(sessionId, watch)) {
       return
@@ -299,7 +287,7 @@ export class ChatWorkerModelWait {
     const { activityAt, seen } = watch
     // Reads still out after the bound may be output: the wake goes, without the stall label, and
     // not under the head, which a quiet after those reads would share.
-    const settled = !this.reading(watch)
+    const settled = !readsOut(watch)
     const tool = settled ? labelledTool(watch) : undefined
     const notice: Omit<WorkerModelWaitNotice, 'from'> = {
       kind: 'waiting',
@@ -312,17 +300,32 @@ export class ChatWorkerModelWait {
       ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {})
     }
     if (this.report(sessionId, notice)) {
-      watch.told = {
-        activityAt,
-        quiet: tool ? quiet : `${watch.turnKey}:${activityAt}`,
-        labelled: !!tool
-      }
+      watch.told = tool ? quiet : `${watch.turnKey}:${activityAt}`
     }
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
   }
 
-  private reading(watch: Watch): boolean {
-    return watch.reading.size > 0
+  /** Whether the turn a finished tool ran in began before the watch: read once, only when a
+   *  stall needs its label, so most watches never read it. */
+  private readStartTurn(sessionId: string, watch: Watch): void {
+    if (!watch.tool || watch.blindTurn !== undefined || watch.turnRead) {
+      return
+    }
+    watch.turnRead = true
+    void this.journal
+      .latestTurn(sessionId)
+      .then((turn) => {
+        // Its row is written as the turn starts working: one from before this process, or
+        // written well before the watch, is a restart's.
+        const seenFrom = Math.max(this.processStartedAt, watch.startedAt - TURN_START_SLACK_MS)
+        watch.blindTurn =
+          turn?.turn.state === 'running' && turn.observedAt < seenFrom ? turn.itemId : null
+      })
+      .catch((error: unknown) => {
+        // Unknown: only a turn this watch saw begin can have its quiet told as a stall.
+        watch.blindTurn = BLIND_UNKNOWN
+        console.warn('[orchestration] reading a chat model-wait start failed', sessionId, error)
+      })
   }
 
   /** An item read still out may be output that resumed: wait for it, but never past the bound. */
@@ -331,7 +334,7 @@ export class ChatWorkerModelWait {
     if (watch.settle?.activityAt !== watch.activityAt) {
       watch.settle = { activityAt: watch.activityAt, since: now }
     }
-    if (!this.reading(watch) || now - watch.settle.since >= READ_SETTLE_MAX_MS) {
+    if (!readsOut(watch) || now - watch.settle.since >= READ_SETTLE_MAX_MS) {
       return false
     }
     this.arm(sessionId, watch, READ_SETTLE_MS)

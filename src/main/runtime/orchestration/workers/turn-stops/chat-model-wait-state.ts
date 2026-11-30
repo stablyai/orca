@@ -30,9 +30,11 @@ export type ChatModelWait = {
   /** A turn already running when the watch began (an app restart): a tool still running in it
    *  is unknown here, so its quiet is not told as a stall. Undefined until the start read says. */
   blindTurn?: string | null
-  /** The quiet already in mail, and whether it went with the stall's label: nothing to read or
-   *  write until a change starts another, or the label becomes known. */
-  told?: { activityAt: number; quiet: string; labelled: boolean }
+  /** The quiet already in mail: nothing to read or write until a change starts another, or the
+   *  stall's label becomes known for it. */
+  told?: string
+  /** The start turn's read has begun: it runs once. */
+  turnRead?: boolean
   /** When a notice for the quiet since `activityAt` began waiting on an item read still out. */
   settle?: { activityAt: number; since: number }
   /** A late timer (the machine slept) gives the provider until then; the quiet keeps its identity. */
@@ -61,8 +63,14 @@ export function labelledTool(watch: ChatModelWait): ChatModelWait['tool'] {
     : undefined
 }
 
+/** Rows still being read, or a finished tool whose turn's start is not yet known: the label and
+ *  the head may still change. */
+export function readsOut(watch: ChatModelWait): boolean {
+  return watch.reading.size > 0 || (watch.tool !== undefined && watch.blindTurn === undefined)
+}
+
 /** The quiet's identity: its tool once every read is in, else the quiet's own start. */
 export function quietKey(watch: ChatModelWait): string {
-  const tool = watch.reading.size > 0 ? undefined : labelledTool(watch)
+  const tool = readsOut(watch) ? undefined : labelledTool(watch)
   return tool ? `tool:${tool.row.itemId}` : `${watch.turnKey}:${watch.activityAt}`
 }

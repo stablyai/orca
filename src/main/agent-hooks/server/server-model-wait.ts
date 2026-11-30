@@ -21,7 +21,8 @@ export type TerminalModelWait = {
   transcriptPath?: string
   /** The stretch's transcript answer, once read: a repeat look keys its notice the same way. */
   toolReturn: () => number | null | undefined
-  setToolReturn: (at: number | null) => void
+  /** Undefined forgets it: output resumed, so the next look reads the transcript again. */
+  setToolReturn: (at: number | null | undefined) => void
 }
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
@@ -238,7 +239,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
           toolReturn: () => (wait.toolReturn?.since === since ? wait.toolReturn.at : undefined),
           setToolReturn: (at) => {
-            wait.toolReturn = { since, at }
+            wait.toolReturn = at === undefined ? undefined : { since, at }
           }
         }).catch(() => false)
       : false
