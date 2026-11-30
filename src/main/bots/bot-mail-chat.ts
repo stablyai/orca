@@ -17,9 +17,11 @@ export async function botMailSession(
   chatId: string
 ): Promise<string> {
   const original = await botChatTakingMail(runtime, bot, chatId)
-  if (original) {
-    return original.sessionId
-  }
+  return original ? original.sessionId : botHomeMailSession(runtime, bot)
+}
+
+/** The Home Chat session that takes the bot's mail now. */
+export async function botHomeMailSession(runtime: OrcaRuntimeService, bot: Bot): Promise<string> {
   const home = await runtimeBotChats(runtime).ensure(bot.id)
   return botChatTakingMailNow(runtime, bot, home)?.sessionId ?? home
 }

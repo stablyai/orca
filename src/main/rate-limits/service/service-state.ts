@@ -21,6 +21,7 @@ import {
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
+import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { ZcodeResetOpportunityPollState } from './zcode-reset-opportunity-poll'
@@ -80,6 +81,12 @@ export abstract class RateLimitServiceState {
   protected activeFetchAbortControllers = new Set<AbortController>()
   protected fetchIdleResolvers: (() => void)[] = []
   protected codexFetchGeneration = 0
+  protected lastCodexFullGate: {
+    at: number
+    generation: number
+    target: NormalizedCodexAccountSelectionTarget
+    reading: ProviderRateLimits | null
+  } | null = null
   protected claudeFetchGeneration = 0
   protected claudeUsageAbortController = new AbortController()
   protected liveClaudeUsage: ProviderRateLimits | null = null
@@ -137,6 +144,7 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected inactiveClaudeFetching = new Set<string>()
+  protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false
   protected lastInactiveClaudeFetchAt = 0

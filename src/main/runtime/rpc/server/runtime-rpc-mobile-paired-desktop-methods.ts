@@ -1,4 +1,5 @@
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { MOBILE_MANAGED_SERVER_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
 
 /** Phone methods the relaying Mac always answers itself, even when the call names a server. */
 export const PAIRED_DESKTOP_METHODS = [
@@ -46,12 +47,19 @@ export const PAIRED_DESKTOP_METHODS = [
   // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.
   'accounts.consumeCodexResetCredit',
   'accounts.consumeZcodeResetCredit',
+  // Adds or re-authenticates a Claude/Codex account on the Mac whose accounts.list the phone shows.
+  'accounts.hostSignInCancel',
+  'accounts.hostSignInStart',
+  'accounts.hostSignInSubmitCode',
+  'accounts.hostSignInWait',
   'accounts.list',
   'accounts.renameClaude',
   'accounts.renameCodex',
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',
+  // OpenCode and Devin profiles, listed in the same accounts.list snapshot.
+  'accounts.selectData',
   'accounts.subscribe',
   'accounts.unsubscribe',
   'github.project.addIssueCommentBySlug',
@@ -80,6 +88,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'terminal.setAutoRestoreFit',
   // The desktop's own repo icons, as small data URLs.
   'sidebarInputs.repoIcons',
+  ...MOBILE_MANAGED_SERVER_RPC_METHODS,
   // Per-section collapse and the sidebar feed exist only with ORCA_SIDEBAR_INPUTS=main.
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? (['ui.setCollapsed', 'sidebarInputs.read'] as const) : [])
 ] as const

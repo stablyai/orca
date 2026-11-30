@@ -1,4 +1,3 @@
-import { useThemedStyles } from '../theme/themed-styles'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -13,7 +12,6 @@ import {
 import { ResetCreditAction } from '../components/reset-credit-action'
 import { useZcodeResetCreditAction } from '../components/use-zcode-reset-credit-action'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
-import { stylesSheet } from './mobile-accounts-screen-styles'
 
 /**
  * The GLM Coding Plan's own usage plus its rate-limit reset action. Why not a renderProviderSection
@@ -38,7 +36,6 @@ export function ZcodeUsageSection({
   onNotice: (notice: { title: string; message: string }) => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const { supported, resetting, confirmReset, confirmation, acceptReset, cancelReset } =
     useZcodeResetCreditAction({
       client,
@@ -57,7 +54,7 @@ export function ZcodeUsageSection({
     <>
       <View>
         <SectionHeader title={t('accounts.zcode.title', 'GLM Coding Plan')} />
-        <ListGroup style={styles.group}>
+        <ListGroup>
           <ListRow
             title={t('accounts.zcode.title', 'GLM Coding Plan')}
             detail={<ProviderUsageWindows limits={activeUsage} now={now} />}

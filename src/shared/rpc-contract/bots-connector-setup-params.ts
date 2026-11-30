@@ -62,7 +62,11 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
   z.object({
     source: Source,
     switchAccount: z.boolean(),
-    addAccess: z.object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() }).optional()
+    addAccess: z
+      .object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() })
+      .optional(),
+    /** The asking device opens the page in its own browser and brings "Open Orca"'s link back here. */
+    returnTo: z.literal('client').optional()
   })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))

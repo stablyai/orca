@@ -36,6 +36,9 @@ export const ConnectorEventTriggerSchema = z.object({
   // Only these people's events, by their id in the source; absent means anyone. Sent only to a
   // cloud listing `triggers.people`.
   from: z.array(Id).max(CONNECTOR_LIMITS.maxTriggerPlaces).optional(),
+  // Never these people's events, by their id in the source, even when `from` names them. Sent only
+  // to a cloud listing `triggers.except`: an older one would drop it and start on theirs.
+  exceptFrom: z.array(Id).max(CONNECTOR_LIMITS.maxTriggerPlaces).optional(),
   // A reaction only on a message the bot's owner wrote. Sent only with `from`'s feature.
   onOwnerMessage: z.literal(true).optional(),
   // The owner's own events count too, beside anyone `from` names (with no `from`, only the owner's).
@@ -168,8 +171,8 @@ export type TriggerBot = Pick<BotAskers, 'ownerUserId'> & { botUserId: string }
 
 /**
  * The one matcher, used by the cloud and by the machine for events it reads itself. Who did it
- * matters only as the rule's `from` says: the bot never starts itself, and each source checks that
- * the owner can see the place and skips other bots.
+ * matters only as the rule's `from` and `exceptFrom` say: the bot never starts itself, and each
+ * source checks that the owner can see the place and skips other bots.
  */
 const sameName = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
 
@@ -220,6 +223,7 @@ export function matchesTrigger(
     | 'run'
     | 'subject'
     | 'from'
+    | 'exceptFrom'
     | 'onOwnerMessage'
     | 'fromOwner'
   >,
@@ -229,6 +233,7 @@ export function matchesTrigger(
   return (
     event.actorId !== bot.botUserId &&
     fromPeople(trigger, event.actorId, bot.ownerUserId) &&
+    !(trigger.exceptFrom?.includes(event.actorId) ?? false) &&
     (!trigger.onOwnerMessage || event.itemAuthorId === bot.ownerUserId) &&
     trigger.source === event.source &&
     trigger.event === event.event &&

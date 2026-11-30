@@ -31,7 +31,7 @@ export async function noteBotGroupMemberReply(
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const { snapshot } = await (
     await host.journalReads(sessionId)
-  ).operationWindow({ turnIds: [turnId] })
+  ).operationWindow({ turnIds: [turnId], withoutToolOutput: true })
   const row = snapshot.items.find(
     (item) => item.body.kind === 'turn' && item.body.turnId === turnId
   )
