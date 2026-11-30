@@ -114,7 +114,7 @@ export function installElectronHeavyWorkerHost(): void {
   })
 }
 
-/** Git and CLI subprocesses run in their own utility process so env build, spawn, and capture stay off main. */
+/** Read-only Git subprocesses run in their own utility process so env build and spawn stay off main. */
 export function installElectronGitCommandHost(): void {
   const host = new UtilityWorkerHost(
     GIT_COMMAND_HOST_NAME,

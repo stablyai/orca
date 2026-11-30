@@ -144,6 +144,7 @@ export class UtilityWorkerHost {
     }
     const child = utilityProcess.fork(this.entryPath(), [], {
       serviceName: this.serviceName,
+      env: { ...process.env },
       stdio: ['ignore', 'ignore', 'pipe']
     })
     const host: Host = {

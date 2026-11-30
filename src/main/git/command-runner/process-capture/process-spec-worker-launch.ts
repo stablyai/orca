@@ -37,7 +37,7 @@ export function launchProcessSpecOnWindowsWorker(
   lifetimeEndsOnLoss = false,
   outputCapture: 'head' | 'tail' = 'head'
 ): LaunchedProcess | null {
-  if (process.platform !== 'win32' || !canSpawnOnWorkerThread()) {
+  if (process.platform !== 'win32' || !canSpawnOnWorkerThread(spec)) {
     return null
   }
   return launchProcessSpecOnWorker(
@@ -65,7 +65,7 @@ export function launchPlainProcessSpecOnPosixWorker(
     process.platform === 'win32' ||
     unsupportedBarrier ||
     spec.onChildTerminated ||
-    !spawnWorkerReadyNow()
+    !spawnWorkerReadyNow(spec)
   ) {
     return null
   }

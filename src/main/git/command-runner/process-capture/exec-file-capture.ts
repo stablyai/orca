@@ -141,11 +141,16 @@ export function execFileCapture(
 
     const launch = async (): Promise<void> => {
       try {
-        useWorker = await capturesOnWorker(command, options)
+        useWorker = await capturesOnWorker(command, args, {
+          ...options,
+          ownedPosixGroup
+        })
         if (settled) {
           return
         }
-        const resolvedEnv = resolveCaptureEnv(options.env, options.envPreset)
+        const resolvedEnv = useWorker
+          ? options.env
+          : resolveCaptureEnv(options.env, options.envPreset)
         const spawnStartedAt = performance.now()
         // Why: our abort listener owns tree cleanup; Node's signal handler could kill wsl.exe before taskkill sees its children.
         const captureOptions = buildLocalCaptureOptions(
@@ -209,6 +214,9 @@ export function execFileCapture(
           // Main's error text per platform; a Windows overflow ends the whole tree, or a hook holding the pipe blocks close.
           const workerOptions = {
             ...captureOptions,
+            ...(options.env === undefined && options.envPreset !== undefined
+              ? { envPreset: options.envPreset }
+              : {}),
             ...(process.platform !== 'darwin'
               ? { errorCommand: [command, ...args].join(' ') }
               : {}),

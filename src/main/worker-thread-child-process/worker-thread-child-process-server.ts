@@ -9,14 +9,7 @@ import type {
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
-import {
-  emptyExecOutput,
-  normalizeExecEncoding,
-  postWorkerExecResult,
-  runBufferedChildExec,
-  toWorkerChildErrorPayload,
-  WorkerChildEnvCache
-} from './worker-thread-child-exec-server'
+import { toWorkerChildErrorPayload, WorkerChildEnvCache } from './worker-thread-child-env-cache'
 import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -44,7 +37,6 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       discarding?: { stdout?: boolean; stderr?: boolean }
     }
   >()
-  const execs = new Map<number, { cancel: () => void }>()
 
   const spawnChild = (
     { id, spec }: Extract<WorkerThreadChildRequest, { type: 'spawn' }>,
@@ -124,7 +116,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
 
   // Each launch waits a turn so cancels queued behind a slow CreateProcess can withdraw it first.
   type QueuedLaunch = {
-    request: Extract<WorkerThreadChildRequest, { type: 'spawn' | 'exec' }>
+    request: Extract<WorkerThreadChildRequest, { type: 'spawn' }>
     env: Record<string, string | undefined>
     early: WorkerThreadChildRequest[]
     selection?: NativeExecutableSelection
@@ -143,21 +135,9 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       return
     }
     queued.delete(entry.request.id)
-    if (entry.request.type === 'exec') {
-      runBufferedChildExec(
-        port,
-        execs,
-        entry.request.id,
-        entry.request.spec,
-        entry.env,
-        entry.selection,
-        toErrorPayload
-      )
-    } else {
-      spawnChild(entry.request, entry.env, entry.selection)
-      for (const request of entry.early) {
-        handle(request)
-      }
+    spawnChild(entry.request, entry.env, entry.selection)
+    for (const request of entry.early) {
+      handle(request)
     }
     setImmediate(launchNext)
   }
@@ -169,9 +149,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     }
   }
 
-  const enqueueLaunch = (
-    request: Extract<WorkerThreadChildRequest, { type: 'spawn' | 'exec' }>
-  ): void => {
+  const enqueueLaunch = (request: Extract<WorkerThreadChildRequest, { type: 'spawn' }>): void => {
     const env = envCache.resolve(request.spec)
     const entry: QueuedLaunch = { request, env, early: [] }
     queued.set(request.id, entry)
@@ -204,34 +182,14 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       void spawnWorkerThreadProviderOwner(port, request.id, request.spec)
       return
     }
-    if (request.type === 'spawn' || request.type === 'exec') {
+    if (request.type === 'spawn') {
       enqueueLaunch(request)
-      return
-    }
-    if (request.type === 'cancel-exec') {
-      const waitingExec = queued.get(request.id)
-      if (waitingExec && waitingExec.request.type === 'exec') {
-        queued.delete(request.id)
-        const encoding = normalizeExecEncoding(waitingExec.request.spec.encoding)
-        postWorkerExecResult(port, request.id, {
-          stdout: emptyExecOutput(encoding),
-          stderr: emptyExecOutput(encoding),
-          code: null,
-          signal: 'SIGTERM',
-          timedOut: false,
-          outputTruncated: false,
-          aborted: true
-        })
-        return
-      }
-      execs.get(request.id)?.cancel()
       return
     }
     const waiting = queued.get(request.id)
     // Any stop of a launch that has not started withdraws it; nothing is created only to be killed.
     if (
       waiting &&
-      waiting.request.type === 'spawn' &&
       (request.type === 'cancel-spawn' ||
         request.type === 'kill' ||
         request.type === 'stop-owned-group')

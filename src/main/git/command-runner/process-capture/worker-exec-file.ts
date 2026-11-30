@@ -69,6 +69,7 @@ export function resolveCaptureEnv(
 type CaptureOptions = {
   cwd?: string | URL
   env?: NodeJS.ProcessEnv
+  envPreset?: WorkerChildEnvPreset
   encoding?: string | null
   maxBuffer: number
   ownedPosixGroup?: boolean
@@ -87,16 +88,24 @@ type CaptureCallback = (
  * On POSIX, main keeps what only its launch does: canStart rechecked at creation, and a probed CLI selection run under its own name. */
 export async function capturesOnWorker(
   command: string,
-  options: { canStart?: () => boolean; spawnOnWorkerThread?: boolean }
+  args: readonly string[],
+  options: { canStart?: () => boolean; spawnOnWorkerThread?: boolean; ownedPosixGroup?: boolean }
 ): Promise<boolean> {
+  const route = {
+    program: command,
+    args,
+    ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
+  }
   if (process.platform === 'win32') {
-    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady()
+    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady(route)
   }
   if (options.canStart || hasLocalCommandSelection(command)) {
     return false
   }
   // A booting worker would delay this result, so main spawns meanwhile unless the caller must stay off main.
-  return options.spawnOnWorkerThread === true ? whenSpawnWorkerReady() : spawnWorkerReadyNow()
+  return options.spawnOnWorkerThread === true
+    ? whenSpawnWorkerReady(route)
+    : spawnWorkerReadyNow(route)
 }
 
 /** A second, passive stderr listener: execFile still captures every byte. */
@@ -129,6 +138,9 @@ export function workerExecFile(
       args,
       cwd: options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd,
       ...(options.env !== undefined ? { env: options.env } : {}),
+      ...(options.env === undefined && options.envPreset !== undefined
+        ? { envPreset: options.envPreset }
+        : {}),
       ...(options.ownedPosixGroup ? { terminationBarrier: true as const } : {})
     })
   )
