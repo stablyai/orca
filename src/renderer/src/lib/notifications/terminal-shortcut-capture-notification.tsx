@@ -1,5 +1,5 @@
 import { Keyboard } from 'lucide-react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 
 import { formatKeybindingList } from '../../../../shared/keybindings/formatting'
 import {
@@ -13,7 +13,6 @@ import { translate } from '@/i18n/i18n'
 import { localizedKeybindingTitle } from '@/components/settings/shortcuts/keybinding-title-copy'
 
 const STORAGE_PREFIX = 'orca.terminalShortcutCapturedNotice.'
-const NOTICE_DURATION_MS = 20_000
 
 function hasShownNotice(actionId: KeybindingActionId): boolean {
   try {
@@ -64,15 +63,13 @@ export function showTerminalShortcutCaptureNotification({
     platform
   )
   // Keep this longer-lived toast compact while showing shortcut and edit path.
-  toast.message(
+  actionToast.message(
     translate(
       'auto.lib.terminal.shortcut.capture.notification.141ad6c004',
       'Terminal shortcut handled'
     ),
     {
       description: `${localizedKeybindingTitle(definition)} (${bindingLabel})`,
-      // Allow reading time for one-time shortcut rebinding without making the toast persistent.
-      duration: NOTICE_DURATION_MS,
       dismissible: true,
       className: '!w-[420px] !max-w-[calc(100vw-2rem)] !gap-2 !py-2 !pl-3 !pr-2',
       classNames: {

@@ -1,5 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
@@ -52,9 +53,9 @@ export function offerRemoteBrowserDownloadCopy(offer: DownloadCopyOffer): void {
       toast.success(savedOnServer, { ...plainToast(toastId), duration: OFFER_TOAST_MS })
     }
   }, OFFER_BUTTON_MS)
-  toast.success(savedOnServer, {
+  actionToast.success(savedOnServer, {
     id: toastId,
-    duration: OFFER_TOAST_MS,
+    timing: { offerExpiresAfterMs: OFFER_TOAST_MS },
     action: {
       label: translate('browser.serverPage.download.saveHere', 'Save to this computer'),
       onClick: (event: ReactMouseEvent) => {
@@ -116,7 +117,7 @@ async function copyHere(
       return
     }
     const { destinationPath } = result
-    toast.success(
+    actionToast.success(
       translate('browser.serverPage.download.copied', 'Saved to {{path}}', {
         path: destinationPath
       }),

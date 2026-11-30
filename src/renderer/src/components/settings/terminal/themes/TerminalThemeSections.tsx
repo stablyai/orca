@@ -2,7 +2,7 @@ import { usePluginTerminalThemes } from '@/store/plugins/appearance/plugin-theme
 import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { parseCustomTerminalThemeSelection } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
 import {
@@ -133,7 +133,7 @@ export function TerminalThemeCatalogSection({
       removal = terminalCustomThemeRemoval(current, themeId)
       return removal.updates
     })
-    toast(
+    actionToast(
       t(
         'auto.components.settings.TerminalThemeSections.deleted_imported_theme',
         'Deleted "{{value0}}"',

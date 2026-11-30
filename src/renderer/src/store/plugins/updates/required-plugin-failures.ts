@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { create } from 'zustand'
 import { translate } from '@/i18n/i18n'
 import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
@@ -21,7 +21,7 @@ export function ensureRequiredPluginFailuresWatched(): void {
       .then(({ pluginKeys, notify }) => {
         useRequiredPluginFailures.setState({ pluginKeys })
         if (notify) {
-          toast.warning(
+          actionToast.warning(
             translate('plugins.requiredFailures.toast', 'A required plugin could not be installed'),
             {
               action: {

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
@@ -156,7 +157,7 @@ export async function admitCliChatResumeClose(
       support.reason,
       source.workspaceId
     )
-    toast.error(description, action ? { action } : undefined)
+    actionToast.error(description, action ? { action } : undefined)
     return null
   }
   // A host that could not say whether it checked the other writers still lets the switch go on:

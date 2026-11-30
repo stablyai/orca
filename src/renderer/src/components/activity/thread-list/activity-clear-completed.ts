@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
@@ -66,7 +66,7 @@ export function clearCompletedActivity(threads: readonly AgentPaneThread[]): boo
     return false
   }
   state.applyActivityClearedAt(plan.cutoffPatch)
-  toast(
+  actionToast(
     translate(
       'auto.components.activity.clearCompleted.cleared',
       'Cleared {{count}} completed agents',

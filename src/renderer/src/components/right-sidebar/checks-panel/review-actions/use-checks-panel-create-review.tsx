@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import {
   normalizeHostedReviewBaseRef as stripBaseRef,
@@ -205,7 +205,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         }
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
-          toast.success(
+          actionToast.success(
             number
               ? translate(
                   'auto.components.right.sidebar.ChecksPanel.b6ce28da5b',

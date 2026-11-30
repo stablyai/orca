@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { trackSshConnect } from '../../ssh/ssh-connect-in-flight'
 import { ERROR_TOAST_DURATION } from '../repos/repo-state'
@@ -8,9 +8,9 @@ import { SshProjectHostWithoutServerError } from './project-host-routing'
 export function toastProjectAddFailure(err: unknown): void {
   const message = err instanceof Error ? err.message : String(err)
   const sshTargetId = err instanceof SshProjectHostWithoutServerError ? err.targetId : null
-  toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
+  actionToast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
     description: message,
-    duration: ERROR_TOAST_DURATION,
+    durationWithoutButton: ERROR_TOAST_DURATION,
     ...(sshTargetId
       ? {
           action: {

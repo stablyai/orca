@@ -26,6 +26,10 @@
     {
       "name": "ime-enter-guard",
       "specifier": "./oxlint-plugins/ime-enter-guard.mjs"
+    },
+    {
+      "name": "toast-action-timing",
+      "specifier": "./oxlint-plugins/toast-action-timing.mjs"
     }
   ],
   "rules": {
@@ -39,7 +43,8 @@
       "files": ["**/src/renderer/src/**/*.{ts,tsx}"],
       "rules": {
         "renderer-scrollbar-style/require-styled-vertical-scrollbar": "error",
-        "ime-enter-guard/require-ime-guard": "error"
+        "ime-enter-guard/require-ime-guard": "error",
+        "toast-action-timing/require-action-toast": "error"
       }
     },
     {
@@ -47,7 +52,8 @@
       "rules": {
         "quadratic-buffer-concat/no-loop-carried-concat": "off",
         "renderer-scrollbar-style/require-styled-vertical-scrollbar": "off",
-        "ime-enter-guard/require-ime-guard": "off"
+        "ime-enter-guard/require-ime-guard": "off",
+        "toast-action-timing/require-action-toast": "off"
       }
     }
   ],

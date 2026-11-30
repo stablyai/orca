@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { AgentDefaultSurface } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { normalizeAgentDefaultSurface } from '../../../../../../shared/native-chat/settings/native-chat-providers'
@@ -48,7 +49,7 @@ export function showKeptSurfaceNotice({
     count: kept.length
   }
   const chat = surface === 'chat'
-  toast.success(
+  actionToast.success(
     chat
       ? translate('settings.agents.defaultSurfaceNowChat', 'Agents now open as chats')
       : translate('settings.agents.defaultSurfaceNowTerminal', 'Agents now open in the terminal'),

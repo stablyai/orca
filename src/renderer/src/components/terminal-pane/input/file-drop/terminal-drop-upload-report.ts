@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import {
   describeSharedDropFailureReason,
@@ -46,7 +47,7 @@ export function reportUnpastedTerminalDropUploads(
   paneStillOpen: boolean
 ): void {
   const pathList = paths.join('\n')
-  const toastId = toast.message(
+  const toastId = actionToast.message(
     translate(
       'terminal.fileDrop.uploadedWithoutPaste',
       "Upload finished, but the paths couldn't be pasted into the terminal."
@@ -56,7 +57,7 @@ export function reportUnpastedTerminalDropUploads(
       // Large drops list up to 256 paths; keep the close button on screen.
       classNames: { description: 'max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words' },
       // Parked or reconnected panes may be revisited later; a closed pane was likely closed on purpose.
-      duration: paneStillOpen ? Infinity : undefined,
+      timing: paneStillOpen ? 'recovers-user-data' : undefined,
       action: {
         label: translate('terminal.fileDrop.copyUploadedPaths', 'Copy paths'),
         onClick: (event) => {

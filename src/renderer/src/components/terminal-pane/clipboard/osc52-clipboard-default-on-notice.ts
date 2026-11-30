@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { OSC52_CLIPBOARD_SETTING_ID } from './osc52-clipboard-setting-anchor'
@@ -21,7 +21,7 @@ export function useOsc52ClipboardDefaultOnNotice(persistedUIReady: boolean): voi
     if (!shouldShowOsc52ClipboardDefaultOnNotice({ persistedUIReady, noticePending })) {
       return
     }
-    toast.info(
+    actionToast.info(
       translate(
         'auto.components.terminal.pane.osc52.clipboard.default.on.notice.title',
         'TUI clipboard writes are now on by default'
@@ -33,7 +33,6 @@ export function useOsc52ClipboardDefaultOnNotice(persistedUIReady: boolean): voi
           'auto.components.terminal.pane.osc52.clipboard.default.on.notice.description',
           'Zellij, tmux, Neovim and other terminal programs can now copy to your clipboard. Turn it off in Terminal settings.'
         ),
-        duration: 15_000,
         // Consume this one-time security-posture notice on close; enqueue could spend it on an unseen toast before a quit or crash.
         onAutoClose: clearNotice,
         onDismiss: clearNotice,

@@ -4,6 +4,7 @@ import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-c
 import type { TaskPageLinearProjectCreationModel } from './use-task-page-linear-project-creation'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { linearCreateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useAppStore } from '@/store/index'
@@ -124,7 +125,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
         )
         return
       }
-      toast.success(
+      actionToast.success(
         translate('auto.components.TaskPage.cb98f0350c', 'Created {{value0}}', {
           value0: result.identifier
         }),

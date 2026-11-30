@@ -1,5 +1,5 @@
 import type { ComposerModalData } from './composer-modal-data'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
@@ -256,7 +256,7 @@ function QuickTabBody({
           linkedWorkItem: cardProps.linkedWorkItem,
           recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
         }
-        toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
+        actionToast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
             onClick: () => {

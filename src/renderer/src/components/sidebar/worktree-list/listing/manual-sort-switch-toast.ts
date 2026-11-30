@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { SORT_OPTIONS } from '../controls/sidebar-workspace-option-items'
@@ -26,7 +27,7 @@ export function switchSortToManualAfterDrop(): void {
     }
   })
   const previousLabel = SORT_OPTIONS.find((option) => option.id === previousSortBy)?.label
-  toast.info(
+  actionToast.info(
     translate('auto.components.sidebar.manualSortSwitch.title', 'Sort changed to Manual'),
     {
       id: MANUAL_SORT_SWITCH_TOAST_ID,
@@ -34,7 +35,7 @@ export function switchSortToManualAfterDrop(): void {
         'auto.components.sidebar.manualSortSwitch.description',
         'Manual keeps workspaces where you drop them.'
       ),
-      duration: 8000,
+      timing: { offerExpiresAfterMs: 8000 },
       onDismiss: retire,
       onAutoClose: retire,
       action: previousLabel

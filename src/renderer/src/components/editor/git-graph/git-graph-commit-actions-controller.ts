@@ -3,6 +3,7 @@ import { switchRuntimeGitBranch } from '@/runtime/source-control/git/runtime-git
 import type { BranchSwitchTarget } from '../../../../../shared/git/branch-switch-target'
 import { createStore } from 'zustand/vanilla'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store'
 import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphOwnerKey } from './git-graph-workspace-navigation'
@@ -210,7 +211,7 @@ export class GitGraphCommitActionsController {
     ]
       .filter(Boolean)
       .join('\n')
-    toast.message(gitGraphActionOutcome(result, action), {
+    actionToast.message(gitGraphActionOutcome(result, action), {
       description,
       ...(outside && result.commitId
         ? {

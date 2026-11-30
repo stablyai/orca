@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -72,7 +73,7 @@ export async function setProjectHidden(
     )
   }
   if (hiddenAt !== null && written.length > 0) {
-    toast.success(translate('sidebar.hiddenProjects.hidden', '{{name}} hidden', { name }), {
+    actionToast.success(translate('sidebar.hiddenProjects.hidden', '{{name}} hidden', { name }), {
       description: translate(
         'sidebar.hiddenProjects.hiddenDescription',
         'Its terminals and agents keep running. Show it again from Hidden projects below the list.'

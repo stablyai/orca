@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast, type ActionToastOptions } from '@/lib/toast/action-toast'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
@@ -203,7 +204,7 @@ export async function launchAgentSessionContinuation({
 }
 
 function notifyDeliveryFailed(agentLabel: string, prompt: string): void {
-  toast.error(
+  actionToast.error(
     translate(
       'components.agentSessionContinuation.deliveryFailed',
       'The new {{agent}} session started, but its context could not be sent.',
@@ -215,7 +216,7 @@ function notifyDeliveryFailed(agentLabel: string, prompt: string): void {
 
 /** The prompt was written to the PTY but the agent never showed an input-ready composer. */
 function notifyDeliveryUnconfirmed(agentLabel: string, prompt: string): void {
-  toast.warning(
+  actionToast.warning(
     translate(
       'components.agentSessionContinuation.deliveryUnconfirmed',
       'Orca could not confirm {{agent}} received the session context. Check the new session, and paste it yourself if its input is empty.',
@@ -225,10 +226,9 @@ function notifyDeliveryUnconfirmed(agentLabel: string, prompt: string): void {
   )
 }
 
-function copyPromptToastAction(prompt: string): {
-  action: { label: string; onClick: () => void }
-} {
+function copyPromptToastAction(prompt: string): ActionToastOptions {
   return {
+    timing: 'recovers-user-data',
     action: {
       label: translate('components.agentSessionContinuation.copyPrompt', 'Copy prompt'),
       onClick: () => {

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { usesCustomNotificationSound } from '../../../../shared/notifications/notification-settings-types'
 import { translate } from '@/i18n/i18n'
@@ -88,7 +89,7 @@ export async function sendNotificationSettingsTestNotification(
     }
     const settingsCopy = getSystemNotificationSettingsCopy(permissionStatus.platform)
     if (permissionStatus.platform === 'darwin' && settingsCopy) {
-      toast.message(
+      actionToast.message(
         translate(
           'auto.components.settings.NotificationsPane.7f45542625',
           'Test notification requested'
@@ -123,7 +124,7 @@ export async function sendNotificationSettingsTestNotification(
     }
     const settingsCopy = getSystemNotificationSettingsCopy(permissionStatus.platform)
     if (settingsCopy) {
-      toast.error(settingsCopy.failureTitle, {
+      actionToast.error(settingsCopy.failureTitle, {
         description: settingsCopy.failureDescription,
         action: {
           label: translate(

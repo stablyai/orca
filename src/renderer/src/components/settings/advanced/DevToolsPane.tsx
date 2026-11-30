@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { Bell, Info, OctagonX, Sparkles, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Badge } from '../../ui/badge'
@@ -42,14 +43,13 @@ function DevToastActionButton({ action }: { action: DevToastAction }): React.JSX
 }
 
 function showNativeActionToast(): void {
-  toast.info(
+  actionToast.info(
     translate(
       'auto.components.settings.DevToolsPane.nativeActionLayoutCheck',
       'Native action layout check'
     ),
     {
       description: DEV_TOAST_DESCRIPTION,
-      duration: 10000,
       cancel: {
         label: translate('auto.components.settings.DevToolsPane.secondary', 'Secondary'),
         onClick: () =>

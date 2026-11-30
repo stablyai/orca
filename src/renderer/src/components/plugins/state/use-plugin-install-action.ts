@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import type {
   PluginMarketplaceHostInstallPreview,
   PluginMarketplaceHostListing
@@ -208,14 +209,13 @@ export function usePluginInstallAction({
         const on =
           execution === 'data' || (approve && preview.manifest.contributes.vmRecipes.length === 0)
         const tryIt = on ? pluginTryAction(pluginKey, preview.manifest) : null
-        toast.success(
+        actionToast.success(
           translate(
             'auto.components.settings.pluginInstallAction.installed',
             '{{value0}} installed',
             { value0: preview.manifest.name }
           ),
           {
-            duration: PLUGIN_ACTION_TOAST_DURATION_MS,
             action: tryIt
               ? {
                   label: translate('auto.components.settings.pluginInstallAction.tryIt', 'Try it'),

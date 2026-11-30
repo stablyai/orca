@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -51,7 +52,7 @@ export function dictationStartFailureKind(message: string): DictationFailureKind
 }
 
 export function showDictationNoModelToast(): void {
-  toast(
+  actionToast(
     translate(
       'auto.components.dictation.DictationController.noModel',
       'No speech model selected. Download one in Settings > Voice.'
@@ -62,7 +63,7 @@ export function showDictationNoModelToast(): void {
 }
 
 export function showDictationDisabledToast(): void {
-  toast(
+  actionToast(
     translate(
       'auto.components.dictation.DictationController.disabled',
       'Voice dictation is disabled. Enable it in Settings > Voice.'
@@ -139,7 +140,7 @@ export function showDictationStartErrorToast(message: string): void {
       )
     )
   } else if (message.includes(SPEECH_MODEL_NEEDS_UPDATE_ERROR)) {
-    toast(
+    actionToast(
       translate(
         'auto.components.dictation.DictationController.modelNeedsUpdate',
         'Your speech model needs an update to keep working. Update it to the faster version in Settings > Voice.'
@@ -147,7 +148,7 @@ export function showDictationStartErrorToast(message: string): void {
       { action: openVoiceSettingsAction() }
     )
   } else if (kind === 'model-not-ready') {
-    toast(
+    actionToast(
       translate(
         'auto.components.dictation.DictationController.notReady',
         'Speech model not ready. Download it in Settings > Voice.'
@@ -155,7 +156,7 @@ export function showDictationStartErrorToast(message: string): void {
       { action: openVoiceSettingsAction() }
     )
   } else if (kind === 'unknown-model') {
-    toast(
+    actionToast(
       translate(
         'auto.components.dictation.DictationController.unknownModel',
         'Selected model is no longer available. Please choose another in Settings > Voice.'

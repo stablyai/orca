@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store'
 import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback } from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import {
   normalizeHostedReviewHeadRef,
@@ -179,7 +179,7 @@ export function useSourceControlHostedReviewCreation({
 
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
-          toast.success(
+          actionToast.success(
             number
               ? translate(
                   'auto.components.right.sidebar.SourceControl.eef5446523',

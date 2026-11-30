@@ -1,6 +1,7 @@
 // @protected-copy
 import React from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '../../../ui/button'
 import { getDeleteWorktreeToastCopy } from './delete-worktree-toast'
@@ -151,12 +152,18 @@ export function showDeleteWorktreeFailureToast({
     error,
     lockReason ?? null
   )
-  const showToast = toastCopy.isDestructive ? toast.error : toast.info
+  const showToast = toastCopy.isDestructive ? actionToast.error : actionToast.info
   const id = deleteWorktreeFailureToastId({
     id: worktreeId,
     executionHostId: executionHostId ?? null
   })
   const nestedTarget = isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
+  const showViewChanges =
+    !(
+      isLockedWorktreeRemovalError(error) ||
+      (forceDeleteReason === 'submodules' && !error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL))
+    ) || hasKnownChanges === true
+  const offersChoice = canForceDelete || canWaiveArchiveHook === true || nestedTarget !== undefined
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
   showToast(toastCopy.title, {
@@ -166,12 +173,7 @@ export function showDeleteWorktreeFailureToast({
         description={toastCopy.description}
         canForceDelete={canForceDelete}
         canWaiveArchiveHook={canWaiveArchiveHook === true}
-        showViewChanges={
-          !(
-            isLockedWorktreeRemovalError(error) ||
-            (forceDeleteReason === 'submodules' && !error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL))
-          ) || hasKnownChanges === true
-        }
+        showViewChanges={showViewChanges}
         onViewChanges={onViewChanges}
         onForceDelete={onForceDelete}
         onAlwaysForceDelete={onAlwaysForceDelete}
@@ -183,7 +185,9 @@ export function showDeleteWorktreeFailureToast({
       />
     ),
     // A toast offering a destructive choice must not expire before the user reads the reason.
-    duration: canForceDelete || canWaiveArchiveHook === true || nestedTarget ? Infinity : 10000,
+    timing: offersChoice ? 'stays' : undefined,
+    interactiveBody: showViewChanges,
+    durationWithoutButton: 10000,
     dismissible: true
   })
 }

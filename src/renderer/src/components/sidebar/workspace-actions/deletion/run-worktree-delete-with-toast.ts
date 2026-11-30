@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { translate } from '@/i18n/i18n'
@@ -108,7 +109,7 @@ export function runWorktreeDeleteWithToast(
         showFailureToast(description, retryState)
         return
       }
-      toast.error(
+      actionToast.error(
         retry.failedTitle ??
           translate(
             'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',

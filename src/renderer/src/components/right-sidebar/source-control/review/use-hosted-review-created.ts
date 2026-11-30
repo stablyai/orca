@@ -1,6 +1,6 @@
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback } from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
@@ -114,7 +114,7 @@ export function useSourceControlHostedReviewCreated({
           })
         ])
       } catch {
-        toast.warning(
+        actionToast.warning(
           translate(
             'auto.components.right.sidebar.SourceControl.0453ca3a9a',
             '{{value0}} created, but Orca could not refresh it yet.',

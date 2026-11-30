@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
@@ -31,7 +31,7 @@ export function showSourceControlAgentStartedIn(
   const name = worktree
     ? resolveWorktreeDisplayName(worktree)
     : translate('auto.components.sidebar.WorktreeContextMenu.workspaceSection', 'Workspace')
-  toast.success(
+  actionToast.success(
     translate('sourceControl.sectionAgentStarted', 'Started in {{value0}}', { value0: name }),
     {
       action: workspaceNavigationToastAction({ workspaceId: worktreeId, executionHostId })

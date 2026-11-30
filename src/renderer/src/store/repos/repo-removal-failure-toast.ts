@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { ERROR_TOAST_DURATION } from './repo-state'
@@ -9,7 +9,7 @@ export function toastProjectRemovalFailure(
   error: unknown,
   options: { hostUnreachable: boolean; removeLocally: () => void }
 ): void {
-  toast.error(
+  actionToast.error(
     translate('auto.store.slices.repos.removeProjectFailed', 'Failed to remove project'),
     {
       description: !options.hostUnreachable
@@ -23,7 +23,7 @@ export function toastProjectRemovalFailure(
               'auto.store.slices.repos.removeProjectHostUnreachable',
               'Its server can’t be reached. Remove it from this desktop now, and Orca removes it from the server when it reconnects.'
             ),
-      duration: ERROR_TOAST_DURATION,
+      durationWithoutButton: ERROR_TOAST_DURATION,
       ...(options.hostUnreachable
         ? {
             action: {

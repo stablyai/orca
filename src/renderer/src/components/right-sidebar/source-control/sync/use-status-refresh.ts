@@ -1,7 +1,7 @@
 import { useSourceControlState, useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback, useEffect } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import {
   resolveWorktreeGitCopyNow,
   worktreeGitCopyHostId,
@@ -116,7 +116,7 @@ export function useSourceControlStatusRefresh({
           return
         }
         const folderName = folders[0]
-        toast.warning(
+        actionToast.warning(
           translate(
             'auto.components.right.sidebar.SourceControl.hugeRepoIgnorePrompt',
             'This repository has too many active changes. Add "{{value0}}" to .gitignore?',

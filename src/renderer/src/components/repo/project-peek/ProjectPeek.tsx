@@ -1,6 +1,6 @@
 import React from 'react'
 import { GitFork, Github, Gitlab, Globe, RotateCcw, Settings } from 'lucide-react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '@/components/ui/button'
@@ -240,7 +240,7 @@ export function ProjectPeek({
     setAppearanceEpoch((epoch) => epoch + 1)
     // The default mark is the project's letters, so resetting clears the chosen icon and color.
     updateRepo(repo.id, { repoIcon: null, badgeColor: DEFAULT_REPO_BADGE_COLOR })
-    toast(t('auto.components.repo.ProjectPeek.resetDone', 'Icon and color reset'), {
+    actionToast(t('auto.components.repo.ProjectPeek.resetDone', 'Icon and color reset'), {
       action: {
         label: t('auto.components.repo.ProjectPeek.undo', 'Undo'),
         onClick: () => {

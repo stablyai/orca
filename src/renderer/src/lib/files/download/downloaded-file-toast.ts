@@ -1,4 +1,4 @@
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
@@ -14,7 +14,7 @@ function getLocalDownloadName(destinationPath: string, platform: NodeJS.Platform
 export function showDownloadedFileToast(destinationPath: string): void {
   // POSIX allows backslashes in filenames; only Windows treats them as separators.
   const savedName = getLocalDownloadName(destinationPath, window.api.platform.get().platform)
-  toast.success(
+  actionToast.success(
     translate(
       'auto.components.right.sidebar.FileExplorerRow.bce4d4e44f',
       "Downloaded '{{value0}}'",

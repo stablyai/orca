@@ -1,5 +1,6 @@
 // A pasted image becomes the bot's picture, with Undo; text fields keep their own paste.
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
@@ -35,7 +36,7 @@ export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => v
       .then(
         (png) => {
           picture.upload(png, after)
-          toast.success(t('bots.avatar.intake.saved', 'Picture updated'), {
+          actionToast.success(t('bots.avatar.intake.saved', 'Picture updated'), {
             action: { label: t('bots.avatar.intake.undo', 'Undo'), onClick: picture.undo }
           })
         },

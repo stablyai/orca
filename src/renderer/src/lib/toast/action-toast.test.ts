@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { toast } from 'sonner'
+import { actionToast, actionToastDuration } from './action-toast'
+
+const undo = { label: 'Undo', onClick: () => {} }
+
+function lastToast(): unknown {
+  return toast.getToasts().at(-1)
+}
+
+describe('actionToastDuration', () => {
+  it('keeps an error with a button until dismissed', () => {
+    expect(actionToastDuration('error', { action: { label: 'Retry', onClick: () => {} } })).toBe(
+      Infinity
+    )
+  })
+
+  it('closes a success with Undo after 6 s', () => {
+    expect(actionToastDuration('success', { action: undo })).toBe(6000)
+    expect(actionToastDuration('warning', { cancel: undo })).toBe(6000)
+    expect(actionToastDuration('info', { interactiveBody: true })).toBe(6000)
+  })
+
+  it('keeps today timing for a toast without a button', () => {
+    expect(actionToastDuration('error', {})).toBeUndefined()
+    expect(actionToastDuration('success', { durationWithoutButton: 60_000 })).toBe(60_000)
+    expect(actionToastDuration('message', { timing: 'recovers-user-data' })).toBeUndefined()
+  })
+
+  it("keeps an owner's own offer expiry", () => {
+    expect(
+      actionToastDuration('info', { action: undo, timing: { offerExpiresAfterMs: 5000 } })
+    ).toBe(5000)
+    expect(
+      actionToastDuration('error', { action: undo, timing: { offerExpiresAfterMs: 5000 } })
+    ).toBe(5000)
+  })
+
+  it('keeps a data-recovery offer or an owner-held toast until dismissed', () => {
+    expect(actionToastDuration('message', { action: undo, timing: 'recovers-user-data' })).toBe(
+      Infinity
+    )
+    expect(actionToastDuration('warning', { action: undo, timing: 'stays' })).toBe(Infinity)
+  })
+})
+
+describe('actionToast', () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  it('hands Sonner the rule duration without its own fields', () => {
+    actionToast.success('Hidden', { action: undo, interactiveBody: false })
+    expect(lastToast()).toMatchObject({ type: 'success', duration: 6000 })
+    expect(lastToast()).not.toHaveProperty('interactiveBody')
+
+    actionToast.error('Failed', { action: undo })
+    expect(lastToast()).toMatchObject({ type: 'error', duration: Infinity })
+  })
+
+  it('leaves duration unset without a button', () => {
+    actionToast('Saved', { action: undefined })
+    expect(lastToast()).not.toHaveProperty('duration')
+  })
+})

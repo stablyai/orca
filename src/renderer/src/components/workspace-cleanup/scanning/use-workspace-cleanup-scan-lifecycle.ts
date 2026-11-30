@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
@@ -52,7 +53,7 @@ export function useWorkspaceCleanupScanLifecycle({
             return
           }
           latestReadyToastScanAtRef.current = result.scannedAt
-          toast.success(
+          actionToast.success(
             translate(
               'auto.components.workspace.cleanup.WorkspaceCleanupDialog.0e2d235c63',
               'Workspace scan ready'

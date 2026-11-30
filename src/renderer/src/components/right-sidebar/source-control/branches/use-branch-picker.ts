@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
@@ -169,7 +169,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
           setOpen(false)
         }
         const existingBranch = here ? branchSwitchExistingBranch(failure) : null
-        toast.error(
+        actionToast.error(
           here
             ? translate('sourceControl.branchPicker.switchFailedTitle', "Couldn't switch branches")
             : translate(
@@ -186,7 +186,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
                     "Orca couldn't switch branches. Try again."
                   ),
             // Matches the landed warning so the reason and its recovery stay readable.
-            duration: 15000,
+            durationWithoutButton: 15000,
             action: existingBranch
               ? {
                   label: translate('sourceControl.branchPicker.recover', 'Switch to {{branch}}', {

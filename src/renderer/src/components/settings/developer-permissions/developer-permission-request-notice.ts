@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { actionToast } from '@/lib/toast/action-toast'
 import { translate } from '@/i18n/i18n'
 import type { DeveloperPermissionRequestResult } from '../../../../../shared/app-lifecycle/permissions/developer-permissions-types'
 
@@ -26,7 +27,7 @@ export function showDeveloperPermissionRequestNotice(
     return
   }
   if (result.id === 'local-network') {
-    toast.message(
+    actionToast.message(
       translate(
         'auto.components.settings.DeveloperPermissionsPane.localNetworkPromptCheck',
         'Check for a macOS prompt'
