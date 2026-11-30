@@ -156,10 +156,10 @@ it('withdraws queued recovery work on shutdown even while in-flight deliveries l
 })
 
 it('stops production recovery on host shutdown with zero target resolutions or rearms, at 100 and 1,000 mailboxes', async () => {
-  vi.useFakeTimers()
   const registryPath =
     '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
   for (const mailboxes of [100, 1_000]) {
+    vi.useRealTimers()
     vi.resetModules()
     let hostInstalled = true
     vi.doMock(registryPath, () => ({
@@ -172,8 +172,8 @@ it('stops production recovery on host shutdown with zero target resolutions or r
           : null
     }))
     const { markHostShuttingDown } = await import('../../../../startup/quit/host-shutdown-state')
-    const { createRuntimeRestoredMailRedrive } =
-      await import('../../db/runtime-orchestration-database-access')
+    const { createRuntimeRestoredMailRedrive } = await import('./restored-mail-redrive')
+    vi.useFakeTimers()
 
     let resolutions = 0
     const delivered: string[] = []

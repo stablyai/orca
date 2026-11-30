@@ -1,6 +1,9 @@
 // Mail restored across a restart is offered to its chats a few at a time from one timer, so recovery
 // never admits a pass per mailbox at once however many mailboxes are owed.
 
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
+
 /** When a mailbox is asked: once the chat host is up, then while its chat's lease reconciles. */
 export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
 /** Mailboxes offered per tick, max unfinished deliveries, and the gap between ticks while more are due. */
@@ -187,4 +190,45 @@ export class RestoredMailRedrive {
     }
     this.arm()
   }
+}
+
+/** A delivery can start an agent and recovery must start none: a chat gets restored mail only once its
+ *  agent is proven running (attached here, or its lease reconciled as live), and admission refuses it
+ *  again if the agent is gone by then. Host presence and shutdown are checked before target resolution. */
+export function createRuntimeRestoredMailRedrive(deps: {
+  hasDb: () => boolean
+  closedForQuit: () => boolean
+  resolveTarget: (handle: string) => { sessionId: string } | null
+  deliver: (handle: string) => void | Promise<void>
+  now?: () => number
+}): RestoredMailRedrive {
+  return new RestoredMailRedrive({
+    agent: (handle): RestoredChatAgent => {
+      if (isHostShuttingDown()) {
+        return 'none'
+      }
+      const host = getStructuredAgentSessionHost()
+      if (!host) {
+        return 'none'
+      }
+      const sessionId = deps.resolveTarget(handle)?.sessionId
+      if (sessionId === undefined) {
+        return 'none'
+      }
+      if (host.agentRunning(sessionId)) {
+        return 'running'
+      }
+      const lease = host.deps.store.getRecord(sessionId)?.lease
+      if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
+        return 'none'
+      }
+      // A saved process identity proves nothing until reconciliation has checked it.
+      return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
+        ? 'unknown'
+        : 'running'
+    },
+    deliver: deps.deliver,
+    stopped: () => deps.closedForQuit() || !deps.hasDb() || isHostShuttingDown(),
+    now: deps.now
+  })
 }

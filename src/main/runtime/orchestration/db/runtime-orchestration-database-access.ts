@@ -12,12 +12,8 @@ import { committedHandBackTypes, type MailHandBack } from './messages/helper-mai
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
-import {
-  RestoredMailRedrive,
-  type RestoredChatAgent
-} from '../mailbox/notifications/restored-mail-redrive'
+import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
@@ -232,47 +228,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.mailPointerRepointScheduler.schedule(handBack.mailbox)
     }
   }
-}
-
-/** A delivery can start an agent and recovery must start none: a chat gets restored mail only once its
- *  agent is proven running (attached here, or its lease reconciled as live), and admission refuses it
- *  again if the agent is gone by then. Host presence and shutdown are checked before target resolution. */
-export function createRuntimeRestoredMailRedrive(deps: {
-  hasDb: () => boolean
-  closedForQuit: () => boolean
-  resolveTarget: (handle: string) => { sessionId: string } | null
-  deliver: (handle: string) => void | Promise<void>
-  now?: () => number
-}): RestoredMailRedrive {
-  return new RestoredMailRedrive({
-    agent: (handle): RestoredChatAgent => {
-      if (isHostShuttingDown()) {
-        return 'none'
-      }
-      const host = getStructuredAgentSessionHost()
-      if (!host) {
-        return 'none'
-      }
-      const sessionId = deps.resolveTarget(handle)?.sessionId
-      if (sessionId === undefined) {
-        return 'none'
-      }
-      if (host.agentRunning(sessionId)) {
-        return 'running'
-      }
-      const lease = host.deps.store.getRecord(sessionId)?.lease
-      if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
-        return 'none'
-      }
-      // A saved process identity proves nothing until reconciliation has checked it.
-      return lease.unreconciled || lease.handoffStage !== null || lease.claimStatus !== 'live'
-        ? 'unknown'
-        : 'running'
-    },
-    deliver: deps.deliver,
-    stopped: () => deps.closedForQuit() || !deps.hasDb() || isHostShuttingDown(),
-    now: deps.now
-  })
 }
 
 /** Whether a released chat worker's reference read would find its chat on this host. */
