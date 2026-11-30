@@ -1,0 +1,532 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type {
+  AgentSendReceipt,
+  AgentSendResult,
+  AgentWaitResult
+} from '../../../shared/agent-conversations/agent-conversation-contracts'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
+import { RpcDispatcher } from '../rpc/dispatcher'
+import type { RpcResponse } from '../rpc/core'
+import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-stream-options'
+import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
+import { classifyRuntimeLongPoll } from '../rpc/server/runtime-rpc-long-poll'
+import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
+
+const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
+const ADDRESS = `orca_session_id:${CHAT}`
+const h = createOrchestrationRpcHarness()
+let rig: QueuedMessageTestRig | undefined
+let directory: string | undefined
+
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await rig?.dispose()
+  rig = undefined
+  h.cleanup()
+  if (directory) {
+    rmSync(directory, { recursive: true, force: true })
+    directory = undefined
+  }
+  vi.restoreAllMocks()
+})
+
+async function start() {
+  directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
+  const current = await createQueuedMessageTestRig({ sessionId: CHAT })
+  rig = current
+  setStructuredAgentSessionHost(current.host)
+  const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
+  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
+  vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  let dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
+  let rpc = 0
+  const dispatch = (
+    method: string,
+    params: unknown,
+    extra: Record<string, unknown> = {},
+    options?: RpcDispatchStreamingOptions
+  ) =>
+    dispatcher.dispatch(
+      { id: `rpc-${++rpc}`, authToken: 'test-token', method, params, ...extra },
+      options
+    )
+  const send = (requestId: string, text: string, options: { now?: true; replayOnly?: true } = {}) =>
+    dispatch(
+      'agent.send',
+      { id: ADDRESS, text, ...(options.now ? { now: true } : {}) },
+      {
+        orchestrationRequestId: requestId,
+        ...(options.replayOnly
+          ? { orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION }
+          : {})
+      }
+    )
+  const wait = async (requestId: string, timeoutMs = 50): Promise<AgentWaitResult> =>
+    resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
+  /** Orca quits and starts again over the same orchestration database and chat records. */
+  const restart = async (): Promise<void> => {
+    await current.quitRestartHostProcess()
+    setStructuredAgentSessionHost(current.host)
+    h.reopenDatabase()
+    dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
+  }
+  return { ...state, rig: current, dispatch, send, wait, restart }
+}
+
+function resultOf<T>(response: RpcResponse): T {
+  if (!response.ok) {
+    throw new Error(`${response.error.code}: ${response.error.message}`)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call names the method whose result type it reads
+  return response.result as T
+}
+
+function receiptOf(response: RpcResponse): AgentSendReceipt {
+  const result = resultOf<AgentSendResult>(response)
+  if (result.status !== 'accepted') {
+    throw new Error(`send refused: ${result.message}`)
+  }
+  return result.receipt
+}
+
+/** Writes the provider's record of one turn, as its lifecycle stream does. */
+async function writeTurn(
+  current: QueuedMessageTestRig,
+  clientMessageId: string,
+  turnId: string,
+  state: AgentJournalTurnLifecycleState,
+  outcome?: AgentJournalTurnOutcome
+): Promise<void> {
+  current.providerEvents().appendLifecycleBatch!(
+    `${turnId}:${state}:${outcome ?? 'none'}`,
+    [
+      {
+        kind: 'item',
+        identity: { provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal: 0 },
+        body: {
+          kind: 'turn',
+          turnId,
+          userItemId: agentJournalSubmissionKey(clientMessageId),
+          state,
+          startedAt: HOST_TEST_NOW,
+          ...(state === 'running' ? {} : { completedAt: HOST_TEST_NOW + 1 }),
+          ...(outcome ? { outcome } : {})
+        },
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    ],
+    { lifecycle: true }
+  )
+  await current.host.flushStreamedEvents(CHAT)
+}
+
+/** A person's turn the chat is running, so the next sends queue behind it. */
+async function liveTurn(current: QueuedMessageTestRig, turnId: string): Promise<string> {
+  const id = await current.workingSend()
+  await current.settleAccepted(id, turnId)
+  await writeTurn(current, id, turnId, 'running')
+  return id
+}
+
+/** The submission the chat handed the card over as, once it has. */
+async function handoffOf(current: QueuedMessageTestRig, draftId: string): Promise<string> {
+  let id = ''
+  await eventually(async () => {
+    id = await current.handoffId(draftId)
+  })
+  return id
+}
+
+/** Every input the chat holds for one operation: its submissions, handoffs and card. */
+async function inputsFor(current: QueuedMessageTestRig, operationId: string): Promise<number> {
+  const journal = await readTestHostJournal(current.host, CHAT)
+  const cards = await current.drafts()
+  return (
+    journal.submissions.filter(
+      (entry) => entry.clientMessageId === operationId || entry.queuedMessageId === operationId
+    ).length + cards.filter((card) => card.messageId === operationId).length
+  )
+}
+
+const REQUEST_A = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
+const REQUEST_B = '1e7a4a1f-7c1e-4c9f-8e5d-4a3b2c1d0e9f'
+const REQUEST_C = '2f8b5b20-8d2f-4da0-9f6e-5b4c3d2e1fa0'
+
+it('mints the chat its own operation ID and saves it before the chat is called', async () => {
+  const { send, db, rig: current } = await start()
+  const fingerprint = db.getOrCreateLocalMutationCallerFingerprint()
+  const realSend = current.host.send
+  const seen: { operationId: string; pending: unknown }[] = []
+  vi.spyOn(current.host, 'send').mockImplementation(async (caller, params) => {
+    const row = db.getMutationReceipt(fingerprint, REQUEST_A)
+    seen.push({
+      operationId: params.envelope.clientOperationId,
+      pending: row?.state === 'pending' ? JSON.parse(row.receipt ?? 'null') : null
+    })
+    return realSend(caller, params)
+  })
+
+  const receipt = receiptOf(await send(REQUEST_A, 'hello'))
+
+  expect(seen).toHaveLength(1)
+  const [{ operationId, pending }] = seen
+  // The chat's own `<13-digit ms>-<32 hex>` shape, never the transport's UUID.
+  expect(operationId).toMatch(/^\d{13}-[0-9a-f]{32}$/)
+  expect(pending).toMatchObject({ chat: { sessionId: CHAT, operationId } })
+  expect(receipt).toMatchObject({
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT,
+    delivery: 'admitted_submitted',
+    chat: { sessionId: CHAT, operationId }
+  })
+  // The request UUID itself would have been refused by the chat.
+  const refused = await realSend(
+    QUEUED_RIG_CALLER,
+    structuredAgentSessionMessageSendMutation({
+      sessionId: CHAT,
+      clientOperationId: REQUEST_B,
+      expectedRuntimeFence: receipt.chat.fence,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+    })
+  )
+  expect(refused).toMatchObject({ ok: false, refusal: { code: 'agent_session_operation_invalid' } })
+})
+
+it('refuses a terminal agent before anything is woken or written', async () => {
+  const { dispatch, db, rig: current } = await start()
+  const terminalAgent = testOrcaSessionId('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')
+  vi.spyOn(agentHookServer, 'isTerminalAgentId').mockResolvedValue(true)
+  const sendSpy = vi.spyOn(current.host, 'send')
+
+  const response = await dispatch(
+    'agent.send',
+    { id: `orca_session_id:${terminalAgent}`, text: 'hello' },
+    { orchestrationRequestId: REQUEST_A }
+  )
+
+  expect(response).toMatchObject({
+    ok: false,
+    error: { code: 'agent_terminal_unsupported', data: { effectsApplied: false } }
+  })
+  expect(sendSpy).not.toHaveBeenCalled()
+  // Refused before effects, so no receipt is kept for a retry to replay.
+  expect(db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)).toBe(
+    undefined
+  )
+})
+
+it('two same-text sends behind a live turn each end with their own turn', async () => {
+  const { send, wait, rig: current } = await start()
+  const person = await liveTurn(current, 'person-turn')
+  const first = receiptOf(await send(REQUEST_A, 'same text'))
+  const second = receiptOf(await send(REQUEST_B, 'same text'))
+  expect([first.delivery, second.delivery]).toEqual(['admitted_queued', 'admitted_queued'])
+  expect(first.chat.fingerprint).toBe(second.chat.fingerprint)
+
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'queued' })
+  // The turn running when they were sent ends: neither message's turn has.
+  await writeTurn(current, person, 'person-turn', 'completed', 'success')
+  const firstHandoff = await handoffOf(current, first.chat.operationId)
+  expect((await wait(REQUEST_A)).status).toBe('timed_out')
+  expect((await wait(REQUEST_B)).status).toBe('timed_out')
+
+  await current.settleAccepted(firstHandoff, 'first-turn')
+  await writeTurn(current, firstHandoff, 'first-turn', 'running')
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
+  await writeTurn(current, firstHandoff, 'first-turn', 'completed', 'success')
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
+  // The same text in the turn that just ended is not the second message's turn.
+  expect((await wait(REQUEST_B)).status).toBe('timed_out')
+
+  const secondHandoff = await handoffOf(current, second.chat.operationId)
+  await current.settleAccepted(secondHandoff, 'second-turn')
+  await writeTurn(current, secondHandoff, 'second-turn', 'completed', 'failure')
+  expect(await wait(REQUEST_B)).toMatchObject({ status: 'done', turn: 'own', outcome: 'failure' })
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+})
+
+it('an edited card never completes as the message that was sent', async () => {
+  const { send, wait, rig: current } = await start()
+  await liveTurn(current, 'person-turn')
+  const sent = receiptOf(await send(REQUEST_A, 'original'))
+  const fields = {
+    messageId: sent.chat.operationId,
+    text: 'edited',
+    expectedBodyFingerprint: sent.chat.fingerprint
+  }
+  expect(
+    await current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      ...fields,
+      envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+    })
+  ).toMatchObject({ ok: true })
+
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'edited' })
+})
+
+it('a steer with only a planned turn proves nothing; the exact shared turn does', async () => {
+  const { send, wait, rig: current } = await start()
+  await liveTurn(current, 'person-turn')
+  const planned = receiptOf(await send(REQUEST_A, 'steer one', { now: true }))
+  await eventually(async () =>
+    expect((await current.submission(planned.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  // Accepted with no record of the turn it joined: its planned scope alone is no proof.
+  await current.settleAccepted(planned.chat.operationId, 'steer-one-echo')
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'shared_unattributed' })
+
+  const joined = receiptOf(await send(REQUEST_B, 'steer two', { now: true }))
+  await eventually(async () =>
+    expect((await current.submission(joined.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  const turn = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId: 'person-turn', ordinal: 0 }
+  await current.host.settleLateDispatch({
+    sessionId: CHAT,
+    clientMessageId: joined.chat.operationId,
+    providerIdentity: { ...turn, turnId: 'turn-steer-two-echo' },
+    answeredInTurn: { turn, via: 'steer' }
+  })
+  expect(await wait(REQUEST_B)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
+})
+
+it('each kind of end gives its own verdict', async () => {
+  const { send, wait, rig: current } = await start()
+  const ends: [string, AgentJournalTurnLifecycleState, AgentJournalTurnOutcome | undefined, unknown][] = [
+    [REQUEST_A, 'interrupted', 'cancellation', { status: 'done', outcome: 'cancellation' }],
+    [REQUEST_B, 'completed', 'superseded', { status: 'unproven', reason: 'superseded' }],
+    [REQUEST_C, 'interrupted', undefined, { status: 'unproven', reason: 'interrupted' }]
+  ]
+  for (const [requestId, state, outcome, verdict] of ends) {
+    const sent = receiptOf(await send(requestId, `message ${requestId}`))
+    await eventually(async () =>
+      expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
+    )
+    await current.settleAccepted(sent.chat.operationId, `turn-${requestId}`)
+    await writeTurn(current, sent.chat.operationId, `turn-${requestId}`, 'running')
+    await writeTurn(current, sent.chat.operationId, `turn-${requestId}`, state, outcome)
+    expect(await wait(requestId)).toMatchObject(verdict)
+  }
+})
+
+it('a send the agent refused before any turn is refused, never done', async () => {
+  const { send, wait, rig: current } = await start()
+  const sent = receiptOf(await send(REQUEST_A, 'refuse me'))
+  await eventually(async () =>
+    expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  await current.settleRejected(sent.chat.operationId, 'The model is not available.')
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'refused', reason: 'rejected_before_turn' })
+})
+
+it('after a restart the journal still proves the end, and a replaced context fences it', async () => {
+  const { send, wait, restart, rig: current } = await start()
+  const sent = receiptOf(await send(REQUEST_A, 'survive a restart'))
+  await eventually(async () =>
+    expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
+  )
+  await current.settleAccepted(sent.chat.operationId, 'restart-turn')
+  await writeTurn(current, sent.chat.operationId, 'restart-turn', 'completed', 'success')
+
+  await restart()
+
+  expect(await wait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
+  // The same records under a context the message never entered.
+  const { readAgentSendVerdict } = await import('./agent-conversation-wait')
+  expect(
+    await readAgentSendVerdict(current.host, { ...sent.chat, epoch: 'replaced-context' })
+  ).toEqual({ status: 'fenced', reason: 'context_replaced' })
+})
+
+it('a lost reply after admission replays once after a restart, never sending twice', async () => {
+  const { send, wait, restart, db, rig: current } = await start()
+  const realSend = current.host.send
+  vi.spyOn(current.host, 'send').mockImplementationOnce(async (caller, params) => {
+    await realSend(caller, params)
+    throw new Error('connection to the chat lost')
+  })
+  const lost = await send(REQUEST_A, 'exactly once')
+  expect(lost.ok).toBe(false)
+  const row = db.getMutationReceipt(db.getOrCreateLocalMutationCallerFingerprint(), REQUEST_A)
+  expect(row?.state).toBe('pending')
+  const { chat }: AgentSendReceipt = JSON.parse(row?.receipt ?? 'null')
+  expect(await inputsFor(current, chat.operationId)).toBe(1)
+
+  await restart()
+  const replayed = await send(REQUEST_A, 'exactly once', { replayOnly: true })
+
+  expect(resultOf(replayed)).toMatchObject({
+    status: 'accepted',
+    receipt: { chat: { operationId: chat.operationId } },
+    mutation: { requestId: REQUEST_A, replayed: true }
+  })
+  expect(await inputsFor(current, chat.operationId)).toBe(1)
+  expect((await wait(REQUEST_A)).status).not.toBe('unproven')
+})
+
+it('a retry replays its receipt, refuses changed input, and sends nothing without a receipt', async () => {
+  const { send, rig: current } = await start()
+  const sent = receiptOf(await send(REQUEST_A, 'once'))
+  const sendSpy = vi.spyOn(current.host, 'send')
+
+  expect(resultOf(await send(REQUEST_A, 'once', { replayOnly: true }))).toMatchObject({
+    receipt: { chat: { operationId: sent.chat.operationId } },
+    mutation: { replayed: true }
+  })
+  expect(await send(REQUEST_A, 'different', { replayOnly: true })).toMatchObject({
+    ok: false,
+    error: { code: 'request_mismatch' }
+  })
+  // Another host, or one that evicted the receipt, has nothing to replay.
+  expect(await send(REQUEST_B, 'once', { replayOnly: true })).toMatchObject({
+    ok: false,
+    error: { code: 'retry_not_replayable' }
+  })
+  expect(sendSpy).not.toHaveBeenCalled()
+  expect(await inputsFor(current, sent.chat.operationId)).toBe(1)
+})
+
+it('evicts only completed receipts, oldest completion first, and a wait after says unproven', async () => {
+  const { send, wait, db } = await start()
+  const caller = db.getOrCreateLocalMutationCallerFingerprint()
+  receiptOf(await send(REQUEST_A, 'admitted first'))
+  receiptOf(await send(REQUEST_B, 'admitted second'))
+  const setUpdated = (requestId: string, at: string) =>
+    db.db
+      .prepare(
+        `UPDATE mutation_receipts SET updated_at = datetime('now', ?) WHERE caller_fingerprint = ? AND request_id = ?`
+      )
+      .run(at, caller, requestId)
+  // The later-admitted send finished earlier.
+  setUpdated(REQUEST_A, '-1 day')
+  setUpdated(REQUEST_B, '-20 days')
+  const count = () =>
+    Number(db.db.prepare('SELECT receipt_count AS n FROM mutation_receipt_ledger').get()?.n)
+  // An old unresolved row and enough newer completed rows to fill the ledger.
+  db.db
+    .prepare(
+      `INSERT INTO mutation_receipts (caller_fingerprint, request_id, method, payload_hash, state, updated_at)
+       VALUES ('other-caller', 'old-pending', 'agent.send', 'hash', 'pending', datetime('now', '-40 days'))`
+    )
+    .run()
+  db.db
+    .prepare(
+      `WITH RECURSIVE n(value) AS (VALUES (1) UNION ALL SELECT value + 1 FROM n WHERE value < ?)
+       INSERT INTO mutation_receipts (caller_fingerprint, request_id, method, payload_hash, state, receipt, updated_at)
+       SELECT 'other-caller', printf('filler_%05d', value), 'agent.send', 'hash', 'completed', 'null',
+              datetime('now', '-10 days')
+       FROM n`
+    )
+    .run(MUTATION_RECEIPT_MAX_ROWS - count())
+  expect(count()).toBe(MUTATION_RECEIPT_MAX_ROWS)
+
+  // A new send makes room by evicting the oldest completions: the second send, not the first.
+  receiptOf(await send(REQUEST_C, 'makes room'))
+
+  expect(db.getMutationReceipt(caller, REQUEST_B)).toBeUndefined()
+  expect(db.getMutationReceipt(caller, REQUEST_A)?.state).toBe('completed')
+  expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
+  expect(await wait(REQUEST_B)).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
+  expect(await send(REQUEST_B, 'admitted second', { replayOnly: true })).toMatchObject({
+    ok: false,
+    error: { code: 'retry_not_replayable' }
+  })
+
+  // Age eviction also takes only completed rows.
+  setUpdated(REQUEST_A, '-31 days')
+  receiptOf(await send('3a9c6c31-9e3a-4eb1-8a7f-6c5d4e3f2a1b', 'after a month'))
+  expect(db.getMutationReceipt(caller, REQUEST_A)).toBeUndefined()
+  expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
+})
+
+it('waits as a long poll, subscribed before it reads, and lets go on every exit', async () => {
+  expect(classifyRuntimeLongPoll({ id: 'x', authToken: 't', method: 'agent.wait' })).toBe('wait')
+  const { send, wait, dispatch, rig: current } = await start()
+  const person = await liveTurn(current, 'person-turn')
+  const sent = receiptOf(await send(REQUEST_A, 'queued'))
+  const order: string[] = []
+  let live = 0
+  const completions = current.host.subscribeTurnCompletions
+  vi.spyOn(current.host, 'subscribeTurnCompletions').mockImplementation((subscriber) => {
+    order.push('subscribe')
+    live += 1
+    const stop = completions(subscriber)
+    return () => {
+      live -= 1
+      stop()
+    }
+  })
+  const subscribe = current.host.subscribe
+  vi.spyOn(current.host, 'subscribe').mockImplementation(async (input) => {
+    live += 1
+    const stop = await subscribe(input)
+    return () => {
+      live -= 1
+      stop()
+    }
+  })
+  const reads = current.host.journalReads
+  const journalReads = vi.spyOn(current.host, 'journalReads').mockImplementation(async (id) => {
+    order.push('read')
+    return reads(id)
+  })
+
+  // Timeout.
+  expect((await wait(REQUEST_A, 30)).status).toBe('timed_out')
+  expect(order[0]).toBe('subscribe')
+  expect(live).toBe(0)
+
+  // Abort: the client went away.
+  const controller = new AbortController()
+  const aborted = dispatch(
+    'agent.wait',
+    { requestId: REQUEST_A, timeoutMs: 60_000 },
+    {},
+    { signal: controller.signal }
+  )
+  await vi.waitFor(() => expect(live).toBe(2))
+  controller.abort()
+  expect(resultOf<AgentWaitResult>(await aborted).status).toBe('timed_out')
+  expect(live).toBe(0)
+
+  // Error: the journal can't be read.
+  journalReads.mockRejectedValueOnce(new Error('journal unreadable'))
+  expect(await wait(REQUEST_A, 30)).toMatchObject({ status: 'unproven', reason: 'unread' })
+  expect(live).toBe(0)
+
+  // Done.
+  await writeTurn(current, person, 'person-turn', 'completed', 'success')
+  const handoff = await handoffOf(current, sent.chat.operationId)
+  await current.settleAccepted(handoff, 'queued-turn')
+  await writeTurn(current, handoff, 'queued-turn', 'completed', 'success')
+  expect((await wait(REQUEST_A, 30)).status).toBe('done')
+  expect(live).toBe(0)
+
+  // The server bounds the wait.
+  expect(await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 600_001 })).toMatchObject(
+    { ok: false, error: { code: 'invalid_argument' } }
+  )
+})
