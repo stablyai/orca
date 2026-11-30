@@ -72,6 +72,7 @@ export class SessionMcpTools {
       terminal?: boolean
       /** A chat's launch the terminal daemon runs, whose agent may outlive the app on its front. */
       keepFor?: ToolRelayKeep
+      hostRevocationGeneration?: number
     },
     sources: { own?: readonly BotToolServer[]; host?: SessionHostMcpServers | undefined }
   ): Promise<SessionMcpTools> {
@@ -99,7 +100,12 @@ export class SessionMcpTools {
     const { origin, token, front } = await relay.grant(
       launch.bot?.botId ?? MCP_HOST_LIST_RELAY_OWNER,
       folders,
-      launch.keepFor === undefined ? {} : { keepFor: launch.keepFor }
+      {
+        ...(launch.keepFor === undefined ? {} : { keepFor: launch.keepFor }),
+        ...(launch.hostRevocationGeneration === undefined
+          ? {}
+          : { hostRevocationGeneration: launch.hostRevocationGeneration })
+      }
     )
     const tokenName = launch.bot ? BOT_TOOLS_TOKEN_ENV : MCP_TOKEN_ENV
     // Claude and Pi expand `${VAR}` in a server's headers, so their config names only the variable.

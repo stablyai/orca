@@ -47,8 +47,6 @@ export class BotToolRelay {
   private readonly problems = new BoundedMap<string, string>({ maxEntries: 1_000 })
   private readonly admission = new RelayAdmission()
   private readonly hostCalls = new WeakSet<RelayCall>()
-  /** Bots whose host MCP access was revoked this run; cleared only on a fresh grant with `host`. */
-  private readonly hostRevoked = new Set<string>()
 
   constructor(
     private readonly fetchUpstream: upstreamClient.RelayFetch,
@@ -56,6 +54,11 @@ export class BotToolRelay {
     /** Read when used: the host list's processes import modules that import this one. */
     private readonly processes: () => sharedProcesses.RelayProcesses | null = () => null
   ) {}
+
+  /** Current host-MCP revocation generation for `owner`; pass to `grant` to guard async reads. */
+  hostRevocationGeneration(owner: string): number {
+    return this.kept.hostRevocationGeneration(owner)
+  }
 
   /**
    * The relay's address and the owner's token for this run of Orca; starts listening on first use.
@@ -65,13 +68,16 @@ export class BotToolRelay {
     owner: string,
     folders: grants.RelayFolders,
     /** A chat's launch, whose agent may outlive this app: it gets a daemon-held front when it can. */
-    options: { keepFor?: ToolRelayKeep } = {}
+    options: { keepFor?: ToolRelayKeep; hostRevocationGeneration?: number } = {}
   ): Promise<RelayGrantAnswer> {
-    if (folders.host !== undefined) {
-      this.hostRevoked.delete(owner)
-    }
     const origin = async () => `http://127.0.0.1:${await this.listen()}`
-    return this.kept.grant(owner, folders, origin, options.keepFor)
+    return this.kept.grant(
+      owner,
+      folders,
+      origin,
+      options.keepFor,
+      options.hostRevocationGeneration
+    )
   }
 
   /** The bot a token was granted to; null once revoked, or for one no kept agent carries. */
@@ -82,7 +88,6 @@ export class BotToolRelay {
 
   /** A deleted bot's token stops working and its calls are cut at once; daemons then drop its kept grants. */
   async revoke(botId: string): Promise<void> {
-    this.hostRevoked.delete(botId)
     const dropped = this.kept.revoke(botId)
     this.admission.abortWhere((call) => call.botId === botId, CREDENTIAL_ENDED)
     await dropped
@@ -90,7 +95,6 @@ export class BotToolRelay {
 
   /** Drops host MCP reach from a bot's live tokens and cuts its in-flight host tool calls. */
   async revokeHostMcp(botId: string, _botFolder?: string): Promise<void> {
-    this.hostRevoked.add(botId)
     this.kept.dropHost(botId)
     this.admission.abortWhere(
       (call) => call.botId === botId && this.hostCalls.has(call),
@@ -117,7 +121,6 @@ export class BotToolRelay {
     this.listening = null
     this.sessions.clear()
     this.problems.clear()
-    this.hostRevoked.clear()
   }
 
   private listen(): Promise<number> {
@@ -176,7 +179,7 @@ export class BotToolRelay {
       if (!grant) {
         throw new RelayRefusal(401, 'This tool needs the bot’s Orca token.')
       }
-      const hostAllowed = isMcpServersFeatureEnabled() && !this.hostRevoked.has(grant.owner)
+      const hostAllowed = isMcpServersFeatureEnabled() && !this.kept.isHostRevoked(grant.owner)
       const folder = match.scope === 'host' && !hostAllowed ? undefined : grant.folders[match.scope]
       if (!folder) {
         throw new RelayRefusal(404, 'This token has no such tool.')

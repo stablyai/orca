@@ -90,11 +90,13 @@ export async function sessionMcpLaunchTools(
   record: LaunchRecord,
   launchDirectory: string,
   deps: {
-    relay?: Pick<BotToolRelay, 'grant'>
+    relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
     hostFolder?: string
     relays?: boolean
     /** The launch attempt the tools are for; its front pin is its own. */
     spawnToken?: string
+    /** Live check for whether the bot is still opted in to host MCP right before granting. */
+    isHostMcpEnabled?: () => boolean
   } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
@@ -110,23 +112,33 @@ export async function sessionMcpLaunchTools(
         }
       : {}
   if (bot) {
+    const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
     // A bot's home isn't one of the user's workspaces: it follows the "later" workspace default.
     const read = bot.hostMcpServers
       ? await hostServersFor(record.provider, { key: null }, deps.hostFolder)
       : undefined
+    // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
+    const stillEnabled =
+      bot.hostMcpServers === true &&
+      (deps.isHostMcpEnabled ? deps.isHostMcpEnabled() : true) &&
+      (hostGen === undefined || relay.hostRevocationGeneration?.(bot.id) === hostGen)
     // A list it can't read keeps the token's reach, so the bot's running chats keep theirs.
-    const host = read?.host ?? botHostMcpAccess(bot.hostMcpServers === true, deps.hostFolder)
+    const host = stillEnabled ? (read?.host ?? botHostMcpAccess(true, deps.hostFolder)) : undefined
     const tools = await SessionMcpTools.for(
       relay,
       {
         bot: { botId: bot.id, folder: launchDirectory },
         agent: record.provider,
-        ...keep
+        ...keep,
+        ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })
       },
       { own: own.servers, ...(host ? { host } : {}) }
     )
-    return { tools, launched: { bot: own.launched, host: read?.launched ?? null } }
+    return {
+      tools,
+      launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
+    }
   }
   const key = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   const read = await hostServersFor(record.provider, { key }, deps.hostFolder)

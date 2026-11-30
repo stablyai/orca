@@ -103,9 +103,14 @@ async function projectNamesIn(agent: string, cwd: string): Promise<Set<string>> 
 export async function mcpServerConnection(
   runtime: CallerRuntime,
   caller: McpConnectCaller,
-  deps: { relay?: Pick<BotToolRelay, 'grant'>; folder?: string } = {}
+  deps: {
+    relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
+    folder?: string
+  } = {}
 ): Promise<McpServerConnection> {
-  const { workspace, relayOwner, botFolder } = callerTarget(runtime, caller)
+  const { workspace, relayOwner } = callerTarget(runtime, caller)
+  const relay = deps.relay ?? botToolRelay
+  const hostGen = relay.hostRevocationGeneration?.(relayOwner)
   const folder = deps.folder ?? mcpHostListFolder()
   const server = await mcpServerForLaunch(caller.id, caller.agent, workspace, folder)
   if (
@@ -115,10 +120,19 @@ export async function mcpServerConnection(
     return { on: false }
   }
   const viaRelay = async (address: (origin: string) => string) => {
-    const { origin, token } = await (deps.relay ?? botToolRelay).grant(relayOwner, {
-      ...(botFolder ? { bot: botFolder } : {}),
-      host: folder
-    })
+    // Re-check opt-in and revocation generation right before granting so a concurrent disable wins.
+    const latest = callerTarget(runtime, caller)
+    if (hostGen !== undefined && relay.hostRevocationGeneration?.(latest.relayOwner) !== hostGen) {
+      throw notForCaller('This bot no longer uses this host’s MCP servers.')
+    }
+    const { origin, token } = await relay.grant(
+      latest.relayOwner,
+      {
+        ...(latest.botFolder ? { bot: latest.botFolder } : {}),
+        host: folder
+      },
+      hostGen === undefined ? {} : { hostRevocationGeneration: hostGen }
+    )
     return {
       on: true as const,
       url: address(origin),

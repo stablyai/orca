@@ -72,15 +72,42 @@ export class RelayGrants {
   private readonly tokens = new Map<string, string>()
   /** Each owner's token hashes, kept agents' included. */
   private readonly hashesOf = new Map<string, Set<string>>()
+  /** Per-owner host MCP revocation state and monotonic generation to guard async grants. */
+  private readonly hostRevocation = new Map<string, { gen: number; active: boolean }>()
+
+  /** Monotonic host-MCP revocation generation for `owner`. */
+  hostRevocationGeneration(owner: string): number {
+    return this.hostRevocation.get(owner)?.gen ?? 0
+  }
+
+  /** True while `owner` has an active host-MCP revocation not yet superseded by a fresh host grant. */
+  isHostRevoked(owner: string): boolean {
+    return this.hostRevocation.get(owner)?.active === true
+  }
 
   /** The owner's token, now reaching only `folders`, as the owner's latest launch named them. */
-  grant(owner: string, folders: RelayFolders): string {
+  grant(owner: string, folders: RelayFolders, hostRevocationGeneration?: number): string {
+    const staleHostGrant =
+      folders.host !== undefined &&
+      hostRevocationGeneration !== undefined &&
+      hostRevocationGeneration !== this.hostRevocationGeneration(owner)
+    const effective = staleHostGrant
+      ? folders.bot !== undefined
+        ? { bot: folders.bot }
+        : {}
+      : folders
+    if (folders.host !== undefined && !staleHostGrant) {
+      const current = this.hostRevocation.get(owner)
+      if (current) {
+        current.active = false
+      }
+    }
     let token = this.tokens.get(owner)
     if (!token) {
       token = randomBytes(32).toString('base64url')
       this.tokens.set(owner, token)
     }
-    const reach = resolvedFolders(folders)
+    const reach = resolvedFolders(effective)
     // Every token of the owner, kept agents' included, reaches only what its latest launch named.
     for (const hash of this.hashesOf.get(owner) ?? []) {
       const grant = this.grants.get(hash)
@@ -122,6 +149,7 @@ export class RelayGrants {
 
   /** Removes host MCP list access from every token of `owner`, keeping any bot home reach. */
   dropHost(owner: string): void {
+    this.hostRevocation.set(owner, { gen: this.hostRevocationGeneration(owner) + 1, active: true })
     for (const hash of this.hashesOf.get(owner) ?? []) {
       const grant = this.grants.get(hash)
       if (grant?.folders.host !== undefined) {
@@ -136,6 +164,7 @@ export class RelayGrants {
 
   /** Every token of the owner stops working, kept agents' included. */
   revoke(owner: string): void {
+    this.hostRevocation.delete(owner)
     for (const hash of this.hashesOf.get(owner) ?? []) {
       this.grants.delete(hash)
     }
@@ -147,6 +176,7 @@ export class RelayGrants {
     this.grants.clear()
     this.tokens.clear()
     this.hashesOf.clear()
+    this.hostRevocation.clear()
   }
 
   private set(hash: string, grant: RelayGrant): void {
