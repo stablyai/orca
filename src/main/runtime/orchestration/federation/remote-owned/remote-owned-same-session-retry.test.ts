@@ -11,6 +11,7 @@ import {
   type WorkerReleaseFixture
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { getRemotePlacement } from '../../db/remote-owned/remote-placements'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import type {
@@ -41,7 +42,13 @@ type Attempt = { taskId: string; dispatchId: string; resourceId: string }
  *  is an older Orca, which drops the flag it does not know and does not advertise it. */
 /** `restartBeforeSend`: the server restarts, as an Orca of that age, after its status was read for
  *  the next request and before that request reaches it. */
-type ServerHost = { runtimeId: string; older: boolean; restartBeforeSend?: { older: boolean } }
+/** `loseNextReply`: the next request reaches the server, which runs it, but its reply is lost. */
+type ServerHost = {
+  runtimeId: string
+  older: boolean
+  restartBeforeSend?: { older: boolean }
+  loseNextReply?: boolean
+}
 
 /** What reached a pane's process: the paste, then Enter, each tagged with the process it reached. */
 type Write = { to: string | null; data: 'paste' | 'enter' }
@@ -94,6 +101,10 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
           } satisfies RuntimeRpcResponse<unknown>
         }
         const { reuseRetainedSession: _dropped, ...known } = Object(params)
+        const loseReply = host.loseNextReply === true && method === 'orchestration.workerStart'
+        if (loseReply) {
+          host.loseNextReply = false
+        }
         const answered: RuntimeRpcResponse<unknown> = await serverRpc.dispatch(
           {
             id: `from_home_${calls}`,
@@ -109,6 +120,9 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
             clientKind: 'runtime'
           }
         )
+        if (loseReply) {
+          throw new Error('The connection closed before the reply arrived.')
+        }
         return answered
       }
     }
@@ -619,6 +633,25 @@ describe('worker-start --on --same-session through both Orcas’ RPC boundaries'
       )
     ).rejects.toMatchObject<Failure>({ code: 'invalid_argument' })
     expectNothingStarted(failed)
+  })
+
+  it('keeps the Task placed when a retry of a start whose reply was lost cannot be sent', async () => {
+    const failed = await failedOnServer()
+    host.loseNextReply = true
+    // The server starts the retry, but this computer never hears back.
+    await expect(retry(failed, 'req_lost')).rejects.toBeDefined()
+    const started = latestOnServer(failed.taskId)
+    expect(started.id).not.toBe(failed.dispatchId)
+
+    // The same request again, once the server restarted onto an older Orca: not sent this time.
+    host.restartBeforeSend = { older: true }
+    await expect(retry(failed, 'req_lost')).rejects.toMatchObject<Failure>({
+      code: 'operation_unknown'
+    })
+    // The started attempt keeps its placement here, so no second start runs for the Task.
+    expect(getRemotePlacement(home.db, failed.taskId)).toBeDefined()
+    expect(home.db.getTask(failed.taskId)?.status).toBe('dispatched')
+    expect(latestOnServer(failed.taskId).id).toBe(started.id)
   })
 
   it('is refused for a start this computer runs for its own coordinator', async () => {

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { COMMAND_SPECS } from '../../specs'
 import { parseArgs, validateCommandAndFlags } from '../../arguments/args'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
+import { runtimeRestartedSincePreflightError } from '../../runtime/connection/runtime-restarting-error'
+import { ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './worker-launch-handler'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -21,8 +23,16 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-/** worker-start as typed, against a runtime that answers nothing: any call it makes is the error. */
-async function workerStart(args: string[]): Promise<unknown> {
+type Call = (method: string, params?: unknown, options?: RuntimeCallOptions) => Promise<unknown>
+
+/** A runtime that answers nothing: any call the handler makes is the error. */
+const refuseEveryCall: Call = async (method) => {
+  called.push(method)
+  throw new RuntimeClientError('reached_runtime', 'The runtime was called.')
+}
+
+/** worker-start as typed, against `call` (by default a runtime that answers nothing). */
+async function workerStart(args: string[], call: Call = refuseEveryCall): Promise<unknown> {
   const argv = ['orchestration', 'worker-start', ...args]
   const parsed = parseArgs(
     argv,
@@ -30,14 +40,8 @@ async function workerStart(args: string[]): Promise<unknown> {
     COMMAND_SPECS
   )
   validateCommandAndFlags(COMMAND_SPECS, parsed)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a runtime that refuses every call; the handler reads only these members before its first call.
-  const client = {
-    isRemote: false,
-    call: async (method: string) => {
-      called.push(method)
-      throw new RuntimeClientError('reached_runtime', 'The runtime was called.')
-    }
-  } as unknown as RuntimeClient
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a runtime the test answers for; the handler reads only these members on these paths.
+  const client = { isRemote: false, call } as unknown as RuntimeClient
   return ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
     flags: parsed.flags,
     client,
@@ -63,4 +67,35 @@ it('asks the runtime only for a valid --same-session retry', async () => {
   expect(await workerStart(['--same-session', ...RETRY])).toMatchObject({
     code: 'reached_runtime'
   })
+})
+
+it('sends a --same-session start only to the runtime whose status allowed it', async () => {
+  // The runtime that answered the status read restarts, onto an older Orca, before the start.
+  let runtime = {
+    id: 'rt_1',
+    capabilities: [ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY]
+  }
+  const startsReached: string[] = []
+  const error = await workerStart(
+    ['--same-session', ...RETRY],
+    async (method, _params, options) => {
+      if (method === 'status.get') {
+        const answered = runtime
+        runtime = { id: 'rt_2', capabilities: [] }
+        return { result: { runtimeId: answered.id, capabilities: answered.capabilities } }
+      }
+      // As the client keeps it: a request pinned to another runtime is refused before it is sent.
+      if (options?.preflightRuntimeId && options.preflightRuntimeId !== runtime.id) {
+        throw runtimeRestartedSincePreflightError()
+      }
+      if (method === 'orchestration.workerStart') {
+        startsReached.push(runtime.id)
+      }
+      throw new RuntimeClientError('reached_runtime', 'The runtime was called.')
+    }
+  )
+
+  expect(error).toMatchObject({ code: 'runtime_unavailable', data: { requestSent: false } })
+  // An older Orca would drop --same-session and start a fresh agent; it got no start at all.
+  expect(startsReached).toEqual([])
 })

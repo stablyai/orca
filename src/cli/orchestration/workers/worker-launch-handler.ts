@@ -44,12 +44,15 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminal = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
-      const status = await client.call<RuntimeStatus>('status.get')
+    // One status read for every capability this start needs, and the start goes only to the
+    // runtime that answered it: one restarted since (perhaps older) refuses it unsent.
+    const status =
+      model || effort || reuseRetainedSession
+        ? (await client.call<RuntimeStatus>('status.get')).result
+        : undefined
+    if (status && (model || effort)) {
       if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
+        !status.capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
@@ -57,13 +60,10 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         )
       }
     }
-    if (reuseRetainedSession) {
+    if (status && reuseRetainedSession) {
       // An older Orca would drop the flag and start a fresh agent, so it is refused here instead.
-      const status = await client.call<RuntimeStatus>('status.get')
       if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY
-        )
+        !status.capabilities?.includes(ORCHESTRATION_RETRY_IN_RETAINED_SESSION_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
@@ -111,7 +111,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      status ? { preflightRuntimeId: status.runtimeId } : undefined
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

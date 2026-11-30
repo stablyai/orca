@@ -15,7 +15,8 @@ export async function callOrchestrationMutation<TResult>(
   flags: Map<string, string | boolean>,
   method: string,
   params: unknown,
-  options?: { timeoutMs?: number; orchestrationCapability?: string },
+  /** `preflightRuntimeId`: send only to the runtime a capability read just answered. */
+  options?: { timeoutMs?: number; orchestrationCapability?: string; preflightRuntimeId?: string },
   retryBudgetMs = 0
 ) {
   // Reuse one request id so retries replay the mutation instead of applying it twice.
