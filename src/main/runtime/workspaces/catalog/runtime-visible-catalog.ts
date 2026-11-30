@@ -27,6 +27,7 @@ type CatalogSource = Pick<
   RuntimeStore,
   | 'getRepos'
   | 'getProjectGroups'
+  | 'getProjectGroup'
   | 'getFolderWorkspace'
   | 'getFolderWorkspaces'
   | 'getSshTargets'
@@ -39,7 +40,10 @@ function catalogStore(store: CatalogSource) {
     getRepos: () => store.getRepos(),
     getProjectGroups: () => store.getProjectGroups?.() ?? [],
     getFolderWorkspace: (id: string) => store.getFolderWorkspace?.(id),
-    getProjectGroup: (id: string) => store.getProjectGroups?.().find((group) => group.id === id),
+    getProjectGroup: (id: string) =>
+      store.getProjectGroup
+        ? store.getProjectGroup(id)
+        : store.getProjectGroups?.().findLast((group) => group.id === id),
     getFolderWorkspaces: () => store.getFolderWorkspaces?.() ?? [],
     getSshTargets: () => store.getSshTargets?.() ?? [],
     getProjectHostSetups: () => store.getProjectHostSetups?.() ?? []

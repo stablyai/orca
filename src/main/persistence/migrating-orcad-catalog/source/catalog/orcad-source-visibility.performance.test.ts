@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { visibleFolderWorkspace } from './orcad-source-visibility'
+import { runtimeVisibleFolderWorkspace } from '../../../../runtime/workspaces/catalog/runtime-visible-catalog'
 
 // An unreadable cutover journal keeps a fenced target's retained source hidden.
 const userData = mkdtempSync(join(tmpdir(), 'orca-visibility-'))
@@ -76,5 +77,22 @@ describe('reading one visible folder', () => {
     }
 
     expect(visibleFolderWorkspace(store, 'folder-0', () => userData)).toBeNull()
+  })
+
+  it('reads the group by id through the runtime catalog', () => {
+    const row = folder('folder-0')
+    const getProjectGroups = vi.fn(() => [])
+    const store = {
+      getFolderWorkspace: () => row,
+      getFolderWorkspaces: () => [row],
+      getProjectGroup: () => undefined,
+      getProjectGroups,
+      getRepos: () => [],
+      getSshTargets: () => [fencedTarget('source-0')],
+      getProjectHostSetups: () => []
+    }
+
+    expect(runtimeVisibleFolderWorkspace(store, 'folder-0')?.id).toBe('folder-0')
+    expect(getProjectGroups).not.toHaveBeenCalled()
   })
 })

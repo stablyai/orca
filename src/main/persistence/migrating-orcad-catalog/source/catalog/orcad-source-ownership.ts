@@ -30,7 +30,7 @@ export function projectGroupBelongsToOrcadSource(
   return host?.kind === 'ssh' && host.targetId === targetId
 }
 
-/** The SSH targets whose migrated source could own this folder: its scope connection, then its resolved host. */
+/** One row's possible source owners (the predicate `orcadSourceFolderWorkspaceIds` applies per target). */
 export function orcadSourceTargetIdsForFolder(
   state: FolderWorkspaceHostState,
   workspace: FolderWorkspace,
@@ -51,11 +51,15 @@ export function orcadSourceFolderWorkspaceIds(
   const groupConnectionById = new Map(
     state.projectGroups.map((group) => [group.id, group.connectionId])
   )
-  const owned = (workspace: FolderWorkspace): boolean =>
-    orcadSourceTargetIdsForFolder(
-      state,
-      workspace,
-      groupConnectionById.get(workspace.projectGroupId)
-    ).includes(targetId)
+  const owned = (workspace: FolderWorkspace): boolean => {
+    if (
+      (workspace.connectionId ?? groupConnectionById.get(workspace.projectGroupId) ?? null) ===
+      targetId
+    ) {
+      return true
+    }
+    const host = resolveFolderWorkspaceHost(state, workspace.id)
+    return host.kind === 'ssh' && host.targetId === targetId
+  }
   return new Set(state.folderWorkspaces.filter(owned).map((workspace) => workspace.id))
 }
