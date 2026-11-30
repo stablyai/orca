@@ -13,14 +13,23 @@ export function selectBareRecipientOwner(params: {
   ownerRunIds: () => string[]
   /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
   chatRecipient: boolean
+  /** Reply routing: a gone chat never parks a reply in its retired or unrelated Runs. */
+  forReply?: boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
+  /** Whether another live coordinator (not the gone chat itself) currently owns the named Run. */
+  hasOtherCoordinator?: (runId: string) => boolean
   fallback: () => BareRecipientResolution
 }): BareRecipientResolution {
   const { handle } = params
+  let cachedChatReach: BareRecipientResolution | undefined
+  const getChatReach = (): BareRecipientResolution => (cachedChatReach ??= params.fallback())
   const boundRuns = params.boundRuns()
   const addressedRunId = params.explicitRunId ?? params.senderRunId
-  const boundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
+  const boundRun =
+    boundRuns.length > 0 && params.forReply && params.chatRecipient && !getChatReach().ok
+      ? undefined
+      : (boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0])
   if (boundRun) {
     const mismatch = runMismatch(handle, boundRun.id, params.explicitRunId)
     return mismatch ?? { ok: true, to: `run:${boundRun.id}`, runId: boundRun.id }
@@ -45,7 +54,7 @@ export function selectBareRecipientOwner(params: {
   }
 
   const owners = params.ownerRunIds()
-  const chatReach = owners.length > 0 && params.chatRecipient ? params.fallback() : undefined
+  const chatReach = owners.length > 0 && params.chatRecipient ? getChatReach() : cachedChatReach
   const senderRunId = params.senderRunId
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =
@@ -57,7 +66,14 @@ export function selectBareRecipientOwner(params: {
       : undefined
   const ownerRunIds = chatReach?.ok
     ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
-    : owners
+    : params.forReply && params.chatRecipient && chatReach && !chatReach.ok
+      ? owners.filter(
+          (id) =>
+            id === senderRunId &&
+            !params.senderCoordinates?.(id) &&
+            (params.hasOtherCoordinator?.(id) ?? false)
+        )
+      : owners
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(
@@ -108,6 +124,25 @@ function ambiguous(handle: string, addresses: string[]): BareRecipientResolution
     message,
     warning: { code: 'recipient_ambiguous', recipient: handle, message }
   }
+}
+
+export function runHasOtherCoordinator(
+  run:
+    | {
+        legacy: number
+        coordinator_pane_key: string | null
+        coordinator_orca_session_id: string | null
+      }
+    | undefined,
+  closedSessionId: string | undefined
+): boolean {
+  return Boolean(
+    run &&
+    run.legacy === 0 &&
+    (run.coordinator_pane_key !== null ||
+      (run.coordinator_orca_session_id !== null &&
+        run.coordinator_orca_session_id !== closedSessionId))
+  )
 }
 
 export function runMismatch(

@@ -29,9 +29,10 @@ import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import {
-  assertFollowUpForItem,
+  assertFollowUpForQuestion,
+  assertFollowUpTargets,
   planWorkerFollowUp,
-  splitForItem,
+  splitFollowUpTargets,
   startWorkerFollowUp
 } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
@@ -66,7 +67,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         markWorkerDoneMutationEffectFree,
         orchestrationCaller,
         orchestrationCompatibilityEvidence,
-        orchestrationMutation,
         signal
       } = context
       const db = runtime.getOrchestrationDb()
@@ -96,6 +96,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
         : undefined
       if (remoteAttachment && senderPaneKey) {
+        assertFollowUpForQuestion(params.forQuestion, false)
         return sendRemoteMessage({
           params,
           runtime,
@@ -145,8 +146,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         )
       }
 
-      // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
-      const { forItem, params: forParams } = splitForItem(to, params)
+      const { forItem, forQuestion, params: forParams } = splitFollowUpTargets(to, params)
       params = forParams
       const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
       if ('receipt' in botRoute) {
@@ -202,29 +202,25 @@ export const ORCHESTRATION_SEND_METHODS = [
           addressedDispatchId && to === `dispatch:${addressedDispatchId}`
             ? db.getFederatedDispatch(addressedDispatchId)
             : undefined
-        assertFollowUpForItem(forItem, !federatedTarget)
+        assertFollowUpTargets(forItem, forQuestion, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
           const plan = planWorkerFollowUp(db, addressedDispatchId, params.type ?? 'status')
-          assertFollowUpForItem(forItem, plan?.kind === 'start')
+          assertFollowUpTargets(forItem, forQuestion, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
             plan?.kind === 'start'
               ? await startWorkerFollowUp({
-                  ctx: {
-                    runtime,
-                    orchestrationCompatibilityEvidence,
-                    orchestrationCaller,
-                    orchestrationMutation
-                  },
+                  ctx: context,
                   db,
                   plan,
                   from,
                   message: params,
-                  forItem
+                  forItem,
+                  forQuestion
                 })
               : plan
-          assertFollowUpForItem(forItem, followUp?.kind === 'started')
+          assertFollowUpTargets(forItem, forQuestion, followUp?.kind === 'started')
           // The mail started the worker's next turn itself, so nothing holds it; `next` stays last.
           if (followUp?.kind === 'started') {
             if (typeof followUp.receipt.dispatchId === 'string') {

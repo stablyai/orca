@@ -120,6 +120,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       to,
       chat: getOptionalStringFlag(flags, 'chat'),
       item: getOptionalStringFlag(flags, 'item'),
+      forQuestion: getOptionalStringFlag(flags, 'for'),
       ...attachedFiles(flags, cwd),
       run: getOptionalStringFlag(flags, 'run'),
       on: getOptionalStringFlag(flags, 'on'),

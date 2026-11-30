@@ -24,6 +24,7 @@ export function storePeerReply(
     runtime,
     db,
     handle,
+    forReply: true,
     keepLegacyAttachedRouting: true
   })
   const { from, body, ...carried } = presentImportedPeerItem({ kind: 'peer_mail', ...payload })

@@ -25,6 +25,7 @@ import {
   forgetPeerQuestionOut,
   recordPeerQuestionOut
 } from '../../../../orchestration/federation/peer-mail/peer-questions-out'
+import { assertFollowUpForQuestion } from './worker-follow-up'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
@@ -146,6 +147,7 @@ export function withPeerMailSend<R>(
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)
     }
+    assertFollowUpForQuestion(params.forQuestion, false)
     const attested = ctx.orchestrationCompatibilityCallerAuthority
     if (onClient !== undefined) {
       return sendClientAsk({
