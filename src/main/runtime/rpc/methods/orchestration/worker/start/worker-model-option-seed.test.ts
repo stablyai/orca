@@ -17,8 +17,8 @@ import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../orchestration/db/dispatch-row-writer'
 import '../../../../../orchestration/db/attempt-outcome-projection'
-import { createWorkerReleaseFixture } from '../../release/worker-release.test-fixture'
-import { startWorker } from './worker-start-method'
+import { createWorkerReleaseFixture } from '../release/worker-release.test-fixture'
+import { startWorker } from '../worker-start-method'
 
 const SESSION = testOrcaSessionId('7d2e4a1b-9c3f-4e8a-8b12-3f4a5b6c7d8e')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
