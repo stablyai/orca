@@ -66,9 +66,7 @@ export function reconcileUnchangedMobileSessionWorktrees(args: {
   resyncWorktreeIds: Set<string>
   removedWorktreeIds: ReadonlyMap<string, RemovedWorktreeFence>
   getExisting: (worktreeId: string) => RuntimeMobileSessionTabsSnapshot | undefined
-  getAccepted: (
-    worktreeId: string
-  ) =>
+  getAccepted: (worktreeId: string) =>
     | {
         publicationEpoch: string
         rendererTabCount: number

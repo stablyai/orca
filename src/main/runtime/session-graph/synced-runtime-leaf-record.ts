@@ -1,21 +1,29 @@
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeLeafRecord,
-  RuntimePtyRecord
+  RuntimePtyWorktreeRecord
 } from '../terminal/records/runtime-terminal-state-records'
 
 export function buildSyncedRuntimeLeafRecord(args: {
   leaf: RuntimeSyncedLeaf
   existing: RuntimeLeafRecord | undefined
-  existingPty: RuntimePtyRecord | undefined
+  existingPty: RuntimePtyWorktreeRecord | undefined
   ptyId: string | null
   ptyGeneration: number
   connected: boolean
   graphReady: boolean
   graphSyncedAt: number
 }): RuntimeLeafRecord {
-  const { leaf, existing, existingPty, ptyId, ptyGeneration, connected, graphReady, graphSyncedAt } =
-    args
+  const {
+    leaf,
+    existing,
+    existingPty,
+    ptyId,
+    ptyGeneration,
+    connected,
+    graphReady,
+    graphSyncedAt
+  } = args
   const tailSource = existing?.ptyId === ptyId ? existing : existingPty
   return {
     ...leaf,

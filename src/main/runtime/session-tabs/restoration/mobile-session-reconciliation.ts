@@ -190,7 +190,8 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       getAccepted: (worktreeId) => this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId),
       hasStalePreservedTab: (existing, keys) =>
         this.storedMobileSnapshotHasStalePreservedTab(existing, keys),
-      clearAccepted: (worktreeId) => this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
+      clearAccepted: (worktreeId) =>
+        this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
     })
     const includeTitlePublisher =
       this.authoritativeWindowId !== null &&
@@ -292,7 +293,8 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       buildPreserved: (existing) => this.buildPreservedHeadlessMobileSessionSnapshot(existing),
       storePreserved: (worktreeId, preserved) =>
         this.storeMobileSessionSnapshot(worktreeId, preserved),
-      clearAccepted: (worktreeId) => this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId),
+      clearAccepted: (worktreeId) =>
+        this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId),
       removeWorktree: (worktreeId) => {
         this.mobileSessionTabsByWorktree.delete(worktreeId)
         this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
