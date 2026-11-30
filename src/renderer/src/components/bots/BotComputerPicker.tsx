@@ -74,7 +74,10 @@ export function BotComputerPicker({
     )
   useEffect(() => {
     if (needsUpdateCheck) {
-      void refreshUpdates()
+      void refreshUpdates(undefined, {
+        joinInFlight: true,
+        preserveFailureDetails: true
+      }).catch(() => {})
     }
   }, [needsUpdateCheck, refreshUpdates])
 

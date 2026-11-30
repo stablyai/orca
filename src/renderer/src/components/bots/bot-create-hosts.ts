@@ -9,6 +9,7 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
+import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
@@ -324,8 +325,6 @@ export function useBotCreateHost(
 /** Whether the server-update dialog can update a server; any other phase would end on "up to date". */
 export function useServerUpdatable(): (environmentId: string) => boolean {
   const remoteServerUpdates = useAppStore((s) => s.remoteServerUpdates)
-  return (environmentId) => {
-    const phase = remoteServerUpdates.get(environmentId)?.phase
-    return phase === 'available' || phase === 'failed'
-  }
+  const actionable = useRemoteServerUpdateActionable()
+  return (environmentId) => actionable(remoteServerUpdates.get(environmentId))
 }
