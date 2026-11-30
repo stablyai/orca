@@ -31,6 +31,17 @@ export function isCodexAppServerRequestError(error: unknown): error is CodexAppS
   return error instanceof Error && error.name === 'CodexAppServerRequestError'
 }
 
+/** Only Orca's pool can name the exact lease that refused another chat. */
+export class CodexPooledWriterConflict extends CodexAppServerRequestError {
+  constructor(
+    threadId: string,
+    readonly writerReleased: Promise<boolean>
+  ) {
+    const detail = `thread ${threadId} already has an active writer`
+    super('thread/resume', -32600, `codex app-server thread/resume failed: ${detail}`, detail)
+  }
+}
+
 /** Missing app-server subcommand or RPC method; only this class marks capability caches unsupported. */
 export class CodexAppServerUnsupportedError extends Error {
   constructor(message: string) {

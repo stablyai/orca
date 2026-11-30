@@ -1,5 +1,6 @@
 import { expect } from 'vitest'
 import {
+  CodexAppServerRequestError,
   CodexAppServerTimeoutError,
   CodexAppServerUnsupportedError
 } from '../codex-app-server-request-error'
@@ -40,6 +41,7 @@ export function fakeCodex(
     listUnsupported?: boolean
     unsubscribeFails?: boolean
     interruptRefused?: boolean
+    externalWriter?: (threadId: string) => boolean
     windowsJob?: () => CodexSharedServerWindowsJob
   } = {}
 ) {
@@ -110,6 +112,10 @@ export function fakeCodex(
           })
         }
         const threadId = typeof params?.threadId === 'string' ? params.threadId : ''
+        if (method === 'thread/resume' && codex.externalWriter?.(threadId)) {
+          const detail = `thread ${threadId} already has an active writer`
+          throw new CodexAppServerRequestError(method, -32600, detail, detail)
+        }
         if (method === 'thread/resume' && params?.gone === true) {
           throw new Error('codex app-server thread/resume failed: no rollout found')
         }

@@ -58,6 +58,7 @@ export type StructuredAgentSessionResumeOutcome =
       retry?: boolean
       failure?: SubmissionRejectionFact
       startKey?: string | null
+      writerReleased?: Promise<boolean>
     }
 
 const AGENT_START_CALLER_KEY = 'trusted-local:agent-start'

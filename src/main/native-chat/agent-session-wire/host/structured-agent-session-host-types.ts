@@ -234,6 +234,8 @@ export type StructuredAgentSessionHostDeps = {
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
   /** Read-only custody for an agent's queued mail; absent: always owed. */
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
+  /** An exact start attempt rejected before handover can retry after its conflicting writer leaves. */
+  onMailWriterReleased?: (sessionId: string, operationId: string) => Promise<void>
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Advisory tab-hidden notice; failures are logged. */

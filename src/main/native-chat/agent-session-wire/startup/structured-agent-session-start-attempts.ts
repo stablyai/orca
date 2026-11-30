@@ -27,7 +27,10 @@ import {
   refusedStructuredAgentSessionStart as failedStart,
   recordStructuredAgentSessionStartFailure
 } from './structured-agent-session-start-failure-row'
-import { structuredAgentSessionStartFailure } from './structured-agent-session-failure-text'
+import {
+  startupAcquisitionRefusal,
+  structuredAgentSessionStartFailure
+} from './structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 
@@ -199,6 +202,19 @@ async function recordStructuredAgentSessionFlightFailure(
     },
     key.startedFor ?? null
   )
+  const { onMailWriterReleased, logger } = context.deps
+  const { startedFor } = key
+  if (startedFor && settled.writerReleased && onMailWriterReleased) {
+    void settled.writerReleased
+      .then((released) => released && onMailWriterReleased(sessionId, startedFor))
+      .catch((error: unknown) =>
+        logger.warn('redriving mail after a writer released failed', {
+          scope: 'agent-start',
+          sessionId,
+          error
+        })
+      )
+  }
 }
 
 export function failedStructuredAgentSessionStart(): Extract<
@@ -259,10 +275,15 @@ function structuredAgentSessionOpenFailure(
       'The previous agent process could not be verified as stopped.'
     )
   }
+  const writerReleased =
+    failure.fact.kind === 'conversationOpenElsewhere'
+      ? startupAcquisitionRefusal(failure)?.writerReleased
+      : undefined
   return {
     ...failedStructuredAgentSessionStart(),
     startKey: child.generation,
     failure: failure.fact,
+    ...(writerReleased ? { writerReleased } : {}),
     retry: failure.retry === 'safe'
   }
 }

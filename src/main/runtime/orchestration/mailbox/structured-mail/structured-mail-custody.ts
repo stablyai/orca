@@ -158,6 +158,7 @@ export async function settleStructuredMailSends(input: {
   mailboxHandle: string
   host: Pick<StructuredMailboxPointerHost, 'observe' | 'observeMail' | 'withdraw' | 'wakeQueue'>
   cliCommand: OrchestrationCliCommand
+  releasedWriters?: ReadonlySet<string>
   owed: (sessionId: string, messageIds: readonly string[]) => QueuedMessageOwed
 }): Promise<{ outstanding: Set<string>; resend: StructuredMailResend[]; released: boolean }> {
   const { db, mailboxHandle, host } = input
@@ -175,8 +176,12 @@ export async function settleStructuredMailSends(input: {
       await host.withdraw(row.session_id, row.operation_id)
       observation = await observeStructuredMailAttempt(host, row)
     }
-    const decision = settleStructuredMailAttempt(db, row, observation, () =>
-      input.owed(row.session_id, [row.message_id])
+    const decision = settleStructuredMailAttempt(
+      db,
+      row,
+      observation,
+      () => input.owed(row.session_id, [row.message_id]),
+      input.releasedWriters?.has(row.operation_id)
     )
     if (decision.outstanding) {
       outstanding.add(row.message_id)
@@ -212,7 +217,8 @@ export function settleStructuredMailAttempt(
   db: OrchestrationDb,
   row: StructuredMailSendRow,
   observation: JournalMailObservation,
-  currentOwed: () => QueuedMessageOwed
+  currentOwed: () => QueuedMessageOwed,
+  writerReleased = false
 ) {
   const decision = { outstanding: false, released: false, resend: false, renew: false, wake: false }
   const current = db.getStructuredMailSend(row.mailbox_handle, row.message_id)
@@ -279,7 +285,8 @@ export function settleStructuredMailAttempt(
         release()
       } else {
         decision.outstanding = true
-        decision.resend = state.recovered && owed === 'owed'
+        decision.resend =
+          owed === 'owed' && (state.recovered || (writerReleased && state.writerConflict === true))
         decision.renew = true
       }
       break

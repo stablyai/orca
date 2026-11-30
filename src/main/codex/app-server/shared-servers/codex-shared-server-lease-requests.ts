@@ -1,4 +1,4 @@
-import { CodexAppServerRequestError } from '../codex-app-server-request-error'
+import { CodexPooledWriterConflict } from '../codex-app-server-request-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-session'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../codex-app-server-connection'
 import {
@@ -37,7 +37,7 @@ export type CodexLeaseRequestOwner = {
   readonly resumedThreads: Set<string>
   /** `opened`: by the reply to a thread open, which may find the thread's early frames dropped. */
   claim: (threadId: string, opened?: boolean, history?: boolean) => void
-  heldByOther: (threadId: string) => boolean
+  otherWriter: (threadId: string) => { writerReleased: Promise<boolean> } | undefined
   /** Drops this chat's own claim on a thread it failed to open. */
   unclaim: (threadId: string) => void
   /** Re-checks the server's backlog now that this chat waits on a reply. */
@@ -86,14 +86,9 @@ export async function sendCodexLeaseRequest(
       throw new Error(`codex app-server connection is closed (${method})`)
     }
     // Separate servers refuse a second writer this way; one server would hand the thread over.
-    if (owner.heldByOther(resumed)) {
-      const detail = `thread ${resumed} already has an active writer`
-      throw new CodexAppServerRequestError(
-        method,
-        -32600,
-        `codex app-server ${method} failed: ${detail}`,
-        detail
-      )
+    const writer = owner.otherWriter(resumed)
+    if (writer) {
+      throw new CodexPooledWriterConflict(resumed, writer.writerReleased)
     }
     resumedNewly = !owner.threads.has(resumed)
     owner.claim(resumed)
@@ -131,7 +126,7 @@ export async function sendCodexLeaseRequest(
         if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {
           // A helper another chat already holds stays with it, with its liveness and cleanup.
           for (const child of codexChildThreadIdsInHistory(result)) {
-            if (owner.open && !owner.heldByOther(child)) {
+            if (owner.open && !owner.otherWriter(child)) {
               owner.claim(child, false, true)
             }
           }

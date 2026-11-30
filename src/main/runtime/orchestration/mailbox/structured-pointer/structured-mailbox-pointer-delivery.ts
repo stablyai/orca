@@ -45,6 +45,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   private readonly authority: mailCustody.StructuredMailAuthority
   private readonly settledState = new StructuredMailSettledState()
+  private readonly releasedWriters = new Map<string, Set<string>>()
   private readonly replyFollowUp: StructuredMailFollowUp
 
   constructor(private readonly deps: StructuredPointerDeliveryDependencies<TWaiter>) {
@@ -97,6 +98,22 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       this.settledState.invalidate(mailboxHandle)
       void this.deliver(mailboxHandle, parked.reservedTypes).catch(() => undefined)
     }
+  }
+
+  /** The provider's exact pooled lease was released after this send failed before handover. */
+  async onWriterReleased(sessionId: string, operationId: string): Promise<void> {
+    const mailbox = this.deps
+      .getDb()
+      ?.getStructuredMailSendMailboxForOperation(sessionId, operationId)
+    if (!mailbox || this.deps.resolveStructuredTarget(mailbox)?.sessionId !== sessionId) {
+      return
+    }
+    const released = this.releasedWriters.get(mailbox) ?? new Set<string>()
+    released.add(operationId)
+    this.releasedWriters.set(mailbox, released)
+    this.settledState.invalidate(mailbox)
+    const parked = this.parking.parkedFor(sessionId).find(([handle]) => handle === mailbox)
+    await this.deliver(mailbox, parked?.[1].reservedTypes)
   }
 
   /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
@@ -172,6 +189,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       // Earlier sends only when something they wait on moved: a fresh arrival or the next page
       // finds them reserved (stamped delivered), so selection skips them anyway.
       const owner = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId ?? null
+      const releasedWriters = this.releasedWriters.get(mailboxHandle)
+      this.releasedWriters.delete(mailboxHandle)
       const { outstanding, resend, released } =
         this.settledState.needsSettling(mailboxHandle, owner) || this.authority.ended(mailboxHandle)
           ? await this.settledState.settle(mailboxHandle, owner, () =>
@@ -180,6 +199,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 mailboxHandle,
                 host: this.deps.host,
                 cliCommand: this.deps.getCliCommand(),
+                releasedWriters,
                 owed: (sessionId, messageIds) =>
                   ownerAdjustedOwed(
                     this.authority.owedTo(sessionId, mailboxHandle, messageIds),

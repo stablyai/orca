@@ -88,13 +88,20 @@ export function holdsStructuredMailSendOperation(
   sessionId: string,
   operationId: string
 ): boolean {
-  return (
-    this.db
-      .prepare(
-        'SELECT 1 AS held FROM structured_mail_sends WHERE session_id = ? AND operation_id = ? LIMIT 1'
-      )
-      .get(sessionId, operationId) !== undefined
-  )
+  return this.getStructuredMailSendMailboxForOperation(sessionId, operationId) !== undefined
+}
+
+export function getStructuredMailSendMailboxForOperation(
+  this: OrchestrationDb,
+  sessionId: string,
+  operationId: string
+): string | undefined {
+  const mailbox = this.db
+    .prepare(
+      'SELECT mailbox_handle FROM structured_mail_sends WHERE session_id = ? AND operation_id = ? LIMIT 1'
+    )
+    .get(sessionId, operationId)?.mailbox_handle
+  return typeof mailbox === 'string' ? mailbox : undefined
 }
 
 /** The mailboxes whose mail one session holds, by the session index: what its release can touch. */
@@ -250,6 +257,7 @@ export type StructuredMailSendStoreMethods = {
   getStructuredMailSendMailboxes: typeof getStructuredMailSendMailboxes
   hasStructuredMailSend: typeof hasStructuredMailSend
   holdsStructuredMailSendOperation: typeof holdsStructuredMailSendOperation
+  getStructuredMailSendMailboxForOperation: typeof getStructuredMailSendMailboxForOperation
   getStructuredMailSendMailboxesForSession: typeof getStructuredMailSendMailboxesForSession
   reserveStructuredMailSend: typeof reserveStructuredMailSend
   releaseStructuredMailSend: typeof releaseStructuredMailSend
@@ -264,6 +272,7 @@ export function attachStructuredMailSendStore(ctor: { prototype: object }): void
     getStructuredMailSendMailboxes,
     hasStructuredMailSend,
     holdsStructuredMailSendOperation,
+    getStructuredMailSendMailboxForOperation,
     getStructuredMailSendMailboxesForSession,
     reserveStructuredMailSend,
     releaseStructuredMailSend,

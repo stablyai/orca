@@ -8,7 +8,9 @@ export class AgentSessionAcquisitionRefusal extends Error {
     message: string,
     /** UI refusal reason; message stays in logs. Defaults to providerStartFailed. */
     readonly reason: AgentSessionRefusalReason<'agent_session_operation_invalid'> = 'providerStartFailed',
-    readonly account?: AgentSessionAccountKind
+    readonly account?: AgentSessionAccountKind,
+    /** Host-only proof of the specific conflicting writer's release, when observable. */
+    readonly writerReleased?: Promise<boolean>
   ) {
     super(message)
     this.name = 'AgentSessionAcquisitionRefusal'

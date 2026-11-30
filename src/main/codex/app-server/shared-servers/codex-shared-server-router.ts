@@ -79,9 +79,9 @@ export class CodexSharedServerRouter {
     return this.owners.has(threadId)
   }
 
-  heldByOther(threadId: string, lease: CodexSharedServerLease): boolean {
+  otherWriter(threadId: string, lease: CodexSharedServerLease): CodexSharedServerLease | undefined {
     const owner = this.owners.get(threadId)
-    return owner !== undefined && owner !== lease
+    return owner === lease ? undefined : owner
   }
 
   /** `opened`: claimed by a thread open's reply, the only claim that can find its early frames

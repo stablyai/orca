@@ -80,6 +80,10 @@ export function readJournalDomainMailObservation(
       return {
         kind: 'rejected',
         cancelled: dispatchWasWithdrawn(submission),
+        ...(submission.rejection?.kind === 'conversationOpenElsewhere' &&
+        submission.handedOverAt === undefined
+          ? { writerConflict: true as const }
+          : {}),
         recovered:
           at !== undefined &&
           ((accepted.kind === 'latest-accepted-handover' && accepted.sequence > at) ||

@@ -63,6 +63,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   private shedding = false
   /** Its cleanup is running and needs the shared reader. */
   private releasing = false
+  private readonly writerRelease = Promise.withResolvers<boolean>()
 
   constructor(
     readonly host: CodexSharedLeaseHost,
@@ -94,6 +95,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   endQuietly(): void {
     if (this.state !== 'ended') {
       this.state = 'ended'
+      this.writerRelease.resolve(false)
       this.workload = () => 'exited'
       endCodexLeaseQuietly(this)
     }
@@ -143,7 +145,12 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   claim = (threadId: string, opened?: boolean, history?: boolean): void =>
     this.host.claim(threadId, this, opened, history)
-  heldByOther = (threadId: string): boolean => this.host.router.heldByOther(threadId, this)
+  otherWriter = (threadId: string): CodexSharedServerLease | undefined =>
+    this.host.router.otherWriter(threadId, this)
+
+  get writerReleased(): Promise<boolean> {
+    return this.writerRelease.promise
+  }
   unclaim = (threadId: string): void => this.host.router.unclaim(threadId, this)
 
   abandon(threadId: string): void {
@@ -283,6 +290,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
         if (!writerStopped && this.state !== 'ended') {
           return false
         }
+        this.writerRelease.resolve(writerStopped && workloadGone)
         this.finish(error, expected, workloadGone ? 'exited' : 'live')
         return true
       })
@@ -348,6 +356,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       return
     }
     this.state = 'ended'
+    this.writerRelease.resolve(false)
     this.unregister()
     this.queue.drop()
     this.workload = typeof workload === 'function' ? workload : () => workload

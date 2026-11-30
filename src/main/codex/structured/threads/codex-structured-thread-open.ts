@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import {
+  CodexPooledWriterConflict,
   isCodexAppServerRequestError,
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
@@ -161,7 +162,12 @@ export async function openCodexThread(
       ) {
         throw withProviderDiagnostic(
           Object.assign(
-            new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
+            new AgentSessionAcquisitionRefusal(
+              error.message,
+              'conversationOpenElsewhere',
+              undefined,
+              error instanceof CodexPooledWriterConflict ? error.writerReleased : undefined
+            ),
             { cause: error }
           ),
           providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
