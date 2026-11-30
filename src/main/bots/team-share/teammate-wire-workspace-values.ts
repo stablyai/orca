@@ -21,19 +21,30 @@ const WORKSPACE_KEYED_MAP = /By(?:Worktree|Workspace)(?:Ids?)?$|^unifiedTabs$/
  *  Free text (a file's content, a name, terminal output) goes as it is, whatever it spells. Unchanged
  *  parts are kept, not copied. */
 export function toWireWorkspaces(value: unknown): unknown {
-  return wired(value, false, false)
+  return withWorkspaceIds(value, (id) => (isPersonWorkspaceKey(id) ? toWireWorkspaceId(id) : id))
+}
+
+/** `value` with `rename` applied to each workspace id it names: the strings of a workspace-id field
+ *  and the keys of a workspace-keyed map, and nothing else. Unchanged parts are kept, not copied. */
+export function withWorkspaceIds(value: unknown, rename: (id: string) => string): unknown {
+  return renamed(value, rename, false, false)
 }
 
 /** `idField`: `value` is a workspace-id field's (an id, or a list of them); `keyedMap`: its keys are
  *  workspace ids. */
-function wired(value: unknown, idField: boolean, keyedMap: boolean): unknown {
+function renamed(
+  value: unknown,
+  rename: (id: string) => string,
+  idField: boolean,
+  keyedMap: boolean
+): unknown {
   if (typeof value === 'string') {
-    return idField && isPersonWorkspaceKey(value) ? toWireWorkspaceId(value) : value
+    return idField ? rename(value) : value
   }
   if (Array.isArray(value)) {
     let changed = false
     const next = value.map((item) => {
-      const wire = wired(item, idField, false)
+      const wire = renamed(item, rename, idField, false)
       changed ||= wire !== item
       return wire
     })
@@ -49,8 +60,8 @@ function wired(value: unknown, idField: boolean, keyedMap: boolean): unknown {
   let changed = false
   const next: Record<string, unknown> = {}
   for (const [key, item] of Object.entries(value)) {
-    const wiredKey = keyedMap && isPersonWorkspaceKey(key) ? toWireWorkspaceId(key) : key
-    const wire = wired(item, WORKSPACE_ID_FIELD.test(key), WORKSPACE_KEYED_MAP.test(key))
+    const wiredKey = keyedMap ? rename(key) : key
+    const wire = renamed(item, rename, WORKSPACE_ID_FIELD.test(key), WORKSPACE_KEYED_MAP.test(key))
     changed ||= wire !== item || wiredKey !== key
     next[wiredKey] = wire
   }

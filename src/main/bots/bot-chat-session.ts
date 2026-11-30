@@ -289,8 +289,11 @@ export async function startBotSession(
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
   }
   const host = () => requireStructuredHost(runtime)
+  // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
   const create =
-    input.background || !opensHostTab(input.actsFor?.actsFor)
+    input.background ||
+    input.actsFor?.listHolder !== undefined ||
+    !opensHostTab(input.actsFor?.actsFor)
       ? createBackgroundStructuredAgentSession
       : createStructuredAgentSessionForWorktree
   const created = await create({

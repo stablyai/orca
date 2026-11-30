@@ -76,13 +76,8 @@ export async function openTeammateLayoutStream(
   }
 }
 
-/** The home's layout without the owner's tabs: a teammate's Home tabs are their own list's. */
+/** The home's layout as a teammate reads it: nothing of the owner's there, his groups, splits and
+ *  active tab included; a teammate's Home tabs are their own list's. */
 function personalHomeLayout(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
-  return {
-    ...layout,
-    tabs: [],
-    groups: layout.groups.map((group) => ({ ...group, tabIds: [] })),
-    editorFiles: [],
-    browserTabs: []
-  }
+  return { worktreeId: layout.worktreeId, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
 }

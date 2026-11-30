@@ -24,6 +24,9 @@ export type BotShareCallerScope = {
   /** Their Orca works in the agent's workspaces (`bots.share-workspaces.v1`): every method as
    *  teammate-method-classes.json classifies it, each list kept to the agent's workspaces. */
   workspaceTier?: true
+  /** The host's own window viewing this teammate's workspace (teammate-view-caller.ts): calls land
+   *  in their list, but the owner is who acts. */
+  viewedBy?: 'owner'
 }
 
 export const OWNER_RPC_CALLER_SCOPE: RpcCallerScope = { kind: 'owner' }

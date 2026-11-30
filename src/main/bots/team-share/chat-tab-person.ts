@@ -67,7 +67,9 @@ export function chatPersonOf(
     getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
   const home = bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId)
   const of = home ? botHomeOfChat(sources, home, sessionId) : 'owner'
-  const tab = home ? botHomeTabPerson(home.id, of) : HOST_STATE_PERSON
+  const tab = home
+    ? (listedTabPerson(sources, home, sessionId) ?? botHomeTabPerson(home.id, of))
+    : HOST_STATE_PERSON
   if (of !== 'owner') {
     return { starter: botHomeKey(of), tab }
   }
@@ -130,4 +132,24 @@ function starterHomeOf(starter: string): BotHomeOf {
     return 'owner'
   }
   return { accountId: starter.startsWith('account:') ? starter.slice('account:'.length) : '' }
+}
+
+/** The teammate's list a chat was made in by someone it does not act for (the owner viewing their
+ *  workspace, `listHolder`): theirs while they may have a Home, else no one's, never the owner's. */
+function listedTabPerson(
+  sources: BotConversationActsForSources,
+  home: Pick<Bot, 'id' | 'shares'>,
+  sessionId: string
+): NewChatTabPerson | undefined {
+  const holder = readBotConversationActsFor(
+    sources,
+    createChatOrcaSessionIdResolver()(sessionId)
+  )?.listHolder
+  if (holder === undefined) {
+    return undefined
+  }
+  const teammate = isTeammateTabList(holder) ? tabListTeammate(holder) : null
+  return teammate?.botId === home.id && botHomeOpenable(home, teammate)
+    ? botHomeTabPerson(home.id, teammate)
+    : 'no-one'
 }

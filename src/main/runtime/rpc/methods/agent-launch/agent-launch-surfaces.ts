@@ -17,6 +17,7 @@ import type { RpcContext } from '../../core'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
@@ -94,6 +95,7 @@ export function agentLaunchSurfaceFactory(
         agent,
         person: callerTabPerson(context.callerScope),
         stampsActsFor: true,
+        author: chatAuthorOf(context.callerScope),
         ...(chatOptions?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),

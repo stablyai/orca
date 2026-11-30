@@ -12,6 +12,8 @@ import { botShareAsker } from './bot-share-chats'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { setRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
+import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import {
   All,
   B,
@@ -140,6 +142,30 @@ it('never closes the owner’s tab from a teammate’s close (#50219 round 1, 3)
   expect(owner.slice(seen)).toEqual([])
   expect(await r.ownerView()).toBe(before)
   expect(r.mine().chats).toEqual([C])
+})
+
+it('refuses a teammate’s lifecycle close naming another teammate’s own workspace', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  const others = await openTerminal(r, 'other-desk')
+  await chatTabCommandsSettled()
+  const otherK = personWorkspaceKey({
+    folderWorkspaceId: r.workspace.slice('folder:'.length),
+    ...OTHER
+  })
+  const before = JSON.stringify(await r.list('other-desk'))
+
+  const close = await r.send('mate-desk', 'session.tabs.closeLifecycle', {
+    worktree: `id:${otherK}`,
+    tabId: others.id,
+    reason: 'cleanup',
+    publicationEpoch: (await r.list('other-desk')).publicationEpoch,
+    terminal: others.terminal
+  })
+  await chatTabCommandsSettled()
+
+  expect(close).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+  expect(JSON.stringify(await r.list('other-desk'))).toBe(before)
 })
 
 it('never returns to a closed tab when it opens again, after a restart too (#50219 round 1, 4; round 2, 2)', async () => {

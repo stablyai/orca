@@ -14,14 +14,14 @@ export function withCreateTabPerson(
   runtime: AttachPersonRuntime,
   prepared: PreparedStructuredAgentSessionCreate,
   person: NewChatTabPerson,
-  stampsActsFor: true | undefined
+  { stampsActsFor, author }: { stampsActsFor?: true; author?: 'owner' }
 ): Omit<PreparedStructuredAgentSessionCreate, 'tab'> & { tab: PersonTab | null } {
   const tab = person === 'no-one' || !prepared.tab ? null : { ...prepared.tab, person }
   const workspaceId = prepared.tab?.workspaceId ?? prepared.attachParams.location.workspaceId
   const attachParams =
     person === 'no-one'
       ? { ...prepared.attachParams, hostTab: false as const }
-      : withAttachPerson(runtime, prepared.attachParams, workspaceId, person, stampsActsFor)
+      : withAttachPerson(runtime, prepared.attachParams, workspaceId, person, stampsActsFor, author)
   return { ...prepared, tab, attachParams }
 }
 
@@ -38,11 +38,13 @@ export function withAttachPerson(
   attachParams: AgentSessionAttachParams,
   workspaceId: string,
   person: TabPerson,
-  stampsActsFor: true | undefined
+  stampsActsFor: true | undefined,
+  /** The owner viewing `person`'s workspace (`chatAuthorOf`): his chat, in their list. */
+  author?: 'owner'
 ): AgentSessionAttachParams {
   // Only a call that may found a chat (no fence) can make a new one to stamp.
   if (stampsActsFor && attachParams.envelope.expectedRuntimeFence === null) {
-    stampHomeChatActsFor(runtime, workspaceId, attachParams.envelope.sessionId, person)
+    stampHomeChatActsFor(runtime, workspaceId, attachParams.envelope.sessionId, person, author)
   }
   return runtime.teammateChatList(person, workspaceId)
     ? { ...attachParams, hostTab: false }

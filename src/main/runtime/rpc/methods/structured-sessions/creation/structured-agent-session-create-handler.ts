@@ -1,6 +1,7 @@
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withAttachPerson } from './structured-agent-session-create-tab-person'
+import { chatAuthorOf } from '../../../../../bots/team-share/bot-share-chats'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { z } from 'zod'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -62,7 +63,14 @@ export async function attachClientSuppliedLocation(
   const { host, attachParams } = await resolveClientSuppliedAttach(params, ctx)
   const workspaceId = attachParams.location.workspaceId
   const person = callerTabPerson(ctx.callerScope)
-  const attach = withAttachPerson(ctx.runtime, attachParams, workspaceId, person, true)
+  const attach = withAttachPerson(
+    ctx.runtime,
+    attachParams,
+    workspaceId,
+    person,
+    true,
+    chatAuthorOf(ctx.callerScope)
+  )
   return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attach), ctx)
 }
 
@@ -149,6 +157,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         activate: true,
         person: callerTabPerson(ctx.callerScope),
         stampsActsFor: true,
+        author: chatAuthorOf(ctx.callerScope),
         placedByWindow: ctx.caller?.kind === 'desktop',
         ...(capture ? { capture } : {}),
         ...('tabPlacement' in params && params.tabPlacement
