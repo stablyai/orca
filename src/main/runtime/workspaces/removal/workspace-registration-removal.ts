@@ -21,7 +21,7 @@ import {
 import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
-import { killAllProcessesForWorktree } from './worktree-teardown'
+import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { teardownStops } from './owned-session-teardown-policy'
 

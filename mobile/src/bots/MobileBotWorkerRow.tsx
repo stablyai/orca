@@ -4,25 +4,42 @@ import { CircleX } from 'lucide-react-native'
 import { AGENT_FAILURE_COLOR, AgentStateDot } from '../agents/presentation/AgentStateDot'
 import { ListRow } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
+import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
 type TreeBot = { id: string; name: string }
 
+/** Spoken and searchable state word for states drawn only as an icon (running, failed, done). */
+export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Translate): string | null {
+  switch (state) {
+    case 'running':
+      return t('worktree.agentRowDisplay.working', 'Working')
+    case 'failed':
+      return t('worktree.agentRowDisplay.failed', 'Failed')
+    case 'done':
+      return t('worktree.agentRowDisplay.done', 'Done')
+    case 'unreachable':
+    case 'needs-you':
+    case 'asking-bot':
+      return null
+  }
+}
+
 function WorkerIcon({ state }: { state: BotChatTreeWorker['state'] }) {
   switch (state) {
     case 'running':
     case 'asking-bot':
-      return <AgentStateDot state="working" />
+      return <AgentStateDot state="working" decorative />
     case 'unreachable':
-      return <AgentStateDot state="unverifiable" />
+      return <AgentStateDot state="unverifiable" decorative />
     case 'needs-you':
       return <AgentStateDot state="permission" decorative />
     case 'done':
-      return <AgentStateDot state="done" />
+      return <AgentStateDot state="done" decorative />
     case 'failed':
       return <CircleX size={13} color={AGENT_FAILURE_COLOR} />
   }
@@ -35,7 +52,8 @@ export function MobileBotWorkerRow({
   onOpen,
   onLongPress,
   nested = true,
-  subtitle
+  subtitle,
+  stateLabel
 }: {
   bot: TreeBot
   worker: BotChatTreeWorker
@@ -44,7 +62,10 @@ export function MobileBotWorkerRow({
   nested?: boolean
   /** In place of its note and branch, as a chat's worker strip says what it is doing. */
   subtitle?: string
+  /** Spoken state when the caller maps a finer state onto `worker.state` (e.g. "Idle", "Starting"). */
+  stateLabel?: string | null
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const counting = worker.state === 'running'
   const now = useNow(1_000, counting)
@@ -68,14 +89,25 @@ export function MobileBotWorkerRow({
           ? t('bots.chats.automationTerminal', 'Automation run · terminal')
           : null
   const line2 = [note, worker.branch].filter(Boolean).join(' · ')
+  const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
+  const resolvedSubtitle = subtitle ?? (line2 || undefined)
+  const rawStateWord = stateLabel !== undefined ? stateLabel : botWorkerStateWord(worker.state, t)
+  // Avoid repeating the state word when the subtitle or value already displays it verbatim.
+  const stateWord =
+    rawStateWord && rawStateWord !== resolvedSubtitle && rawStateWord !== value
+      ? rawStateWord
+      : null
+  const accessibilityLabel = [title, resolvedSubtitle, stateWord, value].filter(Boolean).join(', ')
   return (
     <View style={nested ? styles.nested : undefined}>
       <ListRow
-        title={worker.title || t('bots.chats.untitledWorker', 'Worker')}
-        subtitle={subtitle ?? (line2 || undefined)}
+        title={title}
+        subtitle={resolvedSubtitle}
         subtitleLines={subtitle === undefined ? undefined : 1}
         leading={<WorkerIcon state={worker.state} />}
         value={value}
+        accessible={onOpen === undefined ? true : undefined}
+        accessibilityLabel={accessibilityLabel}
         onPress={onOpen}
         onLongPress={onLongPress}
         disabled={!onOpen}
@@ -84,7 +116,7 @@ export function MobileBotWorkerRow({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   // Indent only, no guide line: a worker sits one step under its chat.
   nested: { paddingLeft: spacing.xl }
 }))

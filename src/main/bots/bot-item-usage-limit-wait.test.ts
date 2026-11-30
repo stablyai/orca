@@ -14,8 +14,7 @@ const NOW = Date.UTC(2026, 10, 22, 12)
 /** The store as the host reaches it: every call async; `down` fails its writes, as a busy file would. */
 function remote(store: BotItemsStore, down: { writes: boolean }): BotItemUsageLimitStore {
   return {
-    linkedDispatchRefs: async () => store.linkedDispatchRefs(),
-    linksTo: async (kind, refs) => store.linksTo(kind, refs),
+    workingDispatchItemUids: async () => store.workingDispatchItemUids(),
     viewRows: async (uids) => store.viewRows(uids),
     usageLimitWait: async (uid, text) => {
       if (down.writes) {
@@ -220,6 +219,19 @@ describe('usage-limit Waiting', () => {
     const { store, uid, waits, note } = setup({})
     store.usageLimitWait(uid, 'Claude usage resets Nov 22, 1:00 PM')
     waits.saw({ type: 'snapshot', sessions: [] }, NOW)
+    await waits.settled()
+    expect(note()).toBe('working')
+  })
+
+  it('drops a deleted chat’s stop, so its item goes back to In progress', async () => {
+    const { waits, note } = setup({ ctx_a: { session: 'a', state: 'working' } })
+    waits.saw(
+      { type: 'snapshot', sessions: [summary('a', { resetsAt: NOW + HOUR, state: 'off' })] },
+      NOW
+    )
+    await waits.settled()
+    expect(note()).toMatch(/usage resets/)
+    waits.saw({ type: 'removed', sessionIds: ['a'] }, NOW)
     await waits.settled()
     expect(note()).toBe('working')
   })
