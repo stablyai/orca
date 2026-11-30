@@ -68,7 +68,7 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
     const exited: string[] = []
     for (const [ptyId, pane] of await terminalMcpPanes.all()) {
       const pty = this.ptysById.get(ptyId)
-      if (pty && (!pty.connected || pty.launchEvidence?.kind === 'gone')) {
+      if (pty?.launchEvidence?.kind === 'gone') {
         exited.push(ptyId)
         continue
       }
@@ -76,9 +76,7 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
         pty?.connected &&
         pty.connectionId === null &&
         !isRemoteRuntimePtyId(ptyId) &&
-        pane.fingerprint !== null &&
-        // Its agent exited to the shell: nothing there uses the servers any more.
-        pty.launchEvidence?.kind !== 'gone'
+        pane.fingerprint !== null
       ) {
         live.push({ pty, pane })
       }
@@ -111,11 +109,10 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
         })
       )
     ).filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-    const holders = new Map<string, number>()
-    for (const { session } of checked) {
+    const holders = this.liveSessionHolders()
+    for (const { pty, session } of checked) {
       if (session) {
-        const key = sessionHolderKey(session)
-        holders.set(key, (holders.get(key) ?? 0) + 1)
+        this.addSessionHolder(holders, sessionHolderKey(session), pty.ptyId)
       }
     }
     return checked.map((entry) => ({
@@ -124,9 +121,52 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
         !entry.busy &&
         entry.session !== null &&
         !this.isAgentTeamsLead(entry.pty.ptyId) &&
-        (holders.get(sessionHolderKey(entry.session)) ?? 0) <= 1 &&
+        (holders.get(sessionHolderKey(entry.session))?.size ?? 0) <= 1 &&
         this.restartRefusalBeforeStop(entry.pty) === null
     }))
+  }
+
+  private addSessionHolder(holders: Map<string, Set<string>>, key: string, ptyId: string): void {
+    const set = holders.get(key) ?? new Set<string>()
+    set.add(ptyId)
+    holders.set(key, set)
+  }
+
+  /** Every live local pane holding a provider session, so up-to-date panes block duplicate restarts. */
+  private liveSessionHolders(): Map<string, Set<string>> {
+    const holders = new Map<string, Set<string>>()
+    for (const pty of this.ptysById.values()) {
+      if (
+        !pty.connected ||
+        pty.connectionId !== null ||
+        isRemoteRuntimePtyId(pty.ptyId) ||
+        pty.launchEvidence?.kind === 'gone'
+      ) {
+        continue
+      }
+      const recorded = this.paneOfPty(pty).paneKey
+      if (!recorded) {
+        continue
+      }
+      for (const row of this.getAgentStatusRowsForPane(recorded)) {
+        const session = normalizeAgentProviderSession(row.providerSession)
+        const agent = row.agentType ?? pty.launchAgent
+        if (session && agent) {
+          this.addSessionHolder(holders, `${normalizeMcpAgentId(agent)}\0${session.id}`, pty.ptyId)
+        }
+      }
+      const saved = this.getWorkspaceSessionForWorktree(pty.worktreeId)
+        ?.sleepingAgentSessionsByPaneKey?.[recorded]
+      const savedSession = normalizeAgentProviderSession(saved?.providerSession)
+      if (saved && savedSession) {
+        this.addSessionHolder(
+          holders,
+          `${normalizeMcpAgentId(saved.agent)}\0${savedSession.id}`,
+          pty.ptyId
+        )
+      }
+    }
+    return holders
   }
 
   private isMcpTerminalBusy(pty: RuntimePtyWorktreeRecord): boolean {
@@ -235,29 +275,38 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
         const { pty, pane, session } = next
         // Last before the stop: earlier restarts take seconds, in which this pane's agent can start
         // working, exit, form an Agent Team, move to another conversation, or the list can change back.
-        const result = await this.restartAgentPaneInPlace(pty.ptyId, session!, async () => {
-          const current = this.ptysById.get(pty.ptyId)
-          const agent = current ? mcpTerminalAgent(current, pane) : null
-          if (
-            !current?.connected ||
-            current.launchEvidence?.kind === 'gone' ||
-            this.isAgentTeamsLead(current.ptyId) ||
-            this.isMcpTerminalBusy(current) ||
-            (await this.mcpTerminalAgentRunning(current, agent)) !== true
-          ) {
-            return false
-          }
-          const live = await this.mcpTerminalSession(current, agent)
-          // An unreadable list gives no replacement config, so the agent keeps running as it is.
-          const { currentTerminalMcpFingerprints } =
-            await import('../../../mcp-servers/terminal/terminal-mcp-launch')
-          const now = (await currentTerminalMcpFingerprints([pane])).get(pane) ?? null
-          return (
-            live?.providerSession.id === session!.providerSession.id &&
-            now !== null &&
-            now !== pane.fingerprint
-          )
-        })
+        const result = await this.restartAgentPaneInPlace(
+          pty.ptyId,
+          session!,
+          async () => {
+            const current = this.ptysById.get(pty.ptyId)
+            const agent = current ? mcpTerminalAgent(current, pane) : null
+            if (
+              !current?.connected ||
+              current.launchEvidence?.kind === 'gone' ||
+              this.isAgentTeamsLead(current.ptyId) ||
+              this.isMcpTerminalBusy(current) ||
+              (await this.mcpTerminalAgentRunning(current, agent)) !== true
+            ) {
+              return false
+            }
+            const live = await this.mcpTerminalSession(current, agent)
+            // An unreadable list gives no replacement config, so the agent keeps running as it is.
+            const { currentTerminalMcpFingerprints } =
+              await import('../../../mcp-servers/terminal/terminal-mcp-launch')
+            const now = (await currentTerminalMcpFingerprints([pane])).get(pane) ?? null
+            return (
+              live?.providerSession.id === session!.providerSession.id &&
+              now !== null &&
+              now !== pane.fingerprint
+            )
+          },
+          // Sync guard after the final await (including liveElsewhere) right before stopAndWait.
+          (current) =>
+            current.launchEvidence?.kind !== 'gone' &&
+            !this.isAgentTeamsLead(current.ptyId) &&
+            !this.isMcpTerminalBusy(current)
+        )
         if (result.ok) {
           restarted += 1
         } else {

@@ -3,7 +3,10 @@
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
+import {
+  resolveAgentCommandCwd,
+  unwrapAgentCommandSlice
+} from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
@@ -154,18 +157,17 @@ function adapterAndExecutable(
     return null
   }
   const adapter = terminalMcpAdapterFor(input.launchAgent)
-  if (!adapter) {
-    return null
-  }
-  const executable = terminalMcpExecutable(adapter, {
-    servers: [],
-    token: null,
-    command: input.command,
-    shell: input.shell,
-    env: input.env,
-    cwd: input.cwd
-  })
-  return executable ? { adapter, executable } : null
+  const executable = adapter
+    ? terminalMcpExecutable(adapter, {
+        servers: [],
+        token: null,
+        command: input.command,
+        shell: input.shell,
+        env: input.env,
+        cwd: input.cwd
+      })
+    : null
+  return adapter && executable ? { adapter, executable } : null
 }
 
 /**
@@ -213,23 +215,29 @@ export async function withTerminalMcpServers(
   }
   // Clear Orca's managed-home markers so codexSourceHome() and readUserClaudeConfigDir() read
   // the actual home/config dir this terminal launches with rather than falling back to defaults.
-  const ownEnv: NodeJS.ProcessEnv = effectiveLaunchEnv({
-    env: input.env,
-    envToDelete: input.envToDelete
-  })
-  if (input.codexHome) {
-    ownEnv.CODEX_HOME = input.codexHome
+  const ownEnv: NodeJS.ProcessEnv = {
+    ...effectiveLaunchEnv({ env: input.env, envToDelete: input.envToDelete }),
+    ...(input.codexHome ? { CODEX_HOME: input.codexHome } : {}),
+    ORCA_CODEX_HOME: undefined,
+    [CLAUDE_INJECTED_CONFIG_DIR_ENV]: undefined,
+    [CLAUDE_USER_CONFIG_DIR_ENV]: undefined
   }
-  delete ownEnv.ORCA_CODEX_HOME
-  delete ownEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV]
-  delete ownEnv[CLAUDE_USER_CONFIG_DIR_ENV]
-  const ownConfig = !wsl ? await agentOwnMcpConfig(adapter.agent, ownEnv, input.cwd ?? null) : null
-  // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
-  const codexSlice =
-    adapter.agent === 'codex' ? unwrapAgentCommandSlice(input.command!, input.shell) : null
-  const parsed = codexSlice
-    ? tokenizeStartupCommand(input.command!.slice(codexSlice.start, codexSlice.end), input.shell)
+  const commandSlice = unwrapAgentCommandSlice(input.command!, input.shell)
+  const resolvedCwd = resolveAgentCommandCwd(commandSlice, input.cwd)
+  if (!resolvedCwd.ok) {
+    return { command: input.command, pane: pane(null) }
+  }
+  const ownConfig = !wsl
+    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null)
     : null
+  // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
+  const parsed =
+    adapter.agent === 'codex'
+      ? tokenizeStartupCommand(
+          input.command!.slice(commandSlice.start, commandSlice.end),
+          input.shell
+        )
+      : null
   const { tools, skipped } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
     ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
@@ -243,6 +251,13 @@ export async function withTerminalMcpServers(
     // Every offered server is shadowed by the agent's own config, so no stale fingerprint is recorded.
     return { command: input.command, pane: pane(null) }
   }
+  const deliveredNames = new Set(tools.servers.map((server) => server.name))
+  const wslDelivery = input.wsl
+    ? {
+        ...input.wsl,
+        interop: new Set(offered.bridged.map((s) => s.name).filter((n) => deliveredNames.has(n)))
+      }
+    : undefined
   const delivery = await adapter
     .deliver(
       {
@@ -252,20 +267,8 @@ export async function withTerminalMcpServers(
         shell: input.shell,
         env: input.env,
         envToDelete: input.envToDelete,
-        cwd: input.cwd,
-        ...(input.wsl
-          ? {
-              wsl: {
-                ...input.wsl,
-                // In WSL each rewritten server runs the guest's `orca`, which needs interop.
-                interop: new Set(
-                  offered.bridged
-                    .map((server) => server.name)
-                    .filter((name) => tools.servers.some((server) => server.name === name))
-                )
-              }
-            }
-          : {})
+        cwd: resolvedCwd.cwd,
+        ...(wslDelivery ? { wsl: wslDelivery } : {})
       },
       executable
     )
