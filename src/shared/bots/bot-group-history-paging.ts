@@ -36,11 +36,11 @@ function botGroupWindowSplitsTurn(snapshot: GroupJournal): boolean {
   return false
 }
 
-/** Whether a missing group turn may live in older history (admitted, finished, or behind a split turn). */
+/** Whether a missing group turn may live in older history (admitted, older than the window, or split). */
 export function botGroupOperationNeedsOlderHistory(
   snapshot: GroupJournal,
   operationId: string,
-  options: { isQueued?: boolean; isFinished?: boolean } = {}
+  options: { isQueued?: boolean; createdAt?: number } = {}
 ): boolean {
   if (botGroupOperationAdmitted(snapshot, operationId)) {
     return true
@@ -49,8 +49,12 @@ export function botGroupOperationNeedsOlderHistory(
     (submission) =>
       submission.clientMessageId === operationId || submission.queuedMessageId === operationId
   )
-  if (hasSubmission || options.isQueued) {
+  if (hasSubmission || options.isQueued || options.createdAt === undefined) {
     return false
   }
-  return Boolean(options.isFinished) || botGroupWindowSplitsTurn(snapshot)
+  const oldestLoadedCreatedAt = snapshot.items[0]?.createdAt
+  if (oldestLoadedCreatedAt !== undefined && options.createdAt <= oldestLoadedCreatedAt) {
+    return true
+  }
+  return botGroupWindowSplitsTurn(snapshot)
 }

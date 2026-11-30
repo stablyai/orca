@@ -20,7 +20,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   target: RuntimeClientTarget
   turn: Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
     operationIds: readonly string[]
-    finishedOperationIds?: readonly string[]
+    operationCreatedAt?: ReadonlyMap<string, number>
   }
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
@@ -43,23 +43,19 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   )
   const { readCurrent, hasOlder, loadingOlder, loadOlder } = controller
   const holdsQueuedMessage = controller.queuedMessages.holds
-  const finishedOperationIds = useMemo(
-    () => new Set(turn.finishedOperationIds ?? []),
-    [turn.finishedOperationIds]
-  )
   useEffect(() => {
     const snapshot = { items: controller.journalItems, submissions: controller.submissions }
     if (
       readCurrent &&
       hasOlder &&
       !loadingOlder &&
-      // Page for admitted, finished, or split-boundary turns; skip queued/refused ones.
+      // Page for admitted turns or turns older than / split across the loaded window; skip queued/refused/errored ones.
       turn.operationIds.some(
         (id) =>
           groupTurnItems(id).length === 0 &&
           botGroupOperationNeedsOlderHistory(snapshot, id, {
             isQueued: holdsQueuedMessage(id),
-            isFinished: finishedOperationIds.has(id)
+            createdAt: turn.operationCreatedAt?.get(id)
           })
       )
     ) {
@@ -71,9 +67,9 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     loadingOlder,
     loadOlder,
     turn.operationIds,
+    turn.operationCreatedAt,
     groupTurnItems,
     holdsQueuedMessage,
-    finishedOperationIds,
     controller.journalItems,
     controller.submissions
   ])
