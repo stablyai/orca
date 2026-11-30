@@ -39,6 +39,7 @@ import {
   useMarkdownBlocks,
   markdownBlockContent
 } from './comment-markdown-block-pipeline'
+import { stableMarkdownOptionId } from './comment-markdown-hast-cache'
 import {
   linkGitHubReferences,
   type GitHubRepoReference
@@ -225,6 +226,10 @@ const CommentMarkdown = React.memo(
       setHadWordFade(true)
     }
     const blockComponents = hadWordFade || fadeFrom !== undefined ? fadingComponents : components
+    const cacheKeyPrefix =
+      `${unknownHtmlAsText ? 1 : 0}:${singleTildeStrikethrough ? 1 : 0}:${allowFileUriLinks ? 1 : 0}:` +
+      `${trackCodeFences ? 1 : 0}:${stableMarkdownOptionId(fileLinkExists)}:` +
+      `${stableMarkdownOptionId(extension)}:${githubRepo ? `${githubRepo.owner}/${githubRepo.repo}` : ''}`
 
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
@@ -262,6 +267,7 @@ const CommentMarkdown = React.memo(
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
                       block={block.tree ? block : undefined}
+                      cacheKeyPrefix={cacheKeyPrefix}
                       remarkPlugins={activeRemarkPlugins}
                       rehypePlugins={activeRehypePlugins}
                       math={math}
