@@ -152,6 +152,15 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     )
   }
 
+  protected hasHostAuthoritativeTerminalMembershipForWorktree(worktreeId: string): boolean {
+    const session = this.getWorkspaceSessionForWorktree(worktreeId) ?? undefined
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    return (
+      hasHostAuthoritativeTerminalMembership(session, worktreeId) ||
+      (session === undefined && this.terminalTopologyRevisionByRepoId.has(repoId))
+    )
+  }
+
   protected isMobileSessionSurfaceMembershipAllowed(
     worktreeId: string,
     parentTabId: string,

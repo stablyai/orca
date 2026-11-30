@@ -1,7 +1,9 @@
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<string> {
+const NO_PTY_IDS: ReadonlySet<string> = new Set()
+
+export function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<string> {
   const ptyIds = new Set<string>()
   for (const tab of snapshot.tabs) {
     if (tab.type !== 'terminal') {
@@ -81,6 +83,21 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
     }
     return super.set(key, value)
+  }
+
+  setWithPtyIds(
+    key: string,
+    value: RuntimeMobileSessionTabsSnapshot,
+    ptyIds: readonly string[]
+  ): this {
+    const previous = super.get(key)
+    if (this.payingWorktreeId !== key) {
+      this.deliveryMarks.delete(key)
+      if (!previous || value.snapshotVersion > previous.snapshotVersion) {
+        this.owedVersions.delete(key)
+      }
+    }
+    return super.setWithRefs(key, value, ptyIds.length === 0 ? NO_PTY_IDS : new Set(ptyIds))
   }
 
   override delete(key: string): boolean {

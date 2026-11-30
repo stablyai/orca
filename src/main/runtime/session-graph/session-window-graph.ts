@@ -11,6 +11,7 @@ import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-sta
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { AgentOrchestrationGraphRevision } from '../orchestration/crew/agent-orchestration-graph-revision'
 import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobile-session-inventory-base'
+import { MOBILE_RECONCILIATION_WORKER_MIN_BATCH } from '../session-tabs/restoration/mobile-session-reconciliation-worker-client'
 
 type Graph = RuntimeSyncWindowGraph
 
@@ -22,6 +23,12 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
   private readonly orchestrationReply = new AgentOrchestrationGraphRevision(
     this.agentOrchestrationProjection
   )
+  private windowGraphSyncSequence = 0
+
+  protected onWindowGraphReplaced(
+    _previousTabs: typeof this.tabs,
+    _previousLeaves: typeof this.leaves
+  ): void {}
 
   /** A serve or orcad host: no owner window here ever answers a card. */
   servesWithoutWindow = (): boolean => this.servesHeadlessGraph
@@ -38,6 +45,24 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     // Reject duplicate bare tab ids before mutating authority/state or indexes could route PTYs to the wrong worktree.
     assertUniqueRuntimeGraphTabIds(graph.tabs)
     assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
+    const syncSeq = ++this.windowGraphSyncSequence
+    const incomingRendererGeneration =
+      'rendererGeneration' in graph ? graph.rendererGeneration : undefined
+    const precomputedMobileBatch =
+      graph.mobileSessionTabs &&
+      graph.mobileSessionTabs.length >= MOBILE_RECONCILIATION_WORKER_MIN_BATCH &&
+      windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+      !ORCA_LAYOUT_OWNER_IS_MAIN
+        ? await this.prepareMobileSessionTabsBatchOffMain(
+            windowId,
+            graph.mobileSessionTabs,
+            incomingRendererGeneration,
+            graph.mobileSessionTabs
+          )
+        : null
+    if (precomputedMobileBatch !== null && this.windowGraphSyncSequence !== syncSeq) {
+      throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
+    }
     const rendererGeneration = this.admitWindowPublisher(windowId, graph)
     const previousTitleAuthority = this.captureSessionTitleAuthority()
     const publishedMobileSessionTabs = graph.mobileSessionTabs
@@ -71,7 +96,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       graph.unchangedMobileSessionWorktrees,
       mobileSessionResyncWorktrees,
       rendererGeneration,
-      publishedMobileSessionTabs
+      publishedMobileSessionTabs,
+      precomputedMobileBatch
     )
     const nextLeaves = new Map<string, RuntimeLeafRecord>()
     const rendererBindings =
@@ -227,6 +253,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     }
 
     this.terminalIdentity.replaceLeaves(nextLeaves)
+    this.onWindowGraphReplaced(previousTabs, previousLeaves)
     this.pruneSleptLeafHandles()
     this.rebuildLeafPtyIndex()
     this.followExportedPaneKeys()

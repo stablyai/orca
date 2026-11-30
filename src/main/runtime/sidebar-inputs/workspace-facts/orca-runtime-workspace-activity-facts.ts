@@ -26,10 +26,10 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     return this.workspaceActivityFacts.snapshot()
   }
 
-  override syncWindowGraph(...args: Parameters<Runtime['syncWindowGraph']>) {
-    const previousTabs = this.tabs
-    const previousLeaves = this.leaves
-    const result = super.syncWindowGraph(...args)
+  protected override onWindowGraphReplaced(
+    previousTabs: typeof this.tabs,
+    previousLeaves: typeof this.leaves
+  ): void {
     // Only a tab moving workspace can change where an agent row is attributed.
     const moved = [...this.tabs.values()].some(
       (tab) => previousTabs.get(tab.tabId)?.worktreeId !== tab.worktreeId
@@ -39,7 +39,6 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     }
     // Refresh on graph replacement so stopped PTYs without panes stop counting immediately; previousLeaves remains intact.
     this.refreshWorkspaces(leafPtyChangedWorktrees(previousLeaves, this.leaves))
-    return result
   }
 
   override markPtyStopRequested(ptyId: string): void {

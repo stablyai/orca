@@ -154,6 +154,10 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
   ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
 
+  protected abstract prepareMobileSessionTabsBatchOffMain(
+    ...args: Parameters<SyncMobileSessionTabsMethods['prepareMobileSessionTabsBatchOffMain']>
+  ): ReturnType<SyncMobileSessionTabsMethods['prepareMobileSessionTabsBatchOffMain']>
+
   protected abstract syncMobileSessionTabs(
     ...args: Parameters<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>
   ): ReturnType<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>

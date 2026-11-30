@@ -25,6 +25,15 @@ export class ReverseIndexedMap<K, V, R> extends Map<K, V> {
     return super.set(key, value)
   }
 
+  /** Stores a value whose refs were already extracted off-thread, avoiding a second scan. */
+  setWithRefs(key: K, value: V, refs: ReadonlySet<R>): this {
+    const previous = super.get(key)
+    if (previous === undefined || !this.sameRefs?.(previous, value)) {
+      this.reindex(key, refs)
+    }
+    return super.set(key, value)
+  }
+
   override delete(key: K): boolean {
     this.reindex(key, null)
     return super.delete(key)

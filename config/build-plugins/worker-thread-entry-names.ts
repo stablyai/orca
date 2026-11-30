@@ -10,6 +10,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'journal-sql-worker-entry',
   'journal-sql-reader-entry',
   'main-thread-hang-watchdog-entry',
+  'mobile-session-reconciliation-worker-entry',
   'port-scan-command-worker-entry',
   'command-path-directory-worker-entry',
   'worker-thread-child-process-entry',

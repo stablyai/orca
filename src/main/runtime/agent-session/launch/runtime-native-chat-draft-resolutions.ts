@@ -27,6 +27,10 @@ export class RuntimeNativeChatDraftResolutions {
 
   constructor(private readonly deps: RuntimeNativeChatDraftResolutionsDeps) {}
 
+  hasPending(): boolean {
+    return this.byTabId.size > 0
+  }
+
   snapshot(): Extract<RuntimeClientEvent, { type: 'nativeChatLaunchDraftResolved' }>[] {
     return [...this.byTabId.values()]
       .sort((a, b) => a.tabId.localeCompare(b.tabId))

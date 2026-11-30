@@ -87,6 +87,9 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
         }
         continue
       }
+      if (!snapshot.tabs.some((tab) => tab.type === 'terminal')) {
+        continue
+      }
       const storedIds = new Set(
         this.mobileSessionTabsByWorktree.get(snapshot.worktree)?.tabs.map((tab) => tab.id)
       )
