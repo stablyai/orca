@@ -1,11 +1,6 @@
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../../../types'
-import {
-  replaceRecordEntries,
-  replaceTabBuckets
-} from '../../../record-transitions/keyed-record-transitions'
-import { adoptTerminalTabOwnerMetadataOnlyBuckets } from '../../ownership/terminal-tab-owner-index'
 
 export type TitleState = Pick<
   AppState,
@@ -107,60 +102,4 @@ export function updateStageUnifiedLabel(
     stage.unifiedTabsChanged = true
   }
   stage.unifiedTabs[index] = { ...stage.unifiedTabs[index], [key]: value }
-}
-
-export function finishTitleStages(
-  state: TitleState,
-  stages: Map<string, OwnerStage>,
-  options: {
-    stagedPaneTitlesByTabId?: Map<string, Record<number, string>> | null
-    sortEpochIncrement?: number
-    runtimeGraphChanged?: boolean
-  } = {}
-): TitleUpdateResult {
-  const { stagedPaneTitlesByTabId = null, sortEpochIncrement = 0 } = options
-  const tabsChanged = [...stages.values()].some((stage) => stage.tabsChanged)
-  const unifiedTabsChanged = [...stages.values()].some((stage) => stage.unifiedTabsChanged)
-  const paneTitlesChanged = stagedPaneTitlesByTabId !== null && stagedPaneTitlesByTabId.size > 0
-  if (!tabsChanged && !unifiedTabsChanged && !paneTitlesChanged) {
-    return { patch: null, runtimeGraphChanged: false }
-  }
-  const patch: TitlePatch = {}
-  const stageEntries = [...stages]
-  if (paneTitlesChanged && stagedPaneTitlesByTabId) {
-    patch.runtimePaneTitlesByTabId = replaceRecordEntries(
-      state.runtimePaneTitlesByTabId,
-      stagedPaneTitlesByTabId.entries()
-    )
-  }
-  if (tabsChanged) {
-    patch.tabsByWorktree = replaceTabBuckets(
-      state.tabsByWorktree,
-      stageEntries.flatMap(([worktreeId, stage]) =>
-        stage.tabsChanged ? [[worktreeId, stage.tabs] as const] : []
-      )
-    )
-  }
-  if (unifiedTabsChanged) {
-    patch.unifiedTabsByWorktree = replaceTabBuckets(
-      state.unifiedTabsByWorktree,
-      stageEntries.flatMap(([worktreeId, stage]) =>
-        stage.unifiedTabsChanged ? [[worktreeId, stage.unifiedTabs] as const] : []
-      )
-    )
-  }
-  if (sortEpochIncrement > 0) {
-    patch.sortEpoch = state.sortEpoch + sortEpochIncrement
-  }
-  if (patch.tabsByWorktree) {
-    adoptTerminalTabOwnerMetadataOnlyBuckets(
-      state.tabsByWorktree,
-      patch.tabsByWorktree,
-      stages.keys()
-    )
-  }
-  return {
-    patch,
-    runtimeGraphChanged: options.runtimeGraphChanged ?? tabsChanged
-  }
 }

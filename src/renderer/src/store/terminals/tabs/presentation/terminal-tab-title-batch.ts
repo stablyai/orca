@@ -7,13 +7,20 @@ import {
   parsePaneKey
 } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { getTerminalTabOwners } from '../../ownership/terminal-tab-owner-index'
 import {
-  finishTitleStages,
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../../record-transitions/keyed-record-transitions'
+import {
+  adoptTerminalTabOwnerMetadataOnlyBuckets,
+  getTerminalTabOwners
+} from '../../ownership/terminal-tab-owner-index'
+import {
   getOwnerStage,
   updateStageTabs,
   updateStageUnifiedLabel,
   type OwnerStage,
+  type TitlePatch,
   type TitleState,
   type TitleUpdateResult
 } from './terminal-tab-title-stage'
@@ -52,6 +59,59 @@ function getFallbackTabTitle(tab: TerminalTab): string {
 
 export function getTabIdFromPaneKey(paneKey: string): string | null {
   return parsePaneKey(paneKey)?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId ?? null
+}
+
+function finishTitleStages(
+  state: TitleState,
+  stages: Map<string, OwnerStage>,
+  options: {
+    stagedPaneTitlesByTabId?: Map<string, Record<number, string>> | null
+    sortEpochIncrement?: number
+    runtimeGraphChanged?: boolean
+  } = {}
+): TitleUpdateResult {
+  const { stagedPaneTitlesByTabId = null, sortEpochIncrement = 0 } = options
+  const tabsChanged = [...stages.values()].some((stage) => stage.tabsChanged)
+  const unifiedTabsChanged = [...stages.values()].some((stage) => stage.unifiedTabsChanged)
+  const paneTitlesChanged = stagedPaneTitlesByTabId !== null && stagedPaneTitlesByTabId.size > 0
+  if (!tabsChanged && !unifiedTabsChanged && !paneTitlesChanged) {
+    return { patch: null, runtimeGraphChanged: false }
+  }
+  const patch: TitlePatch = {}
+  const stageEntries = [...stages]
+  if (paneTitlesChanged && stagedPaneTitlesByTabId) {
+    patch.runtimePaneTitlesByTabId = replaceRecordEntries(
+      state.runtimePaneTitlesByTabId,
+      stagedPaneTitlesByTabId.entries()
+    )
+  }
+  if (tabsChanged) {
+    patch.tabsByWorktree = replaceTabBuckets(
+      state.tabsByWorktree,
+      stageEntries.flatMap(([worktreeId, stage]) =>
+        stage.tabsChanged ? [[worktreeId, stage.tabs] as const] : []
+      )
+    )
+  }
+  if (unifiedTabsChanged) {
+    patch.unifiedTabsByWorktree = replaceTabBuckets(
+      state.unifiedTabsByWorktree,
+      stageEntries.flatMap(([worktreeId, stage]) =>
+        stage.unifiedTabsChanged ? [[worktreeId, stage.unifiedTabs] as const] : []
+      )
+    )
+  }
+  if (sortEpochIncrement > 0) {
+    patch.sortEpoch = state.sortEpoch + sortEpochIncrement
+  }
+  if (patch.tabsByWorktree) {
+    adoptTerminalTabOwnerMetadataOnlyBuckets(
+      state.tabsByWorktree,
+      patch.tabsByWorktree,
+      stages.keys()
+    )
+  }
+  return { patch, runtimeGraphChanged: options.runtimeGraphChanged ?? tabsChanged }
 }
 
 export function applyTerminalTabTitleUpdates(
