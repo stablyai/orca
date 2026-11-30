@@ -106,7 +106,13 @@ async function decide(
     launched ??
     (client
       ? await withTimeout(
-          listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
+          listProviderRelayInstance(
+            client,
+            placement.daemon.instance,
+            fresh,
+            ask === null,
+            placement.relayId
+          ),
           waitMs,
           null
         )

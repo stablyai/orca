@@ -1,5 +1,6 @@
 // Perf contract: a launch's burst of kept-chat reattaches lists each daemon start once (from the
-// launch pass), not once per chat, so N kept chats cost O(N) relay rows rather than O(N^2).
+// launch pass), not once per chat, and a single chat's check reads its own relay alone, so N kept
+// chats cost O(N) relay rows rather than O(N^2).
 import { expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
@@ -53,11 +54,15 @@ function daemon(relays: ProviderRelayInfo[]) {
     ensureConnectedWithin: async () => {},
     onEvent: () => () => {},
     onDisconnected: () => () => {},
-    request: (type: string) => {
+    request: (type: string, payload?: { relayId?: string }) => {
       if (type === 'relayList') {
+        // The daemon's relayId filter: one chat's check gets its own relay alone.
+        const answer = payload?.relayId
+          ? relays.filter((one) => one.relayId === payload.relayId)
+          : relays
         lists += 1
-        rows += relays.length
-        return Promise.resolve({ relays, daemonInstance: INSTANCE })
+        rows += answer.length
+        return Promise.resolve({ relays: answer, daemonInstance: INSTANCE })
       }
       return Promise.resolve({})
     }
@@ -113,6 +118,12 @@ it.skipIf(process.platform === 'win32')(
         vi.useRealTimers()
       }
       expect(counts().lists).toBeLessThanOrEqual(3 + 4)
+      // Outside startup, each chat's own check (a send, an open) reads one row, not all of them.
+      const before = counts()
+      for (let index = 0; index < 20; index += 1) {
+        expect(await liveness.providerRelayRunLiveness(record(index), { fresh: true })).toBe('kept')
+      }
+      expect(counts().rows - before.rows).toBe(20)
     }
   }
 )

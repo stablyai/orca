@@ -181,8 +181,9 @@ export class ProviderRelayChannel {
     )
   }
 
-  list(timeoutMs = RELAY_REQUEST_TIMEOUT_MS): Promise<ProviderRelayListResult> {
-    return this.client.request('relayList', undefined, timeoutMs)
+  /** `relayId` asks for that relay alone; a daemon from before the filter lists all of them. */
+  list(timeoutMs = RELAY_REQUEST_TIMEOUT_MS, relayId?: string): Promise<ProviderRelayListResult> {
+    return this.client.request('relayList', relayId ? { relayId } : undefined, timeoutMs)
   }
 
   private listen(): void {
