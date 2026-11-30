@@ -45,8 +45,22 @@ export function openBotInstructions(
   if (priorPolicy) {
     translator?.hideInstructionItem(priorPolicy.operationId)
   }
-  return async (anchor: string, historyUnchanged: boolean, assertCurrent: () => void) => {
+  return async (
+    anchor: string,
+    historyUnchanged: boolean,
+    assertCurrent: () => void,
+    /** A kept app-server's turns, read at reattach. */
+    keptTurns: readonly { threadId: string; status: string | null }[] = []
+  ) => {
     if (!installation) {
+      return {}
+    }
+    // A kept run's turn is still going: its thread takes no instructions mid-turn. The chat stays
+    // unbound, so a send gets the recovery notice, until a later idle start installs them.
+    if (
+      resumed &&
+      keptTurns.some((turn) => turn.threadId === opened.threadId && turn.status === 'inProgress')
+    ) {
       return {}
     }
     const installed = await installCodexBotInstructions({

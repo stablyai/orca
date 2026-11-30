@@ -207,7 +207,7 @@ export async function openCodexStructuredSession(
       : { turns: [], spawns: [] }
   current()
   const keptTurns = kept.turns
-  const instructionFields = await installInstructions(link.linkId, historyUnchanged, current)
+  const instructions = await installInstructions(link.linkId, historyUnchanged, current, keptTurns)
   current()
   const configured =
     opened.serviceTier === undefined
@@ -305,7 +305,7 @@ export async function openCodexStructuredSession(
   session.skillReport.refresh()
   return {
     link,
-    ...instructionFields,
+    ...instructions,
     reportedOptions: reportedCodexSessionOptions(session)
   }
 }
