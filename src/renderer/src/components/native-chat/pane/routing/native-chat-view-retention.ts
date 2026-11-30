@@ -1,37 +1,61 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-// Why: remounting a hidden chat rebuilds its transcript and took 1-5 s, so a visited chat stays mounted until its tab
-// closes, as in v1.4.281.
+// Why: a hidden chat view holds its transcript DOM, fibers and editor; keeping visited ones grows memory with use.
+// A hidden chat's view state is kept per tab instead, so it remounts as the reader left it.
+export const RETAINED_HIDDEN_CHAT_VIEWS = 0
 
-/** Which chat views stay mounted across the window: every chat shown since launch whose tab is still open. Each
- *  change notifies only the tabs whose membership changed. */
+const EMPTY: ReadonlySet<string> = new Set()
+
+/**
+ * Which chat views stay mounted across the window: every shown chat, and the most recently shown hidden ones
+ * within the allowance. Each change notifies only the tabs whose membership changed.
+ */
 class ChatViewRetention {
-  private retained = new Set<string>()
+  private order: readonly string[] = []
+  private shownByLayer = new Map<string, readonly string[]>()
+  private retained: ReadonlySet<string> = EMPTY
   private listenersByTab = new Map<string, Set<() => void>>()
 
-  /** Chats shown now join the retained set. */
-  show(tabIds: readonly string[]): void {
-    const added: string[] = []
-    for (const id of tabIds) {
-      if (!this.retained.has(id)) {
-        this.retained.add(id)
-        added.push(id)
+  /** A layer reports the chats it shows now; an empty list hides them all. */
+  show(layer: string, tabIds: readonly string[]): void {
+    if (tabIds.length === 0) {
+      this.shownByLayer.delete(layer)
+    } else {
+      this.shownByLayer.set(layer, tabIds)
+      const shown = new Set(tabIds)
+      this.order = [...tabIds, ...this.order.filter((id) => !shown.has(id))]
+    }
+    this.recompute()
+  }
+
+  /** A closed tab frees its place for the next chat shown. */
+  forget(tabIds: ReadonlySet<string>): void {
+    this.order = this.order.filter((id) => !tabIds.has(id))
+    this.recompute()
+  }
+
+  private recompute(): void {
+    const shown = new Set([...this.shownByLayer.values()].flat())
+    const hidden = this.order.filter((id) => !shown.has(id)).slice(0, RETAINED_HIDDEN_CHAT_VIEWS)
+    // Older hidden entries can never come back into the allowance, so the order stays bounded; a shown one
+    // keeps its place for when it hides.
+    const kept = new Set(hidden)
+    this.order = this.order.filter((id) => shown.has(id) || kept.has(id))
+    const next = new Set([...shown, ...hidden])
+    const previous = this.retained
+    this.retained = next
+    const notify = new Set<() => void>()
+    for (const id of next) {
+      if (!previous.has(id)) {
+        this.listenersByTab.get(id)?.forEach((listener) => notify.add(listener))
       }
     }
-    this.notify(added)
-  }
-
-  /** A closed tab leaves it. */
-  forget(tabIds: ReadonlySet<string>): void {
-    this.notify([...tabIds].filter((id) => this.retained.delete(id)))
-  }
-
-  private notify(changed: readonly string[]): void {
-    const listeners = new Set<() => void>()
-    for (const id of changed) {
-      this.listenersByTab.get(id)?.forEach((listener) => listeners.add(listener))
+    for (const id of previous) {
+      if (!next.has(id)) {
+        this.listenersByTab.get(id)?.forEach((listener) => notify.add(listener))
+      }
     }
-    listeners.forEach((listener) => listener())
+    notify.forEach((listener) => listener())
   }
 
   subscribe(tabIds: ReadonlySet<string>, listener: () => void): () => void {
@@ -56,11 +80,8 @@ class ChatViewRetention {
 
   /** The retained tabs among `tabIds`, walking only the small retained set. */
   retainedAmong(tabIds: ReadonlySet<string>): string {
-    // Walks the smaller set: a workspace owns few chats, while every visited chat stays retained.
-    const [small, large] =
-      tabIds.size < this.retained.size ? [tabIds, this.retained] : [this.retained, tabIds]
-    return [...small]
-      .filter((id) => large.has(id))
+    return [...this.retained]
+      .filter((id) => tabIds.has(id))
       .sort()
       .join('\n')
   }
