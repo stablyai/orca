@@ -1,0 +1,58 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { scanSkillProject } from './bot-skill-projects'
+
+let project: string
+
+beforeEach(async () => {
+  project = await mkdtemp(join(tmpdir(), 'orca-bot-skill-projects-'))
+})
+
+afterEach(async () => {
+  await rm(project, { recursive: true, force: true })
+})
+
+async function writeSkill(relativeFolder: string, name: string): Promise<void> {
+  const folder = join(project, relativeFolder)
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: ${name} skill\n---\n`)
+}
+
+async function writeClaudeSkillsWithSyncedAccounts(): Promise<void> {
+  await writeSkill('.claude/skills/own', 'own')
+  await writeSkill('.claude/skills/synced/acc-A/pdf', 'pdf')
+  await writeSkill('.claude/skills/synced/acc-B/pdf', 'pdf')
+}
+
+const dirLink = process.platform === 'win32' ? 'junction' : 'dir'
+
+async function scannedNames(): Promise<string[]> {
+  return ((await scanSkillProject(project))?.skills ?? []).map((skill) => skill.name)
+}
+
+describe('a linked project skill scan', () => {
+  it("skips Claude's per-account synced copies in .claude/skills", async () => {
+    await writeClaudeSkillsWithSyncedAccounts()
+    expect(await scannedNames()).toEqual(['own'])
+  })
+
+  it('skips them when .agents is a link to .claude', async () => {
+    await writeClaudeSkillsWithSyncedAccounts()
+    await symlink(join(project, '.claude'), join(project, '.agents'), dirLink)
+    expect(await scannedNames()).toEqual(['own'])
+  })
+
+  it('skips them when .agents/skills is a link to .claude/skills', async () => {
+    await writeClaudeSkillsWithSyncedAccounts()
+    await mkdir(join(project, '.agents'))
+    await symlink(join(project, '.claude', 'skills'), join(project, '.agents', 'skills'), dirLink)
+    expect(await scannedNames()).toEqual(['own'])
+  })
+
+  it('keeps a skill under a real .agents/skills/synced folder', async () => {
+    await writeSkill('.agents/skills/synced/x', 'x')
+    expect(await scannedNames()).toEqual(['x'])
+  })
+})

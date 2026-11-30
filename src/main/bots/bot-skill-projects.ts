@@ -1,7 +1,7 @@
 // The projects a bot links for skills: which skills each has, read on this host, and the bot's one
 // skill-only folder its chats load them from.
 import { lstat, mkdir, open, readdir, realpath, rm, symlink } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { BotSkillProjectView } from '../../shared/bots/bot-skill-projects'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -84,6 +84,15 @@ export async function scanSkillsFolder(
   return [...byFolder.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** Where Claude keeps per-account copies (`synced/<account>/`) inside a real `.claude/skills`, also
+ *  when `.agents` or `.agents/skills` links to it; null for any other skills folder. */
+async function claudeSyncedCopiesDir(skillsDir: string): Promise<string | null> {
+  const real = await realpath(skillsDir).catch(() => null)
+  return real && basename(real) === 'skills' && basename(dirname(real)) === '.claude'
+    ? join(real, 'synced') + sep
+    : null
+}
+
 /** The project's skills from .agents/skills, else .claude/skills; null when it has none. */
 export async function scanSkillProject(
   repoPath: string,
@@ -91,7 +100,11 @@ export async function scanSkillProject(
 ): Promise<ScannedProject | null> {
   for (const folder of SKILL_FOLDERS) {
     const skillsDir = join(repoPath, folder, 'skills')
-    const skills = await scanSkillsFolder(skillsDir, signal)
+    const syncedDir = await claudeSyncedCopiesDir(skillsDir)
+    // Why: each signed-in claude.ai account repeats the same skills there, so they'd link as pdf, pdf-2...
+    const skills = (await scanSkillsFolder(skillsDir, signal)).filter(
+      (skill) => !syncedDir || !skill.folder.startsWith(syncedDir)
+    )
     if (skills.length > 0) {
       return { skillsDir, skills }
     }
