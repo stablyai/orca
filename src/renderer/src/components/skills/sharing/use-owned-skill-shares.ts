@@ -56,8 +56,12 @@ export function useOwnedSkillShares(): OwnedSkillShares {
     const reportError = (status: string | null): void => {
       if (generation.current === current) {
         const message = refreshStatusError(status)
+        // Sign-in guidance outranks a same-generation revoke error; only signing in fixes both.
+        const keepPrevious = status !== 'reconnect-required'
         setError((previous) =>
-          previous?.generation === current ? previous : { generation: current, message }
+          keepPrevious && previous?.generation === current
+            ? previous
+            : { generation: current, message }
         )
       }
     }

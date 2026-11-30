@@ -112,6 +112,23 @@ it('keeps sign-in guidance when a refresh needs reconnection', async () => {
   expect(result.current.error).toBe('Sign in again to manage shared links.')
 })
 
+it('shows sign-in guidance over a revoke error from the same refresh', async () => {
+  const refresh = Promise.withResolvers<ShareInventory>()
+  const result = await renderLoadedShares({
+    listOwnedShares: vi.fn().mockResolvedValueOnce(inventory).mockReturnValueOnce(refresh.promise),
+    revokeShare: async () => {
+      throw new Error('Offline')
+    }
+  })
+
+  act(() => result.current.refresh())
+  await act(() => result.current.revoke(firstShare))
+  expect(result.current.error).toBe('Orca could not revoke this link.')
+
+  await act(async () => refresh.resolve(reconnectRequired))
+  expect(result.current.error).toBe('Sign in again to manage shared links.')
+})
+
 it.each(['refresh', 'revoke'] as const)(
   'keeps a failed post-delete refresh visible when the %s settles first',
   async (firstToSettle) => {
