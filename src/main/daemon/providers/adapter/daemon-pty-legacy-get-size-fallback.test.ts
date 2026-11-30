@@ -7,6 +7,10 @@ import {
   createNdjsonParser,
   encodeNdjson
 } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import {
+  ensureDaemonSocketDir,
+  shortDaemonSocketDir
+} from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
@@ -57,6 +61,7 @@ async function startVersionedEndpoint(opts: {
   handleRequest: (type: string, payload: unknown) => RpcReply
 }): Promise<VersionedEndpoint> {
   if (process.platform !== 'win32') {
+    ensureDaemonSocketDir(opts.socketPath)
     rmSync(opts.socketPath, { force: true })
   }
   const requests: RecordedRequest[] = []
@@ -143,6 +148,10 @@ describe('DaemonPtyAdapter legacy getSize compatibility', () => {
     if (endpoint) {
       await endpoint.close()
       endpoint = null
+    }
+    const uid = process.getuid?.()
+    if (process.platform !== 'win32' && uid !== undefined) {
+      rmSync(shortDaemonSocketDir(dir, uid), { recursive: true, force: true })
     }
     rmSync(dir, { recursive: true, force: true })
   })
