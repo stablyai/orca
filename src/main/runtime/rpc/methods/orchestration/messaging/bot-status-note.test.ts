@@ -259,19 +259,22 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(0)
   })
 
-  it('finds an ask the coordinator mail trigger stored as run:<id>', async () => {
-    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', body: 'b' })
+  it.each([
+    ['a peer bot', 'bot:Docs', DOCS_CHAT],
+    ['a sibling chat', RANGER_CHAT_ADDRESS, RANGER_CHAT]
+  ])('finds an ask to %s stored as run:<id>', async (_, to, askedChat) => {
+    const asked = await mail.sent(RANGER_THREAD, { to, type: 'handoff', body: 'b' })
     const run = mail.db.createRun({
-      objective: 'Docs chat run',
+      objective: 'Chat run',
       coordinatorHandle: 'term_docs',
       coordinatorPaneKey: null
     })
-    mail.db.rememberRunCoordinatorHandle(run.id, `orca_session_id:${DOCS_CHAT}`)
+    mail.db.rememberRunCoordinatorHandle(run.id, `orca_session_id:${askedChat}`)
     mail.db.db
       .prepare('UPDATE messages SET to_handle = ?, run_id = ? WHERE id = ?')
       .run(`run:${run.id}`, run.id, asked.message.id)
     await expect(
-      mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'status', subject: 'done' })
+      mail.send(askedChat, { to: 'bot:Ranger', type: 'status', subject: 'done' })
     ).rejects.toThrow(`reply --id ${asked.message.id}`)
   })
 
