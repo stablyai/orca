@@ -13,10 +13,11 @@ function git(cwd, args) {
 }
 
 /** One small repo with linked worktrees plus plain folders; paths stay fixed so every seed built on it stays valid. */
-export function ensureFleetCorpus(corpusDir) {
+/** `lock` guards a corpus shared between gates; a caller that owns its corpus alone may pass its own. */
+export function ensureFleetCorpus(corpusDir, lock = lockCacheEntry) {
   const marker = path.join(corpusDir, '.fleet-corpus-ready')
   fs.mkdirSync(path.dirname(corpusDir), { recursive: true })
-  const unlock = lockCacheEntry(corpusDir)
+  const unlock = lock(corpusDir)
   try {
     if (!fs.existsSync(marker)) {
       buildCorpus(corpusDir, marker)
@@ -244,9 +245,10 @@ export async function buildSyntheticFleetSeed({
   corpusDir,
   builtBy,
   launch,
-  shape = SEED_SHAPE
+  shape = SEED_SHAPE,
+  corpusLock = lockCacheEntry
 }) {
-  ensureFleetCorpus(corpusDir)
+  ensureFleetCorpus(corpusDir, corpusLock)
   fs.rmSync(workDir, { recursive: true, force: true })
   fs.mkdirSync(workDir, { recursive: true })
   fs.writeFileSync(

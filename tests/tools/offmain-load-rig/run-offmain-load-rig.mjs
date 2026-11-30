@@ -99,6 +99,8 @@ async function ensureSeed(args, pidLog) {
       path.join(os.homedir(), '.cache', 'orca-fleet-gate', 'corpus'),
     builtBy: sha,
     shape: PROFILES[args.profile],
+    // The gate's corpus lock reads ps; on Windows the rig's corpus sits in its own scratch folder.
+    ...(process.platform === 'win32' ? { corpusLock: () => () => {} } : {}),
     launch: async (userDataDir) => {
       const rig = await launchRigApp({
         userDataDir,
