@@ -22,7 +22,7 @@ import {
   activateStructuredAgentSessionTabOnOwner
 } from './agent-session/structured-agent-session-tab-activation'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
+import { beginBotHomeOpen } from '@/components/bots/bot-open-intent'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import {
@@ -326,35 +326,46 @@ export function openBotHome(bot: Bot): boolean {
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
 export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Promise<boolean> {
-  cancelPendingBotThreadOpen()
+  const intent = beginBotHomeOpen()
   // Home exists before the page opens, so the page lands on it rather than on a new terminal.
-  const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
-    console.error('Failed to open the bot chat:', error)
-    return null
-  })
-  // The home must be in the catalog before it can open.
-  await useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
-  if (!openBotHome(bot)) {
-    return false
-  }
-  if (chatSessionId) {
-    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-    // An open Home switches here; one not in this window yet opens when the host's activation arrives.
-    if (!activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })) {
-      activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
+  try {
+    const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
+      console.error('Failed to open the bot chat:', error)
+      return null
+    })
+    if (intent.moved()) {
+      return false
     }
-    if (options?.draft) {
-      appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(chatSessionId), options.draft)
-      // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
-      // later. The focus request after the activation only puts the caret after it, adding nothing.
-      requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
-        revealDraft: true
-      })
+    // The home must be in the catalog before it can open.
+    await useAppStore
+      .getState()
+      .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
+    if (intent.moved() || !openBotHome(bot)) {
+      return false
     }
+    intent.stop()
+    if (chatSessionId) {
+      const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+      // An open Home switches here; one not in this window yet opens when the host's activation arrives.
+      if (!activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })) {
+        activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
+      }
+      if (options?.draft) {
+        appendNativeChatDraftCache(
+          structuredAgentSessionDraftScopeKey(chatSessionId),
+          options.draft
+        )
+        // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
+        // later. The focus request after the activation only puts the caret after it, adding nothing.
+        requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
+          revealDraft: true
+        })
+      }
+    }
+    return !intent.moved()
+  } finally {
+    intent.stop()
   }
-  return true
 }
 
 /** Reads the host's list first when nothing has loaded it yet. False for no such bot. */

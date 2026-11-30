@@ -1,5 +1,8 @@
 import { useAppStore } from '@/store'
-import { botThreadOpenRevision } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import {
+  botThreadOpenRevision,
+  cancelPendingBotThreadOpen
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 
 /** Whether the user moved to another workspace, view or host, picked a workspace still being
  *  created, or opened a bot thread link, since a bot open was asked for. */
@@ -10,6 +13,15 @@ export type BotOpenIntent = {
    *  the selection watch: the open's own Home switch must not count, but a newer link always wins. */
   linkOpened: () => boolean
   stop: () => void
+}
+
+let homeOpens = 0
+
+/** A newer Home open wins over an in-flight Home or thread open. */
+export function beginBotHomeOpen(): BotOpenIntent {
+  homeOpens += 1
+  cancelPendingBotThreadOpen()
+  return watchBotOpenIntent()
 }
 
 type WorkspaceSelection = {
@@ -42,6 +54,7 @@ export function watchBotOpenIntent(
 ): BotOpenIntent {
   const asked = workspaceKey(store.getState())
   const links = botThreadOpenRevision()
+  const homes = homeOpens
   const linkOpened = (): boolean => botThreadOpenRevision() !== links
   let moved = false
   let unsubscribe: (() => void) | null = store.subscribe(() => {
@@ -52,7 +65,7 @@ export function watchBotOpenIntent(
     }
   })
   return {
-    moved: () => moved || linkOpened(),
+    moved: () => moved || linkOpened() || homeOpens !== homes,
     linkOpened,
     stop: () => {
       unsubscribe?.()
