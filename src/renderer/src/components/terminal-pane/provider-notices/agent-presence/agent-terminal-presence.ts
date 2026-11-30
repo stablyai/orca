@@ -4,6 +4,10 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { RecordChanges } from '@/store/record-transitions/keyed-record-transitions'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
+import {
+  getWindowParkVisible,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
 
 type NoticeAgent = 'codex' | 'claude'
 
@@ -71,30 +75,51 @@ export function whenAgentTerminalAppears(agent: NoticeAgent, onAppear: () => voi
   return unsubscribe
 }
 
-/** What changed since the last arrival scan; `null` keys mean that whole source must be read. */
+/** Changed keys since the last read (`null`: read the whole source); only keys that still exist. */
 type ArrivalDirt = {
   worktrees: Set<string> | null
   foregroundPanes: Set<string> | null
-  statusRows: boolean
+  statusRows: Set<string> | null
 }
 
 function everything(): ArrivalDirt {
-  return { worktrees: null, foregroundPanes: null, statusRows: true }
+  return { worktrees: null, foregroundPanes: null, statusRows: null }
 }
 
 function nothing(): ArrivalDirt {
-  return { worktrees: new Set(), foregroundPanes: new Set(), statusRows: false }
+  return { worktrees: new Set(), foregroundPanes: new Set(), statusRows: new Set() }
 }
 
-function addKeys(target: Set<string> | null, changes: RecordChanges | null): Set<string> | null {
-  if (target === null || changes === null) {
-    return target
-  }
-  if (changes.kind !== 'addressed') {
+function hasDirt(dirt: ArrivalDirt): boolean {
+  return [dirt.worktrees, dirt.foregroundPanes, dirt.statusRows].some(
+    (keys) => keys === null || keys.size > 0
+  )
+}
+
+/** Adds keys that still exist and drops ones that are gone; unknown changes read the whole source. */
+function noteKeys(
+  target: Set<string> | null,
+  keys: Iterable<string> | null,
+  exists: (key: string) => boolean
+): Set<string> | null {
+  if (target === null || keys === null) {
     return null
   }
-  changes.keys.forEach((key) => target.add(key))
+  for (const key of keys) {
+    if (exists(key)) {
+      target.add(key)
+    } else {
+      target.delete(key)
+    }
+  }
   return target
+}
+
+function changedRecordKeys(changes: RecordChanges | null): Iterable<string> | null {
+  if (changes === null) {
+    return []
+  }
+  return changes.kind === 'addressed' ? changes.keys : null
 }
 
 /** Whether a write touched a source an arrival can show up in; per-hook status updates don't. */
@@ -106,29 +131,36 @@ function sourcesMayHoldArrival(state: AppState, previous: AppState): boolean {
   )
 }
 
-/** Records one store write's relevant changes; status rows count only when a pane gains or loses one. */
-function noteArrivalDirt(dirt: ArrivalDirt, state: AppState, previous: AppState): boolean {
-  let changed = false
+/** Records one write's changed keys: work grows with what changed, never with every pane. */
+function noteArrivalDirt(dirt: ArrivalDirt, state: AppState, previous: AppState): void {
   if (state.tabsByWorktree !== previous.tabsByWorktree) {
-    dirt.worktrees = addKeys(
+    dirt.worktrees = noteKeys(
       dirt.worktrees,
-      readRecordChanges(state.tabsByWorktree, previous.tabsByWorktree)
+      changedRecordKeys(readRecordChanges(state.tabsByWorktree, previous.tabsByWorktree)),
+      (key) => state.tabsByWorktree[key] !== undefined
     )
-    changed = true
   }
   if (state.paneForegroundAgentByPaneKey !== previous.paneForegroundAgentByPaneKey) {
-    dirt.foregroundPanes = addKeys(
+    dirt.foregroundPanes = noteKeys(
       dirt.foregroundPanes,
-      readRecordChanges(state.paneForegroundAgentByPaneKey, previous.paneForegroundAgentByPaneKey)
+      changedRecordKeys(
+        readRecordChanges(state.paneForegroundAgentByPaneKey, previous.paneForegroundAgentByPaneKey)
+      ),
+      (key) => state.paneForegroundAgentByPaneKey[key] !== undefined
     )
-    changed = true
   }
   // Why size only: per-hook status updates rewrite rows in place; a new agent pane adds a row.
   if (state.agentStatusByPaneKey.size !== previous.agentStatusByPaneKey.size) {
-    dirt.statusRows = true
-    changed = true
+    // The store's change feed names this write's keys (null while it can't, e.g. a full resync).
+    // A swapped projection (e.g. hydration) has no keys for this write: read every row once.
+    const sameFeed =
+      state.agentStatusByPaneKey.projection === previous.agentStatusByPaneKey.projection
+    dirt.statusRows = noteKeys(
+      dirt.statusRows,
+      sameFeed ? state.agentStatusByPaneKey.projection.pendingChangedKeys() : null,
+      (key) => state.agentStatusByPaneKey.has(key)
+    )
   }
-  return changed
 }
 
 /** Wanted agent ids running in a terminal of an accepted workspace, read only where `dirt` says. */
@@ -151,11 +183,18 @@ function collectAgentTerminalIds(
     }
   }
   // A pane key only counts when it belongs to a terminal tab; native chat tabs run no CLI.
-  if (dirt.statusRows) {
+  const statusAgent = (paneKey: string, agentType: string | undefined): void => {
+    if (agentType && wanted.has(agentType) && acceptPane(paneKey)) {
+      agents.add(agentType)
+    }
+  }
+  if (dirt.statusRows === null) {
     for (const [paneKey, entry] of state.agentStatusByPaneKey.entries()) {
-      if (entry.agentType && wanted.has(entry.agentType) && acceptPane(paneKey)) {
-        agents.add(entry.agentType)
-      }
+      statusAgent(paneKey, entry.agentType)
+    }
+  } else {
+    for (const paneKey of dirt.statusRows) {
+      statusAgent(paneKey, state.agentStatusByPaneKey.get(paneKey)?.agentType)
     }
   }
   for (const paneKey of dirt.foregroundPanes ?? Object.keys(state.paneForegroundAgentByPaneKey)) {
@@ -171,67 +210,89 @@ function collectAgentTerminalIds(
 const ARRIVAL_SCAN_MS = 1000
 
 /**
- * Calls `onAppear` once per wanted agent id, the first time a terminal running it exists.
- * After one full read it reads only what changed (new tabs, panes' foreground agents, added status
- * rows), and nothing once `wanted()` is satisfied. Returns the unsubscribe.
+ * Calls `onAppear` once per wanted agent, on its first terminal: one full read per newly wanted agent,
+ * then only changed keys, nothing while hidden. Unsubscribes and calls `onIdle` once nothing is pending.
  */
 export function watchAgentTerminalArrivals(
   onAppear: (agent: string) => void,
   wanted: () => ReadonlySet<string>,
-  acceptWorktree: (state: AppState, worktreeId: string) => boolean = () => true
+  acceptWorktree: (state: AppState, worktreeId: string) => boolean = () => true,
+  onIdle: () => void = () => {}
 ): () => void {
   const seen = new Set<string>()
   // Agents already read for in full; a newly wanted agent needs one full read of its own.
   const fullyRead = new Set<string>()
-  let dirt = nothing()
+  let dirt = everything()
+  let recheck = false // wanted agents may have changed since the last read
   let timer: ReturnType<typeof setTimeout> | null = null
+  let stopped = false
+  let unsubscribe = (): void => {}
+  let stopVisibility = (): void => {}
+  const stop = (): void => {
+    if (stopped) {
+      return
+    }
+    stopped = true
+    unsubscribe()
+    stopVisibility()
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
   const pendingAgents = (): Set<string> =>
     new Set([...wanted()].filter((agent) => !seen.has(agent)))
   const report = (): void => {
     timer = null
-    const pending = pendingAgents()
-    const needsFullRead = [...pending].some((agent) => !fullyRead.has(agent))
-    const scope = needsFullRead ? everything() : dirt
-    dirt = nothing()
-    pending.forEach((agent) => fullyRead.add(agent))
-    if (pending.size === 0) {
+    // Hidden: keep the (live-key bounded) changes and read them once the window shows again.
+    if (stopped || !getWindowParkVisible()) {
       return
     }
-    for (const agent of collectAgentTerminalIds(
-      useAppStore.getState(),
-      pending,
-      acceptWorktree,
-      scope
-    )) {
-      seen.add(agent)
-      onAppear(agent)
+    recheck = false
+    let pending = pendingAgents()
+    if (pending.size > 0) {
+      const scope = [...pending].some((agent) => !fullyRead.has(agent)) ? everything() : dirt
+      dirt = nothing()
+      pending.forEach((agent) => fullyRead.add(agent))
+      for (const agent of collectAgentTerminalIds(
+        useAppStore.getState(),
+        pending,
+        acceptWorktree,
+        scope
+      )) {
+        seen.add(agent)
+        onAppear(agent)
+      }
+      pending = pendingAgents()
+    }
+    if (pending.size === 0) {
+      stop()
+      onIdle()
     }
   }
-  report()
-  const unsubscribe = useAppStore.subscribe((state, previous) => {
-    // Cheap identity checks first: unrelated writes and per-hook status updates stop here.
+  const arm = (): void => {
+    if (!stopped && timer === null && getWindowParkVisible()) {
+      timer = setTimeout(report, ARRIVAL_SCAN_MS)
+    }
+  }
+  unsubscribe = useAppStore.subscribe((state, previous) => {
     const wantedMayChange =
       state.localDetectedAgentIdsByContext !== previous.localDetectedAgentIdsByContext ||
       state.settings !== previous.settings
-    if (!sourcesMayHoldArrival(state, previous) && !wantedMayChange) {
-      return
+    const sources = sourcesMayHoldArrival(state, previous)
+    if (sources) {
+      noteArrivalDirt(dirt, state, previous)
     }
-    // Nothing to find: keep no per-key record (it would grow with every pane ever touched);
-    // a later wanted agent gets its own full read instead.
-    if (pendingAgents().size === 0) {
-      dirt = nothing()
-      fullyRead.clear()
-      return
-    }
-    noteArrivalDirt(dirt, state, previous)
-    if (timer === null) {
-      timer = setTimeout(report, ARRIVAL_SCAN_MS)
+    recheck ||= wantedMayChange
+    if ((sources && hasDirt(dirt)) || wantedMayChange) {
+      arm()
     }
   })
-  return () => {
-    unsubscribe()
-    if (timer !== null) {
-      clearTimeout(timer)
+  stopVisibility = subscribeWindowParkVisibility(() => {
+    if (getWindowParkVisible() && (recheck || hasDirt(dirt))) {
+      arm()
     }
-  }
+  })
+  report()
+  return stop
 }

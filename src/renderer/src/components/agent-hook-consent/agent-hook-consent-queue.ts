@@ -25,6 +25,8 @@ let answeringOnCard = false
 const waiting: AgentHookTarget[] = []
 // Later lasts until Orca restarts, so the agent's next start after that asks again.
 const laterThisRun = new Set<AgentHookTarget>()
+// Agents the arrival watch already reported this run; it stops watching once all are (bounded by agents).
+const reportedThisRun = new Set<string>()
 const listeners = new Set<() => void>()
 
 function publish(next: AgentHookConsentCardOffer | null): void {
@@ -121,7 +123,11 @@ function wantedAgents(): ReadonlySet<string> {
   }
   return new Set(
     detectedAgentIds.filter(
-      (agent) => isAgentHookTarget(agent) && isUndecided(agent) && !laterThisRun.has(agent)
+      (agent) =>
+        isAgentHookTarget(agent) &&
+        isUndecided(agent) &&
+        !laterThisRun.has(agent) &&
+        !reportedThisRun.has(agent)
     )
   )
 }
@@ -153,14 +159,46 @@ function followSettingsAnswers(): () => void {
   })
 }
 
+let stopArrivals: (() => void) | null = null
+
+function reportArrival(agent: string): void {
+  reportedThisRun.add(agent)
+  enqueue(agent)
+}
+
+// The arrival watch runs only while some detected agent is unanswered; it stops itself after.
+function syncArrivalWatch(): void {
+  if (stopArrivals || wantedAgents().size === 0) {
+    return
+  }
+  // Its first read can already find every agent and go idle before this assignment.
+  let idle = false
+  const stop = watchAgentTerminalArrivals(reportArrival, wantedAgents, isLocalWorktree, () => {
+    idle = true
+    stopArrivals = null
+  })
+  stopArrivals = idle ? null : stop
+}
+
 /** Watches terminals for each agent's first appearance this run; returns the unsubscribe. */
 export function startAgentHookConsentWatch(): () => void {
   void useAppStore.getState().ensureNativeDetectedAgents()
-  const stopWatch = watchAgentTerminalArrivals(enqueue, wantedAgents, isLocalWorktree)
+  syncArrivalWatch()
   const stopFollow = followSettingsAnswers()
+  // Two reference checks per write: a new detection or settings change may make an agent wanted.
+  const stopWake = useAppStore.subscribe((state, previous) => {
+    if (
+      state.localDetectedAgentIdsByContext !== previous.localDetectedAgentIdsByContext ||
+      state.settings !== previous.settings
+    ) {
+      syncArrivalWatch()
+    }
+  })
   return () => {
-    stopWatch()
+    stopArrivals?.()
+    stopArrivals = null
     stopFollow()
+    stopWake()
   }
 }
 
