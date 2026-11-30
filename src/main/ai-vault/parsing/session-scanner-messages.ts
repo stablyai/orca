@@ -70,11 +70,12 @@ export function addDecodedSessionMessage(
     options?.previewScanLimit === undefined
       ? textParts
       : boundedPreviewTextParts(textParts, options.previewScanLimit)
-  return addPreviewMessage(accumulator, {
-    role: message.role,
-    text: extractPreviewContentText(previewParts, message.role),
-    timestamp: message.timestamp
-  })
+  return pushNormalizedPreviewMessage(
+    accumulator,
+    message.role,
+    extractPreviewContentText(previewParts, message.role),
+    message.timestamp
+  )
 }
 
 function boundedPreviewTextParts(parts: readonly string[], remaining: number): string[] {
@@ -89,22 +90,35 @@ function boundedPreviewTextParts(parts: readonly string[], remaining: number): s
   return bounded
 }
 
-export function addPreviewMessage(
+function pushNormalizedPreviewMessage(
   accumulator: SessionAccumulator,
-  message: { role: AiVaultSessionPreviewMessage['role']; text: string | null; timestamp?: unknown }
+  role: AiVaultSessionPreviewMessage['role'],
+  text: string | null,
+  timestamp?: unknown
 ): boolean {
-  const text = normalizePreviewText(message.text ?? '', message.role)
   if (!text) {
     return false
   }
   accumulator.previewMessages.push({
-    role: message.role,
+    role,
     text,
-    timestamp: timestampIso(message.timestamp)
+    timestamp: timestampIso(timestamp)
   })
   if (accumulator.previewMessages.length > SESSION_PREVIEW_MESSAGE_LIMIT) {
     accumulator.previewMessages.shift()
     accumulator.previewMessagesTruncated = true
   }
   return true
+}
+
+export function addPreviewMessage(
+  accumulator: SessionAccumulator,
+  message: { role: AiVaultSessionPreviewMessage['role']; text: string | null; timestamp?: unknown }
+): boolean {
+  return pushNormalizedPreviewMessage(
+    accumulator,
+    message.role,
+    normalizePreviewText(message.text ?? '', message.role),
+    message.timestamp
+  )
 }

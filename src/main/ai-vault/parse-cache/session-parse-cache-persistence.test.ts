@@ -295,4 +295,60 @@ describe('session parse cache persistence', () => {
     expect(updated).toMatchObject({ model: 'claude-opus-4-6', totalTokens: 185 })
     expect(updatedStats).toMatchObject({ reused: 1, fullParses: 0, bytesRead: 0 })
   })
+
+  it('does not reuse stale v10 rows that cached raw Markdown assistant previews', async () => {
+    const root = await makeTempDir()
+    const cacheFile = join(root, 'session-parse-cache.json')
+    const transcript = join(root, 'markdown-preview.jsonl')
+    await writeFile(
+      transcript,
+      `${userRecord(0, 'check status')}\n${assistantRecord(1, '**Ready** — keep `**glob**`')}\n`
+    )
+    const candidate = await claudeCandidate(transcript)
+    const legacyDb = new SyncDatabase(join(root, 'session-parse-cache.v10.sqlite'))
+    legacyDb.exec(`
+      CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO meta VALUES ('schema_version', '10');
+      CREATE TABLE rows(path TEXT PRIMARY KEY, mtime_ms REAL NOT NULL, size_bytes INTEGER,
+        platform TEXT NOT NULL, sidecar TEXT, session TEXT NOT NULL, skipped_records TEXT NOT NULL, seen_at INTEGER NOT NULL);
+    `)
+    legacyDb.prepare('INSERT INTO rows VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      transcript,
+      candidate.file.mtimeMs,
+      candidate.file.sizeBytes ?? null,
+      process.platform,
+      null,
+      JSON.stringify({
+        id: 'claude:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        agent: 'claude',
+        sessionId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        filePath: transcript,
+        cwd: '/repo/app',
+        title: 'check status',
+        createdAt: '2025-02-24T00:00:00.000Z',
+        updatedAt: '2025-02-24T00:01:00.000Z',
+        messageCount: 2,
+        previewMessages: [
+          { role: 'user', text: 'check status', timestamp: '2025-02-24T00:00:00.000Z' },
+          {
+            role: 'assistant',
+            text: '**Ready** — keep `**glob**`',
+            timestamp: '2025-02-24T00:01:00.000Z'
+          }
+        ]
+      }),
+      '[]',
+      // ast-grep-ignore: test-no-wall-clock -- Real database expiry uses current time for persisted row ages.
+      Date.now()
+    )
+    legacyDb.close()
+
+    simulateRestart(cacheFile)
+    const stats = createSessionParseStats()
+    const session = await parseAgentSessionFileCached(candidate, process.platform, stats)
+    expect(stats).toMatchObject({ fullParses: 1, reused: 0 })
+    expect(session?.previewMessages.find((m) => m.role === 'assistant')?.text).toBe(
+      'Ready — keep **glob**'
+    )
+  })
 })

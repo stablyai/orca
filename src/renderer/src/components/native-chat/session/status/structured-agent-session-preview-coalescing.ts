@@ -10,6 +10,7 @@ export const HIDDEN_PREVIEW_INTERVAL_MS = 250
 // Any other field is a transition.
 const PREVIEW_KEYS: ReadonlySet<string> = new Set([
   'lastAssistantMessage',
+  'lastAssistantMessagePreview',
   'toolName',
   'toolInput',
   'updatedAt'

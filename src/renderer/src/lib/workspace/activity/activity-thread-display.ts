@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { agentVerdictStatusLine } from '../../../../../shared/agent-status/presentation/agent-verdict-status-line'
+import { markdownPreviewText } from '../../../../../shared/markdown/markdown-plain-line'
 
 // Terse follow-ups such as “yes” are valid prompts but poor cross-worktree task labels.
 const TERSE_FOLLOW_UP_PATTERN =
@@ -214,7 +215,7 @@ export function getActivityThreadStatusPreview(
       : usefulAssistantReply(
           entry.lastAssistantMessagePreview !== undefined
             ? entry.lastAssistantMessagePreview
-            : rawAssistant,
+            : markdownPreviewText(rawAssistant),
           entry
         )
   if (assistant) {

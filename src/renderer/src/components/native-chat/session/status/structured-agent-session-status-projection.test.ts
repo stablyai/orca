@@ -5,6 +5,9 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { projectStatus } from './structured-agent-session-status-projection'
+import { isStreamingPreviewChange } from './structured-agent-session-preview-coalescing'
+import { createStructuredSessionStatusBurst } from './structured-agent-session-status-burst'
+import type { Member, ProjectionInput } from './structured-agent-session-status-membership'
 import type { StructuredTab } from './structured-agent-session-tabs'
 
 const chatTab = makeStructuredChatTab({
@@ -92,4 +95,50 @@ it('keeps the opened time when the host republishes a chat that has no request y
   project(summary())
   const republished = project(summary({ model: 'opus', updatedAt: openedAt + 60_000 })).get(paneKey)
   expect(republished).toMatchObject({ model: 'opus', stateStartedAt: openedAt })
+})
+
+it('coalesces and burst-throttles working preview updates when lastAssistantMessagePreview changes', () => {
+  const previous = summary({
+    status: 'working',
+    latestPrompt: 'Check PR',
+    lastAssistantMessage: '**Work',
+    lastAssistantMessagePreview: '**Work',
+    updatedAt: openedAt
+  })
+  const next = summary({
+    status: 'working',
+    latestPrompt: 'Check PR',
+    lastAssistantMessage: '**Working**',
+    lastAssistantMessagePreview: 'Working',
+    updatedAt: openedAt + 10
+  })
+  expect(isStreamingPreviewChange(previous, next)).toBe(true)
+
+  const published: ProjectionInput[][] = []
+  const burst = createStructuredSessionStatusBurst(
+    (inputs) => {
+      published.push(inputs)
+    },
+    (operation) => operation()
+  )
+  try {
+    const member: Member = { paneKey, tab, hostKey: null, group: null }
+    const baseInput: Omit<ProjectionInput, 'summary'> = {
+      member,
+      tab,
+      observation: 'live',
+      failedAt: null,
+      sleptAt: null,
+      directory: '/tmp'
+    }
+    member.captured = { ...baseInput, summary: previous }
+    burst.add([{ ...baseInput, summary: previous }])
+    burst.add([{ ...baseInput, summary: next }])
+    expect(published).toHaveLength(1)
+    vi.advanceTimersByTime(40)
+    expect(published).toHaveLength(2)
+    expect(published[1]?.[0]?.summary?.lastAssistantMessagePreview).toBe('Working')
+  } finally {
+    burst.dispose()
+  }
 })

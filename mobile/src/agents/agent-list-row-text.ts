@@ -69,6 +69,7 @@ export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boo
     entry.repo,
     formatAgentTypeLabel(agent.agentType),
     agent.prompt,
+    agent.lastAssistantMessagePreview,
     agent.lastAssistantMessage
   ].some((field) => field?.toLowerCase().includes(query))
 }

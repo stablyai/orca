@@ -38,6 +38,38 @@ describe('markdownPreviewText', () => {
     expect(markdownPreviewText('* main\n  feature', { isToolOutput: true })).toBe('* main feature')
   })
 
+  it('keeps backslash-escaped characters, __dunder__ names, _segment_ paths and URLs intact', () => {
+    expect(markdownPlainLine('Use \\*not italic\\* and \\*\\*not bold\\*\\*')).toBe(
+      'Use *not italic* and **not bold**'
+    )
+    expect(markdownPlainLine('Use \\`not code\\`, \\_plain\\_ and \\\\*italic*')).toBe(
+      'Use `not code`, _plain_ and \\italic'
+    )
+    expect(markdownPlainLine('\\# Not a heading and \\[literal\\](https://orca.so)')).toBe(
+      '# Not a heading and [literal](https://orca.so)'
+    )
+    expect(markdownPlainLine('Keep `\\*literal\\*` and C:\\Users\\alice\\file.ts')).toBe(
+      'Keep \\*literal\\* and C:\\Users\\alice\\file.ts'
+    )
+    expect(markdownPlainLine('Override __init__, __dunder__ and __dirname')).toBe(
+      'Override __init__, __dunder__ and __dirname'
+    )
+    expect(markdownPlainLine('__bold phrase__ still strips')).toBe('bold phrase still strips')
+    expect(
+      markdownPlainLine('Edit src/__tests__/foo.ts, pkg/__init__.py and src/_private_/index.ts')
+    ).toBe('Edit src/__tests__/foo.ts, pkg/__init__.py and src/_private_/index.ts')
+    expect(
+      markdownPlainLine(
+        'See https://example.com/path/_foo_?a=1 and https://example.com/__init__/index.html'
+      )
+    ).toBe('See https://example.com/path/_foo_?a=1 and https://example.com/__init__/index.html')
+    expect(
+      markdownPlainLine(
+        'Check **https://example.com/search?q=_foo_&b=1** and [wiki](https://en.wikipedia.org/wiki/Foo_(bar))'
+      )
+    ).toBe('Check https://example.com/search?q=_foo_&b=1 and wiki')
+  })
+
   it('precomputes plain-text previews on status ingest and leaves tool output unstripped', () => {
     const prose = normalizeAgentStatusPayload({
       state: 'done',

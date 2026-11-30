@@ -123,7 +123,9 @@ export function buildDashboardSnapshotCard(args: {
     review: context?.review,
     subagents: subagents,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
-    lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
+    lastAgentMessage: isTitleDerived
+      ? undefined
+      : nonEmpty(row.entry.lastAssistantMessagePreview ?? row.entry.lastAssistantMessage),
     startedAt: row.startedAt,
     finishedAt,
     stateChangedAt: row.entry.stateStartedAt || row.startedAt,

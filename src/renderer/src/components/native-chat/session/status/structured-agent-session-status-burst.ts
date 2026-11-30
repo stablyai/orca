@@ -22,10 +22,16 @@ function streamingOnly(previous: ProjectionInput | undefined, next: ProjectionIn
   }
   const {
     lastAssistantMessage: _previousText,
+    lastAssistantMessagePreview: _previousPreview,
     updatedAt: _previousTime,
     ...before
   } = previous.summary
-  const { lastAssistantMessage: _nextText, updatedAt: _nextTime, ...after } = next.summary
+  const {
+    lastAssistantMessage: _nextText,
+    lastAssistantMessagePreview: _nextPreview,
+    updatedAt: _nextTime,
+    ...after
+  } = next.summary
   return structuralValuesEqualIgnoringUndefined(before, after)
 }
 

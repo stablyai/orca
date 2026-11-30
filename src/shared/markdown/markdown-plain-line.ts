@@ -12,10 +12,14 @@ const PREVIEW_SCAN_MULTIPLIER = 8
 const PREVIEW_SCAN_OVERHEAD = 64
 
 // Single-line text without Markdown metacharacters or leading list markers skips all regex passes.
-const MARKDOWN_SYNTAX_HINT = /[\r\n\u2028\u2029*_`[\]#>|~]/
+const MARKDOWN_SYNTAX_HINT = /[\r\n\u2028\u2029*_`[\]#>|~\\]/
 const LEADING_LIST_MARKER = /^\s*(?:[-+]|\d+[.)])(?:\s|$)/
 const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
+const CODE_SPAN_OR_ESCAPE = /(`+)(.+?)\1|\\([\\`*_{}[\]()#+\-.!~|>])/g
+const MARKDOWN_LINK = /!?\[([^\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g
+const BARE_URL = /https?:\/\/[^\s<>[\]]+/g
+const LOWERCASE_DUNDER_INNER = /^[a-z][a-z0-9_]*$/
 
 function slicePreservingSurrogates(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
@@ -26,28 +30,63 @@ function slicePreservingSurrogates(value: string, maxLength: number): string {
   return last >= 0xd800 && last <= 0xdbff ? sliced.slice(0, -1) : sliced
 }
 
+function trimBareUrlBoundary(url: string, precedingChar: string | undefined): string {
+  let end = url.length
+  while (end > 0) {
+    const ch = url[end - 1]
+    if (ch === '.' || ch === ',' || ch === ';' || ch === ':' || ch === '!' || ch === '?') {
+      end -= 1
+      continue
+    }
+    if (ch === ')' && !url.slice(0, end).includes('(')) {
+      end -= 1
+      continue
+    }
+    if ((ch === '*' || ch === '_' || ch === '~') && precedingChar === ch) {
+      end -= 1
+      continue
+    }
+    break
+  }
+  return url.slice(0, end)
+}
+
 /** One line of Markdown as plain words: no `**`, `*`, `#`, list marks, code ticks or link syntax.
- *  Code spans keep their contents as written; globs (`*.log`, `src/**`) and `snake_case` survive. */
+ *  Code spans, backslash escapes, URLs, globs (`*.log`, `src/**`), `_segment_` paths and `__dunder__` / `snake_case` survive. */
 export function markdownPlainLine(line: string): string {
   const spans: string[] = []
-  // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  return line
-    .replace(DELIMITERS, '')
-    .replace(/(`+)(.+?)\1/g, (_, _ticks: string, code: string) => {
-      return `${OPEN}${spans.push(code) - 1}${CLOSE}`
-    })
-    .trim()
-    .replace(/^(?:(?:#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$))+/, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*\*(\S.*?[^\s/]|[^\s/])\*\*\*/g, '$1')
-    .replace(/(^|[^\w_])___(\S.*?\S|\S)___(?=[^\w_]|$)/g, '$1$2')
-    .replace(/\*\*(\S.*?[^\s/]|[^\s/])\*\*/g, '$1')
-    .replace(/(^|[^\w_])__(\S.*?\S|\S)__(?=[^\w_]|$)/g, '$1$2')
-    .replace(/~~(\S.*?\S|\S)~~/g, '$1')
-    .replace(/(^|[^\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?=$|[^\w*./]|\.(?!\w))/g, '$1$2')
-    .replace(/(^|[^\w_])_([^\s_](?:[^_]*?[^\s_])?)_(?=$|[^\w_./]|\.(?!\w))/g, '$1$2')
-    .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
-    .trim()
+  const protect = (value: string): string => `${OPEN}${spans.push(value) - 1}${CLOSE}`
+  const restore = (value: string): string =>
+    value.replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
+  // The delimiters are dropped from the input first, so only real placeholders are expanded back.
+  return restore(
+    line
+      .replace(DELIMITERS, '')
+      .replace(CODE_SPAN_OR_ESCAPE, (_, _ticks: string, code: string, escaped: string) =>
+        protect(escaped ?? code)
+      )
+      .trim()
+      .replace(/^(?:(?:#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$))+/, '')
+      .replace(MARKDOWN_LINK, '$1')
+      .replace(BARE_URL, (url: string, offset: number, full: string) => {
+        const core = trimBareUrlBoundary(url, offset > 0 ? full[offset - 1] : undefined)
+        if (!core || core === 'http://' || core === 'https://') {
+          return url
+        }
+        return `${protect(restore(core))}${url.slice(core.length)}`
+      })
+      .replace(/\*\*\*(\S.*?[^\s/]|[^\s/])\*\*\*/g, '$1')
+      .replace(/(^|[^\w_/\\])___(\S.*?\S|\S)___(?=$|[^\w_./\\]|\.(?!\w))/g, '$1$2')
+      .replace(/\*\*(\S.*?[^\s/]|[^\s/])\*\*/g, '$1')
+      .replace(
+        /(^|[^\w_/\\])__(\S.*?\S|\S)__(?=$|[^\w_./\\]|\.(?!\w))/g,
+        (match: string, prefix: string, inner: string) =>
+          LOWERCASE_DUNDER_INNER.test(inner) ? match : `${prefix}${inner}`
+      )
+      .replace(/~~(\S.*?\S|\S)~~/g, '$1')
+      .replace(/(^|[^\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?=$|[^\w*./]|\.(?!\w))/g, '$1$2')
+      .replace(/(^|[^\w_/\\])_([^\s_](?:[^_]*?[^\s_])?)_(?=$|[^\w_./\\]|\.(?!\w))/g, '$1$2')
+  ).trim()
 }
 
 export type MarkdownPreviewTextOptions = {
