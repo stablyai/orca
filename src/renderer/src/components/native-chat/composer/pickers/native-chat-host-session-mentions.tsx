@@ -4,7 +4,7 @@ import type { AgentConversationRow } from '../../../../../../shared/agent-conver
 import type { RuntimeTerminalSummary } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/chat-pane-address'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
 
@@ -34,9 +34,7 @@ export type HostSessionSelf = { paneKey: string; sessionId?: string; ptyId: stri
 
 // A chat's pane key names its running session, which differs from its listed ID after a /clear.
 function runs(paneKey: string, sessionId: string): boolean {
-  return (
-    structuredAgentSessionPaneKey(paneKey.slice(0, paneKey.lastIndexOf(':')), sessionId) === paneKey
-  )
+  return chatPaneKey(sessionId) === paneKey
 }
 
 /** The host's other chats and terminals as `@` rows and the chips they insert. Addresses in

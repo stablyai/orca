@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { AgentConversationRow } from '../../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { RuntimeTerminalSummary } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrchestrationCrewSnapshot } from '../../../../../../shared/orchestration/orchestration-crew'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/chat-pane-address'
 import { crewAgentMentions } from '../../../orchestration-crew/native-chat-crew-mentions'
 import { hostSessionMentions, type HostSessionLists } from './native-chat-host-session-mentions'
 
-// A chat's pane: its tab, and the session that runs there now.
-const pane = (tab: string, running: string) => structuredAgentSessionPaneKey(tab, running)
+// A chat's pane is keyed by the session that runs there now; the tab no longer counts.
+const pane = (_tab: string, running: string) => chatPaneKey(running)
 
 const chat = (
   orcaSessionId: string,
@@ -135,7 +135,7 @@ describe('hostSessionMentions', () => {
           ],
           talkingWith: []
         }
-      } as OrchestrationCrewSnapshot,
+      } satisfies OrchestrationCrewSnapshot,
       'env-1'
     )
     const mentions = hostSessionMentions(

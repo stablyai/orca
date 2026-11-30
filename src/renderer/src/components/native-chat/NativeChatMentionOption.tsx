@@ -210,10 +210,10 @@ export function groupNativeChatMentionValues(
   }
   const bots = leading(0, mentions)
   let listed = bots
-  const groups = Object.entries(after).flatMap(([kind, group]) => {
+  const groups = (['agents', 'chats', 'terminals'] as const).flatMap((kind) => {
     const from = listed
-    listed = leading(from, group)
-    return listed > from ? [{ kind: kind as keyof typeof after, from, to: listed }] : []
+    listed = leading(from, after[kind])
+    return listed > from ? [{ kind, from, to: listed }] : []
   })
   return { bots, groups, listed }
 }
