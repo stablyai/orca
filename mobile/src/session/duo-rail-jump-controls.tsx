@@ -179,6 +179,7 @@ export function DuoRailComposerTop({
     }
     measure()
   }, [measure, report, keyboardInset, hidden, width, height])
+  useEffect(() => () => report?.(null), [report])
   return (
     <View
       ref={ref}

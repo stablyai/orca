@@ -336,7 +336,9 @@ export function RailBotItemsSheet({
 
   useEffect(() => {
     showingRef.current = { visible, item: itemUid }
-  }, [visible, itemUid])
+    // A dismissed row menu must not keep steering the next sheet onto that computer.
+    sheetOwnerId.current = sheet ? (itemOwnerId ?? sheetOwnerId.current) : null
+  }, [visible, itemUid, sheet, itemOwnerId])
 
   const sheetItem = sheet === null ? null : 'item' in sheet ? sheet.item : (sheet.items[0] ?? null)
   // A sheet item stays on its owner. Another target's client would move or snooze it on the wrong host.

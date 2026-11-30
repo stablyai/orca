@@ -119,7 +119,7 @@ export function MobileBotItemPage({
     events: view.events,
     hostName,
     showToast,
-    draftKey: botItemCommentDraftKey(hostId, uid),
+    draftKey: botItemCommentDraftKey(hostKey, uid),
     refresh: view.retry
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
@@ -133,7 +133,7 @@ export function MobileBotItemPage({
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(botItemCommentDraftKey(hostId, uid))
+  const noWords = useBotItemCommentDraftEmpty(botItemCommentDraftKey(hostKey, uid))
   const photos = useMobileNativeChatDraftInputs(uid, 'images')
   const boxEmpty = noWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
@@ -353,6 +353,7 @@ export function MobileBotItemPage({
                       : null
                 }
                 hostId={hostId}
+                hostKey={hostKey}
                 bot={bot}
                 fieldRef={commentField}
                 onSend={fromBox}
