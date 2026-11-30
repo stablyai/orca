@@ -25,8 +25,8 @@ export function useBrowserPageReloadActions({
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   retryGuestRecoveryRef: MutableRefObject<() => void>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
-  /** Reload with no guest attached; omitted, Reload waits for one. */
-  onGuestMissing?: () => void
+  /** Reload or Stop with no guest attached; omitted, both wait for one. */
+  onGuestMissing?: (intent: 'stop' | 'reload') => void
 }): {
   reloadWebviewOrRecoverGuest: (ignoreCache: boolean) => void
   runReloadTrigger: (trigger: BrowserReloadTrigger) => void
@@ -50,7 +50,7 @@ export function useBrowserPageReloadActions({
     }
     const webview = webviewRef.current
     if (!webview) {
-      onGuestMissing?.()
+      onGuestMissing?.('reload')
       return
     }
     const result = reloadBrowserPageWebview(webview, { ignoreCache })
@@ -79,7 +79,9 @@ export function useBrowserPageReloadActions({
       }
       const webview = webviewRef.current
       if (!webview) {
-        onGuestMissing?.()
+        // Resolve the control's intent first so Stop never wakes a guest.
+        const intent = resolveBrowserReloadIntent(trigger, reloadState)
+        onGuestMissing?.(intent === 'stop' ? 'stop' : 'reload')
         return
       }
       // No page yet while it waits for its profile's extensions (at most 5 s): nothing to stop or reload.
