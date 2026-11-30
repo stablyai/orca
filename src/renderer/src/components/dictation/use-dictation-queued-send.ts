@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { useAppStore } from '@/store'
-import { dictationAutoSendDelayMs } from '../../../../shared/orca-profiles/constants'
+import { dictationAutoSendDelayMs } from '../../../../shared/speech/dictation/dictation-auto-send'
 import type { DictationState } from '../../../../shared/speech/speech-types'
 import {
   canStartDictation,
