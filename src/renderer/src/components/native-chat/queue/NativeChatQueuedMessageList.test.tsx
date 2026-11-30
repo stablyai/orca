@@ -456,3 +456,53 @@ it('leaves focus alone when +N more is blurred after Show less capped a row that
   await act(async () => more.blur())
   expect(document.activeElement).toBe(document.body)
 })
+
+/** The queue under an open question (three rows) with `count` cards, and an outside button. */
+function rerenderUnderQuestion(count: number): void {
+  rerender(
+    <TooltipProvider>
+      <div data-native-chat-root="true">
+        <div data-native-chat-dock="">
+          <NativeChatQueuedMessageList
+            controller={controller(Array.from({ length: count }, (_, i) => card(i + 1)))}
+            chatWorktreeId={null}
+          />
+          <div data-native-chat-question-card="" />
+        </div>
+        <button type="button">Outside</button>
+      </div>
+    </TooltipProvider>
+  )
+}
+
+it('moves focus to +N more when a card arrives after Tab moved focus down the rows', () => {
+  renderQueue(controller([1, 2, 3, 4].map((i) => card(i))), { questionOpen: true })
+  const sends = screen.getAllByRole('button', { name: 'Send' })
+  act(() => sends[0]!.focus())
+  act(() => sends[3]!.focus())
+  rerenderUnderQuestion(5)
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 more' }))
+})
+
+it('keeps focus in the queue when the focused card is deleted', () => {
+  renderQueue(controller([1, 2, 3, 4].map((i) => card(i))), { questionOpen: true })
+  act(() => screen.getAllByRole('button', { name: 'Send' })[3]!.focus())
+  rerenderUnderQuestion(3)
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: /^(Queued|[0-9]+ queued)/i })
+  )
+})
+
+it('leaves focus alone when a card arrives after focus left the list', () => {
+  renderQueue(controller([1, 2, 3, 4].map((i) => card(i))), { questionOpen: true })
+  const row = screen.getAllByRole('button', { name: 'Send' })[3]!
+  act(() => row.focus())
+  act(() => row.blur())
+  rerenderUnderQuestion(5)
+  expect(document.activeElement).toBe(document.body)
+  rerenderUnderQuestion(4)
+  const outside = screen.getByRole('button', { name: 'Outside' })
+  act(() => outside.focus())
+  rerenderUnderQuestion(5)
+  expect(document.activeElement).toBe(outside)
+})

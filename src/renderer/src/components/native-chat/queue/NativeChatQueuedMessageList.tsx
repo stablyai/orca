@@ -162,27 +162,15 @@ export function NativeChatQueuedMessageList({
     // The first row if the list is showing, else the toggle that opens it.
     ;(listShown && firstRow ? firstRow : foldRef.current)?.focus()
   })
-  // A card arriving can cap the list below a focused row ("+N more" never hides one, so the count
-  // drops back). When this commit unmounted the row that held focus at the last one, and its card
-  // is still queued but capped away, focus moves to "+N more" rather than the page.
-  const focusedRow = useRef<{ row: Element; messageId: string | undefined } | null>(null)
+  // A commit that changes the shown cards can unmount the focused row (a card arriving caps the
+  // list, since "+N more" never hides one). Focus that fell to the page from the list goes to "+N more".
+  const shownKey = shownCards.map((card) => card.messageId).join('\u0000')
   useLayoutEffect(() => {
-    const before = focusedRow.current
     const active = document.activeElement
-    if (
-      before &&
-      !before.row.isConnected &&
-      (!active || active === document.body) &&
-      cards.some((c) => c.messageId === before.messageId) &&
-      !shownCards.some((c) => c.messageId === before.messageId)
-    ) {
+    if (listFocused && (!active || active === document.body)) {
       ;(moreRef.current ?? foldRef.current)?.focus({ preventScroll: true })
     }
-    const rows = listRef.current ? Array.from(listRef.current.children) : []
-    const index = rows.findIndex((row) => row.contains(document.activeElement))
-    focusedRow.current =
-      index === -1 ? null : { row: rows[index]!, messageId: shownCards[index]?.messageId }
-  })
+  }, [shownKey, listFocused])
   const leaveList = (event: React.FocusEvent): void => {
     const next = event.relatedTarget
     const staysInList =
