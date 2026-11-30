@@ -56,15 +56,7 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
           programPane: true
         })
       },
-      paneExists: (worktreeId, tabId, ptyId) =>
-        this.ptysById.get(ptyId)?.connected === true ||
-        this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.some(
-          (tab) => tab.id === tabId
-        ) === true ||
-        this.mobileSessionTabsByWorktree
-          .get(worktreeId)
-          ?.tabs.some((tab) => tab.id === tabId || (tab.type === 'terminal' && tab.parentTabId === tabId)) ===
-          true,
+      paneExists: (pane) => this.signInPaneOpen(pane),
       holdModelThroughExit: (ptyId) => this.holdHeadlessTerminalThroughExit(ptyId),
       observeExit: (ptyId, onExit) => {
         this.programPaneExitObservers.set(ptyId, onExit)
@@ -83,6 +75,28 @@ export abstract class OrcaRuntimeWithAgentSignIn extends OrcaRuntimeWithRelayHos
       }
     })
     return this.agentSignInPanes
+  }
+
+  private signInPaneOpen(pane: {
+    worktreeId: string
+    tabId: string
+    leafId: string
+    ptyId: string
+  }): boolean {
+    const { worktreeId, tabId, leafId, ptyId } = pane
+    if (this.ptysById.get(ptyId)?.connected === true) {
+      return true
+    }
+    const bound = this.leaves.get(this.getLeafKey(tabId, leafId))?.ptyId
+    if (bound !== undefined && bound !== null && bound !== ptyId) {
+      return false
+    }
+    const windowTabs = this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]
+    const phoneTabs = this.mobileSessionTabsByWorktree.get(worktreeId)?.tabs
+    return (
+      windowTabs?.some((tab) => tab.id === tabId) === true ||
+      phoneTabs?.some((tab) => tab.type === 'terminal' && tab.parentTabId === tabId) === true
+    )
   }
 
   /** Sign in to an agent as its native chat launches it, in one host-owned pane per account. */
