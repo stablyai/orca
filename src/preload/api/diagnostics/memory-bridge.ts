@@ -3,14 +3,15 @@ import type { MemorySnapshot } from '../../../shared/diagnostics/process-stats-t
 import type { PreloadApi } from '../../api-types'
 import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-signals'
 
-import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
-import type { OrcaAppMemoryReading } from '../../../shared/diagnostics/orca-app-memory-reading'
+import type {
+  ResourceViewAdmission,
+  StatusBarMemoryRefresh
+} from '../../../shared/diagnostics/resource-view-admission'
 
 export const memoryApi = {
-  getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot> =>
-    ipcRenderer.invoke('memory:getSnapshot', admission),
-  getOrcaAppMemory: (): Promise<OrcaAppMemoryReading> =>
-    ipcRenderer.invoke('memory:getOrcaAppMemory'),
+  getSnapshot: (
+    admission?: ResourceViewAdmission | StatusBarMemoryRefresh
+  ): Promise<MemorySnapshot> => ipcRenderer.invoke('memory:getSnapshot', admission),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),
   countHiddenBrowserPages: (hiddenForMs: number): Promise<number> =>

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import { ORCA_APP_MEMORY_MAX_AGE_MS } from '../../../../../shared/diagnostics/orca-app-memory-reading'
+import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
+import { STATUS_BAR_MEMORY_MAX_AGE_MS } from '../../../../../shared/diagnostics/status-bar-memory-settings'
 import { formatMemoryCompact } from './popover/resource-usage-metrics'
 
-/** Main reuses its sample for 2 minutes, so a faster timer would only add wakeups. */
-export const STATUS_BAR_ORCA_MEMORY_POLL_MS = 120_000
-// Why: focus flapping and repeated hovers inside this gap send no IPC.
+// Why: focus flapping and repeated hovers inside this gap send no IPC; main answers from its cache anyway.
 export const STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS = 15_000
 
 export type OrcaMemorySample = { bytes: number; collectedAt: number }
@@ -21,160 +19,80 @@ function isValidSample(sample: OrcaMemorySample | null): sample is OrcaMemorySam
 }
 
 /**
- * The status bar's Orca figure. While the Resources view is visible it is the sample that view
- * shows, so the two cannot differ. Otherwise it is main's last sample, asked for on focus, on hover
- * and every 2 minutes while this window is active, and hidden once older than the age bound. The
- * label, and with it the segment, renders again only when the rounded text changes.
+ * The status bar's Orca figure is a view of the snapshot the Resources panel shows; it has no
+ * collector. It asks for the panel's sweep when this window gains focus, when its tooltip opens, and
+ * when the shown sample ages out while the window is active; main answers from a recent snapshot or
+ * runs one sweep. A sample older than the age bound, or not above 0, shows nothing.
  */
 export function useStatusBarOrcaMemory({
   enabled,
-  panelOpen,
-  panelSample
+  sample,
+  onSnapshot
 }: {
   enabled: boolean
-  /** The Resources view is visible (popover open on its Resources tab, window shown). */
-  panelOpen: boolean
-  /** The sample the Resources view shows: its snapshot's Orca figure and collection time. */
-  panelSample: OrcaMemorySample | null
+  /** The shown snapshot's Orca figure and collection time; the panel's Orca row renders the same. */
+  sample: OrcaMemorySample | null
+  /** Stores an answer if it is newer than the shown snapshot. */
+  onSnapshot: (snapshot: MemorySnapshot) => void
 }): { label: string | null; onLookedAt: () => void } {
   const active = useWindowActive(enabled)
-  const [label, setLabel] = useState<string | null>(null)
-  // Bumped when the age timer finds a newer sample than the one it was armed for, to re-arm it.
-  const [ageCheck, setAgeCheck] = useState(0)
-  const sampling = useRef<{
-    lastRequestAt: number
-    // Bumped on disable and when the view opens, so an answer from before can't repaint.
-    generation: number
-    label: string | null
-    collectedAt: number
-  }>({
-    lastRequestAt: -Infinity,
-    generation: 0,
-    label,
-    collectedAt: -Infinity
-  })
+  // The collection time of a sample that aged out with no newer one to replace it.
+  const [agedOut, setAgedOut] = useState<number | null>(null)
+  const lastRequestAt = useRef(-Infinity)
 
-  const panelLabel =
-    enabled && panelOpen && isValidSample(panelSample)
-      ? formatMemoryCompact(panelSample.bytes)
-      : null
-  const panelCollectedAt = panelLabel === null ? null : (panelSample?.collectedAt ?? null)
-  // Why render-time: an effect would paint a stale or disabled value for a frame.
-  if (!enabled && label !== null) {
-    setLabel(null)
-  } else if (panelLabel !== null && panelLabel !== label) {
-    setLabel(panelLabel)
-  }
+  const shown = enabled && isValidSample(sample) ? sample : null
+  const collectedAt = shown?.collectedAt ?? null
+  const label =
+    shown !== null && agedOut !== shown.collectedAt ? formatMemoryCompact(shown.bytes) : null
+
+  const refresh = useCallback(
+    (force: boolean): Promise<void> => {
+      const now = Date.now()
+      if (!force && now - lastRequestAt.current < STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS) {
+        return Promise.resolve()
+      }
+      lastRequestAt.current = now
+      return window.api.memory.getSnapshot({ statusBarRefresh: true }).then(onSnapshot, () => {})
+    },
+    [onSnapshot]
+  )
 
   useEffect(() => {
-    const current = sampling.current
-    current.label = label
-  }, [label])
+    if (active) {
+      void refresh(false)
+    }
+  }, [active, refresh])
 
-  // The view's sample is the accepted one; carry it with its own collection time past closing.
+  // Age-out: an active window asks for a newer sample first; an inactive one just hides the figure.
   useEffect(() => {
-    if (panelLabel === null || panelCollectedAt === null) {
+    if (collectedAt === null) {
       return
     }
-    const current = sampling.current
-    current.label = panelLabel
-    current.collectedAt = panelCollectedAt
-  }, [panelLabel, panelCollectedAt])
-
-  useEffect(() => {
-    if (panelOpen) {
-      sampling.current.generation++
-    }
-  }, [panelOpen])
-
-  // Hide the figure once its sample passes the age bound, also while the window is inactive.
-  const showsCarriedSample = enabled && !panelOpen && label !== null
-  useEffect(() => {
-    if (!showsCarriedSample) {
-      return
-    }
-    const current = sampling.current
-    const remaining = current.collectedAt + ORCA_APP_MEMORY_MAX_AGE_MS - Date.now()
+    let disposed = false
+    const remaining = collectedAt + STATUS_BAR_MEMORY_MAX_AGE_MS - Date.now()
     const timer = setTimeout(
       () => {
-        if (current.collectedAt + ORCA_APP_MEMORY_MAX_AGE_MS > Date.now()) {
-          setAgeCheck((check) => check + 1)
-          return
-        }
-        current.label = null
-        setLabel(null)
+        const settle = active ? refresh(true) : Promise.resolve()
+        void settle.then(() => {
+          if (!disposed) {
+            setAgedOut(collectedAt)
+          }
+        })
       },
       Math.max(0, remaining)
     )
-    return () => clearTimeout(timer)
-  }, [showsCarriedSample, label, ageCheck])
-
-  useEffect(() => {
-    if (!enabled) {
-      return
-    }
-    const current = sampling.current
     return () => {
-      current.generation++
-      current.lastRequestAt = -Infinity
-      current.collectedAt = -Infinity
+      disposed = true
+      clearTimeout(timer)
     }
-  }, [enabled])
-
-  const request = useCallback((): void => {
-    const current = sampling.current
-    const now = Date.now()
-    if (now - current.lastRequestAt < STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS) {
-      return
-    }
-    current.lastRequestAt = now
-    const generation = current.generation
-    void window.api.memory
-      .getOrcaAppMemory()
-      .then((reading) => {
-        if (current.generation !== generation) {
-          return
-        }
-        if (reading.state === 'unavailable') {
-          if (current.label !== null) {
-            current.label = null
-            current.collectedAt = -Infinity
-            setLabel(null)
-          }
-          return
-        }
-        const sample = { bytes: reading.bytes, collectedAt: reading.collectedAt }
-        // An older sample than the one shown (say, the view's last) never replaces it.
-        if (!isValidSample(sample) || sample.collectedAt < current.collectedAt) {
-          return
-        }
-        const next = formatMemoryCompact(sample.bytes)
-        current.collectedAt = sample.collectedAt
-        if (next !== current.label) {
-          current.label = next
-          setLabel(next)
-        }
-      })
-      .catch(() => {})
-  }, [])
-
-  const reading = active && !panelOpen
-  useEffect(() => {
-    if (!reading) {
-      return
-    }
-    return installWindowVisibilityInterval({
-      run: request,
-      intervalMs: STATUS_BAR_ORCA_MEMORY_POLL_MS
-    })
-  }, [reading, request])
+  }, [collectedAt, active, refresh])
 
   // Why gated here: a hover on an inactive window must start nothing, not even IPC.
   const onLookedAt = useCallback((): void => {
-    if (reading) {
-      request()
+    if (active) {
+      void refresh(false)
     }
-  }, [reading, request])
+  }, [active, refresh])
 
-  return { label: panelLabel ?? label, onLookedAt }
+  return { label, onLookedAt }
 }

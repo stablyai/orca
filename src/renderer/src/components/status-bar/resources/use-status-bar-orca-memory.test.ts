@@ -1,37 +1,38 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { OrcaAppMemoryReading } from '../../../../../shared/diagnostics/orca-app-memory-reading'
-import { ORCA_APP_MEMORY_MAX_AGE_MS } from '../../../../../shared/diagnostics/orca-app-memory-reading'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
+import { STATUS_BAR_MEMORY_MAX_AGE_MS } from '../../../../../shared/diagnostics/status-bar-memory-settings'
 import {
-  STATUS_BAR_ORCA_MEMORY_POLL_MS,
+  STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS,
   useStatusBarOrcaMemory,
   type OrcaMemorySample
 } from './use-status-bar-orca-memory'
 import {
   advanceFakeTime,
-  installFakeOrcaMemoryApi,
-  measured
+  installFakeSnapshotApi,
+  snapshotOf
 } from './status-bar-orca-memory-fake-api'
-import { formatMemoryCompact } from './popover/resource-usage-metrics'
 
 const GB = 1024 * 1024 * 1024
-const MB = 1024 * 1024
-let answers: (() => OrcaAppMemoryReading)[]
-let api: ReturnType<typeof installFakeOrcaMemoryApi>
+let api: ReturnType<typeof installFakeSnapshotApi>
+let answer: () => Promise<MemorySnapshot>
 
-type Props = { enabled: boolean; panelOpen: boolean; panelSample: OrcaMemorySample | null }
+type Props = { enabled: boolean; sample: OrcaMemorySample | null }
 type Result = ReturnType<typeof useStatusBarOrcaMemory>
-const closed: Props = { enabled: true, panelOpen: false, panelSample: null }
 
-function render(initialProps: Props, onRender: () => void = () => {}) {
-  return renderHook<Result, Props>(
-    (props) => {
-      onRender()
-      return useStatusBarOrcaMemory(props)
-    },
-    { initialProps }
+function sampleOf(snapshot: MemorySnapshot): OrcaMemorySample {
+  return { bytes: snapshot.app.memory, collectedAt: snapshot.collectedAt }
+}
+
+/** The hook as the controller mounts it, with the store reduced to the props it passes. */
+function mount(initial: Props) {
+  const onSnapshot = vi.fn()
+  const hook = renderHook<Result, Props>(
+    (props) => useStatusBarOrcaMemory({ ...props, onSnapshot }),
+    { initialProps: initial }
   )
+  return { hook, onSnapshot }
 }
 
 async function focus(): Promise<void> {
@@ -42,10 +43,8 @@ async function focus(): Promise<void> {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  answers = []
-  api = installFakeOrcaMemoryApi(() =>
-    Promise.resolve(answers.shift()?.() ?? { state: 'unavailable' })
-  )
+  answer = () => Promise.resolve(snapshotOf(2 * GB))
+  api = installFakeSnapshotApi(() => answer())
 })
 
 afterEach(() => {
@@ -53,125 +52,95 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('shows exactly the sample the Resources view shows, through first open, PTYs and close', async () => {
-  // First open: the view shows the sample carried from its last open, so the badge does too.
-  const carried = { bytes: 1.234 * GB, collectedAt: Date.now() - 60_000 }
-  const hook = render({ enabled: true, panelOpen: true, panelSample: carried })
-  await focus()
-  expect(hook.result.current.label).toBe(formatMemoryCompact(carried.bytes))
-  const fresh = { bytes: 512 * MB, collectedAt: Date.now() }
-  hook.rerender({ enabled: true, panelOpen: true, panelSample: fresh })
-  expect(hook.result.current.label).toBe(formatMemoryCompact(fresh.bytes))
-  // PTYs tab or close: the view's last sample stays; main's answer is that same sweep.
-  answers = [() => measured(fresh.bytes, fresh.collectedAt)]
-  hook.rerender({ enabled: true, panelOpen: false, panelSample: fresh })
-  expect(hook.result.current.label).toBe('512 MB')
-  await advanceFakeTime()
-  expect(api.reads).toHaveBeenCalledTimes(1)
-  expect(hook.result.current.label).toBe('512 MB')
-})
-
-it('never replaces the view’s sample with an older one, or with an invalid view sample', async () => {
-  const sample = { bytes: 700 * MB, collectedAt: Date.now() }
-  answers = [() => measured(2 * GB, sample.collectedAt - 1)]
-  const hook = render({ enabled: true, panelOpen: true, panelSample: sample })
-  // A failed or empty view sample (0 MB) never shows; the badge keeps its last figure.
-  hook.rerender({
-    enabled: true,
-    panelOpen: true,
-    panelSample: { bytes: 0, collectedAt: Date.now() }
+describe('validity', () => {
+  it('shows the snapshot’s Orca figure only when above 0 and at most 10 minutes old', () => {
+    const now = Date.now()
+    const { hook } = mount({ enabled: true, sample: { bytes: 1.1 * GB, collectedAt: now } })
+    expect(hook.result.current.label).toBe('1.1 GB')
+    hook.rerender({ enabled: true, sample: { bytes: 0, collectedAt: now } })
+    expect(hook.result.current.label).toBeNull()
+    hook.rerender({ enabled: true, sample: null })
+    expect(hook.result.current.label).toBeNull()
   })
-  expect(hook.result.current.label).toBe('700 MB')
-  hook.rerender({ ...closed })
-  await focus()
-  expect(api.reads).toHaveBeenCalledTimes(1)
-  expect(hook.result.current.label).toBe('700 MB')
-})
 
-it('an answer that left before the view opened cannot repaint it', async () => {
-  let resolve: (reading: OrcaAppMemoryReading) => void = () => {}
-  api.reads.mockImplementationOnce(
-    () =>
-      new Promise((done) => {
-        resolve = done
-      })
-  )
-  let renders = 0
-  const hook = render(closed, () => renders++)
-  await focus()
-  const sample = { bytes: 900 * MB, collectedAt: Date.now() }
-  hook.rerender({ enabled: true, panelOpen: true, panelSample: sample })
-  const beforeAnswer = renders
-  await act(async () => resolve(measured(3 * GB, Date.now() + 1)))
-  expect(renders).toBe(beforeAnswer)
-  expect(hook.result.current.label).toBe('900 MB')
-  hook.rerender({ ...closed })
-  expect(hook.result.current.label).toBe('900 MB')
-})
-
-it('renders again only when the rounded label changes', async () => {
-  answers = [1.1, 1.12, 1.14, 1.3].map((gb) => () => measured(gb * GB))
-  let renders = 0
-  const hook = render(closed, () => renders++)
-  await focus()
-  expect(hook.result.current.label).toBe('1.1 GB')
-  const afterFirst = renders
-  await advanceFakeTime(2 * STATUS_BAR_ORCA_MEMORY_POLL_MS)
-  expect(api.reads).toHaveBeenCalledTimes(3)
-  expect(renders).toBe(afterFirst)
-  await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_POLL_MS)
-  expect(hook.result.current.label).toBe('1.3 GB')
-  expect(renders).toBe(afterFirst + 1)
-})
-
-it('shows nothing before the first sample or when main reports unavailable', async () => {
-  answers = [() => measured(GB), () => ({ state: 'unavailable' })]
-  const hook = render(closed)
-  expect(hook.result.current.label).toBeNull()
-  await focus()
-  expect(hook.result.current.label).toBe('1.0 GB')
-  await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_POLL_MS)
-  expect(hook.result.current.label).toBeNull()
-})
-
-it('hides a sample once it is older than the age bound, even while the window is inactive', async () => {
-  answers = [() => measured(GB)]
-  const hook = render(closed)
-  await focus()
-  act(() => api.setActive(false))
-  await advanceFakeTime(ORCA_APP_MEMORY_MAX_AGE_MS - 1)
-  expect(hook.result.current.label).toBe('1.0 GB')
-  await advanceFakeTime(1)
-  expect(hook.result.current.label).toBeNull()
-})
-
-it('closing over a sample already past the age bound shows nothing', async () => {
-  const old = { bytes: GB, collectedAt: Date.now() - ORCA_APP_MEMORY_MAX_AGE_MS - 1 }
-  const hook = render({ enabled: true, panelOpen: true, panelSample: old })
-  expect(hook.result.current.label).toBe('1.0 GB')
-  hook.rerender(closed)
-  await advanceFakeTime()
-  expect(hook.result.current.label).toBeNull()
-})
-
-it('clears when turned off, and an answer from before cannot repaint', async () => {
-  let resolve: (reading: OrcaAppMemoryReading) => void = () => {}
-  api.reads.mockImplementationOnce(
-    () =>
-      new Promise((done) => {
-        resolve = done
-      })
-  )
-  const hook = render({
-    enabled: true,
-    panelOpen: true,
-    panelSample: { bytes: GB, collectedAt: Date.now() }
+  it('a sample already older than 10 minutes shows nothing once its age-out fires', async () => {
+    const old = { bytes: GB, collectedAt: Date.now() - STATUS_BAR_MEMORY_MAX_AGE_MS - 1 }
+    const { hook } = mount({ enabled: true, sample: old })
+    await advanceFakeTime()
+    expect(hook.result.current.label).toBeNull()
   })
-  expect(hook.result.current.label).toBe('1.0 GB')
-  hook.rerender(closed)
-  await focus()
-  hook.rerender({ ...closed, enabled: false })
-  expect(hook.result.current.label).toBeNull()
-  await act(async () => resolve(measured(3 * GB)))
-  expect(hook.result.current.label).toBeNull()
+
+  it('turned off, or on the web client, it subscribes, reads and arms nothing', async () => {
+    const { hook } = mount({ enabled: false, sample: sampleOf(snapshotOf(GB)) })
+    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS * 2)
+    expect(hook.result.current.label).toBeNull()
+    expect(api.activeListeners).toBe(0)
+    expect(api.reads).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('cadence', () => {
+  it('asks the panel’s snapshot path when the window gains focus, once per event gap', async () => {
+    const { onSnapshot } = mount({ enabled: true, sample: null })
+    await focus()
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    expect(api.reads).toHaveBeenCalledWith({ statusBarRefresh: true })
+    expect(onSnapshot).toHaveBeenCalledTimes(1)
+    for (let i = 0; i < 10; i++) {
+      act(() => api.setActive(false))
+      act(() => api.setActive(true))
+      await advanceFakeTime(500)
+    }
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    act(() => api.setActive(false))
+    await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS)
+    act(() => api.setActive(true))
+    await advanceFakeTime()
+    expect(api.reads).toHaveBeenCalledTimes(2)
+  })
+
+  it('a tooltip asks only while the window is active', async () => {
+    const { hook } = mount({ enabled: true, sample: null })
+    await advanceFakeTime()
+    act(() => hook.result.current.onLookedAt())
+    expect(api.reads).not.toHaveBeenCalled()
+    act(() => api.setActive(true))
+    await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS)
+    act(() => hook.result.current.onLookedAt())
+    expect(api.reads).toHaveBeenCalledTimes(2)
+  })
+
+  it('at age-out an active window asks once more and keeps showing the newer sample', async () => {
+    const first = snapshotOf(GB)
+    const { hook, onSnapshot } = mount({ enabled: true, sample: sampleOf(first) })
+    await focus()
+    const newer = snapshotOf(1.3 * GB, first.collectedAt + STATUS_BAR_MEMORY_MAX_AGE_MS)
+    answer = () => Promise.resolve(newer)
+    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS)
+    expect(api.reads).toHaveBeenCalledTimes(2)
+    expect(onSnapshot).toHaveBeenLastCalledWith(newer)
+    hook.rerender({ enabled: true, sample: sampleOf(newer) })
+    expect(hook.result.current.label).toBe('1.3 GB')
+  })
+
+  it('at age-out an inactive window asks nothing and hides the figure', async () => {
+    const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS - 1)
+    expect(hook.result.current.label).toBe('1.0 GB')
+    await advanceFakeTime(1)
+    expect(hook.result.current.label).toBeNull()
+    expect(api.reads).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a failed or skipped refresh keeps the shown sample until it ages out', async () => {
+    answer = () => Promise.reject(new Error('status_bar_refresh_skipped'))
+    const { hook, onSnapshot } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await focus()
+    expect(onSnapshot).not.toHaveBeenCalled()
+    expect(hook.result.current.label).toBe('1.0 GB')
+    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS)
+    expect(hook.result.current.label).toBeNull()
+  })
 })

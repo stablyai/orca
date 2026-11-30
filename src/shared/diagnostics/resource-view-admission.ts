@@ -1,6 +1,18 @@
 /** Diagnostic callers opt in; operational restore and management remain independent. */
 export type ResourceViewAdmission = { resourceManagerView: true }
 
+/** The status bar's Orca figure asking for a refresh: may be served from a recent snapshot, adds no history point. */
+export type StatusBarMemoryRefresh = { statusBarRefresh: true }
+
+export function isStatusBarMemoryRefresh(value: unknown): value is StatusBarMemoryRefresh {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'statusBarRefresh' in value &&
+    value.statusBarRefresh === true
+  )
+}
+
 export function isResourceViewInactive(error: unknown): boolean {
   return String(error).includes('view_not_visible')
 }

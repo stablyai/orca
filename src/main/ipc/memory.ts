@@ -9,12 +9,30 @@ import {
   assertResourceViewVisible,
   isResourceWindowVisible
 } from '../window/visibility/resource-view-admission'
-import type { ResourceViewAdmission } from '../../shared/diagnostics/resource-view-admission'
+import {
+  isStatusBarMemoryRefresh,
+  type ResourceViewAdmission,
+  type StatusBarMemoryRefresh
+} from '../../shared/diagnostics/resource-view-admission'
+import { refreshMemorySnapshotForStatusBar } from '../memory/status-bar-memory-refresh'
 
 export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(
     'memory:getSnapshot',
-    (event, admission?: ResourceViewAdmission): Promise<MemorySnapshot> => {
+    (
+      event,
+      admission?: ResourceViewAdmission | StatusBarMemoryRefresh
+    ): Promise<MemorySnapshot> => {
+      if (isStatusBarMemoryRefresh(admission)) {
+        const sender = BrowserWindow.fromWebContents(event.sender)
+        // Only a focused, shown, unminimized window may start a sweep.
+        const active =
+          sender !== null &&
+          !sender.isDestroyed() &&
+          sender.isFocused() &&
+          isResourceWindowVisible(sender)
+        return refreshMemorySnapshotForStatusBar(store, active)
+      }
       assertResourceViewVisible(event, admission)
       return collectAcceptedMemorySnapshot(store)
     }

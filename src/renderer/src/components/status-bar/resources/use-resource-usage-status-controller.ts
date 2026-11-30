@@ -27,6 +27,7 @@ import { useResourcePtyActions } from './pty/use-resource-pty-actions'
 import { createPtyTabBindingSelector, withPtyTabBindings } from './pty/resource-pty-tab-bindings'
 import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
 import { useStatusBarOrcaMemory } from './use-status-bar-orca-memory'
+import { acceptMemorySnapshot } from './accept-memory-snapshot'
 import { orcaOwnerMemory } from './popover/resource-owner-split'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isStatusBarMemoryShown } from '../../../../../shared/diagnostics/status-bar-memory-settings'
@@ -69,15 +70,15 @@ export function useResourceUsageStatusController() {
   const showStatusBarMemory = useAppStore(
     (s) => s.settings != null && isStatusBarMemoryShown(s.settings)
   )
-  // Why: while Resources is visible the badge shows the snapshot its Orca row shows, so they cannot differ.
-  // The web client has no local Orca processes, so it never collects.
+  // Why: the badge renders the snapshot the Orca row renders, open or closed, so they cannot differ.
+  // The web client has no local Orca processes, so it never asks.
   const orcaMemoryShown = showStatusBarMemory && !isWebClientLocation()
   const orcaMemory = useStatusBarOrcaMemory({
     enabled: orcaMemoryShown,
-    panelOpen: resourceViewActive,
-    panelSample: snapshot
+    sample: snapshot
       ? { bytes: orcaOwnerMemory(snapshot), collectedAt: snapshot.collectedAt }
-      : null
+      : null,
+    onSnapshot: acceptMemorySnapshot
   })
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
   const ptyActions = useResourcePtyActions(localPtyInventory)

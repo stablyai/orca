@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
+import { acceptMemorySnapshot } from './accept-memory-snapshot'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
 
 export function useResourceMemorySnapshot(active: boolean): () => Promise<void> {
@@ -34,7 +35,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
       .getSnapshot({ resourceManagerView: true })
       .then((snapshot) => {
         if (current.active && current.epoch === epoch) {
-          useAppStore.setState({ memorySnapshot: snapshot, memorySnapshotError: null })
+          acceptMemorySnapshot(snapshot, { memorySnapshotError: null })
         }
       })
       .catch((error: unknown) => {
