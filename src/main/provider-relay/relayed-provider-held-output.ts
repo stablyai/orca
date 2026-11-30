@@ -2,6 +2,7 @@
 const HELD_MAX_CHARS = 64 * 1024 * 1024
 /** Each held line also costs this, so empty lines can't grow the queue without bound. */
 const HELD_LINE_COST = 64
+const HANDED_ON_COMPACT_AT = 1024
 
 /** `seq` null is a held request; `line` '' only advances the cursor. */
 export type HeldOutputLine = { seq: number | null; line: string }
@@ -67,7 +68,16 @@ export class RelayedProviderHeldOutput {
   }
 
   next(): HeldOutputLine | undefined {
-    return this.lines[this.releasedTo++]
+    const entry = this.lines[this.releasedTo++]
+    if (entry && entry.seq !== null) {
+      this.chars -= entry.line.length + HELD_LINE_COST
+    }
+    // Lines handed on go as a release runs, so one that output keeps feeding holds only the unread.
+    if (this.releasedTo >= HANDED_ON_COMPACT_AT && this.releasedTo * 2 >= this.lines.length) {
+      this.lines = this.lines.slice(this.releasedTo)
+      this.releasedTo = 0
+    }
+    return entry
   }
 
   get more(): boolean {

@@ -101,6 +101,8 @@ export class PiRpcMessages {
   private named?: string
   /** A kept agent's name for the message its replay may start inside (its start went at a cap). */
   private keptName?: string
+  /** A block a replay started inside with no snapshot: its saved text stands until its end. */
+  private resumed?: string
   private readonly text = new Set<string>()
   /** Highest block index streamed in this message; Pi already closed those not still open. */
   private streamed = -1
@@ -124,7 +126,7 @@ export class PiRpcMessages {
 
   reset(): void {
     this.active = undefined
-    this.named = undefined
+    this.named = this.resumed = undefined
     this.text.clear()
     this.streamed = -1
     this.tools.clear()
@@ -143,7 +145,7 @@ export class PiRpcMessages {
       return []
     }
     if (event.type === 'message_start') {
-      this.keptName = undefined
+      this.keptName = this.resumed = undefined
       this.active = ++this.ordinal
       this.named = this.replays ? piMessageName(message) : undefined
       this.text.clear()
@@ -172,7 +174,7 @@ export class PiRpcMessages {
             typeof update.content === 'string' ? update.content : undefined
           )
         )
-      } else if (update.delta !== undefined) {
+      } else if (update.delta !== undefined && item !== this.resumed) {
         this.text.add(item)
         events.push({ type: 'text.delta', item: { id: item }, channel, text: update.delta })
       }
@@ -189,7 +191,7 @@ export class PiRpcMessages {
           return
         }
         const item = this.key(index, channel)
-        if (index <= this.streamed && !this.text.has(item)) {
+        if (index <= this.streamed && !this.text.has(item) && item !== this.resumed) {
           return
         }
         const text = channel === 'assistant' ? block.text : block.thinking
@@ -203,7 +205,7 @@ export class PiRpcMessages {
       this.text.clear()
       this.streamed = -1
       this.active = undefined
-      this.named = undefined
+      this.named = this.resumed = undefined
     }
     return events
   }
@@ -319,6 +321,7 @@ export class PiRpcMessages {
     const block = content?.[index]
     const text = channel === 'assistant' ? block?.text : block?.thinking
     if (update.type.endsWith('_end') || !text) {
+      this.resumed = text || update.type.endsWith('_end') ? undefined : this.key(index, channel)
       return false
     }
     const item = this.key(index, channel)
