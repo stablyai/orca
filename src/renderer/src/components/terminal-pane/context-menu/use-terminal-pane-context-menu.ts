@@ -3,6 +3,7 @@ import type {
   UseTerminalPaneContextMenuDeps
 } from './terminal-pane-context-menu-types'
 import { createTerminalPaneMenuPaste } from '../input/paste/create-terminal-pane-menu-paste'
+import { insertAgentShellCommand } from '../input/paste/terminal-agent-shell-command-insert'
 import { createTerminalPaneMenuCopyActions } from '../clipboard/create-terminal-pane-menu-copy-actions'
 import { createTerminalPaneMenuLayoutActions } from '../layout/ownership/create-terminal-pane-menu-layout-actions'
 import { createTerminalPaneMenuAgentSessionActions } from './terminal-pane-menu-agent-session-actions'
@@ -35,6 +36,7 @@ type TerminalMenuState = {
   onCopyAgentSessionId: () => Promise<void>
   agentIdCopy: TerminalPaneAgentIdCopy
   onPaste: () => Promise<void>
+  onInsertAgentShellCommand: () => Promise<void>
   onSplitRight: () => void
   onSplitDown: () => void
   onEqualizePaneSizes: () => void
@@ -137,6 +139,13 @@ export function useTerminalPaneContextMenu({
     createTerminalPaneMenuCopyActions({ paneTransportsRef, tabId, worktreeId, resolveMenuPane })
 
   const onPaste = async (): Promise<void> => pasteResolvedPane('context-menu')
+  const onInsertAgentShellCommand = async (): Promise<void> =>
+    insertAgentShellCommand({
+      pane: resolveMenuPane(),
+      tabId,
+      getManager: () => managerRef.current,
+      getPaneTransports: () => paneTransportsRef.current
+    })
 
   const { onEqualizePaneSizes, onClosePane } = createTerminalPaneMenuLayoutActions({
     managerRef,
@@ -219,6 +228,7 @@ export function useTerminalPaneContextMenu({
     onCopyAgentSessionId,
     agentIdCopy,
     onPaste,
+    onInsertAgentShellCommand,
     onSplitRight,
     onSplitDown,
     onEqualizePaneSizes,

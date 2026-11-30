@@ -126,6 +126,7 @@ export type KeybindingActionId =
   | 'terminal.setTitle'
   | 'terminal.clearPaneTitle'
   | 'terminal.copySessionId'
+  | 'terminal.insertAgentShellCommand'
   | 'terminal.closePane'
   | 'terminal.splitRight'
   | 'terminal.splitDown'
