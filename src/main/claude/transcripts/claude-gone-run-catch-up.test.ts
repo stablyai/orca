@@ -1,0 +1,191 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
+import { crashCutResumeMarker } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
+import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
+import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+
+// A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
+// Its transcript decides the turn: finished there, it is not cut, offered or resumed.
+
+const PROVIDER = '7c0d3c55-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
+const NOW = 1_800_000_000_000
+const at = (second: number) => new Date(NOW + second * 1000).toISOString()
+const numbers = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => String(from + index)).join('\n')
+
+const row = (uuid: string, parentUuid: string | null, second: number, rest: object) => ({
+  uuid,
+  parentUuid,
+  sessionId: PROVIDER,
+  isSidechain: false,
+  timestamp: at(second),
+  ...rest
+})
+const prompt = (uuid: string, parent: string | null, second: number, text: string) =>
+  row(uuid, parent, second, { type: 'user', message: { role: 'user', content: text } })
+const reply = (uuid: string, parent: string, second: number, text: string, stop: string | null) =>
+  row(uuid, parent, second, {
+    type: 'assistant',
+    message: {
+      id: `msg-${uuid}`,
+      role: 'assistant',
+      content: [{ type: 'text', text }],
+      stop_reason: stop
+    }
+  })
+const turnEnded = (uuid: string, parent: string, second: number) =>
+  row(uuid, parent, second, { type: 'system', subtype: 'turn_duration', durationMs: 4000 })
+
+// The turn before ends at the saved leaf; the cut turn's prompt and first reply were saved live.
+const before = [
+  prompt('u0', null, 0, 'Say hi'),
+  reply('a0', 'u0', 1, 'hi', 'end_turn'),
+  turnEnded('d0', 'a0', 2)
+]
+const asked = prompt('u1', 'd0', 3, 'Count to 600')
+const firstPart = reply('a1', 'u1', 4, numbers(1, 300), null)
+const lastPart = reply('a2', 'a1', 6, numbers(301, 600), 'end_turn')
+
+const roots: string[] = []
+const closers: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const close of closers.splice(0)) {
+    await close()
+  }
+  for (const root of roots.splice(0)) {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+async function relaunchAfter(transcript: object[]) {
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
+  roots.push(root)
+  const configDir = join(root, 'claude')
+  await mkdir(join(configDir, 'projects', '-workspace'), { recursive: true })
+  await writeFile(
+    join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`),
+    `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
+  )
+  const base = claudeRecord('a0', PROVIDER)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record fixture with this test's account home and its run's death.
+  const record = {
+    ...base,
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir },
+    lease: {
+      ...base.lease,
+      deathEvidence: {
+        kind: 'exit-observed',
+        detail: 'SIGTERM',
+        observedAt: NOW + 60_000,
+        ownerFence: 1
+      }
+    }
+  } as AgentSessionRecord
+  const view = agentSessionConversationView(record)
+  const journalDatabase = await openTestAgentSessionDatabase(join(root, 'state'))
+  const { logger } = recordingStructuredAgentSessionLogger()
+
+  // The live run, as Orca saved it before quitting.
+  const live = (
+    await openStructuredAgentSessionConversationJournal({ journalDatabase, logger }, view, {
+      acquisition: true
+    })
+  ).session.journal
+  const options = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  const userItem = await live.appendItem(
+    { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Count to 600' }] },
+    options
+  )
+  const turn = await live.appendItem(
+    { provider: 'orca', clientMessageId: 'turn-1' },
+    {
+      kind: 'turn',
+      turnId: 't1',
+      state: 'running',
+      startedAt: NOW + 3000,
+      userItemId: userItem.itemId
+    },
+    options
+  )
+  await live.appendItem(
+    { provider: 'claude', sessionId: PROVIDER, uuid: 'a1' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: numbers(1, 120) }] },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
+  )
+  await live.close()
+
+  // Relaunch: the chat opens at rest with its run gone; Claude's adapter is reached by its agent.
+  const agents = {
+    registration: (agent: string) =>
+      agent === 'claude'
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
+          ({
+            adapter: { catchUpGoneRun: catchUpClaudeGoneRun }
+          } as unknown as StructuredAgentRegistration)
+        : null
+  }
+  const journal = (
+    await openStructuredAgentSessionConversationJournal({ journalDatabase, logger, agents }, view)
+  ).session.journal
+  closers.push(() => journal.close())
+  const frame = await journal.history({ direction: 'tail' })
+  const items: readonly AgentJournalRenderItem[] = frame.result.ok ? frame.result.page.items : []
+  const text = (item: AgentJournalRenderItem) =>
+    item.body.kind === 'message' && item.body.role === 'assistant'
+      ? item.body.blocks.map((block) => ('text' in block ? block.text : '')).join('')
+      : ''
+  return {
+    state: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.state,
+    stopRows: items.filter((item) => item.body.kind === 'status' && item.body.tone === 'error'),
+    replies: items.map(text).filter(Boolean),
+    // The offer a crash cut leaves: it drives both the automatic resume and the Continue button.
+    offer: crashCutResumeMarker({
+      sessionId: record.sessionId,
+      cut: await journal.reads.restartCut(),
+      record,
+      crashedRuntime: 'last-run',
+      settledSince: 0
+    })
+  }
+}
+
+it('a turn Claude finished in its transcript after Orca quit settles as finished, not cut', async () => {
+  const relaunched = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    lastPart,
+    turnEnded('d1', 'a2', 7)
+  ])
+
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.stopRows).toEqual([])
+  expect(relaunched.offer).toBeNull()
+  // The rest of the reply lands once, after the part saved live.
+  expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
+  expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+})
+
+it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {
+  const relaunched = await relaunchAfter([...before, asked, firstPart])
+
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.stopRows).toHaveLength(1)
+  expect(relaunched.offer?.activity?.state).toBe('working')
+  expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+  expect(relaunched.replies.some((text) => text.endsWith('300'))).toBe(true)
+})

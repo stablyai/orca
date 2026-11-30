@@ -64,12 +64,15 @@ export async function catchUpClaudeTranscript(input: {
   /** No turn end was saved (the first turn never finished in Orca): import after the first prompt. */
   fromFirstPrompt?: boolean
   claudeConfigDir: string
-  cwd: string
+  /** Names the project bucket to probe first; without it every bucket is searched. */
+  cwd?: string
   sink: StructuredAgentSessionEventSink
   signal?: AbortSignal
   assertCurrent?: () => void
   timeoutMs?: number
   logger?: StructuredAgentSessionLogger
+  /** Sees every transcript row the import reads, in order. */
+  observeRow?: (row: Record<string, unknown>) => void
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
@@ -159,7 +162,7 @@ export async function catchUpClaudeTranscript(input: {
     const filePath = await resolveSessionFilePath(
       'claude',
       input.providerSessionId,
-      { claudeProjectsDir, cwd: input.cwd },
+      { claudeProjectsDir, ...(input.cwd ? { cwd: input.cwd } : {}) },
       signal
     )
     check()
@@ -224,6 +227,7 @@ export async function catchUpClaudeTranscript(input: {
       let prompted = !afterFirstPrompt || tail !== null
       const restore = async (row: Record<string, unknown>) => {
         check()
+        input.observeRow?.(row)
         if (!prompted) {
           // The chat already shows its first prompt; the active chain after it is what's missing.
           prompted = isClaudeTranscriptRootPrompt(row)

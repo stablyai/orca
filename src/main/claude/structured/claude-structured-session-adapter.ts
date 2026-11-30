@@ -42,8 +42,7 @@ import {
   settleClaudePromptFreeingChild
 } from './journal/claude-structured-prompt-ownership'
 import { claudePromptCancelRoute } from './journal/claude-structured-prompt-replies'
-import { claudeForkForRewind } from '../transcripts/claude-rewind-fork'
-import { copyClaudeConversation } from '../transcripts/claude-conversation-copy'
+import * as atRest from '../transcripts/claude-at-rest-transcripts'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import * as keptPermission from '../relay/claude-kept-permission'
@@ -164,8 +163,9 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     return dispatchClaudeMessage(this.session(input.sessionId), input, requestTimeoutMs, logger)
   }
 
-  forkForRewind = claudeForkForRewind
-  copyConversation = copyClaudeConversation
+  forkForRewind = atRest.claudeForkForRewind
+  copyConversation = atRest.copyClaudeConversation
+  catchUpGoneRun = atRest.catchUpClaudeGoneRun
   stopProviderNaming = (): void => this.naming?.stop()
   nameProviderConversation: StructuredAgentSessionAdapter['nameProviderConversation'] = (input) =>
     this.naming?.accept(input)
