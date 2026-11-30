@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Loader2, RotateCcw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
 import {
   resumeToastShowsDetails,
@@ -39,8 +39,14 @@ function headline(
   if (phase === 'offer') {
     return stoppedHeadline(view, t, machine)
   }
-  if (leftForPerson(view) && counts.resumed === 0) {
-    return needYouLine(view, t)
+  if (leftForPerson(view)) {
+    // Beside "M need you", a bare count keeps both outcomes whole at the narrowest width.
+    return counts.resumed === 0
+      ? needYouLine(view, t)
+      : t('auto.components.NativeChatResumeToast.resumedCount', 'Resumed {{count}}', {
+          count: counts.resumed,
+          defaultValue_one: 'Resumed {{count}}'
+        })
   }
   return progressLine(view, t, onlyName)
 }

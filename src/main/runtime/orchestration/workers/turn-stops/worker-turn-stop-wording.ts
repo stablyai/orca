@@ -3,6 +3,7 @@ import { replaceDispatchCapabilities } from '../../terminal-authority/views/work
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
+import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
@@ -58,19 +59,67 @@ export function redactFailure(text: string): string {
   return redactString(replaceDispatchCapabilities(text).value)
 }
 
+/** Times are UTC: the coordinator may read them on another machine's clock. */
+function describeUsageLimitNextStep(
+  limit: UsageLimitFacts | undefined,
+  context: StopContext
+): string[] {
+  const at = (ms: number) => new Date(ms).toISOString()
+  const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
+  if (limit?.stalledSince !== undefined) {
+    const expected =
+      limit.promisedAt !== undefined
+        ? `Orca planned to continue it by ${at(limit.promisedAt)}`
+        : 'Orca planned to continue it once its account had room'
+    const once = (more: boolean) =>
+      more
+        ? 'if it is still stopped 15 minutes after that, Orca tells you once more.'
+        : 'Orca sends no further reminder.'
+    const now = limit.cancelled
+      ? 'A person cancelled its automatic continue, so Orca will not continue it and sends no further reminder.'
+      : limit.continuesAt !== undefined
+        ? `It now plans to continue it at ${at(limit.continuesAt)}; ${once(limit.remindAt !== undefined)}`
+        : limit.unconfirmed
+          ? 'Orca could not confirm a later continue for it, and sends no further reminder.'
+          : 'It has not been able to, and sends no further reminder while this limit holds.'
+    return [
+      `It stopped on its usage limit at ${at(limit.stalledSince)}. ${expected}, but it is still stopped. ${now}`,
+      `Stop and retry it on another agent, or wait. To retry, ${move}.`
+    ]
+  }
+  if (limit?.continues) {
+    const when =
+      limit.continuesAt !== undefined
+        ? `at ${at(limit.continuesAt)}, after the limit resets`
+        : `once its account has room again (${limit.resetsAt !== undefined ? `the limit reported a reset at ${at(limit.resetsAt)}` : 'the agent gave no reset time'})`
+    const check = limit.continuesAt !== undefined ? `after ${at(limit.continuesAt)}` : 'later'
+    return [
+      `Orca continues this worker by itself ${when}. If it is still stopped ${check}, ${move}.`
+    ]
+  }
+  const reset =
+    limit?.resetsAt !== undefined
+      ? `the limit resets at ${at(limit.resetsAt)}`
+      : 'the agent gave no reset time'
+  return [
+    `Orca has not scheduled a continue for this worker (${reset}). To move the task, ${move}, or wait until the limit resets.`
+  ]
+}
+
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
   if (stop.requestError) {
     const { text, detail, kind } = stop.requestError
+    const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
     const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
     return [
-      `Worker ${stop.from} hit an error while running task ${context.task}.`,
-      `Error: ${text}`,
+      stalled
+        ? `Worker ${stop.from} is still stopped on its usage limit, on task ${context.task}.`
+        : `Worker ${stop.from} hit an error while running task ${context.task}.`,
+      `${stalled ? 'Its last error' : 'Error'}: ${text}`,
       ...(detail ? [`Details from the agent: ${detail}`] : []),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
       ...(kind === 'usageLimitReached'
-        ? [
-            `Stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\`, or wait until the limit resets.`
-          ]
+        ? describeUsageLimitNextStep(stop.requestError.usageLimit, context)
         : chat
           ? []
           : describeNextStep(stop, context)),

@@ -1,7 +1,9 @@
+import { getAppearanceSectionEntries } from './appearance-section-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
@@ -110,7 +112,7 @@ export const getLanguageEntries = createLocalizedCatalog((): SettingsSearchEntry
   }
 ])
 
-export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+const getZoomEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.37e6b58b0e', 'UI zoom'),
     description: translate(
@@ -124,6 +126,8 @@ export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] =
     ]
   }
 ])
+
+export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCatalog())
 
 export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -265,22 +269,6 @@ export const getStatusBarEntries = createLocalizedCatalog((): SettingsSearchEntr
     description,
     keywords
   }))
-])
-
-const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.AppearancePane.interfaceTitle', 'Interface')
-  },
-  {
-    title: translate('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
-  },
-  {
-    title: translate('auto.components.settings.AppearancePane.e90c5d745a', 'Window & sidebar'),
-    description: translate(
-      'auto.components.settings.AppearancePane.windowSidebarSummary',
-      'Sidebar, status bar, and file explorer'
-    )
-  }
 ])
 
 type AppearancePaneSearchOptions = {

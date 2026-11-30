@@ -30,6 +30,7 @@ import {
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageDisplayToggle, UsageValue } from './usage-meter'
+import { AntigravityUsageNoticeRow } from './AntigravityUsageNoticeRow'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -199,7 +200,8 @@ export function UsageRow({
         </span>
         {!hasUsage ? (
           <>
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+            {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}
+            <span className="min-w-0 text-[11px] break-words text-muted-foreground">
               {state.statusLabel}
             </span>
             {showSignInAction ? (
@@ -219,7 +221,9 @@ export function UsageRow({
         )}
       </div>
       {state.detail ? (
-        <span className="pl-[30px] text-[11px] text-muted-foreground">{state.detail}</span>
+        <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
+          {state.detail}
+        </span>
       ) : null}
       {showDetails ? (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]">
@@ -255,6 +259,7 @@ export function UsageRosterPanel({
   onManageAccounts,
   onUsageDetails,
   actionsAvailable = true,
+  showAntigravityNotice = false,
   renderRow
 }: {
   providers: ProviderRateLimits[]
@@ -269,6 +274,8 @@ export function UsageRosterPanel({
   onManageAccounts: () => void
   actionsAvailable?: boolean
   onUsageDetails: () => void
+  // Why separate from providers: Antigravity has no reading, so it must stay out of sorting and chips.
+  showAntigravityNotice?: boolean
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
@@ -380,6 +387,7 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
+      {showAntigravityNotice ? <AntigravityUsageNoticeRow mode={statusBarUsageMode} /> : null}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
         disabled={!actionsAvailable}
