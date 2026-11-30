@@ -267,9 +267,13 @@ export function scrubSignInDiagnosticText(
   ) {
     return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
-  // Catch raw UNC paths (`\\host\share`) before JSON escape decoding turns `\\` into `\`.
-  const uncPrescrubbed = raw.replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
-  const decoded = decodeJsonEscapesLinear(uncPrescrubbed)
+  // Catch raw UNC paths (`\\host\share`) and Windows lowercase home paths (`c:\users\...`, whose `\u`
+  // would otherwise look like a malformed JSON unicode escape) before JSON escape decoding.
+  const prescrubbed = redactHomePathsLinear(
+    raw.replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN),
+    SIGN_IN_DIAGNOSTIC_HIDDEN
+  )
+  const decoded = decodeJsonEscapesLinear(prescrubbed)
   if (decoded.malformed && SIGN_IN_MALFORMED_SECRET_HINT.test(raw)) {
     return SIGN_IN_DIAGNOSTIC_HIDDEN
   }

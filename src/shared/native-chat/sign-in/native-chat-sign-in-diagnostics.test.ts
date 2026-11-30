@@ -10,8 +10,9 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
         'Cookie: theme=dark; session_id=cookie_secret_val\n' +
         'Mid-sentence failure with Cookie: sid=mid_cookie_val and Set-Cookie: auth=mid_set_cookie\n' +
         'Token: ya29.splitPartOne\n  splitPartTwoXYZ\n' +
-        'Spaced POSIX: Failed reading /Users/Alice Smith/project and /Users/Bob Jones/My Repo/auth.json while checking /etc/motd.\n' +
-        'Spaced Windows: Failed reading C:\\Users\\Alice Smith\\project and C:\\Users\\Bob Jones\\My Docs\\auth.json while opening D:\\bar.\n' +
+        'Spaced POSIX: Failed reading /Users/Alice Smith/project and /Users/Alice and Smith/project and /Users/Bob Jones/My Repo/auth.json while checking /etc/motd.\n' +
+        'Spaced Windows: Failed reading C:\\Users\\Alice Smith\\project and C:\\Users\\Alice and Smith\\project and C:\\Users\\Bob Jones\\My Docs\\auth.json while opening D:\\bar.\n' +
+        'Lowercase homes: Failed reading /users/loweruser/cfg and c:\\users\\lowerwin\\cfg while checking /etc/issue.\n' +
         'Home: "/Users/Jane Doe/repo" and Failed reading /Users/alice while checking /etc/hosts and C:\\Users\\alice while opening D:\\foo and \\\\filesrv\\share\\secret.txt and /root/creds.json.\n' +
         'Remote: deploy@prod.example.com:/srv/app and acct_12345678 and org_abcdef99\n' +
         'Benign: Exit code 1. Invalid key format in config.'
@@ -57,11 +58,14 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     expect(out).not.toContain('encodedSecret')
     expect(out).not.toContain('Jane Doe')
     expect(out).not.toContain('Alice Smith')
+    expect(out).not.toContain('Alice and Smith')
     expect(out).not.toContain('Smith/project')
     expect(out).not.toContain('Smith\\project')
     expect(out).not.toContain('Bob Jones')
     expect(out).not.toContain('My Repo')
     expect(out).not.toContain('My Docs')
+    expect(out).not.toContain('loweruser')
+    expect(out).not.toContain('lowerwin')
     expect(out).not.toContain('/Users/alice')
     expect(out).not.toContain('C:\\Users\\alice')
     expect(out).not.toContain('\\\\filesrv\\share')
@@ -77,6 +81,7 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     expect(out).toContain('foo=bar')
     expect(out).toContain('while checking /etc/hosts')
     expect(out).toContain('while checking /etc/motd')
+    expect(out).toContain('while checking /etc/issue')
     expect(out).toContain('while opening D:\\foo')
     expect(out).toContain('while opening D:\\bar')
     expect(out).toContain('Exit code 1. Invalid key format in config.')
@@ -113,6 +118,34 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     }
     Object.assign(wideErr, wideErrProps)
     expect(sanitizeSignInDiagnostic(wideErr)).toBe('[hidden]')
+
+    // Wide enumerable prototype fails closed without unbounded inherited-key spinning (C3-F2).
+    const wideProto: Record<string, number> = {}
+    for (let i = 0; i < 500; i += 1) {
+      wideProto[`p${i}`] = i
+    }
+    const inheritedWide = Object.create(wideProto)
+    inheritedWide.own = 'ok'
+    expect(sanitizeSignInDiagnostic(inheritedWide)).toBe('[hidden]')
+
+    // Oversized object key (>32 KiB) fails closed before TextEncoder allocation (C3-F2).
+    const hugeKeyObj = { ['k'.repeat(40_000)]: 'val' }
+    expect(sanitizeSignInDiagnostic(hugeKeyObj)).toBe('[hidden]')
+
+    // Revoked Proxy fails closed cleanly without throwing (C3-F2).
+    const revocable = Proxy.revocable({ a: 1 }, {})
+    revocable.revoke()
+    expect(sanitizeSignInDiagnostic(revocable.proxy)).toBe('[hidden]')
+
+    // Own keys named toString/constructor/__proto__ are preserved safely without prototype pollution (C3-F2).
+    const specialKeys: Record<string, unknown> = {}
+    Object.defineProperty(specialKeys, '__proto__', { value: 'safe-proto-val', enumerable: true })
+    Object.defineProperty(specialKeys, 'toString', { value: 'safe-toString', enumerable: true })
+    Object.defineProperty(specialKeys, 'constructor', { value: 'safe-ctor', enumerable: true })
+    const specialOut = sanitizeSignInDiagnostic(specialKeys)
+    expect(specialOut).toContain('safe-proto-val')
+    expect(specialOut).toContain('safe-toString')
+    expect(specialOut).toContain('safe-ctor')
 
     // Wide primitive array (>64 items) fails closed.
     const wideArray = Array.from({ length: 80 }, (_, i) => i)

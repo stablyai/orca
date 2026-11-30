@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, renameSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 // Cross-platform fake `claude` CLI for golden E2E sign-in recovery.
@@ -148,11 +148,13 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       result: replyText
     })
     if (isSetupTurn) {
-      // Flush stdout completely, record this PID, and exit cleanly (zero elapsed-time sleep)
-      // so the test observes real OS process teardown before Turn 2 triggers re-acquisition.
+      // Flush stdout completely, atomically publish this PID via temp+rename (never half-written),
+      // and exit cleanly so the test observes real OS process teardown before Turn 2.
       process.stdout.write('', () => {
         if (exitFile) {
-          writeFileSync(exitFile, `${process.pid}\n`, 'utf8')
+          const tmpFile = `${exitFile}.${process.pid}.tmp`
+          writeFileSync(tmpFile, `${process.pid}\n`, 'utf8')
+          renameSync(tmpFile, exitFile)
         }
         process.exit(0)
       })

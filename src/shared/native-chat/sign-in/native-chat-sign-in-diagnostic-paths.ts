@@ -1,4 +1,11 @@
-const HOME_PREFIX_RE = /(?<![A-Za-z0-9._-])(?:\/(?:Users|home)\/|[A-Za-z]:[\\/]Users[\\/])/g
+const HOME_PREFIX_RE = /(?<![A-Za-z0-9._-])(?:\/(?:Users|home)\/|[A-Za-z]:[\\/]Users[\\/])/gi
+
+// Clause verbs/boundaries that start prose rather than continuing a spaced folder/user name.
+const PROSE_CLAUSE_BREAKS = new Set(
+  'because before checking could denied during error expected failed loading missing opening reading running saving since starting trying until using when where while writing'.split(
+    ' '
+  )
+)
 
 const PROSE_STOPWORDS = new Set(
   'a an and are as at be because before but by cannot checking could denied during error expected failed for from had has have in into is loading missing no not of on opening or reading running saving since starting that the then to trying until using via was were when where which while with writing'.split(
@@ -58,7 +65,6 @@ function scanTokenEnd(text: string, start: number, isWindows: boolean): number {
     }
     i += 1
   }
-  // Trim trailing sentence period so `... /Users/alice.` preserves `.`.
   while (i > start && text[i - 1] === '.') {
     i -= 1
   }
@@ -66,12 +72,52 @@ function scanTokenEnd(text: string, start: number, isWindows: boolean): number {
 }
 
 /**
- * Linear-time home path scrubber (N7):
- * - Quoted paths (`"/Users/Jane Doe/repo"`) redact `<prefix><user>` to `~` (preserving `/repo`).
- * - Simple unquoted paths (`/Users/alice/.codex`, `/Users/alice while checking /etc/hosts`)
- *   redact `<prefix><user>` to `~` without swallowing following prose or sibling paths.
- * - Unquoted home paths with spaces (`/Users/Alice Smith/project`, `C:\Users\Alice Smith\project`)
- *   fail closed to `hiddenPlaceholder` across the space-containing path tokens so the suffix never leaks.
+ * Peeks ahead on the same line after a stopword (e.g. `and` in `/Users/Alice and Smith/project`).
+ * Returns the end index of a relative path continuation containing `/` or `\` if one appears before
+ * any prose clause verb or new absolute root, or -1 if this stopword starts ordinary prose.
+ */
+function findRelativePathContinuationAfterStopword(
+  text: string,
+  fromIdx: number,
+  isWindows: boolean
+): number {
+  let pos = fromIdx
+  while (pos < text.length && (text[pos] === ' ' || text[pos] === '\t')) {
+    let nextStart = pos
+    while (nextStart < text.length && (text[nextStart] === ' ' || text[nextStart] === '\t')) {
+      nextStart += 1
+    }
+    if (
+      nextStart >= text.length ||
+      isLineBreak(text[nextStart]!) ||
+      isAbsoluteRootStart(text, nextStart)
+    ) {
+      return -1
+    }
+    const nextEnd = scanTokenEnd(text, nextStart, isWindows)
+    if (nextEnd <= nextStart) {
+      return -1
+    }
+    const token = text.slice(nextStart, nextEnd)
+    const lower = token.toLowerCase()
+    if (PROSE_CLAUSE_BREAKS.has(lower)) {
+      return -1
+    }
+    if (token.includes('/') || token.includes('\\')) {
+      return nextEnd
+    }
+    pos = nextEnd
+  }
+  return -1
+}
+
+/**
+ * Linear-time home path scrubber (N7 + C3-F3):
+ * - Case-insensitive POSIX (`/Users/`, `/home/`, `/users/`) and Windows (`C:\Users\`, `c:\users\`).
+ * - Quoted paths redact `<prefix><user>` to `~`.
+ * - Simple unquoted home paths redact `<prefix><user>` to `~` without swallowing prose or sibling paths.
+ * - Unquoted home paths with spaces — including usernames containing stopwords like
+ *   `/Users/Alice and Smith/project` or `C:\Users\Alice and Smith\project` — fail closed to `[hidden]`.
  */
 export function redactHomePathsLinear(input: string, hiddenPlaceholder: string): string {
   HOME_PREFIX_RE.lastIndex = 0
@@ -95,7 +141,6 @@ export function redactHomePathsLinear(input: string, hiddenPlaceholder: string):
     const prevCh = start > 0 ? input[start - 1] : ''
 
     if (prevCh === '"' || prevCh === "'") {
-      // Quoted home path: scan until first path separator or matching quote on the same line.
       let i = prefixEnd
       let hitSep = false
       while (i < input.length && input[i] !== prevCh && !isLineBreak(input[i]!)) {
@@ -113,7 +158,6 @@ export function redactHomePathsLinear(input: string, hiddenPlaceholder: string):
       continue
     }
 
-    // Unquoted home path: scan first segment up to separator or token boundary.
     let segEnd = prefixEnd
     let hitSep = false
     while (segEnd < input.length) {
@@ -138,7 +182,6 @@ export function redactHomePathsLinear(input: string, hiddenPlaceholder: string):
     }
 
     if (hitSep) {
-      // Unambiguous single-token username followed by `/` or `\`: replace `<prefix><user>` with `~`.
       parts.push(input.slice(cursor, start), '~')
       cursor = segEnd
       HOME_PREFIX_RE.lastIndex = cursor
@@ -146,7 +189,6 @@ export function redactHomePathsLinear(input: string, hiddenPlaceholder: string):
       continue
     }
 
-    // Check whether spaces after `<prefix><firstToken>` continue an unquoted path with spaces.
     let spanEnd = segEnd
     let consumedContinuation = false
     while (spanEnd < input.length && (input[spanEnd] === ' ' || input[spanEnd] === '\t')) {
@@ -168,7 +210,16 @@ export function redactHomePathsLinear(input: string, hiddenPlaceholder: string):
       const token = input.slice(nextStart, nextEnd)
       const lower = token.toLowerCase()
       if (!token.includes('/') && !token.includes('\\') && PROSE_STOPWORDS.has(lower)) {
-        break
+        if (PROSE_CLAUSE_BREAKS.has(lower)) {
+          break
+        }
+        const bridgedEnd = findRelativePathContinuationAfterStopword(input, nextEnd, isWindows)
+        if (bridgedEnd === -1) {
+          break
+        }
+        spanEnd = bridgedEnd
+        consumedContinuation = true
+        continue
       }
       spanEnd = nextEnd
       consumedContinuation = true

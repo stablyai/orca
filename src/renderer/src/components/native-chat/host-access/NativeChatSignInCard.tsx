@@ -280,7 +280,7 @@ export function NativeChatSignInCard({
         ) : (
           <UserX aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
         )}
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight @max-[360px]:flex-col @max-[360px]:items-start">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight @max-[361px]:flex-col @max-[361px]:items-start">
           <span className="max-w-full truncate font-semibold text-chat-foreground">{title}</span>
           {!isSignedIn && slashCommandStep ? (
             <span className="min-w-0 max-w-full text-chat-foreground-faint">

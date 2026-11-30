@@ -339,6 +339,160 @@ describe('sign-in refusal identity and Send target invariants', () => {
     )
     expect(t10.announcementId).toBe(4)
     expect(t10.refusalSeq).toBe(4)
+
+    // C3-F1(a): interleaved unrelated remote sign-in failure (card B / status seq 22) while card A
+    // is sending MUST NOT suppress card A's return edge when card A returns without its own sequence yet.
+    const t11 = advanceSignInRefusalTracker(
+      t10,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: 'send',
+        submissions: [sub1, sub2, sub3, sub4],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow([], [sub1, sub2, sub3, sub4], true)
+      })
+    )
+    const unrelatedSubB = rejectedSub({
+      clientMessageId: 'c-other-card-b',
+      queuedMessageId: 'q-other-b',
+      submittedSequence: 22
+    })
+    const t12 = advanceSignInRefusalTracker(
+      t11,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: 'send',
+        submissions: [sub1, sub2, sub3, sub4, unrelatedSubB],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow(
+          [],
+          [sub1, sub2, sub3, sub4, unrelatedSubB],
+          true
+        )
+      })
+    )
+    expect(t12.announcementId).toBe(5)
+    expect(t12.refusalSeq).toBe(5)
+
+    // Card A returns (missing sequence / submission not yet landed) -> MUST STILL fire ONCE!
+    const t13 = advanceSignInRefusalTracker(
+      t12,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: null,
+        submissions: [sub1, sub2, sub3, sub4, unrelatedSubB],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow(
+          [],
+          [sub1, sub2, sub3, sub4, unrelatedSubB],
+          true
+        )
+      })
+    )
+    expect(t13.announcementId).toBe(6)
+    expect(t13.refusalSeq).toBe(6)
+
+    // Card A's own submission arrives later at seq 25 -> reconciles pendingLocalEdge cleanly (0 extra fire).
+    const sub5 = rejectedSub({
+      clientMessageId: 'c-auth-5',
+      queuedMessageId: 'q-auth-1',
+      submittedSequence: 25
+    })
+    const t14 = advanceSignInRefusalTracker(
+      t13,
+      baseTrackerSnap({
+        headCard: signInCard1,
+        headPending: null,
+        submissions: [sub1, sub2, sub3, sub4, unrelatedSubB, sub5],
+        unresolvedRow: resolveLatestUnresolvedSignInFailureRow(
+          [],
+          [sub1, sub2, sub3, sub4, unrelatedSubB, sub5],
+          true
+        )
+      })
+    )
+    expect(t14.announcementId).toBe(6)
+    expect(t14.refusalSeq).toBe(6)
+    expect(t14.watermarks.get('q-auth-1')?.pendingLocalEdge).toBe(false)
+
+    // C3-F1(b) local-first: prev === undefined card q-fresh steered in a scope with priorScopeSeq = 25.
+    const freshLocalFirst = resolveReturnedCardRefusal(
+      'q-fresh-1',
+      [sub5],
+      undefined,
+      true,
+      true,
+      false,
+      false,
+      25
+    )
+    expect(freshLocalFirst.isNewRefusal).toBe(true)
+    expect(freshLocalFirst.watermark.pendingLocalEdge).toBe(true)
+    expect(freshLocalFirst.reconciledLocalEdge).toBe(false)
+    const freshSub1 = rejectedSub({
+      clientMessageId: 'c-fresh-1',
+      queuedMessageId: 'q-fresh-1',
+      submittedSequence: 30
+    })
+    const freshLocalReconciled = resolveReturnedCardRefusal(
+      'q-fresh-1',
+      [sub5, freshSub1],
+      freshLocalFirst.watermark,
+      false,
+      true,
+      false,
+      false,
+      25
+    )
+    expect(freshLocalReconciled.isNewRefusal).toBe(false)
+    expect(freshLocalReconciled.reconciledLocalEdge).toBe(true)
+    expect(freshLocalReconciled.watermark.pendingLocalEdge).toBe(false)
+
+    // C3-F1(b) same-render arrival: prev === undefined card q-fresh-2 arrives with local edge + seq 32 in same render ->
+    // fires ONCE, clears pendingLocalEdge immediately so a subsequent remote retry (seq 35) is NEVER swallowed!
+    const freshSub2 = rejectedSub({
+      clientMessageId: 'c-fresh-2',
+      queuedMessageId: 'q-fresh-2',
+      submittedSequence: 32
+    })
+    const freshSameRender = resolveReturnedCardRefusal(
+      'q-fresh-2',
+      [sub5, freshSub2],
+      undefined,
+      true,
+      true,
+      false,
+      false,
+      25
+    )
+    expect(freshSameRender.isNewRefusal).toBe(true)
+    expect(freshSameRender.reconciledLocalEdge).toBe(true)
+    expect(freshSameRender.watermark.pendingLocalEdge).toBe(false)
+
+    const freshRemoteRetry = rejectedSub({
+      clientMessageId: 'c-fresh-2-remote',
+      queuedMessageId: 'q-fresh-2',
+      submittedSequence: 35
+    })
+    const afterRemote = resolveReturnedCardRefusal(
+      'q-fresh-2',
+      [sub5, freshSub2, freshRemoteRetry],
+      freshSameRender.watermark,
+      false,
+      true,
+      false,
+      false,
+      32
+    )
+    expect(afterRemote.isNewRefusal).toBe(true)
+    expect(afterRemote.watermark.attemptCount).toBe(2)
+
+    // Ambiguous unsequenced first appearance (no submission, no local edge) stays active without announcing (N1).
+    const unseqInit = advanceSignInRefusalTracker(null, baseTrackerSnap())
+    const unseqCard = advanceSignInRefusalTracker(
+      unseqInit,
+      baseTrackerSnap({ headCard: returnedCard({ messageId: 'q-unseq' }) })
+    )
+    expect(unseqCard.hasActiveSignInRefusal).toBe(true)
+    expect(unseqCard.announcementId).toBe(0)
+    expect(unseqCard.refusalSeq).toBe(0)
   })
 
   it('finds only unresolved sign-in failure rows after the latest successful non-command turn', () => {

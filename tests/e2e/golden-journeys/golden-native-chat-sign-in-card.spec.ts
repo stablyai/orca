@@ -10,13 +10,22 @@ const authTempDir = mkdtempSync(path.join(os.tmpdir(), 'orca-golden-sign-in-'))
 const authMarkerFile = path.join(authTempDir, 'claude-signed-in')
 const exitMarkerFile = path.join(authTempDir, 'claude-turn1-exited')
 
-function isProcessAlive(pid: number): boolean {
+function isProcessGone(pid: number): boolean {
   try {
     process.kill(pid, 0)
-    return true
+    return false
   } catch (err) {
-    return typeof err === 'object' && err !== null && 'code' in err && err.code === 'EPERM'
+    // Require ESRCH specifically so unrelated errors never masquerade as process exit (C3-F4).
+    return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ESRCH'
   }
+}
+
+function readValidExitPid(filePath: string): number | null {
+  if (!existsSync(filePath)) {
+    return null
+  }
+  const parsed = Number.parseInt(readFileSync(filePath, 'utf8').trim(), 10)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
 }
 
 function getSignInStubLaunchEnv(): NodeJS.ProcessEnv {
@@ -70,11 +79,21 @@ test('joined sign-in card recovers a refused structured submission through termi
   const transcript = orcaPage.locator('[data-native-chat-transcript-column]').first()
   await expect(transcript).toContainText('Checklist item 45:', { timeout: 20_000 })
 
-  // Deterministically observe OS process teardown of Turn 1 stub (no elapsed-time sleep/race).
-  await expect.poll(() => existsSync(exitMarkerFile), { timeout: 10_000 }).toBe(true)
-  const turn1Pid = Number.parseInt(readFileSync(exitMarkerFile, 'utf8').trim(), 10)
-  expect(Number.isFinite(turn1Pid) && turn1Pid > 0).toBe(true)
-  await expect.poll(() => isProcessAlive(turn1Pid), { timeout: 10_000 }).toBe(false)
+  // Deterministically observe atomic PID marker, ESRCH OS teardown, and Orca idle lifecycle before Turn 2 (C3-F4).
+  let turn1Pid: number | null = null
+  await expect
+    .poll(
+      () => {
+        turn1Pid = readValidExitPid(exitMarkerFile)
+        return turn1Pid
+      },
+      { timeout: 10_000 }
+    )
+    .not.toBeNull()
+  await expect.poll(() => isProcessGone(turn1Pid!), { timeout: 10_000 }).toBe(true)
+  await expect(orcaPage.getByRole('button', { name: /^Stop$/i })).toHaveCount(0, {
+    timeout: 10_000
+  })
   rmSync(authMarkerFile, { force: true })
 
   // Submit Turn 2 while signed out -> real `notSignedIn` refusal returns the queued submission and appends the inline notice.

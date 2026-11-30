@@ -10,29 +10,13 @@ export const SIGN_IN_DIAGNOSTIC_MAX_OUTPUT_CHARS = 4_000
 
 const MAX_DEPTH = 6
 const MAX_NODES = 64
+const MAX_ENUM_ITERATIONS = MAX_NODES * 2
 
-const SENSITIVE_OBJECT_KEYS = new Set([
-  'authorization',
-  'proxyauthorization',
-  'cookie',
-  'setcookie',
-  'xapikey',
-  'xauthtoken',
-  'xamzsecuritytoken',
-  'apikey',
-  'token',
-  'accesstoken',
-  'idtoken',
-  'refreshtoken',
-  'secret',
-  'clientsecret',
-  'password',
-  'passwd',
-  'privatekey',
-  'sessionid',
-  'credential',
-  'credentials'
-])
+const SENSITIVE_OBJECT_KEYS = new Set(
+  'authorization proxyauthorization cookie setcookie xapikey xauthtoken xamzsecuritytoken apikey token accesstoken idtoken refreshtoken secret clientsecret password passwd privatekey sessionid credential credentials'.split(
+    ' '
+  )
+)
 
 function isSensitiveObjectKey(key: string): boolean {
   const compact = key.toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -95,6 +79,17 @@ function safeReadValue(read: () => unknown): { ok: true; value: unknown } | { ok
   }
 }
 
+function defineOwnOutputProp(out: Record<string, unknown>, key: string, value: unknown): void {
+  // Use defineProperty so own keys named `__proto__`, `toString`, or `constructor` are stored safely
+  // without invoking Object.prototype setters or colliding with inherited properties (C3-F2).
+  Object.defineProperty(out, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true
+  })
+}
+
 function walkBoundedOwnEntries(
   target: unknown,
   out: Record<string, unknown>,
@@ -107,26 +102,41 @@ function walkBoundedOwnEntries(
     return false
   }
   try {
-    // Bounded for...in avoids allocating a full Object.keys() array on adversarial wide objects/Errors (N6).
+    // Bounded for...in avoids upfront Object.keys() allocation AND caps inherited prototype iterations (C3-F2).
+    let iterations = 0
     for (const key in target) {
+      iterations += 1
+      if (iterations > MAX_ENUM_ITERATIONS) {
+        budget.overflowed = true
+        return false
+      }
       if (!Object.hasOwn(target, key)) {
         continue
       }
-      if (skipExisting && key in out) {
+      if (skipExisting && Object.hasOwn(out, key)) {
         continue
       }
-      // Count EVERY own key consistently against both node and byte budgets before reading its value.
-      if (!consumeNode(budget) || !consumeBytes(budget, utf8ByteLength(key))) {
+      // Pre-check key.length before TextEncoder runs so huge keys fail closed without allocating UTF-8 buffers.
+      if (
+        key.length > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES ||
+        !consumeNode(budget) ||
+        !consumeBytes(budget, utf8ByteLength(key))
+      ) {
+        budget.overflowed = true
         return false
       }
       if (isSensitiveObjectKey(key)) {
-        out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
+        defineOwnOutputProp(out, key, SIGN_IN_DIAGNOSTIC_HIDDEN)
         continue
       }
       const read = safeReadOwnProp(target, key)
-      out[key] = read.ok
-        ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-        : SIGN_IN_DIAGNOSTIC_HIDDEN
+      defineOwnOutputProp(
+        out,
+        key,
+        read.ok
+          ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
+          : SIGN_IN_DIAGNOSTIC_HIDDEN
+      )
       if (budget.overflowed) {
         return false
       }
@@ -193,7 +203,18 @@ function normalizeStructuredValue(
   }
   budget.seen.add(value)
 
-  if (value instanceof Error) {
+  let isError = false
+  let isArray = false
+  try {
+    // Revoked Proxies throw on instanceof / Array.isArray; fail closed cleanly (C3-F2).
+    isError = value instanceof Error
+    isArray = !isError && Array.isArray(value)
+  } catch {
+    budget.overflowed = true
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
+  }
+
+  if (isError && value instanceof Error) {
     const out: Record<string, unknown> = {}
     const standardFields: readonly [string, () => unknown][] = [
       ['name', () => value.name],
@@ -210,12 +231,16 @@ function normalizeStructuredValue(
         if (!consumeNode(budget)) {
           return SIGN_IN_DIAGNOSTIC_HIDDEN
         }
-        out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
+        defineOwnOutputProp(out, key, SIGN_IN_DIAGNOSTIC_HIDDEN)
       } else if (read.value !== undefined) {
         if (!consumeNode(budget) || !consumeBytes(budget, utf8ByteLength(key))) {
           return SIGN_IN_DIAGNOSTIC_HIDDEN
         }
-        out[key] = normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
+        defineOwnOutputProp(
+          out,
+          key,
+          normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
+        )
       }
     }
     return walkBoundedOwnEntries(value, out, depth, budget, knownIdentifiers, true)
@@ -223,7 +248,7 @@ function normalizeStructuredValue(
       : SIGN_IN_DIAGNOSTIC_HIDDEN
   }
 
-  if (Array.isArray(value)) {
+  if (isArray && Array.isArray(value)) {
     if (value.length > MAX_NODES - budget.nodes) {
       budget.overflowed = true
       return SIGN_IN_DIAGNOSTIC_HIDDEN
