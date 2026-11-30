@@ -150,9 +150,16 @@ describe('OpenCode session ownership', () => {
     const owned = includeSharedOpenCode2SessionsOutsideWindow(opencode, opencode2, [dbPath])
     const kept = omitOpenCodeSessionsClaimedByOpenCode2(opencode, owned)
     expect(kept.files).toEqual([])
-    expect(owned.files.map((file) => file.path).sort()).toEqual(
-      [`${dbPath}#ses_newer`, `${dbPath}#ses_shared`].sort()
+    expect(owned.files.map((file) => file.path)).toEqual([
+      `${dbPath}#ses_newer`,
+      `${dbPath}#ses_shared`
+    ])
+    const scopedOwned = includeSharedOpenCode2SessionsOutsideWindow(
+      { ...opencode, scopeFiles: [] },
+      { ...opencode2, scopeFiles: [] },
+      [dbPath]
     )
+    expect(scopedOwned.scopeFiles).toEqual([])
   })
 })
 

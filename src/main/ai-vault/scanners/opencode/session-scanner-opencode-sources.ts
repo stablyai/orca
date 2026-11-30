@@ -108,16 +108,17 @@ export function includeSharedOpenCode2SessionsOutsideWindow(
 ): SessionFileDiscovery {
   const files = includeSharedFiles(opencode.files, opencode2.files, dbPaths)
   const scopeFiles =
-    opencode.scopeFiles === undefined
-      ? opencode2.scopeFiles
+    opencode.scopeFiles === undefined || opencode.scopeFiles.length === 0
+      ? undefined
       : includeSharedFiles(opencode.scopeFiles, opencode2.scopeFiles ?? [], dbPaths)
-  if (files === opencode2.files && scopeFiles === opencode2.scopeFiles) {
+  if (files === undefined && scopeFiles === undefined) {
     return opencode2
   }
+  const nextScopeFiles = scopeFiles ?? opencode2.scopeFiles
   return {
     ...opencode2,
-    files,
-    ...(scopeFiles && scopeFiles.length > 0 ? { scopeFiles } : {})
+    files: files ?? opencode2.files,
+    ...(nextScopeFiles !== undefined ? { scopeFiles: nextScopeFiles } : {})
   }
 }
 
@@ -125,7 +126,7 @@ function includeSharedFiles(
   opencodeFiles: readonly FileWithMtime[],
   opencode2Files: readonly FileWithMtime[],
   dbPaths: readonly string[]
-): FileWithMtime[] {
+): FileWithMtime[] | undefined {
   const claimed = new Set<string>()
   for (const file of opencode2Files) {
     const parsed = splitOpenCodeSqliteCandidate(file.path, 'opencode2')
@@ -133,7 +134,7 @@ function includeSharedFiles(
       claimed.add(`${parsed.dbPath}\0${parsed.sessionId}`)
     }
   }
-  const missingByDatabase = new Map<string, string[]>()
+  const missingByDatabase = new Map<string, Set<string>>()
   for (const file of opencodeFiles) {
     const parsed = splitOpenCodeSqliteCandidate(file.path, 'opencode')
     if (!parsed || !dbPaths.includes(parsed.dbPath)) {
@@ -143,17 +144,20 @@ function includeSharedFiles(
     if (claimed.has(key)) {
       continue
     }
-    const ids = missingByDatabase.get(parsed.dbPath) ?? []
-    if (!ids.includes(parsed.sessionId)) {
-      ids.push(parsed.sessionId)
+    let ids = missingByDatabase.get(parsed.dbPath)
+    if (!ids) {
+      ids = new Set<string>()
+      missingByDatabase.set(parsed.dbPath, ids)
     }
-    missingByDatabase.set(parsed.dbPath, ids)
+    ids.add(parsed.sessionId)
   }
   const extras: FileWithMtime[] = []
   for (const [dbPath, ids] of missingByDatabase) {
-    extras.push(...listedOpenCode2SessionsById(dbPath, ids))
+    extras.push(...listedOpenCode2SessionsById(dbPath, [...ids]))
   }
-  return extras.length === 0 ? (opencode2Files as FileWithMtime[]) : [...opencode2Files, ...extras]
+  return extras.length === 0
+    ? undefined
+    : [...opencode2Files, ...extras].sort((left, right) => right.mtimeMs - left.mtimeMs)
 }
 
 function opencodeSources(
