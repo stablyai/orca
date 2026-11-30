@@ -1,5 +1,5 @@
 import { runWithFinally } from '@/lib/run-with-finally'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionQueuedMessageMoveResult } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -111,6 +111,13 @@ export function useStructuredAgentSessionQueuedReorder(
   )
   // Any publication supersedes the preview, including another client's concurrent move.
   const previewing = preview?.scope === scope && preview.base === cards && preview.heldBase === held
+  // A superseded preview is dropped once no move waits on it, so a settled one keeps no old queue.
+  const stale = preview !== null && !previewing && !pending
+  useEffect(() => {
+    if (stale) {
+      setPreview(null)
+    }
+  }, [stale])
   return {
     cards: previewing ? preview.cards : cards,
     held: previewing ? preview.held : held,
