@@ -1085,7 +1085,6 @@
 3 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/opencode-go/opencode-go-usage-source-selection.ts
 1 src/main/rate-limits/service/service-fetch-targets.ts
-1 src/main/rate-limits/service/service-full-cycle-application.ts
 1 src/main/rate-limits/service/service-full-cycle-preparation.ts
 1 src/main/rate-limits/service/service-inactive-accounts.ts
 1 src/main/rate-limits/service/service-state.ts
