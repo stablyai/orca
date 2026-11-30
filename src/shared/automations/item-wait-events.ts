@@ -32,16 +32,40 @@ export function itemWaitFacts(automation: Pick<Automation, 'id' | 'name' | 'on'>
   return { id: automation.id, name: automation.name, ...(on?.length ? { on } : {}) }
 }
 
-/** How a wait whose one run started ended, and the chat that run went to; null for any other. */
+/** Whether a non-skipped run actually opened an agent or chat (never a pre-launch failure). */
+function runLaunched(
+  run: Pick<
+    AutomationRun,
+    'status' | 'launchedAt' | 'chatSessionId' | 'terminalSessionId' | 'terminalPaneKey'
+  >
+): boolean {
+  return (
+    run.status === 'completed' ||
+    run.status === 'dispatched' ||
+    run.launchedAt !== undefined ||
+    Boolean(run.chatSessionId || run.terminalSessionId || run.terminalPaneKey)
+  )
+}
+
+/** How a wait whose one run launched ended, and the chat that run went to; null for any other. */
 export function itemWaitEndedByRun(
   automation: Pick<Automation, 'id' | 'name' | 'on' | 'once'>,
   runs: readonly Pick<
     AutomationRun,
-    'id' | 'trigger' | 'status' | 'scheduledFor' | 'event' | 'chatSessionId'
+    | 'id'
+    | 'trigger'
+    | 'status'
+    | 'scheduledFor'
+    | 'event'
+    | 'chatSessionId'
+    | 'launchedAt'
+    | 'terminalSessionId'
+    | 'terminalPaneKey'
   >[]
 ): ItemWaitEnded | null {
   const run = runs.find(
-    (entry) => entry.trigger !== 'manual' && !entry.status.startsWith('skipped_')
+    (entry) =>
+      entry.trigger !== 'manual' && !entry.status.startsWith('skipped_') && runLaunched(entry)
   )
   const ending = run ? onceRunEnding(automation, run) : undefined
   if (!run || !ending) {

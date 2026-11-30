@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from '../automations/automation-service'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+import { BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
@@ -362,5 +363,104 @@ describe('a linked automation ending', () => {
 
     await deleteAutomationRecordingCancelledWait(runtime(), recurring.id, undefined)
     expect(items.events(uid, 0, 50).filter((event) => event.kind === 'wait_ended')).toEqual([])
+  })
+
+  it('writes wait_ended on every linked item beyond the list page cap', async () => {
+    const total = BOT_ITEM_LIMITS.listPageMax + 5
+    const automation = watch(Date.now() + 2 * HOUR)
+    const extraUids: string[] = []
+    for (let index = 1; index < total; index += 1) {
+      const extraUid = items.add(
+        {
+          ownerBotId: AGENT.botId,
+          chatId: AGENT.chatId,
+          source: { kind: 'home', title: null },
+          title: `Linked item ${index}`,
+          status: 'working',
+          links: []
+        },
+        AGENT
+      ).uid
+      items.link(extraUid, [{ kind: 'automation', ref: automation.id }], AGENT)
+      extraUids.push(extraUid)
+    }
+
+    await deleteAutomationRecordingCancelledWait(runtime(), automation.id, undefined)
+
+    for (const linkedUid of [uid, ...extraUids]) {
+      const ended = items.events(linkedUid, 0, 50).filter((event) => event.kind === 'wait_ended')
+      expect(ended).toHaveLength(1)
+    }
+  })
+
+  it('does not record a wake when a wait run fails before launching an agent', async () => {
+    const automation = watch(Date.now() + 2 * HOUR)
+    const run = store.createAutomationRun(automation, Date.now(), 'event', {
+      triggerId: automation.on![0]!.id,
+      source: 'github',
+      event: 'ci_finished',
+      key: 'ci-fail-1',
+      subject: PR,
+      occurredAt: Date.now()
+    })
+    store.updateAutomationRun({
+      runId: run.id,
+      status: 'dispatch_failed',
+      error: 'Could not open workspace'
+    })
+
+    await tick()
+
+    expect(store.listAutomations()).toEqual([])
+    expect(items.events(uid, 0, 50).filter((event) => event.kind === 'wait_ended')).toEqual([])
+    expect(lines()).toEqual(['set wait on PR #48061'])
+  })
+
+  it('does not record a wake or cancel when a pre-launch failed wait is deleted directly', async () => {
+    const automation = watch(Date.now() + 2 * HOUR)
+    const run = store.createAutomationRun(automation, Date.now(), 'scheduled')
+    store.updateAutomationRun({
+      runId: run.id,
+      status: 'dispatch_failed',
+      error: 'Could not open workspace'
+    })
+    const recordCancelled = vi.fn(async () => undefined)
+
+    await deleteAutomationRecordingCancelledWait(
+      { ...runtime(), bots: { update: recordCancelled } },
+      automation.id,
+      undefined
+    )
+
+    expect(recordCancelled).not.toHaveBeenCalled()
+    expect(items.events(uid, 0, 50).filter((event) => event.kind === 'wait_ended')).toEqual([])
+  })
+
+  it('still records a wake when a wait run launched its chat before failing', async () => {
+    const automation = watch(Date.now() + 2 * HOUR)
+    const at = Date.now()
+    const run = store.createAutomationRun(automation, at, 'event', {
+      triggerId: automation.on![0]!.id,
+      source: 'github',
+      event: 'ci_finished',
+      key: 'ci-fail-2',
+      subject: PR,
+      occurredAt: at
+    })
+    store.updateAutomationRun({
+      runId: run.id,
+      status: 'dispatch_failed',
+      sessionKind: 'chat',
+      chatSessionId: 'item-chat',
+      launchedAt: at,
+      error: 'Turn interrupted'
+    })
+
+    await tick()
+
+    expect(lines()).toEqual([
+      'set wait on PR #48061',
+      'Wait on PR #48061 woke when CI finished · item-chat'
+    ])
   })
 })

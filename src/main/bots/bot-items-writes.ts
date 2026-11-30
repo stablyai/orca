@@ -2,7 +2,6 @@
 // bot that made one with `--for`; the rest only on open ones), any agent linking its own work to any
 // open item, and Orca linking a worker started for an item.
 import {
-  BOT_ITEM_LIMITS,
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemCommentImage
@@ -196,7 +195,7 @@ export class BotItemsWrites extends BotItemsEdits {
    *  already went to its chat). */
   waitEnded(ended: ItemWaitEnded, now = Date.now()): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
     return this.transaction(() =>
-      this.itemsLinking('automation', [ended.id], BOT_ITEM_LIMITS.listPageMax).flatMap((uid) => {
+      this.itemsLinking('automation', [ended.id]).flatMap((uid) => {
         const item = this.get(uid)
         if (!item) {
           return []

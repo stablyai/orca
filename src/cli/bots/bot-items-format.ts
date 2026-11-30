@@ -177,7 +177,7 @@ function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
   ]
 }
 
-function eventLine(event: BotItemEvent): string {
+function eventLine(event: BotItemEvent): string | null {
   const who = event.actor.kind === 'bot' ? '' : event.actor.kind === 'owner' ? 'Owner: ' : 'Orca: '
   const data = event.data
   const words = (() => {
@@ -206,11 +206,11 @@ function eventLine(event: BotItemEvent): string {
         const ended = itemWaitEnded(data)
         return ended
           ? `${itemWaitEndedText(ended, automationWaitLabel(ended, englishTranslate, 'activity'), englishTranslate, sayAutomationRunEnglish)}${ended.chatId ? ` · chat ${ended.chatId}` : ''}`
-          : 'a wait ended'
+          : null
       }
     }
   })()
-  return `${event.id}  ${who}${words}`
+  return words === null ? null : `${event.id}  ${who}${words}`
 }
 
 export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
@@ -227,7 +227,10 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),
     ...shownLinkLines(item.links),
     '',
-    ...view.events.map(eventLine),
+    ...view.events.flatMap((event) => {
+      const line = eventLine(event)
+      return line === null ? [] : [line]
+    }),
     ...(view.nextCursor ? [`More: --after ${view.nextCursor}`] : [])
   ]
   return lines.join('\n')

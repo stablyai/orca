@@ -20,7 +20,15 @@ export type WaitCancelRuntime = {
     id: string
   ) => readonly Pick<
     AutomationRun,
-    'id' | 'status' | 'trigger' | 'scheduledFor' | 'event' | 'chatSessionId'
+    | 'id'
+    | 'status'
+    | 'trigger'
+    | 'scheduledFor'
+    | 'event'
+    | 'chatSessionId'
+    | 'launchedAt'
+    | 'terminalSessionId'
+    | 'terminalPaneKey'
   >[]
   deleteAutomation: (
     id: string,
