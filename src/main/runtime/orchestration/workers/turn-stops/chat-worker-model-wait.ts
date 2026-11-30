@@ -11,7 +11,12 @@ import { isRootAgentJournalItem } from '../../../../../shared/agent-session/jour
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { reportChatModelWait } from './chat-model-wait-report'
-import type { ChatModelWait as Watch } from './chat-model-wait-state'
+import {
+  BLIND_UNKNOWN,
+  labelledTool,
+  quietKey,
+  type ChatModelWait as Watch
+} from './chat-model-wait-state'
 import { journalRowRef } from './journal-row-ref'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { WORKER_MODEL_WAIT_MS, type WorkerModelWaitNotice } from './worker-model-wait-report'
@@ -24,7 +29,6 @@ const TURN_START_SLACK_MS = 5_000
 // An item read still out may be output that resumed: the notice waits for it, a bounded time.
 const READ_SETTLE_MS = 5_000
 const READ_SETTLE_MAX_MS = 30_000
-const BLIND_UNKNOWN = '\u0000unknown'
 // A turn begun before this process may have tools running that no watch here saw start.
 const PROCESS_STARTED_AT = Date.now() - process.uptime() * 1000
 
@@ -281,7 +285,7 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - waited)
       return
     }
-    const quiet = this.quietKey(watch)
+    const quiet = quietKey(watch)
     // Told: again only once the stall's label is known, which a told look didn't have.
     const { told } = watch
     if (told?.activityAt === watch.activityAt && (told.labelled || quiet === told.quiet)) {
@@ -296,7 +300,7 @@ export class ChatWorkerModelWait {
     // Reads still out after the bound may be output: the wake goes, without the stall label, and
     // not under the head, which a quiet after those reads would share.
     const settled = !this.reading(watch)
-    const tool = settled ? this.labelledTool(watch) : undefined
+    const tool = settled ? labelledTool(watch) : undefined
     const notice: Omit<WorkerModelWaitNotice, 'from'> = {
       kind: 'waiting',
       // Every row up to the head is read: one head is one quiet, also for a watch begun after an
@@ -319,25 +323,6 @@ export class ChatWorkerModelWait {
 
   private reading(watch: Watch): boolean {
     return watch.reading.size > 0
-  }
-
-  /** The finished tool the journal ends on, if nothing came after it. In a turn begun before the
-   *  watch, a parallel call may still run unseen: no stall label. */
-  private labelledTool(watch: Watch): Watch['tool'] {
-    const { tool, blindTurn, lastOther } = watch
-    if (!tool || tool.seq <= lastOther || blindTurn === undefined || tool.turn === blindTurn) {
-      return undefined
-    }
-    return blindTurn !== BLIND_UNKNOWN ||
-      (tool.turn !== undefined && watch.turnsBegun.has(tool.turn))
-      ? tool
-      : undefined
-  }
-
-  /** The quiet's identity: its tool once every read is in, else the quiet's own start. */
-  private quietKey(watch: Watch): string {
-    const tool = this.reading(watch) ? undefined : this.labelledTool(watch)
-    return tool ? `tool:${tool.row.itemId}` : `${watch.turnKey}:${watch.activityAt}`
   }
 
   /** An item read still out may be output that resumed: wait for it, but never past the bound. */

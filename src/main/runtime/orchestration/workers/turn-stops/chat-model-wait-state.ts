@@ -44,3 +44,25 @@ export type ChatModelWait = {
   cancelTimer: () => void
   unsubscribe: () => void
 }
+
+/** A watch whose start read failed: only a turn it saw begin has its quiet told as a stall. */
+export const BLIND_UNKNOWN = '\u0000unknown'
+
+/** The finished tool the journal ends on, if nothing came after it. In a turn begun before the
+ *  watch, a parallel call may still run unseen: no stall label. */
+export function labelledTool(watch: ChatModelWait): ChatModelWait['tool'] {
+  const { tool, blindTurn, lastOther } = watch
+  if (!tool || tool.seq <= lastOther || blindTurn === undefined || tool.turn === blindTurn) {
+    return undefined
+  }
+  return blindTurn !== BLIND_UNKNOWN ||
+    (tool.turn !== undefined && watch.turnsBegun.has(tool.turn))
+    ? tool
+    : undefined
+}
+
+/** The quiet's identity: its tool once every read is in, else the quiet's own start. */
+export function quietKey(watch: ChatModelWait): string {
+  const tool = watch.reading.size > 0 ? undefined : labelledTool(watch)
+  return tool ? `tool:${tool.row.itemId}` : `${watch.turnKey}:${watch.activityAt}`
+}
