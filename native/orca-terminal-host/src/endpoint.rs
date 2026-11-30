@@ -188,26 +188,27 @@ mod win_impl {
     use super::*;
     use interprocess::local_socket::traits::Listener as _;
     use interprocess::local_socket::{
-        GenericFilePath, Listener, ListenerNonblockingMode, ListenerOptions, RecvHalf, SendHalf,
-        Stream, ToFsName,
+        GenericFilePath, Listener, ListenerNonblockingMode, ListenerOptions, Stream, ToFsName,
     };
     use std::io::Read;
+    use std::sync::Arc;
 
-    pub struct DaemonReadHalf(RecvHalf);
-    pub struct DaemonWriteHalf(SendHalf);
+    // interprocess::local_socket::Stream implements Read/Write on &Stream safely and concurrently.
+    pub struct DaemonReadHalf(Arc<Stream>);
+    pub struct DaemonWriteHalf(Arc<Stream>);
 
     impl Read for DaemonReadHalf {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            self.0.read(buf)
+            (&*self.0).read(buf)
         }
     }
 
     impl Write for DaemonWriteHalf {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.write(buf)
+            (&*self.0).write(buf)
         }
         fn flush(&mut self) -> io::Result<()> {
-            self.0.flush()
+            (&*self.0).flush()
         }
     }
 
@@ -215,8 +216,8 @@ mod win_impl {
 
     impl DaemonStream {
         pub fn into_split(self) -> io::Result<(DaemonReadHalf, DaemonWriteHalf)> {
-            let (recv, send) = self.0.split();
-            Ok((DaemonReadHalf(recv), DaemonWriteHalf(send)))
+            let shared = Arc::new(self.0);
+            Ok((DaemonReadHalf(shared.clone()), DaemonWriteHalf(shared)))
         }
     }
 

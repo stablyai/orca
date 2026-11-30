@@ -366,7 +366,7 @@ impl PtySession {
             p.bytes = 0;
             let ov = p.overflowed;
             p.overflowed = false;
-            if !drained.is_empty() || ov {
+            if !drained.is_empty() || ov || include_snapshot {
                 p.seq = p.seq.saturating_add(1);
             }
             (drained, p.seq, ov)
