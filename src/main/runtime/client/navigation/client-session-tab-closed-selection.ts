@@ -1,8 +1,9 @@
 import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  ClientSessionTabSelection,
-  ClientSessionTabTopology
+import {
+  emptyClientSessionTabSelection,
+  type ClientSessionTabSelection,
+  type ClientSessionTabTopology
 } from './client-session-tab-selection-projection'
 
 export type StoredClientSessionTabSelection = {
@@ -16,6 +17,31 @@ export type StoredClientSessionTabSelection = {
 
 function topLevelTabId(tab: RuntimeMobileSessionClientTab): string {
   return tab.type === 'terminal' ? tab.parentTabId : tab.id
+}
+
+/** A client's state in a workspace before it picks a tab: it follows the host's selection. */
+export function unpickedClientSessionTabState(): StoredClientSessionTabSelection {
+  return {
+    selection: emptyClientSessionTabSelection(),
+    revision: 0,
+    shouldPersist: false,
+    closedTabIds: new Set<string>()
+  }
+}
+
+/** The closed tabs still hidden once `tabId` (and its top-level tab) opens again. */
+export function reopenedClientSessionTabIds(
+  snapshot: RuntimeMobileSessionTabsResult,
+  previous: ReadonlySet<string>,
+  tabId: string
+): Set<string> {
+  const tab = snapshot.tabs.find((candidate) => candidate.id === tabId)
+  const closedTabIds = new Set(previous)
+  closedTabIds.delete(tabId)
+  if (tab) {
+    closedTabIds.delete(topLevelTabId(tab))
+  }
+  return closedTabIds
 }
 
 export function projectWithoutClosedClientSessionTabs(

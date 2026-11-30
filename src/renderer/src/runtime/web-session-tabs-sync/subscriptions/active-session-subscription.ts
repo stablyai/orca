@@ -35,12 +35,8 @@ import {
   hostSessionMirrorSettleForPatchlessFrame,
   type HostSessionMirrorSettle
 } from '../hydration/mirror-settle'
-import {
-  beginWebRuntimeWakeTerminalRespawn,
-  endWebRuntimeWakeTerminalRespawn,
-  shouldSkipWebRuntimeWakeTerminalRespawn
-} from '../../hosted-terminals/restoration/web-runtime-wake-terminal-respawn'
-import { createWebRuntimeSessionTerminal } from '../../hosted-terminals/creation/web-runtime-terminal-creation'
+import { shouldSkipWebRuntimeWakeTerminalRespawn } from '../../hosted-terminals/restoration/web-runtime-wake-terminal-respawn'
+import { respawnWebRuntimeTerminalAfterWake } from '../../hosted-terminals/restoration/web-runtime-wake-respawn-terminal'
 import { releaseWebRuntimeInitialTerminalBootstrapOnMirrorFrame } from '../initial-terminal/web-runtime-initial-terminal-bootstrap'
 import { createInitialTerminalSeeder } from '../initial-terminal/initial-terminal-seeder'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -191,19 +187,10 @@ export function installActiveSessionTabsSubscription({
     try {
       if (isCurrent() && isSelected() && bootstrap) {
         await seeder.seed()
-      } else if (
-        isCurrent() &&
-        isSelected() &&
-        respawn &&
-        beginWebRuntimeWakeTerminalRespawn(activeWorktreeId)
-      ) {
-        requestedRespawnAfterWake = true
-        await createWebRuntimeSessionTerminal({
-          worktreeId: activeWorktreeId,
-          environmentId,
-          activate: true,
-          selectWorktree: false
-        }).finally(() => endWebRuntimeWakeTerminalRespawn(activeWorktreeId))
+      } else if (isCurrent() && isSelected() && respawn) {
+        const respawning = respawnWebRuntimeTerminalAfterWake(activeWorktreeId, environmentId)
+        requestedRespawnAfterWake ||= respawning !== null
+        await respawning
       }
     } catch (error) {
       if (isCurrent()) {

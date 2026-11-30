@@ -7,7 +7,9 @@ import {
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
   forgetClosedClientSessionTabsByWorktree,
-  projectWithoutClosedClientSessionTabs
+  projectWithoutClosedClientSessionTabs,
+  reopenedClientSessionTabIds,
+  unpickedClientSessionTabState
 } from './client-session-tab-closed-selection'
 import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
 import { normalizePersistedMobileClientTabSelections } from './client-session-tab-selection-persistence'
@@ -120,12 +122,7 @@ export class ClientSessionTabSelectionStore {
     }
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
     const existingState = statesByWorktree.get(snapshot.worktree)
-    const state = existingState ?? {
-      selection: emptyClientSessionTabSelection(),
-      revision: 0,
-      shouldPersist: false,
-      closedTabIds: new Set<string>()
-    }
+    const state = existingState ?? unpickedClientSessionTabState()
     const closed = projectWithoutClosedClientSessionTabs(snapshot, state.closedTabIds)
     if (closed.snapshot.tabs.length === 0) {
       if (existingState) {
@@ -188,36 +185,17 @@ export class ClientSessionTabSelectionStore {
     activeTabId: string
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
-    const state = statesByWorktree.get(snapshot.worktree) ?? {
-      selection: emptyClientSessionTabSelection(),
-      revision: 0,
-      shouldPersist: false,
-      closedTabIds: new Set<string>()
-    }
+    const state = statesByWorktree.get(snapshot.worktree) ?? unpickedClientSessionTabState()
     const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
     statesByWorktree.set(snapshot.worktree, {
       ...state,
       selection: nextSelection,
       revision: state.revision + 1,
       shouldPersist: true,
-      closedTabIds: this.reopenedTabIds(snapshot, state.closedTabIds, activeTabId)
+      closedTabIds: reopenedClientSessionTabIds(snapshot, state.closedTabIds, activeTabId)
     })
     this.persistNow()
     return this.project(snapshot, clientNavigationId)
-  }
-
-  private reopenedTabIds(
-    snapshot: RuntimeMobileSessionTabsResult,
-    previous: ReadonlySet<string>,
-    tabId: string
-  ): Set<string> {
-    const tab = snapshot.tabs.find((candidate) => candidate.id === tabId)
-    const closedTabIds = new Set(previous)
-    closedTabIds.delete(tabId)
-    if (tab) {
-      closedTabIds.delete(topLevelTabId(tab))
-    }
-    return closedTabIds
   }
 
   reopen(
@@ -233,7 +211,7 @@ export class ClientSessionTabSelectionStore {
       states.set(snapshot.worktree, {
         ...state,
         revision: state.revision + 1,
-        closedTabIds: this.reopenedTabIds(snapshot, state.closedTabIds, tabId)
+        closedTabIds: reopenedClientSessionTabIds(snapshot, state.closedTabIds, tabId)
       })
     }
     return this.project(snapshot, clientNavigationId)
