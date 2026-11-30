@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react'
 import { RefreshCw } from 'lucide-react'
+import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '../../../store/index'
+import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldFocusMobileDriverAction } from '../mobile-driver/mobile-driver-overlay-focus'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
@@ -137,11 +139,24 @@ function LoudRestartOverlay({
               {t('auto.components.CodexRestartChip.d3e8a1f4b2', 'Account switched')}
             </div>
             <div id={titleId} className="text-base font-semibold leading-tight">
-              {t(
-                'auto.components.CodexRestartChip.a4c8e1b2f7',
-                'Codex is still signed in as {{value0}}',
-                { value0: restartNotice.previousAccountLabel }
-              )}
+              <Trans
+                i18n={i18n}
+                defaults={t(
+                  'auto.components.CodexRestartChip.a4c8e1b2f7',
+                  'Codex is still signed in as {{value0}}',
+                  { value0: '<account/>' }
+                )}
+                components={{
+                  account: (
+                    <span
+                      className="inline-block max-w-full truncate align-bottom"
+                      title={restartNotice.previousAccountLabel}
+                    >
+                      {restartNotice.previousAccountLabel}
+                    </span>
+                  )
+                }}
+              />
             </div>
           </div>
         </div>
