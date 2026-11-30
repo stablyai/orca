@@ -22,7 +22,7 @@ const NAMED_MISSING_COMMAND_PATTERNS = [
   /'([^']+)' is not recognized as a name of a cmdlet/i,
   // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
   /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
-  /^'([^']+)' 不是[内內]部或外部命令/
+  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
 ]
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
