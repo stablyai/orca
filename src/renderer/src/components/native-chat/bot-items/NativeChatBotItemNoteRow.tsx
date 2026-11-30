@@ -104,15 +104,10 @@ function ChatChip({ chat }: { chat: BotItemNoteLineChat }): React.JSX.Element {
       aria-label={t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}
       className={NATIVE_CHAT_INLINE_CHIP}
       onClick={() => {
-        const workspaceId = useAppStore.getState().activeWorktreeId
-        const bot = findBotByWorkspace(readBots(), workspaceId)
+        const bot = findBotByWorkspace(readBots(), useAppStore.getState().activeWorktreeId)
         if (bot) {
           // Home Chat by its live session, which a /clear moved past the chat id.
-          openBotSession(
-            bot,
-            (chat.home && bot.chatSessionId) || chat.chatId,
-            workspaceId ?? undefined
-          )
+          openBotSession(bot, (chat.home && bot.chatSessionId) || chat.chatId)
         }
       }}
     >

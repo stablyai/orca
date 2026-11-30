@@ -10,29 +10,6 @@ import {
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewOwner } from '@/runtime/teammate-view/teammate-view-owner-name'
-
-function tabMatchesStructuredTarget(
-  candidate: Tab,
-  workspaceId: string,
-  target: RuntimeClientTarget | undefined
-): boolean {
-  if (!target) {
-    return true
-  }
-  const ownerHost = structuredAgentSessionOwnerForTab(useAppStore.getState(), candidate)
-  if (ownerHost === executionHostIdForStructuredTarget(target)) {
-    return true
-  }
-  return (
-    isPersonWorkspaceKey(workspaceId) &&
-    target.kind === 'environment' &&
-    target.environmentId === teammateViewOwner(workspaceId) &&
-    ownerHost === LOCAL_EXECUTION_HOST_ID
-  )
-}
 
 export function findStructuredAgentSessionTab(
   unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>,
@@ -44,7 +21,9 @@ export function findStructuredAgentSessionTab(
         candidate.worktreeId === args.workspaceId &&
         candidate.contentType === 'agent-session' &&
         candidate.entityId === args.sessionId &&
-        tabMatchesStructuredTarget(candidate, args.workspaceId, args.target)
+        (!args.target ||
+          structuredAgentSessionOwnerForTab(useAppStore.getState(), candidate) ===
+            executionHostIdForStructuredTarget(args.target))
     ) ?? null
   )
 }
@@ -53,14 +32,15 @@ export function activateStructuredAgentSessionTab(args: {
   worktreeId: string
   tabId: string
   target?: RuntimeClientTarget
-  notifyOwner?: boolean
 }): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[args.worktreeId] ?? []).find(
     (candidate) =>
       candidate.id === args.tabId &&
       candidate.contentType === 'agent-session' &&
-      tabMatchesStructuredTarget(candidate, args.worktreeId, args.target)
+      (!args.target ||
+        structuredAgentSessionOwnerForTab(state, candidate) ===
+          executionHostIdForStructuredTarget(args.target))
   )
   if (!tab) {
     return false
@@ -69,14 +49,7 @@ export function activateStructuredAgentSessionTab(args: {
   state.activateTab(tab.id, { worktreeId: args.worktreeId })
   state.setActiveTabType('agent-session', args.worktreeId)
   requestNativeChatComposerFocus(tab.id)
-  if (args.notifyOwner !== false) {
-    activateStructuredAgentSessionTabOnOwner(
-      args.worktreeId,
-      tab.entityId,
-      args.target,
-      isPersonWorkspaceKey(args.worktreeId) ? { callerOnly: true } : undefined
-    )
-  }
+  activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target)
   return true
 }
 
@@ -104,7 +77,6 @@ export function activateStructuredAgentSessionById(args: {
   worktreeId: string
   sessionId: string
   target?: RuntimeClientTarget
-  notifyOwner?: boolean
 }): boolean {
   const tab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
     workspaceId: args.worktreeId,
@@ -115,8 +87,7 @@ export function activateStructuredAgentSessionById(args: {
     ? activateStructuredAgentSessionTab({
         worktreeId: args.worktreeId,
         tabId: tab.id,
-        target: args.target,
-        notifyOwner: args.notifyOwner
+        target: args.target
       })
     : false
 }

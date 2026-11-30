@@ -11,11 +11,12 @@ import { renderTabBarSurface } from './strip/tab-bar-surface'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
 import { useActiveClientHostedBrowserRowId } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { findBotByWorkspace, useBotGroupForWorkspace } from '../bots/bot-workspace'
+import {
+  findBotByWorkspace,
+  useBotGroupForWorkspace,
+  useWorkspaceAgents
+} from '../bots/bot-workspace'
 import { homeBotLookupFor } from '../bots/bot-home-tab-order'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useSharedBotOwnerAgents } from '../bots/sharing/use-shared-bot-owner-agents'
 import {
   sharedBotHostOf,
@@ -93,11 +94,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     generatedTabTitlesEnabled: runtime.generatedTabTitlesEnabled,
     statusByRelativePath: runtime.statusByRelativePath
   })
-  const botsEnabled = useBotsEnabled()
-  const bots = useBots(
-    botsEnabled && parseWorkspaceKey(physicalWorkspaceOf(worktreeId))?.type === 'folder'
-  )
-  // One catalog subscription: the page's bot (as useBotForWorkspace finds it) and each chat's Home lookup.
+  const bots = useWorkspaceAgents(worktreeId)
+  // One catalog subscription: the page's agent (as useBotForWorkspace finds it) and each chat's Home lookup.
   const bot = findBotByWorkspace(bots, worktreeId)
   const sharedBot = bot !== null && sharedBotHostOf(bot.hostId) !== null
   const ownerAgents = useSharedBotOwnerAgents(bot, sharedBot, baseCreateMenu.newTabMenuOpen)

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { openBotChat } from '@/lib/bot-catalog'
-import { useBotForWorkspace } from './bot-workspace'
+import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
@@ -9,13 +9,12 @@ import { isBotHomeTab, isLocalBotChatTab } from '../../../../shared/bots/bot-hom
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { revealSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useBotHostDown } from '@/lib/bot-host-views'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 /** An agent's page always has its Home tab, this account's own on a shared agent; the runtime keeps the
- *  Chat or makes a new one, e.g. after an agent change. Viewing a teammate workspace never opens a Home. */
+ *  Chat or makes a new one, e.g. after an agent change. Viewing another person's workspace never opens a Home. */
 export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
-  const teammateWorkspace = isPersonWorkspaceKey(workspaceId)
-  const bot = useBotForWorkspace(workspaceId)
+  const resolved = useWorkspaceAgent(workspaceId)
+  const bot = resolved?.isOwnWorkspace ? resolved.agent : null
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const agent = bot?.agent ?? null
@@ -34,7 +33,7 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   // Asked again once an away or connecting host is live.
   const down = useBotHostDown(hostId ?? LOCAL_EXECUTION_HOST_ID) !== null
   useEffect(() => {
-    if (teammateWorkspace || !botId || !hostId || !ready || shown || down) {
+    if (!botId || !hostId || !ready || shown || down) {
       return
     }
     // Left the page meanwhile: its tab must not pull the user back.
@@ -55,6 +54,6 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     return () => {
       left = true
     }
-  }, [teammateWorkspace, botId, hostId, agent, sessionId, ready, shown, down, workspaceId])
+  }, [botId, hostId, agent, sessionId, ready, shown, down, workspaceId])
   return null
 }

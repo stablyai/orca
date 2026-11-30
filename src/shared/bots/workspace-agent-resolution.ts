@@ -1,29 +1,23 @@
-// Single resolver for "which agent, which Home, which target" for a workspace:
-// inside a teammate workspace (`person:`), projects the teammate's Home and routes actions to that
-// workspace's runtime environment (failing closed when none exists); outside, leaves behavior unchanged.
-import { useAppStore } from '@/store'
-import { readBots } from '@/lib/bot-catalog-snapshot'
-import { botHostTarget } from '@/lib/bot-hosts'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  isTeammateViewOwner,
-  teammateViewOwner
-} from '@/runtime/teammate-view/teammate-view-owner-name'
-import type { Bot } from '../../../../shared/bot-types'
-import { botHome, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
+// Single shared resolver for "which agent, which Home, which workspace":
+// inside a teammate workspace (`person:`), projects that teammate's Home (`share.homeSessionId`)
+// and never falls back to the owner's `chatSessionId`; outside, leaves behavior unchanged.
+import type { Bot } from '../bot-types'
+import { botHome, type BotHomeOf } from './bot-home-of'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '../execution-host/execution-host'
 import {
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
+  physicalWorkspaceOf,
   type PersonWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '../workspace/identity/person-workspace-key'
+import { folderWorkspaceKey, parseWorkspaceKey } from '../workspace/identity/workspace-scope'
+import type { Tab } from '../workspace-layout/tab-groups/tab-types'
+
+const TEAMMATE_VIEW_OWNER_PREFIX = 'teammate-view:'
 
 export type WorkspaceAgentContext = {
   /** The agent as seen in this workspace (`chatSessionId` is this workspace's Home). */
@@ -34,13 +28,17 @@ export type WorkspaceAgentContext = {
   homeSessionId: string | null
   /** Whose Home this workspace is (`'owner'` outside `person:`, `{ accountId }` inside). */
   person: BotHomeOf
-  /** Non-null when acting inside a viewed teammate workspace. */
-  teammateWorkspace: PersonWorkspaceKey | null
+  /** True outside a viewed teammate workspace; false when viewing a teammate's workspace. */
+  isOwnWorkspace: boolean
   /** The host that owns the agent catalog entry (used to refresh the catalog). */
   catalogHostId: ExecutionHostId
 }
 
-export const TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE = 'teammate_workspace_action_unavailable'
+type HomeAgentInput = Pick<Bot, 'chatSessionId'> &
+  Partial<Pick<Bot, 'id' | 'shares' | 'folderWorkspaceId'>>
+
+type HostedAgentInput = Pick<Bot, 'folderWorkspaceId'> &
+  Partial<Pick<Bot, 'id'>> & { hostId: ExecutionHostId }
 
 type CatalogCache = {
   homes: Map<string, Bot>
@@ -48,7 +46,7 @@ type CatalogCache = {
 }
 
 // Each catalog snapshot is replaced on change; cache indexes and teammate projections per snapshot
-// so repeated render lookups stay O(1) and keep stable object references.
+// so repeated render lookups stay O(1) and preserve object identity.
 const catalogCaches = new WeakMap<readonly Bot[], CatalogCache>()
 
 function catalogCacheFor(agents: readonly Bot[]): CatalogCache {
@@ -72,7 +70,7 @@ function catalogCacheFor(agents: readonly Bot[]): CatalogCache {
   return cache
 }
 
-/** Normalizes a tab's execution host when resolving a teammate workspace against the catalog. */
+/** Normalizes a tab's execution host against a teammate workspace: its own view host maps to local; another view host returns null. */
 function catalogHostForTeammateWorkspace(
   workspaceId: PersonWorkspaceKey,
   hostId: ExecutionHostId | undefined
@@ -81,10 +79,65 @@ function catalogHostForTeammateWorkspace(
     return undefined
   }
   const parsed = parseExecutionHostId(hostId)
-  if (parsed?.kind === 'runtime' && isTeammateViewOwner(parsed.environmentId)) {
-    return parsed.environmentId === teammateViewOwner(workspaceId) ? LOCAL_EXECUTION_HOST_ID : null
+  if (parsed?.kind === 'runtime' && parsed.environmentId.startsWith(TEAMMATE_VIEW_OWNER_PREFIX)) {
+    return parsed.environmentId === `${TEAMMATE_VIEW_OWNER_PREFIX}${workspaceId}`
+      ? LOCAL_EXECUTION_HOST_ID
+      : null
   }
   return hostId
+}
+
+/** Whether `workspaceId` can belong to an agent (a folder workspace or a viewed teammate workspace in one). */
+export function workspaceMayHaveAgent(workspaceId: string | null): boolean {
+  return Boolean(
+    workspaceId && parseWorkspaceKey(physicalWorkspaceOf(workspaceId))?.type === 'folder'
+  )
+}
+
+/** The Home chat session id for `workspaceId`: a teammate's share Home inside `person:`, else the agent's own Home. */
+export function workspaceHomeSessionId(
+  agent: HomeAgentInput | null,
+  workspaceId?: string | null
+): string | null {
+  if (agent === null) {
+    return null
+  }
+  const person = workspaceId ? parsePersonWorkspaceKey(workspaceId) : null
+  if (!person) {
+    return agent.chatSessionId
+  }
+  if (agent.id !== undefined && agent.id !== person.botId) {
+    return null
+  }
+  // Never fall back to the owner's `chatSessionId` on full/legacy agent records (even when `shares` is absent).
+  // Narrow `{ chatSessionId }` projections without `folderWorkspaceId` or `shares` already hold the workspace's Home.
+  if (agent.shares !== undefined || agent.folderWorkspaceId !== undefined) {
+    return botHome(agent, { accountId: person.accountId })
+  }
+  return agent.chatSessionId
+}
+
+/** Whether a chat tab's workspace and execution host belong to `agent`. */
+export function workspaceMatchesHostedChatTab(
+  tab: Pick<Tab, 'worktreeId' | 'executionHostId'>,
+  agent: HostedAgentInput
+): boolean {
+  if (isPersonWorkspaceKey(tab.worktreeId)) {
+    const person = parsePersonWorkspaceKey(tab.worktreeId)
+    if (!person) {
+      return false
+    }
+    const normalizedHost = catalogHostForTeammateWorkspace(tab.worktreeId, tab.executionHostId)
+    return (
+      normalizedHost === agent.hostId &&
+      person.folderWorkspaceId === agent.folderWorkspaceId &&
+      (agent.id === undefined || person.botId === agent.id)
+    )
+  }
+  return (
+    tab.executionHostId === agent.hostId &&
+    tab.worktreeId === folderWorkspaceKey(agent.folderWorkspaceId)
+  )
 }
 
 function findCatalogAgentForPerson(
@@ -158,7 +211,7 @@ export function resolveWorkspaceAgent(
       workspaceId,
       homeSessionId: agent.chatSessionId,
       person: { accountId: person.accountId },
-      teammateWorkspace: workspaceId,
+      isOwnWorkspace: false,
       catalogHostId: base.hostId
     }
   }
@@ -171,19 +224,20 @@ export function resolveWorkspaceAgent(
     workspaceId: folderWorkspaceKey(agent.folderWorkspaceId),
     homeSessionId: agent.chatSessionId,
     person: 'owner',
-    teammateWorkspace: null,
+    isOwnWorkspace: true,
     catalogHostId: agent.hostId
   }
 }
 
 /** Resolves action context from an agent and the workspace the action was invoked in. */
 export function resolveWorkspaceAgentForAction(
+  agents: readonly Bot[],
   agent: Bot,
   workspaceId?: string | null
 ): WorkspaceAgentContext {
   if (workspaceId && isPersonWorkspaceKey(workspaceId)) {
     const resolved =
-      resolveWorkspaceAgent(readBots(), workspaceId) ?? resolveWorkspaceAgent([agent], workspaceId)
+      resolveWorkspaceAgent(agents, workspaceId) ?? resolveWorkspaceAgent([agent], workspaceId)
     if (resolved) {
       return resolved
     }
@@ -193,7 +247,7 @@ export function resolveWorkspaceAgentForAction(
       workspaceId,
       homeSessionId: null,
       person: { accountId: person.accountId },
-      teammateWorkspace: workspaceId,
+      isOwnWorkspace: false,
       catalogHostId: agent.hostId
     }
   }
@@ -202,36 +256,7 @@ export function resolveWorkspaceAgentForAction(
     workspaceId: folderWorkspaceKey(agent.folderWorkspaceId),
     homeSessionId: agent.chatSessionId,
     person: 'owner',
-    teammateWorkspace: null,
+    isOwnWorkspace: true,
     catalogHostId: agent.hostId
   }
-}
-
-/**
- * The RPC target for actions in a resolved workspace. Outside a teammate view, uses the agent's
- * host. Inside a teammate view, routes through that workspace's owning runtime environment and
- * returns `null` when none exists rather than falling back to the owner's local host.
- */
-export function resolveWorkspaceAgentRpcTarget(
-  context: Pick<WorkspaceAgentContext, 'teammateWorkspace' | 'catalogHostId'>
-): RuntimeClientTarget | null {
-  if (context.teammateWorkspace === null) {
-    return botHostTarget(context.catalogHostId)
-  }
-  const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
-    useAppStore.getState(),
-    context.teammateWorkspace
-  )
-  return environmentId ? runtimeTargetForOwnerEnvironment(environmentId) : null
-}
-
-/** `resolveWorkspaceAgentRpcTarget` that fails closed when a teammate workspace has no view target. */
-export function requireWorkspaceAgentRpcTarget(
-  context: Pick<WorkspaceAgentContext, 'teammateWorkspace' | 'catalogHostId'>
-): RuntimeClientTarget {
-  const target = resolveWorkspaceAgentRpcTarget(context)
-  if (!target) {
-    throw new Error(TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE)
-  }
-  return target
 }
