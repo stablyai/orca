@@ -6,6 +6,7 @@ import type {
   AgentStatusIpcPayload
 } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { AgentHookServerLifecycle } from '../server/server-lifecycle'
 import type { TerminalModelWait } from '../server/server-model-wait'
 import type {
   EnrichedAgentHookEventPayload,
@@ -42,23 +43,30 @@ export type AgentHookHostCommandMethod =
   | 'recordLaunchResumeIdentity'
   | 'attestCompatibilityAuthority'
   | 'pruneUnplacedPanes'
-  | 'ingestTerminalOscStatus'
-  | 'recordTerminalLaunch'
-  | 'reconcileEndedProcessForPaneKeys'
   | 'forgetAgentExit'
   | 'forgetAgentExitBefore'
   | 'settleTerminalPaneSleep'
+
+export type AgentHookHostCommand = {
+  [K in AgentHookHostCommandMethod]: {
+    method: K
+    args: Parameters<AgentHookServerLifecycle[K]>
+  }
+}[AgentHookHostCommandMethod]
 
 /** Async RPC methods invoked on the utility host that return a result to main. */
 export type AgentHookHostRpcMethod =
   | 'inferInterrupt'
   | 'inferQuestionAnswered'
-  | 'checkAgentPresence'
-  | 'checkAgentPresenceSince'
-  | 'settleExitProofForSleep'
-  | 'agentAcceptsInput'
   | 'whenRestoredOwnersChecked'
   | 'flushStatusPersistSync'
+
+export type AgentHookHostRpc = {
+  [K in AgentHookHostRpcMethod]: {
+    method: K
+    args: Parameters<AgentHookServerLifecycle[K]>
+  }
+}[AgentHookHostRpcMethod]
 
 /** Rare host -> main callbacks for features owned by main (plugins, startup prompt claim, PTY lifecycle). */
 export type AgentHookMainCallbackRequest =
@@ -73,8 +81,8 @@ export type AgentHookMainCallbackRequest =
 export type AgentHookMainToHostMessage =
   | { type: 'start'; reqId: number; options?: HookServerStartOptions }
   | { type: 'stop'; reqId?: number; options?: { keepStatus?: boolean } }
-  | { type: 'command'; method: AgentHookHostCommandMethod; args: unknown[] }
-  | { type: 'rpc'; reqId: number; method: AgentHookHostRpcMethod; args: unknown[] }
+  | { type: 'command'; command: AgentHookHostCommand }
+  | { type: 'rpc'; reqId: number; rpc: AgentHookHostRpc }
   | { type: 'paneMeta'; paneKey: string; meta: PaneRendererMeta | null }
   | { type: 'pluginToolHooksWanted'; before: boolean; after: boolean }
   | { type: 'mainRpcReply'; reqId: number; result?: unknown; error?: string }

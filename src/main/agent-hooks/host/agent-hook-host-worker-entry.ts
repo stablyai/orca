@@ -4,11 +4,10 @@ import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import type { PluginHookChainOutcome } from '../../../shared/plugins/workers/plugin-hook-chain'
 import { AgentHookServer } from '../server/agent-hook-server'
 import type { EnrichedAgentHookEventPayload } from '../server/server-types'
+import { dispatchAgentHookHostCommand, dispatchAgentHookHostRpc } from './agent-hook-host-dispatch'
 import { buildRendererAgentStatusEvent, type PaneRendererMeta } from './agent-hook-renderer-event'
 import { AgentHookStatusBatcher } from './agent-hook-status-batcher'
 import type {
-  AgentHookHostCommandMethod,
-  AgentHookHostRpcMethod,
   AgentHookHostToMainMessage,
   AgentHookMainCallbackRequest,
   AgentHookMainToHostMessage,
@@ -175,17 +174,6 @@ server.setTerminalPaneLifecycle({
   isPlaced: () => true
 })
 
-function invokeServerMethod(
-  method: AgentHookHostCommandMethod | AgentHookHostRpcMethod,
-  args: unknown[]
-): unknown {
-  const fn: unknown = Reflect.get(server, method)
-  if (typeof fn !== 'function') {
-    throw new Error(`Unknown host method: ${method}`)
-  }
-  return Reflect.apply(fn, server, args)
-}
-
 port.on(
   'message',
   (message: AgentHookMainToHostMessage | { __orcaDirectPortConnected: number }) => {
@@ -226,14 +214,13 @@ port.on(
         break
       case 'command':
         try {
-          invokeServerMethod(message.method, message.args)
+          dispatchAgentHookHostCommand(server, message.command)
         } catch (error) {
-          console.error(`[agent-hook-host] command ${message.method} failed:`, error)
+          console.error(`[agent-hook-host] command ${message.command.method} failed:`, error)
         }
         break
       case 'rpc':
-        void Promise.resolve()
-          .then(() => invokeServerMethod(message.method, message.args))
+        void dispatchAgentHookHostRpc(server, message.rpc)
           .then((result) => postToMain({ type: 'rpcReply', reqId: message.reqId, result }))
           .catch((error: unknown) =>
             postToMain({

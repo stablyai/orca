@@ -2,8 +2,8 @@ import type { WebContents } from 'electron'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
 import type { HookServerStartOptions } from '../server/server-types'
 import type {
-  AgentHookHostCommandMethod,
-  AgentHookHostRpcMethod,
+  AgentHookHostCommand,
+  AgentHookHostRpc,
   AgentHookHostToMainMessage,
   AgentHookMainToHostMessage
 } from './agent-hook-host-protocol'
@@ -174,14 +174,14 @@ export class AgentHookHostClient {
     }
   }
 
-  sendCommand(method: AgentHookHostCommandMethod, args: unknown[]): void {
+  sendCommand(command: AgentHookHostCommand): void {
     if (!this.isActive || !this.worker) {
       return
     }
-    this.worker.postMessage({ type: 'command', method, args } satisfies AgentHookMainToHostMessage)
+    this.worker.postMessage({ type: 'command', command } satisfies AgentHookMainToHostMessage)
   }
 
-  callRpc(method: AgentHookHostRpcMethod, args: unknown[]): Promise<unknown> {
+  callRpc(rpc: AgentHookHostRpc): Promise<unknown> {
     if (!this.isActive || !this.worker) {
       return Promise.reject(new Error('Agent-hook utility host is not active'))
     }
@@ -189,15 +189,14 @@ export class AgentHookHostClient {
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pendingRpcs.delete(reqId)
-        reject(new Error(`Host RPC ${method} timed out`))
+        reject(new Error(`Host RPC ${rpc.method} timed out`))
       }, HOST_RPC_TIMEOUT_MS)
       timer.unref?.()
       this.pendingRpcs.set(reqId, { resolve, reject, timer })
       this.worker!.postMessage({
         type: 'rpc',
         reqId,
-        method,
-        args
+        rpc
       } satisfies AgentHookMainToHostMessage)
     })
   }
