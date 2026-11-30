@@ -110,8 +110,7 @@ it.skipIf(process.platform === 'win32')(
       })
       getShellLaunchConfig('/usr/bin/fish', [], {
         inheritedXdgDataDirs: undefined,
-        shellArgs: ['--no-config'],
-        appWrapperRoot: root
+        shellArgs: ['--no-config']
       })
     }
     expect(calls.syncFs).toBe(0)

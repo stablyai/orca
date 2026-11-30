@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -76,6 +84,14 @@ it.skipIf(process.platform === 'win32')(
     expect(await zdotdirFor('relative/shell-ready')).toBe(own)
     expect(await zdotdirFor(otherContract)).toBe(own)
     expect(await zdotdirFor(join(linked, 'shell-ready'))).toBe(own)
+
+    // Moving a validated tree outside the profile and symlinking it back must invalidate the cache.
+    const moved = writeTree(join(userData, 'shell-wrappers', 'moved-build', 'shell-ready'))
+    expect(await zdotdirFor(moved)).toBe(join(realpathSync(moved), 'zsh'))
+    const relocated = join(outside, 'relocated-shell-ready')
+    renameSync(moved, relocated)
+    symlinkSync(relocated, moved)
+    expect(await zdotdirFor(moved)).toBe(own)
 
     const fishInit = async (appRoot: string) =>
       getShellLaunchConfig('/usr/bin/fish', ['ready'], {

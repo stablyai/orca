@@ -67,14 +67,16 @@ export async function validateAppShellWrapperRoot(root: unknown): Promise<string
   }
 }
 
-/** Every wrapper file's inode, size and mtime: replacing, truncating or editing one is noticed. */
+/** Resolved base/root plus every wrapper file's inode, size and mtime: symlink swaps or edits are noticed. */
 async function treeIdentity(root: string): Promise<string> {
-  const entries = await Promise.all(
-    getDaemonShellReadyWrapperPaths(root).map((path) => lstat(path))
-  )
-  return entries
+  const [realBase, realRoot, ...entries] = await Promise.all([
+    realpath(getShellReadyWrapperBaseDir()),
+    realpath(root),
+    ...getDaemonShellReadyWrapperPaths(root).map((path) => lstat(path))
+  ])
+  return `${realBase}\0${realRoot}|${entries
     .map((entry) => `${entry.dev}:${entry.ino}:${entry.size}:${entry.mtimeMs}`)
-    .join('|')
+    .join('|')}`
 }
 
 function insideDir(dir: string, path: string): boolean {

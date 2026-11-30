@@ -103,10 +103,14 @@ export class DaemonTerminalAdmission {
         request.id,
         payload.cancelAfterMs
       )
-      // Before the cancellation gate below, so a spawn canceled during the check never runs.
+      // Race with cancellation so a stalled wrapper check never traps an in-flight admission.
       const shellWrapperRoot = attachOnly
         ? null
-        : await validateAppShellWrapperRoot(payload.shellWrapperRoot)
+        : await this.options.preparations.awaitUnlessCanceled(
+            payload.sessionId,
+            spawnPreparation,
+            validateAppShellWrapperRoot(payload.shellWrapperRoot)
+          )
       if (!attachOnly) {
         await this.options.preparations.prepareUnlessCanceled(payload.sessionId, spawnPreparation)
       }
