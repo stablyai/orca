@@ -373,7 +373,7 @@ export function MobileNativeChatView({
             title={t('session.nativeChatView.loading', 'Loading conversation…')}
           />
         ) : firstScreen ? (
-          <MobileBotFirstScreen firstScreen={firstScreen} after={mailRows} />
+          <MobileBotFirstScreen firstScreen={firstScreen} after={mailRows} pad={transcriptInset} />
         ) : (
           <GestureHandlerRootView style={[styles.listWrap, transcriptInset]}>
             <MobileNativeChatDisclosureContext.Provider value={disclosures}>
