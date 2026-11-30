@@ -31,12 +31,19 @@ export function AntigravityUsageNoticeRow({
           data-antigravity-usage-info=""
           aria-labelledby={`${nameId} ${noteId}`}
           onSelect={(event) => event.preventDefault()}
-          className="size-4 shrink-0 justify-center rounded-full p-0"
+          className="-m-0.5 size-5 shrink-0 justify-center rounded-full p-0"
         >
           <Info className="size-3" />
         </DropdownMenuItem>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={6} className="max-w-60">
+      {/* Why end-aligned and plain wrap: the menu opens at the window's edge, and a balanced box leaves empty space. */}
+      <TooltipContent
+        side="top"
+        align="end"
+        sideOffset={6}
+        collisionPadding={8}
+        className="max-w-60 text-wrap"
+      >
         {t(
           'auto.components.status.bar.AntigravityUsageNoticeRow.why',
           "To follow Google's guidance, Orca doesn't read Antigravity's live quota. You'll still see a notice when you run out."

@@ -39,13 +39,26 @@ const PROVIDERS: ProviderRateLimits[] = [
 
 const noop = (): void => {}
 
-function Harness({ mode, width }: { mode: StatusBarUsageMode; width: number }) {
+function Harness({
+  mode,
+  width,
+  atRightEdge
+}: {
+  mode: StatusBarUsageMode
+  width: number
+  atRightEdge: boolean
+}) {
   return (
-    <div className="h-[400px] bg-background p-3">
+    <div
+      className={
+        atRightEdge ? 'flex h-[400px] justify-end bg-background p-1' : 'h-[400px] bg-background p-3'
+      }
+    >
       <DropdownMenu defaultOpen modal={false}>
         <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
         <DropdownMenuContent
-          align="start"
+          align={atRightEdge ? 'end' : 'start'}
+          collisionPadding={8}
           variant="picker"
           className="w-[440px] max-w-[calc(100vw-1rem)]"
           style={{ maxWidth: width - 24 }}
@@ -78,11 +91,11 @@ function Harness({ mode, width }: { mode: StatusBarUsageMode; width: number }) {
   )
 }
 
-function fixture(mode: StatusBarUsageMode, width: number, focusInfo = false) {
+function fixture(mode: StatusBarUsageMode, width: number, focusInfo = false, atRightEdge = false) {
   return defineFixture({
     width,
     store: { usagePercentageDisplay: 'used', statusBarUsageMode: mode },
-    render: () => <Harness mode={mode} width={width} />,
+    render: () => <Harness mode={mode} width={width} atRightEdge={atRightEdge} />,
     ...(focusInfo
       ? {
           interact: async (frame: HTMLElement) => {
@@ -112,3 +125,5 @@ export const detailedNarrow = fixture('verbose', 324)
 export const compactNarrow = fixture('compact', 324)
 export const detailedNarrowTooltip = fixture('verbose', 324, true)
 export const compactNarrowTooltip = fixture('compact', 324, true)
+export const detailedRightEdgeTooltip = fixture('verbose', 324, true, true)
+export const compactRightEdgeTooltip = fixture('compact', 324, true, true)
