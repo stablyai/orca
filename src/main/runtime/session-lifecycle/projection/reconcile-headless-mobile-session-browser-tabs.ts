@@ -27,6 +27,8 @@ import { SSH_PANE_RECOVERY_GRACE_MS } from '../../terminal/recovery/ssh-pane-rec
 import { findTerminalTabIdForLeaf } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
 import { isServeMintedPtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 
+const EMPTY_EXPIRED_LEASE_TAB_IDS: ReadonlySet<string | undefined> = new Set()
+
 export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession {
   protected abstract getAcceptedRendererIdentityKeysForMobileSessionSnapshot(
     ...args: Parameters<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
@@ -73,7 +75,7 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     }
     const publishedBrowserTabs = this.buildHeadlessMobileSessionBrowserTabs(worktreeId)
     // An attached renderer owns its browser rows; the client-page registry cannot retire them.
-    const rendererBrowserTabs = this.getAvailableAuthoritativeWindow()
+    const rendererBrowserTabs = this.hasAuthoritativeWindow()
       ? existingBrowserTabs.filter((tab) => tab.placement?.kind !== 'client')
       : []
     // Deduplicate overlapping sources by id; newly built rows replace retained rows.
@@ -107,7 +109,7 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
   ): void {
     // An attached renderer's unaccepted epoch cannot acquire offscreen rows.
     if (
-      this.getAvailableAuthoritativeWindow() &&
+      this.hasAuthoritativeWindow() &&
       !this.isHeadlessBuiltMobileSessionPublicationBase(existing.publicationEpoch) &&
       !this.getAcceptedRendererIdentityKeysForMobileSessionSnapshot(existing)
     ) {
@@ -238,9 +240,13 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
   protected collectRecentExpiredSshLeaseTabIds(
     worktreeId: string
   ): ReadonlySet<string | undefined> {
+    const leases = this.store?.getSshRemotePtyLeases?.()
+    if (!leases || leases.length === 0) {
+      return EMPTY_EXPIRED_LEASE_TAB_IDS
+    }
     const now = Date.now()
     const tabIds = new Set<string | undefined>()
-    for (const lease of this.store?.getSshRemotePtyLeases?.() ?? []) {
+    for (const lease of leases) {
       if (this.isRecentExpiredSshLeaseForWorktree(lease, worktreeId, now)) {
         tabIds.add(this.resolveExpiredSshLeaseTabId(lease))
       }

@@ -24,6 +24,8 @@ import {
   type TidyUpChat,
   type TidyUpMemoryFile
 } from './bot-memory-tidy-up'
+import { hostSalvageStore } from './bot-memory-salvage-store'
+import { hostOwnerNames } from './bot-owner-names'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
@@ -128,9 +130,12 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     busy: (bot) => botSessions(bot).some(({ sessionId }) => botTurns.running(sessionId)),
     memory: runtime.bots.memory,
     fs: localBotHomeFilesystem,
+    salvage: hostSalvageStore(),
+    ownerNames: hostOwnerNames,
     memoryFiles,
     homeFolder: (bot) => botHomeFolder(bot),
-    sessions: runtimeBotAutomationSessions(runtime),
+    // Never installs the chat host again once the host is shutting down.
+    sessions: runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true }),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
@@ -141,6 +146,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       noteInChat(bot.chatSessionId ?? undefined, turnedOff(lastError))
     },
     power: systemBackgroundRunPower(),
+    changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now
   })
   runners.set(runtime, runner)

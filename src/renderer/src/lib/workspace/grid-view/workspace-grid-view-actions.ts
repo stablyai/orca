@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import { activateAndRevealWorkspace } from '../activation/worktree-activation'
+import { isUnfocusedGridViewMember } from './workspace-grid-view-membership'
 
 /** Adds a workspace and opens the grid view when the user is looking at a workspace outside it. */
 export function addWorkspaceToGridViewAndShow(workspaceId: string): void {
@@ -27,6 +28,12 @@ export function removeWorkspaceFromGridViewKeepingFocus(workspaceId: string): vo
   if (nextFocusId) {
     activateAndRevealWorkspace(nextFocusId)
   }
+}
+
+/** An unfocused grid view cell is not inert, so focusing into it would take workspace focus from the cell in use. */
+export function mayTakeWorkspaceFocus(workspaceId: string | undefined): boolean {
+  const { workspaceGridViewMemberIds, activeWorktreeId } = useAppStore.getState()
+  return !isUnfocusedGridViewMember(workspaceGridViewMemberIds, activeWorktreeId, workspaceId)
 }
 
 export function focusWorkspaceGridViewMember(workspaceId: string): void {

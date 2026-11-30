@@ -76,6 +76,9 @@ function constituentRoots(
   wslHomeDirs: readonly string[],
   discovery: SessionFileDiscovery
 ): string[] {
+  if (discovery.orcaJournal) {
+    return [discovery.rootDir]
+  }
   const declared = AI_VAULT_AGENT_SOURCES[discovery.agent]?.rootDirs(roots, wslHomeDirs) ?? []
   if (declared.includes(discovery.rootDir)) {
     return [discovery.rootDir]
@@ -113,7 +116,7 @@ export function sameSessionSearchRoots(
 }
 
 function comparableRootFields(roots: SessionSearchScanRoots): string[] {
-  const { wslOpenCodeReaders, ...pathRoots } = roots
+  const { wslOpenCodeReaders, folderWorkspacePathsById: _folderPaths, ...pathRoots } = roots
   return Object.entries(pathRoots)
     .filter(([, value]) => value !== undefined)
     .map(

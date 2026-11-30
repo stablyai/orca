@@ -1,4 +1,5 @@
 import type {
+  AntigravityAccountsApi,
   ClaudeAccountsApi,
   CodexAccountsApi,
   CodexConfigSyncApi,
@@ -65,6 +66,7 @@ import type { ShellApi } from './api/terminal/shell-api'
 import type { BotChangesApi } from './api/bot-changes-api'
 import type { GoogleSetupApi } from './api/google-setup-api'
 import type { SlackHandOffApi } from './api/slack-hand-off-api'
+import type { AvatarGenerationApi } from '../shared/avatar-generation/avatar-generation-contract'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh/ssh-api'
 import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
@@ -133,6 +135,8 @@ export type PreloadApi = {
   keybindings: KeybindingsApi
   codexAccounts: CodexAccountsApi
   claudeAccounts: ClaudeAccountsApi
+  /** Absent from the web client, whose host's own window moves the host's terminals. */
+  antigravityAccounts?: AntigravityAccountsApi
   cli: CliApi
   orcaUninstall: OrcaUninstallApi
   codexConfigSync: CodexConfigSyncApi
@@ -148,6 +152,7 @@ export type PreloadApi = {
   botChanges: BotChangesApi
   googleSetup: GoogleSetupApi
   slackHandOff: SlackHandOffApi
+  avatarGeneration: AvatarGenerationApi
   skills: SkillsApi
   pet: PetApi
   appIcon: AppIconApi

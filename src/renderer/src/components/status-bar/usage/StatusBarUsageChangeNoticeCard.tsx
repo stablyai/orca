@@ -77,7 +77,7 @@ export function StatusBarUsageChangeNoticeCard({
     }
     update()
 
-    // Density changes can move meters without resizing the window; track the anchor itself.
+    // Usage changes can move meters without resizing the window; track the anchor itself.
     const observer = new ResizeObserver(update)
     observer.observe(anchor)
     window.addEventListener('resize', update)
@@ -92,7 +92,8 @@ export function StatusBarUsageChangeNoticeCard({
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      // Why: an Escape already consumed by a menu, dialog or the chat composer must not dismiss this for good.
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault()
         dismiss()
       }

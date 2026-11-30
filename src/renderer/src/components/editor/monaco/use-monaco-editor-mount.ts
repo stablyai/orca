@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { OnMount } from '@monaco-editor/react'
 import { useAppStore } from '@/store/index'
 import { registerFileSearchSelectedTextProvider } from '@/lib/files/search/file-search-selection'
-import { isUnfocusedGridViewMember } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
+import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import { syncContentOnMount } from '../model-lifetime/buffer-text/monaco-content-sync'
 import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
 import {
@@ -28,6 +28,21 @@ import {
 } from '../model-lifetime/buffer-text/editor-stale-mount-guard'
 
 function ignoreCursorLine(): void {}
+
+function withMountProgrammaticContentSync(
+  modelKey: string,
+  isApplyingRef: { current: boolean },
+  run: () => void
+): void {
+  beginProgrammaticContentSync(modelKey)
+  isApplyingRef.current = true
+  try {
+    run()
+  } finally {
+    isApplyingRef.current = false
+    endProgrammaticContentSync(modelKey)
+  }
+}
 
 // Read changing inputs through refs so retained Monaco listeners do not require remounts.
 export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
@@ -131,9 +146,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         // Why: no live model holds the truth, so drop the stale cache once to reload from disk.
         requestStaleCacheReload(fileIdRef.current, contentRef.current)
       } else {
-        beginProgrammaticContentSync(modelKey)
-        isApplyingProgrammaticContentRef.current = true
-        try {
+        withMountProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
           if (
             syncContentOnMount(
               editorInstance,
@@ -144,10 +157,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
           ) {
             lastSyncedContentRef.current = contentRef.current
           }
-        } finally {
-          isApplyingProgrammaticContentRef.current = false
-          endProgrammaticContentSync(modelKey)
-        }
+        })
       }
 
       setupCopy(editorInstance, monaco, filePath, propsRef)
@@ -254,18 +264,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         restoreMonacoViewState(
           editorInstance,
           viewStateKey,
-          reveal?.viewStateId && revealMatchesEditor
-            ? () => false
-            : () => {
-                // Why: an unfocused grid view cell is not inert, so focusing here would make the
-                // cell take workspace focus from the one the user is working in.
-                const { workspaceGridViewMemberIds, activeWorktreeId } = useAppStore.getState()
-                return !isUnfocusedGridViewMember(
-                  workspaceGridViewMemberIds,
-                  activeWorktreeId,
-                  worktreeId
-                )
-              }
+          () => !(reveal?.viewStateId && revealMatchesEditor) && mayTakeWorkspaceFocus(worktreeId)
         )
       }
 

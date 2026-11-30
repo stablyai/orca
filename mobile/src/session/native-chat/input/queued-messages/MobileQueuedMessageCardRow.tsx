@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react'
 import { useSyncExternalStore } from 'react'
-import { Pressable, Text, View, useWindowDimensions, type LayoutRectangle } from 'react-native'
+import { Text, View, type LayoutRectangle } from 'react-native'
 import {
   AlertCircle,
-  CornerDownRight,
+  Bot,
   Image as ImageIcon,
   MoreHorizontal,
-  Send
+  Send,
+  SquareTerminal
 } from 'lucide-react-native'
-import { colors, pressedStyle } from '../../../../theme/mobile-theme'
 import { queuedMessageCardSteers } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
@@ -19,30 +19,36 @@ import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
 import { MobileQueuedTypedByLine } from '../../transcript/messages/MobileNativeChatUserMessageMarks'
 import {
-  QUEUED_ROW_NARROW_WIDTH,
-  queuedMessageStyles as styles
+  QUEUE_ICON_SIZE,
+  QUEUE_SEND_HIT_SLOP,
+  queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
+import {
+  agentMessagePrimarySender,
+  agentMessageSenderIsSelfNamed
+} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import type { MobileQueuedCardControl } from './mobile-queued-card-actions'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const subscribeNever = () => () => undefined
-// The 32pt pill reaches 44pt inside the row's own height; Android drops touches outside the parent.
-const STEER_HIT_SLOP = { top: 6, bottom: 6 }
 
 type QueuedMessageCardRowProps = {
   dragHandle?: ReactNode
   card: MobileQueuedMessageCard
   editor?: MobileQueuedMessageInlineEditor
-  busy: boolean
+  /** The control whose action for this card is on its way, if any. */
+  busyControl?: MobileQueuedCardControl
   /** Set on the card the composer's Steer queued preview would send. */
   headLight?: MobileQueuedHeadLight
   steerHeld: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
-  /** Leads the first row's meta line ("Queued ·"); later rows show only the sender. */
-  lead?: string
-  /** Spoken for the lead, and announced as the count changes: the queue has no header of its own. */
-  leadLabel?: string
-  /** Draws the hairline above the row: every row but the box's first. */
+  /** Draws the hairline above the row: under the header, every row. */
   divided: boolean
   /** The whole message is open; held by the list so folding, which remounts rows, keeps it. */
   expanded: boolean
@@ -60,7 +66,7 @@ export function MobileQueuedMessageCardRow({
   onEditorLayout,
   ...actions
 }: QueuedMessageCardRowProps): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(queuedMessageStylesSheet)
   if (editor) {
     return (
       <View
@@ -81,12 +87,10 @@ export function MobileQueuedMessageCardRow({
 
 function QueuedMessageCardContents({
   card,
-  busy,
+  busyControl,
   headLight,
   steerHeld,
   agentWorking,
-  lead,
-  leadLabel,
   divided,
   expanded,
   onToggleExpanded,
@@ -95,11 +99,12 @@ function QueuedMessageCardContents({
   onRowHeight,
   dragHandle
 }: Omit<QueuedMessageCardRowProps, 'editor' | 'onEditorLayout'>): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(queuedMessageStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const narrow = useWindowDimensions().width < QUEUED_ROW_NARROW_WIDTH
   const returned = card.state === 'returned'
   // A card that needs attention offers its retry, Send, which is what its caption names.
+  const busy = busyControl !== undefined
   const steers = agentWorking && !card.needsAttention && queuedMessageCardSteers(card)
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
@@ -119,25 +124,7 @@ function QueuedMessageCardContents({
             {card.needsAttention ? (
               <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} />
             ) : null}
-            {lead ? (
-              <>
-                <Text
-                  style={styles.metaLead}
-                  numberOfLines={1}
-                  accessibilityLabel={leadLabel}
-                  accessibilityLiveRegion="polite"
-                >
-                  {lead}
-                </Text>
-                <Text
-                  style={[styles.metaText, styles.metaFixed]}
-                  importantForAccessibility="no"
-                  accessibilityElementsHidden
-                >
-                  ·
-                </Text>
-              </>
-            ) : null}
+            {card.from ? <QueuedSenderMark from={card.from} /> : null}
             {card.from ? (
               <View style={styles.metaSenders}>
                 <MobileAgentMessageSenders queued bare from={card.from} />
@@ -166,7 +153,7 @@ function QueuedMessageCardContents({
           </View>
           <MobileQueuedCardText
             text={card.line}
-            lines={narrow ? 2 : 1}
+            lines={1}
             expanded={expanded}
             onToggle={onToggleExpanded}
           />
@@ -176,62 +163,51 @@ function QueuedMessageCardContents({
             </Text>
           ) : null}
         </View>
-        {card.waitsForAgent ? null : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy || steerHeld }}
-            accessibilityLabel={
-              returned
-                ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
-                : steers
-                  ? t(
-                      'session.queuedMessageCardRow.steerHint',
-                      'Submit without interrupting the model'
-                    )
-                  : t('session.queuedMessageCardRow.sendHint', 'Send this message')
-            }
-            hitSlop={STEER_HIT_SLOP}
-            style={({ pressed }) => [
-              styles.steerPill,
+        <View style={styles.iconColumns}>
+          {card.waitsForAgent ? null : (
+            <MobilePendingButton
+              label={t('session.queuedMessageCardRow.sendNow', 'Send now')}
+              iconOnly
+              accessibilityHint={
+                returned
+                  ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
+                  : steers
+                    ? t(
+                        'session.queuedMessageCardRow.steerHint',
+                        'Submit without interrupting the model'
+                      )
+                    : undefined
+              }
+              // A 32pt circle in its 44pt column; the slop stays inside the row, where Android takes it.
+              hitSlop={QUEUE_SEND_HIT_SLOP}
               // Filled like the composer's primary while Steer queued would press it.
-              lit && styles.litAction,
-              // Opacity, so a lit pill still answers a press.
-              pressed && pressedStyle,
-              (busy || steerHeld) && styles.disabled
-            ]}
-            disabled={busy || steerHeld}
-            onPress={onSend}
-          >
-            {narrow ? null : steers ? (
-              <CornerDownRight
-                size={12}
-                color={lit ? colors.bgBase : colors.textPrimary}
-                strokeWidth={2}
-              />
-            ) : (
-              <Send size={12} color={lit ? colors.bgBase : colors.textPrimary} strokeWidth={2} />
-            )}
-            <Text style={[styles.steerLabel, lit && styles.litActionLabel]}>
-              {steers
-                ? t('session.queuedMessageCardRow.steer', 'Steer')
-                : t('session.queuedMessageCardRow.send', 'Send')}
-            </Text>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: busy }}
-          accessibilityLabel={t('session.queuedMessageCardRow.moreActions', 'More actions')}
-          style={({ pressed }) => [
-            styles.moreButton,
-            pressed && styles.pressed,
-            busy && styles.disabled
-          ]}
-          disabled={busy}
-          onPress={onMore}
-        >
-          <MoreHorizontal size={16} color={colors.textSecondary} strokeWidth={2} />
-        </Pressable>
+              style={[styles.sendButton, lit && styles.litAction]}
+              icon={
+                <Send
+                  size={QUEUE_ICON_SIZE}
+                  color={lit ? colors.bgBase : colors.textPrimary}
+                  strokeWidth={2}
+                />
+              }
+              spinnerColor={lit ? colors.bgBase : colors.textPrimary}
+              pending={busyControl === 'send'}
+              disabled={busy || steerHeld}
+              onPress={onSend}
+            />
+          )}
+          <MobilePendingButton
+            label={t('session.queuedMessageCardRow.moreActions', 'More actions')}
+            iconOnly
+            icon={
+              <MoreHorizontal size={QUEUE_ICON_SIZE} color={colors.textSecondary} strokeWidth={2} />
+            }
+            style={styles.moreButton}
+            spinnerColor={colors.textSecondary}
+            pending={busyControl === 'more'}
+            disabled={busy}
+            onPress={onMore}
+          />
+        </View>
       </View>
       {returned && card.caption ? (
         <View style={styles.expandedBody}>
@@ -239,5 +215,19 @@ function QueuedMessageCardContents({
         </View>
       ) : null}
     </View>
+  )
+}
+
+/** The sender's agent mark, as the transcript draws it, before the name. */
+function QueuedSenderMark({ from }: { from: AgentMessageSource }): React.JSX.Element {
+  const colors = useMobileColors()
+  const sender = agentMessagePrimarySender(from)
+  const { agentType } = useMobileAgentMessageView(sender)
+  return agentType ? (
+    <MobileAgentIcon agentId={agentType} size={12} />
+  ) : agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal size={12} color={colors.textMuted} strokeWidth={2} />
+  ) : (
+    <Bot size={12} color={colors.textMuted} strokeWidth={2} />
   )
 }

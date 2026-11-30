@@ -20,9 +20,13 @@ export type AgentDefaultSurface = 'chat' | 'terminal'
 export type NativeChatGlobalSettings = {
   /** Unlisted agents follow this default; absent means terminal. */
   agentDefaultSurface?: AgentDefaultSurface
+  /** A paired client saved agentDefaultSurface here, so a headless host's Terminal is a choice, not its untouched default. */
+  agentDefaultSurfaceChosen?: boolean
   nativeChatAppearance?: NativeChatAppearanceSettings
   /** Off keeps chats unnamed without running a naming agent. Absent means on. */
   nativeChatAutoName?: boolean
+  /** Antigravity chats name themselves with agy, on the chat's own sign-in. Absent means off. */
+  antigravityChatNaming?: boolean
   /** Explicit per-agent overrides of the default surface. */
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
@@ -35,6 +39,8 @@ export type NativeChatGlobalSettings = {
   nativeChatMarkNewMessages?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
   nativeChatPromptSuggestions?: boolean
+  /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
+  nativeChatComposerDetails?: boolean
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */

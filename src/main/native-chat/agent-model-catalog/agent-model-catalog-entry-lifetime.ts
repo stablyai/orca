@@ -2,6 +2,7 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
@@ -15,9 +16,10 @@ import {
 
 export function agentModelCatalogEntryIsStale(
   entry: AgentModelCatalogEntry,
-  due: boolean
+  due: boolean,
+  now: number
 ): boolean {
-  return due || !entry.discovered
+  return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
 }
 
 export function recordAgentModelCatalogPartialAttempt(
@@ -50,22 +52,46 @@ export function agentModelEffortProbeDue(
   )
 }
 
+/** Merge hydrated rows behind any in-process listings so over-cap eviction trims older rows first. */
+export function hydrateAgentModelCatalogEntries(
+  entries: Map<string, AgentModelCatalogEntry>,
+  dueEntries: Set<string>,
+  loaded: readonly AgentModelCatalogEntry[]
+): void {
+  if (loaded.length === 0) {
+    return
+  }
+  const inProcess = new Map(entries)
+  entries.clear()
+  for (const entry of loaded) {
+    if (!inProcess.has(entry.fingerprint)) {
+      entries.set(entry.fingerprint, entry)
+      dueEntries.add(entry.fingerprint)
+    }
+  }
+  for (const [fingerprint, entry] of inProcess) {
+    entries.set(fingerprint, entry)
+  }
+}
+
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
   dueEntries: Set<string>,
   partialAttempts: Map<string, { agent: string; at: number }>,
   cap: number,
   retiredObservations: Set<string>
-): void {
+): boolean {
+  const before = entries.size
   for (const key of entries.keys()) {
     if (entries.size <= cap) {
-      return
+      break
     }
     entries.delete(key)
     dueEntries.delete(key)
     partialAttempts.delete(key)
     retiredObservations.delete(key)
   }
+  return entries.size < before
 }
 
 export function retireAgentModelCatalogObservations(
@@ -105,14 +131,17 @@ export function createAgentModelCatalogEntryFactory(
     agent: string,
     success: AgentModelCatalogSuccess,
     source: AgentModelCatalogSource
-  ) =>
-    agentModelCatalogEntryWithSuccess(
-      retiredObservations.has(fingerprint) ? undefined : entries.get(fingerprint),
-      { agent, fingerprint },
-      success,
-      source,
-      now()
+  ) => {
+    const previous = retiredObservations.has(fingerprint) ? undefined : entries.get(fingerprint)
+    // A later write is newer even within one millisecond, so an equally long probe replaces a chat's.
+    const clock = now()
+    const at = Math.max(clock, seenRowsTiebreak(agent, previous))
+    return withSeenRows(
+      agentModelCatalogEntryWithSuccess(previous, { agent, fingerprint }, success, source, at),
+      // The retry is 5 minutes of the clock, whatever order the listings were stamped in.
+      seenAgentModelRows(agent, previous?.seen, success.models, source, clock)
     )
+  }
 }
 
 function writeAgentModelCatalogSuccess(
@@ -159,13 +188,15 @@ function writeAgentModelCatalogSuccess(
   if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
     state.efforts.catalogAttempted(fingerprint, agent, success.complete === true)
   }
+  const sizeBeforeEvict = state.entries.size
   state.evict()
+  const evicted = state.entries.size < sizeBeforeEvict
   // Unchanged per-turn listings need no disk write.
   if (
     previous !== entry &&
     (!previous || agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry))
   ) {
-    state.persistence?.save(() => [...state.entries.values()])
+    state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
   return entry
 }

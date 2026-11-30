@@ -1,0 +1,112 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RuntimeClient } from '../runtime/client'
+import { AUTOMATION_HANDLERS } from './automations'
+import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('automations edit schedule flags', () => {
+  it('rejects --trigger none with --schedule before any runtime call, and none alone clears the schedule', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+    const flags = new Map([
+      ['id', 'automation'],
+      ['trigger', 'none'],
+      ['schedule', 'weekly']
+    ])
+    const edit = () =>
+      AUTOMATION_HANDLERS['automations edit']({ flags, client, cwd: '/unused', json: true })
+
+    await expect(edit()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Use either --trigger or --schedule, not both.'
+    })
+    expect(call).not.toHaveBeenCalled()
+
+    flags.delete('schedule')
+    const automation = { id: 'automation', workspaceMode: 'new_per_run' }
+    call.mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: { automation, owner: null },
+      _meta: { runtimeId: 'host' }
+    })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    await edit()
+    expect(call).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({ updates: expect.objectContaining(EVENT_ONLY_SCHEDULE) })
+    )
+  })
+})
+
+describe('automations --prompt', () => {
+  it('rejects a whitespace-only --prompt on create and passes valid text through unchanged', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+    const flags = new Map([
+      ['name', 'Daily review'],
+      ['trigger', 'daily'],
+      ['provider', 'codex'],
+      ['prompt', ' \t\n']
+    ])
+    const create = () =>
+      AUTOMATION_HANDLERS['automations create']({
+        flags,
+        client,
+        cwd: '/unused',
+        json: true
+      })
+
+    await expect(create()).rejects.toMatchObject({ code: 'invalid_argument' })
+
+    flags.set('prompt', '  변경 사항 요약\n    다음 단계\n')
+    call.mockResolvedValue({ id: 'request', ok: true, result: {}, _meta: { runtimeId: 'host' } })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    await create()
+    expect(call).toHaveBeenCalledWith(
+      'automation.create',
+      expect.objectContaining({ prompt: '  변경 사항 요약\n    다음 단계\n' })
+    )
+  })
+
+  it('rejects a whitespace-only --prompt on edit', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected runtime call'))
+    const flags = new Map([
+      ['id', 'automation'],
+      ['prompt', ' \t\n']
+    ])
+
+    await expect(
+      AUTOMATION_HANDLERS['automations edit']({ flags, client, cwd: '/unused', json: true })
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+  })
+})
+
+describe('automations create --base-branch', () => {
+  it.each([
+    { value: '   ', expected: undefined },
+    { value: ' main ', expected: 'main' }
+  ])('sends $expected for --base-branch "$value"', async ({ value, expected }) => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    const call = vi
+      .spyOn(client, 'call')
+      .mockResolvedValue({ id: 'request', ok: true, result: {}, _meta: { runtimeId: 'host' } })
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    const flags = new Map([
+      ['name', 'Daily review'],
+      ['trigger', 'daily'],
+      ['provider', 'codex'],
+      ['prompt', 'Review changes'],
+      ['base-branch', value]
+    ])
+
+    await AUTOMATION_HANDLERS['automations create']({ flags, client, cwd: '/unused', json: true })
+
+    const createCall = call.mock.calls.find(([method]) => method === 'automation.create')
+    expect(createCall?.[1]).toHaveProperty('baseBranch', expected)
+  })
+})
