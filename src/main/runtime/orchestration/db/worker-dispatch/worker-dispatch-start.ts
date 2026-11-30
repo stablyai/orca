@@ -249,7 +249,7 @@ export function createStartingWorkerDispatch(
     transitionLifecycleWithDb(this.db, {
       entity: 'task',
       id: task.id,
-      from: params.retryOf ? ['failed', 'blocked'] : 'ready',
+      from: params.retryOf ? ['failed', 'blocked', 'ready'] : 'ready',
       to: 'dispatched',
       projection: { result: null, completed_at: null }
     })
