@@ -11,6 +11,7 @@ import {
 import type { RelayHostReachability } from './relay-host-reachability'
 import { RelayRecoveryEvidence, type RelayRecoveryReporter } from './relay-recovery-evidence'
 import { RelayRecoveryFailureCount } from './relay-recovery-failure-count'
+import { RelayRetryTimer } from './mobile-relay-retry-timer'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
@@ -32,25 +33,33 @@ export class RelayReconnectController {
   private readonly evidence = new RelayRecoveryEvidence()
   private activeRelayConnectedAt: number | null = null
   private nextAttemptAt = 0
-  private timer: ReturnType<typeof setTimeout> | null = null
-  // Due time of a gate reprobe tick (the only timer that runs under a gate); 0 when none is armed.
-  private timerDueAt = 0
   private activeSession: RetainableRelaySession | null = null
   private recoveryGate: RecoveryGate | null = null
   private gateReprobePending = false
   private gateReprobeStreak = 0
+  private readonly retryTimer: RelayRetryTimer
   private readonly credentials: RelayCredentialEligibility
   private readonly delays: RelayRetryDelays
 
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
-    private readonly onRetry: (forceReplacement?: boolean) => void
+    private readonly onRetry: (forceReplacement?: boolean) => void,
+    onRetryPaused: () => void = () => {}
   ) {
     this.delays = new RelayRetryDelays(dependencies.randomBytes)
+    this.retryTimer = new RelayRetryTimer(dependencies, onRetryPaused)
     this.credentials = new RelayCredentialEligibility(dependencies.now)
   }
 
   getFailureCount = (): number => this.failureCount.current()
+
+  // Gate reprobes already escalate to 15 min, so only the fast cooldown retry pauses.
+  setHeld(held: boolean): void {
+    if (this.retryTimer.setHeld(held, this.recoveryGate !== null)) {
+      // Goes through deferral(), so a cooldown still pending keeps its due time.
+      this.onRetry()
+    }
+  }
 
   reportRecoveryTo(logical: RelayRecoveryReporter): void {
     this.failureCount.reportTo(logical.setRecoveryAttempt)
@@ -141,7 +150,7 @@ export class RelayReconnectController {
       this.recoveryGate = 'fresh-credential'
       this.gateReprobePending = false
       this.gateReprobeStreak = 0
-      this.clearTimer()
+      this.retryTimer.clear()
     } else {
       this.reset()
     }
@@ -186,7 +195,7 @@ export class RelayReconnectController {
     // Missing/expired alone must not force rotation; retry durable reads through plain escalating cooldown.
     const delay = this.delays.gateReprobeDelayMs(this.gateReprobeStreak)
     this.nextAttemptAt = this.dependencies.now() + delay
-    this.clearTimer()
+    this.retryTimer.clear()
     this.scheduleReprobeTick(delay, false)
   }
 
@@ -223,8 +232,7 @@ export class RelayReconnectController {
         return null
       }
       this.scheduleGateReprobe()
-      const remainingMs = Math.max(0, this.timerDueAt - this.dependencies.now())
-      return { reason: this.recoveryGate, remainingMs }
+      return { reason: this.recoveryGate, remainingMs: this.retryTimer.remainingTickMs() }
     }
     if (this.dependencies.now() < this.nextAttemptAt) {
       this.scheduleRetry()
@@ -255,7 +263,10 @@ export class RelayReconnectController {
     this.activeRelayConnectedAt = null
     // Director Retry-After paces overload; HTTP failures carry no relay close code.
     const delay = hostOffline
-      ? this.delays.hostOfflineDelayMs(this.failureCount.claimAttachTimeoutRedial(error))
+      ? this.delays.hostOfflineDelayMs(
+          failureCount,
+          this.failureCount.claimAttachTimeoutRedial(error)
+        )
       : this.delays.transportDelayMs(failureCount, relayDirectorRetryAfterMs(error))
     this.nextAttemptAt = now + delay
     if (error instanceof MobileE2EEAuthenticationError) {
@@ -270,11 +281,11 @@ export class RelayReconnectController {
     }
     if (hostOffline) {
       // A prior transport timer must not bypass the slower known-offline retry.
-      this.clearTimer()
+      this.retryTimer.clear()
     }
     this.recoveryGate = null
     if (!scheduleRetry) {
-      this.clearTimer()
+      this.retryTimer.clear()
       return
     }
     this.scheduleRetry(delay)
@@ -295,29 +306,16 @@ export class RelayReconnectController {
   }
 
   clear(): void {
-    this.clearTimer()
+    this.retryTimer.clear()
+    this.retryTimer.forgetPause()
     this.gateReprobePending = false
     this.activeSession = null
     this.activeRelayConnectedAt = null
   }
 
-  private clearTimer(): void {
-    this.timerDueAt = 0
-    if (this.timer) {
-      this.dependencies.clearTimer(this.timer)
-      this.timer = null
-    }
-  }
-
   private scheduleRetry(delayMs?: number): void {
-    if (this.timer) {
-      return
-    }
     const delay = delayMs ?? Math.max(0, this.nextAttemptAt - this.dependencies.now())
-    this.timer = this.dependencies.setTimer(() => {
-      this.timer = null
-      this.onRetry()
-    }, delay)
+    this.retryTimer.scheduleRetry(delay, () => this.onRetry())
   }
 
   private scheduleGateReprobe(): void {
@@ -325,12 +323,7 @@ export class RelayReconnectController {
   }
 
   private scheduleReprobeTick(delay: number, mintToken: boolean): void {
-    if (this.timer) {
-      return
-    }
-    this.timerDueAt = this.dependencies.now() + delay
-    this.timer = this.dependencies.setTimer(() => {
-      this.timer = null
+    this.retryTimer.scheduleTick(delay, () => {
       // Advance cadence once per fired tick, not on repeated arm attempts.
       this.gateReprobeStreak = Math.min(this.gateReprobeStreak + 1, 8)
       // Mint only while this gate holds so a later gate cannot spend a stale bypass token.
@@ -338,13 +331,13 @@ export class RelayReconnectController {
         this.gateReprobePending = true
       }
       this.onRetry()
-    }, delay)
+    })
   }
 
   // Keep only slow reprobes under a gate, and no timers while backgrounded/stopped.
   private holdGate(scheduleRetry: boolean, gate = this.recoveryGate): void {
     this.recoveryGate = gate
-    this.clearTimer()
+    this.retryTimer.clear()
     if (scheduleRetry) {
       this.scheduleGateReprobe()
     }
@@ -355,6 +348,6 @@ export class RelayReconnectController {
     this.recoveryGate = null
     this.gateReprobePending = false
     this.gateReprobeStreak = 0
-    this.clearTimer()
+    this.retryTimer.clear()
   }
 }

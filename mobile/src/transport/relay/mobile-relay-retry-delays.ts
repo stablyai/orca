@@ -3,8 +3,9 @@ const RELAY_BACKOFF_MIN_MS = 250
 const RELAY_BACKOFF_BASE_MS = 500
 const RELAY_BACKOFF_CEILING_MS = 30_000
 export const RELAY_STABLE_CONNECTION_MS = RELAY_BACKOFF_CEILING_MS
-const RELAY_HOST_OFFLINE_RETRY_MIN_MS = 5_000
-const RELAY_HOST_OFFLINE_RETRY_MAX_MS = 15_000
+// Known-offline desktop: the ceiling doubles 5 -> 10 -> 15 s (capped); each try lands in [ceiling/3, ceiling], so the steady state stays 5-15 s.
+const RELAY_HOST_OFFLINE_RETRY_BASE_MS = 5_000
+const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 15_000
 // Allow one jittered attach-timeout redial because the desktop’s control is seated; avoid synchronizing phones after a cell-wide event.
 const RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS = 1_000
 const RELAY_ATTACH_TIMEOUT_REDIAL_MAX_MS = 2_000
@@ -25,11 +26,16 @@ export class RelayRetryDelays {
     return Math.max(RELAY_BACKOFF_MIN_MS, floorMs, Math.floor(cap * this.jitterFraction()))
   }
 
-  hostOfflineDelayMs(attachTimeoutRedial = false): number {
-    const [min, max] = attachTimeoutRedial
-      ? [RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS, RELAY_ATTACH_TIMEOUT_REDIAL_MAX_MS]
-      : [RELAY_HOST_OFFLINE_RETRY_MIN_MS, RELAY_HOST_OFFLINE_RETRY_MAX_MS]
-    return min + Math.floor((max - min) * this.jitterFraction())
+  hostOfflineDelayMs(consecutiveFailures: number, attachTimeoutRedial = false): number {
+    if (attachTimeoutRedial) {
+      const span = RELAY_ATTACH_TIMEOUT_REDIAL_MAX_MS - RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS
+      return RELAY_ATTACH_TIMEOUT_REDIAL_MIN_MS + Math.floor(span * this.jitterFraction())
+    }
+    const ceiling = Math.min(
+      RELAY_HOST_OFFLINE_RETRY_CEILING_MS,
+      RELAY_HOST_OFFLINE_RETRY_BASE_MS * 2 ** Math.min(Math.max(0, consecutiveFailures - 1), 8)
+    )
+    return Math.floor((ceiling / 3) * (1 + 2 * this.jitterFraction()))
   }
 
   gateReprobeDelayMs(streak: number): number {

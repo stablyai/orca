@@ -52,7 +52,12 @@ export class MobileEndpointSupervisor {
   ) {
     this.hysteresis = new MobileEndpointHysteresis(dependencies.now())
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
-    this.relayReconnect = new RelayReconnectController(dependencies, this.recoverRelay.bind(this))
+    this.relayReconnect = new RelayReconnectController(
+      dependencies,
+      this.recoverRelay.bind(this),
+      () =>
+        this.logRelay('retry paused until a screen opens this host, app resume, or network change')
+    )
     this.relayReconnect.reportRecoveryTo(logical)
     this.nudgeRouter = new MobileEndpointNudgeRouter({
       logical,
@@ -204,6 +209,8 @@ export class MobileEndpointSupervisor {
   }
 
   nudge = (reason: ForegroundNudgeReason): void => this.nudgeRouter.nudge(reason)
+
+  setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
 
   stop(): void {
     this.stopped = true

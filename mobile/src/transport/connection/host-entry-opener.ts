@@ -172,6 +172,8 @@ export async function openHostClientEntry(
       },
       unsubConnectionPath
     }
+    // A Retry press opens an unowned client the user still wants dialing.
+    client.setHeld?.(entry.refCount > 0 || allowUnowned)
     state.pendingAcquisitions.delete(hostId)
     state.store.set(hostId, entry)
     syncPushRegistration(entry.state)
