@@ -8,6 +8,7 @@ import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
+import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -68,6 +69,20 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   }
 })
 
+/** A bot by id or name (any case), read from the roster alone: no bot's waits or items are built. */
+function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
+  runtime.bots.assertEnabled()
+  const bots = runtime.bots.list()
+  const key = selector.toLowerCase()
+  const bot =
+    bots.find((entry) => entry.id === selector) ??
+    bots.find((entry) => entry.name.toLowerCase() === key)
+  if (!bot) {
+    throw new InvalidArgumentError(`No bot named ${selector}`)
+  }
+  return bot
+}
+
 /** Gives a chat that lost its tab (a restart can drop one) its tab back, so its owner can open it. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
@@ -75,7 +90,15 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
   params: BotChatOpen,
   handler: async (params, context) => {
     const { runtime } = context
-    const { bot } = namedOrCallerBot(params, context)
+    const { bot, caller } = params.bot
+      ? { bot: botNamed(runtime, params.bot), caller: undefined }
+      : namedOrCallerBot(params, context)
+    // A look-around run only reads; opening a tab changes the owner's workspace.
+    const asking =
+      caller ?? (context.pairedDeviceId === undefined ? params.callerSessionId : undefined)
+    if (asking && runtime.lookAround?.botOfLook(asking)) {
+      throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
     const raw = params.chatId.trim()
     const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw
     const chat = await botChatTakingMail(runtime, bot, chatId)

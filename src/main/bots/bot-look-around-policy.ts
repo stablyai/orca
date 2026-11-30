@@ -153,6 +153,9 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   if (refused !== undefined) {
     return notARead(`"${refused}" makes "${name}" more than a read`)
   }
+  if (name === 'orca bot chats' && args[0] === 'open') {
+    return notARead('"orca bot chats open" changes which tabs are open')
+  }
   if (program === 'gh' && !ghStaysOnGitHub(args)) {
     return notARead(`"${name}" may only read github.com, without --web`)
   }

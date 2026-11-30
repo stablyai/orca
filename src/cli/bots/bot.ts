@@ -127,8 +127,8 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!chatId) {
       throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
     }
-    const selector = getOptionalStringFlag(flags, 'bot')
-    const botId = selector ? (await findBot(client, selector)).id : undefined
+    // The host resolves the name, so no bot's waits and items are built just to find one.
+    const bot = getOptionalStringFlag(flags, 'bot')
     const result = await callBots<{
       bot: string
       chatId: string
@@ -136,7 +136,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       focused: boolean
     }>(client, 'bots.chats.open', {
       ...callerChat(),
-      ...(botId ? { botId } : {}),
+      ...(bot ? { bot } : {}),
       chatId,
       ...(flags.has('focus') ? { focus: true } : {})
     })

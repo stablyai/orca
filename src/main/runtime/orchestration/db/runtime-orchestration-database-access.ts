@@ -7,6 +7,7 @@ import type { IncrementalConversion } from './maintenance/orchestration-db-incre
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
@@ -82,9 +83,25 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
    *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
+    const db = this._orchestrationDb
+    if (!db || this.orchestrationDbClosedForQuit) {
+      return
+    }
     try {
-      if (this._orchestrationDb && !this.orchestrationDbClosedForQuit) {
-        this.scheduleRestoredMessageRepoints()
+      // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
+      const handles = new Set([
+        ...db.getUndeliveredUnreadMailboxHandles(),
+        ...db.getStructuredMailSendMailboxes()
+      ])
+      for (const handle of handles) {
+        if (
+          handle.startsWith('dispatch:') ||
+          handle.startsWith('run:') ||
+          handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+          isStructuredWorkerHandle(handle)
+        ) {
+          this.mailPointerRepointScheduler.schedule(handle)
+        }
       }
     } catch (error) {
       console.warn('[orchestration] restored chat mail was not redriven', error)

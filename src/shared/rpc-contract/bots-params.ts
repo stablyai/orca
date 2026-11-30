@@ -106,6 +106,8 @@ export const BotChats = lazyZodSchema(() =>
 export const BotChatOpen = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
     callerSessionId: OptionalString,
     chatId: requiredString('Missing chat id'),
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
