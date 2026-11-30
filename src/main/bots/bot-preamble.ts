@@ -123,7 +123,7 @@ const SET_UP_FIRST_RUN_RULES = firstRunText(
 )
 
 /** What a new bot's Chat turn carries while first run lasts, given SOUL.md now (null: unreadable).
- *  Only a SOUL.md still as Orca seeded it is written: any other is the owner's (#52596). */
+ *  Only a SOUL.md still as Orca seeded it is written: any other is the owner's. */
 export function botFirstRunRules(soul: string | null): string {
   return soul !== null && (isStarterSoul(soul) || isProposalSoul(soul))
     ? SEEDED_FIRST_RUN_RULES
