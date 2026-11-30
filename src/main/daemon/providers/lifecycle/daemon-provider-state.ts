@@ -35,11 +35,27 @@ import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-s
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
+let ownershipLost = false
+
+export function isDaemonOwnershipLost(): boolean {
+  return ownershipLost
+}
+
+/** Permanently disconnect any installed daemon adapter and block future daemon connections. */
+export function fenceDaemonOwnershipLoss(): void {
+  ownershipLost = true
+  adapter?.fenceOwnershipLoss()
+  adapter = null
+}
 
 export function installDaemonProvider(
   newSpawner: DaemonSpawner | null,
   newAdapter: DaemonProvider
 ): void {
+  if (ownershipLost) {
+    newAdapter.fenceOwnershipLoss()
+    return
+  }
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)

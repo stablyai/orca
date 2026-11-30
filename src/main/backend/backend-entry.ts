@@ -13,8 +13,7 @@ import { backendMessagePort, type BackendNativePort } from './backend-message-po
 import { createDesktopBackendEnvironment } from './node-service-environment'
 import { BackendDocumentPeers } from './backend-document-peers'
 import { BackendServiceLifetime, activateBackendServices } from './service-composition'
-import { acquireOrcadInstanceLock } from '../orcad/instance-lock/orcad-instance-lock'
-import { OrcadInstanceLockError } from '../orcad/instance-lock/orcad-data-root-privacy'
+import { acquireOrcadInstanceLockWithWait } from '../orcad/instance-lock/orcad-instance-lock-wait'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import { clearWindowsStdHandleInheritance } from '../startup/windows-startup/windows-std-handle-inheritance'
 import { installWindowsIsolatedSpawner } from '../startup/windows-startup/windows-isolated-spawner'
@@ -23,7 +22,7 @@ import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/ws
 import type { createUsageService } from './usage-service'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
-import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
+import { watchDesktopOwner } from './backend-desktop-owner-watch'
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
@@ -85,30 +84,16 @@ function stop(): Promise<void> {
 }
 
 async function acquireServiceLock(userDataPath: string) {
-  // Room for an orphaned holder to notice its desktop is gone and finish stopping.
-  const ownerWatchSlack = process.platform === 'linux' ? 2 * DESKTOP_OWNER_POLL_MS : 0
-  const deadline = Date.now() + ORCAD_SHUTDOWN_DEADLINE_MS + ownerWatchSlack
-  while (!abort.signal.aborted) {
-    try {
-      return acquireOrcadInstanceLock(join(userDataPath, 'backend-service'), {
-        role: 'orcad',
-        enforcePrivateDataRoot: false,
-        onExclusivityLost: () => {
-          void stop()
-        }
-      })
-    } catch (error) {
-      if (
-        !(error instanceof OrcadInstanceLockError) ||
-        error.code !== 'orcad_instance_lock_held' ||
-        Date.now() >= deadline
-      ) {
-        throw error
+  return acquireOrcadInstanceLockWithWait(join(userDataPath, 'backend-service'), {
+    signal: abort.signal,
+    hooks: {
+      role: 'orcad',
+      enforcePrivateDataRoot: false,
+      onExclusivityLost: () => {
+        void stop()
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, 250))
     }
-  }
-  throw abort.signal.reason
+  })
 }
 
 async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {

@@ -313,6 +313,14 @@ export class DaemonPtyRouter implements IPtyProvider {
     return result
   }
 
+  fenceOwnershipLoss(): void {
+    this.drainedLegacy.dispose()
+    this.subscriptions.dispose()
+    for (const adapter of this.allAdapters()) {
+      adapter.fenceOwnershipLoss()
+    }
+  }
+
   dispose(): void {
     this.drainedLegacy.dispose()
     this.subscriptions.dispose()
