@@ -38,7 +38,8 @@ async function localBrowserDrivers(host: RemoteHostPlatform, localDir: string): 
  * identity leaves the driver out (#45450), so a slot installed by a bundle without one is reused
  * as it is. The driver is staged beside the slot's files and moved in only where none exists, so
  * a running server's files are never overwritten; the server picks it up without a restart. Best
- * effort: a failure leaves the slot as it was and the browser reports its driver missing.
+ * effort: a failure leaves the slot as it was and the browser reports its driver missing. True once
+ * the slot has every driver this bundle carries.
  */
 export async function topUpOrcadBrowserDriver(
   options: {
@@ -48,14 +49,19 @@ export async function topUpOrcadBrowserDriver(
     signal?: AbortSignal
   },
   remoteDir: string
-): Promise<void> {
+): Promise<boolean> {
   const { conn, host, signal } = options
+  let complete = true
   for (const name of await localBrowserDrivers(host, options.localOrcadDir)) {
     const installed = joinRemotePath(host, remoteDir, name)
     const probe = await execHostCommand(conn, host, probeFileExistsCommand(host, installed), {
       signal
     }).catch(() => null)
+    if (probe?.trim() === 'COMPLETE') {
+      continue
+    }
     if (probe?.trim() !== 'PARTIAL') {
+      complete = false
       continue
     }
     const staging = joinRemotePath(host, remoteDir, `.browser-driver-${randomUUID()}`)
@@ -68,10 +74,16 @@ export async function topUpOrcadBrowserDriver(
       if (!isWindowsRemoteHost(host)) {
         await execHostCommand(conn, host, `chmod 755 ${quotePosixShell(staged)}`, { signal })
       }
-      await execHostCommand(conn, host, restoreRemoteTreeCommand(host, staged, installed), {
-        signal
-      })
+      const moved = await execHostCommand(
+        conn,
+        host,
+        restoreRemoteTreeCommand(host, staged, installed),
+        { signal }
+      )
+      // BUSY: another desktop moved the same driver in first.
+      complete &&= /MOVED|BUSY/.test(moved)
     } catch (error) {
+      complete = false
       console.warn(
         '[orcad-install] Could not add the browser driver to the installed server:',
         error
@@ -84,4 +96,5 @@ export async function topUpOrcadBrowserDriver(
       }
     }
   }
+  return complete
 }

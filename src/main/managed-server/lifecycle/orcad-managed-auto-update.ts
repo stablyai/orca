@@ -126,25 +126,42 @@ async function topUpCurrentSlot(
   if (toppedUp.has(key)) {
     return
   }
-  toppedUp.add(key)
-  await topUpOrcadBrowserDriver(
-    {
-      conn: context.connection,
-      host: context.host,
-      localOrcadDir: await materializeOrcadArtifact(context.serverTarget)
-    },
+  // The bundle this session already verified for its version: no second hash per connection.
+  const localOrcadDir = await bundledOrcadArtifact(context.serverTarget).catch(() => null)
+  if (!localOrcadDir) {
+    return
+  }
+  const complete = await topUpOrcadBrowserDriver(
+    { conn: context.connection, host: context.host, localOrcadDir },
     slot
-  ).catch(() => toppedUp.delete(key))
+  ).catch(() => false)
+  // Only a slot proven complete is skipped next time; a failed delivery retries on reconnect.
+  if (complete) {
+    toppedUp.add(key)
+  }
 }
 
 // Packaged templates cannot change during this session; avoid repeated hashing.
 const bundledVersions = new Map<OrcadTarget, Promise<string | null>>()
 
+const bundledArtifacts = new Map<OrcadTarget, Promise<string>>()
+
+/** This build's verified orcad bundle for `target`, materialized once per session. */
+function bundledOrcadArtifact(target: OrcadTarget): Promise<string> {
+  let artifact = bundledArtifacts.get(target)
+  if (!artifact) {
+    artifact = materializeOrcadArtifact(target)
+    artifact.catch(() => bundledArtifacts.delete(target))
+    bundledArtifacts.set(target, artifact)
+  }
+  return artifact
+}
+
 /** This build's orcad version for `target`; null when the build bundles none for it. */
 export function bundledManagedOrcadVersion(target: OrcadTarget): Promise<string | null> {
   let version = bundledVersions.get(target)
   if (!version) {
-    version = materializeOrcadArtifact(target).then(readLocalFullVersion, (error: unknown) => {
+    version = bundledOrcadArtifact(target).then(readLocalFullVersion, (error: unknown) => {
       if (
         error instanceof OrcadHostUnsupportedError ||
         error instanceof OrcadArtifactsUnavailableError
