@@ -1,9 +1,7 @@
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { AiVaultChatForkSourceSchema } from '../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { readRuntimeAiVaultSessionResumeResult } from '../../../shared/ai-vault/resume/ai-vault-runtime-resume-result'
+import { codexSessionResumeErrorOnHost } from '../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 import {
-  AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   boundedAiVaultScopeArgs,
   type AiVaultListArgs,
@@ -36,22 +34,6 @@ import {
   runtimeAiVaultDeleteSessionParams
 } from '../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
-
-// Zod strips undeclared keys; keep the repinned home so resume uses the correct account.
-const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
-  z.object({
-    useRealCodexHome: z.boolean(),
-    cliForkSource: AiVaultChatForkSourceSchema.optional(),
-    substituteCodexHome: z.string().optional(),
-    forkedSession: z
-      .object({
-        sessionId: z.string(),
-        agent: z.enum(AI_VAULT_AGENTS),
-        filePath: z.string().optional()
-      })
-      .optional()
-  })
-)
 
 export async function getSavedRuntimeAiVaultHostInfos(
   userDataPath: string
@@ -180,15 +162,14 @@ export async function prepareRuntimeAiVaultSessionResume(
       // Electron drops custom error fields; preserve this compatibility verdict in the message.
       throw new Error('aiVault.prepareSessionResume: method_not_found')
     }
-    throw new Error(response.error.message)
-  }
-  const parsed = aiVaultPrepareSessionResumeResultSchema.safeParse(response.result)
-  if (!parsed.success) {
     throw new Error(
-      `Invalid aiVault.prepareSessionResume response: ${parsed.error.issues[0]?.message ?? 'unexpected result shape'}`
+      codexSessionResumeErrorOnHost(response.error.message, toRuntimeExecutionHostId(environmentId))
     )
   }
-  return parsed.data
+  return readRuntimeAiVaultSessionResumeResult(
+    response.result,
+    toRuntimeExecutionHostId(environmentId)
+  )
 }
 
 /** The owning host validates and deletes; a host without the RPC asks for an update instead. */

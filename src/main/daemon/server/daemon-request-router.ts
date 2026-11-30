@@ -122,6 +122,13 @@ export class DaemonRequestRouter {
           request.payload.sessionId,
           request.payload.background === true
         )
+      case 'handoverIdleCodex':
+        return this.options.host.handoverIdleCodex(
+          request.payload,
+          () =>
+            this.options.connections.get(clientId) === client &&
+            client?.authenticatedPairEstablished === true
+        )
       case 'kill':
         if (
           request.payload.expectedIncarnationId !== undefined ||

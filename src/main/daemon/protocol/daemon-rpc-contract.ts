@@ -1,3 +1,7 @@
+import type {
+  CodexSessionHandoverIdentity,
+  CodexSessionHandoverRequest
+} from './daemon-codex-handover'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
@@ -48,6 +52,7 @@ export type CreateOrAttachRequest = {
     /** Optional; an old daemon ignores it. */
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
+    codexSessionIdentity?: CodexSessionHandoverIdentity
     launchAgent?: TuiAgent
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
@@ -243,6 +248,7 @@ export type TakePendingOutputResult = {
 }
 
 export type DaemonRequest =
+  | { id: string; type: 'handoverIdleCodex'; payload: CodexSessionHandoverRequest }
   | HostedProviderRequest
   | ProviderRelayRequest
   | ToolRelayFrontRequest

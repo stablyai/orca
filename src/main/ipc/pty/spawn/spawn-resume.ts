@@ -1,4 +1,11 @@
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
+import { CodexSessionResumeOwnershipError } from '../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
+import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { prepareCodexSessionClaimAdoption } from '../../../codex/history/resume/codex-session-claim-adoption'
+import {
+  agentSessionOwners,
+  reconcileAgentSessionOwnerListings
+} from '../pane/agent-session-owners'
 import {
   captureSavedResumeCleanup,
   chooseSavedResumeFreshLaunch,
@@ -6,6 +13,47 @@ import {
   type ResumeSpawnAdmission,
   type ResumeSpawnRefusal
 } from '../host-env/saved-resume-admission'
+
+function codexResumeInspection(ctx: PtySpawnOperationState, facts: PtySpawnExecutionFacts) {
+  const { args } = ctx
+  const identity = ctx.spawnOptions.codexSessionIdentity
+  const providerSession = args.resumeProviderSession
+  if (
+    !identity ||
+    args.launchAgent !== 'codex' ||
+    !providerSession ||
+    ctx.expectedWslDistro !== null ||
+    args.connectionId
+  ) {
+    return null
+  }
+  return async (adoptingOwner?: AgentSessionOwnerBinding) =>
+    ctx.deps.runtime
+      ? await ctx.deps.runtime.inspectCodexSessionResume({
+          codexHome: identity.codexHome,
+          providerSession,
+          ownPaneKey: facts.paneKey ?? undefined,
+          freshLaunch: true,
+          ...(adoptingOwner ? { adoptingOwner } : {})
+        })
+      : ({ kind: 'blocked', reason: 'unknown' } as const)
+}
+
+export async function prepareRecoveredCodexPtyResume(
+  ctx: PtySpawnOperationState,
+  facts: PtySpawnExecutionFacts
+): Promise<void> {
+  const inspect = codexResumeInspection(ctx, facts)
+  if (!ctx.args.agentSessionEnsure || !inspect) {
+    return
+  }
+  await prepareCodexSessionClaimAdoption({
+    registry: agentSessionOwners,
+    ...ctx.args.agentSessionEnsure,
+    inspect,
+    reconcile: reconcileAgentSessionOwnerListings
+  })
+}
 
 /** Capture the acquired pane's source once; only the physical-fresh branch judges its launch. */
 export async function prepareSavedPtyResume(
@@ -47,6 +95,14 @@ export async function prepareSavedPtyResume(
     }
     if (resumeSpawnRefusal(ctx.resumeAdmission)) {
       facts.suppressRefusedLaunch?.()
+      return
+    }
+    const inspect = codexResumeInspection(ctx, facts)
+    if (inspect) {
+      const ownership = await inspect()
+      if (ownership.kind !== 'ready') {
+        throw new CodexSessionResumeOwnershipError(ownership)
+      }
     }
   }
 }

@@ -1,3 +1,4 @@
+import type { CodexSessionHandoverIdentity } from './daemon-codex-handover'
 import type { AgentSessionOwnerBinding } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { SessionState, ShellReadyState } from './daemon-rpc-contract'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
@@ -21,6 +22,7 @@ export type SessionInfo = {
   rows: number
   createdAt: number
   agentSessionOwners?: AgentSessionOwnerBinding[]
+  codexSessionIdentity?: CodexSessionHandoverIdentity
 }
 
 /** Router/adapter metadata for legacy-session labels; never transmitted on the daemon wire. */

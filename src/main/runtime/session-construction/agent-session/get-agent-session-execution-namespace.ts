@@ -1,7 +1,6 @@
 import { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/workspace-removal-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type {
   AgentLaunchPreferences,
   RuntimeAgentSessionRpcCaller,
@@ -10,6 +9,7 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   canonicalizeAgentSessionIdentity,
+  localAgentSessionExecutionNamespace,
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -36,18 +36,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       // SSH target ids are not execution-namespace proof; keep legacy launches until attested routes can join claims.
       return null
     }
-    const wsl = parseWslUncPath(workspace.path)
-    const principal =
-      typeof process.getuid === 'function'
-        ? `uid:${process.getuid()}`
-        : `user:${process.env.USERNAME ?? ''}`
-    return {
-      machine: wsl ? 'wsl-host' : `native:${process.platform}`,
-      principal,
-      container: wsl ? `wsl:${wsl.distro.toLocaleLowerCase('en-US')}` : 'native',
-      // Merging account roots may conflict conservatively but cannot admit two TUIs owning one provider session.
-      providerRoot: `profile-default:${agent}`
-    }
+    return localAgentSessionExecutionNamespace(agent, workspace.path)
   }
 
   protected async executionOwnerSupportsAgentSessionOperation(

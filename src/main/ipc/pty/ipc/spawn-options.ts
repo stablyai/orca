@@ -47,6 +47,9 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (ctx.codexSessionIdentity) {
+    ctx.spawnOptions.codexSessionIdentity = ctx.codexSessionIdentity
+  }
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true
   }

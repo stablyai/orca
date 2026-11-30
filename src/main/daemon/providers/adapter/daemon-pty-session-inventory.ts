@@ -1,3 +1,4 @@
+import { isCodexSessionHandoverIdentity } from '../../protocol/daemon-codex-handover'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-emission'
 import { basename } from 'node:path'
@@ -71,6 +72,9 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
                 ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
                 ...(session.wslGuestRoot ? { wslGuestRoot: session.wslGuestRoot } : {}),
                 ...(session.state === 'exiting' ? { exiting: true as const } : {}),
+                ...(isCodexSessionHandoverIdentity(session.codexSessionIdentity)
+                  ? { codexSessionIdentity: { ...session.codexSessionIdentity } }
+                  : {}),
                 ...this.validatedAgentSessionOwners(session.agentSessionOwners)
               })
             )

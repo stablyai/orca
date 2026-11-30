@@ -1,3 +1,4 @@
+import { isCodexSessionHandoverIdentity } from '../protocol/daemon-codex-handover'
 import { performance } from 'node:perf_hooks'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonClientConnections } from './daemon-client-connections'
@@ -126,6 +127,9 @@ export class DaemonTerminalAdmission {
           ? { startupNotice: payload.startupNotice }
           : {}),
         startupCommandDelivery: payload.startupCommandDelivery,
+        ...(isCodexSessionHandoverIdentity(payload.codexSessionIdentity)
+          ? { codexSessionIdentity: payload.codexSessionIdentity }
+          : {}),
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
         shellOverride: payload.shellOverride,

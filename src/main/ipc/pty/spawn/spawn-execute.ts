@@ -31,6 +31,7 @@ import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
 import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
 import { isWslTerminalSpawn } from '../host-env/wsl-terminal-spawn'
+import { prepareRecoveredCodexPtyResume } from './spawn-resume'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -99,6 +100,7 @@ export async function executePtySpawn(
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
       await reconcileAgentSessionOwnerListings()
+      await prepareRecoveredCodexPtyResume(ctx, facts)
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
         if (ctx.pendingRegistrationPtyId) {

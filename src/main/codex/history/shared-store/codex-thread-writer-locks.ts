@@ -49,7 +49,8 @@ type ProbeSpec = { program: string; args: string[]; env?: NodeJS.ProcessEnv }
 async function startProbe(
   dirs: string[],
   hold: boolean,
-  threadIds: readonly string[] = []
+  threadIds: readonly string[] = [],
+  inspect = false
 ): Promise<LockHold | null> {
   const env = { ...process.env, ORCA_CODEX_THREAD_IDS: threadIds.join(',').toLowerCase() }
   if (process.platform === 'win32') {
@@ -60,13 +61,14 @@ async function startProbe(
         env: {
           ...env,
           ORCA_CODEX_THREAD_LOCKS: dirs.join('|'),
-          ORCA_CODEX_HOLD: hold ? '1' : '0'
+          ORCA_CODEX_HOLD: hold ? '1' : '0',
+          ORCA_CODEX_INSPECT: inspect ? '1' : '0'
         }
       },
       hold
     )
   }
-  const args = [hold ? 'hold' : 'sweep', ...dirs]
+  const args = [inspect ? 'inspect' : hold ? 'hold' : 'sweep', ...dirs]
   const perl = await runProbe(
     { program: await perlProgram(), args: ['-e', PERL_PROBE, '--', ...args], env },
     hold
@@ -74,6 +76,26 @@ async function startProbe(
   return perl?.answer === 'unavailable'
     ? runProbe({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env }, hold)
     : perl
+}
+
+/** Inspects only this conversation and never removes or recreates writer-lock files. */
+export async function probeCodexThreadWriterLock(
+  codexHome: string,
+  sessionId: string
+): Promise<'held' | 'idle' | 'unknown'> {
+  if (!THREAD_LOCK_NAME.test(`${sessionId}.lock`)) {
+    return 'unknown'
+  }
+  const locksDir = join(codexHome, WRITER_LOCKS)
+  try {
+    if (!(await lstatIfPresent(locksDir))) {
+      return 'idle'
+    }
+    const probe = await startProbe([locksDir], false, [sessionId], true)
+    return probe?.answer === 'held' || probe?.answer === 'idle' ? probe.answer : 'unknown'
+  } catch {
+    return 'unknown'
+  }
 }
 
 // A missing or unrunnable program; any other spawn error (EAGAIN, EMFILE) may pass, so stays busy.

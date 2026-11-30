@@ -1,3 +1,7 @@
+import type {
+  CodexSessionHandoverRequest,
+  CodexSessionHandoverResult
+} from '../../daemon/protocol/daemon-codex-handover'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   PtyFencedTerminationRequest,
@@ -61,6 +65,7 @@ export type PtySpawnOptions = {
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
+  codexSessionIdentity?: { codexHome: string; providerSessionId: string; transcriptPath: string }
   command?: string
   /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
   startupNotice?: string
@@ -141,6 +146,7 @@ export type IPtyProvider = {
   supportsAgentSessionClaims?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
   /** Whether missing claim metadata in this PTY's process listing proves absence. */
   providesAgentSessionOwnerListings?: (ptyId: string) => boolean
+  handoverIdleCodex?: (request: CodexSessionHandoverRequest) => Promise<CodexSessionHandoverResult>
   supportsFencedTermination?: (id: string) => boolean
   killFenced?: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** Whether fresh structured creates can replay one spawn across a lost relay response. */
