@@ -111,7 +111,7 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
       refusal: refuse(
         'agent_session_operation_invalid',
         { reason: 'codexSystemHomeMissing' },
-        settled.outcome.message
+        settled.outcome.message ?? ''
       ),
       newSession: true
     })
