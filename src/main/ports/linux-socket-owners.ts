@@ -1,5 +1,6 @@
 import { readdir, readlink } from 'node:fs/promises'
 import { runPortScanCommand } from './port-scan-command-client'
+import type { PortScanCommandRunner } from './port-scan-command-protocol'
 
 const LISTING_RETRY_SCANS = 9
 let scansUntilListingRetry = 0
@@ -7,7 +8,7 @@ let scansUntilListingRetry = 0
 /** Map listening socket inodes to the pid a full /proc walk keeps: the last holder in /proc's listing order. */
 export async function resolveLinuxSocketOwners(
   inodes: Set<number>,
-  options: { requireExact?: boolean } = {}
+  options: { requireExact?: boolean; runCommand?: PortScanCommandRunner } = {}
 ): Promise<Map<number, number>> {
   if (inodes.size === 0) {
     return new Map()
@@ -29,7 +30,8 @@ export async function resolveLinuxSocketOwners(
   }
   // One ls in the port-scan worker replaces ~one readlink promise per fd on Electron main.
   // The worker lists `<pid> socket:[<inode>]` holders of these inodes, then `seen <n>` well-formed socket rows.
-  const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes]).catch(() => null)
+  const runCommand = options.runCommand ?? runPortScanCommand
+  const listing = await runCommand('/bin/ls', [], undefined, [...inodes]).catch(() => null)
   const parsed = listing ? parseSocketHolderListing(listing.stdout) : null
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS

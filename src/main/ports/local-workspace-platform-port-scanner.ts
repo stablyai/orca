@@ -4,6 +4,7 @@ import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-non
 import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
 import { readWindowsProcessTable } from '../windows/windows-process-table'
 import { runPortScanCommand } from './port-scan-command-client'
+import type { PortScanCommandRunner } from './port-scan-command-protocol'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
 import {
@@ -87,9 +88,10 @@ export function parseNetstatListeningOutput(output: string): RawListeningPort[] 
 }
 
 export async function scanPlatformListeningPorts(
-  options: WorkspacePortScanOptions
+  options: WorkspacePortScanOptions,
+  runCommand: PortScanCommandRunner = runPortScanCommand
 ): Promise<PlatformListeningPortScan> {
-  const scan = await dispatchPlatformListeningPortScan(options)
+  const scan = await dispatchPlatformListeningPortScan(options, runCommand)
   if (scan.metadataAvailable) {
     rememberListenerMetadata(scan.ports)
     return scan
@@ -100,30 +102,30 @@ export async function scanPlatformListeningPorts(
 }
 
 async function dispatchPlatformListeningPortScan(
-  options: WorkspacePortScanOptions
+  options: WorkspacePortScanOptions,
+  runCommand: PortScanCommandRunner
 ): Promise<PlatformListeningPortScan> {
   if (process.platform === 'linux') {
-    return scanLinuxProcPorts(options)
+    return scanLinuxProcPorts(options, runCommand)
   }
   if (process.platform === 'darwin') {
-    return scanDarwinLsofPorts(options)
+    return scanDarwinLsofPorts(options, runCommand)
   }
   if (process.platform === 'win32') {
-    return scanWindowsNetstatPorts(options)
+    return scanWindowsNetstatPorts(options, runCommand)
   }
   throw new Error(`Port scanning is not supported on ${process.platform}`)
 }
 
 async function scanDarwinLsofPorts(
-  options: WorkspacePortScanOptions
+  options: WorkspacePortScanOptions,
+  runCommand: PortScanCommandRunner
 ): Promise<PlatformListeningPortScan> {
   const listeners = options.requireMetadata
     ? null
-    : await runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(
-        () => null
-      )
+    : await runCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(() => null)
   try {
-    const { stdout, spawnMs } = await runPortScanCommand(
+    const { stdout, spawnMs } = await runCommand(
       '/usr/sbin/lsof',
       [
         '-O',
@@ -146,7 +148,7 @@ async function scanDarwinLsofPorts(
     if (pidsNeedingMetadata.size === 0) {
       return { ports: hydrated, metadataAvailable: true }
     }
-    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata)
+    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata, runCommand)
     return {
       ports: hydrated.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
       metadataAvailable: true
@@ -160,12 +162,11 @@ async function scanDarwinLsofPorts(
 }
 
 async function scanWindowsNetstatPorts(
-  options: WorkspacePortScanOptions
+  options: WorkspacePortScanOptions,
+  runCommand: PortScanCommandRunner
 ): Promise<PlatformListeningPortScan> {
   // Why: `-p tcp` omits IPv6 sockets and netstat accepts one protocol, so list all and filter TCP rows.
-  const { stdout, spawnMs } = await runPortScanCommand(windowsSystem32Binary('netstat.exe'), [
-    '-ano'
-  ])
+  const { stdout, spawnMs } = await runCommand(windowsSystem32Binary('netstat.exe'), ['-ano'])
   const ports = parseNetstatListeningOutput(stdout)
   if (shouldSkipMetadataCommands(spawnMs, options)) {
     return { ports, metadataAvailable: false }
@@ -180,7 +181,8 @@ async function scanWindowsNetstatPorts(
 }
 
 async function scanLinuxProcPorts(
-  options: WorkspacePortScanOptions
+  options: WorkspacePortScanOptions,
+  runCommand: PortScanCommandRunner
 ): Promise<PlatformListeningPortScan> {
   const ownUid = process.getuid?.()
   const [tcp4, tcp6] = await Promise.all([
@@ -191,7 +193,8 @@ async function scanLinuxProcPorts(
   const inodeToPid = await resolveLinuxSocketOwners(
     new Set(sockets.map((socket) => socket.inode)),
     {
-      requireExact: options.requireMetadata
+      requireExact: options.requireMetadata,
+      runCommand
     }
   )
   const metadata = new Map<number, ProcessMetadata>()

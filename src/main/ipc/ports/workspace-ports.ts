@@ -7,9 +7,11 @@ import type {
   WorkspacePortKillResult,
   WorkspacePortPageProbeRequest,
   WorkspacePortPageProbeResult,
+  WorkspacePortProbe,
   WorkspacePortScanRequest,
   WorkspacePortScanResult
 } from '../../../shared/workspace/ports/workspace-ports'
+import { sameWorktreeProbes } from '../../ports/port-scan-command-client'
 import {
   getStoreWorkspacePortProbes,
   killWorkspacePort,
@@ -29,30 +31,41 @@ export function registerWorkspacePortIpcHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  const inFlightScans = new Map<string, Promise<WorkspacePortScanResult>>()
+  const inFlightScans: {
+    repoId: string | undefined
+    worktrees: WorkspacePortProbe[]
+    promise: Promise<WorkspacePortScanResult>
+  }[] = []
 
   ipc.handle(
     'workspacePorts:scan',
     (_event, rawArgs?: unknown): Promise<WorkspacePortScanResult> => {
       const args = parseScanRequest(rawArgs)
       const worktrees = getStoreWorkspacePortProbes(store, args?.repoId)
-      const key = JSON.stringify(
-        worktrees
-          .map((worktree) => [worktree.id, worktree.repoId, worktree.displayName, worktree.path])
-          .sort(([a], [b]) => String(a).localeCompare(String(b)))
+      const existing = inFlightScans.find(
+        (entry) => entry.repoId === args?.repoId && sameWorktreeProbes(entry.worktrees, worktrees)
       )
-      const existing = inFlightScans.get(key)
       if (existing) {
-        return existing
+        return existing.promise
       }
 
-      const promise = scanWorkspacePortProbes(worktrees).finally(() => {
-        if (inFlightScans.get(key) === promise) {
-          inFlightScans.delete(key)
+      const entry: {
+        repoId: string | undefined
+        worktrees: WorkspacePortProbe[]
+        promise: Promise<WorkspacePortScanResult>
+      } = {
+        repoId: args?.repoId,
+        worktrees,
+        promise: Promise.resolve({ platform: process.platform, scannedAt: 0, ports: [] })
+      }
+      entry.promise = scanWorkspacePortProbes(worktrees).finally(() => {
+        const index = inFlightScans.indexOf(entry)
+        if (index !== -1) {
+          inFlightScans.splice(index, 1)
         }
       })
-      inFlightScans.set(key, promise)
-      return promise
+      inFlightScans.push(entry)
+      return entry.promise
     }
   )
 

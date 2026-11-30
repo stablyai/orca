@@ -1,9 +1,11 @@
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { runPortScanCommand } from './port-scan-command-client'
+import type { PortScanCommandRunner } from './port-scan-command-protocol'
 import type { ProcessMetadata } from './local-workspace-port-scan-state'
 
 export async function loadDarwinProcessMetadata(
-  pids: Set<number>
+  pids: Set<number>,
+  runCommand: PortScanCommandRunner = runPortScanCommand
 ): Promise<Map<number, ProcessMetadata>> {
   const result = new Map<number, ProcessMetadata>()
   const pidList = Array.from(pids).join(',')
@@ -13,12 +15,12 @@ export async function loadDarwinProcessMetadata(
 
   // Why (#11161): sequential, not Promise.all — the probe worker dispatches one
   // command at a time, so issuing both at once would only queue the second.
-  const cwdOutput = await runPortScanCommand(
+  const cwdOutput = await runCommand(
     '/usr/sbin/lsof',
     ['-O', ...LSOF_NONBLOCKING_ARGS, '-a', '-p', pidList, '-d', 'cwd', '-Fn'],
     'attribution'
   )
-  const commandOutput = await runPortScanCommand(
+  const commandOutput = await runCommand(
     '/bin/ps',
     ['-p', pidList, '-o', 'pid=', '-o', 'command='],
     'attribution'

@@ -15,7 +15,8 @@ import {
 import { considerAdvertisedUrl } from './advertised-url-cache-update'
 import {
   lookupBestAdvertisedUrl,
-  shouldEvictAdvertisedUrlAfterScan
+  reconcileAttributedAdvertisedUrls,
+  reconcileObservedAdvertisedUrls
 } from './advertised-url-reconciliation'
 import { ownRetainedString } from '../../shared/text/own-retained-string'
 
@@ -245,53 +246,37 @@ export class AdvertisedUrlWatcher {
     )
   }
 
+  reconcileAttributedPorts(
+    worktrees: readonly { id: string }[],
+    attributedPorts: readonly {
+      port: { port: number; pid?: number }
+      owner?: { worktreeId: string }
+    }[]
+  ): void {
+    reconcileAttributedAdvertisedUrls({
+      worktrees,
+      attributedPorts,
+      cache: this.cache,
+      scanSnapshots: this.scanSnapshots,
+      validationBaselines: this.validationBaselines,
+      startupAbsentAllowances: this.startupAbsentAllowances,
+      maxScanSnapshots: MAX_ADVERTISED_URL_SCAN_SNAPSHOTS,
+      emitChange: (event) => this.emitChange(event)
+    })
+  }
+
   private reconcileObservedWorkspaces(
     observations: ReadonlyMap<string, Map<number, number | undefined>>
   ): void {
-    const removedEvents: AdvertisedUrlChangeEvent[] = []
-
-    for (const [key, entry] of this.cache) {
-      const worktreeId = worktreeIdFromCacheKey(key, entry.port)
-      const observedByPort = observations.get(worktreeId)
-      if (!observedByPort) {
-        continue
-      }
-      const current = observedByPort.has(entry.port)
-        ? ({ kind: 'present', pid: observedByPort.get(entry.port) } as const)
-        : ({ kind: 'absent' } as const)
-
-      if (
-        shouldEvictAdvertisedUrlAfterScan({
-          key,
-          entry,
-          current,
-          validationBaselines: this.validationBaselines,
-          startupAbsentAllowances: this.startupAbsentAllowances
-        })
-      ) {
-        this.cache.delete(key)
-        this.validationBaselines.delete(key)
-        this.startupAbsentAllowances.delete(key)
-        removedEvents.push({ worktreeId, port: entry.port })
-      } else if (entry.validatedListenerPid === undefined) {
-        this.validationBaselines.set(key, current)
-      }
-    }
-
-    for (const [worktreeId, observedByPort] of observations) {
-      this.scanSnapshots.delete(worktreeId)
-      this.scanSnapshots.set(worktreeId, new Map(observedByPort))
-      while (this.scanSnapshots.size > MAX_ADVERTISED_URL_SCAN_SNAPSHOTS) {
-        const oldest = this.scanSnapshots.keys().next()
-        if (oldest.done || oldest.value === worktreeId) {
-          break
-        }
-        this.scanSnapshots.delete(oldest.value)
-      }
-    }
-    for (const event of removedEvents) {
-      this.emitChange(event)
-    }
+    reconcileObservedAdvertisedUrls({
+      observations,
+      cache: this.cache,
+      scanSnapshots: this.scanSnapshots,
+      validationBaselines: this.validationBaselines,
+      startupAbsentAllowances: this.startupAbsentAllowances,
+      maxScanSnapshots: MAX_ADVERTISED_URL_SCAN_SNAPSHOTS,
+      emitChange: (event) => this.emitChange(event)
+    })
   }
 
   /** SSH scans span workspaces; evict mismatched listener PIDs and pin only the winning URL. */
