@@ -26,6 +26,7 @@ export function bindTerminalPaneStatusLifecycle(
     agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
       (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+    modelWaitScreen: (paneKey) => runtime?.readCodexModelWaitScreen(paneKey),
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false

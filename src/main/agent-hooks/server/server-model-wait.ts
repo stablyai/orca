@@ -19,6 +19,10 @@ export type TerminalModelWait = {
   stillWaiting: () => boolean
   /** The screen shows a tool running: model time can only start after it. */
   toolSeenRunning: () => void
+  /** Codex's reply area a few seconds after the stretch's hook; absent until then, or after a restart. */
+  startScreen?: string
+  /** The reply area moved since `startScreen` (a reply streamed): the stopwatch starts again from now. */
+  outputSeen: (screen: string) => void
   /** The lead agent's transcript, as its last hook named it. */
   transcriptPath?: string
   /** What this stretch's transcript read found (undefined before one): a repeat look needs no read,
@@ -44,7 +48,11 @@ type PaneModelWait = {
   transcriptPath?: string
   /** The stretch (its `since`) whose transcript was read, and what the read found. */
   transcriptRead?: { since: number; read: TranscriptToolReturn }
+  startScreen?: string
 }
+
+// Codex draws a finished tool's output right after its hook; the reply area is read after that.
+const START_SCREEN_DELAY_MS = 5_000
 
 // Interrupt: the only hook an Esc-cancelled Codex turn fires.
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd', 'Interrupt'])
@@ -56,6 +64,8 @@ const TOOL_ENDS = new Set(['PostToolUse', 'PostToolUseFailure'])
 export abstract class AgentHookServerModelWait extends AgentHookServerIngestNormalization {
   private readonly modelWaits = new Map<string, PaneModelWait>()
   private readonly modelWaitTimers = new PaneTimers()
+  /** Codex panes' start-of-stretch screen reads: a reply streams with no hook, and no rollout row. */
+  private readonly startScreenTimers = new PaneTimers()
   /** Panes whose Claude has sent PostToolBatch: an open tool there is tool time, in every turn. */
   private readonly batchingPanes = new Set<string>()
 
@@ -107,6 +117,15 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     const wait = this.startModelWait(paneKey, now, agent)
     wait.since = now
+    wait.startScreen = undefined
+    if (agent === 'codex' && lead) {
+      this.startScreenTimers.defer(paneKey, START_SCREEN_DELAY_MS, (key) => {
+        const current = this.modelWaits.get(key)
+        if (current === wait && wait.since === now) {
+          wait.startScreen = this.terminalPaneLifecycle?.modelWaitScreen?.(key)
+        }
+      })
+    }
     wait.session = session ?? wait.session
     if (lead) {
       wait.transcriptPath = event.providerSession?.transcriptPath ?? wait.transcriptPath
@@ -167,6 +186,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     this.modelWaits.delete(from)
     this.modelWaits.set(toPaneKey, wait)
     this.modelWaitTimers.move(from, toPaneKey)
+    this.startScreenTimers.move(from, toPaneKey)
     // A wait whose timer already fired (its screen look still running) needs one at its new key.
     this.modelWaitTimers.deferUnlessPending(
       toPaneKey,
@@ -191,6 +211,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   protected clearModelWaits(): void {
     this.modelWaits.clear()
     this.modelWaitTimers.clear()
+    this.startScreenTimers.clear()
     this.batchingPanes.clear()
   }
 
@@ -212,6 +233,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   private endModelWait(paneKey: string): void {
     this.modelWaits.delete(paneKey)
     this.modelWaitTimers.cancel(paneKey)
+    this.startScreenTimers.cancel(paneKey)
   }
 
   private async modelWaitElapsed(paneKey: string): Promise<void> {
@@ -251,6 +273,11 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
           stillWaiting: () => this.modelWaits.get(paneKey) === wait && wait.since === since,
           toolSeenRunning: () => {
             wait.since = Date.now()
+          },
+          ...(wait.startScreen !== undefined ? { startScreen: wait.startScreen } : {}),
+          outputSeen: (screen) => {
+            wait.since = Date.now()
+            wait.startScreen = screen
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
           toolReturn: () =>

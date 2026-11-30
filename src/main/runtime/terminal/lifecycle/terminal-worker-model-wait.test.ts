@@ -104,7 +104,8 @@ function stalledStretch(): TerminalModelWait {
     toolSeenRunning: () => {},
     // No transcriptPath, so the transcript is never read: the generic wording, as before.
     toolReturn: () => undefined,
-    setToolReturn: () => {}
+    setToolReturn: () => {},
+    outputSeen: () => {}
   }
 }
 
@@ -277,9 +278,19 @@ describe('a terminal Codex worker waiting on its model', () => {
   })
 
   /** Hooks quiet since the tool's PostToolUse; a restarted app's stretch starts later, at its hydration. */
-  function codexStretch(transcriptPath: string, since: number): TerminalModelWait {
+  function codexStretch(
+    transcriptPath: string,
+    since: number,
+    startScreen?: string
+  ): TerminalModelWait & { seen: string[] } {
     let read: TranscriptToolReturn | undefined
+    const seen: string[] = []
     return {
+      seen,
+      ...(startScreen !== undefined ? { startScreen } : {}),
+      outputSeen: (screen) => {
+        seen.push(screen)
+      },
       agent: 'codex',
       since,
       turnKey: `turn-${since}`,
@@ -349,5 +360,18 @@ describe('a terminal Codex worker waiting on its model', () => {
     const recent = rollout([item(MINUTE, { type: 'custom_tool_call_output', call_id: 'call_c' })])
     await look(watcher, codexStretch(recent, Date.now() - 10 * MINUTE))
     expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
+  })
+
+  it('counts a reply that streamed after the tool and paused for the looks as output, not a stall', async () => {
+    db = new OrchestrationDb(':memory:')
+    const { runId } = localRoute(db)
+    const status = '• Working (10m 02s • esc to interrupt)'
+    // What the pane showed just after the tool, and now: a reply streamed in, then paused.
+    const watcher = observer(db, ['• Ran make', status, '• Here is what I found so far'])
+    const wait = codexStretch(rollout(stuck()), Date.now() - 12 * MINUTE, '• Ran make')
+    expect(await look(watcher, wait)).toBe(true)
+    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([])
+    // The stopwatch starts again from the reply's screen.
+    expect(wait.seen).toEqual(['• Ran make\n• Here is what I found so far'])
   })
 })

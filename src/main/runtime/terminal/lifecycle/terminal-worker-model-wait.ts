@@ -55,6 +55,12 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return true
     }
     if (codex) {
+      // A reply that streamed since the stretch began, and paused for these looks, is output.
+      const screen = codexReplyScreen(after)
+      if (wait.startScreen !== undefined && screen !== wait.startScreen) {
+        wait.outputSeen(screen)
+        return true
+      }
       return this.observeCodexModelWait(handle, paneKey, wait, stamp)
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
@@ -72,6 +78,17 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       this.reportTerminalModelWait(handle, paneKey, wait, toolReturnedAt)
     }
     return true
+  }
+
+  /** The pane's Codex reply area, for the start of a stretch: a worker pane only. */
+  readCodexModelWaitScreen(paneKey: string): string | undefined {
+    const handle = this.getTerminalHandleForPaneKey(paneKey)
+    const ptyId = handle ? this.resolveLeafForHandle(handle)?.ptyId : undefined
+    if (!handle || !ptyId || !this.modelWaitTarget(handle, paneKey)) {
+      return undefined
+    }
+    const lines = this.readLiveTerminalScreenLines(ptyId)
+    return lines ? codexReplyScreen(lines) : undefined
   }
 
   /** Codex writes no item while a reply streams, so only a tool's output left last says stuck. */
