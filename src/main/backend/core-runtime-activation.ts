@@ -202,6 +202,7 @@ export async function activateBackendRuntime(
       }
     }
   })
+  runtime.beginOrchestrationDbStartupOpen()
   profileShutdown.paneGrids = runtime
   profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
