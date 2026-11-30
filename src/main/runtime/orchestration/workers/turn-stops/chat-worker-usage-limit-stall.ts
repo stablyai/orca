@@ -171,7 +171,14 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     this.armed.get(dispatchId)?.cancel()
     this.armed.delete(dispatchId)
     this.exhausted.delete(dispatchId)
-    if (this.exhausted.size === 0) {
+    this.keepProbing()
+  }
+
+  /** While any reminder that gave up is still owed, one probe stays armed; none once all are gone. */
+  private keepProbing(): void {
+    if (this.exhausted.size > 0) {
+      this.probeLater()
+    } else {
       this.probe?.cancel()
       this.probe = undefined
     }
@@ -263,7 +270,13 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     owner: symbol
   ): Promise<void> {
     const owns = () => this.armed.get(dispatchId)?.owner === owner
-    const done = () => owns() && this.armed.delete(dispatchId)
+    // Whatever this attempt did, the others that gave up keep their probe.
+    const done = () => {
+      if (owns()) {
+        this.armed.delete(dispatchId)
+      }
+      this.keepProbing()
+    }
     try {
       const before = owns() ? this.read(dispatchId, report) : null
       if (!before) {
