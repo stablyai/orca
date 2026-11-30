@@ -17,6 +17,8 @@ export const ORCAD_RELEASE_METADATA_TIMEOUT_MS = 15_000
 
 const SHA256_LINE_RE = /^([a-f0-9]{64})\s+\*?(.+)$/iu
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+const MAX_REDIRECT_HOPS = 10
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
 export type OrcadReleaseCandidate = {
   tag: string
@@ -25,6 +27,7 @@ export type OrcadReleaseCandidate = {
   sha256: string
   archiveUrl: string
   sumsUrl: string
+  allowLoopbackHttp: boolean
 }
 
 export type OrcadReleaseLookupResult =
@@ -32,27 +35,63 @@ export type OrcadReleaseLookupResult =
   | { kind: 'not-available' }
   | { kind: 'error'; message: string }
 
-function normalizeBaseUrl(rawUrl: string): URL {
-  const trimmed = rawUrl.trim().replace(/\/+$/u, '')
-  const parsed = new URL(trimmed)
+export function assertAllowedOrcadUpdateUrl(rawUrl: string, allowLoopbackHttp: boolean): URL {
+  const parsed = new URL(rawUrl)
   if (parsed.protocol === 'https:') {
     return parsed
   }
-  if (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname)) {
+  if (allowLoopbackHttp && parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname)) {
     return parsed
   }
-  throw new Error('Orca server update release URL must use HTTPS (or loopback HTTP for tests)')
+  throw new Error('Orca server update URL must use HTTPS (or loopback HTTP for tests).')
 }
 
 export function resolveOrcadReleasesBaseUrl(
   explicitOverride?: string,
   env: NodeJS.ProcessEnv = process.env
-): URL {
+): { base: URL; allowLoopbackHttp: boolean } {
   const candidate = explicitOverride?.trim() || env[ORCAD_TEST_RELEASE_BASE_URL_ENV]?.trim()
   if (candidate) {
-    return normalizeBaseUrl(candidate)
+    const trimmed = candidate.replace(/\/+$/u, '')
+    const base = assertAllowedOrcadUpdateUrl(trimmed, true)
+    return { base, allowLoopbackHttp: base.protocol === 'http:' }
   }
-  return new URL(DEFAULT_ORCAD_RELEASES_BASE_URL)
+  return { base: new URL(DEFAULT_ORCAD_RELEASES_BASE_URL), allowLoopbackHttp: false }
+}
+
+/** Validate every redirect hop stays on HTTPS (or loopback HTTP when the test override is active). */
+export function createCheckedOrcadUpdateFetcher(
+  baseFetcher: MainHttpClient['fetch'],
+  allowLoopbackHttp: boolean
+): MainHttpClient['fetch'] {
+  return async (url, init) => {
+    let currentUrl = assertAllowedOrcadUpdateUrl(url, allowLoopbackHttp).toString()
+    let method = init?.method ?? 'GET'
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+      const response = await baseFetcher(currentUrl, { ...init, method, redirect: 'manual' })
+      if (response.url) {
+        assertAllowedOrcadUpdateUrl(response.url, allowLoopbackHttp)
+      }
+      if (!REDIRECT_STATUSES.has(response.status)) {
+        return response
+      }
+      const location = response.headers.get('location')
+      await response.body?.cancel().catch(() => undefined)
+      if (!location) {
+        throw new Error(`Redirect response (${response.status}) was missing a Location header.`)
+      }
+      if (hop === MAX_REDIRECT_HOPS) {
+        throw new Error('Too many redirects while fetching Orca server release.')
+      }
+      const nextUrl = new URL(location, currentUrl)
+      assertAllowedOrcadUpdateUrl(nextUrl.toString(), allowLoopbackHttp)
+      currentUrl = nextUrl.toString()
+      if (response.status === 303 && method !== 'HEAD') {
+        method = 'GET'
+      }
+    }
+    throw new Error('Too many redirects while fetching Orca server release.')
+  }
 }
 
 /** Parse GNU sha256sum output and require an exact asset filename match with no conflicting entries. */
@@ -83,12 +122,13 @@ export function parseOrcadSha256Sums(content: string, asset: string): string | n
 export async function fetchOrcadReleaseSha256(
   sumsUrl: string,
   asset: string,
-  fetcher: MainHttpClient['fetch']
+  fetcher: MainHttpClient['fetch'],
+  allowLoopbackHttp = false
 ): Promise<
   { kind: 'ok'; sha256: string } | { kind: 'missing' } | { kind: 'error'; message: string }
 > {
-  const response = await fetcher(sumsUrl, {
-    redirect: 'follow',
+  const checkedFetcher = createCheckedOrcadUpdateFetcher(fetcher, allowLoopbackHttp)
+  const response = await checkedFetcher(sumsUrl, {
     cache: 'no-store',
     signal: AbortSignal.timeout(ORCAD_RELEASE_METADATA_TIMEOUT_MS)
   })
@@ -123,8 +163,9 @@ export async function resolveLatestStableOrcadRelease(input: {
     return { kind: 'not-available' }
   }
   let base: URL
+  let allowLoopbackHttp: boolean
   try {
-    base = resolveOrcadReleasesBaseUrl(input.releaseBaseUrl, input.env)
+    ;({ base, allowLoopbackHttp } = resolveOrcadReleasesBaseUrl(input.releaseBaseUrl, input.env))
   } catch (error) {
     return {
       kind: 'error',
@@ -149,6 +190,7 @@ export async function resolveLatestStableOrcadRelease(input: {
       }
     }
     const target = new URL(location, latestUrl)
+    assertAllowedOrcadUpdateUrl(target.toString(), allowLoopbackHttp)
     const tagPrefix = `${basePath}/tag/`
     if (target.origin !== base.origin || !target.pathname.startsWith(tagPrefix)) {
       return {
@@ -174,7 +216,7 @@ export async function resolveLatestStableOrcadRelease(input: {
     const downloadBase = `${base.origin}${basePath}/download/${encodeURIComponent(tag)}`
     const sumsUrl = `${downloadBase}/${ORCAD_TARBALL_SHA256SUMS_FILENAME}`
     const archiveUrl = `${downloadBase}/${encodeURIComponent(asset)}`
-    const sums = await fetchOrcadReleaseSha256(sumsUrl, asset, input.fetcher)
+    const sums = await fetchOrcadReleaseSha256(sumsUrl, asset, input.fetcher, allowLoopbackHttp)
     if (sums.kind === 'missing') {
       // Server tarballs publish right after the release tag; wait until the checksum manifest lands.
       return { kind: 'not-available' }
@@ -184,7 +226,15 @@ export async function resolveLatestStableOrcadRelease(input: {
     }
     return {
       kind: 'available',
-      candidate: { tag, version, asset, sha256: sums.sha256, archiveUrl, sumsUrl }
+      candidate: {
+        tag,
+        version,
+        asset,
+        sha256: sums.sha256,
+        archiveUrl,
+        sumsUrl,
+        allowLoopbackHttp
+      }
     }
   } catch (error) {
     return {

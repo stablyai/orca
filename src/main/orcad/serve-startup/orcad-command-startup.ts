@@ -55,7 +55,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       requestFailedExit: (reason) =>
         requestShutdown(`update health check failed: ${reason}`, undefined, 1)
     })
-    if (settled === 'rolled-back') {
+    if (settled.outcome === 'rolled-back') {
       return
     }
   }

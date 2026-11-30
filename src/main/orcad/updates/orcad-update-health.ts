@@ -4,13 +4,22 @@ import {
   safeRealpathSync,
   type OrcadTarballInstall
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
-import { cleanupAfterHealthyOrcadUpdate } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
+import {
+  cleanupAfterHealthyOrcadUpdate,
+  pruneOrcadReleases
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
 import {
   clearOrcadUpdateState,
   readOrcadUpdateStateSync,
   rollbackOrcadPendingUpdate
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
 import type { ServeReadiness } from '../../server/serve-readiness'
+
+export type PendingOrcadUpdateSettlement = {
+  outcome: 'none' | 'confirmed' | 'rolled-back'
+  /** Background disk cleanup promise (never blocks readiness notification). */
+  cleanup: Promise<void>
+}
 
 export function evaluateOrcadUpdateHealth(input: {
   readiness: ServeReadiness
@@ -48,15 +57,21 @@ function sendServeReadyMessage(version: string, runtimeId: string): void {
   }
 }
 
-/** Verify pending post-update health on startup; confirm and clean up on pass, or roll back and exit non-zero on fail. */
+/** Verify pending post-update health on startup; acknowledge immediately on pass and clean up in the background. */
 export async function settlePendingOrcadUpdateHealth(input: {
   install: OrcadTarballInstall
   readiness: ServeReadiness
   appVersion: string
   requestFailedExit: (reason: string) => void
   notifyReady?: (version: string, runtimeId: string) => void
-}): Promise<'none' | 'confirmed' | 'rolled-back'> {
+  runCleanup?: (
+    installRoot: string,
+    activeVersion: string,
+    previousVersion?: string
+  ) => Promise<void>
+}): Promise<PendingOrcadUpdateSettlement> {
   const notifyReady = input.notifyReady ?? sendServeReadyMessage
+  const runCleanup = input.runCleanup ?? cleanupAfterHealthyOrcadUpdate
   const state = readOrcadUpdateStateSync(input.install.installRoot)
   const targetMatches =
     state?.phase === 'pending-health' &&
@@ -65,7 +80,13 @@ export async function settlePendingOrcadUpdateHealth(input: {
 
   if (!targetMatches) {
     notifyReady(input.appVersion, input.readiness.runtimeId)
-    return 'none'
+    // Reclaim abandoned uninstalled downloads from previous sessions without delaying startup.
+    const cleanup = pruneOrcadReleases(input.install.installRoot, {
+      activeVersion: input.appVersion
+    }).catch((error: unknown) => {
+      console.warn('[orcad] background release pruning skipped:', error)
+    })
+    return { outcome: 'none', cleanup }
   }
 
   const verdict = evaluateOrcadUpdateHealth({
@@ -81,17 +102,18 @@ export async function settlePendingOrcadUpdateHealth(input: {
       console.error('[orcad] rollback after failed health check encountered an error:', error)
     }
     input.requestFailedExit(verdict.reason)
-    return 'rolled-back'
+    return { outcome: 'rolled-back', cleanup: Promise.resolve() }
   }
 
   await clearOrcadUpdateState(input.install.installRoot)
-  await cleanupAfterHealthyOrcadUpdate(
+  // Notify before recursive filesystem cleanup so slow disks cannot trigger a false health timeout.
+  notifyReady(input.appVersion, input.readiness.runtimeId)
+  const cleanup = runCleanup(
     input.install.installRoot,
     input.appVersion,
     basename(state.previousRelease)
   ).catch((error: unknown) => {
     console.warn('[orcad] post-update cleanup skipped:', error)
   })
-  notifyReady(input.appVersion, input.readiness.runtimeId)
-  return 'confirmed'
+  return { outcome: 'confirmed', cleanup }
 }

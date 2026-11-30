@@ -34,7 +34,7 @@ import {
   SERVE_RUNTIME_ENV
 } from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { findBundledWebClientRoot } from '../../shared/web-client/bundled-web-client-root'
-import { resolveLocalServeRuntime, serveWithOrcad } from './serve/startup/serve-orcad-launch'
+import { tryServeWithOrcad } from './serve/startup/serve-orcad-launch'
 import { findAppSpeechRecognizerDir } from './app-launch/serve-speech-recognizer'
 import {
   serveOptionArgs,
@@ -191,34 +191,21 @@ async function serveWithSelectedRuntime(
   userDataPath: string,
   tarballUpdate?: SupervisedOrcadTarballUpdate | null
 ): Promise<number> {
-  const selection = await resolveLocalServeRuntime({
+  const appRoot = resolveAppRoot()
+  const orcadExit = await tryServeWithOrcad({
     executable,
-    appRoot: resolveAppRoot(),
+    appRoot,
+    args,
     userDataPath,
-    usesMacUpdateHandoff: args.recipeJson !== true && getMacAppBundlePath(executable) !== null
+    usesMacUpdateHandoff: args.recipeJson !== true && getMacAppBundlePath(executable) !== null,
+    baseEnv: stripElectronRunAsNode(process.env),
+    webClientRoot: findBundledWebClientRoot(appRoot),
+    speechRecognizerDir: findAppSpeechRecognizerDir(appRoot),
+    appImagePath: servedAppImageForBrowser(executable),
+    tarballUpdate,
+    refuseIfProfileServed
   })
-  if (selection.kind === 'orcad') {
-    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
-    const refusal = args.supervise ? await refuseIfProfileServed(args, userDataPath) : null
-    if (refusal !== null) {
-      return refusal
-    }
-    process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
-    return serveWithOrcad(
-      selection,
-      args,
-      userDataPath,
-      stripElectronRunAsNode(process.env),
-      findBundledWebClientRoot(resolveAppRoot()),
-      findAppSpeechRecognizerDir(resolveAppRoot()),
-      servedAppImageForBrowser(executable),
-      tarballUpdate
-    )
-  }
-  if (selection.reason) {
-    process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
-  }
-  return serveWithElectron(executable, args, userDataPath)
+  return orcadExit ?? serveWithElectron(executable, args, userDataPath)
 }
 
 /** The file, not the FUSE mount: it outlives this process and keeps its path across updates. */

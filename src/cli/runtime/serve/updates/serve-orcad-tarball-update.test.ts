@@ -1,6 +1,14 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
-import { chmodSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -18,7 +26,7 @@ import {
   readOrcadUpdateStateSync,
   writeOrcadUpdateState
 } from '../../../../shared/remote-runtime/orcad-distribution/orcad-tarball-update-state'
-import { waitForOrcadChildWithHealthCheck } from '../startup/serve-orcad-launch'
+import { waitForOrcadChildWithHealthCheck } from './serve-orcad-health-watch'
 import { superviseServeService } from '../supervision/serve-supervised-service'
 import { createSupervisedOrcadTarballUpdate } from './serve-orcad-tarball-update'
 
@@ -271,5 +279,87 @@ describe('serve-orcad-tarball-update', () => {
     expect(code).toBe(0)
     expect(execCalls).toEqual([join(realpathSync(root), 'bin', 'orca-ide')])
     expect(writeBrake).not.toHaveBeenCalled()
+  })
+
+  it('does not roll back when graceful SIGTERM stops child cleanly before ready, and recovers from interrupted migration or failed execve', async () => {
+    const stoppingChild = fakeChild()
+    const onStopFail = vi.fn()
+    const stopPromise = waitForOrcadChildWithHealthCheck(stoppingChild, {
+      targetVersion: '1.4.285',
+      timeoutMs: 5_000,
+      onHealthFailure: onStopFail
+    })
+    process.emit('SIGTERM', 'SIGTERM')
+    expect(stoppingChild.killedSignals).toContain('SIGTERM')
+    // orcad handles SIGTERM and exits cleanly with code 0, signal null.
+    stoppingChild.emit('exit', 0, null)
+    expect(await stopPromise).toBe(0)
+    expect(onStopFail).not.toHaveBeenCalled()
+
+    // Interrupted flat migration: current points to releases/1.4.285 while bin/orca-ide is still flat.
+    const flatRoot = await makeTempDir('orca-interrupted-mig-')
+    writeVersionedInstall(flatRoot, ['1.4.214', '1.4.285'], '1.4.285')
+    // Overwrite root bin/orca-ide with a flat launcher to simulate crash before writeStableOrcadLauncher.
+    mkdirSync(join(flatRoot, 'orcad', 'out', 'cli'), { recursive: true })
+    mkdirSync(join(flatRoot, 'runtimes', 'node-test', 'bin'), { recursive: true })
+    const sel = join(flatRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
+    mkdirSync(dirname(sel), { recursive: true })
+    writeFileSync(sel, '// select\n')
+    writeFileSync(join(flatRoot, 'orcad', 'orcad-server.js'), '// server\n')
+    writeFileSync(join(flatRoot, 'orcad', 'out', 'cli', 'index.js'), '// cli\n')
+    writeFileSync(
+      join(flatRoot, 'VERSION'),
+      'orca 1.4.214\norcad 0.1.0+deadbeef1234\nnode 24.22.3\ntarget linux-x64-glibc\n'
+    )
+    writeFileSync(join(flatRoot, 'bin', 'orca-ide'), '#!/bin/sh\necho flat\n', { mode: 0o755 })
+    const flatInstall = detectOrcadTarballInstall(flatRoot)!
+    const execCalls: string[] = []
+    const recoverUpdater = createSupervisedOrcadTarballUpdate({
+      install: flatInstall,
+      argv: ['/node', '/cli/index.js', 'serve', '--supervise'],
+      env: {},
+      execve: (file) => execCalls.push(file),
+      log: () => undefined,
+      probe: async () => null
+    })
+    await recoverUpdater.reexecIfSuperseded(() => false)
+    expect(execCalls).toHaveLength(1)
+    expect(readFileSync(join(flatRoot, 'bin', 'orca-ide'), 'utf8')).toContain(
+      'exec "$root/current/bin/orca-ide" "$@"'
+    )
+
+    // Failed execve rolls back pending update and clears superseded state so old server can restart.
+    const execFailRoot = await makeTempDir('orca-exec-fail-')
+    writeVersionedInstall(execFailRoot, ['1.4.214', '1.4.285'], '1.4.285')
+    await writeOrcadUpdateState(execFailRoot, {
+      schemaVersion: 1,
+      phase: 'pending-health',
+      fromVersion: '1.4.214',
+      targetVersion: '1.4.285',
+      previousRelease: 'releases/1.4.214',
+      targetRelease: 'releases/1.4.285',
+      attempts: 0,
+      requestedAtMs: Date.now()
+    })
+    const oldInstall = detectOrcadTarballInstall(
+      join(execFailRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.214')
+    )!
+    const failUpdater = createSupervisedOrcadTarballUpdate({
+      install: oldInstall,
+      argv: ['/node', '/cli/index.js', 'serve', '--supervise'],
+      env: {},
+      execve: () => {
+        throw new Error('EACCES')
+      },
+      log: () => undefined,
+      probe: async () => null
+    })
+    const reason = await failUpdater.reexecIfSuperseded(() => false)
+    expect(reason).toContain('EACCES')
+    expect(failUpdater.isCurrentSuperseded()).toBe(false)
+    expect(resolveOrcadCurrentReleasePath(execFailRoot)).toBe(
+      realpathSync(join(execFailRoot, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))
+    )
+    expect(readOrcadUpdateStateSync(execFailRoot)?.phase).toBe('rolled-back')
   })
 })

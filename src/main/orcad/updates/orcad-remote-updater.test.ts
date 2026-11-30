@@ -350,8 +350,9 @@ describe('OrcadRemoteUpdater', () => {
       requestFailedExit: vi.fn(),
       notifyReady: (version, runtimeId) => notified.push({ version, runtimeId })
     })
-    expect(settled).toBe('confirmed')
+    expect(settled.outcome).toBe('confirmed')
     expect(notified).toEqual([{ version: '1.4.285', runtimeId: 'rt_new' }])
+    await settled.cleanup
     expect(readOrcadUpdateStateSync(root)).toBeNull()
     // Migrated flat leftovers at root are cleaned while previous release stays for rollback.
     expect(existsSync(join(root, 'orcad'))).toBe(false)
@@ -410,7 +411,7 @@ describe('OrcadRemoteUpdater', () => {
       requestFailedExit: failedExit,
       notifyReady
     })
-    expect(settled).toBe('rolled-back')
+    expect(settled.outcome).toBe('rolled-back')
     expect(failedExit).toHaveBeenCalledTimes(1)
     expect(notifyReady).not.toHaveBeenCalled()
     expect(resolveOrcadCurrentReleasePath(root)).toBe(
@@ -474,5 +475,123 @@ describe('OrcadRemoteUpdater', () => {
     })
     const insecureResult = await insecure.check('rt_1')
     expect(insecureResult.status.state).toBe('error')
+  })
+
+  it('prunes superseded abandoned downloads, enforces HTTPS redirects, serializes RPCs, and acknowledges ready before cleanup', async () => {
+    const root = await makeTempDir('orca-repair-checks-')
+    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.200'), '1.4.200')
+    writeReleaseTree(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'), '1.4.214')
+    mkdirSync(join(root, 'bin'), { recursive: true })
+    writeFileSync(
+      join(root, 'bin', 'orca-ide'),
+      '#!/bin/sh\nroot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)\nexec "$root/current/bin/orca-ide" "$@"\n',
+      { mode: 0o755 }
+    )
+    symlinkSync('releases/1.4.214', join(root, ORCAD_TARBALL_CURRENT_LINK))
+    const install = detectOrcadTarballInstall(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.214'))!
+
+    // Download 1.4.285 then 1.4.286 without installing -> 1.4.285 is pruned while rollback 1.4.200 stays.
+    const t1 = await packTestTarball('1.4.285')
+    const url1 = await startReleaseServer({
+      latestTag: 'v1.4.285',
+      sumsText: `${t1.sha256}  ${t1.asset}\n`,
+      archiveAsset: t1.asset,
+      archiveBytes: t1.bytes
+    })
+    const u1 = new OrcadRemoteUpdater({
+      install,
+      supervised: true,
+      platform: 'linux',
+      arch: 'x64',
+      releaseBaseUrl: url1,
+      requestRestart: () => true
+    })
+    await u1.check('rt_1')
+    await u1.download('rt_1')
+    await u1.waitForDownload()
+    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))).toBe(true)
+
+    const t2 = await packTestTarball('1.4.286')
+    const url2 = await startReleaseServer({
+      latestTag: 'v1.4.286',
+      sumsText: `${t2.sha256}  ${t2.asset}\n`,
+      archiveAsset: t2.asset,
+      archiveBytes: t2.bytes
+    })
+    const u2 = new OrcadRemoteUpdater({
+      install,
+      supervised: true,
+      platform: 'linux',
+      arch: 'x64',
+      releaseBaseUrl: url2,
+      restartDelayMs: 5,
+      requestRestart: () => true
+    })
+    // Concurrent checks are serialized synchronously.
+    const [firstCheck, secondCheck] = await Promise.allSettled([u2.check('rt_1'), u2.check('rt_1')])
+    expect(firstCheck.status).toBe('fulfilled')
+    expect(secondCheck.status).toBe('rejected')
+
+    await u2.download('rt_1')
+    await u2.waitForDownload()
+    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286'))).toBe(true)
+    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.285'))).toBe(false)
+    expect(existsSync(join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.200'))).toBe(true)
+
+    // Concurrent installs admit only one caller.
+    const [firstInstall, secondInstall] = await Promise.allSettled([
+      u2.install('rt_1'),
+      u2.install('rt_1')
+    ])
+    expect(firstInstall.status).toBe('fulfilled')
+    expect(secondInstall.status).toBe('rejected')
+
+    // HTTPS redirect downgrade to http:// is rejected.
+    const downgradeUpdater = new OrcadRemoteUpdater({
+      install,
+      supervised: true,
+      platform: 'linux',
+      arch: 'x64',
+      fetcher: async (url) => {
+        if (url.endsWith('/latest')) {
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://github.com/stablyai/orca/releases/tag/v1.4.290' }
+          })
+        }
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'http://cdn.example.com/orca-server-sha256sums.txt' }
+        })
+      },
+      requestRestart: () => true
+    })
+    const downgradeCheck = await downgradeUpdater.check('rt_1')
+    expect(downgradeCheck.status.state).toBe('error')
+    if (downgradeCheck.status.state === 'error') {
+      expect(downgradeCheck.status.message).toContain('HTTPS')
+    }
+
+    // Health acknowledgement fires immediately even while background cleanup is still pending.
+    let releaseCleanup: (() => void) | null = null
+    const nextInstall = detectOrcadTarballInstall(
+      join(root, ORCAD_TARBALL_RELEASES_DIR, '1.4.286')
+    )!
+    const notified: string[] = []
+    const settled = await settlePendingOrcadUpdateHealth({
+      install: nextInstall,
+      readiness: makeReadiness({ healthy: true, runtimeId: 'rt_286' }),
+      appVersion: '1.4.286',
+      requestFailedExit: vi.fn(),
+      notifyReady: (version) => notified.push(version),
+      runCleanup: () =>
+        new Promise<void>((resolve) => {
+          releaseCleanup = resolve
+        })
+    })
+    expect(settled.outcome).toBe('confirmed')
+    expect(notified).toEqual(['1.4.286'])
+    releaseCleanup!()
+    await settled.cleanup
   })
 })

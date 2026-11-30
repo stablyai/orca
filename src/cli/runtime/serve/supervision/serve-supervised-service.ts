@@ -204,7 +204,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
   resetSupervisedServeStop(awaitClearToSpawn, () => options.park?.holds() ?? false)
 
   let appImageUpdate = options.appImageUpdate ?? null
-  let tarballUpdate = options.tarballUpdate ?? null
+  const tarballUpdate = options.tarballUpdate ?? null
   try {
     let standbyAttempt = 0
     const hold: { current: { reason: string; since: number; reportedStuck: boolean } | null } = {
@@ -263,7 +263,6 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         }
         if (reason) {
           log(`[serve] Kept the running build: ${reason}.`)
-          tarballUpdate = tarballUpdate.isCurrentSuperseded() ? null : tarballUpdate
         }
         continue
       }

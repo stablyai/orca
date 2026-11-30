@@ -157,8 +157,12 @@ export async function isOrcadTarballWritable(installRoot: string): Promise<boole
     await access(installRoot, constants.W_OK)
     await access(join(installRoot, 'bin'), constants.W_OK)
     const releasesPath = join(installRoot, ORCAD_TARBALL_RELEASES_DIR)
-    if (existsSync(releasesPath)) {
+    try {
       await access(releasesPath, constants.W_OK)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        return false
+      }
     }
     return true
   } catch {
@@ -191,6 +195,8 @@ export function isValidOrcadReleaseRelativeTarget(targetRelative: string): boole
   )
 }
 
+export const STABLE_ORCAD_LAUNCHER_EXEC_LINE = `exec "$root/${ORCAD_TARBALL_CURRENT_LINK}/${ORCAD_TARBALL_LAUNCHER_REL}" "$@"`
+
 export function renderStableOrcadLauncher(): string {
   return `#!/bin/sh
 # Orca server stable launcher: delegates to the active release under current/.
@@ -200,8 +206,20 @@ if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/d
   self=$resolved
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
-exec "$root/${ORCAD_TARBALL_CURRENT_LINK}/${ORCAD_TARBALL_LAUNCHER_REL}" "$@"
+${STABLE_ORCAD_LAUNCHER_EXEC_LINE}
 `
+}
+
+export function isStableOrcadLauncherSync(installRoot: string): boolean {
+  try {
+    const content = readFileSync(
+      join(installRoot, ...ORCAD_TARBALL_LAUNCHER_REL.split('/')),
+      'utf8'
+    )
+    return content.includes(STABLE_ORCAD_LAUNCHER_EXEC_LINE)
+  } catch {
+    return false
+  }
 }
 
 export async function writeStableOrcadLauncher(installRoot: string): Promise<void> {

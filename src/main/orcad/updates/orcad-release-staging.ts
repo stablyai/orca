@@ -11,13 +11,20 @@ import {
   safeRealpathSync,
   type OrcadTarballInstall
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
-import { removeOrphanedOrcadStagingDirs } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
+import {
+  pruneOrcadReleases,
+  removeOrphanedOrcadStagingDirs
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
 import type { MainHttpClient } from '../../network/http-client'
 import {
   downloadVerifiedArchive,
   extractRuntimeArchive
 } from '../../node-runtime/runtime-archive-download'
-import { fetchOrcadReleaseSha256, type OrcadReleaseCandidate } from './orcad-release-source'
+import {
+  createCheckedOrcadUpdateFetcher,
+  fetchOrcadReleaseSha256,
+  type OrcadReleaseCandidate
+} from './orcad-release-source'
 
 const LAUNCHER_PROBE_TIMEOUT_MS = 15_000
 
@@ -56,9 +63,15 @@ export async function stageOrcadTarballRelease(input: {
   onProgress?: (percent: number) => void
 }): Promise<StagedOrcadRelease> {
   const { install, candidate, fetcher } = input
+  const checkedFetcher = createCheckedOrcadUpdateFetcher(fetcher, candidate.allowLoopbackHttp)
   const extract = input.extractArchive ?? extractRuntimeArchive
   const probe = input.probeLauncher ?? defaultProbeLauncher
-  const sums = await fetchOrcadReleaseSha256(candidate.sumsUrl, candidate.asset, fetcher)
+  const sums = await fetchOrcadReleaseSha256(
+    candidate.sumsUrl,
+    candidate.asset,
+    fetcher,
+    candidate.allowLoopbackHttp
+  )
   if (sums.kind === 'missing') {
     throw new Error('Release checksum manifest did not include this server archive.')
   }
@@ -75,7 +88,7 @@ export async function stageOrcadTarballRelease(input: {
     await downloadVerifiedArchive(
       { label: 'Orca server', url: candidate.archiveUrl, archiveSha256: sums.sha256 },
       archivePath,
-      fetcher,
+      checkedFetcher,
       undefined,
       undefined,
       (bytes) => {
@@ -125,6 +138,11 @@ export async function stageOrcadTarballRelease(input: {
     }
     await rm(targetDir, { recursive: true, force: true })
     await rename(releaseDir, targetDir)
+    // Retire superseded uninstalled downloads so repeated downloads stay bounded on disk.
+    await pruneOrcadReleases(install.installRoot, {
+      activeVersion: install.version,
+      pendingVersion: candidate.version
+    })
     return {
       tag: candidate.tag,
       version: candidate.version,

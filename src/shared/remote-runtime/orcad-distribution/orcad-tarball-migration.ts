@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { constants, existsSync } from 'node:fs'
-import { access, cp, mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { access, cp, mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
 import { isProcessAlive } from '../serve-supervisor/serve-bundle-coordination'
 import {
   ORCAD_TARBALL_CURRENT_LINK,
@@ -9,6 +10,7 @@ import {
   ORCAD_TARBALL_RELEASES_DIR,
   hasValidOrcadReleaseTreeSync,
   isSafeOrcadReleaseVersion,
+  isStableOrcadLauncherSync,
   isSymlinkSync,
   resolveOrcadCurrentReleasePath,
   safeRealpathSync,
@@ -32,6 +34,12 @@ export async function migrateFlatOrcadInstall(
   const targetRelative = `${ORCAD_TARBALL_RELEASES_DIR}/${currentVersion}`
   const targetDir = join(releasesDir, currentVersion)
   if (!hasValidOrcadReleaseTreeSync(targetDir)) {
+    // Never snapshot an already-delegating root launcher into a versioned release directory.
+    if (isStableOrcadLauncherSync(installRoot)) {
+      throw new Error(
+        'Cannot snapshot flat install because root launcher already delegates to current'
+      )
+    }
     const stagingDir = join(releasesDir, `.migrate-${process.pid}-${randomUUID().slice(0, 8)}`)
     await mkdir(stagingDir, { recursive: true, mode: 0o755 })
     try {
@@ -80,6 +88,44 @@ export async function removeOrphanedOrcadStagingDirs(
   }
 }
 
+/** Bound retained release directories to required versions plus at most one previous rollback version. */
+export async function pruneOrcadReleases(
+  installRoot: string,
+  input: {
+    activeVersion: string
+    pendingVersion?: string | null
+    previousVersion?: string | null
+  }
+): Promise<void> {
+  const releasesDir = join(installRoot, ORCAD_TARBALL_RELEASES_DIR)
+  const releaseNames = (await readdir(releasesDir).catch(() => [])).filter((name) =>
+    isSafeOrcadReleaseVersion(name)
+  )
+  if (releaseNames.length === 0) {
+    return
+  }
+  const keep = new Set<string>([input.activeVersion])
+  if (input.pendingVersion && isSafeOrcadReleaseVersion(input.pendingVersion)) {
+    keep.add(input.pendingVersion)
+  }
+  if (input.previousVersion && releaseNames.includes(input.previousVersion)) {
+    keep.add(input.previousVersion)
+  } else {
+    // Keep at most one earlier rollback version beside the active release (never a superseded download).
+    const rollbackCandidates = releaseNames
+      .filter((name) => !keep.has(name) && compareAppVersions(name, input.activeVersion) < 0)
+      .sort((left, right) => compareAppVersions(right, left))
+    if (rollbackCandidates[0]) {
+      keep.add(rollbackCandidates[0])
+    }
+  }
+  for (const name of releaseNames) {
+    if (!keep.has(name)) {
+      await rm(join(releasesDir, name), { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+}
+
 /** After the new version passes health, remove migrated flat leftovers and prune releases beyond current + previous. */
 export async function cleanupAfterHealthyOrcadUpdate(
   installRoot: string,
@@ -96,29 +142,8 @@ export async function cleanupAfterHealthyOrcadUpdate(
   for (const entry of FLAT_ROOT_CLEANUP_ENTRIES) {
     await rm(join(installRoot, entry), { recursive: true, force: true }).catch(() => undefined)
   }
-  const releaseNames = (await readdir(releasesDir).catch(() => [])).filter((name) =>
-    isSafeOrcadReleaseVersion(name)
-  )
-  const keep = new Set<string>([activeVersion])
-  if (keepPreviousVersion && releaseNames.includes(keepPreviousVersion)) {
-    keep.add(keepPreviousVersion)
-  } else {
-    const others = await Promise.all(
-      releaseNames
-        .filter((name) => name !== activeVersion)
-        .map(async (name) => ({
-          name,
-          mtimeMs: (await stat(join(releasesDir, name)).catch(() => null))?.mtimeMs ?? 0
-        }))
-    )
-    others.sort((left, right) => right.mtimeMs - left.mtimeMs)
-    if (others[0]) {
-      keep.add(others[0].name)
-    }
-  }
-  for (const name of releaseNames) {
-    if (!keep.has(name)) {
-      await rm(join(releasesDir, name), { recursive: true, force: true }).catch(() => undefined)
-    }
-  }
+  await pruneOrcadReleases(installRoot, {
+    activeVersion,
+    previousVersion: keepPreviousVersion
+  })
 }

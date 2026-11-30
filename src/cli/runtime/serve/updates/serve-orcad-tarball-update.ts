@@ -1,10 +1,12 @@
-import { realpathSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
   ORCAD_TARBALL_LAUNCHER_REL,
   detectOrcadTarballInstall,
+  isStableOrcadLauncherSync,
   resolveOrcadCurrentReleasePath,
+  safeRealpathSync,
+  writeStableOrcadLauncher,
   type OrcadTarballInstall
 } from '../../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
 import {
@@ -21,6 +23,7 @@ import {
 const TARGET_PROBE_TIMEOUT_MS = 15_000
 export const DEFAULT_ORCAD_UPDATE_HEALTH_TIMEOUT_MS = 60_000
 export const ORCAD_TEST_UPDATE_HEALTH_TIMEOUT_ENV = 'ORCA_TEST_ORCAD_UPDATE_HEALTH_TIMEOUT_MS'
+export const ORCAD_TARBALL_REEXEC_FROM_ENV = 'ORCA_SERVE_TARBALL_REEXEC_FROM'
 
 export type SupervisedOrcadTarballUpdate = {
   isCurrentSuperseded: () => boolean
@@ -32,6 +35,7 @@ export type SupervisedOrcadTarballUpdate = {
     state: OrcadPendingHealthUpdateState,
     reason: string
   ) => Promise<void>
+  rollbackPendingHealthIfActive: (reason: string) => Promise<boolean>
 }
 
 export type SupervisedOrcadTarballUpdateDeps = {
@@ -43,15 +47,7 @@ export type SupervisedOrcadTarballUpdateDeps = {
   probe?: (launcherPath: string, env: NodeJS.ProcessEnv) => Promise<string | null>
 }
 
-function safeRealpath(path: string): string {
-  try {
-    return realpathSync(path)
-  } catch {
-    return resolve(path)
-  }
-}
-
-function tarballReexecEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function tarballReexecEnv(env: NodeJS.ProcessEnv, runningRelease: string): NodeJS.ProcessEnv {
   const next = { ...env }
   for (const name of [
     'ELECTRON_RUN_AS_NODE',
@@ -61,6 +57,7 @@ function tarballReexecEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   ]) {
     delete next[name]
   }
+  next[ORCAD_TARBALL_REEXEC_FROM_ENV] = runningRelease
   return next
 }
 
@@ -101,57 +98,90 @@ export function createSupervisedOrcadTarballUpdate(
   deps: SupervisedOrcadTarballUpdateDeps
 ): SupervisedOrcadTarballUpdate {
   const { install } = deps
-  const runningRelease = safeRealpath(install.releaseRoot)
+  const runningRelease = safeRealpathSync(install.releaseRoot)
   const stableLauncher = join(install.installRoot, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))
   const probe = deps.probe ?? defaultProbeTarget
+  // Prevent self-reexec loops if a broken launcher re-enters the exact same release.
+  let reexecAbandoned = deps.env[ORCAD_TARBALL_REEXEC_FROM_ENV] === runningRelease
 
-  const isCurrentSuperseded = (): boolean => {
+  const currentDiffersFromRunning = (): string | null => {
     const current = resolveOrcadCurrentReleasePath(install.installRoot)
-    return current !== null && current !== runningRelease
+    return current !== null && current !== runningRelease ? current : null
   }
 
-  const reexecIfSuperseded = async (isStopped: () => boolean): Promise<string | null> => {
-    const current = resolveOrcadCurrentReleasePath(install.installRoot)
-    if (!current || current === runningRelease) {
-      return null
+  const isCurrentSuperseded = (): boolean =>
+    !reexecAbandoned && currentDiffersFromRunning() !== null
+
+  const rollbackTargetIfPending = async (targetPath: string, reason: string): Promise<boolean> => {
+    const state = readOrcadUpdateStateSync(install.installRoot)
+    if (state?.phase !== 'pending-health') {
+      return false
     }
-    const env = tarballReexecEnv(deps.env)
-    const targetLauncher = join(current, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))
-    const probeError = await probe(targetLauncher, env)
-    if (probeError) {
-      const state = readOrcadUpdateStateSync(install.installRoot)
-      const stateTargetsCurrent =
-        state?.phase === 'pending-health' &&
-        safeRealpath(join(install.installRoot, ...state.targetRelease.split('/'))) === current
-      if (stateTargetsCurrent) {
-        const reason = `New release failed pre-start version check: ${probeError}`
-        deps.log(`[serve] ${reason}; rolling back to ${state.fromVersion}.`)
-        await rollbackOrcadPendingUpdate(install.installRoot, state, reason)
-        if (!isCurrentSuperseded()) {
-          return reason
-        }
-        // Flat installs rolled back into releases/<fromVersion>: re-exec into the versioned layout.
-        if (isStopped()) {
-          return 'the service is stopping'
-        }
-        try {
-          deps.execve(stableLauncher, [stableLauncher, ...deps.argv.slice(2)], env)
-        } catch (error) {
-          return error instanceof Error ? error.message : String(error)
-        }
-      }
-      return `new release launcher failed (${probeError})`
+    const stateTarget = safeRealpathSync(
+      join(install.installRoot, ...state.targetRelease.split('/'))
+    )
+    if (stateTarget !== targetPath) {
+      return false
     }
+    deps.log(`[serve] ${reason}; rolling back to ${state.fromVersion}.`)
+    await rollbackOrcadPendingUpdate(install.installRoot, state, reason)
+    return true
+  }
+
+  const invokeStableExec = async (
+    targetPath: string,
+    env: NodeJS.ProcessEnv,
+    isStopped: () => boolean
+  ): Promise<string> => {
     if (isStopped()) {
       return 'the service is stopping'
     }
-    deps.log(`[serve] Switching supervised Orca server to ${current}.`)
     try {
+      if (!isStableOrcadLauncherSync(install.installRoot)) {
+        // Recover from a flat migration interrupted between creating `current` and writing `bin/orca-ide`.
+        await writeStableOrcadLauncher(install.installRoot)
+      }
+      deps.log(`[serve] Switching supervised Orca server to ${targetPath}.`)
       deps.execve(stableLauncher, [stableLauncher, ...deps.argv.slice(2)], env)
+      return 'could not re-exec into the updated Orca release'
     } catch (error) {
-      return error instanceof Error ? error.message : String(error)
+      const detail = error instanceof Error ? error.message : String(error)
+      await rollbackTargetIfPending(
+        targetPath,
+        `Could not re-exec stable launcher: ${detail}`
+      ).catch(() => undefined)
+      if (currentDiffersFromRunning() !== null) {
+        reexecAbandoned = true
+      }
+      return detail
     }
-    return 'could not re-exec into the updated Orca release'
+  }
+
+  const reexecIfSuperseded = async (isStopped: () => boolean): Promise<string | null> => {
+    if (reexecAbandoned) {
+      return null
+    }
+    const current = currentDiffersFromRunning()
+    if (!current) {
+      return null
+    }
+    const env = tarballReexecEnv(deps.env, runningRelease)
+    const targetLauncher = join(current, ...ORCAD_TARBALL_LAUNCHER_REL.split('/'))
+    const probeError = await probe(targetLauncher, env)
+    if (probeError) {
+      const reason = `New release failed pre-start version check: ${probeError}`
+      const rolledBack = await rollbackTargetIfPending(current, reason)
+      if (rolledBack) {
+        const afterRollback = currentDiffersFromRunning()
+        if (!afterRollback) {
+          return reason
+        }
+        return invokeStableExec(afterRollback, env, isStopped)
+      }
+      reexecAbandoned = true
+      return `new release launcher failed (${probeError})`
+    }
+    return invokeStableExec(current, env, isStopped)
   }
 
   const rollbackAfterHealthFailure = async (
@@ -168,6 +198,21 @@ export function createSupervisedOrcadTarballUpdate(
     await rollbackOrcadPendingUpdate(install.installRoot, latest, reason)
   }
 
+  const rollbackPendingHealthIfActive = async (reason: string): Promise<boolean> => {
+    const state = readOrcadUpdateStateSync(install.installRoot)
+    if (state?.phase !== 'pending-health') {
+      return false
+    }
+    const targetPath = safeRealpathSync(
+      join(install.installRoot, ...state.targetRelease.split('/'))
+    )
+    if (targetPath !== runningRelease) {
+      return false
+    }
+    await rollbackAfterHealthFailure(state, reason)
+    return true
+  }
+
   const preparePendingHealthAttempt = async (
     isStopped: () => boolean
   ): Promise<OrcadPendingHealthUpdateState | null> => {
@@ -175,7 +220,9 @@ export function createSupervisedOrcadTarballUpdate(
     if (state?.phase !== 'pending-health') {
       return null
     }
-    const targetPath = safeRealpath(join(install.installRoot, ...state.targetRelease.split('/')))
+    const targetPath = safeRealpathSync(
+      join(install.installRoot, ...state.targetRelease.split('/'))
+    )
     if (targetPath !== runningRelease) {
       return null
     }
@@ -196,7 +243,8 @@ export function createSupervisedOrcadTarballUpdate(
     isCurrentSuperseded,
     reexecIfSuperseded,
     preparePendingHealthAttempt,
-    rollbackAfterHealthFailure
+    rollbackAfterHealthFailure,
+    rollbackPendingHealthIfActive
   }
 }
 
