@@ -65,14 +65,7 @@ export function SettingsSidebarNavList({
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
-  // Row text and pills: a change re-measures which pills fit beside their label.
-  const rowsKey = [
-    ...generalGroups.flatMap((group) =>
-      group.sections.map((s) => `${s.id}:${s.title}:${s.badge ?? ''}:${s.installStatus ?? ''}`)
-    ),
-    ...repoSections.map((s) => `${s.id}:${s.title}:${s.isRemote ? 1 : 0}`)
-  ].join('|')
-  useCompactNavPillFit(listRef, compact, rowsKey)
+  useCompactNavPillFit(listRef, compact)
   const navItemClassName = (isActive: boolean): string =>
     cn(
       'flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50',
