@@ -207,16 +207,6 @@ export const storedMessageBody = lazyZodSchema(() =>
     origin: text,
     asker: storedConnectorAsker.optional(),
     connectorConversation: z.object({ source: z.string(), externalId: z.string() }).optional(),
-    connectorImages: z
-      .array(
-        z.object({
-          path: z.string().min(1).max(4096),
-          fileId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
-        })
-      )
-      .max(20)
-      .optional()
-      .catch(undefined),
     leaveEligible: z.literal(true).optional(),
     connectorDelivery: storedConnectorDelivery.optional(),
     carriedCards: z.array(z.object({ messageId: z.string(), fingerprint: z.string() })).optional(),

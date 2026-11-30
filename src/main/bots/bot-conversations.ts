@@ -1,5 +1,6 @@
 // Where a connector conversation for a bot runs: a native chat in the bot's home, while the bot takes conversations.
 import type { Bot } from '../../shared/bot-types'
+import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import {
   CONNECTOR_MAX_WORK_LINKS,
   ConnectorWorkLink
@@ -19,7 +20,7 @@ export function botConversations(deps: {
   startSession: (bot: Bot) => Promise<string>
   botWork: Pick<BotWorkRecord, 'pullRequests'>
 }): ConversationBots {
-  const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
+  const { byId: find } = createBotLookupIndex(() => deps.bots.list())
   return {
     agent: (botId) => find(botId)?.agent,
     refusal: (botId) => {

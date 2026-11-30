@@ -4,6 +4,8 @@ import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types
 import { connectorAskerImages } from './connector-asker-images'
 import { carriedImageSizer, reservedCarriedImages } from './connector-carried-images'
 import { BoundedFifoSemaphore } from '../../shared/concurrency/bounded-fifo-semaphore'
+import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
+import { connectorImageReference } from '../../shared/connector-attachment-positions'
 
 const asker: ConnectorAsker = {
   text: '<@UBOT>',
@@ -128,17 +130,25 @@ describe('carried connector image sizing', () => {
         }
       })
       for (let owner = 0; owner < owners; owner += 1) {
+        const path = `/store/${owner}/agent-session-attachments/00112233-4455-4677-8899-aabbccddeeff/image.png`
         const images: NativeChatBlock[] = Array.from({ length: 20 }, (_, index) => ({
           type: 'image-ref',
-          path: `/store/${owner}/${index}.png`
+          path: index === 0 ? path : `/store/${owner}/${index}.png`
         }))
         const repeated = reservedCarriedImages(
-          [images[0]!],
-          [{ path: `/store/${owner}/0.png`, fileId: 'F1' }],
+          [
+            {
+              type: 'text',
+              text: connectorAskerPrompt('slack', asker, undefined, {}, [
+                connectorImageReference('F1', path)!
+              ])
+            },
+            images[0]!
+          ],
           signal,
           size
         )
-        const full = reservedCarriedImages(images, [], signal, size)
+        const full = reservedCarriedImages(images, signal, size)
         for (const space of [repeated, full]) {
           await stage({
             botId: 'B1',

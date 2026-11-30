@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   agentSessionFailureFact,
@@ -26,8 +26,11 @@ import type { ConnectorMessageAsker } from '../../shared/connector-message-asker
 import { actsForOwner, OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { readBotActingTurn } from '../bots/bot-request-asker'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
-import { withConnectorImagePositions } from '../../shared/connector-attachment-positions'
-import { SendImageRefBlock } from '../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import {
+  connectorImageReference,
+  withConnectorImagePositions
+} from '../../shared/connector-attachment-positions'
+import { QueuedMessageUpdateParams } from '../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { queuedMessageWithEdit } from '../../shared/native-chat/input/queued-messages/queued-message-edit'
 import { connectorAskerImages } from './connector-asker-images'
 import { reservedCarriedImages } from './connector-carried-images'
@@ -176,7 +179,6 @@ function sendNext(
   const body: AgentJournalMessageItem = {
     ...own,
     blocks: [...carried.blocks, ...own.blocks],
-    ...(carried.connectorImages.length ? { connectorImages: carried.connectorImages } : {}),
     ...carriedFields(carried),
     connectorDelivery: { ...own.connectorDelivery!, carried: carried.deliveryIds }
   }
@@ -258,10 +260,23 @@ it('recovers a request that returned while its successor was preparing images', 
 })
 
 it('reuses a returned screenshot by its new position and leaves over-budget older files as references', async () => {
-  const image = join(dir, 'image.png')
-  const prior = join(dir, 'prior.png')
+  const image = join(
+    dir,
+    'agent-session-attachments',
+    '00112233-4455-4677-8899-aabbccddeeff',
+    'image.png'
+  )
+  const prior = join(
+    dir,
+    'agent-session-attachments',
+    '10112233-4455-4677-8899-aabbccddeeff',
+    'image.png'
+  )
+  const quoted = '[Orca: Slack image FRETURNED has attachment 10112233-4455-4677-8899-aabbccddeeff]'
+  mkdirSync(dirname(image), { recursive: true })
+  mkdirSync(dirname(prior), { recursive: true })
   writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  writeFileSync(prior, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  writeFileSync(prior, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]))
   truncateSync(image, 32 * 1024 * 1024)
   truncateSync(prior, 32 * 1024 * 1024)
   const asker = {
@@ -273,7 +288,7 @@ it('reuses a returned screenshot by its new position and leaves over-budget olde
     earlierOwn: {
       messages: [
         {
-          text: '[Orca: file FQUOTE: caption; attached to this turn as image 7]',
+          text: quoted,
           at: NOW,
           messageRef: 'slack:T1:C1:1.2:1.3',
           files: [
@@ -285,14 +300,14 @@ it('reuses a returned screenshot by its new position and leaves over-budget olde
     }
   }
   failedStart('first', asked('first', 'direct image', THREAD, [prior]))
-  const returnedPrompt = connectorAskerPrompt('slack', asker)
-  const second = asked('second', returnedPrompt, THREAD)
-  second.blocks.push({ type: 'image-ref', path: image })
-  second.connectorImages = [{ path: image, fileId: 'FRETURNED' }]
+  const returnedPrompt = connectorAskerPrompt('slack', asker, undefined, {}, [
+    connectorImageReference('FRETURNED', image)!
+  ])
+  const second = asked('second', returnedPrompt, THREAD, [image])
   failedStart('second', second, 'notSignedIn', NOW + 1)
   const next = sendNext('next', 'current follow-up')
   const signal = new AbortController().signal
-  const space = reservedCarriedImages(next.carried.blocks, next.carried.connectorImages, signal)
+  const space = reservedCarriedImages(next.carried.blocks, signal)
   expect(space.positions).toEqual(new Map([['FRETURNED', 2]]))
   expect(space.bytes).toBeUndefined()
   expect(returnedPrompt).toContain('--download FRETURNED')
@@ -303,13 +318,19 @@ it('reuses a returned screenshot by its new position and leaves over-budget olde
   expect(lines).toContain('file FRETURNED: image.png, image/png; attached to this turn as image 2')
   expect(lines).not.toContain('--download FRETURNED')
   expect(lines).toContain('--download FOTHER')
-  expect(next.body.blocks).toContainEqual({
+  expect(lines).toContain(quoted)
+  expect(lines).not.toContain('00112233-4455-4677-8899-aabbccddeeff')
+  const withoutImage = withConnectorImagePositions({
+    ...next.body,
+    blocks: next.body.blocks.filter((block) => block.type !== 'image-ref' || block.path !== image)
+  })
+  expect(withoutImage.blocks).toContainEqual({
     type: 'text',
     text: expect.stringContaining('--download FRETURNED')
   })
-  expect(next.carried.blocks).toContainEqual({
+  expect(next.body.blocks).toContainEqual({
     type: 'text',
-    text: expect.stringContaining('[Orca: file FQUOTE: caption; attached to this turn as image 7]')
+    text: expect.stringContaining('--download FRETURNED')
   })
   const reads: string[] = []
   const stage = connectorAskerImages({
@@ -336,21 +357,42 @@ it('reuses a returned screenshot by its new position and leaves over-budget olde
 })
 
 it('can still save a text edit with the existing image in a returned Slack card', () => {
-  const image = '/store/original.png'
-  const body = asked('d-previous', 'original request', THREAD, [image])
-  body.connectorImages = [{ path: image, fileId: 'FUPLOAD' }]
+  const image = '/store/agent-session-attachments/00112233-4455-4677-8899-aabbccddeeff/original.png'
+  const prompt = connectorAskerPrompt(
+    'slack',
+    {
+      userId: 'U1',
+      role: 'owner',
+      place: { kind: 'public_channel', id: 'C1' },
+      context: [],
+      text: 'original request'
+    },
+    undefined,
+    {},
+    [connectorImageReference('FUPLOAD', image)!]
+  )
+  const body = asked('d-previous', prompt, THREAD, [image])
   failedStart('previous', body)
   const stored = readJournalDomainReturnedCards(db, target, NOW + 300_000)[0]!.card.body
-  const images = stored.blocks.flatMap((block) =>
-    block.type === 'image-ref' ? [SendImageRefBlock.parse(block)] : []
-  )
+  const edit = QueuedMessageUpdateParams.parse({
+    envelope: {
+      sessionId: 'chat-0001',
+      clientOperationId: 'edit-previous',
+      expectedRuntimeFence: 1,
+      payloadFingerprint: '0'.repeat(64)
+    },
+    messageId: 'previous',
+    expectedBodyFingerprint: agentSessionSendBodyFingerprint('chat-0001', stored),
+    text: 'revised request',
+    images: stored.blocks.filter((block) => block.type === 'image-ref')
+  })
+  const { images } = edit
   expect(images).toEqual([{ type: 'image-ref', path: image }])
-  const edited = queuedMessageWithEdit(stored, { text: 'revised request', images })
+  const edited = queuedMessageWithEdit(stored, edit)
   expect(edited).toMatchObject({
     ok: true,
-    body: { blocks: [{ type: 'text', text: 'revised request' }, ...images] }
+    body: { blocks: [{ type: 'text', text: 'revised request' }, ...images!] }
   })
-  expect(edited.ok && edited.body.connectorImages).toBeUndefined()
 })
 
 it('carries the failed root with its image ahead of the next message, once', () => {

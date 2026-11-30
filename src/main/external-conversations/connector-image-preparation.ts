@@ -107,11 +107,7 @@ export function runConnectorRequest({
             preparation,
             earlierSpace: (direct, bounded) => {
               const messages = selectCarry(direct.length)
-              const space = reservedCarriedImages(
-                messages?.blocks ?? [],
-                messages?.connectorImages ?? [],
-                bounded
-              )
+              const space = reservedCarriedImages(messages?.blocks ?? [], bounded)
               if (sessionId && snapshot && messages && !bounded.aborted) {
                 carry = { sessionId, messages, space, isCurrent: snapshot.isCurrent }
               }

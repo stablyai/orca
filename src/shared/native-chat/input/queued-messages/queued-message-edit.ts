@@ -224,7 +224,6 @@ export function queuedMessageWithEdit(
     origin: _delivered,
     asker: _asker,
     connectorConversation: _conversation,
-    connectorImages: _connectorImages,
     leaveEligible: _leaveEligible,
     memorySource: _run,
     triggeredBy: _trigger,

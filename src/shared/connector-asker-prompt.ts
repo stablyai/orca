@@ -229,7 +229,8 @@ export function connectorAskerPrompt(
   asker: ConnectorAsker,
   note?: string,
   // When it was sent, and the same person's later messages that waited with it: one turn reads all.
-  timing: { sent?: ConnectorMessageTiming; later?: readonly ConnectorLaterMessage[] } = {}
+  timing: { sent?: ConnectorMessageTiming; later?: readonly ConnectorLaterMessage[] } = {},
+  attachmentReferences: readonly string[] = []
 ): string {
   const later = timing.later ?? []
   const together = later.length > 0
@@ -240,6 +241,7 @@ export function connectorAskerPrompt(
   const prompt = [
     connectorAskerHeader(source, asker),
     CONNECTOR_QUOTING_NOTE,
+    ...attachmentReferences,
     ...asker.context.map((item) => contextPart(source, asker, item)),
     ...(asker.earlierOwn ? connectorEarlierOwnParts(asker.earlierOwn, shownName) : []),
     ...message(asker, timing.sent),
