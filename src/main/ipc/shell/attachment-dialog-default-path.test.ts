@@ -29,4 +29,10 @@ describe('attachmentDialogDefaultPath', () => {
     mkdirSync(join(dir, 'src'))
     expect(attachmentDialogDefaultPath(dir)).toBe(dir)
   })
+
+  it('preserves a trailing space that belongs to the directory name', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-picker-'))
+    mkdirSync(join(dir, 'src '))
+    expect(attachmentDialogDefaultPath(join(dir, 'src '))).toBe(join(dir, 'src '))
+  })
 })

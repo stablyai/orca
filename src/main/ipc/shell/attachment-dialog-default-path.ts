@@ -10,12 +10,11 @@ export function attachmentDialogDefaultPath(candidate: unknown): string | undefi
   if (typeof candidate !== 'string') {
     return undefined
   }
-  const trimmed = candidate.trim()
-  if (trimmed.length === 0 || !isAbsolute(trimmed)) {
+  if (candidate.trim().length === 0 || !isAbsolute(candidate)) {
     return undefined
   }
   try {
-    return statSync(trimmed).isDirectory() ? trimmed : undefined
+    return statSync(candidate).isDirectory() ? candidate : undefined
   } catch {
     return undefined
   }
