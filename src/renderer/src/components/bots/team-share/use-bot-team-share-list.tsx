@@ -117,17 +117,19 @@ export function useBotTeamShareList(
     return saved
   }
   const share = async (): Promise<boolean> => {
-    if (staged.length === 0) {
+    // Only these leave the field once saved; a pick added meanwhile stays.
+    const sent = staged
+    if (sent.length === 0) {
       return false
     }
-    const saved = await grant(staged.map(stagedName), () =>
+    const saved = await grant(sent.map(stagedName), () =>
       addBotTeamShare(
         bot,
-        staged.map((suggestion) => suggestion.email)
+        sent.map((suggestion) => suggestion.email)
       )
     )
     if (saved) {
-      setStaged([])
+      setStaged((current) => current.filter((entry) => !sent.includes(entry)))
     }
     return saved
   }

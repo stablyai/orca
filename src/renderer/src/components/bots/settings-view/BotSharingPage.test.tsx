@@ -137,6 +137,29 @@ describe('Settings › Sharing and the Share dialog', () => {
     expect(addBotTeamShare).toHaveBeenCalledWith(bot, ['priya@acme.co'])
   })
 
+  it('keeps a pick made while Add is still saving', async () => {
+    let settle!: () => void
+    addBotTeamShare.mockImplementationOnce(() => new Promise<void>((resolve) => (settle = resolve)))
+    render(<BotSharingPage bot={bot} />, { wrapper: Providers })
+    const field = screen.getByRole('combobox')
+    const pick = (email: string) => {
+      fireEvent.focus(field)
+      fireEvent.change(field, { target: { value: email } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+    }
+    pick('priya@acme.co')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
+    })
+    pick('lee@acme.co')
+    await act(async () => settle())
+    expect(screen.queryByRole('button', { name: 'Remove priya@acme.co' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove lee@acme.co' })).toBeTruthy()
+  })
+
   it('asks Give access before Share again re-asks a declined person', async () => {
     const declined = {
       ...bot,

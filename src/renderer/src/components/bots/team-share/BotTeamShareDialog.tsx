@@ -1,7 +1,7 @@
 // Share an agent with people: a shortcut to the same people list Settings › Sharing draws. The caller
 // owns the people, the picks and the search (useBotTeamShareList); this draws them. Share and a
 // person's remove confirm in place: the same box swaps its content, its top edge held still.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { Button } from '@/components/ui/button'
@@ -45,6 +45,15 @@ export function BotTeamShareDialog({
   const [step, setStep] = useState<Step>({ kind: 'form' })
   // Where the box's top edge was when it first left the form; it stays there from then on.
   const [pinnedTop, setPinnedTop] = useState<number | null>(null)
+  // A resized window re-centers the box, so a step's buttons never sit below it.
+  useEffect(() => {
+    if (pinnedTop === null) {
+      return
+    }
+    const unpin = (): void => setPinnedTop(null)
+    window.addEventListener('resize', unpin)
+    return () => window.removeEventListener('resize', unpin)
+  }, [pinnedTop])
   const pin = (): void => {
     const top = contentRef.current?.getBoundingClientRect().top
     if (pinnedTop === null && top !== undefined) {
@@ -104,7 +113,15 @@ export function BotTeamShareDialog({
         size="flush"
         surface="security"
         className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-[520px]"
-        style={pinnedTop === null ? undefined : { top: pinnedTop, translate: '-50% 0' }}
+        style={
+          pinnedTop === null
+            ? undefined
+            : {
+                top: pinnedTop,
+                translate: '-50% 0',
+                maxHeight: `calc(100dvh - ${pinnedTop}px - 1rem)`
+              }
+        }
         aria-describedby={undefined}
         // The field, not a chip's ✕, takes focus on open.
         onOpenAutoFocus={(event) => {
