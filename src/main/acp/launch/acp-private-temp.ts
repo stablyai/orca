@@ -156,7 +156,7 @@ async function makeRunFolder(root: string, sessionId: string | undefined) {
       return name
     } catch (error) {
       made.delete(name)
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
         throw error
       }
     }
@@ -202,7 +202,8 @@ export type AcpPrivateTemp<Connection> = {
 export async function acpPrivateTempConnect<
   Connection extends Pick<AcpStructuredConnection, 'onExit'> = AcpStructuredConnection
 >(
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'dataDirectory' | 'logger'> & {
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'dataDirectory' | 'logger'> & {
+    spec: Pick<AcpStructuredSessionAdapterDeps['spec'], 'agent'>
     connect: ConnectAcpAgent<Connection>
   },
   closedBeforeSpawn: () => void,

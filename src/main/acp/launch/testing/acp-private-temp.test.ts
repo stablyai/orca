@@ -38,7 +38,7 @@ describe('ACP private temp folders', () => {
       await mkdir(join(root, name))
     }
     const temp = await acpPrivateTempConnect(
-      { spec: { agent: 'antigravity' } as never, dataDirectory: data, connect: vi.fn() },
+      { spec: { agent: 'antigravity' }, dataDirectory: data, connect: vi.fn() },
       () => {},
       'new-chat'
     )

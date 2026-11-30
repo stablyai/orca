@@ -159,7 +159,9 @@ export function acpReleaseWithChild<
 export async function acpLaunchConnect<
   Connection extends Pick<AcpStructuredConnection, 'onExit'> = AcpStructuredConnection
 >(
-  deps: Parameters<typeof acpPrivateTempConnect<Connection>>[0],
+  deps: Parameters<typeof acpPrivateTempConnect<Connection>>[0] & {
+    spec: Pick<AcpLaunchSpec, 'agent' | 'privateTempDirectory'>
+  },
   launch: Pick<AcpStructuredLaunch, 'release'>,
   closedBeforeSpawn: () => void,
   sessionId: string
