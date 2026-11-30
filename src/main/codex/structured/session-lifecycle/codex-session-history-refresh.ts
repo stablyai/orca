@@ -28,6 +28,7 @@ export async function refreshCodexSessionHistory(
       catchUpCodexThread({
         connection: rpc,
         threadId: input.providerSessionId,
+        singleBatch: true,
         sessionId: input.record.sessionId,
         sink: input.sink,
         signal: rpc.signal,

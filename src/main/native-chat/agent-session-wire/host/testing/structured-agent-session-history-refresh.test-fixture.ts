@@ -11,7 +11,7 @@ import {
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import { codexProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { readTestHostJournal } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { catchUpCodexThread } from '../../../../codex/structured/threads/codex-structured-thread-catch-up'
 
 export const historyTurn = (n: number, answer = `synthetic answer ${n}`) => ({
@@ -91,15 +91,19 @@ export async function adoptedHistoryChat() {
       })
     )
     expect(created.ok).toBe(true)
-    const source = {
+    const source: {
+      turns: ReturnType<typeof historyTurn>[]
+      beforeFullRead: () => Promise<void>
+      fullRead?: Promise<unknown>
+      calls: number
+    } = {
       turns: [historyTurn(0)],
       beforeFullRead: async () => {},
-      fullRead: undefined as Promise<unknown> | undefined,
       calls: 0
     }
-    rig.host.deps.adapter.refreshHistory = (input) => {
+    rig.host.deps.adapter.refreshHistory = async (input) => {
       source.calls++
-      return catchUpCodexThread({
+      await catchUpCodexThread({
         connection: {
           request: (method, params) => {
             const read = async () => {
@@ -123,6 +127,7 @@ export async function adoptedHistoryChat() {
           }
         },
         threadId: input.providerSessionId,
+        singleBatch: true,
         sessionId: SESSION,
         sink: input.sink,
         assertCurrent: input.assertCurrent,

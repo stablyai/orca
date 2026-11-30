@@ -2,14 +2,13 @@ import { expect, it } from 'vitest'
 import { adoptedHistoryChat } from './structured-agent-session-history-refresh.test-fixture'
 import {
   HOST_TEST_SESSION as SESSION,
-  hostTestMessage
+  hostTestMessage,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
-import { stopCreatedChat } from './structured-agent-session-create.test-fixture'
+import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   REST_TEST_CALLER,
-  restTestSend,
-  collectSubscriber,
-  readerSaw
+  restTestSend
 } from './structured-agent-session-rest-test-rig.test-fixture'
 import { refreshCodexSessionHistory } from '../../../../codex/structured/session-lifecycle/codex-session-history-refresh'
 
@@ -35,7 +34,19 @@ it.each(['close', 'cancel', 'dispose', 'send'] as const)(
       if (action === 'close') {
         await rig.host.close(SESSION, 'user-close')
       } else if (action === 'cancel') {
-        expect((await stopCreatedChat(rig.host, SESSION, 1)).ok).toBe(true)
+        const stopped = await rig.host.cancel(REST_TEST_CALLER, {
+          envelope: {
+            sessionId: SESSION,
+            clientOperationId: hostTestOperationId(),
+            expectedRuntimeFence: 1,
+            payloadFingerprint: computeAgentSessionPayloadFingerprint({
+              method: 'agentSession.cancel',
+              sessionId: SESSION,
+              fields: {}
+            })
+          }
+        })
+        expect(stopped.ok).toBe(true)
       } else if (action === 'dispose') {
         await rig.restart({ adapter: rig.host.deps.adapter })
       } else {
@@ -90,15 +101,23 @@ it('preserves a local submission admitted before the provider captures its journ
 
 it('publishes refreshed journal rows to an already attached reader', async () => {
   const { rig, append, refresh } = await adoptedHistoryChat()
-  const subscriber = collectSubscriber()
+  const texts: string[] = []
   const observed = Promise.withResolvers<void>()
   try {
     await rig.host.subscribe({
       id: 'history-reader',
       sessionId: SESSION,
       emit: (event) => {
-        subscriber.emit(event)
-        if (readerSaw(subscriber.events).texts.includes('synthetic answer 1')) {
+        const items =
+          event.type === 'batch' ? event.batch.items : event.type === 'end' ? [] : event.page.items
+        for (const { body } of items) {
+          if (body.kind === 'message') {
+            texts.push(
+              ...body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+            )
+          }
+        }
+        if (texts.includes('synthetic answer 1')) {
           observed.resolve()
         }
       }
@@ -106,7 +125,7 @@ it('publishes refreshed journal rows to an already attached reader', async () =>
     await append(1)
     await refresh()
     await observed.promise
-    expect(readerSaw(subscriber.events).texts).toContain('synthetic prompt 1')
+    expect(texts).toContain('synthetic prompt 1')
     expect(rig.adapter.acquire).not.toHaveBeenCalled()
     expect(rig.adapter.dispatch).not.toHaveBeenCalled()
   } finally {

@@ -15,7 +15,11 @@ import {
   runHistoryCatchUp
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { KeptCodexHelperLeads } from './codex-kept-reopen'
-import { helperLimit, readWindow } from '../../history/journal-views/codex-history-import-limit'
+import {
+  codexHistoryTooLarge,
+  helperLimit,
+  readWindow
+} from '../../history/journal-views/codex-history-import-limit'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { createCodexHistoryImportPlan } from '../../history/journal-views/codex-history-import-plan'
@@ -32,8 +36,7 @@ import {
   type StructuredHistoryInvocationOwner
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
-import { readCodexSubagentAnnouncements } from '../background-work/codex-subagent-activity'
-import { spawnOf } from './codex-kept-spawns'
+import { announceSpawns, spawnOf } from './codex-kept-spawns'
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
 export async function catchUpCodexThread(input: {
@@ -41,6 +44,8 @@ export async function catchUpCodexThread(input: {
   threadId: string
   returnedTurns?: readonly unknown[]
   paginate?: boolean
+  /** Background refresh commits the whole increment or records a skipped import. */
+  singleBatch?: boolean
   /** The server kept running since the chat last saw it: its running turns are still running. */
   liveTurns?: boolean
   /** A helper's thread, rebuilt as the chat's own is: its rows carry its producer linkage. */
@@ -59,10 +64,7 @@ export async function catchUpCodexThread(input: {
   timeoutMs?: number
   logger?: StructuredAgentSessionLogger
   onSkipped?: (reason: string) => void
-  onReceipt?: (
-    clientMessageId: string,
-    providerIdentity: AgentJournalItemIdentity
-  ) => void | Promise<void>
+  onReceipt?: (clientMessageId: string, identity: AgentJournalItemIdentity) => void | Promise<void>
 }): Promise<boolean> {
   const { connection, threadId, helper, onHelperCards } = input
   const rebuild = input.onSpawn !== undefined
@@ -221,7 +223,7 @@ export async function catchUpCodexThread(input: {
         liveTurns: input.liveTurns === true,
         helper: input.helper && { ...input.helper, order, replySlots: view.replySlots },
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
-        onSplit: helper ? undefined : read.onSplit,
+        onSplit: input.singleBatch ? rejectSplit : helper ? undefined : read.onSplit,
         check: read.check
       })
       try {
@@ -264,6 +266,9 @@ export async function catchUpCodexThread(input: {
         }
         return await staging.finish(expectedCursor, input.assertCurrent)
       } catch (error) {
+        if (input.singleBatch && codexHistoryTooLarge(error)) {
+          throw new Error('too-large', { cause: error })
+        }
         if (limit) {
           return limit.recover(error)
         }
@@ -279,23 +284,11 @@ export async function catchUpCodexThread(input: {
   return outcome !== 'skipped' && !limit?.limited
 }
 
-/** The helpers a turn spawned, without restoring it. */
-function announceSpawns(
-  turn: Record<string, unknown>,
-  threadId: string,
-  onSpawn: CodexCatchUpInput['onSpawn']
-): void {
-  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
-    const item = readCodexThreadItem(raw)
-    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
-      if (announcement.spawned) {
-        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
-      }
-    }
-  }
-}
-
 type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]
+
+function rejectSplit(): never {
+  throw new Error('too-large')
+}
 
 /** One open's catch-ups (the chat's thread, then its helpers'), each its own history invocation. */
 export function codexOpenCatchUps(
