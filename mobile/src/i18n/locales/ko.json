@@ -853,6 +853,8 @@
       "canContinue": "이 대화에서 계속할 수 있습니다.",
       "crash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
       "quit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
+      "reboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+      "rebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
       "remote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
       "unnamedServer": "원격 서버",
       "update": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다."
@@ -2597,7 +2599,8 @@
       "sshTerminal": "SSH 터미널",
       "chat": "채팅",
       "terminals_other": "터미널 {{count}}개",
-      "upToDate": "최신 상태"
+      "upToDate": "최신 상태",
+      "updateComputerFirst": "{{computer}}을(를) 먼저 업데이트하세요"
     },
     "updateNotice": {
       "toast": "{{host}}에 더 최신 버전의 Orca가 필요합니다",

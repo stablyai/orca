@@ -541,6 +541,8 @@
       "canContinue": "Вы можете продолжить этот разговор.",
       "crash": "Во время ответа Orca на {{machine}} неожиданно завершилась.",
       "quit": "Во время ответа Orca на {{machine}} была закрыта.",
+      "reboot": "{{machine}} перезагрузился во время этого ответа.",
+      "rebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
       "remote": "Во время ответа Orca на {{machine}} остановилась.",
       "unnamedServer": "удалённом сервере",
       "update": "Во время ответа Orca на {{machine}} перезапустилась для обновления."
@@ -2739,7 +2741,8 @@
       "terminals_many": "{{count}} терминалов",
       "terminals_one": "{{count}} терминал",
       "terminals_other": "{{count}} терминала",
-      "upToDate": "Обновлений нет"
+      "upToDate": "Обновлений нет",
+      "updateComputerFirst": "Сначала обновите {{computer}}"
     },
     "updateNotice": {
       "toast": "Нужна более новая версия Orca на {{host}}",

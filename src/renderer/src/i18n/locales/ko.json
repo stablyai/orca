@@ -3481,7 +3481,7 @@
         "2c1d93da43": "리뷰어가 삭제되었습니다.",
         "1ae11c905c": "이 PR에 사용할 수 있는 저장소 컨텍스트가 없습니다.",
         "102d3d177f": "리뷰어가 요청됨",
-        "03282ff3b9": "리뷰어가 요청함",
+        "03282ff3b9": "리뷰어가 요청됨",
         "8f369a6b6b": "최대 15명의 리뷰어를 요청할 수 있습니다.",
         "dace0d1a9f": "리뷰어 입력",
         "77d9388fb0": "알 수 없음",
@@ -3926,6 +3926,7 @@
         "9abc59f814": "업데이트 가능",
         "aad383aecc": "릴리스 노트",
         "b1d867f4fb": "업데이트 중에 터미널 세션이 중단되지 않습니다.",
+        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다.",
         "09a55c39b5": "설치 중...",
         "ea2a41adbe": "최신 버전을 사용 중입니다.",
         "ba5ffc949c": "업데이트 확인 중...",
@@ -5676,8 +5677,8 @@
             "contact_note": "호스트가 아직 실행 중일 수 있습니다. Orca 연결만 사용할 수 없습니다.",
             "last_connected": "마지막 연결 {{value0}}",
             "reconnect_attempt": "{{value0}} 시도",
-            "access_revoked": "액세스 취소됨",
-            "access_revoked_summary": "이 서버가 이 컴퓨터에 대한 액세스를 취소했습니다.",
+            "access_revoked": "액세스 권한 해제됨",
+            "access_revoked_summary": "이 서버가 이 컴퓨터의 액세스 권한을 해제했습니다.",
             "access_revoked_explanation": "다시 연결하려면 서버에서 받은 새 페어링 링크로 다시 페어링하세요.",
             "managed_access_revoked_explanation": "Orca가 SSH로 다시 페어링하지 못했습니다. 연결하여 다시 시도하세요.",
             "connect_access_revoked_explanation": "연결하여 다시 시도하세요.",
@@ -5794,6 +5795,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "남은 사용량 표시",
             "showUsed": "사용한 사용량 표시"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "표시 안 함",
+            "notShown": "Google 안내에 따라 표시하지 않음",
+            "why": "Google 안내에 따라 Orca는 Antigravity의 실시간 할당량을 읽지 않습니다. 할당량을 모두 사용하면 계속 알림이 표시됩니다."
           }
         }
       },
@@ -6438,7 +6444,7 @@
           "bundleVerificationFailed": "Orca가 요청한 번들을 확인하기 전에 설치가 실패했습니다.",
           "destinationAlreadyFinished": "대상에서는 이미 설치를 완료했습니다.",
           "enterShareLink": "Orca 스킬 공유 링크를 입력하세요.",
-          "shareUnavailable": "이 공유를 사용할 수 없습니다. 링크가 유효하지 않거나 만료되었거나 취소되었을 수 있습니다.",
+          "shareUnavailable": "이 공유를 사용할 수 없습니다. 링크가 유효하지 않거나 만료되었거나 무효화되었을 수 있습니다.",
           "requestedVersionVerificationFailed": "Orca가 요청한 버전을 확인하기 전에 설치가 실패했습니다.",
           "versionVerificationFailed": "Orca가 요청한 버전을 확인할 수 없습니다.",
           "inspectManagedFailed": "Orca가 이 시스템의 관리 설치를 검사할 수 없습니다.",
@@ -6888,7 +6894,9 @@
           "inputLabel": "필터 또는 경로",
           "fileHint": "파일은 프로젝트로 열 수 없습니다",
           "invalidPathRepeatedSeparators": "잘못된 경로: 구분자가 반복됨",
-          "invalidPathControlCharacters": "잘못된 경로: 제어 문자는 사용할 수 없음"
+          "invalidPathControlCharacters": "잘못된 경로: 제어 문자는 사용할 수 없음",
+          "parentFolder": "상위 폴더",
+          "homeFolder": "홈 폴더"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "워크스페이스 절전",
@@ -7827,7 +7835,7 @@
           "username": "사용자 이름",
           "usernamePlaceholder": "deploy",
           "port": "포트",
-          "identityFile": "신원 파일",
+          "identityFile": "개인 키 파일",
           "identityFilePlaceholder": "~/.ssh/id_ed25519 (선택 사항)",
           "nameInOrca": "Orca에 표시할 이름",
           "serverNamePlaceholder": "개발 서버",
@@ -8544,7 +8552,8 @@
           "b4e9d3f2a1c5": "{{value1}}에서 {{value0}}개의 쿠키를 {{value2}}(으)로 가져왔습니다.",
           "c5a273a809": "{{value0}}에서",
           "80bffd32bf": "쿠키 가져오기",
-          "bd7d68f138": "파일에서…"
+          "bd7d68f138": "파일에서…",
+          "removeProfile": "프로필 삭제"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "쿠키 가져오기가 적합하지 않은 경우 컴퓨터 사용은 로컬 앱을 제어할 수 있으며 해당되는 경우 기존 로그인 브라우저 세션을 사용할 수 있습니다. Orca Computer Use 스킬을 설치하세요. macOS에도 개인정보 보호 권한이 필요합니다.",
@@ -9455,7 +9464,7 @@
           "removeProjectKeepCheckouts": "Orca에서 이 프로젝트를 제거합니다. 자체 설정이 있는 체크아웃은 유지됩니다.",
           "ee5a290616": "폴더로 열렸습니다. 이 워크스페이스에서는 Git 기능을 사용할 수 없습니다.",
           "323debba71": "유형:",
-          "499a437335": "신원",
+          "499a437335": "표시 정보",
           "availableHostsDescription": "이 프로젝트가 설정된 호스트입니다.",
           "availableHostsHelp": "프로젝트 경로와 워크트리 설정은 호스트별로 다릅니다. 워크스페이스를 만들 때 준비된 설정 중 하나를 대상으로 지정할 수 있습니다.",
           "viewingHost": "보고 있는 호스트",
@@ -9558,8 +9567,8 @@
           "112f3b934f": "소스 제어 AI"
         },
         "RuntimeAccessGrantList": {
-          "sshAccessCaveat": "링크를 취소하면 그 링크가 연 터미널에서 만든 링크도 취소됩니다. SSH나 링크를 통해 이 컴퓨터의 터미널을 쓸 수 있는 사람은 여전히 다시 페어링할 수 있습니다.",
-          "6f6d5188ed": "{{value0}} 취소",
+          "sshAccessCaveat": "링크를 무효화하면 그 링크가 연 터미널에서 만든 링크도 무효화됩니다. SSH 또는 링크를 통해 이 컴퓨터의 터미널을 쓸 수 있는 사람은 여전히 다시 페어링할 수 있습니다.",
+          "6f6d5188ed": "{{value0}} 무효화",
           "434e4a6af6": "현재 링크",
           "df142657a5": "아직 사용되지 않음",
           "olderPairingMethod": "이전 페어링 방식을 사용 중입니다. 이 링크를 사용하는 기기의 Orca를 업데이트하세요.",
@@ -9568,7 +9577,7 @@
           "activeLinks": "활성 링크",
           "noActiveLinks": "활성 링크가 없습니다.",
           "createdAt": "생성 {{value0}}",
-          "revoke": "취소",
+          "revoke": "무효화",
           "legacyEncryption": "마지막으로 이전 암호화 방식으로 사용되었습니다. 이 링크를 사용하는 곳에서 Orca를 업데이트하세요."
         },
         "RuntimeEnvironmentsPane": {
@@ -9616,7 +9625,7 @@
           "managedAccessRevoked": "{{value0}}이(가) 더 이상 이 컴퓨터를 허용하지 않으며, Orca가 SSH로 다시 페어링하지 못했습니다. 연결하여 다시 시도하세요.",
           "connectAccessRevoked": "{{value0}}이(가) 더 이상 이 컴퓨터를 허용하지 않습니다. 연결하여 다시 시도하세요.",
           "repair": "다시 페어링…",
-          "serverAccessRevoked": "액세스 취소됨",
+          "serverAccessRevoked": "액세스 권한 해제됨",
           "pairedTwice": "{{value0}}와(과) 같은 서버가 두 번 페어링되었습니다. 프로젝트를 편집하려면 하나를 제거하세요.",
           "removeDefaultServerDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 '새 프로젝트를 여는 위치'에서 다른 서버를 선택하세요. 기존 세션은 그대로 유지됩니다.",
           "connectedNewProjectsHint": "{{value0}}에 연결되었습니다. 새 프로젝트를 기본적으로 이곳에 만들려면 '새 프로젝트를 여는 위치'에서 선택하세요.",
@@ -9635,14 +9644,14 @@
           "4531ea3158": "사용자 지정 주소",
           "360c548cf3": "연결 주소 새로고침",
           "de77eb1b65": "연결 주소",
-          "ff80904fc4": "브라우저 또는 데스크톱 클라이언트에 대해 취소 가능한 액세스 권한을 만듭니다.",
+          "ff80904fc4": "브라우저 또는 데스크톱 클라이언트용으로 나중에 무효화할 수 있는 액세스 권한을 만듭니다.",
           "f8500e134a": "이 Orca 서버 공유",
           "d6c081adf4": "URL을 복사하지 못했습니다.",
           "df0aa45a86": "페어링 URL을 복사했습니다.",
           "13704d635e": "웹 클라이언트 URL을 복사했습니다.",
-          "e8d83f2b0f": "공유 액세스를 취소하지 못했습니다.",
-          "9f8e037c4a": "공유 액세스가 취소되었습니다.",
-          "d797f516b1": "공유 액세스가 이미 취소되었습니다.",
+          "e8d83f2b0f": "공유 액세스 권한을 무효화하지 못했습니다.",
+          "9f8e037c4a": "공유 액세스 권한을 무효화했습니다.",
+          "d797f516b1": "공유 액세스 권한이 이미 무효화되었습니다.",
           "2ed55c841a": "페어링 URL을 생성하지 못했습니다.",
           "11d5248e62": "생성된 페어링 URL입니다.",
           "6dd594a507": "생성된 웹 클라이언트 URL.",
@@ -10763,7 +10772,7 @@
               "network": "네트워크"
             },
             "userAgent": {
-              "identity": "신원",
+              "identity": "ID",
               "userAgent": "사용자 에이전트",
               "native": "네이티브",
               "cleaned": "정리됨",
@@ -11373,7 +11382,7 @@
               "3190ef67a4": "모바일 페어링에 사용할 네트워크 주소를 선택하세요.",
               "7d01f93ec0": "연결됨",
               "5e8fda4d7f": "페어링됨",
-              "905c65a308": "취소",
+              "905c65a308": "해제",
               "82783d9b71": "기기",
               "13419718b3": "페어링된 모바일 기기를 관리합니다.",
               "2128a21096": "스캔",
@@ -13037,8 +13046,8 @@
           "failed": "언어를 전환하지 못했습니다"
         },
         "PluginContributionActionSyntax": {
-          "openExtension": "{{value0}} 파일을 여세요",
-          "openFilename": "{{value0}} 파일을 여세요"
+          "openExtension": "{{value0}} 파일을 열면 적용됩니다",
+          "openFilename": "{{value0}}을(를) 열면 적용됩니다"
         },
         "PluginContributionActionEvents": {
           "worktreeCreated": "워크스페이스가 생성될 때",
@@ -13256,7 +13265,7 @@
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "터미널 URL 클릭",
-          "descriptionV2": "터미널 창과 채팅 기록에 인쇄된 감지된 URL에 대한 클릭을 제어합니다.",
+          "descriptionV2": "터미널 창과 채팅 기록에 출력된 URL을 클릭할 때의 동작을 제어합니다.",
           "plainClickLabel": "일반 클릭",
           "plainClickDescription": "왼쪽 클릭 시 동작 메뉴를 표시할지, URL을 열지, 터미널에 맡길지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다.",
           "plainClickAriaLabel": "일반 클릭 URL 동작",
@@ -13360,8 +13369,8 @@
           "reviewDescription": "변경할 수 없는 번들을 업로드하기 전에 포함된 파일, 스크립트 및 실행 파일을 검토하세요.",
           "copyTitle": "공개 목록에 표시되지 않는 링크 복사",
           "copyDescription": "링크가 있는 사람은 누구나 로그인하지 않고 전체 또는 선택한 스킬을 살펴보고 설치할 수 있습니다.",
-          "manageTitle": "링크 관리 또는 취소",
-          "manageDescription": "취소하면 향후 액세스가 차단됩니다. 다른 컴퓨터에 이미 설치된 스킬은 그대로 유지됩니다.",
+          "manageTitle": "링크 관리 또는 무효화",
+          "manageDescription": "링크를 무효화하면 이후 액세스가 차단됩니다. 다른 컴퓨터에 이미 설치된 스킬은 그대로 유지됩니다.",
           "linkTitle": "미등록 스킬 링크",
           "linkDescription": "공유 번들은 Orca에서 검색하거나 나열할 수 없습니다. 링크는 자격 증명이므로 신뢰하는 사람에게만 보내세요.",
           "signInTitle": "스킬을 공유하려면 로그인하세요.",
@@ -13376,8 +13385,8 @@
           "linksReconnect": "공유 링크를 관리하려면 다시 로그인하세요.",
           "linksUnavailable": "지금은 공유 링크를 사용할 수 없습니다.",
           "linkCopied": "공유 링크가 복사되었습니다.",
-          "linkRevoked": "링크가 취소되었습니다.",
-          "revokeFailed": "Orca는 이 링크를 취소할 수 없습니다.",
+          "linkRevoked": "링크를 무효화했습니다.",
+          "revokeFailed": "Orca가 이 링크를 무효화하지 못했습니다.",
           "activeLinks": "활성 공유 링크",
           "activeLinksDescription": "링크가 있는 사람만 열 수 있습니다. 향후 검사 및 설치를 차단하려면 링크 공유를 해제하세요.",
           "noActiveLinks": "활성 링크가 없습니다. Skills에서 스킬 번들을 게시하여 하나 만드세요.",
@@ -13391,7 +13400,7 @@
           "keywordBundle": "묶음",
           "keywordLink": "링크",
           "keywordUnlisted": "비공개",
-          "keywordRevoke": "취소",
+          "keywordRevoke": "무효화",
           "ca754fefa1": "스킬 공유",
           "57e360b791": "스킬에서 관리",
           "c07ba8ab0b": "스킬 열기"
@@ -13955,7 +13964,7 @@
           "installHostPlaceholder": "Orca가 없는 SSH 호스트 선택",
           "oneActiveLink": "활성 링크 1개",
           "activeLinks": "활성 링크 {{value0}}개",
-          "shareDialogDescriptionRuns": "링크가 있는 사람은 취소할 때까지 이 컴퓨터에서 사용자 권한으로 명령을 실행할 수 있습니다.",
+          "shareDialogDescriptionRuns": "링크가 있는 사람은 링크를 무효화할 때까지 이 컴퓨터에서 사용자 권한으로 명령을 실행할 수 있습니다.",
           "shownAs": "다른 사람에게 {{name}}(으)로 표시됨",
           "editName": "편집",
           "close": "닫기",
@@ -14493,7 +14502,8 @@
             "selectedCount_one": "{{count}}개 선택됨",
             "selectedCount_other": "{{count}}개 선택됨",
             "stageCount": "스테이징 ({{count}})",
-            "unstageCount": "언스테이징 ({{count}})"
+            "unstageCount": "언스테이징 ({{count}})",
+            "clearSelection": "선택 해제"
           },
           "ChecksPanel": {
             "2ef90c9819": "실패한 체크에 대한 AI 에이전트를 시작했습니다.",
@@ -20263,7 +20273,15 @@
         "ownershipUnknownShort": "아직 재개할 준비가 되지 않았습니다.",
         "notAttachedShort": "다시 연결되지 않았습니다.",
         "dispatchRejectedShort": "에이전트가 계속하기를 거부했습니다.",
-        "unsupportedShort": "Orca가 이 에이전트를 재개할 수 없습니다."
+        "unsupportedShort": "Orca가 이 에이전트를 재개할 수 없습니다.",
+        "mayStillRunShort": "에이전트가 아직 실행 중일 수 있습니다.",
+        "notSignedInShort": "로그인되어 있지 않습니다.",
+        "notInstalledShort": "에이전트가 설치되어 있지 않습니다.",
+        "conversationGoneShort": "저장된 대화가 없어졌습니다.",
+        "otherAccountShort": "대화가 다른 계정에 있습니다.",
+        "folderGoneShort": "폴더가 없어졌습니다.",
+        "startFailedShort": "에이전트가 시작되지 않았습니다.",
+        "commandNotRunnableShort": "설정의 명령으로 에이전트가 시작되지 않았습니다."
       }
     },
     "i18n": {
@@ -21213,6 +21231,8 @@
         "orcaStopUpdate": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다.",
         "orcaStopQuit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
         "orcaStopCrash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
+        "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
         "orcaStopRemote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
         "orcaStopCanContinue": "이 대화에서 계속할 수 있습니다.",
         "orcaStopUnnamedServer": "원격 서버",
@@ -27479,6 +27499,7 @@
       "contains": "“{{text}}” 포함",
       "from": "{{people}}에게서",
       "except": "{{people}} 제외",
+      "project": "{{projects}} 프로젝트에서",
       "you": "나",
       "onOwnerMessage": "내 메시지에서",
       "slackThread": "{{channel}}의 스레드에서",
@@ -27490,6 +27511,8 @@
         "slackChannel_other": "Slack 채널 {{count}}개",
         "githubRepo_other": "저장소 {{count}}개",
         "linearTeam_other": "Linear 팀 {{count}}개",
+        "linearProject_one": "Linear 프로젝트",
+        "linearProject_other": "Linear 프로젝트 {{count}}개",
         "githubSubject": "이슈 또는 PR",
         "linearSubject": "Linear 이슈",
         "people_other": "{{count}}명",
