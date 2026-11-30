@@ -372,6 +372,9 @@ export function MobileSessionActiveContent({
                     linkOpenMode={controller.linkOpenMode}
                     hostOutage={nativeChatHostOutage}
                     onRunInTerminal={nativeChatTerminalRunner(controller)}
+                    onSignIn={(agent, account, command) =>
+                      void controller.handleAgentSignIn(agent, account, command)
+                    }
                     onOpenAccounts={chatAccounts.openAccounts}
                     accountSignIn={chatAccounts.accountSignIn}
                     onToast={controller.showToast}

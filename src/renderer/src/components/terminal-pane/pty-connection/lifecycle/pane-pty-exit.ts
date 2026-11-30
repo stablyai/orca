@@ -19,6 +19,11 @@ import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  isProgramPane,
+  programPaneOutputText,
+  readProgramPaneOutput
+} from '../../process-exit/program-pane-output'
 
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
@@ -175,6 +180,28 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       return
     }
     session.manager.setPaneGpuRendering(session.pane.id, true)
+    // A sign-in pane stays open with what it printed; Restart there opens a shell.
+    if (isProgramPane(ptyId) && session.deps.onPaneProcessDied) {
+      if (!session.hasReceivedPtyOutput) {
+        // It ended before this view saw its bytes: paint the last screen its host kept.
+        const target =
+          session.runtimeEnvironmentId === null
+            ? { kind: 'local' as const }
+            : { kind: 'environment' as const, environmentId: session.runtimeEnvironmentId }
+        void readProgramPaneOutput(target, ptyId).then((output) => {
+          if (output) {
+            session.pane.terminal.write(programPaneOutputText(output))
+          }
+        })
+      }
+      session.deps.onPaneProcessDied({
+        paneId: session.pane.id,
+        exitCode,
+        startup: processExitState.startup,
+        reason: 'program-exited'
+      })
+      return
+    }
     // Only the exact console failure owns this overlay; other exits keep the existing newborn guards.
     const gitBashConsoleCapacityFailure =
       session.isNativeWindowsConpty &&

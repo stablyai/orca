@@ -5,6 +5,8 @@ import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-ho
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
 import {
+  bufferPreHandlerPtyData,
+  bufferPreHandlerPtyExit,
   clearConsumedPreHandlerPtyExit,
   currentPreHandlerPtySequence,
   discardPreHandlerPtyExitFromForeignIncarnation,
@@ -20,6 +22,11 @@ import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdic
 import { spawnIpcPty } from './ipc-pty-spawn-request'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
+import {
+  isProgramPane,
+  programPaneOutputText,
+  readProgramPaneOutput
+} from '../../process-exit/program-pane-output'
 
 const SSH_PTY_CONNECTION_MISMATCH_MARKER = 'belongs to SSH connection'
 const LOCAL_SESSION_NOT_FOUND = /Session not found: \S/
@@ -49,6 +56,20 @@ export async function connectIpcPty(
   context.setCallbacks(options.callbacks)
   ensurePtyDispatcher()
 
+  if (
+    options.sessionId &&
+    !transportOptions.connectionId &&
+    isProgramPane(options.sessionId) &&
+    !hasPreHandlerPtyExit(options.sessionId)
+  ) {
+    // A finished program pane has no process to attach: replay its kept screen and exit instead,
+    // so it never respawns as a shell.
+    const output = await readProgramPaneOutput({ kind: 'local' }, options.sessionId)
+    if (output) {
+      bufferPreHandlerPtyData(options.sessionId, programPaneOutputText(output))
+      bufferPreHandlerPtyExit(options.sessionId, output.exitCode)
+    }
+  }
   if (context.isDestroyed()) {
     return
   }

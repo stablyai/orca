@@ -1,5 +1,6 @@
 import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-account-sign-in'
 import { createContext } from 'react'
+import type { AgentSessionAccountKind } from '../../../../../../src/shared/agent-session/failures/agent-session-availability'
 import type { MobileStructuredInterruptedContinue } from '../../composer/delivery/use-mobile-structured-interrupted-continue'
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
 
@@ -13,6 +14,8 @@ export type MobileNativeChatNoticeView = {
   >
   /** Opens a host terminal tab in the chat's workspace running `command`. */
   onRunInTerminal?: (command: string) => void
+  /** Signs the chat's agent in on its host as its chat launches it; `command` types it on older hosts. */
+  onSignIn?: (account: AgentSessionAccountKind | undefined, command: string | null) => void
   /** The usage-limit row the person can act on; null when none can be. */
   usageLimit?: MobileNativeChatUsageLimit | null
   /** Opens the accounts of the host that runs this chat; absent when the phone can't reach them. */

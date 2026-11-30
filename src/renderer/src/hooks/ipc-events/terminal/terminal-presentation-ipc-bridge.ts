@@ -1,4 +1,5 @@
 import { presentAgentLaunchTab } from '@/lib/agent-session/launch/pane/agent-launch-tab-presentation'
+import { markProgramPane } from '@/components/terminal-pane/process-exit/program-pane-output'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { resolveTerminalTabPtyOwnership } from '@/lib/workspace/tabs/terminal-tab-for-pty-id'
@@ -52,8 +53,12 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
         leafId,
         splitFromLeafId,
         splitDirection,
-        splitTelemetrySource
+        splitTelemetrySource,
+        programPane
       }) => {
+        if (programPane && ptyId) {
+          markProgramPane(ptyId)
+        }
         try {
           const store = useAppStore.getState()
           const terminalPresentation = resolveTerminalPresentation({

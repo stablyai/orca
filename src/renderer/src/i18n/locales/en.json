@@ -5509,6 +5509,8 @@
             "capacityDetail": "Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.",
             "failedTitle": "Terminal exited",
             "failedDetail": "The shell process ended with exit code {{code}}. Its output is preserved.",
+            "signInTitle": "Sign-in finished",
+            "signInDetail": "The sign-in ended with exit code {{code}}. Its output is kept until you close this tab; restarting opens a shell here.",
             "close": "Close",
             "restart": "Restart"
           },
@@ -22398,7 +22400,8 @@
         "usageLimitExplanation": "Asks the agent to continue where it left off. Use it once the limit resets."
       },
       "signIn": {
-        "title": "Sign in to {{agent}} to start chatting"
+        "title": "Sign in to {{agent}} to start chatting",
+        "failed": "Orca couldn’t start sign-in. Try again."
       },
       "claudeSignIn": {
         "signingIn": "Signing in…"

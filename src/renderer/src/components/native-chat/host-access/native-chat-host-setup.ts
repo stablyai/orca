@@ -28,6 +28,8 @@ import { useNativeChatCliUpdate } from './native-chat-cli-update'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useNativeChatAgySignIn } from './native-chat-agy-sign-in'
 import { useNativeChatUnresolvedFailureRows } from './use-native-chat-unresolved-failure-rows'
+import { AGENT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/launch/agent-sign-in-contract'
+import { signInOnChatHost } from './native-chat-host-sign-in'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
@@ -187,17 +189,42 @@ function useNativeChatSignIn(
     remote: input.target.kind !== 'local',
     shell
   })
-  const { agent } = input
+  // A host with this runs the login itself, exactly as its chat would; older hosts get the typed line.
+  const hostSignsIn = useAppStoreWithHostStatuses((_s, statuses) =>
+    input.target.kind === 'local'
+      ? true
+      : (lastVerifiedRuntimeStatus(statuses.get(input.target.environmentId))?.capabilities?.includes(
+          AGENT_SIGN_IN_RUNTIME_CAPABILITY
+        ) ?? false)
+  )
+  const [hostSigningIn, setHostSigningIn] = useState(false)
+  const { agent, target, worktreeId, groupId, account } = input
   const viaTerminal = useMemo(
     () =>
       command && terminal
         ? {
-            signingIn: terminal.opening,
-            signIn: () => void terminal.open(command, agentSessionSignInEnv(agent)),
+            signingIn: terminal.opening || hostSigningIn,
+            signIn: () => {
+              if (!hostSignsIn || !worktreeId) {
+                void terminal.open(command, agentSessionSignInEnv(agent))
+                return
+              }
+              if (hostSigningIn) {
+                return
+              }
+              setHostSigningIn(true)
+              void signInOnChatHost({ target, worktreeId, agent, account, ...(groupId ? { groupId } : {}) })
+                .then((outcome) => {
+                  if (outcome === 'terminal') {
+                    void terminal.open(command, agentSessionSignInEnv(agent))
+                  }
+                })
+                .finally(() => setHostSigningIn(false))
+            },
             loginCommand: command
           }
         : null,
-    [agent, command, terminal]
+    [agent, account, command, terminal, hostSignsIn, hostSigningIn, target, worktreeId, groupId]
   )
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
   return accountId ? managed : (antigravity ?? viaTerminal)

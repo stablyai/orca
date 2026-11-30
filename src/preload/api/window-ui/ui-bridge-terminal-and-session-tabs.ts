@@ -58,6 +58,8 @@ export const uiTerminalAndSessionTabsApi = {
       splitFromLeafId?: string
       splitDirection?: 'horizontal' | 'vertical'
       splitTelemetrySource?: TerminalPaneSplitSource
+      /** The pane runs one program and stays open, showing its output, after it ends. */
+      programPane?: true
     }) => void
   ): (() => void) => {
     const listener = (
@@ -88,6 +90,7 @@ export const uiTerminalAndSessionTabsApi = {
         splitFromLeafId?: string
         splitDirection?: 'horizontal' | 'vertical'
         splitTelemetrySource?: TerminalPaneSplitSource
+        programPane?: true
       }
     ) => callback(data)
     ipcRenderer.on('ui:createTerminal', listener)

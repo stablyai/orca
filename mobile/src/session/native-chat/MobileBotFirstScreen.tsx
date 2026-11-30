@@ -239,7 +239,11 @@ export function MobileBotFirstScreen({
                       'Opens a terminal on the computer running this chat'
                     )}
                     primary
-                    onPress={() => runInTerminal(signInCommand)}
+                    onPress={() =>
+                      notices.onSignIn
+                        ? notices.onSignIn(owed?.account, signInCommand)
+                        : runInTerminal(signInCommand)
+                    }
                   />
                 ) : null}
                 <MobileNativeChatNoticePill

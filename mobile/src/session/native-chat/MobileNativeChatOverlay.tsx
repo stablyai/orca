@@ -1,4 +1,5 @@
 import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
+import type { AgentSessionAccountKind } from '../../../../src/shared/agent-session/failures/agent-session-availability'
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
@@ -73,6 +74,12 @@ type Props = {
   linkOpenMode: MobileLinkOpenMode
   /** Opens a host terminal tab in this chat's workspace running `command`. */
   onRunInTerminal: (command: string) => void
+  /** Signs `agent` in on the chat's host as its chat launches it; `command` types it on older hosts. */
+  onSignIn?: (
+    agent: string,
+    account: AgentSessionAccountKind | undefined,
+    command: string | null
+  ) => void
   hostOutage?: MobileNativeChatHostOutage | null
 }
 
@@ -123,6 +130,7 @@ function MobileNativeChatOverlayContent({
   onOpenUrlInOrca,
   linkOpenMode,
   onRunInTerminal,
+  onSignIn,
   hostOutage = null,
   onOpenAccounts,
   accountSignIn,
@@ -224,6 +232,15 @@ function MobileNativeChatOverlayContent({
     runInTerminalRef.current = onRunInTerminal
   }, [onRunInTerminal])
   const runInTerminal = useCallback((command: string) => runInTerminalRef.current(command), [])
+  const signInRef = useRef(onSignIn)
+  useLayoutEffect(() => {
+    signInRef.current = onSignIn
+  }, [onSignIn])
+  const signIn = useCallback(
+    (account: AgentSessionAccountKind | undefined, command: string | null) =>
+      signInRef.current?.(agent, account, command),
+    [agent]
+  )
   const t = useMobileTranslation()
   const continuation = controller.nativeChatInterruptedContinue
   const agySheet = useMobileAntigravityChatAccountSheet(
@@ -235,6 +252,7 @@ function MobileNativeChatOverlayContent({
       hostName,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
+      ...(onSignIn && agent ? { onSignIn: signIn } : {}),
       usageLimit: controller.nativeChatUsageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
       ...(onOpenAccounts ? { openAccounts: onOpenAccounts } : {}),
@@ -259,6 +277,8 @@ function MobileNativeChatOverlayContent({
       continuation,
       onClearSendError,
       runInTerminal,
+      onSignIn,
+      signIn,
       controller.nativeChatUsageLimit,
       controller.nativeChatUnresolvedFailureRows,
       onOpenAccounts,

@@ -29,6 +29,7 @@ export type AgentSignInResult = {
   outcome: 'started' | 'revealed'
   worktreeId: string
   tabId: string
+  leafId: string
   ptyId: string
 }
 

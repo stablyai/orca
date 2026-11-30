@@ -39,6 +39,9 @@ import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { AGENT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/launch/agent-sign-in-contract'
+import type { AgentSessionAccountKind } from '../../../../../src/shared/agent-session/failures/agent-session-availability'
+import { requestHostSignIn } from '../../../session/native-chat/native-chat-host-sign-in'
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttachmentsModel) {
   const {
@@ -306,8 +309,47 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     }
   }
 
+  /** Sign in as the chat's host would launch the agent; older hosts get the typed login command. */
+  async function handleAgentSignIn(
+    agent: string,
+    account: AgentSessionAccountKind | undefined,
+    command: string | null
+  ): Promise<void> {
+    const typeCommand = () => {
+      if (command) {
+        void handleCreateTerminal(undefined, {
+          startupCommand: command,
+          startupCommandDelivery: 'shell-ready',
+          terminalView: true
+        })
+      }
+    }
+    if (!client || !hostCapabilities?.includes(AGENT_SIGN_IN_RUNTIME_CAPABILITY)) {
+      typeCommand()
+      return
+    }
+    const signIn = await requestHostSignIn(client, { worktreeId, agent, account })
+    if (signIn.outcome === 'terminal') {
+      typeCommand()
+      return
+    }
+    if (signIn.outcome === 'failed') {
+      triggerError()
+      showToast(signIn.message, 2400)
+      return
+    }
+    // The host publishes the pane; select it as a create does.
+    const tabId = `${signIn.tabId}::${signIn.leafId}`
+    scope.nativeChatController.setTabView(tabId, 'terminal')
+    pendingSelectionRef.current = { kind: 'tab', tabId }
+    activeSessionTabTypeRef.current = 'terminal'
+    setActiveSessionTabId(tabId)
+    void fetchSessionTabs()
+  }
+
   return {
     handleCreateTerminal,
+    handleAgentSignIn,
     launchQuickCommand: (command: TerminalQuickCommand) =>
       launchMobileSessionQuickCommand(scope, handleCreateTerminal, command)
   }

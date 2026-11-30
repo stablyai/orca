@@ -36,6 +36,7 @@ export function nativeChatNoticeSignIn(input: {
       ? agentSessionSignInCommand(names.agentName, { account: failure.account, remote: true })
       : null
   const runInTerminal = names.onRunInTerminal
+  const signInOnHost = names.onSignIn
   const failureWords = failureDetail?.trim() !== lineText.trim() ? failureDetail : undefined
   if (onHost && rowId !== undefined && accountSignIn?.signedInRow === rowId) {
     return {
@@ -48,9 +49,10 @@ export function nativeChatNoticeSignIn(input: {
   if (!onHost) {
     return {
       signIn:
-        command && runInTerminal
+        command && (signInOnHost || runInTerminal)
           ? {
-              onPress: () => runInTerminal(command),
+              onPress: () =>
+                signInOnHost ? signInOnHost(failure?.account, command) : runInTerminal?.(command),
               hint: t(
                 'chat.notice.signInHint',
                 'Opens a terminal on the computer running this chat'
