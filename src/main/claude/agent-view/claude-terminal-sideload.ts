@@ -81,7 +81,7 @@ export async function prewarmClaudeTerminalSideload(
   input: TerminalLaunch & { isCurrent?: () => boolean; precomputedLaunch?: ClaudeCliLaunch | null },
   deps: PrewarmClaudeTerminalSideloadDeps = DEFAULT_PREWARM_DEPS
 ): Promise<void> {
-  const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
+  const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR || input.env[CLAUDE_HOOK_PLUGIN_DIR_ENV]
   const isCurrent = (): boolean => !isHostShuttingDown() && input.isCurrent?.() !== false
   // A setup-gated launcher must not run any `claude` binary before its setup succeeds.
   if (!root || !isCurrent() || input.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]) {
@@ -178,22 +178,24 @@ export function prepareClaudeTerminalSideload(
   precomputedLaunch?: ClaudeCliLaunch | null
 ): void {
   const root = input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
-  if (!root) {
+  const hookPlugin = input.env[CLAUDE_HOOK_PLUGIN_DIR_ENV]
+  if (!root && !hookPlugin) {
     return
   }
   const launch =
     precomputedLaunch !== undefined ? precomputedLaunch : claudeTerminalAccountContext(input, false)
   const refused = launch !== null && support.sideloadRefused?.(launch) === true
-  markClaudePluginRefusedPane(input.env.ORCA_PANE_KEY, refused)
+  if (root) {
+    markClaudePluginRefusedPane(input.env.ORCA_PANE_KEY, refused)
+  }
   if (!refused) {
     return
   }
-  const hookPlugin = input.env[CLAUDE_HOOK_PLUGIN_DIR_ENV]
   const paths = input.env.CLAUDE_CODE_PLUGIN_DIRS
   if (paths !== undefined) {
     input.env.CLAUDE_CODE_PLUGIN_DIRS = paths
       .split(input.wsl ? ':' : delimiter)
-      .filter((path) => path !== root && (!hookPlugin || path !== hookPlugin))
+      .filter((path) => (!root || path !== root) && (!hookPlugin || path !== hookPlugin))
       .join(input.wsl ? ':' : delimiter)
   }
   delete input.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
@@ -226,7 +228,7 @@ export function prepareClaudeTerminalHooks(
     wslDistro?: string | null
   }
 ): void {
-  if (!baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR) {
+  if (!baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR && !baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV]) {
     return
   }
   const claudeLaunch = {

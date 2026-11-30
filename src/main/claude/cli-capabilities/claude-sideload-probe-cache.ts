@@ -40,7 +40,7 @@ export function createClaudeSideloadProbe(deps: {
 } {
   const checked = new Map<string, { fact: ClaudeCliFlagFact; expiresAt: number }>()
   // Single owner of concurrency and waiting probes: active stays charged until settled; queued is FIFO.
-  const active = new Map<string, Promise<void>>()
+  const active = new Set<string>()
   const queued = new Map<string, QueuedProbe>()
   // An attempt's slot lasts until 30 s after it finishes, since its process may start late (cold WSL).
   const starts: { at: number; done: boolean }[] = []
@@ -69,7 +69,8 @@ export function createClaudeSideloadProbe(deps: {
   }
 
   const startItem = (item: QueuedProbe): void => {
-    const runPromise = (async (): Promise<void> => {
+    active.add(item.account)
+    void (async (): Promise<void> => {
       const mine: { at: number; done: boolean }[] = []
       const start = (): boolean => {
         if (recentStarts() >= STARTS_PER_WINDOW) {
@@ -135,7 +136,6 @@ export function createClaudeSideloadProbe(deps: {
         consume()
       }
     })()
-    active.set(item.account, runPromise)
   }
 
   const consume = (): void => {

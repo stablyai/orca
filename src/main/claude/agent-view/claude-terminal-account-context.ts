@@ -99,14 +99,14 @@ export function claudeTerminalAccountContext(
         const span = parsed.spans[prefixCount]
         const raw = span && startupCommand.slice(span.start, span.end)
         const executable = claudeTerminalCommandExecutable(raw, input.shell)
+        const assignments = { ...outer.env, ...inner?.env }
+        const identity = ['CLAUDE_CONFIG_DIR', 'HOME', ...(input.wsl ? ['WSLENV'] : [])]
         if (
           executable &&
           findClaudeExecutableIndex([executable], input.shell) === 0 &&
           !parsed.spans.slice(0, prefixCount).some((span) => span.divergesFromShell)
         ) {
-          const assignments = { ...outer.env, ...inner?.env }
           const expands = (value: string): boolean => /[$`]|(?:^|:)~/.test(value)
-          const identity = ['CLAUDE_CONFIG_DIR', 'HOME', ...(input.wsl ? ['WSLENV'] : [])]
           if (
             identity.some(
               (key) =>
@@ -125,6 +125,15 @@ export function claudeTerminalAccountContext(
                 .filter((token) => !Object.hasOwn(assignments, token.split('/')[0]))
                 .join(':') ?? ''
           }
+        } else if (
+          identity.some((key) => assignments[key] !== undefined) &&
+          !parsed.spans.slice(prefixCount).some((s) => {
+            const token = startupCommand.slice(s.start, s.end)
+            return !token.startsWith("'") && !token.startsWith('"') && /[;&|\n]/.test(token)
+          })
+        ) {
+          // Wrapped commands that override account identity cannot be attributed to the inherited folder.
+          return null
         }
       }
       if (direct) {
@@ -141,9 +150,16 @@ export function claudeTerminalAccountContext(
     input.wsl && input.cwd
       ? (unc?.linuxPath ?? toLinuxPath(input.cwd))
       : (input.cwd ?? process.cwd())
+  const wslConfigWindowsOnly =
+    input.wsl &&
+    env.WSLENV?.split(':').some(
+      (token) => token.split('/')[0] === 'CLAUDE_CONFIG_DIR' && token.split('/')[1]?.includes('w')
+    )
   if (
     input.wsl &&
-    (!cwd.startsWith('/') || !(env.CLAUDE_CONFIG_DIR || input.env.ORCA_CLAUDE_CONFIG_DIR))
+    (wslConfigWindowsOnly ||
+      !cwd.startsWith('/') ||
+      !(env.CLAUDE_CONFIG_DIR || input.env.ORCA_CLAUDE_CONFIG_DIR))
   ) {
     return null
   }

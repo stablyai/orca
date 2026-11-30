@@ -268,28 +268,36 @@ it('uses literal account prefixes even when the command cannot accept flag inser
   }
 })
 
-it('keeps a Windows-only config passthrough out of the guest account check', async () => {
+it('skips probing and suppressing under Windows-only CLAUDE_CONFIG_DIR/w so selected WSL profiles are not attributed to the default folder', async () => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', String.raw`C:\accounts\personal`)
   vi.stubEnv('WSLENV', 'CLAUDE_CONFIG_DIR/w')
   try {
     const { deps, support, run } = fixture()
+    support.observeExit(
+      {
+        command: 'claude',
+        cwd: '/project',
+        hostKey: 'wsl:work',
+        accountConfigDir: '/home/guest/.claude',
+        env: {}
+      },
+      new Error(refusal)
+    )
     const launch = {
       command: 'claude',
       cwd: '/project',
       shell: 'posix' as const,
       wsl: { distro: 'work' },
       env: {
+        CLAUDE_CONFIG_DIR: '/home/guest/profiles/personal/config',
         ORCA_CLAUDE_CONFIG_DIR: '/home/guest/.claude',
         ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin'
       }
     }
     await prewarmClaudeTerminalSideload(launch, deps)
-    expect(run.mock.calls[0][0]).toMatchObject({ env: { WSLENV: 'CLAUDE_CONFIG_DIR/w' } })
-    expect(run.mock.calls[0][0]).not.toMatchObject({
-      env: { CLAUDE_CONFIG_DIR: String.raw`C:\accounts\personal` }
-    })
+    expect(run).not.toHaveBeenCalled()
     prepareClaudeTerminalSideload(launch, support)
-    expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
+    expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
   } finally {
     vi.unstubAllEnvs()
   }
@@ -531,4 +539,38 @@ it('skips running Claude if invalidated while the final async folder check is pe
   )
   expect(checks).toBe(2)
   expect(run).not.toHaveBeenCalled()
+})
+
+it('probes and strips ORCA_CLAUDE_HOOK_PLUGIN_DIR even when subagent navigation plugin env is absent', async () => {
+  const { deps, support } = fixture()
+  const launch = {
+    command: 'claude',
+    cwd: '/project',
+    shell: 'posix' as const,
+    env: {
+      CLAUDE_CONFIG_DIR: '/account/locked',
+      ORCA_CLAUDE_HOOK_PLUGIN_DIR: '/orca/hooks-plugin',
+      CLAUDE_CODE_PLUGIN_DIRS: ['/user/plugin', '/orca/hooks-plugin'].join(delimiter)
+    }
+  }
+  await prewarmClaudeTerminalSideload(launch, deps)
+  prepareClaudeTerminalSideload(launch, support)
+  expect(launch.env.ORCA_CLAUDE_HOOK_PLUGIN_DIR).toBeUndefined()
+  expect(launch.env.CLAUDE_CODE_PLUGIN_DIRS).toBe('/user/plugin')
+})
+
+it('does not borrow an inherited refusal for wrapped POSIX commands that override CLAUDE_CONFIG_DIR', () => {
+  const { support } = fixture()
+  support.observeExit(
+    { command: '/bin/claude', cwd: '/project', env: { CLAUDE_CONFIG_DIR: '/accounts/work' } },
+    new Error(refusal)
+  )
+  for (const command of [
+    'CLAUDE_CONFIG_DIR=/accounts/personal exec claude',
+    'env CLAUDE_CONFIG_DIR=/accounts/personal sh -c "exec claude"'
+  ]) {
+    const launch = { ...input('/accounts/work'), command }
+    prepareClaudeTerminalSideload(launch, support)
+    expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
+  }
 })
