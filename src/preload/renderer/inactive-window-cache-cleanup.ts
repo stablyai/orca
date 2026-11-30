@@ -25,12 +25,14 @@ export function installInactiveWindowCacheCleanup(): void {
   }
 
   ipcRenderer.on(WINDOW_ACTIVE_CHANGED_CHANNEL, onActiveChanged)
-  window.addEventListener(
-    'beforeunload',
-    () => {
-      cancel()
-      ipcRenderer.removeListener(WINDOW_ACTIVE_CHANGED_CHANNEL, onActiveChanged)
-    },
-    { once: true }
-  )
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener(
+      'beforeunload',
+      () => {
+        cancel()
+        ipcRenderer.removeListener(WINDOW_ACTIVE_CHANGED_CHANNEL, onActiveChanged)
+      },
+      { once: true }
+    )
+  }
 }
