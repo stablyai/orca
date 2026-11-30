@@ -11,6 +11,10 @@ export function Child() {
   useState(0)
   return <View />
 }
+export default () => {
+  useState(0)
+  return <View />
+}
 `
 
 let root = null
@@ -35,45 +39,83 @@ afterEach(() => {
 })
 
 describe('mobile React Compiler hazards', () => {
-  it('counts a component called during render under an import alias', () => {
+  it('counts a component called during render under an alias, a default or a namespace import', () => {
     expect(
       hazards({
         'mobile/src/child.tsx': CHILD,
-        'mobile/src/parent.tsx': `import { Child as Renamed } from './child'
+        'mobile/src/parent.tsx': `import { View } from 'react-native'
+import Anonymous, { Child as Renamed } from './child'
+import * as Children from './child'
 export function Parent() {
-  return Renamed()
+  return (
+    <View>
+      {Renamed()}
+      {Anonymous()}
+      {Children.Child()}
+    </View>
+  )
 }
 `
       })
-    ).toEqual({ 'mobile/src/parent.tsx': 1 })
+    ).toEqual({ 'mobile/src/parent.tsx': 3 })
   })
 
-  it('counts a helper from another module that calls a component, called during render', () => {
+  it('counts helpers that call a component during render, here, imported or re-exported, not factories', () => {
     expect(
       hazards({
         'mobile/src/child.tsx': CHILD,
         'mobile/src/render-child.tsx': `import { Child } from './child'
-export function renderChild() {
+function renderChild() {
   return Child()
 }
+function Options() {
+  return { dense: true }
+}
+export function options() {
+  return Options()
+}
+export { renderChild }
+`,
+        'mobile/src/helpers.ts': `export { renderChild, options } from './render-child'
 `,
         'mobile/src/parent.tsx': `import { View } from 'react-native'
-import { renderChild } from './render-child'
+import { Child } from './child'
+import { options, renderChild } from './helpers'
+function renderHere() {
+  return [1].map(() => Child())
+}
 export function Parent() {
-  return <View>{renderChild()}</View>
+  options()
+  return (
+    <View>
+      {renderChild()}
+      {renderHere()}
+    </View>
+  )
 }
 `
       })
-    ).toEqual({ 'mobile/src/parent.tsx': 1 })
+    ).toEqual({ 'mobile/src/parent.tsx': 2 })
   })
 
-  it('counts a hook argument written during render, not in a callback, a ref or a copy', () => {
+  it('counts writes into a hook argument during render, not refs, copies, locals or callbacks', () => {
     expect(
       hazards({
         'mobile/src/stage.ts': `import { useCallback } from 'react'
-export function useStage(model: { ready?: boolean; ref: { current: number } }) {
+type Model = { ready?: boolean; count: number; flags: number; extra?: string; ref: { current: number } }
+export function useStage(model: Model, shared: { value: number }, { ...copy }: Model) {
   model.ready = true
+  model!.count++
+  ;(model as Model).flags |= 1
+  delete model.extra
   model.ref.current = 1
+  model.ref['current'] = 2
+  shared.value = 3
+  copy.count = 4
+  {
+    const model: Model = { count: 0, flags: 0, ref: { current: 0 } }
+    model.ready = true
+  }
   const reset = useCallback(() => {
     model.ready = false
   }, [model])
@@ -81,6 +123,6 @@ export function useStage(model: { ready?: boolean; ref: { current: number } }) {
 }
 `
       })
-    ).toEqual({ 'mobile/src/stage.ts': 1 })
+    ).toEqual({ 'mobile/src/stage.ts': 4 })
   })
 })

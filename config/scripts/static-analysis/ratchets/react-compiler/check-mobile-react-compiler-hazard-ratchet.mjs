@@ -326,11 +326,11 @@ export function collectMobileReactCompilerHazards(root = process.cwd()) {
   for (let grew = true; grew;) {
     grew = false
     for (const { rel, sf } of parsed) {
-      const names = componentCallers(sf, rel, components, callersByModule)
-      callerNames.set(rel, names)
+      const callers = componentCallers(sf, rel, components, callersByModule)
+      callerNames.set(rel, callers)
       const id = stripExtension(rel)
       const known = callersByModule.get(id) ?? new Set()
-      const exported = [...exportedComponentCallers(sf, names)]
+      const exported = [...exportedComponentCallers(sf, rel, callers.names, callersByModule)]
       if (exported.some((name) => !known.has(name))) {
         callersByModule.set(id, new Set([...known, ...exported]))
         grew = true

@@ -2,17 +2,57 @@ import ts from 'typescript-api'
 import {
   evaluatesDuringRender,
   isShadowed,
-  owningReactFunction
+  owningReactFunction,
+  scopeDeclares
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
 import { liveCalls, moduleFunctions, moduleId, readsSynchronously } from './mobile-module-graph.mjs'
 
 // Hooks run in the component that renders them. Calling a component as a function, or writing into
 // what a component or hook was given, hides that from React Compiler, which then memoizes wrongly.
 
+const HOOK_NAME = /^use[A-Z0-9]/
+
+function isFunctionNode(node) {
+  return ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)
+}
+
+/** Renders JSX or calls a hook, as a component does; a capitalized factory does neither. */
+function isComponentFunction(fn) {
+  let found = false
+  const visit = (node) => {
+    if (found) {
+      return
+    }
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
+      found = true
+      return
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      HOOK_NAME.test(node.expression.text) &&
+      readsSynchronously(node, fn)
+    ) {
+      found = true
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  if (fn.body) {
+    visit(fn.body)
+  }
+  return found
+}
+
 export function pascalFunctionNames(sf) {
   const names = new Set()
   const visit = (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name && /^[A-Z]/.test(node.name.text)) {
+    if (
+      ts.isFunctionDeclaration(node) &&
+      node.name &&
+      /^[A-Z]/.test(node.name.text) &&
+      isComponentFunction(node)
+    ) {
       names.add(node.name.text)
     }
     if (
@@ -20,7 +60,8 @@ export function pascalFunctionNames(sf) {
       ts.isIdentifier(node.name) &&
       /^[A-Z]/.test(node.name.text) &&
       node.initializer &&
-      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) &&
+      isComponentFunction(node.initializer)
     ) {
       names.add(node.name.text)
     }
@@ -43,21 +84,16 @@ function pascalOwner(node) {
   return null
 }
 
-function isExportedStatement(statement) {
-  return statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) === true
-}
-
-function isDefaultExport(statement) {
-  return (
-    isExportedStatement(statement) &&
-    statement.modifiers.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)
-  )
+function hasModifier(statement, kind) {
+  return statement.modifiers?.some((m) => m.kind === kind) === true
 }
 
 /** Local names that run a component's hooks when called: components, also under an import alias or
- *  as a default import, and module helpers that call one synchronously, here or in another module. */
+ *  as a default import, module helpers that call one synchronously (here or in another module), and
+ *  namespace imports with the names their module exports that way. */
 export function componentCallers(sf, rel, components, callersByModule) {
   const names = new Set(components)
+  const namespaces = new Map()
   for (const statement of sf.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
       continue
@@ -70,8 +106,11 @@ export function componentCallers(sf, rel, components, callersByModule) {
     if (clause.name && exported?.has('default')) {
       names.add(clause.name.text)
     }
-    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-      for (const element of clause.namedBindings.elements) {
+    const bindings = clause.namedBindings
+    if (bindings && ts.isNamespaceImport(bindings) && exported) {
+      namespaces.set(bindings.name.text, exported)
+    } else if (bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
         const imported = (element.propertyName ?? element.name).text
         if (!element.isTypeOnly && (components.has(imported) || exported?.has(imported))) {
           names.add(element.name.text)
@@ -83,7 +122,7 @@ export function componentCallers(sf, rel, components, callersByModule) {
   for (let grew = true; grew;) {
     grew = false
     for (const [name, fn] of functions) {
-      if (names.has(name) || /^(?:use[A-Z0-9]|[A-Z])/.test(name)) {
+      if (names.has(name) || HOOK_NAME.test(name)) {
         continue
       }
       if (liveCalls(fn, names).some((call) => readsSynchronously(call, fn))) {
@@ -92,30 +131,61 @@ export function componentCallers(sf, rel, components, callersByModule) {
       }
     }
   }
-  return names
+  return { names, namespaces }
 }
 
-/** What a module exports that runs component hooks when called, by exported name ('default' too). */
-export function exportedComponentCallers(sf, callers) {
+function callsAny(fn, names) {
+  return isComponentFunction(fn) || liveCalls(fn, names).some((c) => readsSynchronously(c, fn))
+}
+
+/** What a module exports that runs component hooks when called, by exported name ('default' too),
+ *  including export lists and re-exports of another module's callers. */
+export function exportedComponentCallers(sf, rel, callers, callersByModule) {
   const exported = new Set()
   for (const statement of sf.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && callers.has(statement.name.text)) {
-      if (isDefaultExport(statement)) {
+    if (
+      ts.isFunctionDeclaration(statement) &&
+      hasModifier(statement, ts.SyntaxKind.ExportKeyword)
+    ) {
+      const isDefault = hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
+      if (statement.name ? callers.has(statement.name.text) : callsAny(statement, callers)) {
+        exported.add(isDefault ? 'default' : statement.name.text)
+      }
+    } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      const value = statement.expression
+      if (
+        (ts.isIdentifier(value) && callers.has(value.text)) ||
+        (isFunctionNode(value) && callsAny(value, callers))
+      ) {
         exported.add('default')
-      } else if (isExportedStatement(statement)) {
-        exported.add(statement.name.text)
       }
     } else if (
-      ts.isExportAssignment(statement) &&
-      !statement.isExportEquals &&
-      ts.isIdentifier(statement.expression) &&
-      callers.has(statement.expression.text)
+      ts.isVariableStatement(statement) &&
+      hasModifier(statement, ts.SyntaxKind.ExportKeyword)
     ) {
-      exported.add('default')
-    } else if (ts.isVariableStatement(statement) && isExportedStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         if (ts.isIdentifier(declaration.name) && callers.has(declaration.name.text)) {
           exported.add(declaration.name.text)
+        }
+      }
+    } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+      const from =
+        statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+          ? (callersByModule.get(moduleId(rel, statement.moduleSpecifier.text)) ?? new Set())
+          : null
+      const clause = statement.exportClause
+      if (!clause && from) {
+        for (const name of from) {
+          if (name !== 'default') {
+            exported.add(name)
+          }
+        }
+      } else if (clause && ts.isNamedExports(clause)) {
+        for (const element of clause.elements) {
+          const local = (element.propertyName ?? element.name).text
+          if (!element.isTypeOnly && (from ? from.has(local) : callers.has(local))) {
+            exported.add(element.name.text)
+          }
         }
       }
     }
@@ -123,18 +193,26 @@ export function exportedComponentCallers(sf, callers) {
   return exported
 }
 
+function calledCaller(node, callers) {
+  const callee = node.expression
+  if (ts.isIdentifier(callee)) {
+    return callers.names.has(callee.text) && !isShadowed(callee, callee.text)
+  }
+  return (
+    ts.isPropertyAccessExpression(callee) &&
+    ts.isIdentifier(callee.expression) &&
+    callers.namespaces.get(callee.expression.text)?.has(callee.name.text) === true &&
+    !isShadowed(callee.expression, callee.expression.text)
+  )
+}
+
 // A component called as a plain function during render runs its hooks in the caller, and the
 // compiler memoizes the call like any value: a cache hit skips those hooks (React error #300).
 // A helper that calls one is memoized the same way, so calling it during render counts too.
-export function componentCallsDuringRender(sf, components) {
+export function componentCallsDuringRender(sf, callers) {
   let count = 0
   const visit = (node) => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      components.has(node.expression.text) &&
-      !isShadowed(node.expression, node.expression.text)
-    ) {
+    if (ts.isCallExpression(node) && calledCaller(node, callers)) {
       const owner = owningReactFunction(node) ?? pascalOwner(node)
       if (owner !== null && evaluatesDuringRender(node, owner)) {
         count += 1
@@ -156,45 +234,53 @@ function parameterNames(name) {
   )
 }
 
-// The nearest function whose own parameter binds `name`, so an inner helper's parameter of the same name is not the hook's.
-function parameterBinder(node, name) {
-  for (let current = node.parent; current; current = current.parent) {
-    if (
-      (ts.isFunctionDeclaration(current) ||
-        ts.isFunctionExpression(current) ||
-        ts.isArrowFunction(current)) &&
-      current.parameters.some((param) => parameterNames(param.name).includes(name))
-    ) {
-      return current
+/** Whether `identifier` resolves to a parameter of `owner` (not a rest copy, not a shadowing local). */
+function isOwnerParameter(identifier, owner) {
+  const name = identifier.text
+  for (let scope = identifier.parent; scope && !ts.isSourceFile(scope); scope = scope.parent) {
+    if (scopeDeclares(scope, name)) {
+      return scope === owner && owner.parameters.some((p) => parameterNames(p.name).includes(name))
     }
   }
-  return null
+  return false
 }
 
-// The root identifier and property names of a written member chain (model.a.b → model, [a, b]).
+function unwrapExpression(node) {
+  let current = node
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  ) {
+    current = current.expression
+  }
+  return current
+}
+
+// The root identifier and property names of a written member chain (model.a['b'] → model, [a, b]).
 function writtenMember(target) {
   const properties = []
-  let current = target
+  let current = unwrapExpression(target)
   while (ts.isPropertyAccessExpression(current) || ts.isElementAccessExpression(current)) {
-    properties.unshift(ts.isPropertyAccessExpression(current) ? current.name.text : null)
-    current = current.expression
+    const key = ts.isPropertyAccessExpression(current)
+      ? current.name.text
+      : ts.isStringLiteralLike(current.argumentExpression)
+        ? current.argumentExpression.text
+        : null
+    properties.unshift(key)
+    current = unwrapExpression(current.expression)
   }
   return ts.isIdentifier(current) && properties.length > 0 ? { root: current, properties } : null
 }
 
-const ASSIGNMENT_OPERATORS = new Set([
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.PlusEqualsToken,
-  ts.SyntaxKind.MinusEqualsToken,
-  ts.SyntaxKind.AsteriskEqualsToken,
-  ts.SyntaxKind.SlashEqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken
-])
-
 function writeTarget(node) {
-  if (ts.isBinaryExpression(node) && ASSIGNMENT_OPERATORS.has(node.operatorToken.kind)) {
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+  ) {
     return node.left
   }
   if (
@@ -222,10 +308,24 @@ function writesReactParam(node) {
   // Only writes while rendering: a handler or effect writing into a mutable store argument is fine.
   const owner = owningReactFunction(node)
   return (
-    owner !== null &&
-    parameterBinder(member.root, member.root.text) === owner &&
-    evaluatesDuringRender(node, owner)
+    owner !== null && isOwnerParameter(member.root, owner) && evaluatesDuringRender(node, owner)
   )
+}
+
+function assignsIntoReactParam(node) {
+  if (
+    !ts.isCallExpression(node) ||
+    !ts.isPropertyAccessExpression(node.expression) ||
+    !ts.isIdentifier(node.expression.expression) ||
+    node.expression.expression.text !== 'Object' ||
+    node.expression.name.text !== 'assign' ||
+    node.arguments.length < 2
+  ) {
+    return false
+  }
+  const target = unwrapExpression(node.arguments[0])
+  const owner = owningReactFunction(node)
+  return ts.isIdentifier(target) && owner !== null && isOwnerParameter(target, owner)
 }
 
 // The compiler treats props and hook arguments as immutable: writing into one keeps its identity
@@ -233,22 +333,8 @@ function writesReactParam(node) {
 export function mutatedReactParams(sf) {
   let count = 0
   const visit = (node) => {
-    if (writesReactParam(node)) {
+    if (writesReactParam(node) || assignsIntoReactParam(node)) {
       count += 1
-    }
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
-      node.expression.expression.text === 'Object' &&
-      node.expression.name.text === 'assign' &&
-      node.arguments.length > 1 &&
-      ts.isIdentifier(node.arguments[0])
-    ) {
-      const owner = owningReactFunction(node)
-      if (owner !== null && parameterBinder(node, node.arguments[0].text) === owner) {
-        count += 1
-      }
     }
     ts.forEachChild(node, visit)
   }
