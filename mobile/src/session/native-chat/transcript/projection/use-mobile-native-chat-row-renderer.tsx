@@ -50,6 +50,7 @@ export function useMobileNativeChatRowRenderer({
       taskListPredecessors,
       unsentNotices: unsent.texts,
       unsentHostUpdates: unsent.hostUpdates,
+      deliveryUnconfirmed: t('chat.message.deliveryUnconfirmed', 'Delivery unconfirmed'),
       receipts,
       actionablePromptIds,
       resolveTurnRow
@@ -59,6 +60,7 @@ export function useMobileNativeChatRowRenderer({
       runOwners,
       taskListPredecessors,
       unsent,
+      t,
       receipts,
       actionablePromptIds,
       resolveTurnRow

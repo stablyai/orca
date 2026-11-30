@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type AgentSessionInstructionBaseline = {
   soul: string | null
@@ -41,28 +42,30 @@ export type AgentSessionInstructionPolicyField = {
   instructionPolicy?: AgentSessionInstructionPolicy
 }
 
-const bounded = z.string().min(1).max(512)
-const digest = z.string().regex(/^[a-f0-9]{64}$/)
-const policySchema = z.object({
-  version: z.literal(1),
-  botId: bounded,
-  standing: digest,
-  snapshot: digest,
-  scope: digest,
-  nativeId: bounded,
-  operationId: bounded,
-  generation: bounded,
-  anchor: bounded,
-  fence: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-  state: z.enum(['pending', 'delivered', 'released']),
-  comparisonAnchor: bounded.optional(),
-  baseline: z
-    .object({
-      soul: digest.nullable(),
-      memory: digest.nullable(),
-      skills: digest.nullable()
-    })
-    .optional()
+const policySchema = lazyZodSchema(() => {
+  const bounded = z.string().min(1).max(512)
+  const digest = z.string().regex(/^[a-f0-9]{64}$/)
+  return z.object({
+    version: z.literal(1),
+    botId: bounded,
+    standing: digest,
+    snapshot: digest,
+    scope: digest,
+    nativeId: bounded,
+    operationId: bounded,
+    generation: bounded,
+    anchor: bounded,
+    fence: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    state: z.enum(['pending', 'delivered', 'released']),
+    comparisonAnchor: bounded.optional(),
+    baseline: z
+      .object({
+        soul: digest.nullable(),
+        memory: digest.nullable(),
+        skills: digest.nullable()
+      })
+      .optional()
+  })
 })
 
 export function readAgentSessionInstructionPolicy(

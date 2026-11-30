@@ -9,7 +9,6 @@ import { nativeChatRowOffersRewind } from '../../../../../../src/shared/native-c
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatActivityJoin } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
-import { translate } from '../../../../i18n/mobile-i18n'
 
 export type MobileNativeChatMessageProps = {
   message: NativeChatMessage
@@ -106,6 +105,8 @@ export type MobileNativeChatRowLookups = {
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
   unsentNotices: ReadonlyMap<string, string>
   unsentHostUpdates: ReadonlySet<string>
+  /** The notice under a send this phone kept but cannot confirm reached the chat. */
+  deliveryUnconfirmed: string
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
 }
@@ -119,7 +120,7 @@ export function resolveMobileNativeChatRowProps(
   const predecessors = lookups.taskListPredecessors.get(message.id)
   const { opensTurn, ...turn } = lookups.resolveTurnRow(index, message)
   const unsentNotice = message.retainedSendId
-    ? translate('chat.message.deliveryUnconfirmed', 'Delivery unconfirmed')
+    ? lookups.deliveryUnconfirmed
     : message.unsent
       ? lookups.unsentNotices.get(message.id)
       : undefined

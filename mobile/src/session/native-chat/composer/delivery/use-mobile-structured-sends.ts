@@ -8,6 +8,7 @@ import type {
 } from './mobile-structured-send-state'
 import { retainMobileStructuredSends } from './mobile-retained-structured-sends'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import type { AgentJournalCursor } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../../src/shared/agent-session/view/structured-agent-session-message-projection'
@@ -59,7 +60,10 @@ export function useMobileStructuredSends(
   const mountedRef = useRef(false)
   const sends = sendsBySession[sessionKey] ?? NO_SENDS
   // One actual lookup per chat open; false keeps an unavailable lookup eligible when support arrives.
-  const checked = useMemo(() => new Map<string, boolean>(), [sessionKey])
+  const checked = useMemo(
+    () => recomputeOn([sessionKey], () => new Map<string, boolean>()),
+    [sessionKey]
+  )
   const queuedMessageIds = useMemo(
     () =>
       (queuedMessages ?? []).flatMap(({ messageId, returnedFromClientMessageId }) =>
