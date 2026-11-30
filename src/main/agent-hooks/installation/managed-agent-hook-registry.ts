@@ -7,10 +7,6 @@ import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
-import {
-  readCodexHookStatusOffMain,
-  readKiroHookStatusOffMain
-} from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
@@ -43,10 +39,6 @@ export type ManagedAgentHookAsyncRemover = readonly [
   () => Promise<AgentHookInstallStatus>
 ]
 export type ManagedAgentHookStatusReader = readonly [HookInstallAgent, () => AgentHookInstallStatus]
-export type ManagedAgentHookAsyncStatusReader = readonly [
-  HookInstallAgent,
-  () => Promise<AgentHookInstallStatus>
-]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
@@ -125,13 +117,6 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
 export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] = [
   ['grok', () => grokHookService.removeAsync()]
 ]
-
-/** Readers whose configs grow with use (Codex's config.toml, Kiro's custom agents) run on a worker. */
-export const MANAGED_AGENT_HOOK_ASYNC_STATUS_READERS: readonly ManagedAgentHookAsyncStatusReader[] =
-  [
-    ['codex', () => readCodexHookStatusOffMain()],
-    ['kiro', () => readKiroHookStatusOffMain()]
-  ]
 
 export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusReader[] = [
   ['claude', () => claudeHookService.getStatus()],

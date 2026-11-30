@@ -10,7 +10,10 @@ import type {
 } from '../../hooks/installation/codex-hook-pass-worker'
 import type { CodexHookPassEffects } from '../../hooks/installation/codex-hook-install-effects'
 import { prepareCodexHookStatus } from '../../hooks/reconciliation/codex-hook-status'
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { ObservedFileContent } from '../../../filesystem/file-content-observation'
 import type {
   CodexProjectTrustWorkerFailure,
@@ -122,15 +125,20 @@ export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStat
   return response.hookStatus
 }
 
-/** Kiro's status reads every custom agent's JSON; it shares this worker so it parses them off main. */
-export async function readKiroHookStatusOffMain(): Promise<AgentHookInstallStatus> {
-  const response = await request((id) => ({ id, kind: 'kiroHookStatus' })).catch(() =>
-    request((id) => ({ id, kind: 'kiroHookStatus' }))
-  )
-  if (!response.hookStatus) {
-    throw new Error('Kiro hook status worker returned no status')
+/** Agent hook statuses read on this worker (every agent but Codex, whose read main prepares). */
+export async function readAgentHookStatusesOffMain(
+  agents: readonly AgentHookTarget[]
+): Promise<AgentHookInstallStatus[]> {
+  const build = (id: number): CodexProjectTrustWorkerRequest => ({
+    id,
+    kind: 'agentHookStatuses',
+    agents: [...agents]
+  })
+  const response = await request(build).catch(() => request(build))
+  if (!response.hookStatuses) {
+    throw new Error('Agent hook status worker returned no statuses')
   }
-  return response.hookStatus
+  return response.hookStatuses
 }
 
 /** Call with every config's mutation lock held, in hook-installer order. */

@@ -163,7 +163,7 @@ function AgentHookConsentOfferCard({
     setView({ kind: 'installing' })
     setAnsweringOnCard(true)
     try {
-      const statuses = await trackAgentHookDecision(() =>
+      const statuses = await trackAgentHookDecision(agents, () =>
         window.api.agentHookConsent.decide({ agents, decision: 'granted' })
       )
       const failed = statuses.find(isAgentHookInstallFailure)
@@ -195,7 +195,7 @@ function AgentHookConsentOfferCard({
     setDeclining(true)
     setAnsweringOnCard(true)
     try {
-      await trackAgentHookDecision(() =>
+      await trackAgentHookDecision([offer.agent], () =>
         window.api.agentHookConsent.decide({ agents: [offer.agent], decision: 'declined' })
       )
     } catch (error) {

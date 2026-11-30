@@ -2,41 +2,52 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { MANAGED_AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import {
-  MANAGED_AGENT_HOOK_ASYNC_STATUS_READERS,
-  MANAGED_AGENT_HOOK_STATUS_READERS
-} from './managed-agent-hook-registry'
+  readAgentHookStatusesOffMain,
+  readCodexHookStatusOffMain
+} from '../../codex/trust/project-trust/codex-project-trust-worker-client'
+
+function unreadable(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
+  return {
+    agent,
+    state: 'error',
+    configPath: '',
+    managedHooksPresent: false,
+    detail: error instanceof Error ? error.message : String(error)
+  }
+}
 
 /**
- * The asked agents' statuses (all when omitted); one whose reader throws reads as an error,
- * or rejects the whole read with `rejectUnknown`.
- * Agents with an async reader parse their config off main.
+ * The asked agents' statuses (all when omitted), every config parsed on a worker; Codex's read is
+ * prepared on main first. When the worker can't answer, those agents read as errors, or the
+ * whole read rejects with `rejectUnknown`.
  */
 export async function readManagedAgentHookStatusesOffMain(
-  agents?: readonly AgentHookTarget[],
+  agents: readonly AgentHookTarget[] = MANAGED_AGENT_HOOK_TARGETS.map((target) => target.agent),
   options: { rejectUnknown?: boolean } = {}
 ): Promise<AgentHookInstallStatus[]> {
-  const readers = agents
-    ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
-    : MANAGED_AGENT_HOOK_STATUS_READERS
-  return await Promise.all(
-    readers.map(async ([agent, getStatus]) => {
-      try {
-        const offMain = MANAGED_AGENT_HOOK_ASYNC_STATUS_READERS.find(([target]) => target === agent)
-        return offMain ? await offMain[1]() : getStatus()
-      } catch (error) {
-        if (options.rejectUnknown) {
-          throw error
-        }
-        const status: AgentHookInstallStatus = {
-          agent,
-          state: 'error',
-          configPath: '',
-          managedHooksPresent: false,
-          detail: error instanceof Error ? error.message : String(error)
-        }
-        return status
-      }
-    })
-  )
+  const others = agents.filter((agent) => agent !== 'codex')
+  const [codex, rest] = await Promise.all([
+    agents.includes('codex')
+      ? readCodexHookStatusOffMain().then(
+          (status) => [status],
+          (error: unknown) => {
+            if (options.rejectUnknown) {
+              throw error
+            }
+            return [unreadable('codex', error)]
+          }
+        )
+      : Promise.resolve([]),
+    others.length === 0
+      ? Promise.resolve([])
+      : readAgentHookStatusesOffMain(others).catch((error: unknown) => {
+          if (options.rejectUnknown) {
+            throw error
+          }
+          return others.map((agent) => unreadable(agent, error))
+        })
+  ])
+  return [...codex, ...rest]
 }

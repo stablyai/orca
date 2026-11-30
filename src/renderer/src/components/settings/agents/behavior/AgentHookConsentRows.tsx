@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -48,16 +48,22 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
   useEffect(() => {
     void ensureNativeDetectedAgents()
   }, [ensureNativeDetectedAgents])
-  // Re-read disk whenever an answer lands here, on the card, or from another client.
+  useEffect(() => readStatuses(agentsKey, setStatuses), [agentsKey])
+  // An answer here, on the card or from another client re-reads only the agents it changed.
   // By value: settings writes republish a fresh copy of unchanged answers.
   const consentKey = JSON.stringify(settings?.agentHookConsent ?? {})
+  const lastConsentKey = useRef(consentKey)
   useEffect(() => {
-    if (!isAgentHookDecisionInFlight()) {
-      readStatuses(agentsKey, setStatuses)
+    const previous = lastConsentKey.current
+    lastConsentKey.current = consentKey
+    // A decision in flight re-reads its own agents when it finishes.
+    if (previous !== consentKey && !isAgentHookDecisionInFlight()) {
+      readChangedStatuses(agentsKey, changedConsentAgents(previous, consentKey), setStatuses)
     }
   }, [consentKey, agentsKey])
   useEffect(
-    () => onAgentHookStatusesChanged(() => readStatuses(agentsKey, setStatuses)),
+    () =>
+      onAgentHookStatusesChanged((changed) => readChangedStatuses(agentsKey, changed, setStatuses)),
     [agentsKey]
   )
 
@@ -149,12 +155,40 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
   )
 }
 
-function readStatuses(
-  agentsKey: string,
-  setStatuses: (statuses: AgentHookInstallStatus[] | null) => void
-): void {
+type SetStatuses = Dispatch<SetStateAction<AgentHookInstallStatus[] | null>>
+
+function readStatuses(agentsKey: string, setStatuses: SetStatuses): void {
   const asked = agentsKey ? agentsKey.split(',') : []
   void window.api.agentHookConsent.statuses(asked).then(setStatuses, () => setStatuses(null))
+}
+
+function changedConsentAgents(previousKey: string, nextKey: string): string[] {
+  const before: Record<string, unknown> = JSON.parse(previousKey)
+  const after: Record<string, unknown> = JSON.parse(nextKey)
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    (agent) => before[agent] !== after[agent]
+  )
+}
+
+/** Re-reads only the shown agents in `changed` and merges them into the rows already read. */
+function readChangedStatuses(
+  agentsKey: string,
+  changed: readonly string[],
+  setStatuses: SetStatuses
+): void {
+  const asked = (agentsKey ? agentsKey.split(',') : []).filter((agent) => changed.includes(agent))
+  if (asked.length === 0) {
+    return
+  }
+  void window.api.agentHookConsent.statuses(asked).then(
+    (fresh) =>
+      setStatuses((current) =>
+        current === null
+          ? current
+          : [...current.filter((status) => !asked.includes(status.agent)), ...fresh]
+      ),
+    () => {}
+  )
 }
 
 /** The failure detail when installing failed, '' when it failed without one, else null. */
@@ -163,7 +197,7 @@ async function decideAgentHooks(
   decision: 'granted' | 'declined'
 ): Promise<string | null> {
   try {
-    const results = await trackAgentHookDecision(() =>
+    const results = await trackAgentHookDecision([agent], () =>
       window.api.agentHookConsent.decide({ agents: [agent], decision })
     )
     const failed = results.find((status) =>

@@ -51,7 +51,6 @@ vi.mock('./managed-agent-hook-registry', async () => {
       }
     ]),
     MANAGED_AGENT_HOOK_ASYNC_REMOVERS: [],
-    MANAGED_AGENT_HOOK_ASYNC_STATUS_READERS: [],
     MANAGED_AGENT_HOOK_STATUS_READERS: agents.map((agent) => [
       agent,
       () => status(agent, calls.present.has(agent))
@@ -59,6 +58,19 @@ vi.mock('./managed-agent-hook-registry', async () => {
   }
 })
 
+// The worker runs the same readers; here they run in-process against the mocked registry.
+vi.mock(
+  '../../codex/trust/project-trust/codex-project-trust-worker-client',
+  async (importOriginal) => {
+    const { readAgentHookStatusesHere } = await import('./managed-agent-hook-worker-status')
+    return {
+      ...(await importOriginal<object>()),
+      readAgentHookStatusesOffMain: async (agents: AgentHookTarget[]) =>
+        readAgentHookStatusesHere(agents),
+      readCodexHookStatusOffMain: async () => readAgentHookStatusesHere(['codex'])[0]
+    }
+  }
+)
 vi.mock('./local-agent-cli-presence', () => ({
   detectLocalManagedAgentCliPresence: async (targets: { agent: string }[]) =>
     Object.fromEntries(targets.map((t) => [t.agent, { state: 'found' }]))
