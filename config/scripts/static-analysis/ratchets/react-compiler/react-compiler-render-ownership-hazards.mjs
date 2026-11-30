@@ -5,7 +5,7 @@ import {
   owningReactFunction,
   scopeDeclares
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
-import { liveCalls, moduleFunctions, moduleId, readsSynchronously } from './mobile-module-graph.mjs'
+import { moduleFunctions, moduleId } from './mobile-module-graph.mjs'
 
 // Hooks run in the component that renders them. Calling a component as a function, or writing into
 // what a component or hook was given, hides that from React Compiler, which then memoizes wrongly.
@@ -16,23 +16,25 @@ function isFunctionNode(node) {
   return ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)
 }
 
-/** Renders JSX or calls a hook, as a component does; a capitalized factory does neither. */
+function isHookCall(node) {
+  if (!ts.isCallExpression(node)) {
+    return false
+  }
+  const callee = node.expression
+  const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee
+  return ts.isIdentifier(name) && HOOK_NAME.test(name.text)
+}
+
+/** Renders JSX or calls a hook while it runs, as a component does; a capitalized factory, or one
+ *  that only returns a function rendering JSX later, does neither. */
 function isComponentFunction(fn) {
   let found = false
   const visit = (node) => {
     if (found) {
       return
     }
-    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
-      found = true
-      return
-    }
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      HOOK_NAME.test(node.expression.text) &&
-      readsSynchronously(node, fn)
-    ) {
+    const jsx = ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)
+    if ((jsx || isHookCall(node)) && evaluatesDuringRender(node, fn)) {
       found = true
       return
     }
@@ -91,8 +93,8 @@ function hasModifier(statement, kind) {
 /** Local names that run a component's hooks when called: components, also under an import alias or
  *  as a default import, module helpers that call one synchronously (here or in another module), and
  *  namespace imports with the names their module exports that way. */
-export function componentCallers(sf, rel, components, callersByModule) {
-  const names = new Set(components)
+export function componentCallers(sf, rel, callersByModule) {
+  const names = pascalFunctionNames(sf)
   const namespaces = new Map()
   for (const statement of sf.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
@@ -112,12 +114,13 @@ export function componentCallers(sf, rel, components, callersByModule) {
     } else if (bindings && ts.isNamedImports(bindings)) {
       for (const element of bindings.elements) {
         const imported = (element.propertyName ?? element.name).text
-        if (!element.isTypeOnly && (components.has(imported) || exported?.has(imported))) {
+        if (!element.isTypeOnly && exported?.has(imported)) {
           names.add(element.name.text)
         }
       }
     }
   }
+  const callers = { names, namespaces }
   const functions = moduleFunctions(sf)
   for (let grew = true; grew;) {
     grew = false
@@ -125,22 +128,46 @@ export function componentCallers(sf, rel, components, callersByModule) {
       if (names.has(name) || HOOK_NAME.test(name)) {
         continue
       }
-      if (liveCalls(fn, names).some((call) => readsSynchronously(call, fn))) {
+      if (callsDuringRun(fn, callers)) {
         names.add(name)
         grew = true
       }
     }
   }
-  return { names, namespaces }
+  return callers
 }
 
-function callsAny(fn, names) {
-  return isComponentFunction(fn) || liveCalls(fn, names).some((c) => readsSynchronously(c, fn))
+/** Whether `fn` calls a component caller while it runs (a timer or handler callback does not). */
+function callsDuringRun(fn, callers) {
+  let found = false
+  const visit = (node) => {
+    if (found) {
+      return
+    }
+    if (
+      ts.isCallExpression(node) &&
+      calledCaller(node, callers) &&
+      evaluatesDuringRender(node, fn)
+    ) {
+      found = true
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  if (fn.body) {
+    visit(fn.body)
+  }
+  return found
+}
+
+function callsAny(fn, callers) {
+  return isComponentFunction(fn) || callsDuringRun(fn, callers)
 }
 
 /** What a module exports that runs component hooks when called, by exported name ('default' too),
  *  including export lists and re-exports of another module's callers. */
 export function exportedComponentCallers(sf, rel, callers, callersByModule) {
+  const { names } = callers
   const exported = new Set()
   for (const statement of sf.statements) {
     if (
@@ -148,13 +175,13 @@ export function exportedComponentCallers(sf, rel, callers, callersByModule) {
       hasModifier(statement, ts.SyntaxKind.ExportKeyword)
     ) {
       const isDefault = hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
-      if (statement.name ? callers.has(statement.name.text) : callsAny(statement, callers)) {
+      if (statement.name ? names.has(statement.name.text) : callsAny(statement, callers)) {
         exported.add(isDefault ? 'default' : statement.name.text)
       }
     } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
       const value = statement.expression
       if (
-        (ts.isIdentifier(value) && callers.has(value.text)) ||
+        (ts.isIdentifier(value) && names.has(value.text)) ||
         (isFunctionNode(value) && callsAny(value, callers))
       ) {
         exported.add('default')
@@ -164,7 +191,7 @@ export function exportedComponentCallers(sf, rel, callers, callersByModule) {
       hasModifier(statement, ts.SyntaxKind.ExportKeyword)
     ) {
       for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name) && callers.has(declaration.name.text)) {
+        if (ts.isIdentifier(declaration.name) && names.has(declaration.name.text)) {
           exported.add(declaration.name.text)
         }
       }
@@ -183,7 +210,7 @@ export function exportedComponentCallers(sf, rel, callers, callersByModule) {
       } else if (clause && ts.isNamedExports(clause)) {
         for (const element of clause.elements) {
           const local = (element.propertyName ?? element.name).text
-          if (!element.isTypeOnly && (from ? from.has(local) : callers.has(local))) {
+          if (!element.isTypeOnly && (from ? from.has(local) : names.has(local))) {
             exported.add(element.name.text)
           }
         }
@@ -325,7 +352,12 @@ function assignsIntoReactParam(node) {
   }
   const target = unwrapExpression(node.arguments[0])
   const owner = owningReactFunction(node)
-  return ts.isIdentifier(target) && owner !== null && isOwnerParameter(target, owner)
+  return (
+    ts.isIdentifier(target) &&
+    owner !== null &&
+    isOwnerParameter(target, owner) &&
+    evaluatesDuringRender(node, owner)
+  )
 }
 
 // The compiler treats props and hook arguments as immutable: writing into one keeps its identity

@@ -64,15 +64,32 @@ export function Parent() {
     expect(
       hazards({
         'mobile/src/child.tsx': CHILD,
+        'mobile/src/options.tsx': `import { View } from 'react-native'
+export function Options() {
+  return <View />
+}
+`,
         'mobile/src/render-child.tsx': `import { Child } from './child'
+import * as Children from './child'
+import { View } from 'react-native'
 function renderChild() {
   return Child()
+}
+export function renderFromNamespace() {
+  return Children.Child()
+}
+export function renderLater() {
+  setTimeout(() => Child(), 100)
+  return null
 }
 function Options() {
   return { dense: true }
 }
 export function options() {
   return Options()
+}
+export function makeRow() {
+  return () => <View />
 }
 export { renderChild }
 `,
@@ -81,48 +98,59 @@ export { renderChild }
         'mobile/src/parent.tsx': `import { View } from 'react-native'
 import { Child } from './child'
 import { options, renderChild } from './helpers'
+import { makeRow, renderFromNamespace, renderLater } from './render-child'
 function renderHere() {
   return [1].map(() => Child())
 }
 export function Parent() {
   options()
+  renderLater()
+  makeRow()
   return (
     <View>
       {renderChild()}
       {renderHere()}
+      {renderFromNamespace()}
     </View>
   )
 }
 `
       })
-    ).toEqual({ 'mobile/src/parent.tsx': 2 })
+    ).toEqual({ 'mobile/src/parent.tsx': 3 })
   })
 
   it('counts writes into a hook argument during render, not refs, copies, locals or callbacks', () => {
     expect(
       hazards({
-        'mobile/src/stage.ts': `import { useCallback } from 'react'
-type Model = { ready?: boolean; count: number; flags: number; extra?: string; ref: { current: number } }
-export function useStage(model: Model, shared: { value: number }, { ...copy }: Model) {
+        'mobile/src/writes.ts': `type Model = { ready?: boolean; count: number; flags: number; extra?: string }
+export function useWrites(model: Model) {
   model.ready = true
   model!.count++
   ;(model as Model).flags |= 1
   delete model.extra
+  return model
+}
+`,
+        'mobile/src/not-writes.ts': `import { useCallback, useEffect } from 'react'
+type Model = { ready?: boolean; count: number; ref: { current: number } }
+export function useNotWrites(model: Model, shared: { value: number }, { ...copy }: Model) {
   model.ref.current = 1
   model.ref['current'] = 2
   shared.value = 3
   copy.count = 4
   {
-    const model: Model = { count: 0, flags: 0, ref: { current: 0 } }
+    const model: Model = { count: 0, ref: { current: 0 } }
     model.ready = true
   }
-  const reset = useCallback(() => {
+  useEffect(() => {
+    Object.assign(model as Model, { ready: true })
+  }, [model])
+  return useCallback(() => {
     model.ready = false
   }, [model])
-  return { ...model, reset }
 }
 `
       })
-    ).toEqual({ 'mobile/src/stage.ts': 4 })
+    ).toEqual({ 'mobile/src/writes.ts': 4 })
   })
 })

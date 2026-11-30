@@ -20,8 +20,7 @@ import {
   componentCallers,
   componentCallsDuringRender,
   exportedComponentCallers,
-  mutatedReactParams,
-  pascalFunctionNames
+  mutatedReactParams
 } from './react-compiler-render-ownership-hazards.mjs'
 
 // The mobile app is built with React Compiler, which memoizes a render on props, state and hook
@@ -319,18 +318,17 @@ export function collectMobileReactCompilerHazards(root = process.cwd()) {
       }
     }
   }
-  const components = new Set(parsed.flatMap(({ sf }) => [...pascalFunctionNames(sf)]))
   // Exported component callers per module, iterated until no module gains one.
   const callersByModule = new Map()
   const callerNames = new Map()
   for (let grew = true; grew;) {
     grew = false
     for (const { rel, sf } of parsed) {
-      const callers = componentCallers(sf, rel, components, callersByModule)
+      const callers = componentCallers(sf, rel, callersByModule)
       callerNames.set(rel, callers)
       const id = stripExtension(rel)
       const known = callersByModule.get(id) ?? new Set()
-      const exported = [...exportedComponentCallers(sf, rel, callers.names, callersByModule)]
+      const exported = [...exportedComponentCallers(sf, rel, callers, callersByModule)]
       if (exported.some((name) => !known.has(name))) {
         callersByModule.set(id, new Set([...known, ...exported]))
         grew = true
