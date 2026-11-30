@@ -491,6 +491,12 @@ describe('a worker waiting on its own background task', () => {
       ).toBe(false)
       advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
+
+      // A cold restart after the cancelled fallback also sees no persisted fallbackPending.
+      row = null
+      const restarted = startOrca('incarnation_after_restart')
+      restarted.arm(db, chatDispatch)
+      expect(workerMail()).toEqual([])
     })
 
     it('falls back to waking a self-waking chat worker once if its own wake never starts', () => {

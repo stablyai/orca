@@ -52,7 +52,10 @@ export class WorkerBackgroundWaits {
   /** What each waiting pane's background tasks run, for the wake that names them. */
   private readonly waitCommands = new Map<string, string[]>()
   /** Panes waiting on a self-waking agent's own wake before Orca falls back to waking it. */
-  private readonly pendingFallbackWakes = new Map<string, { since: number; cancel: () => void }>()
+  private readonly pendingFallbackWakes = new Map<
+    string,
+    { since: number; cancel: () => void; dispatchIds: readonly string[] }
+  >()
 
   constructor(private readonly deps: WorkerBackgroundWaitsDeps) {}
 
@@ -272,13 +275,23 @@ export class WorkerBackgroundWaits {
     }
   }
 
-  private cancelFallbackWake(paneKey: string): void {
+  private cancelFallbackWake(paneKey: string, settleStored = true): void {
     const pending = this.pendingFallbackWakes.get(paneKey)
     if (!pending) {
       return
     }
     this.pendingFallbackWakes.delete(paneKey)
     pending.cancel()
+    if (settleStored && pending.dispatchIds.length > 0) {
+      const db = this.deps.getDb()
+      if (db) {
+        for (const dispatchId of pending.dispatchIds) {
+          if (recordedWait(db, dispatchId)?.fallbackPending) {
+            settleWorkerRestUnreported(db, dispatchId)
+          }
+        }
+      }
+    }
   }
 
   /** Give a self-waking agent a short window to start its own turn; if none starts, Orca wakes it. */
@@ -287,9 +300,13 @@ export class WorkerBackgroundWaits {
     row: AgentStatusIpcPayload,
     wait: { since: number; commands?: string[] }
   ): void {
-    this.cancelFallbackWake(paneKey)
+    this.cancelFallbackWake(paneKey, false)
     // Persist that the task actually ended so restart recovery only wakes pending fallbacks, never running tasks.
+    const dispatchIds: string[] = []
     for (const worker of this.workersOf(paneKey, row)) {
+      if (worker.target.kind === 'local') {
+        dispatchIds.push(worker.target.dispatch.id)
+      }
       observeWorker(
         worker.db,
         worker.target,
@@ -318,7 +335,7 @@ export class WorkerBackgroundWaits {
       this.pendingFallbackWakes.delete(paneKey)
       this.fallbackWakeChat(paneKey, wait)
     }, SELF_WAKE_FALLBACK_MS)
-    this.pendingFallbackWakes.set(paneKey, { since: wait.since, cancel: timer.cancel })
+    this.pendingFallbackWakes.set(paneKey, { since: wait.since, cancel: timer.cancel, dispatchIds })
   }
 
   private fallbackWakeChat(
