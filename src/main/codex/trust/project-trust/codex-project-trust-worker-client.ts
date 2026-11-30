@@ -113,7 +113,10 @@ export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStat
   const configPath =
     target.home.kind === 'real' ? getRealHomeHooksJsonPath() : join(target.home.path, 'hooks.json')
   try {
-    const response = await request((id) => ({ id, kind: 'hookStatus', target }))
+    // Twice: a worker retiring after its idle teardown refuses one request; `request` waits it out.
+    const response = await request((id) => ({ id, kind: 'hookStatus', target })).catch(() =>
+      request((id) => ({ id, kind: 'hookStatus', target }))
+    )
     if (response.hookStatus) {
       return response.hookStatus
     }
