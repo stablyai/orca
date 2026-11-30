@@ -195,9 +195,7 @@ export function nextWorkerTerminalAutoReleaseAtMs(this: OrchestrationDb): number
   const row = this.db
     .prepare(
       `SELECT MIN(at) AS at FROM (
-         -- Only armed rows carry a deadline; the release-state indexes would read every owned terminal.
          SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources
-          INDEXED BY idx_worker_terminal_resources_auto_release
           WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
          UNION ALL
          SELECT MIN(home_auto_release_at) FROM federated_dispatches

@@ -35,6 +35,10 @@ export function listActiveFederatedDispatches(
   this: OrchestrationDb,
   runId?: string
 ): FederatedDispatchRow[] {
+  // Local-only profiles have no federated rows; one page answers them without visiting live workers.
+  if (!this.db.prepare('SELECT 1 FROM federated_dispatches LIMIT 1').get()) {
+    return []
+  }
   // Driven from the live workers' partial index (its IN list must match the index's text), so a waiting
   // coordinator's re-arm reads the live fleet, not every federated Dispatch or every Dispatch of its Run.
   const live = `SELECT fd.* FROM worker_dispatches wd
