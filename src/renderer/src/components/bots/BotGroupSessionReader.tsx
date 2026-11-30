@@ -38,8 +38,14 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       ),
     [indexJournal, controller.journalItems, controller.submissions, turn.operationIds]
   )
-  const { readCurrent, hasOlder, olderHistoryGeneration, oldestHistorySequence, loadOlder } =
-    controller
+  const {
+    readCurrent,
+    hasOlder,
+    loadingOlder,
+    olderHistoryGeneration,
+    oldestHistorySequence,
+    loadOlder
+  } = controller
   const lastAutomaticPage = useRef<{
     loadOlder: typeof loadOlder
     generation: number
@@ -50,6 +56,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     if (
       readCurrent &&
       hasOlder &&
+      !loadingOlder &&
       oldestHistorySequence !== undefined &&
       (previous?.loadOlder !== loadOlder ||
         previous.generation !== olderHistoryGeneration ||
@@ -75,6 +82,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   }, [
     readCurrent,
     hasOlder,
+    loadingOlder,
     olderHistoryGeneration,
     oldestHistorySequence,
     loadOlder,
