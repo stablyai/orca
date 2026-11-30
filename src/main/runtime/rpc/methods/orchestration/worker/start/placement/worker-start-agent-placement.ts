@@ -27,6 +27,7 @@ import {
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
+import { recordCreatedExclusiveWorkspace } from '../../../../../../orchestration/db/worker-dispatch/worker-workspace-exclusivity'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -185,7 +186,10 @@ async function launchWorkerAgent(
             // The executor withholds the startup agent exactly when the worker is to be a session.
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,
-            onWorkspaceCreated,
+            onWorkspaceCreated: (worktreeId: string) => {
+              recordCreatedExclusiveWorkspace(args.db, args.dispatchId, worktreeId)
+              onWorkspaceCreated?.(worktreeId)
+            },
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
             effects: args.effects
           })

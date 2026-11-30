@@ -69,15 +69,6 @@ export const WorkerStartParams = lazyZodSchema(() =>
           message: '--task and --spec are mutually exclusive'
         })
       }
-      // Checked before any route: a server that owns its workers may predate the field and drop it.
-      if (params.exclusiveWorkspace && params.on) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['exclusiveWorkspace'],
-          message:
-            "--exclusive-workspace can't be combined with --on: the workspace is held on the Orca that runs the worker, so run worker-start there"
-        })
-      }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.
       if (params.retryOf && params.spec) {
         ctx.addIssue({

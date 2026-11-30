@@ -79,9 +79,11 @@ describe('worker_dispatches worktree lookup performance contract', () => {
     expect(details).toContain(
       'SEARCH worker_dispatches USING INDEX idx_worker_dispatches_worktree (<expr>=?)'
     )
-    expect(details).toContain(
-      'SEARCH remote_dispatch_attachments USING INDEX idx_remote_dispatch_attachments_worktree (worktree_id=?)'
-    )
+    expect(
+      details.some((line) =>
+        line.endsWith('USING INDEX idx_remote_dispatch_attachments_worktree (worktree_id=?)')
+      )
+    ).toBe(true)
     // The union of both holder kinds is read back from memory; no table is scanned.
     expect(
       details.filter((line) => line.startsWith('SCAN ') && !line.startsWith('SCAN (subquery'))

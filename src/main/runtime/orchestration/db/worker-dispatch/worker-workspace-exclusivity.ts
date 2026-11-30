@@ -33,7 +33,7 @@ const SETTLED_SQL = WORKER_SETTLED_STATES.map((state) => `'${state}'`).join(', '
 
 // A worker holds its workspace from acceptance until it settles and Orca has released the terminal it
 // still owns; a restart-cut start stays open (start_unknown) until someone settles it. A worker a paired
-// Orca attached here (legacy federation) holds it while open. Oldest first.
+// Orca attached here (legacy federation) holds it the same way. Oldest first.
 export const WORKSPACE_HOLDERS_SQL = `SELECT dispatchId, state, terminalHandle, releaseState, exclusive FROM (
   SELECT 0 AS source, h.seq AS seq, h.dispatch_id AS dispatchId, h.state AS state,
       r.terminal_handle AS terminalHandle, r.release_state AS releaseState, h.exclusive AS exclusive
@@ -46,8 +46,11 @@ export const WORKSPACE_HOLDERS_SQL = `SELECT dispatchId, state, terminalHandle, 
       OR EXISTS (SELECT 1 FROM worker_terminal_resources
                   WHERE owner_dispatch_id = h.dispatch_id AND ${WORKER_TERMINAL_RELEASABLE_ROW_SQL})
   UNION ALL
-  SELECT 1, rowid, dispatch_id, state, terminal_handle, NULL, 0
-    FROM remote_dispatch_attachments WHERE worktree_id = ? AND state NOT IN (${SETTLED_SQL})
+  SELECT 1, a.rowid, a.dispatch_id, a.state, a.terminal_handle, NULL, 0
+    FROM remote_dispatch_attachments a
+   WHERE a.worktree_id = ? AND (a.state NOT IN (${SETTLED_SQL})
+      OR EXISTS (SELECT 1 FROM worker_terminal_resources
+                  WHERE owner_dispatch_id = a.dispatch_id AND ${WORKER_TERMINAL_RELEASABLE_ROW_SQL}))
 ) ORDER BY source, seq`
 
 /**
@@ -105,8 +108,24 @@ export function storedStartOptions(startOptions: unknown, exclusive: boolean): s
   return JSON.stringify({ ...base, exclusiveWorkspace: true })
 }
 
+/** An exclusive start that made its workspace holds it once the id is published, before provisioning. */
+export function recordCreatedExclusiveWorkspace(
+  db: OrchestrationDb,
+  dispatchId: string,
+  worktreeId: string
+): void {
+  db.db
+    .prepare(
+      `UPDATE worker_dispatches
+          SET start_options = json_set(start_options, '$.resolvedWorktreeId', ?)
+        WHERE dispatch_id = ? AND worktree_id IS NULL AND json_valid(start_options)
+          AND json_extract(start_options, '$.exclusiveWorkspace') = 1`
+    )
+    .run(worktreeId, dispatchId)
+}
+
 /** Whether a Dispatch was started with `exclusiveWorkspace`. */
-function startedWithExclusiveWorkspace(db: OrchestrationDb, dispatchId: string): boolean {
+export function startedWithExclusiveWorkspace(db: OrchestrationDb, dispatchId: string): boolean {
   const row = db.db
     .prepare(
       `SELECT 1 FROM worker_dispatches WHERE dispatch_id = ? AND json_valid(start_options)

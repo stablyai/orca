@@ -8,7 +8,10 @@ import { getPendingWorkerStartRecovery } from '../../../rpc/orchestration/mutati
 import { recordWorkerResumeSession } from '../dispatch-context/worker-follow-up-lineage'
 import { claimWorkerRestartResume, rebindRestartedWorkerTerminal } from './worker-restart-resume'
 import { settleRestartCutWorkerStart } from './restart-cut-worker-start'
-import { reserveRemoteAttachmentWorkspace } from './worker-workspace-exclusivity'
+import {
+  recordCreatedExclusiveWorkspace,
+  reserveRemoteAttachmentWorkspace
+} from './worker-workspace-exclusivity'
 
 const A = 'repo::/work/a'
 const B = 'repo::/work/b'
@@ -208,6 +211,64 @@ describe('exclusive workspace admission', () => {
       data: { dispatchId: holder.dispatch.id }
     })
     expect(db.getRemoteDispatchAttachment('ctx_beside')?.worktree_id).toBeNull()
+  })
+
+  it('holds a workspace a paired Orca worker settled in until its terminal is released', () => {
+    const db = open()
+    const one = run(db, 'one')
+    db.createRemoteDispatchAttachment({
+      dispatchId: 'ctx_attached',
+      taskId: 'task_attached',
+      homePeerFingerprint: 'home',
+      protocolVersion: 1,
+      runtimeEpoch: 'runtime-1',
+      mutationReceipt: {
+        callerFingerprint: 'home',
+        requestId: 'attach',
+        method: 'orchestration.federationAttachStart',
+        payloadHash: 'attach'
+      }
+    })
+    reserveRemoteAttachmentWorkspace(db, 'ctx_attached', A)
+    db.db
+      .prepare(`UPDATE remote_dispatch_attachments SET state = 'failed' WHERE dispatch_id = ?`)
+      .run('ctx_attached')
+    db.db
+      .prepare(
+        `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle)
+         VALUES ('res_attached', 'ctx_attached', 'ctx_attached', ?, 'term_attached')`
+      )
+      .run(A)
+    expect(refusal(() => start(db, { runId: one, exclusive: true }))).toMatchObject({
+      code: 'workspace_reserved',
+      data: { dispatchId: 'ctx_attached' }
+    })
+    db.db
+      .prepare(
+        `UPDATE worker_terminal_resources SET ownership_state = 'released', release_state = 'released' WHERE id = ?`
+      )
+      .run('res_attached')
+    expect(start(db, { runId: one, exclusive: true }).worker.state).toBe('starting')
+  })
+
+  it('holds a workspace an exclusive start creates from the moment its id is published', () => {
+    const db = open()
+    const one = run(db, 'one')
+    const two = run(db, 'two')
+    const creating = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskSpec: 'make a workspace',
+      taskRunId: one,
+      startOptions: { worktree: 'new-top-level', resolvedWorktreeId: null },
+      workspaceAdmission: { exclusive: true },
+      runtimeEpoch: 'runtime-1'
+    })
+    recordCreatedExclusiveWorkspace(db, creating.dispatch.id, B)
+    expect(refusal(() => start(db, { runId: two, worktreeId: B }))).toMatchObject({
+      code: 'workspace_reserved',
+      data: { dispatchId: creating.dispatch.id }
+    })
   })
 
   it('refuses an exclusive start beside a shared worker, and leaves shared starts as they are', () => {
