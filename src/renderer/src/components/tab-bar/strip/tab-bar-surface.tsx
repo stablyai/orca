@@ -96,13 +96,8 @@ export function renderTabBarSurface(
     clientHostedBrowserRows,
     pinnedCount
   } = strip
-  const {
-    tabStripRef,
-    tabStripOverflowState,
-    activeTabDockSide,
-    scrollTabStrip,
-    subscribeToStripResize
-  } = tabStripNavigation
+  const { tabStripRef, tabStripOverflowState, scrollTabStrip, subscribeToStripResize } =
+    tabStripNavigation
   const singleTab = orderedItems.length + clientHostedBrowserRows.length === 1
   const includeTopTabBorder = tabStripChrome !== 'floating-panel'
   const renderItems = (
@@ -175,7 +170,6 @@ export function renderTabBarSurface(
               ref={tabStripRef}
               // Tab drags clip drop targets to this box (tab-drag-collision.ts).
               data-tab-strip-scroller=""
-              data-active-tab-docked={activeTabDockSide ?? undefined}
               // Why: only `border-r` here — a strip-level `border-l` would render a heavier L-corner than the first tab's own `border-l`.
               className="terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden border-r border-border/70"
             >
