@@ -119,32 +119,36 @@ function writeSessionFolder(
 ): void {
   const dir = join(historyRoot, getHistorySessionDirName(sessionId))
   const metaPath = join(dir, 'meta.json')
-  if (existsSync(metaPath)) {
-    return
-  }
   // A crash before meta.json left no session yet; redo the folder whole.
-  rmSync(dir, { recursive: true, force: true })
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  // fsync both files before the source blob is deleted, or a crash can lose the moved history.
-  const checkpointPath = join(dir, 'checkpoint.json')
-  writeFileDurableSync(
-    durableWriteTempPath(checkpointPath),
-    checkpointPath,
-    JSON.stringify({ ...document.checkpoint, cwd: document.cwd }),
-    0o600
-  )
-  const meta: SessionMeta = {
-    cwd: document.cwd,
-    cols: document.cols,
-    rows: document.rows,
-    startedAt: new Date(now).toISOString(),
-    // Why null: only an unended session cold-restores, and this one never ran on this host.
-    endedAt: null,
-    exitCode: null
+  if (!existsSync(metaPath)) {
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    // fsync both files before the source blob is deleted, or a crash can lose the moved history.
+    const checkpointPath = join(dir, 'checkpoint.json')
+    writeFileDurableSync(
+      durableWriteTempPath(checkpointPath),
+      checkpointPath,
+      JSON.stringify({ ...document.checkpoint, cwd: document.cwd }),
+      0o600
+    )
+    const meta: SessionMeta = {
+      cwd: document.cwd,
+      cols: document.cols,
+      rows: document.rows,
+      startedAt: new Date(now).toISOString(),
+      // Why null: only an unended session cold-restores, and this one never ran on this host.
+      endedAt: null,
+      exitCode: null
+    }
+    // Why last: meta.json is what makes the folder a session.
+    writeFileDurableSync(durableWriteTempPath(metaPath), metaPath, JSON.stringify(meta), 0o600)
   }
-  // Why last: meta.json is what makes the folder a session.
-  writeFileDurableSync(durableWriteTempPath(metaPath), metaPath, JSON.stringify(meta), 0o600)
-  syncDirectoryDurablySync(dir)
+  // The blob is the only other copy, so every entry on the way to these files must be durable before
+  // the delete. A retry may find entries an interrupted install left unsynced, and historyRoot may
+  // be new.
+  for (const directory of [dir, historyRoot, dirname(historyRoot)]) {
+    syncDirectoryDurablySync(directory)
+  }
 }
 
 function readDocument(path: string): OrcadMigrationTerminalHistoryDocument {
