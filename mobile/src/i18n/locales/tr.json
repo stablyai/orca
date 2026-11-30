@@ -1739,6 +1739,8 @@
       "runArchiveTitle": "{{repoName}} arşivleme betiği çalıştırılsın mı?",
       "archiveScriptChangedTitle": "{{repoName}} için arşivleme betiği değişti",
       "archiveDescription": "Bu repository'nin orca.yaml betiği çalışma alanı silinmeden önce çalışır. Yalnızca bu repository'ye güveniyorsanız çalıştırın.",
+      "archiveSharedFolderDescription": "Bu projedeki tüm çalışma alanları {{folder}} klasörünü paylaşır. Bu projenin orca.yaml arşiv betiği, çalışma alanı silinmeden önce orada çalışır. Yalnızca bu projeye güveniyorsanız çalıştırın.",
+      "archiveSharedFolderUnnamedDescription": "Bu projedeki tüm çalışma alanları tek bir klasörü paylaşır. Bu projenin orca.yaml arşiv betiği, çalışma alanı silinmeden önce orada çalışır. Yalnızca bu projeye güveniyorsanız çalıştırın.",
       "archiveScriptLabel": "Arşivleme betiği",
       "newArchiveScriptLabel": "Yeni arşivleme betiği",
       "runOnce": "Bir kez çalıştır",

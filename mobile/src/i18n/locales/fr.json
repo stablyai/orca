@@ -1784,6 +1784,8 @@
       "runArchiveTitle": "Exécuter le script d'archivage de {{repoName}} ?",
       "archiveScriptChangedTitle": "Le script d'archivage de {{repoName}} a changé",
       "archiveDescription": "Le fichier orca.yaml de ce dépôt s'exécute avant la suppression de l'espace de travail. Ne l'exécutez que si vous faites confiance à ce dépôt.",
+      "archiveSharedFolderDescription": "Tous les espaces de travail de ce projet partagent le dossier {{folder}}. Le script d'archivage du fichier orca.yaml de ce projet s'y exécute avant la suppression de l'espace de travail. Ne l'exécutez que si vous faites confiance à ce projet.",
+      "archiveSharedFolderUnnamedDescription": "Tous les espaces de travail de ce projet partagent un même dossier. Le script d'archivage du fichier orca.yaml de ce projet s'y exécute avant la suppression de l'espace de travail. Ne l'exécutez que si vous faites confiance à ce projet.",
       "archiveScriptLabel": "Script d'archivage",
       "newArchiveScriptLabel": "Nouveau script d'archivage",
       "runOnce": "Exécuter une fois",

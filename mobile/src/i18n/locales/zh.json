@@ -1730,6 +1730,8 @@
       "runArchiveTitle": "运行 {{repoName}} 的归档脚本？",
       "archiveScriptChangedTitle": "{{repoName}} 的归档脚本已更改",
       "archiveDescription": "此仓库的 orca.yaml 会在删除工作区之前运行，请仅在信任此仓库时运行",
+      "archiveSharedFolderDescription": "此项目的所有工作区共享文件夹 {{folder}}。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
+      "archiveSharedFolderUnnamedDescription": "此项目的所有工作区共享一个文件夹。此项目 orca.yaml 中的归档脚本会在删除工作区之前在该文件夹中运行，请仅在信任此项目时运行",
       "archiveScriptLabel": "归档脚本",
       "newArchiveScriptLabel": "新归档脚本",
       "runOnce": "运行一次",

@@ -1730,6 +1730,8 @@
       "runArchiveTitle": "要執行 {{repoName}} 的封存指令碼嗎？",
       "archiveScriptChangedTitle": "{{repoName}} 的封存指令碼已變更",
       "archiveDescription": "此存放庫的 orca.yaml 會在工作區刪除前執行。請僅在信任此存放庫時執行。",
+      "archiveSharedFolderDescription": "此專案的所有工作區共用資料夾 {{folder}}。此專案 orca.yaml 中的封存指令碼會在刪除工作區前於該資料夾執行。請僅在信任此專案時執行。",
+      "archiveSharedFolderUnnamedDescription": "此專案的所有工作區共用一個資料夾。此專案 orca.yaml 中的封存指令碼會在刪除工作區前於該資料夾執行。請僅在信任此專案時執行。",
       "archiveScriptLabel": "封存指令碼",
       "newArchiveScriptLabel": "新的封存指令碼",
       "runOnce": "執行一次",

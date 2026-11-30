@@ -7367,6 +7367,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Revérifiez-le avant son exécution préalable au provisionnement d'une VM.",
           "setupRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine à la création de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "archiveRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "archiveSharedFolderRunBody": "Tous les espaces de travail de ce projet partagent le dossier <folder/>. Le script d'archivage du fichier <code>orca.yaml</code> de ce projet s'y exécute à la suppression de cet espace de travail. Ne l'exécutez que si vous faites confiance à <repo/>.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> a changé depuis votre dernière approbation. Tous les espaces de travail de ce projet partagent le dossier <folder/>, et le script d'archivage s'y exécute à la suppression de cet espace de travail.",
           "issueCommandRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine au lancement de cet espace de travail avec une issue liée. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "vmRecipeRunBody": "Le fichier <code>orca.yaml</code> de ce dépôt s'exécute sur votre machine avant le provisionnement d'une VM. Ne l'exécutez que si vous faites confiance à <repo/>.",
           "newSetupScript": "Nouveau script de setup",
