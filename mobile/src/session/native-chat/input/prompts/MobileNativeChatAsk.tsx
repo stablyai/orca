@@ -12,30 +12,28 @@ import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/age
 import {
   askAcceptsEmptyAnswer,
   askConfirmAction,
-  askQuestionShowsPreviews,
   askConfirmLabel,
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
-import { colors, pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
-import { useMobileNativeChatAskAutoAdvance } from './use-mobile-native-chat-ask-auto-advance'
 import {
   useMobileNativeChatAskAnswers,
   type MobileNativeChatAskDrafts
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
-import { mobileNativeChatAskStyles as styles } from './MobileNativeChatAsk.styles'
+import { mobileNativeChatAskStylesSheet as stylesSheet } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 type Props = {
   prompt: AskPrompt
@@ -57,14 +55,10 @@ type Props = {
   questionKeys?: readonly string[]
   /** Unsent picks and typed words kept by question key, so a card that closes opens with them. */
   drafts?: MobileNativeChatAskDrafts
-}
-
-function confirmLabels(t: Translate) {
-  return {
-    submit: t('chat.ask.send', 'Send'),
-    next: t('chat.ask.next', 'Next'),
-    skip: t('chat.ask.skip', 'Skip')
-  }
+  /** How many lines the answer box opens at and grows to; 3 and 7 by default. */
+  answerLines?: { min: number; max: number }
+  /** False while the card is hidden/collapsed so a free-text box never steals focus mid-typing. */
+  autoFocus?: boolean
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -82,9 +76,12 @@ export function MobileNativeChatAsk({
   freeTextInputs,
   notice,
   questionKeys,
-  drafts
+  drafts,
+  answerLines,
+  autoFocus = true
 }: Props): React.JSX.Element | null {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
   const [index, setIndex] = useState(0)
@@ -112,7 +109,6 @@ export function MobileNativeChatAsk({
   const submitting = isLocalPending(operation) || answerPending
   const cancelBusy = busyControl === 'cancel' && isLocalPending(operation)
   const confirmBusy = submitting && !cancelBusy
-  const autoAdvance = useMobileNativeChatAskAutoAdvance(submitting)
   const [shownKeys, setShownKeys] = useState(questionKeys)
   // Counts lines answered elsewhere while on screen: the line that takes over opens as showStep opens it.
   const [stepsGone, setStepsGone] = useState(0)
@@ -128,8 +124,6 @@ export function MobileNativeChatAsk({
         const at = shownKeys.indexOf(key)
         return at === -1 ? fill(qi) : values[at]!
       })
-    // A pending auto-advance holds the old lines' picks.
-    autoAdvance.cancel()
     setShownKeys(questionKeys)
     setSelections(carry(selections, (qi) => [...(seeds[qi]?.picks ?? [])]))
     setOtherText(carry(otherText, (qi) => seeds[qi]?.other ?? ''))
@@ -156,24 +150,21 @@ export function MobileNativeChatAsk({
   const acceptsEmpty = (qi: number): boolean =>
     askAcceptsEmptyAnswer(prompt.questions[qi], freeTextInputs?.[qi])
 
-  // Delay single-select advance to show the choice; Other still needs text.
+  // Tapping an option only selects it on mobile; Next/Send commits so a stray tap never answers.
   const toggle = (qi: number, optIndex: number, multi: boolean, choosing = false): void => {
     // Block same-frame taps before disabled state renders.
     if (isLocalPending(operationRef.current) || answerPending) {
       return
     }
     const cur = selections[qi] ?? []
-    // Preview choices wait for Submit so inspecting alternatives never commits an answer.
-    const keep = optIndex !== OTHER && askQuestionShowsPreviews(prompt.questions[qi])
-    const picked = !cur.includes(optIndex)
+    // A single-select's choice tapped again stays chosen; only multi-select untoggles.
+    if (!multi && cur.includes(optIndex)) {
+      return
+    }
     const next = selections.map((s, i) =>
-      i === qi ? toggleAskOption(cur, optIndex, multi, keep || choosing) : s
+      i === qi ? toggleAskOption(cur, optIndex, multi, choosing) : s
     )
     setPicks(qi, next)
-    autoAdvance.cancel()
-    if (picked && !multi && optIndex !== OTHER && !keep) {
-      autoAdvance.schedule(() => void advance(next))
-    }
   }
 
   // Pass the new selection explicitly because setState has not committed it yet.
@@ -221,17 +212,13 @@ export function MobileNativeChatAsk({
   }
 
   const advance = async (sel = selections): Promise<void> => {
-    autoAdvance.cancel()
     const unanswered = askUnansweredRequired(prompt.questions, (i) => isAnswered(i, sel))
-    if (isLast && unanswered === -1) {
-      await submit(sel)
-    } else {
-      showStep((i) => (isLast ? unanswered : Math.min(i + 1, total - 1)))
-    }
+    await (isLast && unanswered === -1
+      ? submit(sel)
+      : Promise.resolve(showStep((i) => (isLast ? unanswered : Math.min(i + 1, total - 1)))))
   }
 
   const cancel = async (control: 'confirm' | 'cancel'): Promise<void> => {
-    autoAdvance.cancel()
     if (!(operationRef.current?.inFlight && isLocalPending(operationRef.current)) && onCancel) {
       const current: NativeChatAnswerOperation = { inFlight: true }
       operationRef.current = current
@@ -249,11 +236,9 @@ export function MobileNativeChatAsk({
     }
   }
 
-  // Folding writes nothing, so a pick waiting to advance must not send from the hidden card.
   const collapse =
     onCollapse &&
     ((): void => {
-      autoAdvance.cancel()
       Keyboard.dismiss()
       onCollapse()
     })
@@ -306,7 +291,6 @@ export function MobileNativeChatAsk({
               ]}
               disabled={submitting}
               onPress={() => {
-                autoAdvance.cancel()
                 showStep(() => i)
               }}
             >
@@ -343,7 +327,6 @@ export function MobileNativeChatAsk({
             description={opt.description}
             preview={opt.preview}
             onPreview={() => {
-              autoAdvance.cancel()
               inputRef.current?.blur()
               Keyboard.dismiss()
               setViewedOption(optIndex)
@@ -375,8 +358,9 @@ export function MobileNativeChatAsk({
             }
             // A declared input (Pi's `input`) is one line unless it asks for more, as on desktop.
             multiline={freeTextInput ? freeTextInput.multiline === true : true}
+            lines={answerLines}
             onSubmitEditing={confirm}
-            autoFocus
+            autoFocus={autoFocus}
           />
         ) : null}
       </ScrollView>
@@ -408,7 +392,13 @@ export function MobileNativeChatAsk({
           </Text>
         ) : null}
         <MobilePendingButton
-          label={confirmLabels(t)[confirmSkips && isLast ? 'submit' : confirmLabel]}
+          label={
+            (confirmSkips && isLast) || confirmLabel === 'submit'
+              ? t('chat.ask.send', 'Send')
+              : confirmLabel === 'next'
+                ? t('chat.ask.next', 'Next')
+                : t('chat.ask.skip', 'Skip')
+          }
           pending={confirmBusy}
           disabled={submitting || confirmBlocked || (confirmSkips && isLast)}
           onPress={confirm}
