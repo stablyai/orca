@@ -211,20 +211,23 @@ function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 !== 0
 }
 
+// Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
+const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).slice(0, -1)
+
 function localReferenceText(whole: string, groups: Record<string, string | undefined>): string {
   if (groups.image !== undefined) {
     const target = targetOf(groups.image)
-    const alt = redactLocalPaths(groups.alt ?? '')
+    const alt = groups.alt ?? ''
     return isLocal(target)
-      ? alt.trim() || nameOf(target)
-      : `![${alt}](${redactLocalPaths(groups.image)})`
+      ? redactLocalPaths(alt).trim() || nameOf(target)
+      : `![${redactLabel(alt)}](${redactLocalPaths(groups.image)})`
   }
   if (groups.link !== undefined) {
     const target = targetOf(groups.link)
-    const label = redactLocalPaths(groups.label ?? '')
+    const label = groups.label ?? ''
     return isLocal(target)
-      ? label.trim() || nameOf(target)
-      : `[${label}](${redactLocalPaths(groups.link)})`
+      ? redactLocalPaths(label).trim() || nameOf(target)
+      : `[${redactLabel(label)}](${redactLocalPaths(groups.link)})`
   }
   if (groups.slack !== undefined) {
     const target = groups.slack.trim()
@@ -255,7 +258,7 @@ export function redactLocalPaths(text: string): string {
     if (groups.markdown !== undefined) {
       const label = groups.markdownLabel ?? ''
       const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
-      const replacement = redactLocalPaths(label)
+      const replacement = redactLabel(label)
       if (replacement !== label) {
         parts.push(text.slice(copied, labelStart), replacement)
         copied = labelStart + label.length

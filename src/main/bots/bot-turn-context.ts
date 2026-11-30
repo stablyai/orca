@@ -110,7 +110,8 @@ export function createBotTurnContext(
           delivered,
           memoryRecord: record.version(botId),
           skillProjects: linkedProjectsKey(linkedSkills.launchScanned(sessionId)),
-          orcaRules
+          orcaRules,
+          prior: given.get(sessionId)
         })
       )
       // What memory/ held at launch is what the agent can have read; a turn before this lands takes it.
@@ -155,7 +156,7 @@ export function createBotTurnContext(
       const plan = text.length === 0 ? null : { text: text.join('\n\n'), given: taken }
       return withOrcaRules(sessionId, entry, held, plan)
     },
-    plan: async (sessionId, message, held) => {
+    plan: async (sessionId, message, held, clientMessageId) => {
       const stored = given.get(sessionId)
       if (!stored) {
         return null
@@ -167,7 +168,7 @@ export function createBotTurnContext(
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(sessionId, stored.botId).catch(() => null)
+        unansweredQuestionNote(sessionId, stored.botId, clientMessageId).catch(() => null)
       ])
       const soul = fingerprint(files.soul)
       const memory = fingerprint(files.memory)
@@ -184,24 +185,21 @@ export function createBotTurnContext(
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
       const others = recent && recent.key !== entry.recentChats ? recent.text : null
+      const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul) : null
+      // The row names only a file that differs from what the chat last had, not a resume's resend.
+      const hadSoul = entry.soul ?? entry.lastHad.soul
+      const hadMemory = entry.memory ?? entry.lastHad.memory
       const changed: BotContextChange[] = [
-        ...(soul !== entry.soul ? ['soul' as const] : []),
-        ...(memoryNow || topicsNow ? ['memory' as const] : [])
+        ...(soul !== hadSoul ? ['soul' as const] : []),
+        ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
       ]
-      if (changed.length === 0 && !work && !skillsNow && !rules && !others && !unanswered) {
+      const workNotes = [work, unanswered?.text].filter(Boolean)
+      const updates = [soulNow, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
+      if (updates.length === 0 && !rules && workNotes.length === 0) {
         return withOrcaRules(sessionId, entry, held, null)
       }
       return withOrcaRules(sessionId, entry, held, {
-        text: [
-          ...(rules ? [rules] : []),
-          ...(soul !== entry.soul ? [botSoulUpdateText(files.soul)] : []),
-          ...(memoryNow ? [memoryNow] : []),
-          ...(topicsNow ? [topicsNow] : []),
-          ...(skillsNow ? [skillsNow.text] : []),
-          ...(others ? [others] : []),
-          ...(work ? [work] : []),
-          ...(unanswered ? [unanswered.text] : [])
-        ].join('\n\n'),
+        text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(changed.length > 0
           ? { note: botContextNoteBody({ botId: entry.botId, changed }) }
           : {}),

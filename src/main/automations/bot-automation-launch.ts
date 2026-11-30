@@ -4,6 +4,7 @@ import type {
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
+import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
@@ -150,15 +151,6 @@ function threadResults(
   return event?.conversation && threads?.adopt(event.conversation, chat, title) ? 'thread' : 'none'
 }
 
-/** An event run meant for its thread that got none: no thread on the event, or an older cloud. */
-export function missedItsThread(
-  automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger'>,
-  resultsTo: AutomationBotResultsTo
-): boolean {
-  return resultsTo === 'none' && automation.bot?.resultsTo === 'thread' && run.trigger === 'event'
-}
-
 /** The run completes when the turn its prompt started ends, after its result is delivered. */
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
@@ -180,7 +172,8 @@ export function createBotAutomationDispatcher(
     const fields: BotRunFields = {
       memorySource: automationRunMemoryLabel(automation.name, run.event),
       ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
-      ...(automationRun ? { automationRun } : {})
+      ...(automationRun ? { automationRun } : {}),
+      messageId: automationRunOperationId(run, 'run-message')
     }
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId

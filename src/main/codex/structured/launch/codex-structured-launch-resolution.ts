@@ -1,9 +1,6 @@
-import {
-  codexBotToolsThreadConfig,
-  readCodexInheritedToolNames,
-  readCodexStdioToolNames
-} from '../../../bots/bot-tools-codex'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
+import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
+import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -63,6 +60,8 @@ export type CodexStructuredLaunchPartDeps = {
     pathEnv?: string | null
     homePath?: string
   }) => StructuredAgentCommand
+  /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
+  sharedServers?: () => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -178,20 +177,31 @@ export function codexStructuredLaunchPart(
     )
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
-    const tools = await deliverHostMcpServers(
-      record.sessionId,
-      'Codex',
-      await basis.toolServers(),
-      async () => [
-        ...(await readCodexInheritedToolNames(codexHome)),
-        ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
-        ...codexArgsMcpServerNames(args)
-      ]
+    // Its tools may take the daemon's front unless the run is kept on a shared server, which has
+    // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
+    const offered = await basis.toolServers(
+      !configuredProgram &&
+        process.platform !== 'win32' &&
+        codexPooledRunOf(record.sessionId) === null
     )
+    const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
+      ...(await (
+        await import('../../../bots/bot-tools-codex')
+      ).readCodexInheritedToolNames(codexHome)),
+      ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
+      ...codexArgsMcpServerNames(args)
+    ])
+    // A front only the skipped host servers needed isn't this launch's: it may share a server.
+    if (offered.front !== null && !tools.usesRelay) {
+      pinProviderRelayFront(record.sessionId, null)
+    }
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
-        ? codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
+        ? await import('../../../bots/bot-tools-codex').then(
+            async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
+              codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
+          )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
@@ -210,6 +220,8 @@ export function codexStructuredLaunchPart(
         prefixArgs,
         // A custom command may be a wrapper that depends on its folder; it never shares a server.
         ...(configuredProgram ? { customCommand: true } : {}),
+        // A token this app's tool relay issued for this run ends with it, so the agent does too.
+        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,

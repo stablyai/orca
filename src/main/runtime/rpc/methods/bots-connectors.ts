@@ -1,12 +1,14 @@
 // `orca bot connectors`: what a bot can use where, read live on this computer and from Orca Cloud.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   botConnectorServices,
   type BotConnectorsView
 } from '../../../../shared/bots/bot-connectors-view'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
-import { getGoogleConnect } from '../../../google/google-connect'
+import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { defineMethod, InvalidArgumentError } from '../core'
@@ -14,17 +16,23 @@ import { CONNECTOR_ACT_METHOD } from './connector-act'
 
 type Workspaces = Pick<BotConnectorsView, 'workspaces' | 'workspacesNote'>
 
-const RefView = z.object({ ref: z.string(), label: z.string() })
-const Workspace = RefView.extend({ source: z.string(), places: z.array(RefView).optional() })
+const RefView = lazyZodSchema(() => z.object({ ref: z.string(), label: z.string() }))
+const Workspace = lazyZodSchema(() =>
+  RefView.extend({ source: z.string(), places: z.array(RefView).optional() })
+)
 // One workspace this build can't read drops only that one.
-const PlacesResult = z.object({
-  workspaces: z
-    .array(z.unknown())
-    .transform((entries) => entries.flatMap((entry) => Workspace.safeParse(entry).data ?? []))
-})
-const CapabilitiesResult = z.object({
-  sources: z.array(z.object({ source: z.string(), approveUrl: z.string().optional() }))
-})
+const PlacesResult = lazyZodSchema(() =>
+  z.object({
+    workspaces: z
+      .array(z.unknown())
+      .transform((entries) => entries.flatMap((entry) => Workspace.safeParse(entry).data ?? []))
+  })
+)
+const CapabilitiesResult = lazyZodSchema(() =>
+  z.object({
+    sources: z.array(z.object({ source: z.string(), approveUrl: z.string().optional() }))
+  })
+)
 
 export const BOT_CONNECTORS_METHOD = defineMethod({
   name: 'bots.connectors',
@@ -64,16 +72,18 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 ? places.message
                 : 'Orca Cloud could not list them.'
         }
+    const googleConnect = await resolveGoogleConnect()
     return {
       bot: bot.name,
       services: botConnectorServices(
         bot,
         {
           gh,
+          server: orcaSignInServer(runtime),
           linear: (await runtime.linearStatus()).connected,
-          google: (await getGoogleConnect()?.accounts()) ?? [],
-          googleApp: Boolean(await getGoogleConnect()?.client()),
-          googleDefault: getGoogleConnect() ? await readGoogleDefaultAccount() : { email: null }
+          google: (await googleConnect?.accounts()) ?? [],
+          googleApp: Boolean(await googleConnect?.client()),
+          googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null }
         },
         sources
       ),

@@ -40,4 +40,6 @@ export type NativeChatTranscriptSlotsInput = {
   leavingTurnKeys?: ReadonlySet<string>
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
   liveReasoningId?: string | null
+  /** Agent rows here are a bot's answers, whose quiet marker never draws. */
+  botAnswers?: boolean
 }

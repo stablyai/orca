@@ -31,6 +31,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     | { started: ReturnType<typeof deferred<void>>; finish: ReturnType<typeof deferred<void>> }
     | undefined
   readonly captures: ProfileStateDomainReplacement[][] = []
+  readonly patchCaptures: ProfileStateDomainPatch[][] = []
   private failNext = false
   readonly close = vi.fn(async () => {
     this.inner.close()
@@ -67,6 +68,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     const captured = structuredClone(replacements)
     const capturedPatches = patches && structuredClone(patches)
     this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
     await this.dispatch(
       () =>
         this.inner.writeSerializedDomains(captured, {
@@ -83,6 +85,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     const captured = structuredClone(replacements)
     const capturedPatches = patches && structuredClone(patches)
     this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
     await this.dispatch(
       () =>
         this.inner.writeCompleteSerializedDomains(captured, {
@@ -94,12 +97,22 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   }
   async writeSerializedAutomationRuns(
     replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
+    runs: readonly AutomationRun[],
+    patches?: readonly ProfileStateDomainPatch[]
   ) {
     const captured = structuredClone(replacements)
     const capturedRuns = structuredClone(runs)
+    const capturedPatches = patches && structuredClone(patches)
+    this.captures.push([...captured])
+    this.patchCaptures.push([...(capturedPatches ?? [])])
+    // As the writer worker runs `write-automation`, committing run deltas and patches atomically.
     await this.dispatch(
-      () => this.inner.writeSerializedAutomationRuns(captured, capturedRuns),
+      () =>
+        this.inner.writeSerializedDomains(captured, {
+          automationRunsAfter: capturedRuns,
+          patches: capturedPatches,
+          patching: profileStateWriterPatching
+        }),
       true
     )
   }

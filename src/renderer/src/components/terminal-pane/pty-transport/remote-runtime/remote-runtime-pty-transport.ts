@@ -22,7 +22,7 @@ import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-p
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { remoteRestoreSpawnIntentParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
-import { createAgentSessionKeyboardOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-keyboard-capability'
+import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
 import {
   agentProviderSessionForHostEnsure,
   restoreSourcePaneOptions
@@ -30,7 +30,8 @@ import {
 import { createRemoteRuntimeDisconnectedInputGrace } from './input/remote-runtime-disconnected-input-grace'
 import {
   createRemoteRuntimeRecoveryInputHold,
-  type RemoteRuntimeInputEndpoint
+  type RemoteRuntimeInputEndpoint,
+  type RestoredInputExpectation
 } from './input/remote-runtime-recovery-input-hold'
 import {
   createRemoteRuntimeInputJournal,
@@ -383,6 +384,8 @@ export function createRemoteRuntimePtyTransport(
     }
   })
   let isFirstConnect = true
+  // The attach whose pre-bind typing settles the moment it binds, before held keys release.
+  let bindExpectation: RestoredInputExpectation | null = null
   let heldInputRelease: {
     stream: RemoteRuntimeMultiplexedTerminal
     waitingForValidation: boolean
@@ -635,7 +638,10 @@ export function createRemoteRuntimePtyTransport(
   const terminalCreateMutationId = createBrowserUuid()
   // Replay one stable host operation after lost responses so reconnect cannot launch a second agent.
   const agentCreateOperation = createAgentSessionCreateOperation()
-  const agentKeyboardOptions = createAgentSessionKeyboardOptions(terminalKittyKeyboardProtocol)
+  const agentTerminalOptions = createAgentSessionTerminalOptions(
+    terminalKittyKeyboardProtocol,
+    terminalColorQueryReplies
+  )
   const outputProcessor = createPtyOutputProcessor({
     onTitleChange,
     onBell,
@@ -1351,6 +1357,7 @@ export function createRemoteRuntimePtyTransport(
     remotePtyId = toRemoteRuntimePtyId(hostHandle, currentRuntimeEnvironmentId)
     registerShutdownHandlers(remotePtyId)
     connected = true
+    settleBindExpectation(hostHandle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -1661,6 +1668,7 @@ export function createRemoteRuntimePtyTransport(
       return undefined
     }
     connected = true
+    settleBindExpectation(terminal.handle)
     desiredViewport = {
       cols: options.cols ?? 80,
       rows: options.rows ?? 24
@@ -2011,6 +2019,20 @@ export function createRemoteRuntimePtyTransport(
       releaseHeldInput()
     }
     return inputKind !== 'query-reply' && shouldHoldInput()
+  }
+
+  function settleBindExpectation(boundHandle: string): void {
+    const pending = bindExpectation
+    bindExpectation = null
+    if (!pending) {
+      return
+    }
+    if (pending.endpoint && pending.endpoint.handle !== boundHandle) {
+      // Why: keys typed at the old screen never reach its replacement (#10065); dropping them here shows the notice.
+      inputBatcher.clear()
+      discardPendingInput()
+    }
+    recoveryInputHold.settleExpectation(pending, true)
   }
 
   // Why: only a connect naming this transport's own remote id restores a terminal typing may reach.
@@ -3556,6 +3578,7 @@ export function createRemoteRuntimePtyTransport(
     const expected = newTerminal
       ? recoveryInputHold.expectNewTerminal()
       : recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
+    bindExpectation = null
     let result: PtyConnectResult | undefined
     try {
       result = await connectPane(options)
@@ -3754,7 +3777,7 @@ export function createRemoteRuntimePtyTransport(
         return result
       }
       const hostAuthorityCreate = async (epoch = connectLifecycleEpoch) => {
-        const keyboardOptions = await agentKeyboardOptions(createEnvironmentId)
+        const terminalOptions = await agentTerminalOptions(createEnvironmentId)
         const freshInputs =
           freshLaunch && launchAgentToSend
             ? await pairedAgentLaunchInputs({
@@ -3797,7 +3820,7 @@ export function createRemoteRuntimePtyTransport(
                   'terminal.ensureAgentSession',
                   {
                     kind: 'explicit',
-                    ...keyboardOptions,
+                    ...terminalOptions,
                     ...originOptions,
                     ...sourcePaneOptions,
                     worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
@@ -3821,7 +3844,7 @@ export function createRemoteRuntimePtyTransport(
                   'terminal.createAgentSession',
                   withAgentSessionCreateOperationId(
                     {
-                      ...keyboardOptions,
+                      ...terminalOptions,
                       ...sectionTrustOptions,
                       ...(opts.trustWorktreeId && opts.cwd ? { startupCwd: opts.cwd } : {}),
                       worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
@@ -4054,16 +4077,19 @@ export function createRemoteRuntimePtyTransport(
     attach(options) {
       settleSignInConnectWait()
       // Why: like the local attach, keys typed before it reach the terminal this pane names, never another.
-      recoveryInputHold.expect(
+      const expectation = recoveryInputHold.expect(
         opts.bufferInputUntilConnect && opts.releasePreconnectInput?.() !== false
           ? restoredInputEndpoint(options.existingPtyId)
           : null
       )
+      // Settled at bind: unsettled, a mismatched release re-arms the hold and swallows all later typing.
+      bindExpectation = expectation
       attachPane(options, false)
     },
 
     disconnect() {
       settleSignInConnectWait()
+      bindExpectation = null
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
@@ -4101,6 +4127,7 @@ export function createRemoteRuntimePtyTransport(
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
+      bindExpectation = null
       lifecycleEpoch += 1
       attachGeneration += 1
       discardPendingInput()
