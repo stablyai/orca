@@ -1,0 +1,183 @@
+import { expect, it } from 'vitest'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../project/groups/project-group-types'
+import type { Repo } from '../../repository/repo-types'
+import type { Worktree } from '../../worktree/types'
+import { cloneDefaultWorkspaceStatuses } from '../../workspace/status/workspace-statuses'
+import { planSidebarRows } from '../sidebar-row-plan'
+import {
+  addHostSectionRows,
+  type HostSectionOption,
+  type HostSectionRow
+} from './host-section-rows'
+
+const repo = (id: string, overrides: Partial<Repo> = {}): Repo => ({
+  id,
+  path: `/${id}`,
+  displayName: id,
+  badgeColor: '#737373',
+  addedAt: 1,
+  ...overrides
+})
+
+const worktree = (owner: Repo): Worktree => ({
+  id: `${owner.id}::/w/${owner.id}1`,
+  repoId: owner.id,
+  path: `/w/${owner.id}1`,
+  displayName: `${owner.id}1`,
+  branch: `refs/heads/${owner.id}1`,
+  head: 'abc123',
+  isBare: false,
+  isMainWorktree: false,
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  comment: '',
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0
+})
+
+const group = (id: string, overrides: Partial<ProjectGroup> = {}): ProjectGroup => ({
+  id,
+  name: id,
+  parentPath: null,
+  parentGroupId: null,
+  createdFrom: 'manual',
+  tabOrder: 0,
+  isCollapsed: false,
+  color: null,
+  createdAt: 1,
+  updatedAt: 1,
+  ...overrides
+})
+
+const folder: FolderWorkspace = {
+  id: 'f',
+  projectGroupId: 'inner',
+  name: 'f',
+  folderPath: '/folders/f',
+  connectionId: null,
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  createdAt: 1,
+  updatedAt: 1
+}
+
+const host = (id: ExecutionHostId): HostSectionOption => ({
+  id,
+  kind: id === 'local' ? 'local' : 'ssh',
+  label: id,
+  detail: '',
+  health: id === 'local' ? 'local' : 'available'
+})
+
+const describeRow = (row: HostSectionRow): string => {
+  switch (row.type) {
+    case 'host-header':
+      return `${row.key}#${row.count}`
+    case 'header':
+      return row.key
+    case 'item':
+      return row.worktree.displayName
+    case 'folder-workspace':
+      return row.folderWorkspace.name
+    default:
+      return row.type
+  }
+}
+
+// Group "outer" holds ssh project b and group "inner" (local project e, empty project z, folder f).
+const repos = [
+  repo('a'),
+  repo('b', { connectionId: 'box', projectGroupId: 'outer' }),
+  repo('c', { connectionId: 'box' }),
+  repo('e', { projectGroupId: 'inner' }),
+  repo('z', { projectGroupId: 'inner' })
+]
+const worktrees = repos.filter((owner) => owner.id !== 'z').map(worktree)
+const plan = planSidebarRows({
+  groupBy: 'repo',
+  sortBy: 'smart',
+  worktrees,
+  repoMap: new Map(repos.map((owner) => [owner.id, owner])),
+  prGroupOf: () => 'in-progress',
+  repoOrder: new Map(repos.map((owner, index) => [owner.id, index])),
+  workspaceStatuses: cloneDefaultWorkspaceStatuses(),
+  projectOrderBy: 'manual',
+  lineageById: {},
+  worktreeMap: new Map(worktrees.map((entry) => [entry.id, entry])),
+  nestLineage: false,
+  projectGroups: [group('outer', { tabOrder: 1 }), group('inner', { parentGroupId: 'outer' })],
+  placeholderRepoIds: new Set(['z']),
+  importedWorktreesByRepo: new Map(),
+  newExternalWorktreesInboxByRepo: new Map(),
+  pendingCreations: [],
+  folderWorkspaces: [folder],
+  defaultHostId: 'local',
+  pinnedDisplayPolicy: 'single-location',
+  filterRepoIds: []
+})
+
+const sectionRows = (collapsedGroups: string[]): string[] =>
+  addHostSectionRows({
+    rows: plan.render(new Set(collapsedGroups)),
+    hostOptions: [host('local'), host('ssh:box')],
+    workspaceHostScope: 'all',
+    visibleWorkspaceHostIds: ['local', 'ssh:box'],
+    defaultHostId: 'local',
+    localHostLabel: 'local',
+    preferProjectGrouping: true
+  }).map(describeRow)
+
+it('keeps a collapsed project group in each host section it spans, where it sits expanded', () => {
+  expect(sectionRows([])).toEqual([
+    'host:local#3',
+    'project-group:outer',
+    'project-group:inner',
+    'f',
+    'repo:e',
+    'e1',
+    'repo:z',
+    'repo:a',
+    'a1',
+    'host:ssh:box#2',
+    'project-group:outer',
+    'repo:b',
+    'b1',
+    'repo:c',
+    'c1'
+  ])
+  // Collapsing hides only the group's contents; host badges still count its workspaces.
+  expect(sectionRows(['project-group:outer'])).toEqual([
+    'host:local#3',
+    'project-group:outer',
+    'repo:a',
+    'a1',
+    'host:ssh:box#2',
+    'project-group:outer',
+    'repo:c',
+    'c1'
+  ])
+  expect(sectionRows(['project-group:inner'])).toEqual([
+    'host:local#3',
+    'project-group:outer',
+    'project-group:inner',
+    'repo:a',
+    'a1',
+    'host:ssh:box#2',
+    'project-group:outer',
+    'repo:b',
+    'b1',
+    'repo:c',
+    'c1'
+  ])
+})

@@ -1,7 +1,8 @@
+import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Row } from '../row-types'
 
 /** A host section's workspace badge count. */
-export function countWorkspaceRows(rows: readonly Row[]): number {
+export function countWorkspaceRows(rows: readonly Row[], hostId: ExecutionHostId): number {
   // Collapsed groups have no item rows; count headers so populated projects do not show a zero host badge.
   let count = 0
   const seenWorktreeIds = new Set<string>()
@@ -9,6 +10,10 @@ export function countWorkspaceRows(rows: readonly Row[]): number {
   let pendingHeaderHadWorkspaces = false
   const flushHeader = (): void => {
     if (pendingHeader && !pendingHeaderHadWorkspaces) {
+      // A project group's count counts projects; its workspaces are counted per host.
+      const workspaceCount = pendingHeader.hostWorkspaceCounts
+        ? (pendingHeader.hostWorkspaceCounts.get(hostId) ?? 0)
+        : pendingHeader.count
       if (pendingHeader.worktreeIds) {
         const headerWorktreeIds = new Set(pendingHeader.worktreeIds)
         for (const worktreeId of pendingHeader.worktreeIds) {
@@ -18,9 +23,9 @@ export function countWorkspaceRows(rows: readonly Row[]): number {
           }
         }
         // Folder workspaces contribute to the header count but have no worktree id.
-        count += Math.max(0, pendingHeader.count - headerWorktreeIds.size)
+        count += Math.max(0, workspaceCount - headerWorktreeIds.size)
       } else {
-        count += pendingHeader.count
+        count += workspaceCount
       }
     }
     pendingHeader = null
