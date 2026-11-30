@@ -6,6 +6,7 @@ import type { RuntimeNotifier } from '../../../client/events/runtime-notifier-co
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import type { WorkspaceSessionWriteListener } from '../../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { mailWakeObligation } from './mail-wake-obligation'
 import {
   isLocalAgentResumeNote,
@@ -28,18 +29,22 @@ const note: SleepingAgentSessionRecord = {
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 /** A restarted Orca whose terminal host lost the coordinator's process: its tab and note remain. */
-async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord) {
+async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord, rewrite = false) {
   vi.useFakeTimers({ toFake: ['setTimeout'] })
   const db = new OrchestrationDb(':memory:')
   const session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     sleepingAgentSessionsByPaneKey: { [paneKey]: saved }
   }
+  const written: WorkspaceSessionWriteListener[] = []
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => ['local'],
-      onWorkspaceSessionWritten: () => () => {}
+      onWorkspaceSessionWritten: (listener) => {
+        written.push(listener)
+        return () => {}
+      }
     })
   )
   const resume = vi.fn(async () => true)
@@ -56,6 +61,13 @@ async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord) {
     const mailbox = `run:${run.id}`
     db.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'done' })
     runtime.deliverPendingMessagesForHandle(mailbox)
+    if (rewrite) {
+      // Another pane's update re-sends every note as a copy before the wake runs.
+      session.sleepingAgentSessionsByPaneKey = { [paneKey]: { ...saved } }
+      for (const listener of written) {
+        listener(null)
+      }
+    }
     await vi.advanceTimersByTimeAsync(2_500)
     await settled()
     await settled()
@@ -81,6 +93,11 @@ describe('mail to an agent its terminal host lost', () => {
     expect(
       await workerMailsLostCoordinator({ ...note, origin: 'quit', state: 'working' })
     ).toContainEqual(['repo::/workspace', paneKey, false])
+    expect(await workerMailsLostCoordinator(note, true)).toContainEqual([
+      'repo::/workspace',
+      paneKey,
+      false
+    ])
   })
 
   it('leaves a remote pane, whose process may still run on its host, as it is', async () => {

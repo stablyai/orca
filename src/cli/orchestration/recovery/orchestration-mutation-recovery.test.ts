@@ -5,7 +5,7 @@ import {
   renderCommand
 } from './orchestration-mutation-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { askView } from '../messages/ask-agent-view'
+import { askView, settleInterimAskReceipt } from '../messages/ask-agent-view'
 
 describe('orchestration mutation recovery', () => {
   it.runIf(process.platform !== 'win32')(
@@ -164,8 +164,13 @@ describe('ask recovery after a lost connection', () => {
       cancelled: true,
       connectionLost: true
     }
-    expect(replayed.failure?.(value)?.message).toMatch(
+    const resumeMessage =
       /^ask connection closed \(question msg_q1\)\. Resume waiting; do not ask again: .*orchestration ask --from term_w --resume msg_q1 --timeout-ms 60000$/
-    )
+    expect(replayed.failure?.(value)?.message).toMatch(resumeMessage)
+    // A restart mid-wait leaves only the receipt recorded when the wait began.
+    const interim = { ...value, cancelled: false, connectionLost: false, accepted: true }
+    expect(replayed.failure?.(settleInterimAskReceipt(interim))?.message).toMatch(resumeMessage)
+    const answered = { ...interim, answer: 'yes' }
+    expect(settleInterimAskReceipt(answered)).toBe(answered)
   })
 })

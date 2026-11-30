@@ -19,7 +19,7 @@ function sameEnv(a: Record<string, string> | undefined, b: Record<string, string
 }
 
 /** Whether two records name the same wake: same owner, obligation and resume launch. */
-function sameWake(a: SleepingAgentSessionRecord, b: SleepingAgentSessionRecord): boolean {
+export function sameWake(a: SleepingAgentSessionRecord, b: SleepingAgentSessionRecord): boolean {
   const pa = a.providerSession
   const pb = b.providerSession
   const la = a.launchConfig

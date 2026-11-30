@@ -35,6 +35,21 @@ type AskFields = {
   next?: string
 }
 
+/** A replayed receipt from a wait cut off mid-way (main restarted) reads as a lost connection,
+ *  so it offers the same resume as one. */
+export function settleInterimAskReceipt<T extends Omit<AskResult, 'threadId'>>(
+  value: T & { accepted?: boolean }
+): T {
+  return value.accepted === true &&
+    value.answer === null &&
+    !value.timedOut &&
+    !value.cancelled &&
+    !value.told &&
+    !value.pending
+    ? { ...value, cancelled: true, connectionLost: true }
+    : value
+}
+
 /** The command that waits on the same question again, never asking it twice. */
 export function askResumeCommand(args: {
   from: string | undefined

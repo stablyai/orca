@@ -3,6 +3,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SleptMailRecord } from './mail-wake-obligation'
 import { isLocalAgentResumeNote } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { mailboxOwnerPane } from './mailbox-owner-pane'
+import { sameWake } from './sleeping-mail-record-index'
 
 type HostLostPane = { note: SleepingAgentSessionRecord; record: SleptMailRecord }
 
@@ -41,7 +42,7 @@ export class HostLostAgentPanes {
       !isLocalAgentResumeNote(note) ||
       sleeping(pane) ||
       this.deps.runsProcess(pane) ||
-      this.byPane.get(pane)?.note === note
+      this.stands(pane, note)
     ) {
       return
     }
@@ -53,12 +54,32 @@ export class HostLostAgentPanes {
   /** The pane's wake record, or null once its note changed or a process runs there again. */
   record(paneKey: string): SleptMailRecord | null {
     const lost = this.byPane.get(paneKey)
-    if (lost && (lost.note !== this.deps.note(paneKey) || this.deps.runsProcess(paneKey))) {
-      this.byPane.delete(paneKey)
-      this.arrivals.delete(paneKey)
+    const note = this.deps.note(paneKey)
+    if (lost && (!note || !this.stands(paneKey, note) || this.deps.runsProcess(paneKey))) {
+      this.drop(paneKey)
       return null
     }
     return lost?.record ?? null
+  }
+
+  /** Every session write copies each note, so an unchanged note is matched by content. */
+  private stands(paneKey: string, note: SleepingAgentSessionRecord): boolean {
+    const lost = this.byPane.get(paneKey)
+    return lost !== undefined && sameWake(lost.note, note)
+  }
+
+  private drop(paneKey: string): void {
+    this.byPane.delete(paneKey)
+    this.arrivals.delete(paneKey)
+  }
+
+  /** After a pass, a pane that was checked and owes no mail stops being watched. */
+  dropSettled(owes: (paneKey: string) => boolean): void {
+    for (const paneKey of this.panes()) {
+      if (!this.arrivals.has(paneKey) && !owes(paneKey)) {
+        this.drop(paneKey)
+      }
+    }
   }
 
   takeArrival(paneKey: string): boolean {

@@ -270,6 +270,9 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   private readonly sleepingMailPasses = new SleepingMailPassScheduler(
     (pass) => this.runSleepingMailPass(pass),
     () => {
+      this.hostLostPanes.dropSettled(
+        (pane) => this.sleptMailboxWake.owesPane(pane) || !!this.mailWakeAttempts.get(pane)
+      )
       this.publishHeldWorktrees()
       this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
     }

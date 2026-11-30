@@ -13,7 +13,12 @@ import {
 import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { withReceiptNext } from '../receipt-next-text'
-import { askResumeCommand, askView, type AskResult } from './ask-agent-view'
+import {
+  askResumeCommand,
+  askView,
+  settleInterimAskReceipt,
+  type AskResult
+} from './ask-agent-view'
 import { printOrchestrationResult } from '../agent-view'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import {
@@ -58,7 +63,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       resume !== undefined ||
       flags.has('wait') ||
       (await runtimeLacksAskAtOnce(client).catch(() => true))
-    const result = await callOrchestrationMutation<{
+    const mutation = await callOrchestrationMutation<{
       answer: string | null
       messageId: string | null
       threadId: string
@@ -66,6 +71,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       timeoutMs?: number
       cancelled?: boolean
       connectionLost?: boolean
+      accepted?: boolean
       answerMessageId?: string | null
       pending?: boolean
       next?: string
@@ -92,6 +98,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
         orchestrationCapability: getOptionalStringFlag(flags, 'dispatch-capability')
       }
     )
+    const result = { ...mutation, result: settleInterimAskReceipt(mutation.result) }
     if (!flags.has('full')) {
       printOrchestrationResult(
         result,
