@@ -14,7 +14,11 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = 
 /** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
 export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
 export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
-export const MAIN_RELEASE_REPO = 'stablyai/orca'
+/** Substituted by the app and web builds from ORCA_RELEASE_REPO; absent in tests and the CLI. */
+declare const ORCA_RELEASE_REPO: string | null | undefined
+/** Forks and distributors set ORCA_RELEASE_REPO at build time to update from their own releases. */
+export const MAIN_RELEASE_REPO =
+  typeof ORCA_RELEASE_REPO === 'string' ? ORCA_RELEASE_REPO : 'stablyai/orca'
 
 /** The dev channels, each published to its own repo rather than the main one. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
