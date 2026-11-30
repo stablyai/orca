@@ -12,7 +12,7 @@ import {
   pairedSenderName,
   savedPairedSender
 } from '../../shared/orchestration/mailbox/paired-sender-name'
-import { senderAddressName } from '../../shared/orchestration/mailbox/sender-address-name'
+import { selfNamedSenderName } from '../../shared/orchestration/mailbox/sender-address-name'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
@@ -94,7 +94,7 @@ const askersOf = (record: BotRequestRecord): string =>
   askedByOf(record).map(botRequestAskerLabel).join(', ')
 
 /** Who sent it, as the receiving bot reads it; `from` is the mail's sender address, which names a
- *  sender that is no bot (a script's `--from qa-gate`). */
+ *  sender that is no bot or agent (a script's `--from qa-gate`, here or on a paired computer). */
 export function botRequestSenderName(
   record: Pick<
     BotRequestRecord,
@@ -102,12 +102,14 @@ export function botRequestSenderName(
   >,
   from: string
 ): string {
+  // A paired sender's address is its label there: "qa-gate on Build Box".
+  const own = selfNamedSenderName(from.split(' on ')[0] ?? from)
   const paired = savedPairedSender(record)
   if (paired) {
-    return pairedSenderName(paired)
+    return pairedSenderName(paired.botName || !own ? paired : { ...paired, botName: own })
   }
   if (!record.fromBotName) {
-    return senderAddressName(from) ?? "your owner's agent"
+    return own ?? "your owner's agent"
   }
   return record.fromWorker ? `${record.fromBotName}'s worker` : record.fromBotName
 }

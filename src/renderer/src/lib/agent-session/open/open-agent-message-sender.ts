@@ -57,7 +57,7 @@ export function openAgentMessageSender(
     target,
     dispatchId
   )
-  // A blank snapshot name names no one, so the unavailable toast keeps its "An agent" subject.
+  // A blank snapshot name falls back to what the sender's address calls it.
   const label = name ?? agentMessageShownName(sender) ?? undefined
   const reopen = () =>
     openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)

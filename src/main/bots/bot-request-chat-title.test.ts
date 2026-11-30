@@ -35,9 +35,9 @@ describe('request chat titles', () => {
 
   it('clips subjects with no usable word boundaries within the title budget', () => {
     const sender = { fromBotId: 'ranger', fromBotName: 'Ranger' }
-    expect(botRequestChatTitle(sender, FROM, 'docs', `https://example.com/${'a'.repeat(120)}`)).toBe(
-      `Ranger: https://example.com/${'a'.repeat(51)}…`
-    )
+    expect(
+      botRequestChatTitle(sender, FROM, 'docs', `https://example.com/${'a'.repeat(120)}`)
+    ).toBe(`Ranger: https://example.com/${'a'.repeat(51)}…`)
     expect(botRequestChatTitle(sender, FROM, 'docs', '审查'.repeat(60))).toBe(
       `Ranger: ${'审查'.repeat(35)}审…`
     )
@@ -67,15 +67,21 @@ describe('paired senders saved before one field named them', () => {
     )
   })
 
-  it('names a sender that is no bot by its mail address, in the payload and the chat row', () => {
+  it('names a sender that is no bot by its mail address, in the chat row and the payload', () => {
     for (const [from, name] of [
       ['qa-gate', 'qa-gate'],
       ['dispatch:ctx_8ab6b261b459', 'ctx_8ab6b261b459'],
       [FROM, '8fb529d4']
     ] as const) {
-      expect(botRequestSenderName({ fromBotName: null }, from)).toBe(name)
       expect(resolveAgentMessageSenderName({ localChat: false, address: from })).toBe(name)
     }
+    const local = { fromBotName: null }
+    expect(botRequestSenderName(local, 'qa-gate')).toBe('qa-gate')
+    const paired = { ...local, fromPairedComputer: 'Build Box' }
+    expect(botRequestSenderName(paired, 'qa-gate on Build Box')).toBe('qa-gate on Build Box')
+    // An id Orca gave its own agent names no one, so the bot still reads whose agent it is.
+    expect(botRequestSenderName(local, FROM)).toBe("your owner's agent")
+    expect(botRequestSenderName(local, 'term_9f3c')).toBe("your owner's agent")
     expect(botRequestSenderName({ fromBotName: 'Docs' }, 'qa-gate')).toBe('Docs')
   })
 })
