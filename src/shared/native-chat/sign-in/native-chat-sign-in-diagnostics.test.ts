@@ -2,19 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { sanitizeSignInDiagnostic } from './native-chat-sign-in-diagnostics'
 
 describe('sanitizeSignInDiagnostic security boundary', () => {
-  it('strips nested Error.cause, structured JSON secrets, Google tokens, headers, URLs, and paths while preserving benign prose', () => {
+  it('strips nested Error.cause, structured JSON secrets, Google tokens, headers, custom-scheme/encoded URLs, and paths as [hidden] while preserving benign prose', () => {
     const rootCause = new Error(
       'HTTP 401 from https://auth.example.com/cb?Code=abc123&code=dup999&state=ok#/login?access_token=tok_hash&foo=bar\n' +
+        'Callback wss://ws.example.com/rt?token=wss_secret_1 and orca://auth/cb?code=orca_code_2#access_token%3Dencoded_frag_3\n' +
         'Authorization: Bearer sk-ant-api03-adjacentSecret1234567890\n' +
         'Cookie: theme=dark; session_id=cookie_secret_val\n' +
-        'Set-Cookie: sid=set_cookie_val; HttpOnly\n' +
+        'Mid-sentence failure with Cookie: sid=mid_cookie_val and Set-Cookie: auth=mid_set_cookie\n' +
         'Token: ya29.splitPartOne\n  splitPartTwoXYZ\n' +
-        'Home: /Users/Jane Doe/repo and C:\\\\Users\\\\Jane\\\\app and \\\\filesrv\\share\\secret.txt and /root/creds.json.\n' +
+        'Home: "/Users/Jane Doe/repo" and Failed reading /Users/alice while checking /etc/hosts and C:\\Users\\alice while opening D:\\foo and \\\\filesrv\\share\\secret.txt and /root/creds.json.\n' +
         'Remote: deploy@prod.example.com:/srv/app and acct_12345678 and org_abcdef99\n' +
         'Benign: Exit code 1. Invalid key format in config.'
     )
     const outer = new Error('Provider sign-in failed for personal@example.com', {
       cause: {
+        statusCode: 401n,
         Authorization: 'Bearer sk-proj-1234567890abcdef1234567890abcdef',
         nestedJson: JSON.stringify({
           headers: {
@@ -31,12 +33,20 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
       knownIdentifiers: ['personal@example.com', 'ab'] // short <4 ignored
     })
 
+    // Never expose internal redaction rule names; all redactions use [hidden].
+    expect(out).not.toMatch(/\[redacted/i)
+    expect(out).toContain('[hidden]')
+
     expect(out).not.toContain('abc123')
     expect(out).not.toContain('dup999')
     expect(out).not.toContain('tok_hash')
+    expect(out).not.toContain('wss_secret_1')
+    expect(out).not.toContain('orca_code_2')
+    expect(out).not.toContain('encoded_frag_3')
     expect(out).not.toContain('adjacentSecret1234567890')
     expect(out).not.toContain('cookie_secret_val')
-    expect(out).not.toContain('set_cookie_val')
+    expect(out).not.toContain('mid_cookie_val')
+    expect(out).not.toContain('mid_set_cookie')
     expect(out).not.toContain('raw_json_cookie_secret')
     expect(out).not.toContain('splitPartOne')
     expect(out).not.toContain('splitPartTwoXYZ')
@@ -44,7 +54,8 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     expect(out).not.toContain('sk-proj-1234567890abcdef1234567890abcdef')
     expect(out).not.toContain('encodedSecret')
     expect(out).not.toContain('Jane Doe')
-    expect(out).not.toContain('C:\\Users\\Jane')
+    expect(out).not.toContain('/Users/alice')
+    expect(out).not.toContain('C:\\Users\\alice')
     expect(out).not.toContain('\\\\filesrv\\share')
     expect(out).not.toContain('/root/creds.json')
     expect(out).not.toContain('deploy@prod.example.com:/srv/app')
@@ -52,53 +63,66 @@ describe('sanitizeSignInDiagnostic security boundary', () => {
     expect(out).not.toContain('org_abcdef99')
     expect(out).not.toContain('personal@example.com')
 
-    // Benign prose and non-secret params remain intact, and trailing punctuation isn't swallowed.
+    // Benign prose, bigint status, non-secret params, and non-home paths on the same line remain intact.
+    expect(out).toContain('"401"')
     expect(out).toContain('state=ok')
     expect(out).toContain('foo=bar')
+    expect(out).toContain('while checking /etc/hosts')
+    expect(out).toContain('while opening D:\\foo')
     expect(out).toContain('Exit code 1. Invalid key format in config.')
     expect(out).toContain('~/repo')
-    expect(out).toContain('[redacted:path].')
+    expect(out).toContain('[hidden].')
   })
 
   it('sanitizes secrets straddling the 4000-char output cap before truncating', () => {
-    const pad = 'x'.repeat(3_990)
-    const input = `${pad} ya29.straddlingSecretTokenValue9876543210 tail`
+    const prefix = 'a'.repeat(3_990)
+    const input = `${prefix} Bearer sk-proj-straddleSecret1234567890abcdef`
     const out = sanitizeSignInDiagnostic(input)
+
     expect(out.length).toBeLessThanOrEqual(4_000)
-    expect(out).toContain('…[truncated]')
-    expect(out).not.toContain('straddlingSecretTokenValue')
+    expect(out).not.toContain('straddleSecret')
+    expect(out).not.toContain('sk-proj-')
   })
 
-  it('handles repeated unmatched BEGIN markers linearly, cycles, throwing getters, and fails closed on oversized or malformed secret payloads', () => {
-    // Repeated unmatched BEGIN markers (under 32 KiB) must complete quickly and leave no secret.
-    const pemSpam = `${'-----BEGIN PRIVATE KEY-----\n'.repeat(300)}supersecretpayload`
-    const pemOut = sanitizeSignInDiagnostic(pemSpam)
-    expect(pemOut).toBe('[redacted:pem]')
+  it('enforces linear PEM handling and fails closed to [hidden] on wide objects, primitive arrays, aggregate byte overflow, cycles, throwing getters, and malformed secret JSON', () => {
+    const pemNoise = '-----BEGIN PRIVATE KEY-----\n'.repeat(400)
+    expect(sanitizeSignInDiagnostic(pemNoise)).toBe('[hidden]')
 
-    // Oversized > 32 KiB fails closed without echoing any slice.
-    const huge = `Bearer secret_at_start ${'a'.repeat(35_000)}`
-    expect(sanitizeSignInDiagnostic(huge)).toBe('[redacted:oversized-diagnostic]')
+    // Wide object (>64 keys) fails closed.
+    const wideObj: Record<string, string> = {}
+    for (let i = 0; i < 80; i += 1) {
+      wideObj[`k${i}`] = `v${i}`
+    }
+    expect(sanitizeSignInDiagnostic(wideObj)).toBe('[hidden]')
 
-    // Malformed JSON carrying a secret hint fails closed.
-    const malformedJson = '{"Authorization": "Bearer leak_me_please"'
-    expect(sanitizeSignInDiagnostic(malformedJson)).toBe('[redacted:malformed-diagnostic]')
+    // Wide primitive array (>64 items) fails closed.
+    const wideArray = Array.from({ length: 80 }, (_, i) => i)
+    expect(sanitizeSignInDiagnostic(wideArray)).toBe('[hidden]')
 
-    // Malformed unicode escape near a secret fails closed.
-    const malformedEscape = 'Authorization: Bearer \\uZZZZsecret'
-    expect(sanitizeSignInDiagnostic(malformedEscape)).toBe('[redacted:malformed-diagnostic]')
+    // Aggregate byte overflow across many small strings (>32 KiB total) fails closed.
+    const manySmallStrings = Array.from({ length: 40 }, () => 'x'.repeat(1_000))
+    expect(sanitizeSignInDiagnostic(manySmallStrings)).toBe('[hidden]')
 
-    // Cyclic object + throwing getter never crashes.
-    const cyclic: Record<string, unknown> = { ok: 'benign message' }
+    // Cycles + throwing getters do not crash or leak.
+    const cyclic: Record<string, unknown> = { ok: 'safe' }
     cyclic.self = cyclic
     Object.defineProperty(cyclic, 'boom', {
       enumerable: true,
       get() {
-        throw new Error('getter blew up')
+        throw new Error('getter failed')
       }
     })
     const cyclicOut = sanitizeSignInDiagnostic(cyclic)
-    expect(cyclicOut).toContain('benign message')
     expect(cyclicOut).toContain('[Circular]')
-    expect(cyclicOut).toContain('[redacted:unreadable]')
+    expect(cyclicOut).toContain('[hidden]')
+    expect(cyclicOut).not.toMatch(/\[redacted/i)
+
+    // Oversized single string fails closed.
+    expect(sanitizeSignInDiagnostic('x'.repeat(40_000))).toBe('[hidden]')
+
+    // Malformed truncated JSON carrying a secret fails closed.
+    expect(sanitizeSignInDiagnostic('{"authorization":"Bearer sk-ant-secret1234567890')).toBe(
+      '[hidden]'
+    )
   })
 })

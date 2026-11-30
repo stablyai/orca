@@ -49,9 +49,10 @@ function returnedQueueController(): StructuredAgentSessionQueuedMessagesControll
         messageId: 'q-returned-1',
         position: 0,
         state: 'returned',
-        hold: 'turn',
+        hold: 'returned',
         text: 'Explain the auth handshake.',
-        returnedReason: "Codex isn't signed in."
+        returnedReason: "Codex isn't signed in.",
+        returnedRejection: { kind: 'notSignedIn' }
       }
     ],
     queueCapable: true,
@@ -152,12 +153,13 @@ function SignInRealCssHarness() {
     true
   )
 
-  const [paneWidth, setPaneWidth] = useState(390)
+  const [paneWidth, setPaneWidth] = useState(410)
   const [paneHeight, setPaneHeight] = useState(520)
   const [signInActive, setSignInActive] = useState(true)
   const [signInState, setSignInState] = useState<'signedOut' | 'unconfirmed'>('signedOut')
   const [usageActive, setUsageActive] = useState(false)
   const [piMode, setPiMode] = useState(false)
+  const [diagEnabled, setDiagEnabled] = useState(true)
   const [announcement, setAnnouncement] = useState<{ id: number; text: string } | null>(null)
   const [signInClicks, setSignInClicks] = useState(0)
   const [sendClicks, setSendClicks] = useState(0)
@@ -220,7 +222,7 @@ function SignInRealCssHarness() {
                   setSignInState('unconfirmed')
                 }
               },
-              slashCommandStep: piMode ? 'Then type /login' : undefined,
+              slashCommandStep: piMode ? 'Then type /login in the terminal' : undefined,
               sendTarget: {
                 kind: 'steerHeldCard',
                 messageId: 'q-returned-1',
@@ -228,11 +230,11 @@ function SignInRealCssHarness() {
                 disabledReason: null
               },
               onSendTarget: () => setSendClicks((count) => count + 1),
-              diagnostic: RAW_SECRET_DIAGNOSTIC
+              diagnostic: diagEnabled ? RAW_SECRET_DIAGNOSTIC : undefined
             }
           : null
     }
-  }, [signInActive, visibility.owner, announcement, agentName, signInState, piMode])
+  }, [signInActive, visibility.owner, announcement, agentName, signInState, piMode, diagEnabled])
 
   return (
     <div
@@ -276,14 +278,17 @@ function SignInRealCssHarness() {
         >
           emit-refusal
         </button>
-        <button type="button" data-harness-width-390="" onClick={() => setPaneWidth(390)}>
-          w390
+        <button type="button" data-harness-width-410="" onClick={() => setPaneWidth(410)}>
+          w410
         </button>
-        <button type="button" data-harness-width-326="" onClick={() => setPaneWidth(334)}>
-          w334
+        <button type="button" data-harness-width-394="" onClick={() => setPaneWidth(396)}>
+          w396
         </button>
-        <button type="button" data-harness-width-327="" onClick={() => setPaneWidth(335)}>
-          w335
+        <button type="button" data-harness-width-395="" onClick={() => setPaneWidth(397)}>
+          w397
+        </button>
+        <button type="button" data-harness-toggle-diag="" onClick={() => setDiagEnabled((v) => !v)}>
+          toggle-diag
         </button>
         <button type="button" data-harness-height-380="" onClick={() => setPaneHeight(380)}>
           h380

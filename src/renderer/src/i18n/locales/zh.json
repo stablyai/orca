@@ -21995,7 +21995,7 @@
         "notSignedIn": "{{agent}} 未登录",
         "finishSigningIn": "完成 {{agent}} 登录",
         "signedIn": "{{agent}} 已登录",
-        "thenTypeSlashCommand": "然后输入 {{slashCommand}}",
+        "thenTypeSlashCommand": "然后在终端输入 {{slashCommand}}",
         "send": "发送",
         "sendHeldMessage": "发送暂存消息",
         "sendRetryFailedStart": "发送 — 重试失败的启动",

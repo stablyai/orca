@@ -135,115 +135,16 @@ export function resolveLatestUnresolvedSignInFailureRow(
   return latestStatus ?? latestRejectedSubmission
 }
 
-export type ReturnedCardRefusalWatermark = {
-  /** Monotonic ordering watermark for the latched submission so pruning never regresses. */
-  submittedSequence: number
-  submittedAt: number
-  resolvedAt: number
-  clientMessageId: string
-  /** Edge counter bumped on local `pending(messageId)` `'send' -> null` while still returned. */
-  localSendEdge: number
-}
-
-export type ReturnedCardRefusalResolution = {
-  token: string
-  watermark: ReturnedCardRefusalWatermark
-  /** True only when an unambiguously newer refusal was observed compared to `prev`. */
-  isNewRefusal: boolean
-}
-
-function compareWatermark(
-  a: Pick<
-    ReturnedCardRefusalWatermark,
-    'submittedSequence' | 'submittedAt' | 'resolvedAt' | 'clientMessageId'
-  >,
-  b: Pick<
-    ReturnedCardRefusalWatermark,
-    'submittedSequence' | 'submittedAt' | 'resolvedAt' | 'clientMessageId'
-  >
-): number {
-  if (a.submittedSequence !== b.submittedSequence) {
-    return a.submittedSequence - b.submittedSequence
-  }
-  if (a.submittedAt !== b.submittedAt) {
-    return a.submittedAt - b.submittedAt
-  }
-  if (a.resolvedAt !== b.resolvedAt) {
-    return a.resolvedAt - b.resolvedAt
-  }
-  if (a.clientMessageId === b.clientMessageId) {
-    return 0
-  }
-  return a.clientMessageId > b.clientMessageId ? 1 : -1
-}
-
-/**
- * Pairs a returned queued card against rejected submissions via `queuedMessageId`,
- * `keptAsQueuedMessageId`, or `clientMessageId`, retaining a monotonic ordering watermark so
- * submission pruning or out-of-order snapshots never regress to an older refusal.
- */
-export function resolveReturnedCardRefusal(
-  messageId: string,
-  submissions: readonly AgentJournalSubmission[],
-  prev: ReturnedCardRefusalWatermark | undefined,
-  localSendJustReturned: boolean
-): ReturnedCardRefusalResolution {
-  let best:
-    | Pick<
-        ReturnedCardRefusalWatermark,
-        'submittedSequence' | 'submittedAt' | 'resolvedAt' | 'clientMessageId'
-      >
-    | undefined
-
-  for (const sub of submissions) {
-    if (sub.dispatchState !== 'rejected') {
-      continue
-    }
-    if (
-      sub.queuedMessageId !== messageId &&
-      sub.keptAsQueuedMessageId !== messageId &&
-      sub.clientMessageId !== messageId
-    ) {
-      continue
-    }
-    const candidate = {
-      submittedSequence: sub.submittedSequence ?? -1,
-      submittedAt: sub.submittedAt,
-      resolvedAt: sub.resolvedAt ?? -1,
-      clientMessageId: sub.clientMessageId
-    }
-    if (!best || compareWatermark(candidate, best) > 0) {
-      best = candidate
-    }
-  }
-
-  const prevEdge = prev?.localSendEdge ?? 0
-  const nextEdge = localSendJustReturned ? prevEdge + 1 : prevEdge
-
-  // Monotonic watermark: keep `prev` if pruning/out-of-order delivery only shows older submissions.
-  let chosen = best
-  if (prev && prev.clientMessageId !== '') {
-    if (!chosen || compareWatermark(chosen, prev) <= 0) {
-      chosen = prev
-    }
-  }
-
-  const watermark: ReturnedCardRefusalWatermark = {
-    submittedSequence: chosen?.submittedSequence ?? -1,
-    submittedAt: chosen?.submittedAt ?? -1,
-    resolvedAt: chosen?.resolvedAt ?? -1,
-    clientMessageId: chosen?.clientMessageId ?? '',
-    localSendEdge: nextEdge
-  }
-
-  const isNewRefusal =
-    prev !== undefined &&
-    (watermark.clientMessageId !== prev.clientMessageId ||
-      watermark.localSendEdge > prev.localSendEdge)
-
-  const token = `queue:${messageId}:${watermark.clientMessageId || 'none'}:${watermark.localSendEdge}`
-  return { token, watermark, isNewRefusal }
-}
+export {
+  advanceSignInRefusalTracker,
+  isSignInLaunchFailure,
+  isSignInReturnedCard,
+  resolveReturnedCardRefusal,
+  type ReturnedCardRefusalResolution,
+  type ReturnedCardRefusalWatermark,
+  type SignInRefusalTrackerInput,
+  type SignInRefusalTrackerState
+} from './native-chat-sign-in-refusal-tracker'
 
 export type SignInSendTarget =
   | {
@@ -298,12 +199,13 @@ export function selectSignInSendTarget(input: SignInSendTargetInput): SignInSend
     !launch.isOtherFolder &&
     !launch.hasWslHostOffer
   ) {
-    const disabled = sendBlockedReason !== null || anyStopping || launch.starting
+    const disabledReason =
+      sendBlockedReason ?? (anyStopping ? 'Stopping…' : launch.starting ? 'Starting…' : null)
     return {
       kind: 'retryLaunch',
       hasFirstMessage: launch.hasFirstMessage,
-      disabled,
-      disabledReason: sendBlockedReason
+      disabled: disabledReason !== null,
+      disabledReason
     }
   }
 
@@ -329,11 +231,13 @@ export function selectSignInSendTarget(input: SignInSendTargetInput): SignInSend
     return null
   }
   const inFlight = queue.pendingForHead !== null || queue.queuePending !== null
-  const disabled = sendBlockedReason !== null || anyStopping || launch.starting || inFlight
+  const disabledReason =
+    sendBlockedReason ??
+    (anyStopping ? 'Stopping…' : launch.starting ? 'Starting…' : inFlight ? 'Sending…' : null)
   return {
     kind: 'steerHeldCard',
     messageId: head.messageId,
-    disabled,
-    disabledReason: sendBlockedReason
+    disabled: disabledReason !== null,
+    disabledReason
   }
 }

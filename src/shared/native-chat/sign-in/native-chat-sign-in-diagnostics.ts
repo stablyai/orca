@@ -1,52 +1,42 @@
 import {
-  SIGN_IN_DIAGNOSTIC_MALFORMED_FALLBACK,
+  SIGN_IN_DIAGNOSTIC_HIDDEN,
   SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES,
-  SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK,
   SIGN_IN_MALFORMED_SECRET_HINT,
   scrubSignInDiagnosticText,
   utf8ByteLength
 } from './native-chat-sign-in-diagnostic-text'
 
+export const SIGN_IN_DIAGNOSTIC_MAX_OUTPUT_CHARS = 4_000
+
 const MAX_DEPTH = 6
 const MAX_NODES = 64
-const MAX_OUTPUT_CHARS = 4_000
-const TRUNCATED_SUFFIX = '\n…[truncated]'
 
 const SENSITIVE_OBJECT_KEYS = new Set([
   'authorization',
-  'proxy-authorization',
+  'proxyauthorization',
   'cookie',
-  'set-cookie',
-  'x-api-key',
-  'x-auth-token',
+  'setcookie',
+  'xapikey',
+  'xauthtoken',
+  'xamzsecuritytoken',
+  'apikey',
   'token',
-  'access_token',
   'accesstoken',
-  'id_token',
   'idtoken',
-  'refresh_token',
   'refreshtoken',
   'secret',
-  'client_secret',
   'clientsecret',
   'password',
   'passwd',
-  'api_key',
-  'apikey',
-  'bearer',
-  'env',
-  'environment',
-  'env_vars',
+  'privatekey',
+  'sessionid',
   'credential',
-  'credentials',
-  'private_key',
-  'privatekey'
+  'credentials'
 ])
 
 function isSensitiveObjectKey(key: string): boolean {
-  const lower = key.toLowerCase()
-  const compact = lower.replace(/[^a-z0-9]+/g, '')
-  if (SENSITIVE_OBJECT_KEYS.has(lower) || SENSITIVE_OBJECT_KEYS.has(compact)) {
+  const compact = key.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (SENSITIVE_OBJECT_KEYS.has(compact)) {
     return true
   }
   return /(apikey|token|secret|password|passwd|authorization|bearer|cookie|privkey|privatekey)/.test(
@@ -56,8 +46,27 @@ function isSensitiveObjectKey(key: string): boolean {
 
 type WalkBudget = {
   nodes: number
+  bytes: number
   overflowed: boolean
   seen: WeakSet<object>
+}
+
+function consumeNode(budget: WalkBudget): boolean {
+  budget.nodes += 1
+  if (budget.nodes > MAX_NODES) {
+    budget.overflowed = true
+    return false
+  }
+  return true
+}
+
+function consumeBytes(budget: WalkBudget, byteCount: number): boolean {
+  budget.bytes += byteCount
+  if (budget.bytes > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES) {
+    budget.overflowed = true
+    return false
+  }
+  return true
 }
 
 function safeReadOwnProp(
@@ -92,19 +101,20 @@ function normalizeStructuredValue(
   budget: WalkBudget,
   knownIdentifiers: readonly string[] | undefined
 ): unknown {
-  if (budget.overflowed) {
-    return SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK
+  if (budget.overflowed || !consumeNode(budget)) {
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
   if (value === null || value === undefined) {
     return value
   }
   if (typeof value === 'string') {
-    if (
-      value.length > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES ||
-      utf8ByteLength(value) > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES
-    ) {
+    if (value.length > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES) {
       budget.overflowed = true
-      return SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
+    }
+    const byteLen = utf8ByteLength(value)
+    if (!consumeBytes(budget, byteLen)) {
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
     }
     const trimmed = value.trim()
     if (depth < MAX_DEPTH && (trimmed.startsWith('{') || trimmed.startsWith('['))) {
@@ -115,27 +125,30 @@ function normalizeStructuredValue(
         }
       } catch {
         if (SIGN_IN_MALFORMED_SECRET_HINT.test(trimmed)) {
-          return SIGN_IN_DIAGNOSTIC_MALFORMED_FALLBACK
+          return SIGN_IN_DIAGNOSTIC_HIDDEN
         }
       }
     }
     return scrubSignInDiagnosticText(value, knownIdentifiers)
   }
-  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+  if (typeof value === 'bigint') {
+    const text = value.toString()
+    return consumeBytes(budget, text.length) ? text : SIGN_IN_DIAGNOSTIC_HIDDEN
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
     return value
   }
   if (typeof value !== 'object') {
     return `[unsupported:${typeof value}]`
   }
-  if (depth >= MAX_DEPTH || budget.nodes >= MAX_NODES) {
+  if (depth >= MAX_DEPTH) {
     budget.overflowed = true
-    return SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
   if (budget.seen.has(value)) {
     return '[Circular]'
   }
   budget.seen.add(value)
-  budget.nodes += 1
 
   if (value instanceof Error) {
     const out: Record<string, unknown> = {}
@@ -146,9 +159,12 @@ function normalizeStructuredValue(
       ['cause', () => value.cause]
     ]
     for (const [key, getter] of standardFields) {
+      if (budget.overflowed) {
+        return SIGN_IN_DIAGNOSTIC_HIDDEN
+      }
       const read = safeReadValue(getter)
       if (!read.ok) {
-        out[key] = '[redacted:unreadable]'
+        out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
       } else if (read.value !== undefined) {
         out[key] = normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
       }
@@ -159,110 +175,129 @@ function normalizeStructuredValue(
     } catch {
       return out
     }
+    if (ownKeys.length > MAX_NODES - budget.nodes) {
+      budget.overflowed = true
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
+    }
     for (const key of ownKeys) {
+      if (budget.overflowed) {
+        return SIGN_IN_DIAGNOSTIC_HIDDEN
+      }
       if (key in out) {
         continue
       }
+      if (!consumeBytes(budget, utf8ByteLength(key))) {
+        return SIGN_IN_DIAGNOSTIC_HIDDEN
+      }
       if (isSensitiveObjectKey(key)) {
-        out[key] = '[redacted:field]'
+        if (!consumeNode(budget)) {
+          return SIGN_IN_DIAGNOSTIC_HIDDEN
+        }
+        out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
         continue
       }
       const read = safeReadOwnProp(value, key)
       out[key] = read.ok
         ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-        : '[redacted:unreadable]'
+        : SIGN_IN_DIAGNOSTIC_HIDDEN
     }
-    return out
+    return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
   }
 
   if (Array.isArray(value)) {
+    if (value.length > MAX_NODES - budget.nodes) {
+      budget.overflowed = true
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
+    }
     const out: unknown[] = []
     for (let i = 0; i < value.length; i += 1) {
-      if (budget.nodes >= MAX_NODES || budget.overflowed) {
-        budget.overflowed = true
-        break
+      if (budget.overflowed) {
+        return SIGN_IN_DIAGNOSTIC_HIDDEN
       }
       const read = safeReadValue(() => value[i])
       out.push(
         read.ok
           ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-          : '[redacted:unreadable]'
+          : SIGN_IN_DIAGNOSTIC_HIDDEN
       )
     }
-    return out
+    return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
   }
 
   let keys: string[]
   try {
     keys = Object.keys(value)
   } catch {
-    return SIGN_IN_DIAGNOSTIC_MALFORMED_FALLBACK
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
+  }
+  if (keys.length > MAX_NODES - budget.nodes) {
+    budget.overflowed = true
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
   const out: Record<string, unknown> = {}
   for (const key of keys) {
-    if (budget.nodes >= MAX_NODES || budget.overflowed) {
-      budget.overflowed = true
-      break
+    if (budget.overflowed) {
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
+    }
+    if (!consumeBytes(budget, utf8ByteLength(key))) {
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
     }
     if (isSensitiveObjectKey(key)) {
-      out[key] = '[redacted:field]'
+      if (!consumeNode(budget)) {
+        return SIGN_IN_DIAGNOSTIC_HIDDEN
+      }
+      out[key] = SIGN_IN_DIAGNOSTIC_HIDDEN
       continue
     }
     const read = safeReadOwnProp(value, key)
     out[key] = read.ok
       ? normalizeStructuredValue(read.value, depth + 1, budget, knownIdentifiers)
-      : '[redacted:unreadable]'
+      : SIGN_IN_DIAGNOSTIC_HIDDEN
   }
-  return out
+  return budget.overflowed ? SIGN_IN_DIAGNOSTIC_HIDDEN : out
 }
 
-function capOutput(text: string): string {
-  if (text.length <= MAX_OUTPUT_CHARS) {
-    return text
-  }
-  return `${text.slice(0, MAX_OUTPUT_CHARS - TRUNCATED_SUFFIX.length)}${TRUNCATED_SUFFIX}`
+export type SignInDiagnosticSanitizeOptions = {
+  knownIdentifiers?: readonly string[]
+  maxOutputChars?: number
 }
 
 /**
- * Produces one bounded, redacted diagnostic string for BOTH Show details and Copy error.
- * Enforces byte/depth/node limits before allocation, parses structured secrets before flattening,
- * sanitizes before truncating to 4000 chars, and fails closed on overflow or malformed secrets.
+ * Bounded, linear-time sanitizer for sign-in diagnostics shown in `Show details` and `Copy error`.
+ * Walks structured objects/Errors/JSON strings with strict pre-allocation node, depth, and aggregate
+ * byte budgets, failing closed to `[hidden]` on overflow or malformed secret-bearing payloads.
  */
 export function sanitizeSignInDiagnostic(
   input: unknown,
-  options?: { knownIdentifiers?: readonly string[] }
+  options: SignInDiagnosticSanitizeOptions = {}
 ): string {
+  const maxChars = options.maxOutputChars ?? SIGN_IN_DIAGNOSTIC_MAX_OUTPUT_CHARS
   if (input === null || input === undefined) {
     return ''
   }
-  const knownIdentifiers = options?.knownIdentifiers
-  if (typeof input === 'string') {
-    const trimmed = input.trim()
-    if (trimmed.length === 0) {
-      return ''
-    }
-    if (
-      trimmed.length > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES ||
-      utf8ByteLength(trimmed) > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES
-    ) {
-      return SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK
-    }
-    const budget: WalkBudget = { nodes: 0, overflowed: false, seen: new WeakSet() }
-    const normalized = normalizeStructuredValue(trimmed, 0, budget, knownIdentifiers)
-    if (budget.overflowed) {
-      return SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK
-    }
-    const flattened =
-      typeof normalized === 'string' ? normalized : JSON.stringify(normalized, null, 2)
-    return capOutput(flattened)
+
+  const budget: WalkBudget = { nodes: 0, bytes: 0, overflowed: false, seen: new WeakSet() }
+  const normalized = normalizeStructuredValue(input, 0, budget, options.knownIdentifiers)
+  if (budget.overflowed) {
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
 
-  const budget: WalkBudget = { nodes: 0, overflowed: false, seen: new WeakSet() }
-  const normalized = normalizeStructuredValue(input, 0, budget, knownIdentifiers)
-  if (budget.overflowed) {
-    return SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK
+  let text: string
+  if (typeof normalized === 'string') {
+    text = normalized
+  } else {
+    try {
+      text = JSON.stringify(normalized, null, 2) ?? ''
+    } catch {
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
+    }
+    // Second pass catches any key/value pair that became contiguous only after serialization.
+    text = scrubSignInDiagnosticText(text, options.knownIdentifiers)
   }
-  const flattened =
-    typeof normalized === 'string' ? normalized : JSON.stringify(normalized, null, 2)
-  return capOutput(flattened)
+
+  if (text.length <= maxChars) {
+    return text
+  }
+  const suffix = '\n…[truncated]'
+  return `${text.slice(0, Math.max(0, maxChars - suffix.length))}${suffix}`
 }

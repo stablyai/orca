@@ -102,34 +102,64 @@ export function NativeChatDockJoinedCardHost({
     setUsageState(nextUsageState)
   }
 
-  // Sign-in leave snapshot (fade ONLY when sign-in clears completely to idle, never on swap).
-  const [leavingSignIn, setLeavingSignIn] = useState<{
+  // Synchronous sign-in leave state machine (mirrors usageState so active -> idle NEVER flashes/remounts, F2b).
+  const currentOwner = signInDock?.owner ?? 'dock'
+  const [signInState, setSignInState] = useState<{
     scopeKey: string
-    card: NonNullable<NativeChatSignInDockView['card']>
-  } | null>(null)
-  if (
-    leavingSignIn &&
-    (leavingSignIn.scopeKey !== scopeKey || activeKind !== null || reducedMotion || !isVisible)
-  ) {
-    setLeavingSignIn(null)
+    phase: 'idle' | 'active' | 'leaving'
+    card: NativeChatSignInDockView['card']
+  }>(() => ({
+    scopeKey,
+    phase: activeSignInCard !== null ? 'active' : 'idle',
+    card: activeSignInCard
+  }))
+  const nextSignInState = (() => {
+    if (signInState.scopeKey !== scopeKey) {
+      return {
+        scopeKey,
+        phase: activeSignInCard !== null ? ('active' as const) : ('idle' as const),
+        card: activeSignInCard
+      }
+    }
+    if (activeSignInCard !== null) {
+      if (signInState.phase === 'active' && signInState.card === activeSignInCard) {
+        return signInState
+      }
+      return { scopeKey, phase: 'active' as const, card: activeSignInCard }
+    }
+    // Clear immediately on swap to usageLimit, swap to transcript, reduced motion, or hidden pane.
+    if (activeKind !== null || currentOwner === 'transcript' || reducedMotion || !isVisible) {
+      return signInState.phase === 'idle'
+        ? signInState
+        : { scopeKey, phase: 'idle' as const, card: null }
+    }
+    if (signInState.phase === 'active' && signInState.card !== null) {
+      return { scopeKey, phase: 'leaving' as const, card: signInState.card }
+    }
+    return signInState
+  })()
+  if (nextSignInState !== signInState) {
+    setSignInState(nextSignInState)
   }
 
   const prevCommittedRef = useRef<{
     scopeKey: string
     kind: DockCardKind
     owner: 'dock' | 'transcript'
-    signInCard: NativeChatSignInDockView['card']
   }>({
     scopeKey,
     kind: activeKind,
-    owner: signInDock?.owner ?? 'dock',
-    signInCard: activeSignInCard
+    owner: currentOwner
   })
   const leaveFocusRef = useRef<JoinedCardFocusSnapshot>({ hadOwnership: false, epoch: 0 })
 
   const showingKind: DockCardKind =
     activeKind ??
-    (leavingSignIn !== null ? 'signIn' : nextUsageState.phase === 'leaving' ? 'usageLimit' : null)
+    (nextSignInState.phase === 'leaving'
+      ? 'signIn'
+      : nextUsageState.phase === 'leaving'
+        ? 'usageLimit'
+        : null)
   const leaving = activeKind === null && showingKind !== null
 
   // Apply `inert` ONLY after focus is confirmed outside the card/portal.
@@ -140,7 +170,6 @@ export function NativeChatDockJoinedCardHost({
 
   useLayoutEffect(() => {
     const prev = prevCommittedRef.current
-    const currentOwner = signInDock?.owner ?? 'dock'
     const scopeChanged = prev.scopeKey !== scopeKey
     const kindChanged = prev.kind !== activeKind
     const ownerChanged = prev.owner !== currentOwner
@@ -148,8 +177,7 @@ export function NativeChatDockJoinedCardHost({
     prevCommittedRef.current = {
       scopeKey,
       kind: activeKind,
-      owner: currentOwner,
-      signInCard: activeSignInCard
+      owner: currentOwner
     }
 
     if (scopeChanged) {
@@ -157,7 +185,7 @@ export function NativeChatDockJoinedCardHost({
       return
     }
 
-    // 1. Synchronous swap between `signIn <-> usageLimit` or `dock <-> transcript`.
+    // 1. Synchronous swap between `signIn <-> usageLimit` or `transcript -> dock`.
     if (
       (kindChanged && prev.kind !== null && activeKind !== null) ||
       (ownerChanged && activeKind === 'signIn')
@@ -192,26 +220,12 @@ export function NativeChatDockJoinedCardHost({
       return
     }
 
-    // 3. `active -> idle` (sign-in cleared completely, not swapped to transcript or usageLimit): start leave fade.
-    if (prev.kind === 'signIn' && activeKind === null && !ownerChanged) {
+    // 3. `active -> idle` (sign-in or usage-limit cleared completely): recover focus BEFORE applying `inert`.
+    if (prev.kind !== null && activeKind === null) {
       const captured = focusController?.captureFocusSnapshot() ?? { hadOwnership: false, epoch: 0 }
       leaveFocusRef.current = captured
       const clearOfCard = focusController ? focusController.recoverFocus() : true
-      if (!reducedMotion && isVisible && prev.signInCard) {
-        setLeavingSignIn({ scopeKey, card: prev.signInCard })
-        if (clearOfCard) {
-          setInertApplied(true)
-        }
-      }
-      return
-    }
-
-    // 4. Usage-limit `active -> leaving` or immediate unmount.
-    if (prev.kind === 'usageLimit' && activeKind === null) {
-      const captured = focusController?.captureFocusSnapshot() ?? { hadOwnership: false, epoch: 0 }
-      leaveFocusRef.current = captured
-      const clearOfCard = focusController ? focusController.recoverFocus() : true
-      if (nextUsageState.phase === 'leaving' && clearOfCard) {
+      if (leaving && clearOfCard) {
         setInertApplied(true)
       }
       return
@@ -220,17 +234,7 @@ export function NativeChatDockJoinedCardHost({
     if (activeKind !== null && !kindChanged) {
       focusController?.disarm()
     }
-  }, [
-    scopeKey,
-    activeKind,
-    activeSignInCard,
-    signInDock?.owner,
-    nextUsageState.phase,
-    reducedMotion,
-    isVisible,
-    rootRef,
-    focusController
-  ])
+  }, [scopeKey, activeKind, currentOwner, leaving, rootRef, focusController])
 
   // True dock unmount recovery (kept in ref with empty deps so rerenders never trigger it).
   const focusControllerRef = useRef(focusController)
@@ -243,12 +247,12 @@ export function NativeChatDockJoinedCardHost({
     }
   }, [])
 
-  // Bounded 200ms fallback timer for `leaving -> idle` with verified focus recovery before removal.
+  // Bounded 200ms fallback timer for `leaving -> idle`: ALWAYS completes even in a blurred window (F2a).
   const finishLeave = useCallback(() => {
-    if (focusController && !focusController.completeLeaveRecovery(leaveFocusRef.current)) {
-      return
-    }
-    setLeavingSignIn(null)
+    focusController?.completeLeaveRecovery(leaveFocusRef.current)
+    setSignInState((prev) =>
+      prev.phase === 'leaving' ? { scopeKey: prev.scopeKey, phase: 'idle', card: null } : prev
+    )
     setUsageState((prev) => finishUsageLimitDockLeave(prev))
   }, [focusController])
 
@@ -287,7 +291,8 @@ export function NativeChatDockJoinedCardHost({
   const liveAnnouncement =
     signInDock?.announcement ?? (activeKind === 'usageLimit' ? usageSummary : null)
 
-  const signInProps = activeSignInCard ?? leavingSignIn?.card ?? null
+  const signInProps =
+    activeSignInCard ?? (nextSignInState.phase === 'leaving' ? nextSignInState.card : null)
   const usageStop = showingKind === 'usageLimit' ? nextUsageState.stop : null
 
   const card = useMemo(() => {

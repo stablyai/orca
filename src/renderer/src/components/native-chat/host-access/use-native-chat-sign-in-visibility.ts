@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react'
 import {
   createNativeChatSignInVisibility,
   type NativeChatSignInVisibilitySnapshot,
@@ -18,7 +18,8 @@ export function useNativeChatSignInVisibilityStore(
     store.setVisible(isVisible)
   }, [store, isVisible])
 
-  useEffect(() => {
+  // Attach root synchronously on layout so child transcript row observers always see the root (F3).
+  useLayoutEffect(() => {
     store.setRootElement(rootRef.current)
     return () => {
       store.setRootElement(null)

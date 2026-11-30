@@ -32,7 +32,9 @@ import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInsta
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
-import { useStructuredUsageLimitDockBinding } from '../../usage/native-chat-usage-limit-dock-focus'
+import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import type { NativeChatDockJoinTarget } from '../../pane/dock/native-chat-dock-joined-card'
+import { useUsageLimitDockFocusRecovery } from '../../usage/native-chat-usage-limit-dock-focus'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { agentSessionSignInCommand } from '../../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -86,15 +88,25 @@ export function useNativeChatStructuredPaneNotices({
   stopping: boolean
 }) {
   const t = useTranslate()
-  const { scopeKey, focusController } = useStructuredUsageLimitDockBinding(
-    props,
-    controller.epoch,
+  const joinTo: NativeChatDockJoinTarget = composerShown
+    ? 'composer'
+    : answerablePrompt
+      ? 'prompt'
+      : 'standalone'
+  const scopeKey = JSON.stringify([
+    executionHostIdForStructuredTarget(props.target),
+    props.sessionId,
+    controller.epoch ?? null
+  ])
+  const focusController = useUsageLimitDockFocusRecovery({
+    rootRef,
+    isVisible: props.isVisible,
+    scopeKey,
     composerShown,
     answerablePrompt,
-    rootRef,
     questionAnswerInputRef,
     focusComposer
-  )
+  })
   const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
   const kickoffOwed = kickoffSignIn != null
   const details = provisionalLaunch.failure?.details
@@ -133,6 +145,10 @@ export function useNativeChatStructuredPaneNotices({
       }),
     [unavailable, details, structureRows, controller.submissions, kickoffSignIn]
   )
+  const wslHostOffer = useAppStore(
+    useShallow((s) => readWslHostChatOfferForLaunch(s, provisionalLaunch, ownerWorktreeId))
+  )
+  const wslHostOfferSettingUp = useWslHostChatOfferSettingUp(wslHostOffer?.distro)
   const hasLoginCommand = Boolean(
     agentSessionSignInCommand(props.agent, { account, remote: props.target.kind !== 'local' })
   )
@@ -143,6 +159,7 @@ export function useNativeChatStructuredPaneNotices({
     provisionalLaunch,
     submits,
     unavailable: installing || install.signIn ? null : unavailable,
+    hasWslHostOffer: wslHostOffer !== null,
     hasLoginCommand
   })
   const setup = useNativeChatHostSetup({
@@ -166,10 +183,6 @@ export function useNativeChatStructuredPaneNotices({
     submissions: controller.submissions,
     deliveryNotices
   })
-  const wslHostOffer = useAppStore(
-    useShallow((s) => readWslHostChatOfferForLaunch(s, provisionalLaunch, ownerWorktreeId))
-  )
-  const wslHostOfferSettingUp = useWslHostChatOfferSettingUp(wslHostOffer?.distro)
   const notices = structuredSessionNotices(
     {
       launch: installing ? { ...launch, lifecycle: null } : launch,
@@ -199,9 +212,15 @@ export function useNativeChatStructuredPaneNotices({
   // new-bot kickoffSignIn still suppress both the sign-in dock card and transcript Sign in.
   const signInSuppressed = installing || install.signIn !== null || kickoffOwed
   const visibility = useNativeChatSignInVisibilityStore(rootRef, props.isVisible)
-  const signInNotices = notices.filter((notice) => notice.signIn !== undefined)
+  const signInNotices = useMemo(
+    () => notices.filter((notice) => notice.signIn !== undefined),
+    [notices]
+  )
   // Sign-in notices now live in the joined dock card, never in NativeChatComposerNotices.
-  const composerNotices = notices.filter((notice) => notice.signIn === undefined)
+  const composerNotices = useMemo(
+    () => notices.filter((notice) => notice.signIn === undefined),
+    [notices]
+  )
 
   const sendBlockedReason = hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   const signInDock = useNativeChatSignInDock({
@@ -243,11 +262,9 @@ export function useNativeChatStructuredPaneNotices({
     notices: composerNotices,
     dock: {
       shown: !readFailure?.final,
-      composerShown,
-      answerablePrompt,
+      joinTo,
+      scopeKey,
       rootRef,
-      questionAnswerInputRef,
-      focusComposer,
       focusController,
       signInDock
     }

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode, Ref, RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Clock, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -137,7 +137,7 @@ export function UsageLimitMoreMenu({
   suppressCloseAutoFocus = false,
   portalOwnerId
 }: {
-  triggerRef: Ref<HTMLButtonElement>
+  triggerRef: RefObject<HTMLButtonElement | null>
   items: readonly UsageLimitMoreItem[]
   /** True while the card is leaving: closes any open menu and suppresses Radix return-focus. */
   closing?: boolean
@@ -175,10 +175,14 @@ export function UsageLimitMoreMenu({
       <DropdownMenuContent
         align="end"
         data-native-chat-joined-card-portal={portalOwnerId ?? ''}
-        // A pointer close leaves no keyboard ring on More; keyboard closes still return focus
-        // unless the card itself is leaving or swapping (parent handles focus recovery).
+        // Suppress Radix return-focus when leaving, swapping/unmounting (trigger disconnected), or closing via pointer.
         onCloseAutoFocus={(event) => {
-          if (closing || suppressCloseAutoFocus || !isKeyboardOrVirtualFocus()) {
+          if (
+            closing ||
+            suppressCloseAutoFocus ||
+            !triggerRef.current?.isConnected ||
+            !isKeyboardOrVirtualFocus()
+          ) {
             event.preventDefault()
           }
         }}

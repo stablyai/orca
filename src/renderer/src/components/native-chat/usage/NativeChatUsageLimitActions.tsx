@@ -28,12 +28,10 @@ import type { NativeChatStructuredViewProps } from '@/components/native-chat/nat
 import type { NativeChatFileLinkContext } from '@/components/native-chat/links/actions/native-chat-file-link-context'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatDock } from '@/components/native-chat/pane/dock/NativeChatDock'
+import type { NativeChatDockJoinTarget } from '@/components/native-chat/pane/dock/native-chat-dock-joined-card'
 import type { NativeChatSignInDockView } from '@/components/native-chat/pane/dock/NativeChatDockJoinedCardHost'
 import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
-import {
-  useStructuredUsageLimitDockBinding,
-  type UsageLimitDockFocusController
-} from './native-chat-usage-limit-dock-focus'
+import type { UsageLimitDockFocusController } from './native-chat-usage-limit-dock-focus'
 import {
   UsageLimitActionsContext,
   useNativeChatUsageLimitActions,
@@ -62,28 +60,16 @@ export function NativeChatUsageLimitActionsProvider({
   }
   dock: {
     shown: boolean
-    composerShown: boolean
-    answerablePrompt: boolean
+    joinTo: NativeChatDockJoinTarget
+    scopeKey: string
     rootRef: RefObject<HTMLDivElement | null>
-    questionAnswerInputRef: RefObject<HTMLTextAreaElement | null>
-    focusComposer: () => void
-    focusController?: UsageLimitDockFocusController
+    focusController: UsageLimitDockFocusController
     signInDock?: NativeChatSignInDockView | null
   }
   children: ReactNode
 }): React.JSX.Element {
   const { messages } = recovery
-  const binding = useStructuredUsageLimitDockBinding(
-    pane,
-    recovery.epoch,
-    dock.composerShown,
-    dock.answerablePrompt,
-    dock.rootRef,
-    dock.questionAnswerInputRef,
-    dock.focusComposer
-  )
-  const { joinTo, scopeKey } = binding
-  const focusController = dock.focusController ?? binding.focusController
+  const { joinTo, scopeKey, focusController } = dock
   const loading = !recovery.readCurrent
   const canSwitchAccount = recovery.canSwitchAccount
   const active = view.usageLimitTurnItemId !== null

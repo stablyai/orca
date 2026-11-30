@@ -21,12 +21,16 @@ export function useNativeChatDockJoinedCard(target: NativeChatDockJoinTarget): R
 /** Shared shell for a dock card joined to the top of the composer or question card (usage-limit,
  *  and future account/sign-in states). Detached surfaces round and close its bottom border. */
 export function NativeChatDockJoinedCardFrame({
+  ref,
   className,
   children,
   ...rest
-}: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
+}: React.HTMLAttributes<HTMLDivElement> & {
+  ref?: React.Ref<HTMLDivElement>
+}): React.JSX.Element {
   return (
     <div
+      ref={ref}
       data-native-chat-joined-card=""
       className={cn(
         '@container rounded-t-xl border border-b-0 border-chat-composer-border bg-muted text-xs',

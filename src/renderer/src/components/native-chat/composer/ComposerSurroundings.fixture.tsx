@@ -281,7 +281,7 @@ const signInUnconfirmedNoSend = signInDockFor('unconfirmed')
 const signInSignedIn = signInDockFor('signedIn', { send: true })
 const signInPi = signInDockFor('unconfirmed', {
   agent: 'Pi',
-  slash: 'Then type /login',
+  slash: 'Then type /login in the terminal',
   send: true
 })
 const signInDetails = signInDockFor('signedOut', { details: true })
@@ -289,8 +289,8 @@ const signInDetails = signInDockFor('signedOut', { details: true })
 export const signInSignedOut320 = scene(320, { usage: limitHit, signIn: signInSignedOut })
 export const signInSignedOut390 = scene(390, { usage: limitHit, signIn: signInSignedOut })
 export const signInSignedOut720 = scene(720, { usage: limitHit, signIn: signInSignedOut })
-export const signInUnconfirmed300 = scene(334, { usage: limitHit, signIn: signInUnconfirmed })
-export const signInUnconfirmed301 = scene(335, { usage: limitHit, signIn: signInUnconfirmed })
+export const signInUnconfirmed360 = scene(394, { usage: limitHit, signIn: signInUnconfirmed })
+export const signInUnconfirmed361 = scene(395, { usage: limitHit, signIn: signInUnconfirmed })
 export const signInUnconfirmed390 = scene(390, { usage: limitHit, signIn: signInUnconfirmed })
 export const signInUnconfirmed720 = scene(720, { usage: limitHit, signIn: signInUnconfirmed })
 export const signInUnconfirmedNoSend390 = scene(390, {
@@ -321,6 +321,16 @@ export const signInDetails390 = scene(390, { usage: limitHit, signIn: signInDeta
 export const zhSignInSignedOut320 = scene(320, {
   usage: limitHit,
   signIn: signInDockFor('signedOut', { zh: true }),
+  zh: true
+})
+export const zhSignInUnconfirmed360 = scene(394, {
+  usage: limitHit,
+  signIn: signInDockFor('unconfirmed', { send: true, zh: true }),
+  zh: true
+})
+export const zhSignInUnconfirmed361 = scene(395, {
+  usage: limitHit,
+  signIn: signInDockFor('unconfirmed', { send: true, zh: true }),
   zh: true
 })
 export const zhSignInUnconfirmed390 = scene(390, {

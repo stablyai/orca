@@ -168,12 +168,21 @@ export function useNativeChatSignInDock(input: {
     event: null
   }))
 
-  if (
-    !suppressed &&
-    signInView &&
-    !signInView.unconfirmed &&
-    refusal.refusalAnnouncementId > liveState.refusalId
-  ) {
+  if (suppressed || !signInView) {
+    // Keep watermarks synced while suppressed/inactive so no stale refusal announces later (F6b).
+    if (
+      liveState.event !== null ||
+      liveState.refusalId !== refusal.refusalAnnouncementId ||
+      liveState.failedId !== failedId
+    ) {
+      setLiveState({
+        refusalId: refusal.refusalAnnouncementId,
+        failedId,
+        seq: liveState.seq,
+        event: null
+      })
+    }
+  } else if (!signInView.unconfirmed && refusal.refusalAnnouncementId > liveState.refusalId) {
     const seq = liveState.seq + 1
     setLiveState({
       refusalId: refusal.refusalAnnouncementId,
@@ -181,7 +190,7 @@ export function useNativeChatSignInDock(input: {
       seq,
       event: { id: seq, text: nativeChatNotSignedInSentence(agentLabel, t) }
     })
-  } else if (!suppressed && signInView && failedId > liveState.failedId) {
+  } else if (failedId > liveState.failedId) {
     const seq = liveState.seq + 1
     setLiveState({
       refusalId: liveState.refusalId,
@@ -195,12 +204,12 @@ export function useNativeChatSignInDock(input: {
         )
       }
     })
-  } else if ((!signInView || suppressed) && liveState.event !== null) {
+  } else if (refusal.refusalAnnouncementId > liveState.refusalId) {
     setLiveState({
       refusalId: refusal.refusalAnnouncementId,
-      failedId,
+      failedId: liveState.failedId,
       seq: liveState.seq,
-      event: null
+      event: liveState.event
     })
   }
   const liveEvent = liveState.event

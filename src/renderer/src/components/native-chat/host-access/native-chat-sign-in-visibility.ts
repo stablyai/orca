@@ -1,3 +1,8 @@
+import {
+  collectClippingAncestors,
+  isElementFullyContained
+} from './native-chat-sign-in-clip-geometry'
+
 export type NativeChatSignInOwner = 'dock' | 'transcript'
 
 export type NativeChatSignInVisibilitySnapshot = {
@@ -5,97 +10,13 @@ export type NativeChatSignInVisibilitySnapshot = {
   ownerKey: string | null
 }
 
-type ClipRect = { left: number; top: number; right: number; bottom: number }
-
-const CONTAINMENT_EPS_PX = 1
-
-function isClippingOverflow(value: string): boolean {
-  return value === 'auto' || value === 'scroll' || value === 'hidden' || value === 'clip'
-}
-
-function isScrollableOverflow(value: string): boolean {
-  return value === 'auto' || value === 'scroll'
-}
-
-function intersectClipRect(a: ClipRect, b: ClipRect): ClipRect {
-  return {
-    left: Math.max(a.left, b.left),
-    top: Math.max(a.top, b.top),
-    right: Math.min(a.right, b.right),
-    bottom: Math.min(a.bottom, b.bottom)
-  }
-}
-
-function innerClientRect(element: Element): ClipRect {
-  const rect = element.getBoundingClientRect()
-  const left = rect.left + element.clientLeft
-  const top = rect.top + element.clientTop
-  return {
-    left,
-    top,
-    right: left + element.clientWidth,
-    bottom: top + element.clientHeight
-  }
-}
-
-function collectClippingAncestors(
-  element: Element,
-  stopAt: Element | null
-): { clipAncestors: Element[]; scrollAncestors: Element[] } {
-  const clipAncestors: Element[] = []
-  const scrollAncestors: Element[] = []
-  let current = element.parentElement
-  while (current) {
-    const style = getComputedStyle(current)
-    const clipsX = isClippingOverflow(style.overflowX)
-    const clipsY = isClippingOverflow(style.overflowY)
-    if (clipsX || clipsY) {
-      clipAncestors.push(current)
-    }
-    if (isScrollableOverflow(style.overflowX) || isScrollableOverflow(style.overflowY)) {
-      scrollAncestors.push(current)
-    }
-    if (current === stopAt) {
-      break
-    }
-    current = current.parentElement
-  }
-  return { clipAncestors, scrollAncestors }
-}
-
-function isElementFullyContained(element: Element, clipAncestors: readonly Element[]): boolean {
-  if (!element.isConnected) {
-    return false
-  }
-  const rect = element.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) {
-    return false
-  }
-  let clip: ClipRect = {
-    left: 0,
-    top: 0,
-    right: window.innerWidth,
-    bottom: window.innerHeight
-  }
-  for (const ancestor of clipAncestors) {
-    if (!ancestor.isConnected) {
-      return false
-    }
-    clip = intersectClipRect(clip, innerClientRect(ancestor))
-    if (clip.right <= clip.left || clip.bottom <= clip.top) {
-      return false
-    }
-  }
-  return (
-    rect.left >= clip.left - CONTAINMENT_EPS_PX &&
-    rect.right <= clip.right + CONTAINMENT_EPS_PX &&
-    rect.top >= clip.top - CONTAINMENT_EPS_PX &&
-    rect.bottom <= clip.bottom + CONTAINMENT_EPS_PX
-  )
-}
+const USER_SCROLL_INTENT_WINDOW_MS = 500
+const POST_ENTER_REBOUND_FRAMES = 4
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
 
 type RegisteredCandidate = {
   element: Element
+  clipAncestors: Element[]
   cleanup: () => void
 }
 
@@ -112,11 +33,11 @@ export type NativeChatSignInVisibilityStore = {
  * Atomic two-surface ownership store (`dock` vs `transcript`) for PR 3a sign-in recovery.
  * - Conservative fallback to `dock` when hidden, unmeasured, detached, zero-size, or clipped.
  * - Plain `fullyContained` (`EPS = 1px`) against the intersected inner client box of the transcript
- *   scroller and every clipping ancestor.
- * - If a `dock -> transcript` transition immediately rebounds to `dock` on post-commit layout
- *   (e.g. `NativeChatDockFit` dropping a level or 300px wrap height change), settles on `dock`
- *   until an EXTERNAL invalidation occurs (user scroll on transcript scroller, root pane resize,
- *   or candidate set/identity change) — never cleared by the dock card's own mount/unmount.
+ *   scroller and every cached clipping ancestor.
+ * - If a `dock -> transcript` transition rebounds to `dock` within the bounded post-enter window
+ *   (e.g. delayed `NativeChatDockFit` fold or wrap height change), settles on `dock` until an
+ *   EXTERNAL invalidation occurs: user-initiated scroll (wheel/touch/pointer/scroll-key), root pane
+ *   resize, or candidate set/identity change — never cleared by programmatic/layout scroll clamping.
  */
 export function createNativeChatSignInVisibility(): NativeChatSignInVisibilityStore {
   const candidates = new Map<string, RegisteredCandidate>()
@@ -128,9 +49,10 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
   let snapshot: NativeChatSignInVisibilitySnapshot = { owner: 'dock', ownerKey: null }
   let rafId: number | null = null
 
-  // Tracks an immediate post-commit rebound after `dock -> transcript` so the pane cannot bounce.
-  let pendingPostEnterCheck = false
+  // Bounded post-enter rebound window catches delayed NativeChatDockFit / wrap layout rebounds.
+  let postEnterFramesRemaining = 0
   let settledOnDock = false
+  let lastUserScrollIntentAt = Number.NEGATIVE_INFINITY
 
   const publish = (next: NativeChatSignInVisibilitySnapshot): void => {
     if (snapshot.owner === next.owner && snapshot.ownerKey === next.ownerKey) {
@@ -138,16 +60,16 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
     }
     const enteringTranscript = snapshot.owner === 'dock' && next.owner === 'transcript'
     const reboundingToDock =
-      pendingPostEnterCheck && snapshot.owner === 'transcript' && next.owner === 'dock'
+      postEnterFramesRemaining > 0 && snapshot.owner === 'transcript' && next.owner === 'dock'
     snapshot = next
     if (reboundingToDock) {
-      pendingPostEnterCheck = false
+      postEnterFramesRemaining = 0
       settledOnDock = true
     } else if (enteringTranscript) {
-      pendingPostEnterCheck = true
+      postEnterFramesRemaining = POST_ENTER_REBOUND_FRAMES
       scheduleMeasure()
     } else {
-      pendingPostEnterCheck = false
+      postEnterFramesRemaining = 0
     }
     for (const notify of listeners) {
       notify()
@@ -156,22 +78,21 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
 
   const clearExternalSettle = (): void => {
     settledOnDock = false
-    pendingPostEnterCheck = false
+    postEnterFramesRemaining = 0
   }
 
   const measureNow = (): void => {
     rafId = null
     if (!paneVisible || candidates.size === 0) {
-      pendingPostEnterCheck = false
+      postEnterFramesRemaining = 0
       publish({ owner: 'dock', ownerKey: null })
       return
     }
-    // Check candidates newest-first so the latest visible sign-in row wins cleanly.
+    // Check candidates newest-first using cached clipAncestors so scroll frames avoid getComputedStyle churn.
     const entries = Array.from(candidates.entries()).toReversed()
     let visibleKey: string | null = null
     for (const [key, entry] of entries) {
-      const { clipAncestors } = collectClippingAncestors(entry.element, rootElement)
-      if (isElementFullyContained(entry.element, clipAncestors)) {
+      if (isElementFullyContained(entry.element, entry.clipAncestors)) {
         visibleKey = key
         break
       }
@@ -183,8 +104,11 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
     if (settledOnDock && snapshot.owner === 'dock') {
       return
     }
-    if (pendingPostEnterCheck && snapshot.owner === 'transcript') {
-      pendingPostEnterCheck = false
+    if (postEnterFramesRemaining > 0 && snapshot.owner === 'transcript') {
+      postEnterFramesRemaining -= 1
+      if (postEnterFramesRemaining > 0) {
+        scheduleMeasure()
+      }
     }
     publish({ owner: 'transcript', ownerKey: visibleKey })
   }
@@ -197,6 +121,77 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
       rafId = requestAnimationFrame(measureNow)
     } else {
       measureNow()
+    }
+  }
+
+  const bindCandidate = (element: Element): RegisteredCandidate => {
+    const { clipAncestors, scrollAncestors } = collectClippingAncestors(element, rootElement)
+    const disposers: (() => void)[] = []
+
+    const markUserScrollIntent = (): void => {
+      lastUserScrollIntentAt = Date.now()
+    }
+    const onKeyDown = (event: Event): void => {
+      if (event instanceof KeyboardEvent && SCROLL_KEYS.has(event.key)) {
+        markUserScrollIntent()
+      }
+    }
+    const onScroll = (): void => {
+      // Only clear the settle latch when scroll follows genuine user input (never programmatic bottom-anchoring).
+      if (Date.now() - lastUserScrollIntentAt <= USER_SCROLL_INTENT_WINDOW_MS) {
+        clearExternalSettle()
+      }
+      scheduleMeasure()
+    }
+    for (const scroller of scrollAncestors) {
+      scroller.addEventListener('wheel', markUserScrollIntent, { passive: true })
+      scroller.addEventListener('touchstart', markUserScrollIntent, { passive: true })
+      scroller.addEventListener('pointerdown', markUserScrollIntent, { passive: true })
+      scroller.addEventListener('keydown', onKeyDown, { passive: true })
+      scroller.addEventListener('scroll', onScroll, { passive: true })
+      disposers.push(() => {
+        scroller.removeEventListener('wheel', markUserScrollIntent)
+        scroller.removeEventListener('touchstart', markUserScrollIntent)
+        scroller.removeEventListener('pointerdown', markUserScrollIntent)
+        scroller.removeEventListener('keydown', onKeyDown)
+        scroller.removeEventListener('scroll', onScroll)
+      })
+    }
+
+    if (typeof ResizeObserver === 'function') {
+      const resizeObserver = new ResizeObserver(() => {
+        scheduleMeasure()
+      })
+      resizeObserver.observe(element)
+      for (const ancestor of clipAncestors) {
+        resizeObserver.observe(ancestor)
+      }
+      disposers.push(() => resizeObserver.disconnect())
+    }
+
+    if (typeof IntersectionObserver === 'function') {
+      const intersectionObserver = new IntersectionObserver(
+        () => {
+          scheduleMeasure()
+        },
+        { root: scrollAncestors[0] ?? null, threshold: [0, 0.5, 1] }
+      )
+      intersectionObserver.observe(element)
+      disposers.push(() => intersectionObserver.disconnect())
+    }
+
+    const cleanup = (): void => {
+      for (const dispose of disposers) {
+        dispose()
+      }
+    }
+    return { element, clipAncestors, cleanup }
+  }
+
+  const rebindAllCandidates = (): void => {
+    for (const [key, existing] of Array.from(candidates.entries())) {
+      existing.cleanup()
+      candidates.set(key, bindCandidate(existing.element))
     }
   }
 
@@ -227,6 +222,10 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
       })
       rootResizeObserver.observe(root)
     }
+    // Rebind candidates registered before root was attached so clipAncestors stop at root (F3).
+    if (candidates.size > 0) {
+      rebindAllCandidates()
+    }
     clearExternalSettle()
     scheduleMeasure()
   }
@@ -246,46 +245,7 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
 
   const observeTranscriptRow = (key: string, element: Element): (() => void) => {
     candidates.get(key)?.cleanup()
-    const { clipAncestors, scrollAncestors } = collectClippingAncestors(element, rootElement)
-    const disposers: (() => void)[] = []
-
-    const onUserScroll = (): void => {
-      clearExternalSettle()
-      scheduleMeasure()
-    }
-    for (const scroller of scrollAncestors) {
-      scroller.addEventListener('scroll', onUserScroll, { passive: true })
-      disposers.push(() => scroller.removeEventListener('scroll', onUserScroll))
-    }
-
-    if (typeof ResizeObserver === 'function') {
-      const resizeObserver = new ResizeObserver(() => {
-        scheduleMeasure()
-      })
-      resizeObserver.observe(element)
-      for (const ancestor of clipAncestors) {
-        resizeObserver.observe(ancestor)
-      }
-      disposers.push(() => resizeObserver.disconnect())
-    }
-
-    if (typeof IntersectionObserver === 'function') {
-      const intersectionObserver = new IntersectionObserver(
-        () => {
-          scheduleMeasure()
-        },
-        { root: scrollAncestors[0] ?? null, threshold: [0, 0.5, 1] }
-      )
-      intersectionObserver.observe(element)
-      disposers.push(() => intersectionObserver.disconnect())
-    }
-
-    const cleanup = (): void => {
-      for (const dispose of disposers) {
-        dispose()
-      }
-    }
-    candidates.set(key, { element, cleanup })
+    candidates.set(key, bindCandidate(element))
     clearExternalSettle()
     scheduleMeasure()
 
@@ -316,7 +276,8 @@ export function createNativeChatSignInVisibility(): NativeChatSignInVisibilitySt
     candidates.clear()
     listeners.clear()
     settledOnDock = false
-    pendingPostEnterCheck = false
+    postEnterFramesRemaining = 0
+    lastUserScrollIntentAt = Number.NEGATIVE_INFINITY
     snapshot = { owner: 'dock', ownerKey: null }
   }
 

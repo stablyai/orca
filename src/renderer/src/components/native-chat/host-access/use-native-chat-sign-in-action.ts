@@ -44,6 +44,7 @@ export function useNativeChatSignInAction(
     })
   }
   const resetKeyRef = useRef(refusalResetKey)
+  const openingRef = useRef(false)
   useLayoutEffect(() => {
     resetKeyRef.current = refusalResetKey
   }, [refusalResetKey])
@@ -60,6 +61,20 @@ export function useNativeChatSignInAction(
     input.failure,
     input.startFailures.filter((fact) => isNativeChatSignInFailureKind(fact.kind)).length
   )
+  // Track rising edge of rawManaged.signedIn strictly within the current refusalResetKey so a new
+  // queue/launch refusal always resets `unconfirmed` back to `signedOut` (F6a).
+  const [prevManagedSignedIn, setPrevManagedSignedIn] = useState(Boolean(rawManaged?.signedIn))
+  const currentManagedSignedIn = Boolean(rawManaged?.signedIn)
+  if (currentManagedSignedIn !== prevManagedSignedIn) {
+    setPrevManagedSignedIn(currentManagedSignedIn)
+    if (currentManagedSignedIn && attemptState.resetKey === refusalResetKey) {
+      setAttemptState((prev) =>
+        prev.resetKey === refusalResetKey && !prev.unconfirmed
+          ? { ...prev, unconfirmed: true }
+          : prev
+      )
+    }
+  }
   // PR 3a neutral path (C1 condition 1): preserve the Claude sign-in action but NEVER emit `signedIn: true`.
   const managed = useMemo<NativeChatSignIn | null>(() => {
     if (!rawManaged) {
@@ -67,7 +82,7 @@ export function useNativeChatSignInAction(
     }
     return {
       signingIn: rawManaged.signingIn,
-      unconfirmed: attemptState.unconfirmed || Boolean(rawManaged.signedIn),
+      unconfirmed: attemptState.resetKey === refusalResetKey && attemptState.unconfirmed,
       attemptFailedEventId: attemptState.failedEventId,
       signIn: () => {
         onExternalSignInHandoff?.()
@@ -75,7 +90,14 @@ export function useNativeChatSignInAction(
         rawManaged.signIn()
       }
     }
-  }, [rawManaged, attemptState.unconfirmed, attemptState.failedEventId, onExternalSignInHandoff])
+  }, [
+    rawManaged,
+    attemptState.resetKey,
+    attemptState.unconfirmed,
+    attemptState.failedEventId,
+    refusalResetKey,
+    onExternalSignInHandoff
+  ])
 
   const shell = useAppStoreWithHostStatuses((s, statuses) => {
     const status =
@@ -136,6 +158,9 @@ export function useNativeChatSignInAction(
       attemptFailedEventId: attemptState.failedEventId,
       loginCommand: command,
       signIn: () => {
+        if (openingRef.current || terminal.opening) {
+          return
+        }
         onExternalSignInHandoff?.()
         if (terminalTabId && terminal.show(terminalTabId)) {
           setAttemptState((prev) => ({
@@ -146,26 +171,32 @@ export function useNativeChatSignInAction(
           return
         }
         const capturedResetKey = resetKeyRef.current
-        void terminal.open(command, agentSessionSignInEnv(agent)).then((opened) => {
-          if (resetKeyRef.current !== capturedResetKey) {
-            return
-          }
-          if (opened) {
-            setAttemptState((prev) => ({
-              ...prev,
-              resetKey: capturedResetKey,
-              unconfirmed: true,
-              terminalTabId: opened.tabId
-            }))
-          } else {
-            setAttemptState((prev) => ({
-              ...prev,
-              resetKey: capturedResetKey,
-              terminalTabId: null,
-              failedEventId: prev.failedEventId + 1
-            }))
-          }
-        })
+        openingRef.current = true
+        void terminal
+          .open(command, agentSessionSignInEnv(agent))
+          .then((opened) => {
+            if (resetKeyRef.current !== capturedResetKey) {
+              return
+            }
+            if (opened) {
+              setAttemptState((prev) => ({
+                ...prev,
+                resetKey: capturedResetKey,
+                unconfirmed: true,
+                terminalTabId: opened.tabId
+              }))
+            } else {
+              setAttemptState((prev) => ({
+                ...prev,
+                resetKey: capturedResetKey,
+                terminalTabId: null,
+                failedEventId: prev.failedEventId + 1
+              }))
+            }
+          })
+          .finally(() => {
+            openingRef.current = false
+          })
       }
     }
   }, [

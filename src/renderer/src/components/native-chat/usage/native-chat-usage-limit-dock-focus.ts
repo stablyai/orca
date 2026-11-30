@@ -7,8 +7,6 @@ import {
   useRef,
   type RefObject
 } from 'react'
-import type { NativeChatDockJoinTarget } from '../pane/dock/native-chat-dock-joined-card'
-import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   focusBestJoinedCardFallback,
   isElementInPortalForInstance,
@@ -18,8 +16,6 @@ import {
 } from './native-chat-joined-card-focus-dom'
 
 export { JOINED_CARD_PORTAL_ATTR }
-
-type StructuredTarget = Parameters<typeof executionHostIdForStructuredTarget>[0]
 
 export type JoinedCardFocusSnapshot = {
   hadOwnership: boolean
@@ -205,18 +201,36 @@ export function useUsageLimitDockFocusRecovery({
 
   const completeLeaveRecovery = useCallback(
     (captured: JoinedCardFocusSnapshot): boolean => {
+      cancelRaf()
+      const active = document.activeElement
+      const insideCard = isElementInsideThisCard(active)
+      if (!document.hasFocus()) {
+        // Blurred window (F2a): never steal OS/window focus, but drop any card-local activeElement
+        // so the 200ms leave fallback always finishes leaving -> idle cleanly.
+        if (insideCard && active instanceof HTMLElement) {
+          active.blur()
+        }
+        return true
+      }
       if (
         captured.hadOwnership &&
         latestRef.current.isVisible &&
-        document.hasFocus() &&
         focusEpochRef.current === captured.epoch &&
-        (isFocusLost() || isElementInsideThisCard(document.activeElement))
+        (isFocusLost() || insideCard)
       ) {
         focusBestTarget()
+      } else if (insideCard) {
+        focusBestTarget()
       }
-      return !isElementInsideThisCard(document.activeElement)
+      if (
+        isElementInsideThisCard(document.activeElement) &&
+        document.activeElement instanceof HTMLElement
+      ) {
+        document.activeElement.blur()
+      }
+      return true
     },
-    [focusBestTarget, isElementInsideThisCard]
+    [cancelRaf, focusBestTarget, isElementInsideThisCard]
   )
 
   const recoverFocus = useCallback((): boolean => {
@@ -280,40 +294,4 @@ export function useUsageLimitDockFocusRecovery({
       disarm
     ]
   )
-}
-
-/** Computes the dock join target, scope key, and parent-owned focus controller for a structured session. */
-export function useStructuredUsageLimitDockBinding(
-  pane: { target: StructuredTarget; sessionId: string; isVisible: boolean },
-  epoch: string | null | undefined,
-  composerShown: boolean,
-  answerablePrompt: boolean,
-  rootRef: RefObject<HTMLDivElement | null>,
-  questionAnswerInputRef: RefObject<HTMLTextAreaElement | null>,
-  focusComposer: () => void
-): {
-  joinTo: NativeChatDockJoinTarget
-  scopeKey: string
-  focusController: UsageLimitDockFocusController
-} {
-  const joinTo: NativeChatDockJoinTarget = composerShown
-    ? 'composer'
-    : answerablePrompt
-      ? 'prompt'
-      : 'standalone'
-  const scopeKey = JSON.stringify([
-    executionHostIdForStructuredTarget(pane.target),
-    pane.sessionId,
-    epoch ?? null
-  ])
-  const focusController = useUsageLimitDockFocusRecovery({
-    rootRef,
-    isVisible: pane.isVisible,
-    scopeKey,
-    composerShown,
-    answerablePrompt,
-    questionAnswerInputRef,
-    focusComposer
-  })
-  return { joinTo, scopeKey, focusController }
 }

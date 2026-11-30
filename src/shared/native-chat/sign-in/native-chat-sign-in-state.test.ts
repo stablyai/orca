@@ -6,9 +6,11 @@ import type {
 } from '../../agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageCard } from '../../agent-session/view/structured-agent-session-queued-cards'
 import {
+  advanceSignInRefusalTracker,
   resolveLatestUnresolvedSignInFailureRow,
   resolveReturnedCardRefusal,
-  selectSignInSendTarget
+  selectSignInSendTarget,
+  type SignInRefusalTrackerInput
 } from './native-chat-sign-in-state'
 
 function rejectedSub(
@@ -19,61 +21,209 @@ function rejectedSub(
     payloadFingerprint: 'fp',
     dispatchState: 'rejected',
     providerItemId: null,
-    reason: 'Not signed in',
+    reason: null,
+    resolvedAt: null,
+    submittedAt: 1_000,
     rejection: { kind: 'notSignedIn' },
-    submittedAt: 1000,
-    resolvedAt: 1010,
     ...overrides
   }
 }
 
 function returnedCard(overrides: Partial<QueuedMessageCard> = {}): QueuedMessageCard {
   return {
-    messageId: 'q-1',
+    messageId: 'q1',
     position: 0,
-    text: 'Continue the refactor',
+    text: 'fix tests',
     state: 'returned',
     hold: 'returned',
-    returnedReason: null,
+    returnedReason: "Codex isn't signed in.",
     returnedRejection: { kind: 'notSignedIn' },
     ...overrides
   }
 }
 
-describe('sign-in refusal identity and send-target invariants', () => {
-  it('pairs returned cards on queuedMessageId / keptAsQueuedMessageId / clientMessageId and preserves monotonic watermark across pruning', () => {
-    const first = rejectedSub({
-      clientMessageId: 'sub-1',
-      keptAsQueuedMessageId: 'q-1',
+function baseTrackerSnap(
+  overrides: Partial<SignInRefusalTrackerInput> = {}
+): SignInRefusalTrackerInput {
+  return {
+    scopeKey: 'chat-1',
+    launchLifecycle: null,
+    launchFailure: null,
+    launchFailureReason: undefined,
+    launchIsOtherFolder: false,
+    launchHasWslHostOffer: false,
+    launchStarting: false,
+    headCard: undefined,
+    headPending: null,
+    submissions: [],
+    unresolvedRow: null,
+    availNotSignedIn: false,
+    hasLoginCommand: true,
+    ...overrides
+  }
+}
+
+describe('sign-in refusal identity and Send target invariants', () => {
+  it('reconciles local send->null edge + arriving submission as ONE attempt and refuses to announce or reset on ambiguous chronology or pruning', () => {
+    const firstSub = rejectedSub({
+      clientMessageId: 'c1',
+      queuedMessageId: 'q1',
       submittedSequence: 5,
-      submittedAt: 1000,
-      resolvedAt: 1010
+      submittedAt: 1_000,
+      resolvedAt: 1_010
     })
-    const r1 = resolveReturnedCardRefusal('q-1', [first], undefined, false)
-    expect(r1.token).toBe('queue:q-1:sub-1:0')
-    expect(r1.isNewRefusal).toBe(false)
 
-    // Retry mints a fresh clientMessageId linked via queuedMessageId.
-    const second = rejectedSub({
-      clientMessageId: 'sub-2',
-      queuedMessageId: 'q-1',
-      submittedSequence: 8,
-      submittedAt: 2000,
-      resolvedAt: 2010
-    })
-    const r2 = resolveReturnedCardRefusal('q-1', [first, second], r1.watermark, false)
-    expect(r2.token).toBe('queue:q-1:sub-2:0')
-    expect(r2.isNewRefusal).toBe(true)
+    // Initial observation latches watermark without reporting a new refusal.
+    const init = resolveReturnedCardRefusal('q1', [firstSub], undefined, false)
+    expect(init.isNewRefusal).toBe(false)
+    expect(init.watermark.highestSubmittedSequence).toBe(5)
+    expect(init.watermark.attemptCount).toBe(0)
 
-    // Pruning sub-2 (leaving only older sub-1) MUST NOT regress to sub-1 or emit a spurious new refusal.
-    const pruned = resolveReturnedCardRefusal('q-1', [first], r2.watermark, false)
-    expect(pruned.token).toBe('queue:q-1:sub-2:0')
+    // Pruning the submission list never regresses the watermark or resets attemptCount.
+    const pruned = resolveReturnedCardRefusal('q1', [], init.watermark, false)
     expect(pruned.isNewRefusal).toBe(false)
+    expect(pruned.watermark).toEqual(init.watermark)
+    expect(pruned.token).toBe(init.token)
 
-    // Local send -> null edge advances cleanly even when submissions were pruned.
-    const edge = resolveReturnedCardRefusal('q-1', [], pruned.watermark, true)
-    expect(edge.token).toBe('queue:q-1:sub-2:1')
-    expect(edge.isNewRefusal).toBe(true)
+    // Ambiguous submission (different lexical clientMessageId, tied/missing sequence, same/earlier timestamps)
+    // does NOT advance attemptCount or announce a refusal.
+    const ambiguousSub = rejectedSub({
+      clientMessageId: 'z9',
+      keptAsQueuedMessageId: 'q1',
+      submittedSequence: 5,
+      submittedAt: 900,
+      resolvedAt: 950
+    })
+    const ambiguous = resolveReturnedCardRefusal('q1', [ambiguousSub], pruned.watermark, false)
+    expect(ambiguous.isNewRefusal).toBe(false)
+    expect(ambiguous.token).toBe(init.token)
+
+    // Local pending(q1) 'send' -> null edge counts as ONE new refusal attempt.
+    const localEdge = resolveReturnedCardRefusal('q1', [firstSub], ambiguous.watermark, true)
+    expect(localEdge.isNewRefusal).toBe(true)
+    expect(localEdge.watermark.attemptCount).toBe(1)
+    expect(localEdge.watermark.pendingLocalEdge).toBe(true)
+
+    // When that same retry's rejected submission arrives with sequence 8, it reconciles into the SAME attempt (no double count!).
+    const secondSub = rejectedSub({
+      clientMessageId: 'c2',
+      keptAsQueuedMessageId: 'q1',
+      submittedSequence: 8,
+      submittedAt: 2_000,
+      resolvedAt: 2_010
+    })
+    const reconciled = resolveReturnedCardRefusal(
+      'q1',
+      [firstSub, secondSub],
+      localEdge.watermark,
+      false
+    )
+    expect(reconciled.isNewRefusal).toBe(false)
+    expect(reconciled.watermark.attemptCount).toBe(1)
+    expect(reconciled.watermark.pendingLocalEdge).toBe(false)
+    expect(reconciled.watermark.highestSubmittedSequence).toBe(8)
+    expect(reconciled.token).toBe(localEdge.token)
+
+    // A later remote retry with strictly higher sequence (without a local edge) DOES count as a new refusal.
+    const thirdSub = rejectedSub({
+      clientMessageId: 'c3',
+      queuedMessageId: 'q1',
+      submittedSequence: 12,
+      submittedAt: 3_000
+    })
+    const remoteRetry = resolveReturnedCardRefusal('q1', [thirdSub], reconciled.watermark, false)
+    expect(remoteRetry.isNewRefusal).toBe(true)
+    expect(remoteRetry.watermark.attemptCount).toBe(2)
+  })
+
+  it('never treats usage-limit returned cards, non-sign-in rejections, or non-sign-in launch failures as sign-in refusals', () => {
+    const usageLimitCard = returnedCard({
+      messageId: 'q-usage',
+      returnedReason: 'Codex hit its usage limit.',
+      returnedRejection: { kind: 'usageLimitReached' }
+    })
+    const untypedCard = returnedCard({
+      messageId: 'q-untyped',
+      returnedReason: 'Some unknown transport error',
+      returnedRejection: undefined
+    })
+
+    const t0 = advanceSignInRefusalTracker(
+      null,
+      baseTrackerSnap({
+        headCard: usageLimitCard,
+        submissions: [
+          rejectedSub({
+            clientMessageId: 'c-usage',
+            queuedMessageId: 'q-usage',
+            submittedSequence: 2,
+            rejection: { kind: 'usageLimitReached' }
+          })
+        ]
+      })
+    )
+    expect(t0.hasActiveSignInRefusal).toBe(false)
+    expect(t0.announcementId).toBe(0)
+
+    const t1 = advanceSignInRefusalTracker(
+      t0,
+      baseTrackerSnap({
+        headCard: untypedCard,
+        launchLifecycle: 'failed',
+        launchFailure: { code: 'agent_session_start_failed', details: { reason: 'cliMissing' } },
+        launchFailureReason: 'cliMissing'
+      })
+    )
+    expect(t1.hasActiveSignInRefusal).toBe(false)
+    expect(t1.announcementId).toBe(0)
+
+    // otherFolder / wslHostOffer launch failures are also excluded.
+    const t2 = advanceSignInRefusalTracker(
+      t1,
+      baseTrackerSnap({
+        launchLifecycle: 'failed',
+        launchFailure: { code: 'agent_session_identity_required', details: { otherFolder: true } },
+        launchFailureReason: 'notSignedIn',
+        launchIsOtherFolder: true
+      })
+    )
+    expect(t2.hasActiveSignInRefusal).toBe(false)
+    expect(t2.announcementId).toBe(0)
+
+    // Genuine sign-in returned card triggers once; local send->null + submission arrival stays ONE announcement.
+    const signInCard = returnedCard({ messageId: 'q-auth' })
+    const t3 = advanceSignInRefusalTracker(t2, baseTrackerSnap({ headCard: signInCard }))
+    expect(t3.hasActiveSignInRefusal).toBe(true)
+    expect(t3.announcementId).toBe(1)
+    expect(t3.refusalSeq).toBe(1)
+
+    const t4 = advanceSignInRefusalTracker(
+      t3,
+      baseTrackerSnap({ headCard: signInCard, headPending: 'send' })
+    )
+    const t5 = advanceSignInRefusalTracker(
+      t4,
+      baseTrackerSnap({ headCard: signInCard, headPending: null })
+    )
+    expect(t5.announcementId).toBe(2)
+    expect(t5.refusalSeq).toBe(2)
+
+    const t6 = advanceSignInRefusalTracker(
+      t5,
+      baseTrackerSnap({
+        headCard: signInCard,
+        headPending: null,
+        submissions: [
+          rejectedSub({
+            clientMessageId: 'c-auth-2',
+            queuedMessageId: 'q-auth',
+            submittedSequence: 10
+          })
+        ]
+      })
+    )
+    expect(t6.announcementId).toBe(2)
+    expect(t6.refusalSeq).toBe(2)
   })
 
   it('finds only unresolved sign-in failure rows after the latest successful non-command turn', () => {
@@ -120,7 +270,6 @@ describe('sign-in refusal identity and send-target invariants', () => {
         }
       }
     ]
-    // Older notSignedIn resolved by turn-ok; cliMissing is not a sign-in failure.
     expect(resolveLatestUnresolvedSignInFailureRow(items, [], false)).toBeNull()
 
     const withNewSignIn: AgentJournalRenderItem[] = [
@@ -148,7 +297,7 @@ describe('sign-in refusal identity and send-target invariants', () => {
     })
   })
 
-  it('enforces launch precedence, global FIFO (mailLeads + cards[0]), combined sendBlockedReason, and omits unknown legacy prose', () => {
+  it('enforces launch precedence, global FIFO (mailLeads + cards[0]), combined sendBlockedReason, stopping/starting disabled reasons, and omits unknown legacy prose', () => {
     const baseLaunch: Parameters<typeof selectSignInSendTarget>[0]['launch'] = {
       lifecycle: null,
       failureReason: undefined,
@@ -178,17 +327,53 @@ describe('sign-in refusal identity and send-target invariants', () => {
         },
         queue: baseQueue,
         hasLoginCommand: false,
-        sendBlockedReason: 'Checking host…',
+        sendBlockedReason: 'Host offline',
         stopping: false
       })
     ).toEqual({
       kind: 'retryLaunch',
       hasFirstMessage: true,
       disabled: true,
-      disabledReason: 'Checking host…'
+      disabledReason: 'Host offline'
     })
 
-    // mailLeads blocks selecting cards[0] to preserve global FIFO.
+    // Stopping/starting provides an accessible disabledReason even when sendBlockedReason is null.
+    expect(
+      selectSignInSendTarget({
+        launch: {
+          ...baseLaunch,
+          lifecycle: 'failed',
+          failureReason: 'notSignedIn',
+          starting: true
+        },
+        queue: baseQueue,
+        hasLoginCommand: false,
+        sendBlockedReason: null,
+        stopping: false
+      })
+    ).toEqual({
+      kind: 'retryLaunch',
+      hasFirstMessage: false,
+      disabled: true,
+      disabledReason: 'Starting…'
+    })
+
+    expect(
+      selectSignInSendTarget({
+        launch: baseLaunch,
+        queue: baseQueue,
+        hasLoginCommand: false,
+        sendBlockedReason: null,
+        stopping: true
+      })
+    ).toEqual({
+      kind: 'steerHeldCard',
+      messageId: 'q1',
+      disabled: true,
+      disabledReason: 'Stopping…'
+    })
+
+    // Agent mail leading the queue hides steer target to preserve global FIFO.
     expect(
       selectSignInSendTarget({
         launch: baseLaunch,
@@ -199,15 +384,15 @@ describe('sign-in refusal identity and send-target invariants', () => {
       })
     ).toBeNull()
 
-    // Non-head returned card is not skipped over a preceding waiting card.
+    // Non-head returned card (cards[0] is waiting) is NOT promoted past the head.
     expect(
       selectSignInSendTarget({
         launch: baseLaunch,
         queue: {
           ...baseQueue,
           cards: [
-            returnedCard({ messageId: 'q-wait', state: 'waiting', hold: 'turn' }),
-            returnedCard({ messageId: 'q-2' })
+            returnedCard({ messageId: 'q0', state: 'waiting', hold: 'turn' }),
+            returnedCard({ messageId: 'q1', position: 1 })
           ]
         },
         hasLoginCommand: false,
@@ -216,14 +401,17 @@ describe('sign-in refusal identity and send-target invariants', () => {
       })
     ).toBeNull()
 
-    // Unknown / legacy prose without a typed sign-in kind omits Send.
+    // Unknown untyped legacy prose rejection omits Send target.
     expect(
       selectSignInSendTarget({
         launch: baseLaunch,
         queue: {
           ...baseQueue,
           cards: [
-            returnedCard({ returnedRejection: undefined, returnedReason: 'some legacy text' })
+            returnedCard({
+              returnedReason: 'Some opaque legacy backend error string',
+              returnedRejection: undefined
+            })
           ]
         },
         hasLoginCommand: false,
@@ -231,21 +419,5 @@ describe('sign-in refusal identity and send-target invariants', () => {
         stopping: false
       })
     ).toBeNull()
-
-    // Head returned sign-in card is selected when FIFO-clear and unblocked.
-    expect(
-      selectSignInSendTarget({
-        launch: baseLaunch,
-        queue: baseQueue,
-        hasLoginCommand: false,
-        sendBlockedReason: null,
-        stopping: false
-      })
-    ).toEqual({
-      kind: 'steerHeldCard',
-      messageId: 'q-1',
-      disabled: false,
-      disabledReason: null
-    })
   })
 })

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, Play, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,9 @@ import {
   nativeChatSignedInCardTitle,
   type NativeChatSignInButton
 } from './native-chat-sign-in-notice'
+
+/** Card inner width (px) at or below which secondary Send moves into More so the title never truncates. */
+const NARROW_SECONDARY_SEND_MAX_WIDTH = 360
 
 export type NativeChatSignInCardState = 'signedOut' | 'unconfirmed' | 'signedIn'
 
@@ -119,7 +122,30 @@ export function NativeChatSignInCard({
 }: NativeChatSignInCardProps): React.JSX.Element {
   const t = useTranslate()
   const [detailsOpen, setDetailsOpen] = useState(defaultDetailsOpen)
+  const [narrowForSecondarySend, setNarrowForSecondarySend] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
+
+  // Measure the card frame directly so portalled More items never rely on an unreachable @container.
+  useLayoutEffect(() => {
+    const el = cardRef.current
+    if (!el) {
+      return undefined
+    }
+    const update = (): void => {
+      const width = el.clientWidth
+      if (width > 0) {
+        setNarrowForSecondarySend(width <= NARROW_SECONDARY_SEND_MAX_WIDTH)
+      }
+    }
+    update()
+    if (typeof ResizeObserver !== 'function') {
+      return undefined
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const sanitizedDiagnostic = useMemo(
     () =>
@@ -168,13 +194,12 @@ export function NativeChatSignInCard({
 
   const moreItems = useMemo<UsageLimitMoreItem[]>(() => {
     const items: UsageLimitMoreItem[] = []
-    // At <=300px in unconfirmed state, secondary Send moves into More so the title never truncates.
-    if (isUnconfirmed && sendTarget) {
+    // At <=360px card inner width in unconfirmed state, secondary Send moves into More so the title never truncates.
+    if (isUnconfirmed && sendTarget && narrowForSecondarySend) {
       items.push({
         key: 'send-narrow',
         label: sendAccessibleLabel,
         disabled: sendDisabled,
-        className: '@min-[301px]:hidden',
         onSelect: () => {
           if (!sendDisabled) {
             onSendTarget?.()
@@ -204,6 +229,7 @@ export function NativeChatSignInCard({
   }, [
     isUnconfirmed,
     sendTarget,
+    narrowForSecondarySend,
     sendAccessibleLabel,
     sendDisabled,
     onSendTarget,
@@ -216,11 +242,15 @@ export function NativeChatSignInCard({
 
   const showSignInButton = !isSignedIn && signInButton !== null
   const showPrimarySend = isSignedIn && sendTarget !== null
-  const showSecondarySend = isUnconfirmed && sendTarget !== null
+  const showSecondarySend = isUnconfirmed && sendTarget !== null && !narrowForSecondarySend
   const showMoreMenu = moreItems.length > 0
 
   return (
-    <NativeChatDockJoinedCardFrame data-native-chat-sign-in-card="" data-sign-in-state={state}>
+    <NativeChatDockJoinedCardFrame
+      ref={cardRef}
+      data-native-chat-sign-in-card=""
+      data-sign-in-state={state}
+    >
       <div className="flex min-h-8 min-w-0 items-center gap-2 py-[5px] pl-3.5 pr-2.5">
         {isSignedIn ? (
           <Check aria-hidden className="size-3.5 shrink-0 text-status-success" />
@@ -230,7 +260,7 @@ export function NativeChatSignInCard({
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight @max-[301px]:flex-col @max-[301px]:items-start">
           <span className="max-w-full truncate font-semibold text-chat-foreground">{title}</span>
           {!isSignedIn && slashCommandStep ? (
-            <span className="min-w-0 whitespace-nowrap text-chat-foreground-faint">
+            <span className="min-w-0 max-w-full text-chat-foreground-faint">
               {slashCommandStep}
             </span>
           ) : null}
@@ -245,7 +275,6 @@ export function NativeChatSignInCard({
               accessibleLabel={sendAccessibleLabel}
               tooltip={sendTooltip}
               showPlayIcon={false}
-              className="@max-[301px]:hidden"
               onClick={onSendTarget}
             />
           ) : null}

@@ -1,37 +1,15 @@
 import { redactString } from '../../observability/redactor'
 
 export const SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES = 32_768
-export const SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK = '[redacted:oversized-diagnostic]'
-export const SIGN_IN_DIAGNOSTIC_MALFORMED_FALLBACK = '[redacted:malformed-diagnostic]'
+export const SIGN_IN_DIAGNOSTIC_HIDDEN = '[hidden]'
 
 const MIN_KNOWN_IDENTIFIER_LENGTH = 4
 
-const SENSITIVE_URL_PARAM_KEYS = new Set([
-  'token',
-  'access_token',
-  'id_token',
-  'refresh_token',
-  'code',
-  'api_key',
-  'apikey',
-  'key',
-  'secret',
-  'client_secret',
-  'sig',
-  'signature',
-  'auth',
-  'authorization',
-  'session',
-  'session_id',
-  'jwt',
-  'password',
-  'passwd',
-  'cookie',
-  'credential',
-  'x-amz-credential',
-  'x-amz-security-token',
-  'x-amz-signature'
-])
+const SENSITIVE_URL_PARAM_KEYS = new Set(
+  'token access_token id_token refresh_token code api_key apikey key secret client_secret sig signature auth authorization session session_id jwt password passwd cookie credential x-amz-credential x-amz-security-token x-amz-signature'.split(
+    ' '
+  )
+)
 
 const TRAILING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?', ')', ']', '}', '"', "'", '>'])
 
@@ -44,14 +22,16 @@ const GOOGLE_TOKENS = [
 const SPLIT_TOKEN_PREFIX =
   /\b(ya29\.|AIza|1\/\/|sk-ant-|sk-(?:proj-)?|gh[pousr]_|github_pat_|eyJ)([A-Za-z0-9._~+/=-]{4,}(?:\r?\n[ \t]*(?![A-Za-z-]+\s*:)[A-Za-z0-9._~+/=-]+)+)/g
 
+// Matches credential headers at line-start, punctuation boundaries, OR mid-sentence whitespace.
 const INLINE_CREDENTIAL_HEADER =
-  /(^|[\r\n,;{])([ \t]*["']?(?:Proxy-)?Authorization["']?|[ \t]*["']?Cookie["']?|[ \t]*["']?Set-Cookie["']?|[ \t]*["']?X-Api-Key["']?|[ \t]*["']?X-Auth-Token["']?)\s*:\s*("[^"\r\n]*"|'[^'\r\n]*'|[^\r\n}]+)/gi
+  /(^|[\s,;{("'[\]])(["']?(?:Proxy-)?Authorization["']?|["']?Cookie["']?|["']?Set-Cookie["']?|["']?X-Api-Key["']?|["']?X-Auth-Token["']?)\s*:\s*("[^"\r\n]*"|'[^'\r\n]*'|[^\r\n}]+)/gi
 
 const ACCOUNT_ID_PREFIX = /\b(?:acct|org)_[A-Za-z0-9_-]{4,}\b/g
-const POSIX_HOME_WITH_SLASH = /(?<![A-Za-z0-9._-])\/(?:Users|home)\/[^/\r\n"'<>]+(?=\/)/g
-const POSIX_HOME_BARE = /(?<![A-Za-z0-9._-])\/(?:Users|home)\/[^\s/\r\n"'<>.,;:!?)\]}]+/g
-const WINDOWS_HOME_WITH_SEP = /\b[A-Za-z]:[\\/]Users[\\/][^\\/\r\n"'<>]+(?=[\\/])/g
-const WINDOWS_HOME_BARE = /\b[A-Za-z]:[\\/]Users[\\/][^\s\\/\r\n"'<>.,;:!?)\]}]+/g
+// Quoted paths may contain spaces in the username segment; unquoted paths stop at whitespace so prose on the same line is never over-redacted.
+const POSIX_HOME_QUOTED = /(["'])\/(?:Users|home)\/[^/\r\n"']+(?=\/)/g
+const POSIX_HOME_TOKEN = /(?<![A-Za-z0-9._-])\/(?:Users|home)\/[^\s/\\"'<>.,;:!?)\]}]+/g
+const WINDOWS_HOME_QUOTED = /(["'])[A-Za-z]:[\\/]Users[\\/][^\\/\r\n"']+(?=[\\/])/g
+const WINDOWS_HOME_TOKEN = /\b[A-Za-z]:[\\/]Users[\\/][^\s/\\"'<>.,;:!?)\]}]+/g
 const ROOT_PATH =
   /(?<![A-Za-z0-9._-])\/root(?:\/[^\s"'<>]*[^\s"'<>.,;:!?)\]}]|(?=$|[\s"'<>.,;:!?)\]}]))/g
 const UNC_PATH =
@@ -59,6 +39,8 @@ const UNC_PATH =
 const SSH_URI = /\bssh:\/\/[^\s"'<>]*[^\s"'<>.,;:!?)\]}]/gi
 const SSH_SCP_TARGET =
   /(?<![A-Za-z0-9._-])([A-Za-z0-9._-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*):(\/[A-Za-z0-9._/~-]+)/g
+const URL_SCHEME_PREFIX = /\b[a-z][a-z0-9+.-]*:\/\//gi
+const INTERNAL_REDACT_TAG = /\[redacted(?::[^\]]+)?\]/gi
 
 export const SIGN_IN_MALFORMED_SECRET_HINT =
   /(?:authorization|cookie|set-cookie|bearer|ya29\.|aiza|sk-|gh[pousr]_|eyj|-----begin|access_token|refresh_token|id_token|api_key|secret|password)/i
@@ -101,7 +83,7 @@ function redactPemBlocksLinear(input: string): string {
   let cursor = 0
   while (idx !== -1) {
     const headerEnd = input.indexOf('-----', idx + beginMarker.length)
-    parts.push(input.slice(cursor, idx), '[redacted:pem]')
+    parts.push(input.slice(cursor, idx), SIGN_IN_DIAGNOSTIC_HIDDEN)
     if (headerEnd === -1) {
       return parts.join('')
     }
@@ -173,7 +155,7 @@ function redactParamList(raw: string): string {
     const key = pair.slice(0, eq)
     if (isSensitiveUrlParamKey(key)) {
       changed = true
-      return '[redacted:url-param]'
+      return SIGN_IN_DIAGNOSTIC_HIDDEN
     }
     return pair
   })
@@ -195,7 +177,10 @@ function redactSingleUrl(rawUrl: string): string {
   const base = qIdx === -1 ? beforeHash : beforeHash.slice(0, qIdx)
   const rawQuery = qIdx === -1 ? null : beforeHash.slice(qIdx + 1)
 
-  const cleanBase = base.replace(/(https?:\/\/)([^/@\s]+)@/i, '$1[redacted]@')
+  const cleanBase = base.replace(
+    /^([a-z][a-z0-9+.-]*:\/\/)([^/@\s]+)@/i,
+    `$1${SIGN_IN_DIAGNOSTIC_HIDDEN}@`
+  )
   const cleanQuery = rawQuery === null ? null : redactParamList(rawQuery)
 
   let cleanHash: string | null = rawHash
@@ -203,7 +188,7 @@ function redactSingleUrl(rawUrl: string): string {
     const hashQ = rawHash.indexOf('?')
     if (hashQ !== -1) {
       cleanHash = `${rawHash.slice(0, hashQ + 1)}${redactParamList(rawHash.slice(hashQ + 1))}`
-    } else if (rawHash.includes('=')) {
+    } else if (rawHash.includes('=') || /%3d/i.test(rawHash)) {
       cleanHash = redactParamList(rawHash)
     }
   }
@@ -212,27 +197,33 @@ function redactSingleUrl(rawUrl: string): string {
 }
 
 function redactUrlsLinear(input: string): string {
-  const lower = input.toLowerCase()
-  let pos = 0
-  let cursor = 0
+  URL_SCHEME_PREFIX.lastIndex = 0
+  let match = URL_SCHEME_PREFIX.exec(input)
+  if (!match) {
+    return input
+  }
   const parts: string[] = []
-  while (pos < input.length) {
-    const http = lower.indexOf('http://', pos)
-    const https = lower.indexOf('https://', pos)
-    const start = http === -1 ? https : https === -1 ? http : Math.min(http, https)
-    if (start === -1) {
-      break
+  let cursor = 0
+  while (match !== null) {
+    const start = match.index
+    if (start < cursor) {
+      match = URL_SCHEME_PREFIX.exec(input)
+      continue
     }
     let end = start
     while (end < input.length && !/[\s"'<>]/.test(input[end]!)) {
       end += 1
     }
-    parts.push(input.slice(cursor, start), redactSingleUrl(input.slice(start, end)))
+    const url = input.slice(start, end)
+    // SSH URIs are scrubbed in full by SSH_URI below.
+    if (/^ssh:\/\//i.test(url)) {
+      parts.push(input.slice(cursor, start), SIGN_IN_DIAGNOSTIC_HIDDEN)
+    } else {
+      parts.push(input.slice(cursor, start), redactSingleUrl(url))
+    }
     cursor = end
-    pos = end
-  }
-  if (parts.length === 0) {
-    return input
+    URL_SCHEME_PREFIX.lastIndex = end
+    match = URL_SCHEME_PREFIX.exec(input)
   }
   parts.push(input.slice(cursor))
   return parts.join('')
@@ -257,7 +248,7 @@ function scrubKnownIdentifiers(text: string, identifiers: readonly string[] | un
     const parts: string[] = []
     let cursor = 0
     while (idx !== -1) {
-      parts.push(out.slice(cursor, idx), '[redacted:account]')
+      parts.push(out.slice(cursor, idx), SIGN_IN_DIAGNOSTIC_HIDDEN)
       cursor = idx + needle.length
       idx = lowerOut.indexOf(lowerNeedle, cursor)
     }
@@ -278,13 +269,13 @@ export function scrubSignInDiagnosticText(
     raw.length > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES ||
     utf8ByteLength(raw) > SIGN_IN_DIAGNOSTIC_MAX_INPUT_BYTES
   ) {
-    return SIGN_IN_DIAGNOSTIC_OVERSIZED_FALLBACK
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
   // Catch raw UNC paths (`\\host\share`) before JSON escape decoding turns `\\` into `\`.
-  const uncPrescrubbed = raw.replace(UNC_PATH, '[redacted:path]')
+  const uncPrescrubbed = raw.replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
   const decoded = decodeJsonEscapesLinear(uncPrescrubbed)
   if (decoded.malformed && SIGN_IN_MALFORMED_SECRET_HINT.test(raw)) {
-    return SIGN_IN_DIAGNOSTIC_MALFORMED_FALLBACK
+    return SIGN_IN_DIAGNOSTIC_HIDDEN
   }
   let out = decoded.text
     .replace(
@@ -294,29 +285,30 @@ export function scrubSignInDiagnosticText(
     .replace(/\r?\n[ \t]+/g, ' ')
     .replace(
       INLINE_CREDENTIAL_HEADER,
-      (_match, sep: string, header: string) => `${sep}${header}: [redacted:header]`
+      (_match, sep: string, header: string) => `${sep}${header}: ${SIGN_IN_DIAGNOSTIC_HIDDEN}`
     )
 
   // Parse URL query/fragment secrets BEFORE generic key=value redaction so harmless sibling params stay readable.
   out = redactUrlsLinear(out)
   out = redactString(redactPemBlocksLinear(out))
   for (const pattern of GOOGLE_TOKENS) {
-    out = out.replace(pattern, '[redacted:google-token]')
+    out = out.replace(pattern, SIGN_IN_DIAGNOSTIC_HIDDEN)
   }
   out = out.replace(
     INLINE_CREDENTIAL_HEADER,
-    (_match, sep: string, header: string) => `${sep}${header}: [redacted:header]`
+    (_match, sep: string, header: string) => `${sep}${header}: ${SIGN_IN_DIAGNOSTIC_HIDDEN}`
   )
   out = out
-    .replace(SSH_URI, '[redacted:ssh]')
-    .replace(SSH_SCP_TARGET, '[redacted:ssh]')
-    .replace(UNC_PATH, '[redacted:path]')
-    .replace(WINDOWS_HOME_WITH_SEP, '~')
-    .replace(WINDOWS_HOME_BARE, '~')
-    .replace(POSIX_HOME_WITH_SLASH, '~')
-    .replace(POSIX_HOME_BARE, '~')
-    .replace(ROOT_PATH, '[redacted:path]')
-    .replace(ACCOUNT_ID_PREFIX, '[redacted:account]')
+    .replace(SSH_URI, SIGN_IN_DIAGNOSTIC_HIDDEN)
+    .replace(SSH_SCP_TARGET, SIGN_IN_DIAGNOSTIC_HIDDEN)
+    .replace(UNC_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
+    .replace(WINDOWS_HOME_QUOTED, '$1~')
+    .replace(WINDOWS_HOME_TOKEN, '~')
+    .replace(POSIX_HOME_QUOTED, '$1~')
+    .replace(POSIX_HOME_TOKEN, '~')
+    .replace(ROOT_PATH, SIGN_IN_DIAGNOSTIC_HIDDEN)
+    .replace(ACCOUNT_ID_PREFIX, SIGN_IN_DIAGNOSTIC_HIDDEN)
+    .replace(INTERNAL_REDACT_TAG, SIGN_IN_DIAGNOSTIC_HIDDEN)
 
   return scrubKnownIdentifiers(out, knownIdentifiers)
 }
