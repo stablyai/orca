@@ -1,6 +1,7 @@
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import type { WorkspaceSessionFieldOwnership } from './workspace-session-host-field-ownership'
 import { isWorkspaceSessionRecord, worktreeIdForPaneKey } from './workspace-session-host-records'
+import { parseOwnedEditorFileId } from './workspace-session-pane-ownership'
 
 export type SessionEntryOwnerIndex = {
   worktreeIdByTabId: ReadonlyMap<string, string>
@@ -28,7 +29,7 @@ export function sessionEntryWorkspaceId(
     case 'tabKeyed':
       return index.worktreeIdByTabId.get(key)
     case 'fileKeyed':
-      return index.worktreeIdByFileId.get(key)
+      return parseOwnedEditorFileId(key)?.worktreeId ?? index.worktreeIdByFileId.get(key)
     case 'browserWorkspaceKeyed':
       return Array.isArray(entry) ? recordWorktreeId(entry[0]) : undefined
     case 'sleepingAgentKeyed':

@@ -38,28 +38,40 @@ function hasPersonFocus(session: Partial<WorkspaceSessionState> | undefined): bo
   )
 }
 
+function isViewTabId(
+  tabId: string | null | undefined,
+  worktreeIdByTabId: ReadonlyMap<string, string>
+): boolean {
+  return typeof tabId === 'string' && isPersonWorkspaceKey(worktreeIdByTabId.get(tabId))
+}
+
 /** The focus a save that names a view keeps: the stored one, else the view's Home. */
 function ownFocus(
   save: Partial<WorkspaceSessionState>,
-  stored: Partial<WorkspaceSessionState> | undefined
+  stored: Partial<WorkspaceSessionState> | undefined,
+  worktreeIdByTabId: ReadonlyMap<string, string>
 ): Pick<WorkspaceSessionState, (typeof SESSION_FOCUS_FIELDS)[number]> {
   if (stored && !hasPersonFocus(stored)) {
+    const activeTabId = isViewTabId(stored.activeTabId, worktreeIdByTabId)
+      ? null
+      : (stored.activeTabId ?? null)
     return {
       activeRepoId: stored.activeRepoId ?? null,
       activeWorktreeId: stored.activeWorktreeId ?? null,
       activeWorkspaceKey: stored.activeWorkspaceKey ?? null,
       activeWorkspaceExecutionHostId: stored.activeWorkspaceExecutionHostId ?? null,
-      activeTabId: stored.activeTabId ?? null
+      activeTabId
     }
   }
   const view = [save.activeWorktreeId, save.activeWorkspaceKey].find(isPersonWorkspaceKey)
   const home = view ? homeOfPersonWorkspace(view) : null
+  const homeTabId = (home && save.activeTabIdByWorktree?.[home]) ?? null
   return {
     activeRepoId: null,
     activeWorktreeId: home,
     activeWorkspaceKey: home,
     activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
-    activeTabId: (home && save.activeTabIdByWorktree?.[home]) ?? null
+    activeTabId: isViewTabId(homeTabId, worktreeIdByTabId) ? null : homeTabId
   }
 }
 
@@ -114,16 +126,33 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
       next[field] = kept
     }
   }
-  const viewTab =
-    typeof save.activeTabId === 'string' &&
-    isPersonWorkspaceKey(index.worktreeIdByTabId.get(save.activeTabId))
-  if (hasPersonFocus(save) || viewTab) {
-    const own = ownFocus(save, stored)
+  if (hasPersonFocus(save)) {
+    const own = ownFocus(save, stored, index.worktreeIdByTabId)
     for (const field of SESSION_FOCUS_FIELDS) {
       if (Object.hasOwn(save, field)) {
         next[field] = own[field]
       }
     }
+  } else if (isViewTabId(save.activeTabId, index.worktreeIdByTabId)) {
+    const worktreeId = Object.hasOwn(save, 'activeWorktreeId')
+      ? save.activeWorktreeId
+      : stored && !hasPersonFocus(stored)
+        ? stored.activeWorktreeId
+        : null
+    const storedFallback =
+      stored &&
+      !hasPersonFocus(stored) &&
+      (!Object.hasOwn(save, 'activeWorktreeId') ||
+        save.activeWorktreeId === stored.activeWorktreeId)
+        ? stored.activeTabId
+        : null
+    const candidate =
+      (worktreeId &&
+        (save.activeTabIdByWorktree?.[worktreeId] ??
+          stored?.activeTabIdByWorktree?.[worktreeId])) ??
+      storedFallback ??
+      null
+    next.activeTabId = isViewTabId(candidate, index.worktreeIdByTabId) ? null : candidate
   }
   const docs = save.workspaceDocHistory
   if (docs?.some((entry) => isPersonWorkspaceKey(entry.docLocation.worktreeId))) {

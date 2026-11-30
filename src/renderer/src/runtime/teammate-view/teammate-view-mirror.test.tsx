@@ -9,15 +9,21 @@ import {
 } from '@/lib/workspace/persistence/workspace-session'
 import { buildWorkspaceSessionPatch } from '@/lib/workspace/persistence/workspace-session-patch'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { useTeammateViewMirror } from './teammate-view-mirror'
 import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
 import { setLocalRuntimeCapabilitiesForTests } from '../hosts/capabilities/local-runtime-capabilities'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
   buildWorkspaceSessionHostSnapshots,
-  patchWorkspaceSessionByHost
+  patchWorkspaceSessionByHost,
+  type WorkspaceSessionHostSnapshot
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import type { WorkspaceSessionPatch } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
 import { snapshotKillAllTerminalSurfaceIds } from '@/components/shared/kill-all-terminal-surfaces'
@@ -166,22 +172,28 @@ function ownerWithATab(): void {
 }
 
 /** What this window writes, per partition: a full save, and a patch of every field. */
-async function windowWrites(): Promise<{ sets: unknown; patches: unknown[] }> {
+async function windowWrites(): Promise<{
+  sets: WorkspaceSessionHostSnapshot[]
+  patches: [WorkspaceSessionPatch, ExecutionHostId | undefined][]
+}> {
   const state = useAppStore.getState()
   const { snapshots } = buildWorkspaceSessionHostSnapshots(
     buildWorkspaceSessionPayload(state),
     state
   )
-  const patch = vi.fn(async (_patch: unknown, _hostId?: string) => {})
+  const patches: [WorkspaceSessionPatch, ExecutionHostId | undefined][] = []
+  const patch = vi.fn(async (arg: WorkspaceSessionPatch, hostId?: ExecutionHostId) => {
+    patches.push([arg, hostId])
+  })
   await patchWorkspaceSessionByHost(
     { get: vi.fn(), patch },
     buildWorkspaceSessionPatch(state, SESSION_RELEVANT_FIELDS),
     state
   ).written
-  return { sets: structuredClone(snapshots), patches: structuredClone(patch.mock.calls) }
+  return { sets: structuredClone(snapshots), patches: structuredClone(patches) }
 }
 
-const NAMES_VIEW = /person:|teammate-view:/
+const NAMES_VIEW = /person(?::|%3A)|teammate-view(?::|%3A)/i
 
 /** Opens the view and draws the teammate's frame; returns how to leave and what was drawn. */
 async function openView(drawn: object = frame): Promise<{ leave: () => void; unsubscribe: Mock }> {
@@ -225,9 +237,22 @@ describe('viewing a teammate workspace', () => {
     ownerWithATab()
     const ownerTabId = useAppStore.getState().tabsByWorktree[HOME]![0]!.id
     useAppStore.getState().markWorktreeVisited(HOME, 1000, LOCAL_EXECUTION_HOST_ID)
-    useAppStore.setState({
+    // Owner has the same physical /home/notes.md open as the viewed teammate's workspace.
+    useAppStore.setState((state) => ({
+      openFiles: [
+        ...state.openFiles,
+        {
+          id: '/home/notes.md',
+          filePath: '/home/notes.md',
+          relativePath: 'notes.md',
+          worktreeId: HOME,
+          language: 'markdown',
+          mode: 'edit',
+          isDirty: true
+        }
+      ],
       editorDrafts: { '/home/notes.md': 'OWNER UNSAVED EDITS' },
-      markdownFrontmatterVisible: { '/home/notes.md': true },
+      markdownFrontmatterVisible: { '/home/notes.md': false },
       sleepingAgentSessionsByPaneKey: {
         [`${ownerTabId}:leaf-0`]: {
           paneKey: `${ownerTabId}:leaf-0`,
@@ -241,13 +266,15 @@ describe('viewing a teammate workspace', () => {
           updatedAt: 1
         }
       }
-    })
+    }))
     // Not viewing, the routing hands the owner's save on as the same object.
     const ownPayload = buildWorkspaceSessionPayload(useAppStore.getState())
     expect(withTeammateViewGlobalsRouted(ownPayload, useAppStore.getState(), new Map())).toBe(
       ownPayload
     )
     const before = await windowWrites()
+    // Precondition: owner's markdownFrontmatterVisible['/home/notes.md'] is actually persisted before viewing.
+    expect(before.sets[0]?.state.markdownFrontmatterVisible).toEqual({ '/home/notes.md': false })
     const ownerDrafts = useAppStore.getState().editorDrafts
     // A legacy editor tab whose id is its path, as older hosts list them.
     const legacyFrame = {
@@ -256,15 +283,17 @@ describe('viewing a teammate workspace', () => {
     }
     const { leave, unsubscribe } = await openView(legacyFrame)
 
-    // Act in the view: pick their file tab, leave an unsaved draft in it, and leave the marks a
-    // running agent, a visit and a close leave in this window's store.
+    // Act in the view: pick their file tab, leave an unsaved draft and frontmatter toggle in it,
+    // and leave the marks a running agent, a visit and a close leave in this window's store.
     const file = useAppStore.getState().openFiles.find((entry) => entry.worktreeId === VIEW)
     const fileTab = useAppStore
       .getState()
       .unifiedTabsByWorktree[VIEW]?.find((tab) => tab.entityId === file?.id)
     expect(file && fileTab).toBeTruthy()
+    expect(file!.id).toMatch(/person%3A/)
     useAppStore.getState().setEditorDraft(file!.id, 'unsaved')
     useAppStore.getState().markFileDirty(file!.id, true)
+    useAppStore.getState().setMarkdownFrontmatterVisible(file!.id, false)
     const viewTabId = useAppStore.getState().tabsByWorktree[VIEW]![0]!.id
     useAppStore.setState((state) => ({
       activeTabId: fileTab!.id,
@@ -298,23 +327,125 @@ describe('viewing a teammate workspace', () => {
         [teammateViewOwner(VIEW)]: [{ hostTabIds: [viewTabId], worktreeId: VIEW, closedAt: 1 }]
       }
     }))
-    // Precondition: the store holds the view in the fields its saves are built from.
-    expect(JSON.stringify(buildWorkspaceSessionPayload(useAppStore.getState()))).toMatch(NAMES_VIEW)
+    // Precondition: the store holds the view (including its URL-encoded owned editor file ID) in persisted fields.
+    const rawPayload = buildWorkspaceSessionPayload(useAppStore.getState())
+    expect(JSON.stringify(rawPayload)).toMatch(NAMES_VIEW)
+    expect(rawPayload.markdownFrontmatterVisible?.[file!.id]).toBe(false)
     const viewing = await windowWrites()
     expect(JSON.stringify(viewing)).not.toMatch(NAMES_VIEW)
     expect(viewing).toEqual(before)
 
     leave()
     expect(unsubscribe).toHaveBeenCalledOnce()
-    // The owner's own unsaved edit to the same path survives leaving.
+    // The owner's own unsaved edit and frontmatter toggle for the shared path survive leaving.
     expect(useAppStore.getState().editorDrafts['/home/notes.md']).toBe(
       ownerDrafts['/home/notes.md']
     )
-    expect(useAppStore.getState().markdownFrontmatterVisible['/home/notes.md']).toBe(true)
+    expect(useAppStore.getState().markdownFrontmatterVisible['/home/notes.md']).toBe(false)
     expect(
       useAppStore.getState().workspaceDocHistory.filter((e) => e.docLocation.worktreeId === VIEW)
     ).toEqual([])
     expect(await windowWrites()).toEqual(before)
+  })
+
+  it('saves a non-Home return target and keeps a paired-server partition byte-identical while viewing', async () => {
+    const PAIRED_HOST: ExecutionHostId = 'runtime:env-1'
+    const REMOTE_REPO_ID = 'repo-remote'
+    const REMOTE_WORKTREE_ID = 'repo-remote::/wt'
+    const REMOTE_FILE_ID = ownedEditorFileId('/wt/README.md', REMOTE_WORKTREE_ID, 'env-1')
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    useAppStore.setState({
+      repos: [
+        {
+          id: REMOTE_REPO_ID,
+          path: '/wt',
+          displayName: 'Remote',
+          badgeColor: '#000',
+          addedAt: 1,
+          executionHostId: PAIRED_HOST
+        }
+      ],
+      worktreesByRepo: {
+        [REMOTE_REPO_ID]: [
+          {
+            id: REMOTE_WORKTREE_ID,
+            repoId: REMOTE_REPO_ID,
+            path: '/wt',
+            head: 'abc',
+            branch: 'main',
+            isBare: false,
+            isMainWorktree: true,
+            displayName: 'main',
+            comment: '',
+            linkedIssue: null,
+            linkedPR: null,
+            linkedLinearIssue: null,
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: 1
+          }
+        ]
+      },
+      hydratedRuntimeSessionHostIds: [PAIRED_HOST]
+    })
+    useAppStore.getState().setActiveWorktree(REMOTE_WORKTREE_ID, PAIRED_HOST)
+    const remoteTab = useAppStore.getState().createTab(REMOTE_WORKTREE_ID)
+    useAppStore.setState((state) => ({
+      activeRepoId: REMOTE_REPO_ID,
+      openFiles: [
+        ...state.openFiles,
+        {
+          id: REMOTE_FILE_ID,
+          filePath: '/wt/README.md',
+          relativePath: 'README.md',
+          worktreeId: REMOTE_WORKTREE_ID,
+          runtimeEnvironmentId: 'env-1',
+          language: 'markdown',
+          mode: 'edit',
+          isDirty: false
+        }
+      ],
+      markdownFrontmatterVisible: { [REMOTE_FILE_ID]: false }
+    }))
+
+    const before = await windowWrites()
+    const pairedSetBefore = before.sets.find((entry) => entry.hostId === PAIRED_HOST)
+    const pairedPatchBefore = before.patches.find(([, hostId]) => hostId === PAIRED_HOST)
+    expect(pairedSetBefore).toBeDefined()
+    expect(pairedPatchBefore).toBeDefined()
+
+    const { leave } = await openView()
+    const viewFile = useAppStore.getState().openFiles.find((entry) => entry.worktreeId === VIEW)
+    expect(viewFile).toBeDefined()
+    useAppStore.getState().setMarkdownFrontmatterVisible(viewFile!.id, false)
+
+    const viewing = await windowWrites()
+    expect(JSON.stringify(viewing)).not.toMatch(NAMES_VIEW)
+    expect(viewing).toEqual(before)
+
+    const localSet = viewing.sets.find((entry) => entry.hostId === undefined)?.state
+    const localPatch = viewing.patches.find(
+      ([, hostId]) => hostId === undefined || hostId === LOCAL_EXECUTION_HOST_ID
+    )?.[0]
+    for (const saved of [localSet, localPatch]) {
+      expect(saved?.activeRepoId).toBe(REMOTE_REPO_ID)
+      expect(saved?.activeWorktreeId).toBe(REMOTE_WORKTREE_ID)
+      expect(saved?.activeWorkspaceKey).toBe(`worktree:${REMOTE_WORKTREE_ID}`)
+      expect(saved?.activeWorkspaceExecutionHostId).toBe(PAIRED_HOST)
+      expect(saved?.activeTabId).toBe(remoteTab.id)
+    }
+
+    // Paired-server partition is byte-identical while viewing and after leaving.
+    const pairedSetViewing = viewing.sets.find((entry) => entry.hostId === PAIRED_HOST)
+    const pairedPatchViewing = viewing.patches.find(([, hostId]) => hostId === PAIRED_HOST)
+    expect(JSON.stringify(pairedSetViewing)).toBe(JSON.stringify(pairedSetBefore))
+    expect(JSON.stringify(pairedPatchViewing)).toBe(JSON.stringify(pairedPatchBefore))
+
+    leave()
+    const afterLeave = await windowWrites()
+    expect(afterLeave).toEqual(before)
   })
 
   it("keeps the view out of every walk over this window's own workspaces", async () => {

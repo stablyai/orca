@@ -19,14 +19,20 @@ import { registerSessionHandlers } from '../ipc/session'
 import { createRendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from './loading-store/store'
-import { withoutTeammateWorkspaces } from './window-session-write'
+import { windowSessionWrite, withoutTeammateWorkspaces } from './window-session-write'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import { personWorkspaceKey } from '../../shared/workspace/identity/person-workspace-key'
 import { teammateViewOwner } from '../../shared/workspace/identity/teammate-view-owner-name'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { WorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
+import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
+import { ownedEditorFileId } from '../../shared/workspace-session/workspace-session-pane-ownership'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../shared/workspace-session/workspace-session-state-types'
 import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../shared/workspace-session/workspace-session-host-field-ownership'
 
 const VIEW = personWorkspaceKey({ folderWorkspaceId: 'home-1', botId: 'bot-1', accountId: 'mate' })
@@ -93,9 +99,21 @@ const FIELDS: {
       }
     ]),
   openFilesByWorktree: (ws) =>
-    byWorkspace(ws, (w) => [
-      { filePath: file(w), relativePath: 'notes.md', worktreeId: w.id, language: 'markdown' }
-    ]),
+    byWorkspace(ws, (w) =>
+      w === VIEWED
+        ? [
+            // Viewed workspace shares the owner's physical folder path (mirrored runtime file) plus a legacy bare-path file.
+            {
+              filePath: file(OWN),
+              relativePath: 'notes.md',
+              worktreeId: w.id,
+              language: 'markdown',
+              runtimeEnvironmentId: w.env
+            },
+            { filePath: file(w), relativePath: 'notes.md', worktreeId: w.id, language: 'markdown' }
+          ]
+        : [{ filePath: file(w), relativePath: 'notes.md', worktreeId: w.id, language: 'markdown' }]
+    ),
   activeFileIdByWorktree: (ws) => byWorkspace(ws, file),
   activeBrowserTabIdByWorktree: (ws) => byWorkspace(ws, (w) => `${w.n}-bw`),
   activeTabTypeByWorktree: (ws) => byWorkspace(ws, () => 'terminal' as const),
@@ -190,7 +208,17 @@ const FIELDS: {
         }
       ]
     ),
-  markdownFrontmatterVisible: (ws) => by(ws, file, () => true),
+  markdownFrontmatterVisible: (ws) =>
+    Object.fromEntries(
+      ws.flatMap((w) =>
+        w === VIEWED
+          ? [
+              [ownedEditorFileId(file(OWN), w.id, w.env), false],
+              [file(w), false]
+            ]
+          : [[file(w), false]]
+      )
+    ),
   sleepingAgentSessionsByPaneKey: (ws) =>
     by(ws, pane, (w) => ({
       paneKey: pane(w),
@@ -239,7 +267,21 @@ function sessionOf(ws: readonly Workspace[]): WorkspaceSessionState {
 const ownSave = () => sessionOf([OWN])
 const viewSave = () => sessionOf([OWN, VIEWED])
 
-const NAMES_VIEW = /person:|teammate-view:/
+const NAMES_VIEW = /person(?::|%3A)|teammate-view(?::|%3A)/i
+const PAIRED_HOST: ExecutionHostId = 'runtime:env-1'
+
+function toEntriesPatch(save: WorkspaceSessionState): WorkspaceSessionEntriesPatch {
+  const fields: WorkspaceSessionPatch = {}
+  const entries: WorkspaceSessionEntriesPatch['entries'] = {}
+  for (const [field, value] of Object.entries(save)) {
+    if (isWorkspaceSessionRecord(value)) {
+      Reflect.set(entries, field, { set: value, remove: [] })
+    } else {
+      Reflect.set(fields, field, value)
+    }
+  }
+  return { fields, entries }
+}
 
 function freshStore(): Store {
   const store = createStore()
@@ -296,8 +338,11 @@ describe('a window save', () => {
     ],
     [
       'session:patch-entries',
-      (_store: Store, save: WorkspaceSessionState) =>
-        invoke('session:patch-entries', { fields: save, entries: {} })
+      (_store: Store, save: WorkspaceSessionState) => {
+        const patch = toEntriesPatch(save)
+        expect(Object.keys(patch.entries).length).toBeGreaterThan(0)
+        return invoke('session:patch-entries', patch)
+      }
     ],
     [
       'the shutdown checkpoint',
@@ -313,6 +358,185 @@ describe('a window save', () => {
     expect(viewed).toEqual(own)
     // The owner's focus stands: the save named the view as active.
     expect(viewed.activeWorktreeId).toBe(OWN.id)
+  })
+
+  it('reports dropped view keys in session:patch-entries normalizedEntries and drops orphaned owned editor file IDs', async () => {
+    const ownedViewFileId = ownedEditorFileId(file(OWN), VIEW, VIEWED.env)
+    let viewResult: unknown
+    const { own, viewed } = await savedBy(async (_store, save) => {
+      const result = await invoke('session:patch-entries', toEntriesPatch(save))
+      if (save.activeWorktreeId === VIEW) {
+        viewResult = result
+      }
+    })
+    const normalizedEntries =
+      isWorkspaceSessionRecord(viewResult) && isWorkspaceSessionRecord(viewResult.normalizedEntries)
+        ? viewResult.normalizedEntries
+        : undefined
+    expect(normalizedEntries?.tabsByWorktree).toContain(VIEW)
+    expect(normalizedEntries?.lastVisitedAtByWorktreeId).toContain(`local|${VIEW}`)
+    expect(normalizedEntries?.sleepingAgentSessionsByPaneKey).toContain(pane(VIEWED))
+    expect(normalizedEntries?.markdownFrontmatterVisible).toContain(ownedViewFileId)
+    expect(viewed).toEqual(own)
+
+    // Orphaned owned editor file ID without any openFilesByWorktree row still drops on patch.
+    const store = freshStore()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no unfenced main-owned save reads the runtime with the layout owner off.
+    registerSessionHandlers(store, {} as OrcaRuntimeService)
+    await invoke('session:patch-entries', {
+      fields: {},
+      entries: {
+        markdownFrontmatterVisible: {
+          set: { [file(OWN)]: false, [ownedViewFileId]: false },
+          remove: []
+        }
+      }
+    })
+    expect(store.getWorkspaceSession('local').markdownFrontmatterVisible).toEqual({
+      [file(OWN)]: false
+    })
+  })
+
+  it('keeps owner markdownFrontmatterVisible when owner and viewed workspace share a legacy filePath without runtimeEnvironmentId', async () => {
+    const sharedPath = '/shared/notes.md'
+    const ownFile = {
+      filePath: sharedPath,
+      relativePath: 'notes.md',
+      worktreeId: OWN.id,
+      language: 'markdown'
+    }
+    const viewFile = {
+      filePath: sharedPath,
+      relativePath: 'notes.md',
+      worktreeId: VIEW,
+      language: 'markdown'
+    }
+    for (const openFilesByWorktree of [
+      { [OWN.id]: [ownFile], [VIEW]: [viewFile] },
+      { [VIEW]: [viewFile], [OWN.id]: [ownFile] }
+    ]) {
+      const save: WorkspaceSessionState = {
+        ...ownSave(),
+        openFilesByWorktree,
+        markdownFrontmatterVisible: { [sharedPath]: false }
+      }
+      expect(withoutTeammateWorkspaces(save).markdownFrontmatterVisible).toEqual({
+        [sharedPath]: false
+      })
+      await closeTestStores()
+      rmSync(testState.dir, { recursive: true, force: true })
+      writeDataFile({ ...getDefaultPersistedState(testState.dir), workspaceSession: save })
+      expect(createStore().getWorkspaceSession('local').markdownFrontmatterVisible).toEqual({
+        [sharedPath]: false
+      })
+    }
+  })
+
+  it('keeps legitimate owner focus when only activeTabId names a view tab, on load and on save', async () => {
+    const ownerFocusSave: WorkspaceSessionState = {
+      ...viewSave(),
+      activeRepoId: 'repo-1',
+      activeWorktreeId: 'repo-1::main',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: canonical worktree workspace key.
+      activeWorkspaceKey: 'worktree:repo-1::main' as WorkspaceKey,
+      activeWorkspaceExecutionHostId: 'local',
+      activeTabId: tab(VIEWED),
+      activeTabIdByWorktree: { 'repo-1::main': 'owner-tab-1', [VIEW]: tab(VIEWED) }
+    }
+    // Load path (stored === undefined): preserves owner focus and falls back activeTabId to that workspace's tab.
+    writeDataFile({
+      ...getDefaultPersistedState(testState.dir),
+      repos: [
+        {
+          id: 'repo-1',
+          path: testState.dir,
+          displayName: 'Repo 1',
+          badgeColor: '#000',
+          addedAt: NOW
+        }
+      ],
+      workspaceSession: ownerFocusSave
+    })
+    const loaded = createStore().getWorkspaceSession('local')
+    expect(loaded.activeRepoId).toBe('repo-1')
+    expect(loaded.activeWorktreeId).toBe('repo-1::main')
+    expect(loaded.activeWorkspaceKey).toBe('worktree:repo-1::main')
+    expect(loaded.activeWorkspaceExecutionHostId).toBe('local')
+    expect(loaded.activeTabId).toBe('owner-tab-1')
+
+    // Load path with no activeTabIdByWorktree entry: still preserves owner workspace focus and clears only activeTabId.
+    const withoutTabPick = withoutTeammateWorkspaces({
+      ...ownerFocusSave,
+      activeTabIdByWorktree: { [VIEW]: tab(VIEWED) }
+    })
+    expect(withoutTabPick.activeRepoId).toBe('repo-1')
+    expect(withoutTabPick.activeWorktreeId).toBe('repo-1::main')
+    expect(withoutTabPick.activeWorkspaceKey).toBe('worktree:repo-1::main')
+    expect(withoutTabPick.activeTabId).toBeNull()
+
+    // Save path moving to a new owner workspace while activeTabId still names a view tab: does not revert to stored.
+    const storedOld: WorkspaceSessionState = {
+      ...ownSave(),
+      activeRepoId: 'repo-old',
+      activeWorktreeId: 'repo-old::main',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: canonical worktree workspace key.
+      activeWorkspaceKey: 'worktree:repo-old::main' as WorkspaceKey,
+      activeTabId: 'old-tab'
+    }
+    const saved = withoutTeammateWorkspaces(ownerFocusSave, storedOld)
+    expect(saved.activeRepoId).toBe('repo-1')
+    expect(saved.activeWorktreeId).toBe('repo-1::main')
+    expect(saved.activeWorkspaceKey).toBe('worktree:repo-1::main')
+    expect(saved.activeTabId).toBe('owner-tab-1')
+  })
+
+  it('saves and loads a paired-server partition byte-identically', async () => {
+    const pairedSave: WorkspaceSessionState = {
+      ...ownSave(),
+      desktopRelayOwnerByTabId: undefined,
+      terminalSurfaceTombstonesByPaneKey: {},
+      terminalTopologyRevisionByRepoId: {}
+    }
+    expect(windowSessionWrite(PAIRED_HOST, pairedSave, pairedSave)).toBe(pairedSave)
+
+    const baselineStore = freshStore()
+    baselineStore.setWorkspaceSession(pairedSave, PAIRED_HOST)
+    const directSet = JSON.stringify(baselineStore.getWorkspaceSession(PAIRED_HOST))
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+
+    const store = freshStore()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no unfenced main-owned save reads the runtime with the layout owner off.
+    registerSessionHandlers(store, {} as OrcaRuntimeService)
+    await invoke('session:set', pairedSave, PAIRED_HOST)
+    const afterSet = JSON.stringify(store.getWorkspaceSession(PAIRED_HOST))
+    expect(afterSet).toBe(directSet)
+    expect(store.getWorkspaceSession(PAIRED_HOST).tabsByWorktree[OWN.id]).toHaveLength(1)
+    await invoke('session:patch', pairedSave, PAIRED_HOST)
+    expect(JSON.stringify(store.getWorkspaceSession(PAIRED_HOST))).toBe(afterSet)
+    await invoke('session:patch-entries', toEntriesPatch(pairedSave), PAIRED_HOST)
+    expect(JSON.stringify(store.getWorkspaceSession(PAIRED_HOST))).toBe(afterSet)
+    createRendererShutdownCheckpointService(store).stage({
+      sessions: [{ state: pairedSave, hostId: PAIRED_HOST }],
+      ui: {}
+    })
+    expect(JSON.stringify(store.getWorkspaceSession(PAIRED_HOST))).toBe(afterSet)
+
+    // Loading disk data with paired-server partition is byte-identical even when local has legacy view leaks.
+    const loadedPaired: string[] = []
+    for (const localSession of [ownSave(), viewSave()]) {
+      await closeTestStores()
+      rmSync(testState.dir, { recursive: true, force: true })
+      writeDataFile({
+        ...getDefaultPersistedState(testState.dir),
+        workspaceSession: localSession,
+        workspaceSessionsByHostId: { [PAIRED_HOST]: pairedSave }
+      })
+      const reloaded = createStore()
+      loadedPaired.push(JSON.stringify(reloaded.getWorkspaceSession(PAIRED_HOST)))
+    }
+    expect(loadedPaired[1]).toBe(loadedPaired[0])
+    expect(JSON.parse(loadedPaired[0]!)).toMatchObject(JSON.parse(afterSet))
   })
 
   it("never writes the teammates' partition, through the shutdown checkpoint too", async () => {

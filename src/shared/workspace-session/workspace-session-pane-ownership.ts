@@ -47,3 +47,22 @@ export function ownedEditorFileId(
   const runtimeKey = runtimeEnvironmentId?.trim() || 'local'
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
+
+/** Decode an `ownedEditorFileId` (`editor:<worktreeId>:<runtimeKey>:<filePath>`). */
+export function parseOwnedEditorFileId(
+  fileId: string
+): { worktreeId: string; runtimeKey: string; filePath: string } | null {
+  if (!fileId.startsWith('editor:')) {
+    return null
+  }
+  const parts = fileId.slice('editor:'.length).split(':')
+  if (parts.length !== 3) {
+    return null
+  }
+  try {
+    const [worktreeId, runtimeKey, filePath] = parts.map(decodeURIComponent)
+    return worktreeId ? { worktreeId, runtimeKey, filePath } : null
+  } catch {
+    return null
+  }
+}
