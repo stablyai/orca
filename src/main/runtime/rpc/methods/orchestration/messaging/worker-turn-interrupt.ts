@@ -273,9 +273,9 @@ async function prepareChatInterrupt(
           beforeInterrupt: () => {
             signal.throwIfAborted()
             if (remainingMs() < WORKER_INTERRUPT_MINIMUM_MS) {
-              throw new Error(
-                `Orca could not reach the turn with ${WORKER_INTERRUPT_MINIMUM_MS / 1_000} seconds left to interrupt it and verify the result within its ${INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000}-second wait.`
-              )
+              const detail = `Orca could not reach the turn with ${WORKER_INTERRUPT_MINIMUM_MS / 1_000} seconds left to interrupt it and verify the result within its ${INTERRUPT_AND_WAKE_TIMEOUT_MS / 1_000}-second wait.`
+              receipt = unconfirmedWorkerInterrupt(dispatchId, detail)
+              throw new Error(detail)
             }
             try {
               requireCurrent()
@@ -407,7 +407,19 @@ function prepareTerminalInterrupt(
         throw refuseWorkerInterrupt('Orca could not confirm the interrupt reached the terminal worker.')
       }
     }
-    await writeEscape()
+    try {
+      await writeEscape()
+    } catch (error) {
+      if (error instanceof WorkerInterruptRefusal && processCurrent(handle)) {
+        requireCurrent()
+        const latest = status()
+        const latestPhase = latest && hookRowAgentPhase(latest)
+        if (latestPhase === 'done' || latestPhase === 'rest') {
+          return IDLE
+        }
+      }
+      throw error
+    }
     if (nativeChatStopSendsSecondEscape(turn.agentType)) {
       await delayUnlessAborted(NATIVE_CHAT_QUESTION_STEP_MS, timeout)
       const current = status()
