@@ -3,6 +3,10 @@ import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/rel
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
+import {
+  startOrchestrationDbStartupOpen,
+  type OrchestrationDbStartupOpen
+} from './startup-open/orchestration-db-startup-open'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
@@ -17,6 +21,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
+  private orchestrationDbStartupOpen: OrchestrationDbStartupOpen | null = null
 
   abstract ensureOrchestrationFederationRelay(
     runId?: string,
@@ -35,14 +40,34 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** Mail a worker left unread when it reported before a restart still continues it. */
   protected abstract continueRestoredWorkerMail(db: OrchestrationDb): void
 
+  /** At startup, once userData is final: opens and migrates an existing file on a worker thread. */
+  beginOrchestrationDbStartupOpen(): void {
+    if (!this._orchestrationDb && !this.orchestrationDbStartupOpen) {
+      this.orchestrationDbStartupOpen = startOrchestrationDbStartupOpen(this.orchestrationDbPath())
+    }
+  }
+
+  /** Resolves once the startup open has settled, so startup's first use never blocks main on it. */
+  async orchestrationDbStartupOpened(): Promise<void> {
+    await this.orchestrationDbStartupOpen?.settled
+  }
+
   // Defer until userData is final; tests can inject an in-memory DB.
   getOrchestrationDb(): OrchestrationDb {
     if (this.orchestrationDbClosedForQuit) {
       throw new Error('The orchestration database is closed for quit.')
     }
     if (!this._orchestrationDb) {
+      const startupOpen = this.orchestrationDbStartupOpen
+      // Never beside the thread's migration: both would run the same schema steps.
+      startupOpen?.waitSync()
       const filename = this.orchestrationDbPath()
-      const db = new OrchestrationDb(filename)
+      let db: OrchestrationDb
+      try {
+        db = new OrchestrationDb(filename)
+      } finally {
+        void startupOpen?.release()
+      }
       this._orchestrationDb = db
       this.orchestrationDbMaintenance = new OrchestrationDbMaintenance(
         db,
@@ -89,6 +114,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
+    // A quit during the startup migration lets it commit rather than exit inside it, and the thread's
+    // connection is gone before any file swap (bounded by the caller).
+    await this.orchestrationDbStartupOpen?.release()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }

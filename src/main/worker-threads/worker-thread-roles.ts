@@ -18,6 +18,7 @@ export type WorkerThreadRole =
   | 'orca-main-thread-hang-watchdog'
   | 'orca-opencode-sqlite-reader'
   | 'orca-orchestration-checkpoint'
+  | 'orca-orchestration-db-open'
   | 'orca-orchestration-reader'
   | 'orca-plugin-transpile'
   | 'orca-port-scan'
