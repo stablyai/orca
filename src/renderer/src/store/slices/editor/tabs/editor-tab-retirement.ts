@@ -85,9 +85,13 @@ export function editorTabsRetirement(
       }
     })
     // The tabs already left the strip, so closeFile can no longer name the host's tabs. The last view
-    // of a file dirty when the close began (Save with only the host's draft) keeps its host tab.
+    // of a file dirty when the close began (Save with only the host's draft) keeps its host tab; a file
+    // edited while an earlier segment waited settles before this segment retires, so read its dirtiness
+    // now rather than from the capture taken before any close ran.
+    const openNow = openFileIndex(get().openFiles)
     for (const { file, tab } of closed) {
-      if (!file.isDirty || placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)) {
+      const isDirty = openNow.get(file.id)?.isDirty ?? file.isDirty
+      if (!isDirty || placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)) {
         notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id)
       }
     }

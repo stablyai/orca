@@ -3,6 +3,9 @@ import { useAppStore } from '../../../index'
 import * as layoutOwner from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import * as layoutCommands from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { LOCAL_LAYOUT_APPLY_ORIGIN } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { editorTabsRetirement } from './editor-tab-retirement'
+import { isWebSessionCloseIntentPending } from '@/runtime/web-session-tabs-sync/closing/web-session-close-intent'
+import { toHostSessionTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { makeTabGroup, makeUnifiedTab } from '../../tabs/tab-group.test-fixture'
 import { createEditorTabsStore } from '../editor-slice-test-harness'
@@ -210,5 +213,41 @@ describe('closing a file-backed untitled note', () => {
     const closed = store.getState()
     expect(closed.openFiles).toEqual([])
     expect(closed.recentlyClosedEditorTabsByWorktree).toEqual({})
+  })
+})
+
+describe('bulk close host retirement', () => {
+  it('reads a file edited while an earlier segment waited as dirty', () => {
+    const store = storeWithNote()
+    const mirrored: OpenFile = {
+      ...note,
+      id: 'mirrored',
+      filePath: '/repo/mirrored.md',
+      runtimeEnvironmentId: 'env-1',
+      mirroredFromRuntimeSession: true
+    }
+    const tab = makeUnifiedTab({
+      id: 'mirrored-tab',
+      entityId: mirrored.id,
+      contentType: 'editor',
+      worktreeId,
+      groupId: 'group'
+    })
+    store.setState({ openFiles: [mirrored], unifiedTabsByWorktree: { [worktreeId]: [tab] } })
+    const before = store.getState()
+    const retire = editorTabsRetirement(store.setState, store.getState, before, [tab])
+    store.setState((state) => ({
+      openFiles: state.openFiles.map((file) => ({ ...file, isDirty: true })),
+      unifiedTabsByWorktree: { [worktreeId]: [] }
+    }))
+    retire([tab])
+    expect(
+      isWebSessionCloseIntentPending(
+        { environmentId: 'env-1' },
+        worktreeId,
+        toHostSessionTabId(tab.id),
+        Date.now()
+      )
+    ).toBe(false)
   })
 })
