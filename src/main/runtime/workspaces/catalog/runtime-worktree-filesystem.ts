@@ -16,6 +16,7 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { getIndexedFolderWorkspaceInstanceIds } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 
 /** Callers hold a local removal route; an `ssh:` or `runtime:` host is refused before this. */
 export async function isLocalRuntimeWorktreePathMissing(
@@ -38,19 +39,29 @@ function runtimeFolderWorkspaceRows(
   stamp: boolean
 ): Worktree[] {
   const rootId = getRuntimeFolderWorkspaceRootId(repo)
-  const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
   const allMeta = store.getAllWorktreeMeta()
   const expectedHostId = getRepoExecutionHostId(repo)
   // A project a WSL move is taking still lists, without stamping identities it lacks.
   const canWrite = stamp && !isWslMoveRepoBlocked(repo)
   const ids: string[] = [rootId]
-  for (const worktreeId in allMeta) {
-    if (
-      worktreeId.startsWith(instancePrefix) &&
-      Object.hasOwn(allMeta, worktreeId) &&
-      (repoOwnerCount === 1 || allMeta[worktreeId]?.hostId === expectedHostId)
-    ) {
-      ids.push(worktreeId)
+  const indexed = getIndexedFolderWorkspaceInstanceIds(allMeta, rootId)
+  if (indexed) {
+    for (let i = 0; i < indexed.length; i += 1) {
+      const worktreeId = indexed[i]
+      if (repoOwnerCount === 1 || allMeta[worktreeId]?.hostId === expectedHostId) {
+        ids.push(worktreeId)
+      }
+    }
+  } else {
+    const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+    for (const worktreeId in allMeta) {
+      if (
+        worktreeId.startsWith(instancePrefix) &&
+        Object.hasOwn(allMeta, worktreeId) &&
+        (repoOwnerCount === 1 || allMeta[worktreeId]?.hostId === expectedHostId)
+      ) {
+        ids.push(worktreeId)
+      }
     }
   }
   return ids.map((worktreeId) => {

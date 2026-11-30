@@ -6,6 +6,10 @@ import type {
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
+import {
+  isWorktreeCatalogHostAvailable,
+  startHostedGitCommonPrimaryPolling
+} from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
 
 type PrimaryMetadataSnapshot = {
   signatures: Map<string, string>
@@ -76,6 +80,45 @@ function diffPrimaryMetadata(
 }
 
 export async function startGitCommonPrimaryPolling(
+  commonDirPath: string,
+  getStatusRefPaths: () => readonly string[],
+  onEvents: (events: WorktreeBasePollEvent[]) => void,
+  pollIntervalMs: number,
+  visibility: WorktreePollerWindowVisibility,
+  onFullScan?: () => void,
+  /** false: the shallow watcher covers the primary files; poll only status refs. */
+  includePrimary = true
+): Promise<WorktreeBaseSubscription> {
+  if (isWorktreeCatalogHostAvailable()) {
+    try {
+      return await startHostedGitCommonPrimaryPolling(
+        commonDirPath,
+        getStatusRefPaths,
+        onEvents,
+        pollIntervalMs,
+        visibility,
+        onFullScan,
+        includePrimary
+      )
+    } catch (error) {
+      console.warn(
+        '[worktree-catalog] git-common primary polling host unavailable; falling back in-process:',
+        error instanceof Error ? error.message : String(error)
+      )
+    }
+  }
+  return startGitCommonPrimaryPollingInProcess(
+    commonDirPath,
+    getStatusRefPaths,
+    onEvents,
+    pollIntervalMs,
+    visibility,
+    onFullScan,
+    includePrimary
+  )
+}
+
+export async function startGitCommonPrimaryPollingInProcess(
   commonDirPath: string,
   getStatusRefPaths: () => readonly string[],
   onEvents: (events: WorktreeBasePollEvent[]) => void,

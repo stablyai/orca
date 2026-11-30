@@ -11,6 +11,7 @@ import {
   isWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../../../loading-store/worktree-metadata/worktree-identity-metadata'
+import { invalidateWorktreeMetaStructureIndex } from '../../../loading-store/worktree-metadata/worktree-meta-structure-index'
 import {
   createOrcadMigrationSourceScope,
   orcadMigrationOwnerMatchesScope,
@@ -127,6 +128,9 @@ export function subtractOrcadSourceWorktreeMetadata(
     }
   }
   sourceKeys.forEach((sourceKey) => delete state.worktreeMeta[sourceKey])
+  if (sourceKeys.size > 0) {
+    invalidateWorktreeMetaStructureIndex()
+  }
   pruneUnreferencedWorktreeIdentityMeta(state, removedIdentities)
 }
 

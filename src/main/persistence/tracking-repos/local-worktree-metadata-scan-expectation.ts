@@ -9,8 +9,11 @@ import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-quali
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { fingerprintString } from '../../../shared/text/string-fingerprint'
-
-const LOCAL_HOST_IDENTITY_PREFIX = `${LOCAL_EXECUTION_HOST_ID}|`
+import { invalidateWorktreeMetaStructureIndex } from '../loading-store/worktree-metadata/worktree-meta-structure-index'
+import {
+  collectLocalRepoCandidatesAndAliases,
+  type MetadataAliasEntry
+} from './local-worktree-metadata-alias-index'
 
 type CapturedLocalRepoIdentity = Readonly<
   Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> & {
@@ -51,8 +54,6 @@ export type NativeLocalWorktreeMetadataScanExpectation = Readonly<{
   routing: CapturedLocalRoutingIdentity
   metadata: readonly LocalWorktreeMetadataPruneExpectation[]
 }>
-
-type MetadataAliasEntry = readonly [alias: string, identityKeys: string[]]
 
 function fingerprintMetadataRow(meta: WorktreeMeta | undefined): string | null | undefined {
   if (!meta) {
@@ -144,6 +145,7 @@ export function captureNativeLocalWorktreeMetadataScanExpectation(
   const candidateIds = new Set<string>()
   const canMatchRepoId = !repo.id.includes(WORKTREE_ID_SEPARATOR)
   const repoPrefix = canMatchRepoId ? `${repo.id}${WORKTREE_ID_SEPARATOR}` : undefined
+  let aliasesByWorktreeId = new Map<string, MetadataAliasEntry[]>()
   if (repoPrefix !== undefined) {
     const worktreeMeta = state.worktreeMeta
     for (const worktreeId in worktreeMeta) {
@@ -155,18 +157,8 @@ export function captureNativeLocalWorktreeMetadataScanExpectation(
         candidateIds.add(worktreeId)
       }
     }
-    const aliases = state.worktreeIdentityAliases
-    if (aliases) {
-      const localRepoPrefix = `${LOCAL_HOST_IDENTITY_PREFIX}${repoPrefix}`
-      for (const alias in aliases) {
-        if (!Object.hasOwn(aliases, alias) || !alias.startsWith(localRepoPrefix)) {
-          continue
-        }
-        candidateIds.add(alias.slice(LOCAL_HOST_IDENTITY_PREFIX.length))
-      }
-    }
+    aliasesByWorktreeId = collectLocalRepoCandidatesAndAliases(state, repoPrefix, candidateIds)
   }
-  const aliasesByWorktreeId = indexMetadataAliasesForWorktreeIds(state, candidateIds, repoPrefix)
   return {
     repo: {
       id: repo.id,
@@ -284,6 +276,7 @@ export function removeRevalidatedLocalWorktreeMetadata(
     removedIdentityKeys?.add(identityKeys[0])
   }
   delete state.worktreeMeta[expected.worktreeId]
+  invalidateWorktreeMetaStructureIndex()
   delete state.worktreeIdentityAliases?.[localAlias]
   return true
 }

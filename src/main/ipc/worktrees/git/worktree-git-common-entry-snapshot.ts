@@ -1,9 +1,12 @@
 import { stat } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
+import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
+import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 
 const HEAD_FILE = 'HEAD'
 const GITDIR_FILE = 'gitdir'
@@ -57,6 +60,34 @@ export async function gitCommonFileSignature(path: string): Promise<string | nul
   } catch {
     return null
   }
+}
+
+export async function snapshotStatusRefSignatures(
+  paths: ReadonlySet<string>
+): Promise<Map<string, string>> {
+  const signatures = new Map<string, string>()
+  await forEachWithConcurrency([...paths], BACKGROUND_WORKTREE_FS_CONCURRENCY, async (path) => {
+    const signature = await gitCommonFileSignature(path)
+    if (signature !== null) {
+      signatures.set(path, signature)
+    }
+  })
+  return signatures
+}
+
+export async function snapshotPrimaryCheckoutSignatures(
+  commonDirPath: string
+): Promise<Map<string, string>> {
+  const signatures = new Map<string, string>()
+  await Promise.all(
+    PRIMARY_CHECKOUT_METADATA_FILES.map(async (name) => {
+      const signature = await gitCommonFileSignature(join(commonDirPath, name))
+      if (signature !== null) {
+        signatures.set(name, signature)
+      }
+    })
+  )
+  return signatures
 }
 
 export type GitCommonEntrySnapshot = {

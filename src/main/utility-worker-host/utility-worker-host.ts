@@ -7,7 +7,13 @@ import {
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
 import { HostedWorker } from './hosted-worker'
-import { asError, stopChild, type Host } from './utility-worker-host-process'
+import {
+  asError,
+  recordUtilityWorkerHostUnavailable,
+  stopChild,
+  warnUtilityWorkerHostFallback,
+  type Host
+} from './utility-worker-host-process'
 import {
   recordUtilityWorkerHeapPressure,
   utilityWorkerHostExitData,
@@ -75,8 +81,9 @@ export class UtilityWorkerHost {
     let host: Host
     try {
       host = this.liveHost()
-    } catch {
+    } catch (error) {
       this.backOff()
+      warnUtilityWorkerHostFallback(this.serviceName, 'spawn-failed', asError(error).message)
       return this.spawnInProcess(spawn)
     }
     const id = ++this.nextId
@@ -229,13 +236,13 @@ export class UtilityWorkerHost {
       worker.fail(error, 1)
     } else {
       this.neverHost.add(worker.spawn.filename)
-      recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
-        serviceName: this.serviceName,
-        reason: 'worker-start-failed',
-        role: worker.spawn.name,
-        workers: host.workers.size,
-        retryMs: null
-      })
+      recordUtilityWorkerHostUnavailable(
+        this.serviceName,
+        'worker-start-failed',
+        host.workers.size,
+        null,
+        worker.spawn.name
+      )
       this.adoptOrFail(worker)
     }
     this.scheduleIdleExit(host)
@@ -290,12 +297,7 @@ export class UtilityWorkerHost {
       return
     }
     this.backOff()
-    recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
-      serviceName: this.serviceName,
-      reason,
-      workers: host.workers.size,
-      retryMs: this.retryMs
-    })
+    recordUtilityWorkerHostUnavailable(this.serviceName, reason, host.workers.size, this.retryMs)
     const workers = [...host.workers.values()]
     this.retire(host)
     stopChild(host)

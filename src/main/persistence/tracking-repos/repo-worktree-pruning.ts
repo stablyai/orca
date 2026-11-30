@@ -12,6 +12,7 @@ import {
   removeWorkspaceSessionOwners,
   withoutWslMoveFrozenOwners
 } from '../restoring-sessions/session-owner-removal'
+import { invalidateWorktreeMetaStructureIndex } from '../loading-store/worktree-metadata/worktree-meta-structure-index'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -88,10 +89,15 @@ export function pruneWorktreeStateForRepo(
     collectScannedRecordOwners(session)
   }
 
+  let deletedAny = false
   for (const key of Object.keys(state.worktreeMeta)) {
     if (belongsToHost(key)) {
       delete state.worktreeMeta[key]
+      deletedAny = true
     }
+  }
+  if (deletedAny) {
+    invalidateWorktreeMetaStructureIndex()
   }
   for (const alias of Object.keys(state.worktreeIdentityAliases ?? {})) {
     const rawId = getWorktreeIdFromHostIdentity(alias)

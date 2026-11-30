@@ -1,5 +1,6 @@
 import type { MessagePortMain, UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import type { HostedWorker } from './hosted-worker'
 import type {
   UtilityWorkerHeapReport,
@@ -31,4 +32,31 @@ export function stopChild(host: Host): void {
   if (!host.child.kill()) {
     host.child.once('spawn', () => host.child.kill())
   }
+}
+
+export function warnUtilityWorkerHostFallback(
+  serviceName: string,
+  reason: string,
+  detail?: string
+): void {
+  console.warn(
+    `[${serviceName}] utility host unavailable (${reason}); falling back in-process${detail ? `: ${detail}` : ''}`
+  )
+}
+
+export function recordUtilityWorkerHostUnavailable(
+  serviceName: string,
+  reason: 'worker-start-failed' | 'ready-timeout' | 'exited-before-ready',
+  workers: number,
+  retryMs: number | null,
+  role?: string
+): void {
+  warnUtilityWorkerHostFallback(serviceName, reason, role)
+  recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
+    serviceName,
+    reason,
+    ...(role ? { role } : {}),
+    workers,
+    retryMs
+  })
 }

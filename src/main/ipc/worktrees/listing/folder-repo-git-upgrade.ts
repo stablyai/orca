@@ -18,6 +18,11 @@ import {
   type WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
 import { WORKTREE_BASE_BACKSTOP_TICKS } from '../creation/worktree-base-directory-marker-poller'
+import { isWorktreeCatalogHostAvailable } from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
+import {
+  startHostedFolderRepoGitUpgradeBridge,
+  type HostedFolderUpgradeBridge
+} from './hosted-folder-repo-git-upgrade'
 
 // Empty catalogs idle until mutations wake fast polling.
 const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BACKSTOP_TICKS
@@ -25,6 +30,7 @@ const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BAC
 type UpgradeWatch = {
   store: Store
   mainWindow: BrowserWindow
+  hostedBridge: HostedFolderUpgradeBridge | null
   hasCandidates: boolean
   visibility: WorktreePollerWindowVisibility
   unsubscribeVisibility: () => void
@@ -179,6 +185,9 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
 }
 
 function scheduleTick(watch: UpgradeWatch): void {
+  if (watch.hostedBridge) {
+    return
+  }
   const delay = watch.hasCandidates ? watch.pollIntervalMs : watch.idlePollIntervalMs
   watch.timer = setTimeout(() => void runTick(watch), delay)
   watch.timer.unref?.()
@@ -186,6 +195,10 @@ function scheduleTick(watch: UpgradeWatch): void {
 
 function wakeWatch(watch: UpgradeWatch): void {
   if (watch.disposed) {
+    return
+  }
+  if (watch.hostedBridge) {
+    watch.hostedBridge.sync({ wake: true })
     return
   }
   watch.hasCandidates = true
@@ -199,7 +212,7 @@ function wakeWatch(watch: UpgradeWatch): void {
 
 async function runTick(watch: UpgradeWatch): Promise<void> {
   watch.timer = null
-  if (watch.disposed) {
+  if (watch.disposed || watch.hostedBridge) {
     return
   }
   if (!watch.visibility.isWindowVisible()) {
@@ -234,6 +247,7 @@ export function startFolderRepoGitUpgradeWatch(
   const watch: UpgradeWatch = {
     store,
     mainWindow,
+    hostedBridge: null,
     // Avoid store reads on attach; the first tick resolves the appropriate cadence.
     hasCandidates: true,
     visibility: createWorktreePollerWindowVisibility(() => watch.mainWindow),
@@ -246,6 +260,21 @@ export function startFolderRepoGitUpgradeWatch(
   }
   activeWatch = watch
   setFolderRepoGitUpgradeWakeListener(() => wakeWatch(watch))
+  if (isWorktreeCatalogHostAvailable()) {
+    watch.hostedBridge = startHostedFolderRepoGitUpgradeBridge({
+      getStore: () => watch.store,
+      getMainWindow: () => watch.mainWindow,
+      visibility: watch.visibility,
+      pollIntervalMs: watch.pollIntervalMs,
+      idlePollIntervalMs: watch.idlePollIntervalMs,
+      onUpgrade: (repoId) => upgradeFolderRepo(watch, repoId),
+      onFallback: () => {
+        watch.hostedBridge = null
+        scheduleTick(watch)
+      }
+    })
+    return
+  }
   watch.unsubscribeVisibility = watch.visibility.onWindowBecameVisible(() => {
     if (watch.disposed || !watch.parkedWhileHidden) {
       return
@@ -264,6 +293,8 @@ export function stopFolderRepoGitUpgradeWatch(): void {
   activeWatch = null
   watch.disposed = true
   setFolderRepoGitUpgradeWakeListener(null)
+  watch.hostedBridge?.stop()
+  watch.hostedBridge = null
   rejectedMarkers.clear()
   untrustedMarkers.clear()
   if (watch.timer) {

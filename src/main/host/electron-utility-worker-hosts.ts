@@ -23,6 +23,9 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import { setWorktreeCatalogWorkerSpawner } from '../workspaces/catalog/worker/worktree-catalog-host-client'
+
+const WORKTREE_CATALOG_HOST_NAME = 'Orca Worktree Catalog Host'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -110,4 +113,23 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
+}
+
+/** Keeps worktree catalog stat polling, marker checks and listing compute off Electron main. */
+export function installElectronWorktreeCatalogHost(): void {
+  const host = new UtilityWorkerHost(
+    WORKTREE_CATALOG_HOST_NAME,
+    hostEntry,
+    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData })
+  )
+  setWorktreeCatalogWorkerSpawner(() =>
+    host.spawn({
+      filename: resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        'worktree-catalog-worker-entry.js'
+      ),
+      name: 'orca-worktree-catalog',
+      ...largeSendLog()
+    })
+  )
 }

@@ -14,6 +14,8 @@ import {
   type RepoWorktreeRow,
   type RepoWorktreeRowDeps
 } from './repo-worktree-row-resolution'
+import { isWorktreeCatalogHostAvailable } from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
+import { resolveFleetWorktreeRowsHosted } from './hosted-resolved-worktree-projection'
 import { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
 import {
   resolveScopedWorktreeIdRow,
@@ -142,18 +144,27 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(this.requireStore(), repos)
     const platformByRepoId = platformsByRepoId(repos, projectRuntimeByRepoId)
     const deps = this.repoWorktreeRowDeps()
-    const perRepoWorktrees = await Promise.all(
-      repos.map(
-        async (repo) =>
-          await resolveRepoWorktreeRows(
+    const perRepoWorktrees =
+      isWorktreeCatalogHostAvailable() && repos.length > 0
+        ? await resolveFleetWorktreeRowsHosted(
             deps,
-            repo,
+            repos,
             metaById,
             projectRuntimeByRepoId,
-            repoOwners.rowsFor(repo.id).length
+            (repoId) => repoOwners.rowsFor(repoId).length
           )
-      )
-    )
+        : await Promise.all(
+            repos.map(
+              async (repo) =>
+                await resolveRepoWorktreeRows(
+                  deps,
+                  repo,
+                  metaById,
+                  projectRuntimeByRepoId,
+                  repoOwners.rowsFor(repo.id).length
+                )
+            )
+          )
     // Repos registered while scans awaited keep their rows.
     this.worktreeRowMemo.retainRepos(
       new Set(this.requireStore().getRepos().map(worktreeRowMemoRepoKey))

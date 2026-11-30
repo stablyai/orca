@@ -2,7 +2,6 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
-import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 import { createOnDemandScanGate } from './worktree-git-common-on-demand-scan-gate'
 import {
   diffGitCommon,
@@ -16,44 +15,21 @@ import type {
 } from '../creation/worktree-base-directory-poller'
 import {
   gitCommonDirectorySignature,
-  gitCommonFileSignature,
   snapshotGitCommonEntry,
+  snapshotPrimaryCheckoutSignatures,
+  snapshotStatusRefSignatures,
   type GitCommonEntrySnapshot
 } from './worktree-git-common-entry-snapshot'
+import {
+  isWorktreeCatalogHostAvailable,
+  startHostedGitCommonPolling
+} from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
 
 // Ungated backstops bound missed same-granule index writes on coarse-timestamp filesystems.
 const INDEX_BACKSTOP_TICKS = 15
 
 // Share the global background FS semaphore so bulk polling cannot saturate Node's 4-thread libuv pool.
 const GIT_COMMON_SNAPSHOT_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
-
-async function snapshotStatusRefSignatures(
-  paths: ReadonlySet<string>
-): Promise<Map<string, string>> {
-  const signatures = new Map<string, string>()
-  await forEachWithConcurrency([...paths], GIT_COMMON_SNAPSHOT_CONCURRENCY, async (path) => {
-    const signature = await gitCommonFileSignature(path)
-    if (signature !== null) {
-      signatures.set(path, signature)
-    }
-  })
-  return signatures
-}
-
-async function snapshotPrimaryCheckoutSignatures(
-  commonDirPath: string
-): Promise<Map<string, string>> {
-  const signatures = new Map<string, string>()
-  await Promise.all(
-    PRIMARY_CHECKOUT_METADATA_FILES.map(async (name) => {
-      const signature = await gitCommonFileSignature(join(commonDirPath, name))
-      if (signature !== null) {
-        signatures.set(name, signature)
-      }
-    })
-  )
-  return signatures
-}
 
 async function snapshotGitCommon(
   commonDirPath: string,
@@ -131,6 +107,22 @@ export type GitCommonPollingOptions = {
 const DIR_GATE_MISS_TICKS_TO_DISTRUST = 2
 
 export async function startGitCommonPolling(
+  ...args: Parameters<typeof startGitCommonPollingInProcess>
+): Promise<GitCommonPollingSubscription> {
+  if (isWorktreeCatalogHostAvailable()) {
+    try {
+      return await startHostedGitCommonPolling(...args)
+    } catch (error) {
+      console.warn(
+        '[worktree-catalog] git-common polling host unavailable; falling back in-process:',
+        error instanceof Error ? error.message : String(error)
+      )
+    }
+  }
+  return startGitCommonPollingInProcess(...args)
+}
+
+export async function startGitCommonPollingInProcess(
   commonDirPath: string,
   onEvents: (events: WorktreeBasePollEvent[]) => void,
   pollIntervalMs: number,

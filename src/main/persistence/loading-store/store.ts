@@ -33,6 +33,7 @@ import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/p
 import { writeVersionedProfileStateExport } from '../profile-state/legacy-json/profile-state-versioned-export'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
+import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
 import {
   beginProfileStateMaintenance,
   freezeProfileStateWrites,
@@ -133,6 +134,7 @@ export class Store {
       this.runtime.loadNeedsSave = true
     }
     this.state = initialState
+    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
     this.runtime.state = this.state
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,

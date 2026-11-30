@@ -25,6 +25,7 @@ import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
+import { invalidateWorktreeMetaStructureIndex } from './worktree-meta-structure-index'
 
 type MetadataRuntime = Pick<StoreRuntimeState, 'state'> &
   Partial<Pick<StoreRuntimeState, 'worktreeMetaWriteListeners'>>
@@ -56,6 +57,25 @@ function migrateLegacyWorktreeMetadata(
   if (!meta || (meta.hostId !== undefined && meta.hostId !== executionHostId)) {
     return false
   }
+  const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)
+  const existingAliases = state.worktreeIdentityAliases?.[alias]
+  if (
+    meta.instanceId &&
+    meta.hostId === executionHostId &&
+    existingAliases &&
+    existingAliases.length === 1
+  ) {
+    const existingKey = existingAliases[0]
+    const existingIdentity = state.worktreeMetaByIdentity?.[existingKey]
+    if (
+      existingIdentity &&
+      existingKey.startsWith('wt2:') &&
+      existingIdentity.instanceId === meta.instanceId &&
+      existingIdentity.hostId === executionHostId
+    ) {
+      return false
+    }
+  }
   state.worktreeMetaByIdentity ??= {}
   state.worktreeIdentityAliases ??= {}
   let changed = false
@@ -81,8 +101,7 @@ function migrateLegacyWorktreeMetadata(
     }
     changed = true
   }
-  const alias = composeWorktreeHostIdentity(executionHostId, worktreeId)
-  const aliases = state.worktreeIdentityAliases[alias] ?? []
+  const aliases = existingAliases ?? []
   if (aliases.length === 0) {
     state.worktreeIdentityAliases[alias] = [identityKey]
     changed = true
@@ -109,6 +128,7 @@ export function removeWorktreeMetadataForHost(
     delete state.worktreeIdentityAliases?.[alias]
     changed = true
   }
+  invalidateWorktreeMetaStructureIndex()
   return pruneUnreferencedWorktreeIdentityMeta(state) || changed
 }
 
@@ -203,7 +223,11 @@ export function setWorktreeMetaForHost(
   state.worktreeIdentityAliases[alias] = [identityKey]
   // Only the first known host owns the legacy locator projection.
   if (!legacy || legacy.hostId === executionHostId) {
+    const isNewKey = !Object.hasOwn(state.worktreeMeta, worktreeId)
     state.worktreeMeta[worktreeId] = updated
+    if (isNewKey) {
+      invalidateWorktreeMetaStructureIndex()
+    }
   }
   const singleWorkspaceUnmoved =
     !migrated &&

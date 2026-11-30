@@ -8,6 +8,10 @@ import {
   type WorktreeHeadIdentityCache
 } from './worktree-head-identity-reader'
 import {
+  isWorktreeCatalogHostAvailable,
+  readHostedGitCommonHeadIdentities
+} from '../../../workspaces/catalog/worker/worktree-catalog-host-client'
+import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
   headIdentityEntryKey,
@@ -187,11 +191,17 @@ export async function refreshWorktreeHeadIdentities(
   }
   state.inFlight = true
   try {
-    const { identities, complete, headlessEntryKeys } = await readGitCommonHeadIdentities(
-      host.path,
-      state.cache,
-      effectiveScope
-    )
+    const { identities, complete, headlessEntryKeys } = isWorktreeCatalogHostAvailable()
+      ? await readHostedGitCommonHeadIdentities(host.path, state.cache, effectiveScope).catch(
+          (error) => {
+            console.warn(
+              '[worktree-catalog] head-identity host unavailable; falling back in-process:',
+              error
+            )
+            return readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
+          }
+        )
+      : await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
     if (host.disposed || host.mainWindow.isDestroyed()) {
       return
     }

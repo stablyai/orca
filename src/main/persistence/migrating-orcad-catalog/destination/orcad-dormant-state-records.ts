@@ -8,6 +8,7 @@ import type { WorkspaceLineage, WorktreeLineage } from '../../../../shared/workt
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { omitDefaultWorktreeMetaFields } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { assertOrcadDestinationCanonicalMetadata } from './orcad-destination-worktree-metadata'
+import { invalidateWorktreeMetaStructureIndex } from '../../loading-store/worktree-metadata/worktree-meta-structure-index'
 import { assertSameValue } from '../catalog-commit/orcad-catalog-row-identity'
 import {
   mergeRetiredNameRegistries,
@@ -127,6 +128,9 @@ export function applyPreparedOrcadMigrationDormantState(
 ): void {
   for (const entry of prepared.newWorktreeMeta) {
     state.worktreeMeta[entry.key] = entry.value
+  }
+  if (prepared.newWorktreeMeta.length > 0) {
+    invalidateWorktreeMetaStructureIndex()
   }
   applyImportedLineage(prepared.lineage, state)
   for (const preset of prepared.newSparsePresets) {

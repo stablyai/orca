@@ -22,6 +22,7 @@ import {
   pruneUnreferencedWorktreeIdentityMeta,
   removeWorktreeMetadataForHost
 } from '../loading-store/worktree-metadata/worktree-identity-metadata'
+import { invalidateWorktreeMetaStructureIndex } from '../loading-store/worktree-metadata/worktree-meta-structure-index'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { fillDefaultWorktreeMetaFields } from '../../../shared/worktree/metadata/meta-persisted-defaults'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
@@ -89,6 +90,7 @@ export function gcStaleWorktreeMeta(state: PersistedState): number {
       continue
     }
     delete state.worktreeMeta[key]
+    invalidateWorktreeMetaStructureIndex()
     delete state.worktreeLineageById[key]
     delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(key)]
     delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(key)]
