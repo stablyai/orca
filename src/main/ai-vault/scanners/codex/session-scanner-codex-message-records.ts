@@ -6,6 +6,7 @@ import { normalizePromptField } from '../../../../shared/agent-status/contracts/
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import type { SessionAccumulator } from '../../session-scanner-types'
 import { asRecord } from '../../parsing/session-record-fields'
+import { extractString } from '../../../../shared/text/trimmed-string'
 import {
   extractContentText,
   extractPreviewContentText
@@ -27,14 +28,17 @@ export function consumeCodexResponseMessage(
   if (setTitle) {
     accumulator.title = extractContentText(payload.content)
   }
-  addSessionContent(accumulator, role, payload.content, timestamp)
+  addSessionContent(accumulator, role, payload.content, timestamp, {
+    messageId: extractString(payload.id)
+  })
   return setTitle && Boolean(accumulator.title)
 }
 
 export function consumeCodexCompletedMessage(
   accumulator: SessionAccumulator,
   payload: Record<string, unknown>,
-  timestamp: unknown
+  timestamp: unknown,
+  anchor?: string | null
 ): boolean {
   publishCodexCompletedTool(accumulator, payload, timestamp)
   const item = asRecord(payload.item)
@@ -57,7 +61,9 @@ export function consumeCodexCompletedMessage(
       accumulator.title = extractContentText(item.content)
     }
   }
-  addSessionContent(accumulator, isUser ? 'user' : 'assistant', item.content, timestamp)
+  addSessionContent(accumulator, isUser ? 'user' : 'assistant', item.content, timestamp, {
+    messageId: anchor ?? extractString(item.id) ?? extractString(payload.id)
+  })
   return setTitle && Boolean(accumulator.title)
 }
 
@@ -78,6 +84,8 @@ export function consumeCodexLegacyEventMessage(
       accumulator.title = extractContentText(payload.message)
     }
   }
-  addSessionContent(accumulator, isUser ? 'user' : 'assistant', payload.message, timestamp)
+  addSessionContent(accumulator, isUser ? 'user' : 'assistant', payload.message, timestamp, {
+    messageId: extractString(payload.id)
+  })
   return setTitle && Boolean(accumulator.title)
 }
