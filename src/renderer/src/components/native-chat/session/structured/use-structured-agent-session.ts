@@ -270,6 +270,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     railOutline: transportEnabled ? railOutline : null,
     loadingOlder: transportEnabled && loadingOlder,
     olderHistoryGeneration,
+    oldestHistorySequence: state.items[0]?.sequence,
     initialHistoryAutoLoad,
     loadOlder,
     retainHistory,

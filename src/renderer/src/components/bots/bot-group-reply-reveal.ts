@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-catalog'
@@ -128,6 +128,10 @@ export function useBotGroupReplyJump({
 }) {
   const [missingReply, setMissingReply] = useState(false)
   const [stoppedPageReveal, setStoppedPageReveal] = useState<BotGroupReplyReveal | null>(null)
+  const observedPage = useRef<{
+    reveal: BotGroupReplyReveal
+    promise: ReturnType<BotGroupSession['loadOlder']>
+  } | null>(null)
   const { data, readForReveal, earlierSequence, loadEarlierPage } = transcript
   const { contentRef, revealRow } = follow
   const selectedReply = replyReveal?.kind === 'reply' ? replyReveal.reply : null
@@ -229,12 +233,16 @@ export function useBotGroupReplyJump({
         (targetSession?.readCurrent && !targetSession.hasOlder)
       ) {
         finish(true)
-      } else if (
-        targetSession?.readCurrent &&
-        targetSession.hasOlder &&
-        !targetSession.loadingOlder
-      ) {
-        void targetSession.loadOlder().then((result) => {
+      } else if (targetSession?.readCurrent && targetSession.hasOlder) {
+        const promise = targetSession.loadOlder()
+        if (
+          observedPage.current?.reveal === replyReveal &&
+          observedPage.current.promise === promise
+        ) {
+          return
+        }
+        observedPage.current = { reveal: replyReveal, promise }
+        void promise.then((result) => {
           if (
             pending.get(tabId) === replyReveal &&
             (result === 'failed' || result === 'unchanged' || result === 'exhausted')
