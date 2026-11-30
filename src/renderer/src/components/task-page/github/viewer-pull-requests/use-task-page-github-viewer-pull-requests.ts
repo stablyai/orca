@@ -40,8 +40,6 @@ export type ViewerPullRequestListState = {
   loading: boolean
   loadingPage: number | null
   failures: ViewerPullRequestFailure[]
-  /** Every account failed, so the list cannot claim to be empty. */
-  failedEverywhere: boolean
   /** No added project resolved to a GitHub account to search as. */
   noAccounts: boolean
 }
@@ -63,7 +61,6 @@ const IDLE_STATE: ViewerPullRequestListState = {
   loading: false,
   loadingPage: null,
   failures: [],
-  failedEverywhere: false,
   noAccounts: false
 }
 
@@ -184,9 +181,6 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
   const loadPage = useCallback(
     async (page: number, options: { refresh: boolean }) => {
       const generation = ++generationRef.current
-      if (options.refresh) {
-        checkReadsRef.current.clear()
-      }
       setState((current) => ({
         ...(current.requestKey === requestKey ? current : { ...IDLE_STATE, requestKey }),
         loading: true,
@@ -209,14 +203,17 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
             ...current,
             loading: false,
             loadingPage: null,
-            failures: [{ key: 'all', host: '', login: null, message: errorMessage(error) }],
-            failedEverywhere: true
+            failures: [{ key: 'all', host: '', login: null, message: errorMessage(error) }]
           }))
         }
         return
       }
       if (generation !== generationRef.current) {
         return
+      }
+      if (page === 0) {
+        // Page zero replaces every row, so earlier check reads no longer describe what is shown.
+        checkReadsRef.current.clear()
       }
       setState((current) => {
         const base = current.requestKey === requestKey ? current : { ...IDLE_STATE, requestKey }
@@ -227,13 +224,12 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
             page === 0
               ? [result.items]
               : [...base.pages.slice(0, page), result.items, ...base.pages.slice(page + 1)],
-          currentPage: page,
+          // A loaded page picked while this one loaded keeps the view.
+          currentPage: page === 0 || base.loadingPage === page ? page : base.currentPage,
           hasMore: result.hasMore,
           loading: false,
           loadingPage: null,
           failures: result.failures,
-          failedEverywhere:
-            plan.accounts.length > 0 && result.failures.length === plan.accounts.length,
           noAccounts: plan.accounts.length === 0
         }
       })
@@ -254,7 +250,7 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
   const showViewerPage = useCallback(
     (page: number) => {
       if (state.pages[page]) {
-        setState((current) => ({ ...current, currentPage: page }))
+        setState((current) => ({ ...current, currentPage: page, loadingPage: null }))
         return
       }
       void loadPage(page, { refresh: false })

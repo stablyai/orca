@@ -34,7 +34,8 @@ export function TaskPageGitHubViewerPullRequestList({
     !showSkeleton &&
     !viewer.loading &&
     viewer.items.length === 0 &&
-    !viewer.failedEverywhere &&
+    // A failed account may hold matches, so an empty merge proves nothing.
+    viewer.failures.length === 0 &&
     viewer.pages.length > 0
   return (
     <div className="@container flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">

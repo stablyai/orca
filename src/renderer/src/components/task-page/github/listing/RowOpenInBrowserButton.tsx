@@ -19,6 +19,8 @@ export function TaskPageGitHubRowOpenInBrowserButton({ url }: { url: string }): 
             event.stopPropagation()
             openAppHttpLink(url, { event })
           }}
+          // The row opens the PR page on Enter and Space; this button's own activation must win.
+          onKeyDown={(event) => event.stopPropagation()}
           aria-label={label}
         >
           <ExternalLink className="size-3" />

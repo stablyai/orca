@@ -75,7 +75,6 @@ function viewerState(overrides: Partial<ViewerPullRequestList> = {}): ViewerPull
     loading: false,
     loadingPage: null,
     failures: [],
-    failedEverywhere: false,
     noAccounts: false,
     active: true,
     queryAnchored: true,
@@ -141,6 +140,11 @@ export const everyoneNotAllowed = defineFixture({
 export const oneAccountFailed = defineFixture({
   width: 1180,
   render: () => <List viewer={viewerState({ failures: [failure] })} />
+})
+
+export const oneAccountFailedNoRows = defineFixture({
+  width: 1180,
+  render: () => <List viewer={viewerState({ failures: [failure], items: [], pages: [[]] })} />
 })
 
 export const empty = defineFixture({

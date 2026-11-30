@@ -19,6 +19,7 @@ export function TaskProjectSourceScopeRow({
   return (
     <button
       type="button"
+      aria-pressed={option.selected}
       onClick={option.onSelect}
       onMouseDown={(event) => event.preventDefault()}
       onMouseEnter={onHover}
