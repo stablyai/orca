@@ -61,6 +61,8 @@ export function normalizeProviderEvent(input: {
   previousOpenCodeMainAgent?: AgentMainAgentStatus
   /** A new Claude prompt_id opened the turn on this event. */
   opensTurn?: boolean
+  /** True when readPaneSessionContext proved the Antigravity transcript starts with SYSTEM_MESSAGE. */
+  antigravityChildTranscript?: boolean
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
@@ -120,7 +122,14 @@ export function normalizeProviderEvent(input: {
           ) ||
           ''
       }
-      payload = normalizeAntigravityEvent(state, eventName, promptText, paneKey, hookPayload)
+      payload = normalizeAntigravityEvent(
+        state,
+        eventName,
+        promptText,
+        paneKey,
+        hookPayload,
+        input.antigravityChildTranscript
+      )
       break
     case 'amp':
       payload = normalizeAmpEvent(state, eventName, promptText, paneKey, hookPayload)
