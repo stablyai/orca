@@ -120,9 +120,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       return {
         get text() {
           try {
-            if (items) {
-              const route = sources.routeIdleItems(botId, sessionId, items)
-              idle = route ? botIdleItemsNote(idleSaid, sessionId, items, route) : null
+            if (work) {
+              // No idle items still routes, so the chat lineages drop what they watched.
+              const candidates = items ?? []
+              const route = sources.routeIdleItems(botId, sessionId, candidates)
+              idle = route ? botIdleItemsNote(idleSaid, sessionId, candidates, route) : null
             }
           } catch {
             idle = null

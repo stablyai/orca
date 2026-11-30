@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { DndContext } from '@dnd-kit/core'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '../ui/tooltip'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { useAppStore } from '@/store/index'
@@ -63,6 +63,12 @@ function bridge(): unknown {
     get: (target, key) => (typeof key === 'string' && key in target ? target[key] : namespace())
   })
 }
+
+// The + menu's body is a lazy chunk; load it once up front so a cold transform (slow CI
+// workers) is not charged to the first menu open's wait.
+beforeAll(async () => {
+  await import('./create-menu/TabBarNewTabMenuContent')
+})
 
 beforeEach(() => {
   vi.stubGlobal('api', bridge())
