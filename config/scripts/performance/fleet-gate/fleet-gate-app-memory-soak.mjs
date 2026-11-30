@@ -13,6 +13,7 @@ import {
 import { removeRunDir } from './fleet-gate-run-dirs.mjs'
 import { closeStartupDialogs } from './fleet-gate-scenarios.mjs'
 import { readFleetCensus, SEED_SHAPE } from './fleet-gate-synthetic-seed.mjs'
+import { soakDiag } from './fleet-gate-soak-diag.mjs'
 
 const SOAK_LOW = 10
 const SOAK_HIGH = 200
@@ -361,6 +362,7 @@ export async function appMemorySoakOnce({
       } else if (result.baselineOrigin !== undefined && origin !== result.baselineOrigin) {
         result.incomplete.push(`soak: the window reloaded before ${name}`)
       }
+      await soakDiag({ app: copy.app, page: copy.page, census, name })
       return reading === null || origin !== before ? null : { ...reading, origin }
     }
 
