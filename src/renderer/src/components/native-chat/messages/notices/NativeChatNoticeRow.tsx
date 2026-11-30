@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
@@ -86,6 +88,7 @@ export function NativeChatNoticeRow({
 }): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
+  const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
@@ -289,9 +292,10 @@ export function NativeChatNoticeRow({
           : (agentSessionRestartNoteText(block.text, t) ?? agentSessionGoalControlWords(block.text))
   const failureDetail = agentSessionFailureDetailText(failure)
   // The chat's current stop is the dock's card; a pure past one leaves only Antigravity's sign-in offer.
-  // Mixed-block system messages fall through so their notice text and details stay visible.
+  // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.
   if (
     suppressUsageLimitRow &&
+    !inSubagentSheet &&
     block.orcaStop === undefined &&
     failure?.kind === 'usageLimitReached'
   ) {

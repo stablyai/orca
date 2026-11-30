@@ -18,6 +18,7 @@ import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
 import { useNativeChatAntigravityAuth } from '../../antigravity-auth/native-chat-antigravity-auth'
 import { antigravityNoticeOffersAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { nativeChatUsageLimitNoticeBlock } from './native-chat-usage-limit-notice-row'
 import {
   NO_LEAVING_TURNS,
@@ -25,6 +26,8 @@ import {
 } from '../turns/use-native-chat-quiet-turn-leave'
 
 /** Choose slots/activity together so reasoning shown by the activity line never also gets a transcript row. */
+
+const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 
 const NO_ROWS: readonly NativeChatMessage[] = []
 export function useNativeChatTranscriptSlots({
@@ -49,26 +52,30 @@ export function useNativeChatTranscriptSlots({
   liveLine: NativeChatLiveLine | null
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
+  const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
   const authDetection = antigravityAuth?.detection ?? null
   const authOwnLogin = antigravityAuth?.ownLogin ?? false
   const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
+  // Subagent sheets have no dock card of their own, so keep their usage-limit rows visible.
   const usageLimitNoticeDraws = useMemo<((message: NativeChatMessage) => boolean) | undefined>(
     () =>
-      authDetection
-        ? (message) => {
-            const block = nativeChatUsageLimitNoticeBlock(message)
-            return (
-              block !== null &&
-              antigravityNoticeOffersAuthRecovery(
-                { detection: authDetection, ownLogin: authOwnLogin, keyAndAdc: authKeyAndAdc },
-                agentName,
-                block
+      inSubagentSheet
+        ? ALWAYS_DRAW_USAGE_LIMIT
+        : authDetection
+          ? (message) => {
+              const block = nativeChatUsageLimitNoticeBlock(message)
+              return (
+                block !== null &&
+                antigravityNoticeOffersAuthRecovery(
+                  { detection: authDetection, ownLogin: authOwnLogin, keyAndAdc: authKeyAndAdc },
+                  agentName,
+                  block
+                )
               )
-            )
-          }
-        : undefined,
-    [authDetection, authOwnLogin, authKeyAndAdc, agentName]
+            }
+          : undefined,
+    [inSubagentSheet, authDetection, authOwnLogin, authKeyAndAdc, agentName]
   )
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()

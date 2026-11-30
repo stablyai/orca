@@ -32,6 +32,8 @@ export type UsageLimitRowWordsInput = {
   formatAutoFullTime?: (copyKey: string) => string | null
   /** The schedule is exactly when Continue applies. */
   sameTime: boolean
+  /** False while mutating controls (including Cancel) are disabled on a retained pending card. */
+  actionable?: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
   limitedAccount?: string
 }
@@ -69,9 +71,10 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
         )
       : t('components.native-chat.usageLimitActions.statusUnknown', 'Reset time unknown.')
   }
-  // In ready, never assert an inaccurate clock time; still announce when auto-continue is scheduled.
+  // In ready, never assert an inaccurate clock time; only announce Cancel in More while actionable.
+  const canAnnounceCancel = auto?.kind === 'scheduled' && input.actionable !== false
   if (phase === 'ready' && input.usageAgain) {
-    return auto?.kind === 'scheduled'
+    return canAnnounceCancel
       ? t(
           'components.native-chat.usageLimitActions.statusHasUsageAutoScheduled',
           '{{agent}} has usage again. Automatic continuation is scheduled; open More actions to cancel it.',
@@ -82,7 +85,7 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
         })
   }
   if (phase === 'ready') {
-    return auto?.kind === 'scheduled'
+    return canAnnounceCancel
       ? t(
           'components.native-chat.usageLimitActions.statusCanContinueNowAutoScheduled',
           '{{agent}} can continue now. Automatic continuation is scheduled; open More actions to cancel it.',

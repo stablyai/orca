@@ -180,6 +180,7 @@ export function NativeChatUsageLimitCard({
         ? (copyKey) => formatCardClock(scheduled.resetsAt, copyKey)
         : undefined,
       sameTime,
+      actionable,
       ...(view.usageLimitLimitedAccount !== undefined
         ? { limitedAccount: view.usageLimitLimitedAccount }
         : {})
