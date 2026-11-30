@@ -6738,7 +6738,8 @@
         "retry": "Réessayer",
         "discard": "Abandonner",
         "mayHaveArrived": "Peut-être reçu.",
-        "replyingTo": "Réponse à : {{question}}. Aller à la question"
+        "replyingTo": "Réponse à : {{question}}. Aller à la question",
+        "withdrew": "· question retirée"
       },
       "comment": {
         "offline": "{{host}} est hors ligne. Votre commentaire est conservé ; Commenter fonctionnera de nouveau à son retour.",
@@ -6848,6 +6849,7 @@
         "replaced": "L’agent a posé une nouvelle question. Lisez-la, puis répondez.",
         "replacedByNewer": "Remplacée par une question plus récente",
         "skipped": "Ignorées",
+        "withdrawn": "Retirée",
         "notNow": "Pas maintenant",
         "heldImagesLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} photos. Retirez-en quelques-unes et réessayez.",
         "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Retirez-en quelques-uns et réessayez."

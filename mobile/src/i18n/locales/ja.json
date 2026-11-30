@@ -6544,7 +6544,8 @@
         "retry": "再試行",
         "discard": "破棄",
         "mayHaveArrived": "届いている可能性があります。",
-        "replyingTo": "返信先: {{question}}。質問へ移動"
+        "replyingTo": "返信先: {{question}}。質問へ移動",
+        "withdrew": "が質問を取り下げました"
       },
       "comment": {
         "offline": "{{host}} はオフラインです。コメントは保持され、オンラインに戻ると「コメント」を再び使えます。",
@@ -6650,6 +6651,7 @@
         "replaced": "Agent が新たな質問をしました。確認してから返信してください。",
         "replacedByNewer": "新しい質問に置き換えられました",
         "skipped": "スキップ済み",
+        "withdrawn": "取り下げ済み",
         "notNow": "後で",
         "heldImagesLimit": "回答は1件のコメントとして送信され、写真は{{max}}枚までです。いくつか削除して、もう一度お試しください。",
         "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。いくつか削除して、もう一度お試しください。"

@@ -173,6 +173,25 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       reason: await readTextOrFileFlag(flags, cwd, 'reason', true)
     })
   },
+  'bot item ask withdraw': async (ctx) => {
+    const { flags, cwd } = ctx
+    const params = {
+      item: itemId(flags),
+      ask: getRequiredStringFlag(flags, 'ask'),
+      reason: await readTextOrFileFlag(flags, cwd, 'reason', true)
+    }
+    try {
+      await write(ctx, 'bots.items.withdrawAsk', params)
+    } catch (error) {
+      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          "This Orca host can't withdraw questions yet. Update Orca on that host, then run this again."
+        )
+      }
+      throw error
+    }
+  },
   'bot item link': async (ctx) => {
     await write(ctx, 'bots.items.link', {
       item: itemId(ctx.flags),

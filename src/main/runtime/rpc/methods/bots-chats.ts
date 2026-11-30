@@ -132,6 +132,45 @@ export function botChatTakingMailNow(
   return { title: live.conversationName ?? null, sessionId: live.sessionId }
 }
 
+/** Whether the named chat is confirmed closed: every record of its /clear lineage reads back on its
+ *  own, and the chat it runs now had its tab closed. Anything less is unknown, never closed: no host
+ *  or records store yet, a read that fails, a record not loaded, or one flagged unreadable at the
+ *  root, between or at the tip (its salvaged view proves nothing), a store that can't say which are
+ *  unreadable, or a chat that takes no mail for another reason (another host, a background run). */
+export async function botChatKnownClosedToMail(
+  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost' | 'getOrchestrationDb'>,
+  id: string
+): Promise<boolean> {
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  try {
+    const store = readAgentSessionRecordStore()
+    if (!store || !isOrcaSessionId(id)) {
+      return false
+    }
+    let root: AgentSessionConversationView | null = null
+    const seen = new Set<string>()
+    for (let hop: string | null = id; hop !== null;) {
+      if (seen.has(hop) || store.isSessionUnreadable?.(hop) !== false) {
+        return false
+      }
+      seen.add(hop)
+      const record = store.getRecord(hop)
+      if (!record) {
+        return false
+      }
+      root ??= record
+      hop = clearedInto(record)
+    }
+    if (!root) {
+      return false
+    }
+    const reach = structuredSessionMailReach(store, root, runtime.getOrchestrationDb())
+    return reach.kind === 'ended' && reach.reason === 'closed'
+  } catch {
+    return false
+  }
+}
+
 /** `bot list`'s count of a bot's chats, naming the asking one when it is among them. */
 export function botChatsSummary(
   chats: readonly BotChatRow[]

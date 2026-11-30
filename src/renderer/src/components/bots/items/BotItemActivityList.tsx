@@ -123,6 +123,14 @@ function EventBody({ event, item }: { event: BotItemEvent; item: BotItem }): Rea
     }
     case 'status': {
       const note = str(data.note)
+      if (data.cause === 'withdrawn') {
+        return (
+          <>
+            {by} {t('bots.items.activity.withdrew', 'withdrew the question')}
+            {note ? `: ${note}` : null}
+          </>
+        )
+      }
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
       return (

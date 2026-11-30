@@ -94,6 +94,19 @@ export const BotItemsCancel = lazyZodSchema(() =>
   })
 )
 
+/** `orca bot item ask withdraw`: the bot takes back its open question, named by its ask id,
+ *  when what it asked for is no longer needed. */
+export const BotItemsWithdrawAsk = lazyZodSchema(() =>
+  z.object({
+    ...Caller,
+    item: Item,
+    ask: requiredString(
+      'Name the question by its ask id: --ask e<id> (from `orca bot item show`).'
+    ),
+    reason: requiredString('Withdrawing needs a reason: --reason "<what is true now>"')
+  })
+)
+
 export const BotItemsLink = lazyZodSchema(() =>
   z.object({
     ...Caller,

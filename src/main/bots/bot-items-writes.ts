@@ -2,6 +2,8 @@
 // bot that made one with `--for`; the rest only on open ones), any agent linking its own work to any
 // open item, and Orca linking a worker started for an item.
 import {
+  BOT_ITEM_LIMITS,
+  botItemEventId,
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemCommentImage
@@ -81,6 +83,49 @@ export class BotItemsWrites extends BotItemsEdits {
         ...(actsFor ? { actsFor } : {})
       }
       const mail = mailsItemChat(item, actor)
+      return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now) }
+    })
+  }
+
+  /** The bot takes back its open question, named by `ask`, once what it asked for is no longer
+   *  needed: the item returns to In progress with the reason as its line. A question already
+   *  answered, replaced or closed is refused, so a late withdraw never overrides the owner. A
+   *  snooze stays. `itemChatClosed`: another chat withdrew it while the item's chat was confirmed
+   *  closed, so the mail falling back to that chat is only its own echo. */
+  withdrawAsk(
+    uid: string,
+    ask: number,
+    reason: string,
+    actor: BotItemBotActor,
+    now = Date.now(),
+    itemChatClosed = false
+  ): BotItemWriteOutcome {
+    const note = botItemWithdrawReason(reason)
+    return this.transaction(() => {
+      const item = this.requireItem(uid)
+      // Ownership first; a closed item has no open question, so it refuses as one.
+      if (actor.botId !== item.ownerBotId) {
+        throw new BotItemError(
+          'not_owner',
+          `Item ${item.number} belongs to another bot. Read it, or ask its bot.`
+        )
+      }
+      if (this.openAskOf(item) !== ask) {
+        throw new BotItemError(
+          'question_closed',
+          `Item ${item.number}'s question ${botItemEventId(ask)} is no longer open (answered, replaced or closed). Nothing changed. Read it with \`orca bot item show ${item.number}\`.`
+        )
+      }
+      this.writeStatus(uid, 'working', null, actor, now)
+      const mail = mailsItemChat(item, actor)
+      const data = {
+        from: item.status,
+        to: 'working',
+        cause: 'withdrawn',
+        note,
+        ask,
+        ...(mail && itemChatClosed ? { itemChatClosed: true } : {})
+      }
       return { uid, eventId: this.appendEvent(uid, 'status', actor, data, mail, now) }
     })
   }
@@ -217,4 +262,22 @@ export class BotItemsWrites extends BotItemsEdits {
       return { uid, eventId }
     })
   }
+}
+
+/** A withdraw's reason as the item shows it: one plain sentence, up to the limit. */
+export function botItemWithdrawReason(reason: string): string {
+  const note = reason.trim()
+  if (!note) {
+    throw new BotItemError(
+      'invalid_argument',
+      'Withdrawing needs a reason: --reason "<what is true now>". Nothing changed.'
+    )
+  }
+  if (/[\r\n]/.test(note) || note.length > BOT_ITEM_LIMITS.withdrawReason) {
+    throw new BotItemError(
+      'invalid_argument',
+      `Keep the reason to one plain sentence about what is true now, up to ${BOT_ITEM_LIMITS.withdrawReason} characters, with no commands or output. Nothing changed.`
+    )
+  }
+  return note
 }

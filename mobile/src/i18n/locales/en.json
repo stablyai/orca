@@ -6578,6 +6578,7 @@
         "canceled": "canceled this",
         "reopened": "reopened this",
         "moved": "moved this to",
+        "withdrew": "withdrew the question",
         "madeNeedsYou": "added this item as Needs you",
         "made": "added this item",
         "linked": "linked {{links}}",
@@ -6732,6 +6733,7 @@
         "replaced": "The agent asked a new question. Read it, then reply.",
         "replacedByNewer": "Replaced by a newer question",
         "skipped": "Skipped",
+        "withdrawn": "Withdrawn",
         "notNow": "Not now",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again."

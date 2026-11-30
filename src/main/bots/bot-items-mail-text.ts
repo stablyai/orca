@@ -231,7 +231,10 @@ function changeWords(event: BotItemEventRecord): string | null {
       return isAnswer(event) ? `answered your question ${str(event.data.answers)}` : 'commented'
     case 'status': {
       const note = str(event.data.note)
-      const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
+      const words =
+        event.data.cause === 'withdrawn'
+          ? 'withdrew the question, so it is In progress again'
+          : statusWords(statusOf(event.data.from), statusOf(event.data.to))
       return `${words}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
     }
     case 'edited':

@@ -1,6 +1,8 @@
 // What one write changed on a chat's items, when that chat didn't make it: owner and other-agent changes
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
-// note; same-bot sibling-chat changes only show the passive chat note without waking the bot.
+// note; same-bot sibling-chat changes only show the passive chat note without waking the bot,
+// except a withdrawn question, which wakes the item's chat, or the chat its mail falls back to once
+// that chat closed, to pick its work back up.
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
@@ -104,10 +106,28 @@ async function claimItemMailUploads(
 
 const notedSelfEchoes = new WeakMap<object, Set<number>>()
 
-function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
+const WORK_HANDED_OVER =
+  "[Orca: This item's chat takes no mail now, so the work it held comes to this chat: pick it back up here.]"
+
+/** Every change is this bot's own, from another of its chats, so that chat only notes it. A
+ *  withdrawn question is no echo, since the work it held waits in the item's chat, which wakes for
+ *  it; unless that mail lands (`landsIn`, a chat root) in the very chat that withdrew it, and the
+ *  item's chat was confirmed closed when it did. A chat that closed after, or one unread then,
+ *  leaves its work there. */
+export function isSameBotSelfEcho(
+  botId: string,
+  changes: BotItemMail['changes'],
+  landsIn?: string
+): boolean {
   return (
     changes.length > 0 &&
-    changes.every(({ event }) => event.actor.kind === 'bot' && event.actor.botId === botId)
+    changes.every(
+      ({ event }) =>
+        event.actor.kind === 'bot' &&
+        event.actor.botId === botId &&
+        (event.data.cause !== 'withdrawn' ||
+          (event.actor.chatId === landsIn && event.data.itemChatClosed === true))
+    )
   )
 }
 
@@ -136,8 +156,14 @@ export async function sendBotItemMail(
   if (!mail || !bot) {
     return true
   }
-  const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   let sessionId = await botMailSession(runtime, bot, owed.chatId)
+  // Where it lands decides whether a withdrawal is news there: its item's chat may fall back to the
+  // Home Chat that withdrew it.
+  const withdrawn = owed.changes.some(({ event }) => event.data.cause === 'withdrawn')
+  const landsIn = withdrawn ? runtime.botItems.chatRootOf(sessionId) : undefined
+  const selfEcho = isSameBotSelfEcho(bot.id, owed.changes, landsIn)
+  // A withdrawal mailed here instead of the item's chat hands this chat the work it held.
+  const handedOver = landsIn !== undefined && landsIn !== owed.chatId
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
@@ -203,9 +229,13 @@ export async function sendBotItemMail(
       to,
       type: 'status',
       subject: mail.subject,
-      body: expired.size
-        ? `${delivered.body}\n\n[Orca: Some of the owner's attachments expired before delivery.]`
-        : delivered.body,
+      body: [
+        delivered.body,
+        ...(expired.size
+          ? ["[Orca: Some of the owner's attachments expired before delivery.]"]
+          : []),
+        ...(handedOver ? [WORK_HANDED_OVER] : [])
+      ].join('\n\n'),
       payload,
       orcaAuthored: 'item-mail'
     })

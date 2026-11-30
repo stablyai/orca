@@ -5,10 +5,12 @@ import {
   BotItemsComment,
   BotItemsDone,
   BotItemsLink,
-  BotItemsSet
+  BotItemsSet,
+  BotItemsWithdrawAsk
 } from '../../../../shared/rpc-contract/bots-items-params'
 
 import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
+import { parseBotItemEventId } from '../../../../shared/bots/bot-items'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
@@ -30,6 +32,7 @@ import { commentAsMaker } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { parseItemLink, resolveItem, writeResult, writerOf } from './bots-items-write-support'
+import { withdrawItemAsk } from './bots-items-withdraw-ask'
 
 const ADD = defineMethod({
   name: 'bots.items.add',
@@ -183,6 +186,26 @@ const LINK = defineMethod({
   }
 })
 
+const WITHDRAW_ASK = defineMethod({
+  name: 'bots.items.withdrawAsk',
+  permission: 'workspace',
+  params: BotItemsWithdrawAsk,
+  handler: async (params, context) => {
+    const writer = writerOf(params, context)
+    const store = context.runtime.botItems.store()
+    const item = await resolveItem(store, params.item)
+    const ask = parseBotItemEventId(params.ask)
+    if (ask === null) {
+      throw new BotItemError(
+        'invalid_argument',
+        `--ask takes the question's ask id, like e41, from \`orca bot item show ${item.number}\`.`
+      )
+    }
+    const outcome = await withdrawItemAsk(context.runtime, store, item, ask, params.reason, writer)
+    return writeResult(context, outcome, writer)
+  }
+})
+
 /** Who started each worker named, read only for a link to someone else's item. */
 function startersOf(
   db: OrchestrationDb,
@@ -196,4 +219,4 @@ function startersOf(
   )
 }
 
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
+export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK, WITHDRAW_ASK]

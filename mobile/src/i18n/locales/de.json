@@ -6568,7 +6568,8 @@
         "retry": "Erneut versuchen",
         "discard": "Verwerfen",
         "mayHaveArrived": "Möglicherweise angekommen.",
-        "replyingTo": "Antwort auf: {{question}}. Zur Frage springen"
+        "replyingTo": "Antwort auf: {{question}}. Zur Frage springen",
+        "withdrew": "· Frage zurückgezogen"
       },
       "comment": {
         "offline": "{{host}} ist offline. Dein Kommentar bleibt erhalten; „Kommentieren“ geht wieder, sobald der Host zurück ist.",
@@ -6676,6 +6677,7 @@
         "replaced": "Der Agent hat eine neue Frage gestellt. Lies sie und antworte dann.",
         "replacedByNewer": "Durch eine neuere Frage ersetzt",
         "skipped": "Übersprungen",
+        "withdrawn": "Zurückgezogen",
         "notNow": "Jetzt nicht",
         "heldImagesLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Fotos aufnimmt. Entferne einige und versuche es erneut.",
         "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Entferne einige und versuche es erneut."
