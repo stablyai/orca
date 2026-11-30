@@ -39,3 +39,19 @@ export function checkWorkerDoneWorkspacePrs(args: {
     )
   }))
 }
+
+/** Formats printed commands for the reporter's terminal: a reminted worker's exported handle names
+ *  none now, its revalidated one does. Classification and parent stay with the settled Dispatch. */
+export function reportingTerminal(
+  reporter: {
+    processIncarnation: () => string | null
+    recovered: { dispatchId: string; handle: string } | null
+  },
+  dispatchId: string,
+  from: string
+): string {
+  const { recovered } = reporter
+  return recovered?.dispatchId === dispatchId && reporter.processIncarnation()
+    ? recovered.handle
+    : from
+}

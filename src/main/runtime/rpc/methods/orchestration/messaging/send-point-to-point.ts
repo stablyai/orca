@@ -1,5 +1,5 @@
 import { withoutCallerWorkspaceCheck } from '../../../../orchestration/db/messages/record-workspace-pr-check'
-import { checkWorkerDoneWorkspacePrs } from './worker-done-workspace-check'
+import { checkWorkerDoneWorkspacePrs, reportingTerminal } from './worker-done-workspace-check'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
@@ -302,17 +302,4 @@ function lifecycleRefusal(args: {
         code: 'sender_not_assignee',
         reason: `Terminal ${from} does not own Dispatch ${dispatch.id}.`
       }
-}
-
-/** Formats printed commands for the reporter's terminal: a reminted worker's exported handle names
- *  none now, its revalidated one does. Classification and parent stay with the settled Dispatch. */
-function reportingTerminal(
-  reporter: Parameters<typeof sendPointToPointMessage>[0]['reporter'],
-  dispatchId: string,
-  from: string
-): string {
-  const { recovered } = reporter
-  return recovered?.dispatchId === dispatchId && reporter.processIncarnation()
-    ? recovered.handle
-    : from
 }
