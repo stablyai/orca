@@ -1408,7 +1408,8 @@
         "noLaunchCommand": "O Orca não conseguiu criar um comando para iniciar {{agent}} aqui.",
         "didNotStart": "{{agent}} não iniciou. Verifique o terminal e tente novamente.",
         "suspended": "{{agent}} está suspenso neste terminal. Traga-o de volta com fg em vez de retomá-lo novamente."
-      }
+      },
+      "startNewSession": "Iniciar nova sessão"
     },
     "agentWatchdog": {
       "killedOom": "{{agent}} foi encerrado porque o sistema ficou sem memória.",

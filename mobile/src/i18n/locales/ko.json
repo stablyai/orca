@@ -1360,7 +1360,8 @@
         "noLaunchCommand": "여기에서 {{agent}}을(를) 시작할 명령을 만들 수 없습니다.",
         "didNotStart": "{{agent}}이(가) 시작되지 않았습니다. 터미널을 확인한 후 다시 시도하세요.",
         "suspended": "{{agent}}이(가) 이 터미널에서 일시 중지되었습니다. 다시 재개하는 대신 fg로 되돌리세요."
-      }
+      },
+      "startNewSession": "새 세션 시작"
     },
     "agentWatchdog": {
       "killedOom": "시스템 메모리가 부족해 {{agent}}이(가) 종료되었습니다.",

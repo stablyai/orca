@@ -1364,7 +1364,8 @@
         "noLaunchCommand": "Orca, {{agent}} başlatmak için bir komut oluşturamadı.",
         "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip yeniden deneyin.",
         "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
-      }
+      },
+      "startNewSession": "Yeni oturum başlat"
     },
     "agentWatchdog": {
       "killedOom": "Sistemin belleği bittiği için {{agent}} sonlandırıldı.",

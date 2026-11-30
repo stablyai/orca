@@ -1364,7 +1364,8 @@
         "noLaunchCommand": "Orca konnte keinen Befehl zum Starten von {{agent}} erstellen.",
         "didNotStart": "{{agent}} wurde nicht gestartet. Prüfe das Terminal und versuche es erneut.",
         "suspended": "{{agent}} ist in diesem Terminal angehalten. Hole es mit fg zurück, statt es erneut fortzusetzen."
-      }
+      },
+      "startNewSession": "Neue Sitzung starten"
     },
     "agentWatchdog": {
       "killedOom": "{{agent}} wurde beendet, weil dem System der Arbeitsspeicher ausging.",

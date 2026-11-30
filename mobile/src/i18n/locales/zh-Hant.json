@@ -1360,7 +1360,8 @@
         "noLaunchCommand": "Orca 無法在此建立啟動 {{agent}} 的命令。",
         "didNotStart": "{{agent}} 未能啟動。請檢查終端機後再試一次。",
         "suspended": "{{agent}} 在此終端機中已暫停。請用 fg 將其帶回，而不是再次繼續工作階段。"
-      }
+      },
+      "startNewSession": "開始新的工作階段"
     },
     "agentWatchdog": {
       "killedOom": "系統記憶體不足，{{agent}} 已被終止。",

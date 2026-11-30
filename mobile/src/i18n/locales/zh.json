@@ -1353,7 +1353,8 @@
         "noLaunchCommand": "Orca 无法在此处生成启动 {{agent}} 的命令。",
         "didNotStart": "{{agent}} 未能启动。请检查终端后重试。",
         "suspended": "{{agent}} 在此终端中已挂起。请用 fg 将其恢复，而不是再次恢复会话。"
-      }
+      },
+      "startNewSession": "开始新会话"
     },
     "pairedServerAsk": {
       "title": "{{from}} 想给这台电脑上的 {{to}} 发消息",
