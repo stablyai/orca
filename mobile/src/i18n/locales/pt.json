@@ -441,7 +441,8 @@
       "copyFailed": "Falha ao copiar",
       "copyMessage": "Copiar mensagem",
       "selectText": "Selecionar texto",
-      "rewind": "Voltar até aqui"
+      "rewind": "Voltar até aqui",
+      "title": "Mensagem"
     },
     "nativeChatImageViewer": {
       "closeImage": "Fechar imagem",
@@ -1326,6 +1327,7 @@
       }
     },
     "messageTime": {
+      "today": "Hoje {{time}}",
       "yesterday": "Ontem {{time}}"
     },
     "pairedServerAsk": {
