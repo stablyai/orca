@@ -36,7 +36,7 @@ import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import {
   ChatWorkerUsageLimitStalls,
   USAGE_LIMIT_STALL_MARGIN_MS,
-  USAGE_LIMIT_STALL_STARTUP_GRACE_MS,
+  USAGE_LIMIT_STALL_STARTUP_DEFER_MS,
   USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
 } from './chat-worker-usage-limit-stall'
 
@@ -419,10 +419,12 @@ it('escalates a usage limit once while Orca keeps continuing the worker, and aga
 it('wakes the coordinator once when a usage-limit hold outlasts the continue Orca promised', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
   // Orca's continue meets the limit again with a later reset: quiet, and the promise still stands.
   observeChatWorkerWorking(SESSION, worker.deps)
   const later = NOW + 3 * 60 * 60_000
   await worker.finishAtUsageLimit('continued', { resetsAt: later })
+  expect(await worker.readReports()).toHaveLength(1)
   // Mail to the held worker waits behind its limit: it is no reason to stay quiet.
   worker.mailWorker('When you resume, also update the changelog.')
   const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
@@ -440,8 +442,8 @@ it('wakes the coordinator once when a usage-limit hold outlasts the continue Orc
   expect(reports[1]).toHaveProperty('stalledSince')
   expect(reports[1]).not.toHaveProperty('orcaContinues')
 
-  // That later continue is the next promise: if it never comes either, one last reminder.
-  worker.restart()
+  // That later continue is the next promise, armed as the reminder went out: if it never comes
+  // either, one last reminder, with Orca running throughout.
   await worker.advanceTo(later + USAGE_LIMIT_STALL_MARGIN_MS - 1)
   expect(await worker.readReports()).toHaveLength(2)
   await worker.advanceTo(later + USAGE_LIMIT_STALL_MARGIN_MS)
@@ -481,7 +483,7 @@ it('re-arms a stall deadline the restart found still pending, and wakes once whe
   expect(await worker.readReports()).toHaveLength(2)
 })
 
-it('gives the continue sweep its startup grace before a deadline that passed while Orca was down', async () => {
+it('holds a deadline that passed while Orca was down until its continue sweep had its chance', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
   expect(await worker.readReports()).toHaveLength(1)
@@ -489,9 +491,18 @@ it('gives the continue sweep its startup grace before a deadline that passed whi
   const back = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS + 60 * 60_000
   await worker.advanceTo(back)
   worker.restart()
-  await worker.advanceTo(back + USAGE_LIMIT_STALL_STARTUP_GRACE_MS - 1)
+  // Orca still has this continue due: the reminder waits for the sweep, then a bounded while more.
+  for (let at = back; at < back + USAGE_LIMIT_STALL_STARTUP_DEFER_MS; at += 30_000) {
+    await worker.advanceTo(at)
+  }
   expect(await worker.readReports()).toHaveLength(1)
-  await worker.advanceTo(back + USAGE_LIMIT_STALL_STARTUP_GRACE_MS)
+  for (
+    let at = back + USAGE_LIMIT_STALL_STARTUP_DEFER_MS;
+    at <= back + 2 * USAGE_LIMIT_STALL_STARTUP_DEFER_MS;
+    at += 30_000
+  ) {
+    await worker.advanceTo(at)
+  }
   expect(await worker.readReports()).toHaveLength(2)
 })
 

@@ -69,8 +69,8 @@ function describeUsageLimitNextStep(
   if (limit?.stalledSince !== undefined) {
     const expected =
       limit.promisedAt !== undefined
-        ? `Orca expected to continue it at ${at(limit.promisedAt)}`
-        : 'Orca expected to continue it once its account had room'
+        ? `Orca planned to continue it by ${at(limit.promisedAt)}`
+        : 'Orca planned to continue it once its account had room'
     const now =
       limit.continuesAt !== undefined
         ? `It now plans to continue it at ${at(limit.continuesAt)}; if it is still stopped 15 minutes after that, Orca tells you once more.`

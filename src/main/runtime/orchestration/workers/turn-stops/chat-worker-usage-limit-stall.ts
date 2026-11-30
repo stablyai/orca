@@ -19,8 +19,8 @@ export const USAGE_LIMIT_STALL_STARTUP_GRACE_MS = 2 * 60_000
 /** After a start, a continue Orca still has due holds the reminder back this long at most: its sweep
  *  sends a few per pass, so a fleet freed by one reset takes minutes. */
 export const USAGE_LIMIT_STALL_STARTUP_DEFER_MS = 10 * 60_000
-/** A reminder naming a later continue is the next promise; Orca's own continue attempts are capped
- *  well below this, so this only guards a malformed chain. */
+/** A reminder naming a later continue is the next promise. Orca chains at most 5 continues of one
+ *  limit (USAGE_LIMIT_CONTINUE_CHAIN_LIMIT), so this only guards a malformed chain. */
 const MAX_PROMISES = 8
 const STARTUP_RECHECK_MS = 60_000
 // setTimeout's ceiling; a later deadline re-arms when it fires.
@@ -285,7 +285,10 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS)
         return
       }
-      sendUsageLimitStall(db, stall, later, this.deps)
+      // A reminder naming a later continue is itself a promise: its deadline is armed now.
+      if (sendUsageLimitStall(db, stall, later, this.deps) && later !== undefined) {
+        this.arm(dispatchId)
+      }
     } catch (error) {
       console.warn('[orchestration] reporting a usage-limit stall failed', dispatchId, error)
     }
