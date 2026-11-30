@@ -1,24 +1,25 @@
-import { useAppStore } from '@/store'
-import { useMemo } from 'react'
 import { createStringListFingerprinter } from '../../../../../../shared/text/string-fingerprint'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getRenderRowKey, type RenderRow } from './render-row'
-import {
-  composeWorktreeHostIdentity,
-  getWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type {
+  GroupHeaderRow,
+  WorktreeGroupBy
+} from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderWorkspaceRowGeometry,
+  getProjectGroupHeaderPaddingLeft,
   getWorktreeCardContentIndentDirect,
   getWorktreeCardSurfaceInsetDirect,
   FLUSH_CARD_CONTENT_PULLBACK,
   NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK,
   FLUSH_CARD_MIN_CONTENT_INSET,
   WORKTREE_CARD_SURFACE_MARGIN,
-  LINEAGE_CHILDREN_INLINE_OFFSET
+  LINEAGE_CHILDREN_INLINE_OFFSET,
+  SECTION_HEADER_ICON_CENTER_OFFSET,
+  SECTION_CHILD_SURFACE_GAP,
+  HOST_SECTION_HEADER_GUIDE_X,
+  WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from '../rows/indentation'
 
 export type LineageRowFrame = {
@@ -32,6 +33,9 @@ export type LineageRowFrame = {
   after: number
   closing: number
   guides: LineageRowGuides | null
+  // Root workspace rows under a section header: the header's rail x, and whether the row ends the section.
+  sectionGuideX: number | null
+  sectionLastChild: boolean
 }
 
 /** One ancestor line passing through a row; rows share their parent's tail so building is O(1). */
@@ -54,6 +58,15 @@ const LEGACY_GUIDE_OFFSET = 10
 // Why: ends the elbow on the child card's left border (ml-1 margin + 1px border).
 const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_MARGIN + 1
 
+// Why: matches SectionHeader's own padding so the rail drops from its icon's center.
+function getSectionHeaderGuideX(row: GroupHeaderRow, groupBy: WorktreeGroupBy): number {
+  const paddingLeft =
+    groupBy === 'repo' && (row.repo !== undefined || row.projectGroup !== undefined)
+      ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
+      : WORKTREE_SECTION_HEADER_PADDING_LEFT
+  return paddingLeft + SECTION_HEADER_ICON_CENTER_OFFSET
+}
+
 export type LineageRowProjection = ReturnType<typeof buildLineageRowProjection>
 
 export function buildLineageRowProjection(
@@ -69,12 +82,31 @@ export function buildLineageRowProjection(
   const isGrouped = groupBy !== 'none'
   let hasNestedLineage = false
   let hasCollapsedLineage = false
+  // Workspace roots after a section header nest under it as tree children.
+  let hasSectionChildren = false
+  let section: { guideX: number; lastRoot: number | null } | null = null
+  const closeSection = (): void => {
+    if (section?.lastRoot != null) {
+      frames[section.lastRoot].sectionLastChild = true
+    }
+    section = null
+  }
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
     const key = getRenderRowKey(row)
     restoreFingerprinter.push(key)
     rowIndexByKey.set(key, index)
     const isWorkspace = row.type === 'item' || row.type === 'folder-workspace'
+    if (row.type === 'header' || row.type === 'host-header') {
+      closeSection()
+      section = {
+        guideX:
+          row.type === 'header'
+            ? getSectionHeaderGuideX(row, groupBy)
+            : HOST_SECTION_HEADER_GUIDE_X,
+        lastRoot: null
+      }
+    }
     while (stack.length > 0) {
       const top = stack.at(-1)!
       const parentRow = rows[top]
@@ -93,6 +125,7 @@ export function buildLineageRowProjection(
     let right = 0
     let contentIndent = 0
     let before = 0
+    let sectionGuideX: number | null = null
     if (isWorkspace) {
       if (row.lineageCollapsed === true) {
         hasCollapsedLineage = true
@@ -115,24 +148,32 @@ export function buildLineageRowProjection(
         right = ancestor.right + 7
         // Why: the parent card already carries pb-1.5 + 1px border below the children toggle; avoid double-counting.
         before = parent === index - 1 ? (newCardStyle ? 0 : 6) : 4
-      } else if (row.type === 'folder-workspace') {
-        const geometry = getFolderWorkspaceRowGeometry({
-          experimentalNewWorktreeCardStyle: newCardStyle,
-          isFolderBackedWorkspaceChild:
-            groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
-          isGrouped,
-          groupDepth: row.groupDepth,
-          lineageDepth: row.depth
-        })
-        left = geometry.surfaceInset
-        contentIndent = Math.max(0, geometry.cardContentIndent)
       } else {
-        const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
-        left = surfaceInset
-        contentIndent = Math.max(
-          0,
-          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
-        )
+        if (row.type === 'folder-workspace') {
+          const geometry = getFolderWorkspaceRowGeometry({
+            experimentalNewWorktreeCardStyle: newCardStyle,
+            isFolderBackedWorkspaceChild:
+              groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+            isGrouped,
+            groupDepth: row.groupDepth,
+            lineageDepth: row.depth
+          })
+          left = geometry.surfaceInset
+          contentIndent = Math.max(0, geometry.cardContentIndent)
+        } else {
+          const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
+          left = surfaceInset
+          contentIndent = Math.max(
+            0,
+            getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
+          )
+        }
+        if (section !== null) {
+          hasSectionChildren = true
+          left = section.guideX + SECTION_CHILD_SURFACE_GAP
+          sectionGuideX = section.guideX
+          section.lastRoot = index
+        }
       }
     }
     frames.push({
@@ -145,7 +186,9 @@ export function buildLineageRowProjection(
       before,
       after: 6,
       closing: 0,
-      guides: null
+      guides: null,
+      sectionGuideX,
+      sectionLastChild: false
     })
     if (isWorkspace) {
       stack.push(index)
@@ -154,7 +197,8 @@ export function buildLineageRowProjection(
   while (stack.length > 0) {
     frames[stack.pop()!].end = rows.length - 1
   }
-  if (hasNestedLineage) {
+  closeSection()
+  if (hasNestedLineage || hasSectionChildren) {
     for (let index = 0; index < frames.length; index += 1) {
       const frame = frames[index]
       if (frame.end > index) {
@@ -168,7 +212,8 @@ export function buildLineageRowProjection(
     for (let index = 0; index < frames.length; index += 1) {
       const frame = frames[index]
       const hasChildren = frame.end > index && frames[index + 1]?.parent === index
-      if (frame.parent === null && !hasChildren) {
+      const sectionX = frame.sectionGuideX
+      if (frame.parent === null && !hasChildren && sectionX === null) {
         continue
       }
       let rails: LineageRail | null = null
@@ -188,6 +233,17 @@ export function buildLineageRowProjection(
           grandparent !== null && frames[parent].end < frames[grandparent].end
             ? { x: guideX(parent), next: parentRails }
             : parentRails
+        // The section rail keeps passing through a section child's subtree until the section ends.
+        const parentSectionX = frames[parent].sectionGuideX
+        if (parentSectionX !== null && !frames[parent].sectionLastChild) {
+          rails = { x: parentSectionX, next: rails }
+        }
+      } else if (sectionX !== null) {
+        branch = {
+          x: sectionX,
+          to: frame.left + BRANCH_END_INSET,
+          last: frame.sectionLastChild
+        }
       }
       frame.guides = {
         rails,
@@ -231,92 +287,4 @@ function buildOccurrencesByIdentity(rows: readonly RenderRow[]): Map<string, num
     }
   }
   return occurrencesByIdentity
-}
-
-const EMPTY_SUBTREE_RANGES: readonly { start: number; end: number }[] = []
-const EMPTY_ACTIVE_FAMILY_ROOTS: ReadonlySet<number> = new Set()
-
-export function useDraggedSubtreeRanges(
-  projection: LineageRowProjection,
-  identity: string | null
-): readonly { start: number; end: number }[] {
-  return useMemo(() => {
-    if (!identity) {
-      return EMPTY_SUBTREE_RANGES
-    }
-    const occurrences = projection.occurrencesByIdentity.get(identity)
-    if (!occurrences || occurrences.length === 0) {
-      return EMPTY_SUBTREE_RANGES
-    }
-    return occurrences.map((start) => ({
-      start,
-      end: projection.frames[start].end
-    }))
-  }, [projection, identity])
-}
-
-function hasHiddenLineageChildren(row: RenderRow): boolean {
-  return (row.type === 'item' || row.type === 'folder-workspace') && row.lineageCollapsed === true
-}
-
-export function getActiveFamilyRoots(
-  rows: readonly RenderRow[],
-  projection: LineageRowProjection,
-  activeWorktreeId: string | null,
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-): ReadonlySet<number> {
-  if (!activeWorktreeId || !projection.hasAnyLineageFamily) {
-    return EMPTY_ACTIVE_FAMILY_ROOTS
-  }
-  const roots = new Set<number>()
-  const addRoots = (occurrences: readonly number[]) => {
-    for (const index of occurrences) {
-      const root = projection.frames[index].root
-      // A collapsed family paints its root too: the band keeps the card's own background from
-      // handing back and forth when the children are shown or hidden.
-      if (projection.frames[root].end > root || hasHiddenLineageChildren(rows[root])) {
-        roots.add(root)
-      }
-    }
-  }
-  if (activeWorkspaceExecutionHostId) {
-    addRoots(
-      projection.occurrencesByIdentity.get(
-        composeWorktreeHostIdentity(activeWorkspaceExecutionHostId, activeWorktreeId)
-      ) ?? []
-    )
-  } else {
-    for (const [identity, occurrences] of projection.occurrencesByIdentity) {
-      if (getWorktreeIdFromHostIdentity(identity) === activeWorktreeId) {
-        addRoots(occurrences)
-      }
-    }
-  }
-  return roots
-}
-
-export function useLineageRowProjection(args: {
-  rows: RenderRow[]
-  groupBy: WorktreeGroupBy
-  newCardStyle: boolean
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-}) {
-  const { rows, groupBy, newCardStyle, activeWorktreeId, activeWorkspaceExecutionHostId } = args
-  const statusLane = useAppStore((s) =>
-    newCardStyle ? s.worktreeCardProperties.includes('status') : false
-  )
-  const projection = useMemo(
-    () => buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane),
-    [rows, groupBy, newCardStyle, statusLane]
-  )
-  const firstHeaderIndex = useMemo(
-    () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),
-    [rows]
-  )
-  const activeFamilyRoots = useMemo(
-    () => getActiveFamilyRoots(rows, projection, activeWorktreeId, activeWorkspaceExecutionHostId),
-    [activeWorktreeId, activeWorkspaceExecutionHostId, projection, rows]
-  )
-  return { projection, activeFamilyRoots, firstHeaderIndex }
 }
