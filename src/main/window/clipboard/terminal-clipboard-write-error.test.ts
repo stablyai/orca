@@ -42,7 +42,8 @@ function fakeClipboard(options: { competingWrite?: string; visibleAfterWait?: bo
   }
 }
 
-const reporter = () => createTerminalClipboardWriteErrorReporter({ now: () => 0, log: () => {} })
+const reporter = () =>
+  createTerminalClipboardWriteErrorReporter({ now: () => 0, platform: 'linux', log: () => {} })
 
 async function reasonFor(write: () => Promise<void>): Promise<string> {
   const toRendererError = reporter()
@@ -150,6 +151,33 @@ describe('terminal clipboard write errors crossing IPC', () => {
       await reasonFor(() => Promise.reject(new Error(CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR)))
     ).toBe('too-large')
     expect(await reasonFor(() => Promise.reject(new Error('anything else')))).toBe('unknown')
+  })
+
+  it('logs only vetted fields, never a path from the error or its native cause', () => {
+    const logged: unknown[] = []
+    const report = createTerminalClipboardWriteErrorReporter({
+      now: () => 0,
+      platform: 'linux',
+      log: (_message, details) => logged.push(details)
+    })
+    const native = Object.assign(
+      new Error("EACCES: permission denied, open '/home/alice/.config/Orca/clipboard-publisher'"),
+      { code: 'EACCES' }
+    )
+    report(new Error('Wayland clipboard write failed /home/alice/x', { cause: native }))
+    const text = JSON.stringify(logged)
+    expect(text).not.toContain('/home/alice')
+    expect(text).not.toContain('permission denied')
+    expect(logged).toEqual([
+      {
+        reason: 'unknown',
+        suppressed: 0,
+        platform: 'linux',
+        errorName: 'Error',
+        causeName: 'Error',
+        causeCode: 'EACCES'
+      }
+    ])
   })
 
   it('keeps the input validation message for non-string text', async () => {

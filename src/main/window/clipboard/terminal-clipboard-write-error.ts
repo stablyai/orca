@@ -40,17 +40,54 @@ export function classifyTerminalClipboardWriteError(
   return 'unknown'
 }
 
-function describeError(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+const ERROR_CODE = /^[A-Z][A-Z0-9_]{1,40}$/
+
+export type TerminalClipboardWriteFailureLogDetails = {
+  reason: string
+  suppressed: number
+  platform: NodeJS.Platform
+  errorName?: string
+  errorCode?: string
+  causeName?: string
+  causeCode?: string
+}
+
+// Messages can name paths or usernames (an AppImage staging path, say); keep only vetted fields.
+function errorName(error: unknown): string | undefined {
+  return error instanceof Error && /^[A-Za-z]{1,60}$/.test(error.name) ? error.name : undefined
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return undefined
+  }
+  return typeof error.code === 'string' && ERROR_CODE.test(error.code) ? error.code : undefined
+}
+
+function vettedErrorFields(
+  error: unknown
+): Pick<
+  TerminalClipboardWriteFailureLogDetails,
+  'errorName' | 'errorCode' | 'causeName' | 'causeCode'
+> {
+  const cause = error instanceof Error ? error.cause : undefined
+  const name = errorName(error)
+  const code = errorCode(error)
+  const nativeName = errorName(cause)
+  const nativeCode = errorCode(cause)
+  return {
+    ...(name ? { errorName: name } : {}),
+    ...(code ? { errorCode: code } : {}),
+    ...(nativeName ? { causeName: nativeName } : {}),
+    ...(nativeCode ? { causeCode: nativeCode } : {})
+  }
 }
 
 /** Rethrows only a vetted message; logs the reason at most once a minute per reason, never the text. */
 export function createTerminalClipboardWriteErrorReporter(deps: {
   now: () => number
-  log: (
-    message: string,
-    details: { reason: string; suppressed: number; error: string; cause?: string }
-  ) => void
+  platform: NodeJS.Platform
+  log: (message: string, details: TerminalClipboardWriteFailureLogDetails) => void
 }) {
   const lastLoggedAt = new Map<TerminalClipboardWriteFailureReason, number>()
   const suppressed = new Map<TerminalClipboardWriteFailureReason, number>()
@@ -59,14 +96,11 @@ export function createTerminalClipboardWriteErrorReporter(deps: {
     const now = deps.now()
     const last = lastLoggedAt.get(reason)
     if (last === undefined || now - last >= LOG_INTERVAL_MS) {
-      // Main-process log only: the error and its native cause stay here for diagnosis.
       deps.log('[clipboard] terminal write failed', {
         reason,
         suppressed: suppressed.get(reason) ?? 0,
-        error: describeError(error),
-        ...(error instanceof Error && error.cause !== undefined
-          ? { cause: describeError(error.cause) }
-          : {})
+        platform: deps.platform,
+        ...vettedErrorFields(error)
       })
       lastLoggedAt.set(reason, now)
       suppressed.set(reason, 0)
@@ -83,6 +117,7 @@ export function createTerminalClipboardWriteErrorReporter(deps: {
 
 export const toTerminalClipboardWriteError = createTerminalClipboardWriteErrorReporter({
   now: () => Date.now(),
+  platform: process.platform,
   log: (message, details) => console.warn(message, details)
 })
 
