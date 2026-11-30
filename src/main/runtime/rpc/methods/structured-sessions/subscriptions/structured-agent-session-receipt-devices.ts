@@ -48,6 +48,28 @@ export function projectReceiptDeviceItem(
   return { ...item, body: { ...body, resolution: { ...body.resolution, resolvedByDevice } } }
 }
 
+function stripOptionalItemOwner(item: AgentJournalRenderItem): AgentJournalRenderItem {
+  if (item.body.kind === 'bot-item-note' && item.body.owner !== undefined) {
+    const { owner: _owner, ...rest } = item.body
+    return { ...item, body: rest }
+  }
+  if (item.body.kind === 'message') {
+    const from = item.body.from
+    const hasNoticeOwner =
+      from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined
+    if (item.body.itemOwner === undefined && !hasNoticeOwner) {
+      return item
+    }
+    const { itemOwner: _bodyOwner, ...bodyRest } = item.body
+    if (!hasNoticeOwner || !from || from.orchestration?.message !== 'mail-notice') {
+      return { ...item, body: bodyRest }
+    }
+    const { itemOwner: _noticeOwner, ...orchRest } = from.orchestration
+    return { ...item, body: { ...bodyRest, from: { ...from, orchestration: orchRest } } }
+  }
+  return item
+}
+
 function projectItems(
   content: Pick<AgentSessionHistoryPage, 'items' | 'submissions' | 'removedItemIds'>,
   ctx: ReceiptReader,
@@ -57,31 +79,33 @@ function projectItems(
   if (items.every((item, index) => item === content.items[index])) {
     return content.items
   }
-  const bytes = historyContentBytes(
-    items.map(measureHistoryItem),
-    content.removedItemIds,
-    submissionBytesByItemId(content.submissions)
-  )
+  const measured = items.map(measureHistoryItem)
+  const submissionBytes = submissionBytesByItemId(content.submissions)
+  const bytes = historyContentBytes(measured, content.removedItemIds, submissionBytes)
   // Display metadata must not consume the envelope reserve or displace existing history.
   if (bytes <= budgetBytes) {
     return items
   }
-  // Drop optional bot-item-note owner before ever suppressing existing question/approval receipt labels.
-  if (items.some((item) => item.body.kind === 'bot-item-note' && item.body.owner !== undefined)) {
-    const withoutNoteOwner = items.map((item) => {
-      if (item.body.kind !== 'bot-item-note' || item.body.owner === undefined) {
-        return item
-      }
-      const { owner: _owner, ...rest } = item.body
-      return { ...item, body: rest }
-    })
+  // Drop optional bot-item owner metadata before ever suppressing existing question/approval receipt labels,
+  // re-measuring only the modified rows.
+  let strippedAny = false
+  const strippedMeasured = measured.slice()
+  const withoutOwners = items.map((item, index) => {
+    const stripped = stripOptionalItemOwner(item)
+    if (stripped !== item) {
+      strippedAny = true
+      strippedMeasured[index] = measureHistoryItem(stripped)
+    }
+    return stripped
+  })
+  if (strippedAny) {
     const strippedBytes = historyContentBytes(
-      withoutNoteOwner.map(measureHistoryItem),
+      strippedMeasured,
       content.removedItemIds,
-      submissionBytesByItemId(content.submissions)
+      submissionBytes
     )
     if (strippedBytes <= budgetBytes) {
-      return withoutNoteOwner
+      return withoutOwners
     }
   }
   return content.items

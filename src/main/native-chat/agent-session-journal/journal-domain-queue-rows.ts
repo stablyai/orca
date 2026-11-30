@@ -67,48 +67,86 @@ function payload(card: QueuedMessageRow): string {
 }
 
 const MAX_TRACKED_QUEUE_OWNER_SCOPES = 2_000
-const queueOwnerScopeStateByDb = new WeakMap<Database.Database, Map<string, boolean>>()
+const queueOwnerBytesByDb = new WeakMap<Database.Database, Map<string, Map<string, number>>>()
 
 function queueOwnerScopeKey(sessionId: string, epoch: string): string {
   return `${sessionId}\0${epoch}`
 }
 
-function cardBodyHasItemOwner(card: QueuedMessageRow): boolean {
+function cardBodyOwnerBytes(card: QueuedMessageRow): number {
+  let bytes = 0
+  if (card.body.itemOwner !== undefined) {
+    bytes += Buffer.byteLength(JSON.stringify(card.body.itemOwner), 'utf8') + 13
+  }
   const from = card.body.from
-  return (
-    card.body.itemOwner !== undefined ||
-    (from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined)
-  )
+  if (
+    from?.orchestration?.message === 'mail-notice' &&
+    from.orchestration.itemOwner !== undefined
+  ) {
+    bytes += Buffer.byteLength(JSON.stringify(from.orchestration.itemOwner), 'utf8') + 13
+  }
+  return bytes
 }
 
-export function journalQueueMayHaveOwnerCard(
+function updateCachedQueueOwnerCard(
+  db: Database.Database,
+  target: Target,
+  card: QueuedMessageRow
+): void {
+  const scopeMap = queueOwnerBytesByDb
+    .get(db)
+    ?.get(queueOwnerScopeKey(target.sessionId, target.epoch))
+  if (!scopeMap) {
+    return
+  }
+  if (card.state !== 'waiting' && card.state !== 'returned') {
+    scopeMap.delete(card.messageId)
+    return
+  }
+  const bytes = cardBodyOwnerBytes(card)
+  if (bytes > 0) {
+    scopeMap.set(card.messageId, bytes)
+  } else {
+    scopeMap.delete(card.messageId)
+  }
+}
+
+export function getJournalQueueOwnerBytes(
   db: Database.Database,
   sessionId: string,
   epoch: string
-): boolean | undefined {
-  return queueOwnerScopeStateByDb.get(db)?.get(queueOwnerScopeKey(sessionId, epoch))
+): ReadonlyMap<string, number> | undefined {
+  return queueOwnerBytesByDb.get(db)?.get(queueOwnerScopeKey(sessionId, epoch))
 }
 
-export function recordJournalQueueOwnerCardStatus(
+export function setJournalQueueOwnerBytes(
   db: Database.Database,
   sessionId: string,
   epoch: string,
-  mayHaveOwner: boolean
+  ownerByMessageId: Map<string, number>
 ): void {
-  let map = queueOwnerScopeStateByDb.get(db)
+  let map = queueOwnerBytesByDb.get(db)
   if (!map) {
     map = new Map()
-    queueOwnerScopeStateByDb.set(db, map)
+    queueOwnerBytesByDb.set(db, map)
   }
   const key = queueOwnerScopeKey(sessionId, epoch)
   map.delete(key)
-  map.set(key, mayHaveOwner)
+  map.set(key, ownerByMessageId)
   if (map.size > MAX_TRACKED_QUEUE_OWNER_SCOPES) {
     const oldest = map.keys().next().value
     if (oldest !== undefined) {
       map.delete(oldest)
     }
   }
+}
+
+export function invalidateJournalQueueOwnerBytes(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string
+): void {
+  queueOwnerBytesByDb.get(db)?.delete(queueOwnerScopeKey(sessionId, epoch))
 }
 
 export function insertJournalDomainQueueRow(
@@ -126,9 +164,7 @@ export function insertJournalDomainQueueRow(
     commandTurnItemId(card),
     payload(card)
   )
-  if (cardBodyHasItemOwner(card)) {
-    recordJournalQueueOwnerCardStatus(db, target.sessionId, target.epoch, true)
-  }
+  updateCachedQueueOwnerCard(db, target, card)
 }
 
 /** Rewrites content or state in place; the next revision ends edit holds on the addressed one. */
@@ -156,9 +192,7 @@ export function replaceJournalDomainQueueRow(
   if (replaced.changes !== 1) {
     throw new Error('journal queue card was already replaced')
   }
-  if (cardBodyHasItemOwner(card)) {
-    recordJournalQueueOwnerCardStatus(db, target.sessionId, target.epoch, true)
-  }
+  updateCachedQueueOwnerCard(db, target, card)
 }
 
 /** A hold reason is neither content nor state, so edit holds survive it. */

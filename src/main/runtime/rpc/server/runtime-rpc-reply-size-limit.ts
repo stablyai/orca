@@ -7,58 +7,55 @@ function formatMebibytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function stripOptionalItemOwnerFromCard(card: unknown): boolean {
-  if (!card || typeof card !== 'object') {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function stripOptionalItemOwnerFromBody(body: unknown): boolean {
+  if (!isRecord(body)) {
     return false
   }
-  const record = card as Record<string, unknown>
   let changed = false
-  if ('itemOwner' in record) {
-    delete record.itemOwner
+  if ('itemOwner' in body) {
+    delete body.itemOwner
     changed = true
   }
-  const body = record.body
-  if (body && typeof body === 'object') {
-    const bodyRec = body as Record<string, unknown>
-    if ('itemOwner' in bodyRec) {
-      delete bodyRec.itemOwner
+  if (isRecord(body.from) && isRecord(body.from.orchestration)) {
+    const orch = body.from.orchestration
+    if (orch.message === 'mail-notice' && 'itemOwner' in orch) {
+      delete orch.itemOwner
       changed = true
-    }
-    const from = bodyRec.from
-    if (from && typeof from === 'object') {
-      const orch = (from as Record<string, unknown>).orchestration
-      if (
-        orch &&
-        typeof orch === 'object' &&
-        (orch as Record<string, unknown>).message === 'mail-notice' &&
-        'itemOwner' in (orch as Record<string, unknown>)
-      ) {
-        delete (orch as Record<string, unknown>).itemOwner
-        changed = true
-      }
     }
   }
   return changed
 }
 
-function stripOptionalNoteOwnerFromItems(items: unknown): boolean {
+function stripOptionalItemOwnerFromCard(card: unknown): boolean {
+  if (!isRecord(card)) {
+    return false
+  }
+  let changed = false
+  if ('itemOwner' in card) {
+    delete card.itemOwner
+    changed = true
+  }
+  return stripOptionalItemOwnerFromBody(card.body) || changed
+}
+
+function stripOptionalOwnerFromItems(items: unknown): boolean {
   if (!Array.isArray(items)) {
     return false
   }
   let changed = false
   for (const item of items) {
-    if (!item || typeof item !== 'object') {
+    if (!isRecord(item) || !isRecord(item.body)) {
       continue
     }
-    const body = (item as Record<string, unknown>).body
-    if (
-      body &&
-      typeof body === 'object' &&
-      (body as Record<string, unknown>).kind === 'bot-item-note' &&
-      'owner' in (body as Record<string, unknown>)
-    ) {
-      delete (body as Record<string, unknown>).owner
+    if (item.body.kind === 'bot-item-note' && 'owner' in item.body) {
+      delete item.body.owner
       changed = true
+    } else if (item.body.kind === 'message') {
+      changed = stripOptionalItemOwnerFromBody(item.body) || changed
     }
   }
   return changed
@@ -66,7 +63,10 @@ function stripOptionalNoteOwnerFromItems(items: unknown): boolean {
 
 /** Only runs on already-oversize remote RPC replies (>4 MiB): drops display-only itemOwner/owner before staging or refusing. */
 function trimOptionalItemOwnerFromOversizeReply(response: string): string | null {
-  if (!response.includes('"itemOwner":{') && !response.includes('"owner":{')) {
+  if (
+    !response.includes('"itemOwner":{') &&
+    !(response.includes('"kind":"bot-item-note"') && response.includes('"owner":{'))
+  ) {
     return null
   }
   let parsed: unknown
@@ -75,34 +75,26 @@ function trimOptionalItemOwnerFromOversizeReply(response: string): string | null
   } catch {
     return null
   }
-  if (!parsed || typeof parsed !== 'object') {
+  if (!isRecord(parsed) || !isRecord(parsed.result)) {
     return null
   }
-  const root = parsed as Record<string, unknown>
-  const targets = [root.result, root.data, root.params].filter(
-    (entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object')
-  )
+  const target = parsed.result
   let changed = false
-  for (const target of targets) {
-    if (Array.isArray(target.queuedMessages)) {
-      for (const card of target.queuedMessages) {
+  if (Array.isArray(target.queuedMessages)) {
+    for (const card of target.queuedMessages) {
+      changed = stripOptionalItemOwnerFromCard(card) || changed
+    }
+  }
+  if (isRecord(target.page)) {
+    if (Array.isArray(target.page.queuedMessages)) {
+      for (const card of target.page.queuedMessages) {
         changed = stripOptionalItemOwnerFromCard(card) || changed
       }
     }
-    const page = target.page
-    if (page && typeof page === 'object') {
-      const pageRec = page as Record<string, unknown>
-      if (Array.isArray(pageRec.queuedMessages)) {
-        for (const card of pageRec.queuedMessages) {
-          changed = stripOptionalItemOwnerFromCard(card) || changed
-        }
-      }
-      changed = stripOptionalNoteOwnerFromItems(pageRec.items) || changed
-    }
-    const batch = target.batch
-    if (batch && typeof batch === 'object') {
-      changed = stripOptionalNoteOwnerFromItems((batch as Record<string, unknown>).items) || changed
-    }
+    changed = stripOptionalOwnerFromItems(target.page.items) || changed
+  }
+  if (isRecord(target.batch)) {
+    changed = stripOptionalOwnerFromItems(target.batch.items) || changed
   }
   return changed ? JSON.stringify(parsed) : null
 }

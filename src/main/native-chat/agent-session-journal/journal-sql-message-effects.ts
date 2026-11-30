@@ -11,7 +11,10 @@ import { isWriteFailureSubmission } from '../../../shared/agent-session/requests
 import type { JournalItemRow } from './durable-rows/journal-row-schema'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import { journalDispatchRowApplies } from './projection/journal-dispatch-settlement'
-import { readJournalDomainQueueRow } from './journal-domain-queue-rows'
+import {
+  invalidateJournalQueueOwnerBytes,
+  readJournalDomainQueueRow
+} from './journal-domain-queue-rows'
 import type { JournalDomainSubmissionStoredFacts } from './journal-domain-submission-records'
 import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
@@ -139,6 +142,9 @@ export function spendJournalSqlCommandCards(
     RETURNING message_id, revision, state, position, payload_json`)
     .all(...prefix, JSON.stringify(itemIds))
     .map((row) => readJournalDomainQueueRow(target.sessionId, row).card)
+  if (cards.length > 0) {
+    invalidateJournalQueueOwnerBytes(db, target.sessionId, target.epoch)
+  }
   return retireJournalDomainEditHolds(
     db,
     target,

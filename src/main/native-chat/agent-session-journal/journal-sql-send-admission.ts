@@ -6,9 +6,9 @@ import { JournalSqlScope } from './journal-sql-scope'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import {
+  getJournalQueueOwnerBytes,
   journalDomainQueueRow,
-  journalQueueMayHaveOwnerCard,
-  recordJournalQueueOwnerCardStatus
+  setJournalQueueOwnerBytes
 } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
@@ -190,24 +190,39 @@ export function applyJournalSqlSendAdmission(
       queuedBytes + incomingBytes,
       operation.fromPerson
     )
-    if (refusal && journalQueueMayHaveOwnerCard(db, target.sessionId, target.epoch) !== false) {
-      const ownerBytes = Number(
-        db
-          .prepare(`SELECT COALESCE(SUM(
+    if (refusal) {
+      let ownerByMessageId = getJournalQueueOwnerBytes(db, target.sessionId, target.epoch)
+      if (ownerByMessageId === undefined) {
+        const loaded = new Map<string, number>()
+        const rows = db
+          .prepare(`SELECT message_id,
               COALESCE(length(CAST(json_extract(payload_json,'$.body.itemOwner') AS BLOB))+13,0)
-              + COALESCE(length(CAST(json_extract(payload_json,'$.body.from.orchestration.itemOwner') AS BLOB))+13,0)
-            ),0) AS bytes
-          FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
-            AND message_id NOT IN (SELECT value FROM json_each(?))`)
-          .get(...scope.prefix, carriedJson)!.bytes
-      )
-      if (ownerBytes > 0) {
-        refusal = queuedMessagePublishedBytesRefusal(
-          Math.max(0, queuedBytes - ownerBytes) + incomingBytes,
-          operation.fromPerson
-        )
-      } else {
-        recordJournalQueueOwnerCardStatus(db, target.sessionId, target.epoch, false)
+              + COALESCE(length(CAST(json_extract(payload_json,'$.body.from.orchestration.itemOwner') AS BLOB))+13,0) AS bytes
+            FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')`)
+          .all(...scope.prefix)
+        for (const row of rows) {
+          const bytes = Number(row.bytes)
+          if (bytes > 0 && typeof row.message_id === 'string') {
+            loaded.set(row.message_id, bytes)
+          }
+        }
+        setJournalQueueOwnerBytes(db, target.sessionId, target.epoch, loaded)
+        ownerByMessageId = loaded
+      }
+      if (ownerByMessageId.size > 0) {
+        const carriedSet = carriedIds.length > 0 ? new Set(carriedIds) : null
+        let ownerBytes = 0
+        for (const [messageId, bytes] of ownerByMessageId) {
+          if (!carriedSet?.has(messageId)) {
+            ownerBytes += bytes
+          }
+        }
+        if (ownerBytes > 0) {
+          refusal = queuedMessagePublishedBytesRefusal(
+            Math.max(0, queuedBytes - ownerBytes) + incomingBytes,
+            operation.fromPerson
+          )
+        }
       }
     }
     if (refusal) {
