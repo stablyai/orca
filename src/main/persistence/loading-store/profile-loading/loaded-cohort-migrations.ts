@@ -42,20 +42,15 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
-    if (typeof state.settings?.floatingWorkspaceInSettings !== 'boolean') {
-      this.runtime.loadNeedsSave = true
-      // Not a default: a defaults-spreading writer would hide Floating Workspace from existing profiles.
-      state = {
-        ...state,
-        settings: { ...state.settings, floatingWorkspaceInSettings: existingProfile }
-      }
-    }
-    if (typeof state.settings?.nativeChatMarkNewMessages !== 'boolean') {
-      this.runtime.loadNeedsSave = true
-      // Why not a default: writers that spread defaults into saved settings would turn existing profiles off.
-      state = {
-        ...state,
-        settings: { ...state.settings, nativeChatMarkNewMessages: existingProfile }
+    // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
+    for (const key of [
+      'floatingWorkspaceInSettings',
+      'nativeChatMarkNewMessages',
+      'nativeChatComposerDetails'
+    ] as const) {
+      if (typeof state.settings?.[key] !== 'boolean') {
+        this.runtime.loadNeedsSave = true
+        state = { ...state, settings: { ...state.settings, [key]: existingProfile } }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
