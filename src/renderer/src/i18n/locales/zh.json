@@ -1524,8 +1524,7 @@
         "add": "为此仓库添加服务器",
         "files": "来自此仓库的文件",
         "open": "打开 {{file}}"
-      },
-      "unreadable": "无法在这台电脑上打开已保存的登录或密钥"
+      }
     },
     "navigation": {
       "accounts": {
@@ -21415,25 +21414,30 @@
         "statusCanContinueAtAuto": "你可以在 {{time}} 继续。Orca 将在 {{autoTime}} 继续此聊天",
         "statusCanContinueAtNoAuto": "你可以在 {{time}} 继续。Orca 不会自动继续此聊天",
         "statusCanContinueAt": "你可以在 {{time}} 继续",
-        "resetUnknown": "重置时间未知",
-        "continuesAt": "将于 {{time}} 继续",
-        "autoContinuesAt": "将于 {{time}} 自动继续",
         "srSummary": "{{sentence}}。{{status}}",
         "accountOutOfQuota": "{{account}} 的配额已用完，将于 {{time}} 恢复",
         "statusAccountOutOfQuota": "{{account}} 的配额已用完，将于 {{time}} 恢复",
         "unnamedAccountOutOfQuota": "该账户的配额已用完，将于 {{time}} 恢复",
         "statusUnnamedAccountOutOfQuota": "该账户的配额已用完，将于 {{time}} 恢复",
-        "canContinueAt": "可在 {{time}} 继续",
-        "titleWeeklyReached": "{{agent}} 已达到每周上限",
-        "titleExtraUsageReached": "{{agent}} 已达到额外用量上限",
-        "titleUsageReached": "{{agent}} 已达到使用上限",
-        "statusHasUsageAuto": "{{agent}} 的使用额度已恢复。Orca 将在 {{time}} 继续此聊天",
         "statusHasUsage": "{{agent}} 的使用额度已恢复",
-        "titleHasUsage": "{{agent}} 的使用额度已恢复",
-        "statusCanContinueNowAuto": "{{agent}} 现在可以继续。Orca 将在 {{time}} 继续此聊天",
         "statusCanContinueNow": "{{agent}} 现在可以继续",
         "titleCanContinueNow": "{{agent}} 现在可以继续",
-        "turnOnAutoContinue": "额度重置后自动继续"
+        "turnOnAutoContinue": "额度重置后自动继续",
+        "titleLimitHit": "{{agent}} 已达上限",
+        "titleIsBack": "{{agent}} 已恢复",
+        "backAt": "{{time}} 恢复",
+        "backOn": "{{time}} 恢复",
+        "autoAt": "{{time}} 自动继续",
+        "autoOn": "{{time}} 自动继续",
+        "handOffPreparing": "正在准备交接…",
+        "dontAutoContinue": "不要自动继续",
+        "accountOutOfQuotaAuto": "{{account}} 的配额已用完，将于 {{time}} 恢复 · {{autoTime}} 自动继续",
+        "unnamedAccountOutOfQuotaAuto": "该账户的配额已用完，将于 {{time}} 恢复 · {{autoTime}} 自动继续",
+        "statusUnknownAuto": "重置时间未知。Orca 将在 {{time}} 继续此聊天。",
+        "statusHasUsageAutoScheduled": "{{agent}} 的使用额度已恢复。已安排自动继续；打开“更多操作”可取消。",
+        "statusCanContinueNowAutoScheduled": "{{agent}} 现在可以继续。已安排自动继续；打开“更多操作”可取消。",
+        "statusAccountOutOfQuotaAuto": "{{account}} 的配额已用完，将于 {{time}} 恢复。Orca 将在 {{autoTime}} 继续此聊天。",
+        "statusUnnamedAccountOutOfQuotaAuto": "该账户的配额已用完，将于 {{time}} 恢复。Orca 将在 {{autoTime}} 继续此聊天。"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "无法取消自动继续。请重试",
@@ -21709,7 +21713,6 @@
         "close": "关闭",
         "loading": "正在加载…",
         "notRunning": "发送下一条消息时连接",
-        "unsupported": "请更新此聊天所在主机上的 Orca，以便在这里管理它们",
         "readFailed": "无法加载",
         "retry": "重试",
         "empty": "此聊天未设置任何服务器",
@@ -29242,7 +29245,9 @@
       "updateHost": "请更新 {{host}} 上的 Orca 以登录应用",
       "updateServer": "请更新服务器上的 Orca 以登录应用",
       "updateHostShort": "更新 {{host}} 上的 Orca",
-      "updateServerShort": "更新服务器上的 Orca"
+      "updateServerShort": "更新服务器上的 Orca",
+      "keyMissing": "找不到已保存的密钥",
+      "enterKey": "输入密钥"
     },
     "upNext": {
       "looked": "巡视于 {{time}}",
@@ -30615,6 +30620,7 @@
         "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
         "slackUnavailable": "Slack 未响应。请重试",
         "slackRefused": "Slack 拒绝设置该应用",
+        "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
         "notInstalled": "请先将此 bot 添加到 Slack",
