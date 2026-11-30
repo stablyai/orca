@@ -11,7 +11,6 @@ export type { TerminalModelWait, TranscriptToolReturn } from './server-model-wai
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
 
-
 // Codex draws a finished tool's output right after its hook; the reply area is read after that.
 const START_SCREEN_DELAY_MS = 5_000
 const SUSPENDED_CHECK_MS = 30 * 60_000
