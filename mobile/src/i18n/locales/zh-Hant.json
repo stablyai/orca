@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+      "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
     },
@@ -527,6 +529,8 @@
       "canContinue": "你可以在此對話中繼續。",
       "crash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
       "quit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
+      "reboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+      "rebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
       "remote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
       "unnamedServer": "遠端伺服器",
       "update": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。"
@@ -1612,6 +1616,11 @@
       "disableLineWrap": "停用自動換行",
       "codeLabel": "程式碼"
     },
+    "markdownCarousel": {
+      "label": "圖片輪播",
+      "previous": "上一張圖片",
+      "next": "下一張圖片"
+    },
     "markdownCallout": {
       "note": "備註",
       "tip": "提示",
@@ -2593,7 +2602,8 @@
       "sshTerminal": "SSH 終端機",
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
-      "upToDate": "已是最新"
+      "upToDate": "已是最新",
+      "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",
@@ -6563,6 +6573,13 @@
         "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
         "made": "新增了這個項目",
         "linked": "連結了 {{links}}",
+        "openChat": "打開聊天",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "waitExpired": "等待 {{name}} 未喚醒即已過期",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止時間喚醒",
+        "waitWoke": "等待 {{name}} 已喚醒",
+        "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
+        "setWait": "設定了等待 {{name}}",
         "onPr": "PR #{{number}}",
         "workerStarted": "工作者已開始：",
         "workerFailed": "工作者已停止：",

@@ -1,12 +1,20 @@
-import { isOfferedSpeechModel } from '../../../../../shared/speech/models/speech-model-retirement'
+import { isOfferedSpeechModel } from './speech-model-retirement'
 import { speechModelQuality } from './speech-model-quality'
-import type { SpeechModelManifest } from '../../../../../shared/speech/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../speech-types'
 
 export type SpeechModelSuggestionOptions = {
   /** The user's current pick, which wins while it is still offered, even with its files gone. */
   selectedModelId?: string
   /** True on a Mac with Apple silicon and the GPU on, where the most accurate model is fast enough. */
   favorAccuracy: boolean
+}
+
+/** Metal runs the large models fast; other machines get the small, quick ones. */
+export function favorsAccurateSpeechModel(
+  machine: { platform: string; arch: string } | undefined,
+  speechGpu: VoiceSettings['speechGpu']
+): boolean {
+  return machine?.platform === 'darwin' && machine.arch === 'arm64' && speechGpu !== 'off'
 }
 
 /**
