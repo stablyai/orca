@@ -151,6 +151,31 @@ describe('Feishu trigger checker', () => {
     ])
   })
 
+  it('only dispatches the owner’s own messages when they explicitly mention themselves', async () => {
+    const { checker, control, runs } = setup([
+      automation('test-mention', [rule('mentioned')]),
+      automation('test-direct', [rule('direct_message')]),
+      automation('test-group', [rule('message', { in: [CHAT] })])
+    ])
+    await checker.tick()
+    control.now += MINUTE
+    const sender = { id: OWNER, sender_type: 'user' }
+    control.page = (feed) => ({
+      messages:
+        feed.kind === 'direct_message'
+          ? [message('SelfDirect', START + 1, { sender, mentions: [] })]
+          : [
+              message('SelfMention', START + 1, { sender }),
+              message('SelfGroup', START + 2, { sender, mentions: [] }),
+              message('SelfAll', START + 3, { sender, mentions: [{ id: 'all' }] })
+            ]
+    })
+    await checker.tick()
+    expect(runs.map(({ id, event }) => [id, event.key])).toEqual([
+      ['test-mention', 'feishu:cli_testApp:om_testSelfMention']
+    ])
+  })
+
   it('resumes a bounded catch-up page and routes replies only to the watched thread', async () => {
     const { checker, control, requests, runs } = setup([
       automation('test-group', [rule('message', { in: [CHAT] })]),

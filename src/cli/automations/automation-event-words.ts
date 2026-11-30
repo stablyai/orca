@@ -73,7 +73,7 @@ export const SOURCE_NOTES: Partial<Record<AutomationEventSource, string>> = {
   linear:
     'Only workspaces where the Orca Linear app is installed. Your own changes and comments start nothing (the bot can work as you); a comment that @-mentions Orca asks the bot directly instead.',
   feishu:
-    'The host polls about once a minute as the signed-in user. Feishu group rules count top-level posts and can follow replies in the thread named by subject=. Your own messages, bot messages and @all-only mentions do not count.'
+    'The host polls about once a minute as the signed-in user. Feishu group rules count top-level posts and can follow replies in the thread named by subject=. An explicit @mention of yourself can start a mention rule. Other messages you send, bot messages and @all-only mentions do not count.'
 }
 
 /** How a bot waits on a GitHub Actions run it started, where its Orca Cloud sends workflow_finished. */

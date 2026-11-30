@@ -86,7 +86,7 @@ export function matchesFeishuMessage(
     message.deleted ||
     sender?.sender_type !== 'user' ||
     !FEISHU_USER_ID.test(sender.id) ||
-    sender.id === account.ownerId ||
+    (rule.event !== 'mentioned' && sender.id === account.ownerId) ||
     (rule.in?.length && !rule.in.includes(message.chat_id)) ||
     (rule.from?.length && !rule.from.includes(sender.id)) ||
     (rule.textContains && !text.toLowerCase().includes(rule.textContains.toLowerCase()))
