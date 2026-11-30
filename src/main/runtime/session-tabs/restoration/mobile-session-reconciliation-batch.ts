@@ -173,9 +173,8 @@ export function reconcileMobileSessionBatch(
   const publishedByWorktree = input.includeTitlePublisher
     ? indexPublishedSnapshotsByWorktree(publishedSource)
     : undefined
-  const items: MobileSessionReconciledFrame[] = new Array(input.frames.length)
-  for (let index = 0; index < input.frames.length; index++) {
-    const frame = input.frames[index]!
+  const items: MobileSessionReconciledFrame[] = []
+  for (const frame of input.frames) {
     const existing = input.existingByWorktree[frame.worktree]
     const accepted = input.acceptedByWorktree[frame.worktree]
     if (
@@ -184,12 +183,12 @@ export function reconcileMobileSessionBatch(
       frame.snapshotVersion <= accepted.rendererVersion
     ) {
       // Pure agent-session existing snapshots never have stale preserved tabs.
-      items[index] = { status: 'skip' }
+      items.push({ status: 'skip' })
       continue
     }
     const snapshot = withAcceptedBrowserPageInventory(frame, accepted)
     if (!snapshot) {
-      items[index] = { status: 'resync' }
+      items.push({ status: 'resync' })
       continue
     }
     const rendererTabIdentityKeys = collectRendererTabIdentityKeys(snapshot.tabs)
@@ -209,7 +208,7 @@ export function reconcileMobileSessionBatch(
     const ptyIds = [...collectSnapshotPtyIds(stamped)]
     const changed = !existing || !mobileSnapshotInventoryOnlyChanged(existing, stamped)
     const unchangedFromFrame = stamped === frame
-    items[index] = {
+    items.push({
       status: 'reconciled',
       unchangedFromFrame,
       ...(unchangedFromFrame ? {} : { snapshot: stamped }),
@@ -218,7 +217,7 @@ export function reconcileMobileSessionBatch(
       ...(titlePublisherSurfaceIds !== undefined ? { titlePublisherSurfaceIds } : {}),
       ptyIds,
       changed
-    }
+    })
   }
   return { items }
 }

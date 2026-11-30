@@ -11,7 +11,7 @@ import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-sta
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { AgentOrchestrationGraphRevision } from '../orchestration/crew/agent-orchestration-graph-revision'
 import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobile-session-inventory-base'
-import { MOBILE_RECONCILIATION_WORKER_MIN_BATCH } from '../session-tabs/restoration/mobile-session-reconciliation-worker-client'
+import { buildSyncedRuntimeLeafRecord } from './synced-runtime-leaf-record'
 
 type Graph = RuntimeSyncWindowGraph
 
@@ -46,20 +46,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     assertUniqueRuntimeGraphTabIds(graph.tabs)
     assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
     const syncSeq = ++this.windowGraphSyncSequence
-    const incomingRendererGeneration =
-      'rendererGeneration' in graph ? graph.rendererGeneration : undefined
-    const precomputedMobileBatch =
-      graph.mobileSessionTabs &&
-      graph.mobileSessionTabs.length >= MOBILE_RECONCILIATION_WORKER_MIN_BATCH &&
-      windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
-      !ORCA_LAYOUT_OWNER_IS_MAIN
-        ? await this.prepareMobileSessionTabsBatchOffMain(
-            windowId,
-            graph.mobileSessionTabs,
-            incomingRendererGeneration,
-            graph.mobileSessionTabs
-          )
-        : null
+    const pendingMobileBatch = this.prepareMobileSessionTabsBatchOffMain(windowId, graph)
+    const precomputedMobileBatch = pendingMobileBatch ? await pendingMobileBatch : null
     if (precomputedMobileBatch !== null && this.windowGraphSyncSequence !== syncSeq) {
       throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
     }
@@ -146,36 +134,16 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       const existingPty = ptyId ? this.ptysById.get(ptyId) : undefined
       // Retained history stays addressable; whether the terminal runs is graphLeafConnected's call.
       const connected = this.graphLeafConnected(ptyId, leaf.worktreeId)
-      const tailSource = existing?.ptyId === ptyId ? existing : existingPty
-
-      const nextLeaf: RuntimeLeafRecord = {
-        ...leaf,
+      const nextLeaf = buildSyncedRuntimeLeafRecord({
+        leaf,
+        existing,
+        existingPty,
         ptyId,
         ptyGeneration,
         connected,
-        writable: this.graphStatus === 'ready' && connected,
-        lastOutputAt: tailSource?.lastOutputAt ?? null,
-        lastExitCode: tailSource?.lastExitCode ?? null,
-        lastExitCause: tailSource?.lastExitCause ?? null,
-        tailBuffer: tailSource?.tailBuffer ?? [],
-        tailTranscriptBuffer: tailSource?.tailTranscriptBuffer ?? [],
-        tailTranscriptChars: tailSource?.tailTranscriptChars ?? 0,
-        tailPartialLine: tailSource?.tailPartialLine ?? '',
-        tailPendingAnsi: tailSource?.tailPendingAnsi ?? '',
-        tailRedrawCursor: tailSource?.tailRedrawCursor ?? null,
-        tailTruncated: tailSource?.tailTruncated ?? false,
-        tailLinesTotal: tailSource?.tailLinesTotal ?? 0,
-        preview: tailSource?.preview ?? '',
-        waitBlockedAt: tailSource?.waitBlockedAt ?? null,
-        lastAgentStatus: tailSource?.lastAgentStatus ?? null,
-        lastAgentStatusObservedLive: tailSource?.lastAgentStatusObservedLive ?? false,
-        lastOscTitle: tailSource?.lastOscTitle ?? null,
-        lastOscTitleAt: tailSource?.lastOscTitleAt ?? null,
-        paneTitleUpdatedAt:
-          existing?.ptyId === ptyId && existing.paneTitle === leaf.paneTitle
-            ? existing.paneTitleUpdatedAt
-            : graphSyncedAt
-      }
+        graphReady: this.graphStatus === 'ready',
+        graphSyncedAt
+      })
       nextLeaves.set(leafKey, nextLeaf)
 
       // Main-owned pane presence does not prove its terminal is connected.

@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import type {
   RuntimeMobileSessionTabsPublication,
   RuntimeMobileSessionTabsSnapshot
@@ -17,6 +16,10 @@ import {
   type MobileSessionReconciliationBatchInput,
   type MobileSessionReconciliationBatchResult
 } from './mobile-session-reconciliation-batch'
+import {
+  buildAcceptedRendererMobileSnapshot,
+  type AcceptedRendererMobileSnapshotEntry
+} from './mobile-session-reconciliation-fences'
 import type {
   MobileSessionReconciliationWorkerRequest,
   MobileSessionReconciliationWorkerResponse
@@ -56,9 +59,6 @@ function logFallbackOnce(reason: unknown): void {
 
 function createWorker(): HostedWorkerThread {
   const path = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME)
-  if (!existsSync(path)) {
-    throw new Error(`Mobile session reconciliation worker entry not found: ${path}`)
-  }
   return spawnHeavyWorker(path, { name: 'orca-mobile-session-reconciliation' })
 }
 
@@ -91,6 +91,10 @@ function getQueue(): WorkerThreadRequestQueue<
 export async function reconcileMobileSessionBatchOffMain(
   batch: MobileSessionReconciliationBatchInput
 ): Promise<MobileSessionReconciliationBatchResult> {
+  // Yield once before a cold utility-host spawn so fork + serialization do not stack onto IPC arrival.
+  if (queue === null) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
   try {
     const response = await getQueue().dispatch((id) => ({ id, batch }), WORKER_TIMEOUT_MS)
     if (!response.ok) {
@@ -192,28 +196,16 @@ export function applyPrecomputedMobileSessionFrame(args: {
     snapshot: RuntimeMobileSessionTabsSnapshot,
     existing: RuntimeMobileSessionTabsSnapshot | undefined
   ) => RuntimeMobileSessionTabsSnapshot
-  storeReconciledChatSnapshot: (worktree: string, snapshot: RuntimeMobileSessionTabsSnapshot) => void
+  storeReconciledChatSnapshot: (
+    worktree: string,
+    snapshot: RuntimeMobileSessionTabsSnapshot
+  ) => void
   setWithPtyIds: (
     worktree: string,
     snapshot: RuntimeMobileSessionTabsSnapshot,
     ptyIds: readonly string[]
   ) => void
-  setAccepted: (
-    worktree: string,
-    entry: {
-      publicationEpoch: string
-      rendererVersion: number
-      rendererTabCount: number
-      rendererTabIdentityKeys: ReadonlySet<string>
-      worktreeInstanceId?: string
-      browserPageInventory?: RuntimeMobileSessionTabsSnapshot['browserPageInventory']
-      titlePublisher?: {
-        windowId: number
-        rendererGeneration: string
-        surfaceIds: Set<string>
-      }
-    }
-  ) => void
+  setAccepted: (worktree: string, entry: AcceptedRendererMobileSnapshotEntry) => void
   deleteAccepted: (worktree: string) => void
   resyncWorktreeIds: Set<string>
   changedWorktreeIds: Set<string>
@@ -239,25 +231,19 @@ export function applyPrecomputedMobileSessionFrame(args: {
     }
     args.precomputedChangedResolved.add(frame.worktree)
   }
-  args.setAccepted(frame.worktree, {
-    publicationEpoch: frame.publicationEpoch,
-    rendererVersion: frame.snapshotVersion,
-    rendererTabCount: item.rendererTabCount,
-    rendererTabIdentityKeys: new Set(item.rendererTabIdentityKeys),
-    ...(stamped.worktreeInstanceId !== undefined
-      ? { worktreeInstanceId: stamped.worktreeInstanceId }
-      : {}),
-    ...(stamped.browserPageInventory !== undefined
-      ? { browserPageInventory: stamped.browserPageInventory }
-      : {}),
-    ...(args.includeTitlePublisher
-      ? {
-          titlePublisher: {
-            windowId: args.authoritativeWindowId!,
-            rendererGeneration: args.rendererGeneration!,
-            surfaceIds: new Set(item.titlePublisherSurfaceIds ?? [])
-          }
-        }
-      : {})
-  })
+  args.setAccepted(
+    frame.worktree,
+    buildAcceptedRendererMobileSnapshot({
+      publicationEpoch: frame.publicationEpoch,
+      rendererVersion: frame.snapshotVersion,
+      rendererTabCount: item.rendererTabCount,
+      rendererTabIdentityKeys: item.rendererTabIdentityKeys,
+      worktreeInstanceId: stamped.worktreeInstanceId,
+      browserPageInventory: stamped.browserPageInventory,
+      includeTitlePublisher: args.includeTitlePublisher,
+      authoritativeWindowId: args.authoritativeWindowId,
+      rendererGeneration: args.rendererGeneration,
+      titlePublisherSurfaceIds: item.titlePublisherSurfaceIds ?? []
+    })
+  )
 }
