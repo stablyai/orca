@@ -38,7 +38,6 @@ import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
-import { requireWorkerAuthority } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -49,6 +48,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { workerStartTerminalBinding } from './worker-start-terminal-binding'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -241,24 +241,23 @@ export async function startLocalWorker(args: {
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
-    const bindTerminal = (): void => {
-      if (retained) {
-        return retained.assertStarting(started.dispatch.id)
-      }
-      const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
-      db.prepareStartingWorkerAuthority({
+    const { bind: bindTerminal, bindInLane } = workerStartTerminalBinding({
+      runtime,
+      db,
+      handle,
+      authority,
+      external,
+      retained,
+      binding: {
         dispatchId: started.dispatch.id,
-        handle,
-        ...terminalAuthority,
         worktreeId: placement.worktree.id,
         effects,
         setupState: setupReceipt.state,
-        terminalOwnership: external ? 'external' : 'created',
         sleptProcessIncarnation: sleptIncarnation
-      })
-    }
+      }
+    })
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
-      bindTerminal()
+      await bindInLane(deliveryDeadline)
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
