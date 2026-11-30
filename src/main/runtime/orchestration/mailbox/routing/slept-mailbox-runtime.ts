@@ -4,6 +4,7 @@ import { MailWakeAttempts } from './mail-wake-attempts'
 import { SleepingMailRecordIndex } from './sleeping-mail-record-index'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
 import { HostLostAgentPanes } from './host-lost-agent-panes'
+import { isNativeLocalWorkspace } from './native-local-workspace'
 import {
   SleepingMailPassScheduler,
   type SleepingMailPass,
@@ -120,19 +121,23 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     }
   }
 
-  /** Agent panes a reboot or daemon crash left without their process; mail wakes them as it wakes a slept agent. */
   private readonly hostLostPanes = new HostLostAgentPanes({
     db: () => this._orchestrationDb,
     note: (pane) => this.sleptRecordsOf(LOCAL_EXECUTION_HOST_ID)[pane],
-    runsProcess: (pane) => this.getPtyRecordForPaneKey(pane)?.connected === true
+    runsProcess: (pane) => this.getPtyRecordForPaneKey(pane)?.connected === true,
+    runsHere: (worktreeId) => isNativeLocalWorkspace(this.store, worktreeId),
+    owned: (pane) => this.sleepingRecords.has(pane) || !!this.mailWakeAttempts.get(pane),
+    recheck: (panes) => this.publishSleepingMail({ panes })
   })
 
   private readonly sleptRecordsOf = (host: string) =>
     this.store?.getWorkspaceSession?.(host)?.sleepingAgentSessionsByPaneKey ?? NO_RECORDS
   private readonly reindexSleptPane = (pane: string) => this.sleptMailboxWake.refreshPane(pane)
 
-  private readonly sleptPaneHost = new SleptPaneHost(this.sleepingRecordIndex, (repoId) =>
-    this.store?.getRepoRegistrations?.(repoId)
+  private readonly sleptPaneHost = new SleptPaneHost(
+    this.sleepingRecordIndex,
+    (repoId) => this.store?.getRepoRegistrations?.(repoId),
+    (pane) => this.hostLostPanes.has(pane)
   )
 
   private readonly sleepingMailCrewWatch = new SleepingMailCrewWatch(
@@ -239,12 +244,8 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     ownerTerminalAbsent = false
   ): void {
     this.watchSleepingMail()
-    // A pane already in a wake's custody keeps it; a newly noted one gets a pass that reads its arrival.
-    const owned = (pane: string) =>
-      this.sleepingRecords.has(pane) || !!this.mailWakeAttempts.get(pane)
-    const noted = ownerTerminalAbsent ? this.hostLostPanes.noteOwner(mailbox, owned) : null
-    if (noted) {
-      this.publishSleepingMail({ panes: [noted] })
+    if (ownerTerminalAbsent) {
+      this.hostLostPanes.noteOwner(mailbox)
     }
     if (this.owesAnySleepingMail()) {
       this.sleptMailboxWake.request(mailbox, reservedTypes)
@@ -271,9 +272,6 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   private readonly sleepingMailPasses = new SleepingMailPassScheduler(
     (pass) => this.runSleepingMailPass(pass),
     () => {
-      this.hostLostPanes.dropSettled(
-        (pane) => this.sleptMailboxWake.owesPane(pane) || !!this.mailWakeAttempts.get(pane)
-      )
       this.publishHeldWorktrees()
       this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
     }
@@ -326,6 +324,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
           }
         }
       })
+      this.hostLostPanes.dropSettled((pane) => wake.owesPane(pane))
     } catch {
       /* The runtime can close its database before a queued publication. */
     }

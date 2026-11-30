@@ -72,9 +72,10 @@ export function isWorkspaceSleepRecord(record: SleepingAgentSessionRecord): bool
   )
 }
 
-/** A local agent's own resume note, not a sleep's: it outlives a process the terminal host lost. */
+/** A local agent's own resume note, not a sleep's: it outlives a process the terminal host lost.
+ *  Only an explicit null names this machine; an unstamped legacy note could be from any host. */
 export function isLocalAgentResumeNote(record: SleepingAgentSessionRecord): boolean {
-  return (record.origin === 'live' || record.origin === 'quit') && !record.connectionId
+  return (record.origin === 'live' || record.origin === 'quit') && record.connectionId === null
 }
 
 /** What a wake aimed at one pane resumes: its Agent Sleep record, or a local agent's own note.

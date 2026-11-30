@@ -6,6 +6,7 @@ import type { RuntimeNotifier } from '../../../client/events/runtime-notifier-co
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import type { RepoHostTarget } from '../../../../../shared/repository/repo-host-identity'
 import type { WorkspaceSessionWriteListener } from '../../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { mailWakeObligation } from './mail-wake-obligation'
 import {
@@ -23,13 +24,18 @@ const note: SleepingAgentSessionRecord = {
   prompt: '',
   state: 'done',
   origin: 'live',
+  connectionId: null,
   capturedAt: 1,
   updatedAt: 1
 }
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 /** A restarted Orca whose terminal host lost the coordinator's process: its tab and note remain. */
-async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord, rewrite = false) {
+async function workerMailsLostCoordinator(
+  saved: SleepingAgentSessionRecord,
+  rewrite = false,
+  repoHost: Omit<RepoHostTarget, 'id'> = { connectionId: null }
+) {
   vi.useFakeTimers({ toFake: ['setTimeout'] })
   const db = new OrchestrationDb(':memory:')
   const session: WorkspaceSessionState = {
@@ -41,6 +47,7 @@ async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord, rew
     partialRuntimeStore({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => ['local'],
+      getRepoRegistrations: () => [{ id: 'repo', ...repoHost }],
       onWorkspaceSessionWritten: (listener) => {
         written.push(listener)
         return () => {}
@@ -87,25 +94,27 @@ afterEach(() => {
 })
 
 describe('mail to an agent its terminal host lost', () => {
+  const resumed = ['repo::/workspace', paneKey, false]
+  const resumes = workerMailsLostCoordinator
+
   it('resumes the coordinator in its own pane', async () => {
-    expect(await workerMailsLostCoordinator(note)).toContainEqual([
-      'repo::/workspace',
-      paneKey,
-      false
-    ])
+    expect(await resumes(note)).toContainEqual(resumed)
     // Mid-turn at the loss: the same wake; the agent's own resume decides how it goes on.
-    expect(
-      await workerMailsLostCoordinator({ ...note, origin: 'quit', state: 'working' })
-    ).toContainEqual(['repo::/workspace', paneKey, false])
-    expect(await workerMailsLostCoordinator(note, true)).toContainEqual([
-      'repo::/workspace',
-      paneKey,
-      false
-    ])
+    expect(await resumes({ ...note, origin: 'quit', state: 'working' })).toContainEqual(resumed)
+    expect(await resumes(note, true)).toContainEqual(resumed)
   })
 
-  it('leaves a remote pane, whose process may still run on its host, as it is', async () => {
-    expect(await workerMailsLostCoordinator({ ...note, connectionId: 'ssh-1' })).toEqual([])
+  it('leaves a pane that may not be on this machine, whose process may still run, as it is', async () => {
+    expect(await resumes({ ...note, connectionId: 'ssh-1' })).toEqual([])
+    // An unstamped legacy note could be from any host.
+    expect(await resumes({ ...note, connectionId: undefined })).toEqual([])
+    // A WSL distro or a paired server's workspace keeps its own terminal host.
+    expect(await resumes({ ...note, worktreeId: 'repo::\\\\wsl.localhost\\Ubuntu\\me' })).toEqual(
+      []
+    )
+    expect(
+      await resumes(note, false, { connectionId: null, executionHostId: 'runtime:wsl:Ubuntu' })
+    ).toEqual([])
   })
 
   it('only a local agent pane own resume note qualifies; Agent Sleep keeps its own path', () => {

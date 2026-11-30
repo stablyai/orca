@@ -12,6 +12,12 @@ type HostLostDeps = {
   /** The pane's resume note in this machine's own session. */
   note: (paneKey: string) => SleepingAgentSessionRecord | undefined
   runsProcess: (paneKey: string) => boolean
+  /** The workspace runs natively on this machine, where the terminal host lost its process. */
+  runsHere: (worktreeId: string) => boolean
+  /** A pane whose wake another record already holds. */
+  owned: (paneKey: string) => boolean
+  /** Re-checks panes whose standing changed: a noted pane's arrival, a dropped pane's held mail. */
+  recheck: (paneKeys: string[]) => void
 }
 
 /** Agent panes whose process went with the terminal host (a reboot or daemon crash), found when mail
@@ -31,9 +37,8 @@ export class HostLostAgentPanes {
     return [...this.byPane.keys()]
   }
 
-  /** Mail reached a Run or Dispatch whose terminal is gone; `sleeping` panes keep their own wake.
-   *  Returns a newly noted pane, whose first check must name it so its arrival is read. */
-  noteOwner(mailbox: string, sleeping: (paneKey: string) => boolean): string | null {
+  /** Mail reached a Run or Dispatch whose terminal is gone. */
+  noteOwner(mailbox: string): void {
     const db = this.deps.db()
     const pane = db ? mailboxOwnerPane(db, mailbox) : null
     const note = pane ? this.deps.note(pane) : undefined
@@ -41,16 +46,17 @@ export class HostLostAgentPanes {
       !pane ||
       note?.paneKey !== pane ||
       !isLocalAgentResumeNote(note) ||
-      sleeping(pane) ||
+      !this.deps.runsHere(note.worktreeId) ||
+      this.deps.owned(pane) ||
       this.deps.runsProcess(pane) ||
       this.stands(pane, note)
     ) {
-      return null
+      return
     }
     this.byPane.set(pane, { note, record: { ...note, hostLost: true } })
     // Its first re-check also reads the Runs and Dispatches the pane owns.
     this.arrivals.add(pane)
-    return pane
+    this.deps.recheck([pane])
   }
 
   /** The pane's wake record, or null once its note changed or a process runs there again. */
@@ -75,23 +81,28 @@ export class HostLostAgentPanes {
     this.arrivals.delete(paneKey)
   }
 
-  /** After a pass, a pane that was checked and owes no mail stops being watched. */
+  /** After a pass, a pane that was checked, owes no mail and holds no wake stops being watched. */
   dropSettled(owes: (paneKey: string) => boolean): void {
     for (const paneKey of this.panes()) {
-      if (!this.arrivals.has(paneKey) && !owes(paneKey)) {
+      if (!this.arrivals.has(paneKey) && !owes(paneKey) && !this.deps.owned(paneKey)) {
         this.drop(paneKey)
       }
     }
+  }
+
+  has(paneKey: string): boolean {
+    return this.byPane.has(paneKey)
   }
 
   takeArrival(paneKey: string): boolean {
     return this.arrivals.delete(paneKey)
   }
 
-  /** Drops panes whose note changed or that run a process again, so nothing stays watched for them. */
+  /** Drops panes whose note changed or that run a process again, and re-checks their mail. */
   prune(): void {
-    for (const paneKey of this.panes()) {
-      this.record(paneKey)
+    const dropped = this.panes().filter((paneKey) => this.record(paneKey) === null)
+    if (dropped.length > 0) {
+      this.deps.recheck(dropped)
     }
   }
 }
