@@ -41,6 +41,7 @@ function providersAt(level: number): ProviderRateLimits[] {
       fableWeekly: win(level, 10_080, 4 * DAY)
     }),
     provider('codex', { session: win(18, 300, 2 * HOUR), weekly: win(level, 10_080, 6 * DAY) }),
+    provider('opencode-go', { session: win(level, 300, HOUR), weekly: win(12, 10_080, 5 * DAY) }),
     provider('grok', { weekly: win(level, 10_080, 6 * DAY) })
   ]
 }
