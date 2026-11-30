@@ -24,10 +24,7 @@ import {
 } from '../testing/web-session-tabs-sync.test-fixture'
 import { createWebSessionTabsSnapshotPatch } from './snapshot-api'
 import { applyWebSessionTabsStorePatch } from './store-patch'
-import {
-  HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD,
-  markHostMirrorPatchFullResync
-} from './scoped-patch-annotation'
+import { markHostMirrorPatchFullResync } from './scoped-patch-annotation'
 import type { AppState } from '@/store/types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -206,8 +203,14 @@ describe('host-mirror incremental sync performance contracts', () => {
       kind: 'full-resync',
       reason: 'host-mirror-frame'
     })
+  })
 
-    const fleet = seedFleet(HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD)
+  // Hardcoded boundary: 127 affected workspaces stay addressed, 128 resync wholesale.
+  it.each([
+    { count: 127, kind: 'addressed' },
+    { count: 128, kind: 'full-resync' }
+  ])('authoritative inventory over $count workspaces is $kind', ({ count, kind }) => {
+    const fleet = seedFleet(count)
     useAppStore.setState(fleet)
     const before = useAppStore.getState()
     const snapshot = makeSnapshot([makeTerminalSurface('host-bulk', 'term-bulk', 'Bulk')], {
@@ -232,8 +235,8 @@ describe('host-mirror incremental sync performance contracts', () => {
       affected
     )()
 
-    expect(readTabMapChanges(useAppStore.getState().tabsByWorktree, before.tabsByWorktree)).toEqual(
-      { kind: 'full-resync', reason: 'host-mirror-frame' }
-    )
+    expect(
+      readRecordChanges(useAppStore.getState().groupsByWorktree, before.groupsByWorktree)?.kind
+    ).toBe(kind)
   })
 })
