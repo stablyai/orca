@@ -26,6 +26,7 @@ import {
   profileStateDatabaseBackupPath
 } from '../persistence/profile-state/backup/profile-state-backup-path'
 import { rollbackProfileState } from '../persistence/profile-state/recovery/profile-state-recovery-command'
+import { Store } from '../persistence/loading-store/store'
 import {
   createLocalOrcaProfile,
   ensureActiveOrcaProfile,
@@ -211,7 +212,7 @@ describe('legacy item mail on a profile with an automatically retired chat', () 
   )
 
   it('can acknowledge the same outbox after switching to an unstamped profile without its owner', async () => {
-    const rig = await authorityProfile([C], { records: [B, C], visible: [C] })
+    await authorityProfile([C], { records: [B, C], visible: [C] })
     const original = ensureActiveOrcaProfile(root)
     const paths = {
       userDataPath: root,
@@ -242,18 +243,20 @@ describe('legacy item mail on a profile with an automatically retired chat', () 
       userDataPath: root,
       profileId: active.profile.id,
       dataFile: active.dataFile,
-      databaseFile: active.stateDatabaseFile
+      databaseFile: active.stateDatabaseFile,
+      allowEmptyProfileState: true
     })
-    selected.authority?.close()
-
-    const runtime = new AuthorityRuntime(rig.profile)
+    const profile = new Store({
+      dataFile: active.dataFile,
+      profileStateAuthority: selected.authority
+    })
+    const runtime = new AuthorityRuntime(profile)
     vi.spyOn(runtime.botSessions, 'sendItemMail').mockImplementation((mail) =>
       sendBotItemMail(runtime, mail)
     )
     const itemClient = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
-    vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockImplementation(
-      itemClient.items.bind(itemClient)
-    )
+    const realItems = itemClient.items.bind(itemClient)
+    vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockImplementation(realItems)
     try {
       const store = runtime.botItems.store(false)
       const { mails } = await store.owedMail(0)
@@ -267,6 +270,7 @@ describe('legacy item mail on a profile with an automatically retired chat', () 
       runtime.botItems.dispose()
       itemClient.dispose()
       closeBotsDbStores()
+      await profile.freezeWritesAsync()
     }
   })
 })
