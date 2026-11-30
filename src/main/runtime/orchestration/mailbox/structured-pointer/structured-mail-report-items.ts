@@ -62,3 +62,30 @@ export function withItemReads<TWaiter extends OrchestrationMessageWaiter>(
   }
   return { ...ctx, deps: { ...ctx.deps, reportItem } }
 }
+
+/** Start reading a batch's report items in order, a few at a time, without waiting: a card sends as
+ *  soon as its first message's own read is done, folding only the messages already read. */
+export function startItemReads<TWaiter extends OrchestrationMessageWaiter>(
+  base: StructuredMailCardAdmission<TWaiter>,
+  db: OrchestrationDb,
+  batch: readonly MessageRow[]
+): { ctx: StructuredMailCardAdmission<TWaiter>; ready: (messageId: string) => boolean } {
+  const ctx = withItemReads(base)
+  const read = ctx.deps.reportItem
+  if (!read) {
+    return { ctx, ready: () => true }
+  }
+  const done = new Set<string>()
+  let next = 0
+  const worker = async () => {
+    while (next < batch.length) {
+      const message = batch[next++]!
+      await read(db, message)
+      done.add(message.id)
+    }
+  }
+  for (let at = 0; at < Math.min(REPORT_ITEM_READS_AT_ONCE, batch.length); at++) {
+    void worker()
+  }
+  return { ctx, ready: (messageId) => done.has(messageId) }
+}

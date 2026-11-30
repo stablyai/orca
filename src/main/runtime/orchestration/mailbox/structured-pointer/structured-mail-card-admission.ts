@@ -21,7 +21,7 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
-import { readReportItems, withItemReads } from './structured-mail-report-items'
+import { readReportItems, startItemReads, withItemReads } from './structured-mail-report-items'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -96,7 +96,10 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     }
     // An earlier card that no longer fits one: each of its messages again, under its own new id.
     let step: StructuredMailAdmitStep = 'next'
-    for (const one of again) {
+    const order = new Map(members.map((message, at) => [message.id, at]))
+    for (const one of again.toSorted(
+      (a, b) => (order.get(a.row.message_id) ?? 0) - (order.get(b.row.message_id) ?? 0)
+    )) {
       step = await admitStructuredMailCard(
         ctx,
         db,
@@ -203,10 +206,10 @@ function solo(message: MessageRow): boolean {
   return message.from_handle === BOT_ITEM_MAIL_SENDER || botItemMailImageBlocks(message).length > 0
 }
 
-/** A pass's selected mail, oldest first. To a chat that would start a turn with it (`fold`), as few
- *  cards as it can be: runs between solo messages fold. A working or held chat gets one card per
- *  message, as before: a working chat takes each in at its next step, and a card that waits in a
- *  held chat's queue keeps its own place there. */
+/** A pass's selected mail, oldest first. Each card goes as soon as its first message is ready, as
+ *  one card per message did; into a chat that card would start a turn in, it carries the following
+ *  messages that are ready too. A working or held chat gets one card per message, as before: a
+ *  working chat takes each in at its next step, and a held chat's cards keep their queue places. */
 export async function admitStructuredMailBatch<TWaiter extends OrchestrationMessageWaiter>(
   base: StructuredMailCardAdmission<TWaiter>,
   db: OrchestrationDb,
@@ -214,36 +217,24 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   target: StructuredPointerTarget,
   batch: readonly MessageRow[],
   senderSnapshot: SenderSnapshotResolver,
-  /** Whether a send would start a turn now; asked after the item reads, just before sending. */
+  /** Whether a send would start a turn now; asked just before each folded card. */
   idle: () => Promise<boolean>
 ): Promise<StructuredMailAdmitStep> {
-  // Items first, within one budget, so the chat is asked whether it is idle as close to the send as
-  // it can be; the cards then use what was read, however the batch splits.
-  const read = await readReportItems(base, db, batch)
-  const items = new Map(batch.map((message, at) => [message.id, read[at] ?? null]))
-  const ctx = base.deps.reportItem
-    ? {
-        ...base,
-        deps: {
-          ...base.deps,
-          reportItem: async (_db: OrchestrationDb, message: MessageRow) =>
-            items.get(message.id) ?? null
-        }
-      }
-    : base
-  const fold = batch.length > 1 && (await idle().catch(() => false))
-  const cards: MessageRow[][] = []
-  for (const message of batch) {
-    const last = cards.at(-1)
-    if (fold && last && !solo(message) && !solo(last[0]!)) {
-      last.push(message)
-    } else {
-      cards.push([message])
+  const { ctx, ready } = startItemReads(base, db, batch)
+  // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const admit = (members: MessageRow[]) =>
+    admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot)
+  for (let at = 0; at < batch.length;) {
+    const head = batch[at]!
+    // The first message's own guidance, as its own card would wait for it.
+    await ctx.deps.reportItem?.(db, head)
+    let end = at + 1
+    while (end < batch.length && !solo(head) && !solo(batch[end]!) && ready(batch[end]!.id)) {
+      end++
     }
-  }
-  for (const card of cards) {
-    const admit = (members: MessageRow[]) =>
-      admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot)
+    const card = end - at > 1 && (await idle().catch(() => false)) ? batch.slice(at, end) : [head]
+    at += card.length
     let step = await admit(card)
     for (const message of step === 'split' ? card : []) {
       step = await admit([message])

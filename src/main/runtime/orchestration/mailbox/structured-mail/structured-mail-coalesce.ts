@@ -98,8 +98,12 @@ export class StructuredMailBurstWait {
       this.end(mailboxHandle)
       return false
     }
+    // The chat first: a working chat never waits, so it never pays for the scan.
+    if ((await this.deps.idle(sessionId).catch(() => false)) !== true) {
+      return false
+    }
     const scan = scanUnread(db, mailboxHandle, 0)
-    if (scan.action || (await this.deps.idle(sessionId).catch(() => false)) !== true) {
+    if (scan.action) {
       return false
     }
     const entry = {
