@@ -9,6 +9,7 @@ import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/ter
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { createPtyExitPayload, emitPtyListeners } from './daemon-pty-listener-emission'
 
 export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
   protected async finishSpawn(
@@ -32,6 +33,9 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       return created
     }
     let result = initialResult
+    // A sign-in's codes and URLs never reach disk: no history writer, checkpoint or cold restore.
+    const historyManager =
+      opts.program || initialResult.programSession === true ? null : this.historyManager
     const finalizeSpawnResult = (spawnResult: PtySpawnResult): PtySpawnResult =>
       this.resultForExitBeforeSpawnReply(sessionId, result, operation) ?? {
         ...spawnResult,
@@ -58,7 +62,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         return
       }
       if (historyRecovery.freeze) {
-        this.historyManager?.abandonRecoveryFreeze(historyRecovery.freeze)
+        historyManager?.abandonRecoveryFreeze(historyRecovery.freeze)
         historyRecovery.freeze = null
       }
       historyRecovery.unreadableSessionId = null
@@ -78,6 +82,32 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     this.clearSessionAwaitingDaemonRecovery(requestedSessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
     this.ptyInventory.spawned(sessionId, result.incarnationId)
+    if (result.exitedDuringStart) {
+      // Replay its last screen and exit as the stream would have, so the runtime's model holds it.
+      const { code, cause, output } = result.exitedDuringStart
+      const data = output.truncated
+        ? `${output.data}\r\n(Earlier output was truncated.)\r\n`
+        : output.data
+      if (data) {
+        emitPtyListeners(this.dataListeners, (listener) => listener({ id: sessionId, data }))
+      }
+      this.clearExitedSessionState(sessionId, code, result.incarnationId)
+      emitPtyListeners(this.exitListeners, (listener) =>
+        listener(
+          createPtyExitPayload(sessionId, {
+            code,
+            ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
+            ...(cause ? { cause } : {})
+          })
+        )
+      )
+      return {
+        id: sessionId,
+        exitedBeforeSpawnReply: true,
+        ...(cause ? { exitCause: cause } : {}),
+        ...(result.incarnationId ? { incarnationId: result.incarnationId } : {})
+      }
+    }
     const exitedResult = this.resultForExitBeforeSpawnReply(sessionId, result, operation)
     if (exitedResult) {
       return exitedResult
@@ -112,12 +142,12 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     if (cachedRestore) {
       // Wake reused the cache after dropping tracking and the writer; restore both for the next sleep cycle.
       this.activeSessionIds.add(sessionId)
-      if (this.historyManager && !historyRecovery.identityChanged) {
+      if (historyManager && !historyRecovery.identityChanged) {
         const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
         if (historyRecovery.unreadableSessionId === sessionId) {
-          this.historyManager.suspendSession(sessionId, recoveryFreeze)
+          historyManager.suspendSession(sessionId, recoveryFreeze)
         } else {
-          this.historyManager.reopenSession(sessionId, recoveryFreeze)
+          historyManager.reopenSession(sessionId, recoveryFreeze)
           if (result.isNew) {
             // A new process seeded with the fresh-shell padding: its output must not append to a
             // checkpoint that lacks that padding, or a later replay prints its prompt on the old one.
@@ -191,29 +221,29 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       const canReanchorHistory =
         !historySeedSegments || historySeedSegments.length === 0 || result.historySeeded === true
       // Preserve existing recovery bytes until the revived generation can safely re-anchor history.
-      if (this.historyManager && !historyRecovery.identityChanged) {
+      if (historyManager && !historyRecovery.identityChanged) {
         const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
         if (historyRecovery.unreadableSessionId === sessionId) {
-          await this.historyManager.openSession(sessionId, {
+          await historyManager.openSession(sessionId, {
             cwd: effectiveCwd ?? '',
             cols: effectiveCols,
             rows: effectiveRows,
             ...(recoveryFreeze ? { recoveryFreeze } : {}),
             quarantineUnreadableRecovery: true
           })
-          if (this.historyManager.hasWriter(sessionId)) {
+          if (historyManager.hasWriter(sessionId)) {
             this.sessionsNeedingFullCheckpoint.add(sessionId)
             this.sessionsNeedingLiveCheckpoint.add(sessionId)
             this.lastFullCheckpointAt.delete(sessionId)
           }
         } else if (canReanchorHistory) {
-          this.historyManager.registerWriter(sessionId, recoveryFreeze)
+          historyManager.registerWriter(sessionId, recoveryFreeze)
           this.sessionsNeedingFullCheckpoint.add(sessionId)
           // The new generation has no checkpoint; discard any cooldown inherited from before the crash.
           this.lastFullCheckpointAt.delete(sessionId)
         } else {
           // Keep old recovery files if the daemon cannot include them; a fresh-only checkpoint would erase them.
-          this.historyManager.suspendSession(sessionId, recoveryFreeze)
+          historyManager.suspendSession(sessionId, recoveryFreeze)
         }
       }
       if (coldRestore) {
@@ -236,9 +266,9 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       })
     }
 
-    if (this.historyManager && !historyRecovery.identityChanged && result.isNew) {
+    if (historyManager && !historyRecovery.identityChanged && result.isNew) {
       const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-      await this.historyManager.openSession(sessionId, {
+      await historyManager.openSession(sessionId, {
         cwd: effectiveCwd ?? '',
         cols: effectiveCols,
         rows: effectiveRows,
@@ -248,18 +278,18 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
           : {})
       })
     } else if (
-      this.historyManager &&
+      historyManager &&
       !historyRecovery.identityChanged &&
       (result.historySeeded === false || historyRecovery.unreadableSessionId === sessionId)
     ) {
       // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
-      this.historyManager.suspendSession(
+      historyManager.suspendSession(
         sessionId,
         takeHistoryRecoveryFreeze(historyRecovery, sessionId)
       )
-    } else if (this.historyManager && !historyRecovery.identityChanged) {
+    } else if (historyManager && !historyRecovery.identityChanged) {
       // Register a writer without deleting the still-authoritative checkpoint on warm reattach.
-      this.historyManager.registerWriter(
+      historyManager.registerWriter(
         sessionId,
         takeHistoryRecoveryFreeze(historyRecovery, sessionId)
       )

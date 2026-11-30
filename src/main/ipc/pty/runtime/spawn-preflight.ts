@@ -100,7 +100,10 @@ export async function prepareRuntimePtySpawn(
   ctx.expectedWslDistro = target.expectedWslDistro
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
-  args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  // A program's env is its caller's prepared recipe; terminal account routing stays out of it.
+  if (!args.program) {
+    args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  }
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
       ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
@@ -138,11 +141,23 @@ export async function prepareRuntimePtySpawn(
     // Clone caller environment before injection; another split may reuse it.
     ctx.env = { ...ctx.env }
     const pane = ptySpawnPaneFromIds(args)
-    const jcodeEnv = pane ? await ensureJcodeRuntimeDir(pane.paneKey) : undefined
+    const jcodeEnv = pane && !args.program ? await ensureJcodeRuntimeDir(pane.paneKey) : undefined
     stampPtySpawnPaneEnv(ctx.env, {
       pane,
       jcodeRuntimeDir: jcodeEnv?.[JCODE_RUNTIME_DIR_ENV_KEY]
     })
+  }
+  if (args.program) {
+    // No host injection (hooks, accounts, shell PATH, registry merge): pane identity only.
+    ctx.launchCommand = undefined
+    ctx.agentResumeUnavailable = false
+    ctx.codexResumeArgvDropped = false
+    ctx.codexResumeUnavailable = false
+    ctx.selectedCodexHomePath = null
+    ctx.codexResumeHomeSelected = false
+    ctx.skipCodexHomeEnv = false
+    ctx.stripInheritedOrcaCodexHome = false
+    return null
   }
   const hostEnv = await resolvePtySpawnHostEnv({
     launchAgent: args.launchAgent,

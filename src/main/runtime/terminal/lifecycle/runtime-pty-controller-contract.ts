@@ -1,3 +1,4 @@
+import type { PtyProgramLaunch } from '../../../../shared/terminal/pty/launch/pty-program-launch'
 import type { DaemonLaunchNoteChange } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   TerminalLimitStatus,
@@ -80,6 +81,7 @@ export type RuntimePtyController = {
     rows: number
     cwd?: string
     command?: string
+    program?: PtyProgramLaunch
     launchAgent?: TuiAgent
     trustWorktreeId?: string
     launchConfig?: WorktreeStartupLaunch['launchConfig']

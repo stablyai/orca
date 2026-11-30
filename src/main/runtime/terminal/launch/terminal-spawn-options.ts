@@ -86,6 +86,7 @@ export function terminalSpawnOptions({
     ...newTabIn(launchOpts),
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
+    ...(launchOpts.program ? { program: launchOpts.program } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
     ...BACKGROUND_TERMINAL_SPAWN_FLAGS
   }

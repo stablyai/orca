@@ -137,7 +137,7 @@ export type ShellSpawnResult = {
 function spawnWithConpty(
   ptySpawn: ShellSpawnParams['ptySpawn'],
   file: string,
-  args: string[],
+  args: string[] | string,
   options: pty.IPtyForkOptions
 ): pty.IPty {
   return spawnWithSystemConptyFallback(
@@ -185,9 +185,9 @@ function spawnWindowsFallbackChain(
 export type PtyExecutableSpawnParams = Pick<
   ShellSpawnParams,
   'termName' | 'cols' | 'rows' | 'cwd' | 'env' | 'ptySpawn'
-> & { file: string; args: string[] }
+> & { file: string; args: string[] | string }
 
-/** One executable with an argv array, no shell and no fallback; throws when it can't start. */
+/** One executable with an argv array (or a Windows command line), no shell and no fallback; throws when it can't start. */
 export function spawnPtyExecutable(params: PtyExecutableSpawnParams): pty.IPty {
   const { file, args, termName = 'xterm-256color', cols, rows, cwd, env, ptySpawn } = params
   return spawnWithConpty(ptySpawn, file, args, {

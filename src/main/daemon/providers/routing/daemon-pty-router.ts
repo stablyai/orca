@@ -114,6 +114,10 @@ export class DaemonPtyRouter implements IPtyProvider {
     }
   }
 
+  programSpawnOwner(): string | null {
+    return this.current.programSpawnOwner()
+  }
+
   requestIdleRetirement(): Promise<DaemonIdleRetirementResult> {
     return this.retirement.requestIdleRetirement()
   }

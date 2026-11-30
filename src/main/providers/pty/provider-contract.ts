@@ -22,6 +22,7 @@ import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/t
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { WriteSettlement } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { PtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
 
 export type PtyProviderBufferSnapshotOptions = {
   scrollbackRows?: number
@@ -62,6 +63,8 @@ export type PtySpawnOptions = {
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
   command?: string
+  /** Runs this program as the PTY process, with `env` as its whole environment; excludes `command`. */
+  program?: PtyProgramLaunch
   /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
   startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
@@ -133,6 +136,9 @@ export type IPtyProvider = {
   /** Re-probes a degraded durable host before main commits to fallback spawn semantics. */
   recoverFreshSpawnRouting?: () => Promise<boolean>
   spawn(opts: PtySpawnOptions): Promise<PtySpawnResult>
+  /** Who a fresh `program` spawn would run on now, so a change before dispatch can be told; null
+   *  where this provider can't run one (older daemons, remote hosts). */
+  programSpawnOwner?(): string | null
   /** Process-owner cleanup for history stored outside the workspace tree. */
   deleteWorktreeHistory?: (worktreeId: string) => Promise<void>
   /** Whether this spawn target can append the Git guard after its final env merge. */

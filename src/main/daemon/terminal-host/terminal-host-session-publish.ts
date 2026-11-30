@@ -35,6 +35,7 @@ import {
   isCwdReadableByThisProcess
 } from './terminal-host-session-process'
 import type { TerminalHostSessionCreateDependencies } from './terminal-host-session-create'
+import { fitCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
 export async function spawnAndPublishSession(
   opts: InternalCreateOrAttachOptions,
   deps: TerminalHostSessionCreateDependencies,
@@ -65,7 +66,7 @@ export async function spawnAndPublishSession(
       cwd: opts.cwd,
       env: opts.env,
       envToDelete: opts.envToDelete,
-      command: opts.command,
+      ...(opts.program ? { program: opts.program } : { command: opts.command }),
       startupCommandDelivery: opts.startupCommandDelivery,
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       shellOverride: opts.shellOverride,
@@ -99,6 +100,7 @@ export async function spawnAndPublishSession(
   const staging: { current?: StartupCommandStaging } = {}
   // Reconcile fallback-shell capability or its first command could remain queued until timeout.
   const shellReadySupported =
+    !opts.program &&
     (opts.shellReadySupported ?? false) &&
     (subprocess.shellPath === undefined || shellPathSupportsPtyStartupBarrier(subprocess.shellPath))
   // Why: output buffered before the session subscribes replays while it is constructed, so a root
@@ -113,6 +115,7 @@ export async function spawnAndPublishSession(
     rows: size.rows,
     terminalHandle: opts.env?.ORCA_TERMINAL_HANDLE,
     launchAgent: opts.launchAgent,
+    runsProgram: opts.program !== undefined,
     subprocess,
     ownerBackend: resolvePtyOwnerBackend({
       platform: process.platform,
@@ -121,7 +124,7 @@ export async function spawnAndPublishSession(
     }),
     shellReadySupported,
     scrollback: resolveDaemonSessionScrollbackRows(),
-    historySeedChunks: opts.historySeedChunks,
+    ...(opts.program ? {} : { historySeedChunks: opts.historySeedChunks }),
     ...(opts.startupIngress ? { startupIngress: opts.startupIngress } : {}),
     wslDistro,
     // A WSL guest root rides only this live session's inventory row; it dies with the session.
@@ -144,6 +147,39 @@ export async function spawnAndPublishSession(
   }
   physical.useRecovery(recoverUnpublishedTerminalSession(session))
   opts.onPhysicalOwner?.(session.physicalCompletion, terminalSessionExitCode(session))
+  if (!session.isAlive && opts.program) {
+    // A program that ended this fast still shows its last screen, captured before the model goes.
+    await session.flushParsedOutput()
+    const output = await fitCompletedOutput((scrollbackRows) => {
+      const snapshot = session.getSnapshot({ scrollbackRows })
+      return snapshot
+        ? {
+            data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
+            cols: snapshot.cols,
+            rows: snapshot.rows
+          }
+        : null
+    })
+    const code = terminalSessionExitCode(session)() ?? -1
+    const cause = session.exitCause
+    const incarnationId = session.incarnationId
+    session.dispose()
+    return {
+      isNew: true,
+      snapshot: null,
+      pid: subprocess.pid,
+      shellState: 'unsupported',
+      incarnationId,
+      wslDistro: wslDistro ?? null,
+      programSession: true,
+      exitedDuringStart: {
+        code,
+        ...(cause ? { cause } : {}),
+        output: output ?? { data: '', cols: size.cols, rows: size.rows, truncated: false }
+      },
+      attachToken: Symbol('exited-during-start')
+    }
+  }
   if (!session.isAlive) {
     const error = terminalStartError(
       'agent_session_exited_during_start',
@@ -182,12 +218,12 @@ export async function spawnAndPublishSession(
   onPublished(opts.sessionId, session.isAlive)
   const token = session.attachClient(opts.streamClient)
   attachSessionInputViewer(session, opts.streamClient)
-  if (opts.startupNotice && opts.command) {
+  if (opts.startupNotice && opts.command && !opts.program) {
     session.startupIngress.accept(opts.startupNotice)
   }
 
   const startupCommandWritten =
-    Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs
+    !opts.program && Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs
   // Distinguish absent from undelivered commands; log only length because command text may contain credentials.
   try {
     deps.reportReadinessEvent?.('startup-command-delivery', {

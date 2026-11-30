@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   isPtyFencedTerminationOutcome,
   type PtyFencedTerminationRequest,
@@ -5,6 +6,7 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import {
   FENCED_TERMINATION_PROTOCOL_VERSION,
+  supportsPtyProgramSpawn,
   supportsMode2031UnsubscribeFact
 } from '../../protocol/daemon-protocol-version'
 import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-emission'
@@ -43,6 +45,14 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
 
   supportsFencedTermination(_id: string): boolean {
     return this.protocolVersion >= FENCED_TERMINATION_PROTOCOL_VERSION
+  }
+
+  private readonly programSpawnIdentity = randomUUID()
+
+  programSpawnOwner(): string | null {
+    return supportsPtyProgramSpawn(this.protocolVersion)
+      ? `daemon:${this.protocolVersion}:${this.programSpawnIdentity}`
+      : null
   }
 
   async killFenced(request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> {

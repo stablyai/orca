@@ -27,6 +27,7 @@ export class Session extends SessionProcessInspection {
   readonly terminalHandle: string | null
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
+  readonly runsProgram: boolean
   private _state: SessionState = 'running'
   private _exitCode: number | null = null
   exitCause: TerminalExitCause | undefined
@@ -48,6 +49,7 @@ export class Session extends SessionProcessInspection {
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
     this.wslDistro = opts.wslDistro ?? null
+    this.runsProgram = opts.runsProgram === true
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
     const pipeline = createSessionOutputPipeline(opts, isAlive)
@@ -213,6 +215,12 @@ export class Session extends SessionProcessInspection {
   detachAllClients(): void {
     this.output.clearClients()
     this.producerPause.release({ resume: true, reason: 'released' })
+  }
+
+  /** Parse every queued byte into the model, so a snapshot after it holds the final screen. */
+  flushParsedOutput(): Promise<void> {
+    this.drainStartupOutput()
+    return this.output.flushParsedWrites()
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {

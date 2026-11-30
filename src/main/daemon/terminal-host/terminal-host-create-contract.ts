@@ -11,6 +11,8 @@ import type {
 } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { PtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
+import type { TerminalCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
 
 export type CreateOrAttachOptions = {
   sessionId: string
@@ -20,6 +22,8 @@ export type CreateOrAttachOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   command?: string
+  /** Runs this program instead of a shell; excludes command, readiness and history seed. */
+  program?: PtyProgramLaunch
   startupNotice?: string
   startupCommandDelivery?: StartupCommandDelivery
   launchAgent?: TuiAgent
@@ -63,4 +67,11 @@ export type CreateOrAttachResult = {
   cwdReadableByDaemon?: boolean
   /** The live child can no longer take input through its PTY master. */
   inputClosed?: true
+  programSession?: true
+  /** A program that exited before publication: its last screen, kept for the viewer. */
+  exitedDuringStart?: {
+    code: number
+    cause?: TerminalExitCause
+    output: TerminalCompletedOutput
+  }
 }
