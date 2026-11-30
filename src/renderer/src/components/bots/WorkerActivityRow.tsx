@@ -158,14 +158,12 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 props.detail
               ) : (
                 <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
-                  {/* Space goes to the age first: the workspace gives way, then the note down to a few
-                      characters, and only then does the age itself truncate. */}
+                  {/* The short time suffix never shrinks: the workspace gives way first, then the note
+                      down to a few characters. */}
                   {progressNote ? (
                     <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
                   ) : null}
-                  {progressNote ? (
-                    <span className="min-w-0 truncate">{` ${progressAge}`}</span>
-                  ) : null}
+                  {progressNote ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
                   {where ? (
                     <span className="min-w-0 shrink-[1000] truncate">
                       {progressNote ? ` · ${where}` : where}
