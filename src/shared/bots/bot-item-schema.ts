@@ -44,7 +44,8 @@ const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   commented: true,
   linked: true,
   snoozed: true,
-  unsnoozed: true
+  unsnoozed: true,
+  wait_ended: true
 })
 
 const PR_STATES = hostUnionArms<Extract<BotItemPullRequest, { shown: true }>['state']>({
