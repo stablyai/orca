@@ -174,6 +174,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       if (workspace.connectionId !== null) {
         return undefined
       }
+      // Why: the move installs this history off the event loop; a first start must not outrun it.
+      await this.store?.whenOrcadMigrationTerminalHistoryInstalled?.()
       const sessionId = movedPaneHistorySessionId(worktreeId, makePaneKey(tabId, leafId))
       const probe = new HistoryReader(getDaemonHistoryDir()).probeRestorableHistory(sessionId)
       return probe.status === 'restorable' ? sessionId : undefined
