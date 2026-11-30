@@ -4,6 +4,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { ResolvedLaunchAccount } from '../../shared/agent-accounts/launch-account-ref'
 import type { RateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { automationOfSession } from './bot-run-session-automation'
 import {
   resolveLaunchAccount,
   type LaunchAccountSettings
@@ -42,10 +43,11 @@ export function claudeRequestedAccountResolver(deps: {
     // A worker started by a bot inherits that bot's account, not the host's selection.
     const starterId = deps.botOfRecord(record) ? null : deps.workerStarterBotId?.(record)
     const bot = deps.botOfRecord(record) ?? (starterId ? deps.botById(starterId) : null) ?? null
-    // A chat with no bot may still be an automation's: its workspace says which.
-    const automationId = bot
-      ? undefined
-      : store.getWorktreeMeta?.(workspaceId)?.automationProvenance?.automationId
+    // A run an automation started in a bot's home is named by its launch; a chat with no bot may still
+    // be an automation's, and its workspace says which. The automation's account wins over the bot's.
+    const automationId =
+      automationOfSession(record.sessionId) ??
+      (bot ? undefined : store.getWorktreeMeta?.(workspaceId)?.automationProvenance?.automationId)
     const automation = automationId
       ? store.listAutomations?.().find((candidate) => candidate.id === automationId)
       : undefined

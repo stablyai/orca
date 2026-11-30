@@ -40,6 +40,13 @@ export const automationAccountFields = () => ({
   accountFallback: AccountFallbackSchema.optional()
 })
 
+/** The account fields of an automation's update params: an empty string clears either field, so the
+ *  automation follows the host again, as `bots.update` does. `system` stays its own selection. */
+export const automationAccountPatchFields = () => ({
+  account: AgentAccountRefSchema.or(z.literal('')).optional(),
+  accountFallback: AccountFallbackSchema.or(z.literal('')).optional()
+})
+
 export type ResolvedLaunchAccount = (
   | { kind: 'managed'; accountId: string } /** A saved account. */
   | { kind: 'system' }

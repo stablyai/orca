@@ -8,7 +8,7 @@ import {
   describeClaudeProfile
 } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { claudeAccountRecipeSchema } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import { claudeLaunchAccountFor, prepareClaudeLaunchAccount } from './claude-launch-account'
 
 let root: string
 
@@ -54,12 +54,11 @@ describe('prepareClaudeLaunchAccount records who chose the account', () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   it('records the account and its source when one was requested', async () => {
-    const recipe = await prepareClaudeLaunchAccount(
-      makeRouter('a2'),
-      {},
-      join(root, 'record'),
-      { kind: 'managed', accountId: 'a1', source: 'bot' }
-    )
+    const recipe = await prepareClaudeLaunchAccount(makeRouter('a2'), {}, join(root, 'record'), {
+      kind: 'managed',
+      accountId: 'a1',
+      source: 'bot'
+    })
     expect(recipe).toMatchObject({ route: 'managed', accountId: 'a1', source: 'bot' })
     expect(claudeAccountRecipeSchema.parse(recipe)).toEqual(recipe)
   })
@@ -67,5 +66,31 @@ describe('prepareClaudeLaunchAccount records who chose the account', () => {
   it('records host when nothing was requested', async () => {
     const recipe = await prepareClaudeLaunchAccount(makeRouter('a2'), {}, join(root, 'record'))
     expect(recipe).toMatchObject({ route: 'managed', accountId: 'a2', source: 'host' })
+  })
+})
+
+describe('claudeLaunchAccountFor with no router installed', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver below reads no record field
+  const record = {} as never
+
+  it('asks the resolver and refuses an explicit account that cannot be resolved', async () => {
+    await expect(
+      claudeLaunchAccountFor(
+        undefined,
+        async () => {
+          throw new Error('The bot account "gone" matches no saved account')
+        },
+        record
+      )
+    ).rejects.toThrow(/matches no saved account/)
+  })
+
+  it('records the resolved account as the launch source', async () => {
+    const launch = await claudeLaunchAccountFor(
+      undefined,
+      async () => ({ kind: 'managed', accountId: 'a1', source: 'bot' }),
+      record
+    )
+    expect(await launch.prepare({}, '/record')).toMatchObject({ route: 'system', source: 'bot' })
   })
 })

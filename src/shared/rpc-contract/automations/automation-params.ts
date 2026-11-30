@@ -1,6 +1,9 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { automationAccountFields } from '../../agent-accounts/launch-account-ref'
+import {
+  automationAccountFields,
+  automationAccountPatchFields
+} from '../../agent-accounts/launch-account-ref'
 import { ChoicePatch, OptionKey } from '../agent-launch/agent-launch-settings-params'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
 import {
@@ -151,7 +154,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       precheck: AutomationPrecheck,
       agentId: TuiAgent.optional(),
       extraAgentArgs: ExtraAgentArgs,
-      ...automationAccountFields(),
+      ...automationAccountPatchFields(),
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
       sourceContext: TaskSourceContext,

@@ -76,7 +76,8 @@ export async function claudeLaunchAccountFor(
   resolve: ClaudeAccountResolver | undefined,
   record: AgentSessionRecord
 ) {
-  const requested = router ? ((await resolve?.(record)) ?? null) : null
+  // Asked on every launch: an explicit account that cannot be resolved is refused even with no router.
+  const requested = (await resolve?.(record)) ?? null
   return {
     pin: (env: Record<string, string>, recordHome: string) =>
       withClaudeLaunchAccountPin(router, env, recordHome, requested),

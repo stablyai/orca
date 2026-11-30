@@ -69,4 +69,21 @@ describe('ClaudeProfileRouter.prepareLaunch with a requested account', () => {
     expect(prepared.configDir).toBe(router.systemDefaultHome())
     expect(prepared.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
   })
+
+  it('runs a requested account whose login lives only in the System default on the System default', async () => {
+    mkdirSync(join(root, 'home'), { recursive: true })
+    writeFileSync(
+      join(root, 'home', '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'a1@example.com' } })
+    )
+    const router = makeRouter('a2')
+    const prepared = await router.prepareLaunch({ kind: 'managed', accountId: 'a1' })
+    expect(prepared.provenance).toBe('system')
+    expect(prepared.configDir).toBe(router.systemDefaultHome())
+    expect(
+      existsSync(
+        describeClaudeProfile(root, 'a1', { executionHostId: 'local', runtime: 'host' }).home
+      )
+    ).toBe(false)
+  })
 })

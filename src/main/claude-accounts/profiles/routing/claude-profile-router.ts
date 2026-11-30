@@ -181,7 +181,8 @@ export class ClaudeProfileRouter {
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. With
    *  `requested`, that account runs this one launch instead of the host's selection; the host
-   *  selection and the shared pointer file stay as they were. */
+   *  selection and the shared pointer file stay as they were. A requested account whose login lives
+   *  only in the System default runs there, as ordinary routing does: its own folder has no login. */
   async prepareLaunch(requested?: ResolvedLaunchAccount): Promise<ClaudeRuntimeAuthPreparation> {
     const selected = this.selectedProfile()
     // Only fallback routing needs the shell env; account setup waits for it separately.
@@ -193,7 +194,7 @@ export class ClaudeProfileRouter {
       this.writePointer()
     }
     const profile = requested
-      ? requested.kind === 'managed'
+      ? requested.kind === 'managed' && !this.coveredBySystemDefault(requested.accountId)
         ? this.describe(requested.accountId)
         : null
       : this.routedProfile()

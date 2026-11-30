@@ -143,7 +143,12 @@ export type AutomationCreateInput = {
   createdBy?: AutomationCreator
 }
 
-export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPatch } & Partial<
+export type AutomationUpdateInput = {
+  launchSetupPatch?: AutomationLaunchSetupPatch
+  /** An empty string clears the saved account, or its fallback. */
+  account?: string
+  accountFallback?: 'host' | ''
+} & Partial<
   Pick<
     Automation,
     | 'name'
@@ -151,8 +156,6 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'precheck'
     | 'agentId'
     | 'extraAgentArgs'
-    | 'account'
-    | 'accountFallback'
     | 'runContext'
     | 'sourceContext'
     | 'bot'

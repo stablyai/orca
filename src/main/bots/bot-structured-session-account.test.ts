@@ -3,6 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { PluginHookChainOutcome } from '../../shared/plugins/workers/plugin-hook-chain'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { setPluginHookRunner } from '../plugins/hooks/plugin-hook-dispatch'
+import { noteAutomationOfSession } from './bot-run-session-automation'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
 
 const accounts = [
@@ -61,6 +62,47 @@ function wiring(
 const recordIn = (workspaceId: string): AgentSessionRecord =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only provider and location.workspaceId
   ({ provider: 'claude', location: { workspaceId } }) as unknown as AgentSessionRecord
+
+describe('resolveClaudeRequestedAccount for an automation run in a bot home', () => {
+  const homeRecord = (sessionId: string): AgentSessionRecord =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only provider, sessionId and location.workspaceId
+    ({
+      provider: 'claude',
+      sessionId,
+      location: { workspaceId: 'folder:home-1' }
+    }) as unknown as AgentSessionRecord
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only id, account, accountFallback and the home folder
+  const homeBot = {
+    id: 'bot-1',
+    account: 'work@example.com',
+    folderWorkspaceId: 'home-1'
+  } as unknown as Bot
+
+  it('applies the automation account before the bot account', async () => {
+    noteAutomationOfSession('run-session-1', 'auto-1')
+    const run = wiring([{ id: 'auto-1', account: 'home@example.com' }], { bots: [homeBot] })
+    expect(await run.resolveClaudeRequestedAccount(homeRecord('run-session-1'))).toEqual({
+      kind: 'managed',
+      accountId: 'a2',
+      source: 'automation'
+    })
+  })
+
+  it('honours the automation accountFallback, and keeps the bot account for another chat', async () => {
+    noteAutomationOfSession('run-session-2', 'auto-1')
+    const run = wiring(
+      [{ id: 'auto-1', account: 'removed@example.com', accountFallback: 'host' }],
+      {
+        bots: [homeBot]
+      }
+    )
+    expect(await run.resolveClaudeRequestedAccount(homeRecord('run-session-2'))).toBeNull()
+    expect(await run.resolveClaudeRequestedAccount(homeRecord('plain-chat'))).toMatchObject({
+      accountId: 'a1',
+      source: 'bot'
+    })
+  })
+})
 
 describe('resolveClaudeRequestedAccount for a chat with no bot', () => {
   afterEach(() => setPluginHookRunner(null))
@@ -138,7 +180,7 @@ describe('resolveClaudeRequestedAccount for a chat with no bot', () => {
     expect(await resolveClaudeRequestedAccount(recordIn('ws-plain'))).toBeNull()
   })
 
-  it('keeps a worker on its pinned starter\'s account when the host selection moves', async () => {
+  it("keeps a worker on its pinned starter's account when the host selection moves", async () => {
     const worker = wiring([], {
       bots: [pinnedBot('work@example.com')],
       selected: 'a2',
@@ -151,7 +193,7 @@ describe('resolveClaudeRequestedAccount for a chat with no bot', () => {
     })
   })
 
-  it('refuses a worker whose pinned starter\'s account was removed, rather than using the host', async () => {
+  it("refuses a worker whose pinned starter's account was removed, rather than using the host", async () => {
     const worker = wiring([], {
       bots: [pinnedBot('work@example.com')],
       selected: 'a2',

@@ -9,7 +9,8 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { isBotOwnChat } from './bot-own-chat'
+import { isBotOwnChat, isStructuredWorkerSession } from './bot-own-chat'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 
 const ORIGIN_PREFIX = 'bot-item:'
 
@@ -86,16 +87,24 @@ export function dispatchStarterBotId(
 }
 
 /**
- * The bot whose chat started the worker that runs in this workspace, through any follow-ups: a worker
- * inherits its starter's account. Null when no bot's chat started it, or no Dispatch is recorded yet.
+ * The bot whose chat started the worker this session is, through any follow-ups: a worker inherits
+ * its starter's account. Null for a plain chat (even one sharing the worker's workspace), when no bot's
+ * chat started the worker, or no Dispatch is recorded yet.
  */
 export function workerStarterBotId(
   db: OrchestrationDb,
-  worktreeId: string,
+  record: { sessionId: string; location: { workspaceId: string } },
   bots: readonly Bot[],
   records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): string | null {
-  const dispatchId = db.getLatestWorkerDispatchIdForWorktree(worktreeId)
+  if (
+    !records ||
+    !isOrcaSessionId(record.sessionId) ||
+    !isStructuredWorkerSession(record.sessionId, db, records)
+  ) {
+    return null
+  }
+  const dispatchId = db.getLatestWorkerDispatchIdForWorktree(record.location.workspaceId)
   for (const id of dispatchId ? lineageAncestors(db, dispatchId) : []) {
     const botId = dispatchStarterBotId(db, id, bots, records)
     if (botId) {

@@ -249,7 +249,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         // A worker's chat launches in the workspace its Dispatch made; the Dispatch names its starter.
         workerStarterBotId: (record) => {
           const db = this.botWorkRuntime.getOrchestrationDb()
-          return db ? workerStarterBotId(db, record.location.workspaceId, this.wiredBots()) : null
+          return db ? workerStarterBotId(db, record, this.wiredBots()) : null
         },
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
