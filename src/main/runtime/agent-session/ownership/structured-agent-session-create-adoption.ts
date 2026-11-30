@@ -203,7 +203,13 @@ export async function isSnapshotOfSource(
     stat(sourcePath, { bigint: true }),
     stat(preparedPath, { bigint: true })
   ])
-  return source.dev !== prepared.dev || source.ino !== prepared.ino
+  // Without file identities a copy cannot be told from a link, so it is checked as a copy.
+  return (
+    source.ino === 0n ||
+    prepared.ino === 0n ||
+    source.dev !== prepared.dev ||
+    source.ino !== prepared.ino
+  )
 }
 
 async function transcriptFilesHaveSameContents(
