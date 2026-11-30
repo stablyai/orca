@@ -46,6 +46,7 @@ export class DaemonClient {
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
   private connected = false
+  private fenced = false
   private disconnectArmed = false
   // Ignore old-socket close events after reconnect so they cannot tear down the new connection.
   private connectionGeneration = 0
@@ -107,6 +108,9 @@ export class DaemonClient {
     timeoutMs: number,
     sharedBudget: boolean
   ): Promise<void> {
+    if (this.fenced) {
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
     if (this.connected) {
       return
     }
@@ -292,28 +296,24 @@ export class DaemonClient {
     return this.disconnectedListeners.add(listener)
   }
 
+  /** Permanently disconnect and block future reconnects after losing runtime ownership. */
+  fence(): void {
+    this.fenced = true
+    this.disconnect()
+  }
+
   disconnect(): void {
     this.connectionAttemptGeneration++
-    this.connected = false
-    this.daemonIdentity = null
-    this.visibleProjectionSnapshots = false
     this.disconnectArmed = false
-    this.cleanupActiveSocketListeners()
-
-    this.pendingRequests.rejectAll('Disconnected')
-
-    this.controlSocket?.destroy()
-    this.streamSocket?.destroy()
-    this.controlSocket = null
-    this.streamSocket = null
+    this.resetConnectionState('Disconnected')
   }
 
   private assertConnectionAttemptCurrent(attemptGeneration: number, socket?: Socket): void {
-    if (attemptGeneration === this.connectionAttemptGeneration) {
+    if (!this.fenced && attemptGeneration === this.connectionAttemptGeneration) {
       return
     }
     socket?.destroy()
-    throw new DaemonProtocolError('Disconnected')
+    throw new DaemonProtocolError(this.fenced ? 'Daemon owner lock lost' : 'Disconnected')
   }
 
   private handleDisconnect(generation: number): void {
@@ -325,20 +325,21 @@ export class DaemonClient {
     if (this.daemonIdentity) {
       this.observedAuthenticatedDisconnect = true
     }
+    this.daemonResizeModel = null
+    this.resetConnectionState('Connection lost')
+    this.disconnectedListeners.each((listener) => listener())
+  }
+
+  private resetConnectionState(reason: string): void {
     this.connected = false
     this.daemonIdentity = null
-    this.daemonResizeModel = null
     this.visibleProjectionSnapshots = false
     this.cleanupActiveSocketListeners()
-
-    this.pendingRequests.rejectAll('Connection lost')
-
+    this.pendingRequests.rejectAll(reason)
     this.controlSocket?.destroy()
     this.streamSocket?.destroy()
     this.controlSocket = null
     this.streamSocket = null
-
-    this.disconnectedListeners.each((listener) => listener())
   }
 
   private cleanupActiveSocketListeners(): void {

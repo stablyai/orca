@@ -8,6 +8,7 @@ import {
   readOrcadProcessIncarnation,
   readOrcadProcessStartedAtMs
 } from '../../orcad/instance-lock/orcad-process-start-time'
+import { profileStateAccessBootIdentity } from '../../persistence/profile-state/access/profile-state-access-identity'
 import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
@@ -62,11 +63,14 @@ async function spawnSqliteLockHolder(
     profilePath?: string
     startedAtMsOverride?: number | null
     linuxStartTicksOverride?: string
+    bootIdOverride?: string
+    ignoreSigterm?: boolean
   }
 ): Promise<ChildProcess> {
   const lockPath = join(profileDir, RUNTIME_OWNER_LOCK_FILE)
   const recordPath = join(profileDir, RUNTIME_OWNER_RECORD_FILE)
   const script = [
+    ...(options.ignoreSigterm ? ["process.on('SIGTERM', () => {});"] : []),
     "const { DatabaseSync } = require('node:sqlite');",
     'const db = new DatabaseSync(process.argv[1]);',
     "db.exec('PRAGMA busy_timeout = 250; BEGIN EXCLUSIVE;');",
@@ -99,16 +103,18 @@ async function spawnSqliteLockHolder(
   })
   const pid = child.pid!
   const incarnation = readOrcadProcessIncarnation(pid)
+  const bootId = options.bootIdOverride ?? incarnation?.bootId ?? profileStateAccessBootIdentity()
   const record: RuntimeOwnerRecord = {
     pid,
     startedAtMs:
       options.startedAtMsOverride !== undefined
         ? options.startedAtMsOverride
         : readOrcadProcessStartedAtMs(pid),
+    ...(bootId ? { bootId } : {}),
     ...(incarnation
       ? {
           linuxStartTicks: options.linuxStartTicksOverride ?? incarnation.linuxStartTicks,
-          bootId: incarnation.bootId
+          bootId: options.bootIdOverride ?? incarnation.bootId
         }
       : {}),
     identity: String(process.getuid?.() ?? 'unknown'),
@@ -178,7 +184,7 @@ describe('runtime-owner lock invariants (§11)', () => {
     }
   })
 
-  it('reaps a wedged backend holder only when profile and process identity strictly match', async () => {
+  it('reaps a wedged backend holder (even ignoring SIGTERM) only when profile, boot ID, and process identity strictly match', async () => {
     const mismatchedProfile = makeProfileRoot()
     const wrongProfileHolder = await spawnSqliteLockHolder(mismatchedProfile, {
       role: 'backend',
@@ -192,8 +198,25 @@ describe('runtime-owner lock invariants (§11)', () => {
     expect(refusedWrongProfile).toMatchObject({ state: 'blocked', code: 'held' })
     expect(isProcessAlive(wrongProfileHolder.pid!)).toBe(true)
 
+    const wrongBootProfile = makeProfileRoot()
+    const wrongBootHolder = await spawnSqliteLockHolder(wrongBootProfile, {
+      role: 'backend',
+      bootIdOverride: '00000000-0000-0000-0000-000000000000'
+    })
+    const refusedWrongBoot = await acquireRuntimeOwnerLock(wrongBootProfile, {
+      waitBudgetMs: 20,
+      pollIntervalMs: 10,
+      bootId: () => '11111111-1111-1111-1111-111111111111',
+      write: () => {}
+    })
+    expect(refusedWrongBoot).toMatchObject({ state: 'blocked', code: 'held' })
+    expect(isProcessAlive(wrongBootHolder.pid!)).toBe(true)
+
     const wedgedProfile = makeProfileRoot()
-    const wedgedBackend = await spawnSqliteLockHolder(wedgedProfile, { role: 'backend' })
+    const wedgedBackend = await spawnSqliteLockHolder(wedgedProfile, {
+      role: 'backend',
+      ignoreSigterm: true
+    })
     const reaped = await acquireRuntimeOwnerLock(wedgedProfile, {
       waitBudgetMs: 20,
       pollIntervalMs: 10,
@@ -205,6 +228,44 @@ describe('runtime-owner lock invariants (§11)', () => {
     expect(isProcessAlive(wedgedBackend.pid!)).toBe(false)
     if (reaped.state === 'acquired') {
       reaped.lock.release()
+    }
+  })
+
+  it('admits exactly one winner on simultaneous launch burst and leaves downgrade profile lock clean', async () => {
+    const profile = makeProfileRoot()
+    const lockPath = join(profile, RUNTIME_OWNER_LOCK_FILE)
+    const raceScript = [
+      "const { DatabaseSync } = require('node:sqlite');",
+      'try {',
+      '  const db = new DatabaseSync(process.argv[1]);',
+      "  db.exec('PRAGMA busy_timeout = 50; BEGIN EXCLUSIVE;');",
+      "  process.stdout.write('won\\n');",
+      '  setTimeout(() => { db.close(); process.exit(0); }, 400);',
+      '} catch {',
+      "  process.stdout.write('lost\\n');",
+      '  process.exit(0);',
+      '}'
+    ].join(' ')
+    const runRacer = (): Promise<string> =>
+      new Promise((resolveResult) => {
+        const child = spawn(process.execPath, ['-e', raceScript, lockPath], {
+          stdio: ['ignore', 'pipe', 'ignore']
+        })
+        children.push(child)
+        let out = ''
+        child.stdout?.on('data', (chunk: Buffer) => {
+          out += chunk.toString('utf8')
+        })
+        child.once('exit', () => resolveResult(out.trim()))
+      })
+    const outcomes = await Promise.all([runRacer(), runRacer()])
+    expect(outcomes.sort()).toEqual(['lost', 'won'])
+
+    // Downgrade to a release without runtime-owner.sqlite still acquires and releases orcad.lock cleanly.
+    const downgraded = acquireDesktopProfileInstanceLock(profile, undefined, () => {})
+    expect(downgraded.state).toBe('acquired')
+    if (downgraded.state === 'acquired') {
+      downgraded.lock.release()
     }
   })
 
@@ -241,6 +302,8 @@ describe('runtime-owner lock invariants (§11)', () => {
       tokenPath: join(tmpdir(), 'nonexistent-b.token')
     })
     expect(clientA.clientId).not.toBe(clientB.clientId)
+    clientA.fence()
+    await expect(clientA.ensureConnected()).rejects.toThrow('Daemon owner lock lost')
     const adapter = new DaemonPtyAdapter({
       socketPath: join(tmpdir(), 'nonexistent-adapter.sock'),
       tokenPath: join(tmpdir(), 'nonexistent-adapter.token')

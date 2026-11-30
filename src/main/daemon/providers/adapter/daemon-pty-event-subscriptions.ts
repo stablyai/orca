@@ -64,7 +64,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.producerResumesOwedOnReconnect.clear()
     this.removeEventListener?.()
     this.removeEventListener = null
-    this.client.disconnect()
+    this.client.fence()
   }
 
   dispose(): void {

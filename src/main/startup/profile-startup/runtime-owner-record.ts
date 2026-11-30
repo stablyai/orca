@@ -1,14 +1,58 @@
 /** Holder metadata and identity-checked reap for a wedged backend runtime-owner lock. */
+import { execFile } from 'node:child_process'
 import { readFileSync, unlinkSync } from 'node:fs'
-import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
+import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { OrcadProcessIdentityVerdict } from '../../orcad/instance-lock/orcad-process-start-time'
+
+const execFileAsync = promisify(execFile)
+let cachedBootId: Promise<string | null> | undefined
+
+/** Async boot session UUID on macOS/Linux so pre-boot records never match after reboot. */
+export function readRuntimeOwnerBootId(): Promise<string | null> {
+  cachedBootId ??= (async () => {
+    try {
+      if (process.platform === 'linux') {
+        return (await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim() || null
+      }
+      if (process.platform === 'darwin') {
+        const { stdout } = await execFileAsync('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid'], {
+          timeout: 1_000
+        })
+        return stdout.trim() || null
+      }
+    } catch {
+      // Fall back to bootStartedAtMs check when boot UUID is unavailable.
+    }
+    return null
+  })()
+  return cachedBootId
+}
+
+export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolveSleep) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolveSleep()
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolveSleep()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 export const RUNTIME_OWNER_RECORD_FILE = 'runtime-owner.json'
 
 const DEFAULT_REAP_EXIT_POLL_MS = 50
+const DEFAULT_REAP_SIGTERM_GRACE_MS = 2_000
 // Tolerate small wall-clock jitter when checking whether a holder started before this boot.
 const BOOT_TIME_SKEW_MS = 10_000
 
@@ -46,9 +90,23 @@ function parseRuntimeOwnerRecord(raw: string): RuntimeOwnerRecord | null {
   }
 }
 
-function sameProfilePath(left: string, right: string, platform: NodeJS.Platform): boolean {
-  const normalizedLeft = resolve(left)
-  const normalizedRight = resolve(right)
+async function canonicalProfilePath(path: string): Promise<string> {
+  try {
+    return await realpath(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+async function sameProfilePath(
+  left: string,
+  right: string,
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  const [normalizedLeft, normalizedRight] = await Promise.all([
+    canonicalProfilePath(left),
+    canonicalProfilePath(right)
+  ])
   return platform === 'win32'
     ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
     : normalizedLeft === normalizedRight
@@ -91,27 +149,36 @@ export async function writeRuntimeOwnerRecord(
   }
 }
 
-export function canReapWedgedBackendHolder(
+export async function canReapWedgedBackendHolder(
   record: RuntimeOwnerRecord | null,
   userDataPath: string,
   options: {
     platform: NodeJS.Platform
+    currentIdentity: string
+    currentBootId: string | null
     isAlive: (pid: number) => boolean
     holderIdentity: (record: RuntimeOwnerRecord) => OrcadProcessIdentityVerdict
     bootStartedAtMs: number
   }
-): record is RuntimeOwnerRecord {
+): Promise<boolean> {
   if (!record || record.role !== 'backend') {
     return false
   }
-  if (!sameProfilePath(record.profilePath, userDataPath, options.platform)) {
+  if (record.identity !== options.currentIdentity) {
+    return false
+  }
+  if (!(await sameProfilePath(record.profilePath, userDataPath, options.platform))) {
     return false
   }
   if (record.pid === process.pid || !options.isAlive(record.pid)) {
     return false
   }
   // Pre-boot records can name a recycled PID from a previous boot; never signal them.
+  if (options.currentBootId && record.bootId && record.bootId !== options.currentBootId) {
+    return false
+  }
   if (
+    !record.bootId &&
     record.startedAtMs !== null &&
     record.startedAtMs < options.bootStartedAtMs - BOOT_TIME_SKEW_MS
   ) {
@@ -120,36 +187,91 @@ export function canReapWedgedBackendHolder(
   return options.holderIdentity(record) === 'matches'
 }
 
+async function waitForHolderExit(
+  pid: number,
+  deadline: number,
+  options: {
+    isAlive: (pid: number) => boolean
+    now: () => number
+    sleep: (ms: number) => Promise<void>
+    signal?: AbortSignal
+  }
+): Promise<boolean> {
+  while (options.isAlive(pid)) {
+    if (options.signal?.aborted || options.now() >= deadline) {
+      return false
+    }
+    await options.sleep(Math.min(DEFAULT_REAP_EXIT_POLL_MS, Math.max(1, deadline - options.now())))
+  }
+  return true
+}
+
+function sendReapSignal(
+  record: RuntimeOwnerRecord,
+  signal: 'SIGTERM' | 'SIGKILL',
+  options: {
+    killProcess: (pid: number, signal: NodeJS.Signals) => void
+    holderIdentity: (record: RuntimeOwnerRecord) => OrcadProcessIdentityVerdict
+  }
+): 'sent' | 'gone' | 'refused' {
+  if (options.holderIdentity(record) !== 'matches') {
+    return 'refused'
+  }
+  try {
+    options.killProcess(record.pid, signal)
+    return 'sent'
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (code === 'ESRCH') {
+      return 'gone'
+    }
+    console.warn(`[runtime-owner] ${signal} of pid=${record.pid} failed:`, error)
+    return 'refused'
+  }
+}
+
 export async function reapWedgedBackendHolder(
   record: RuntimeOwnerRecord,
   options: {
     killProcess: (pid: number, signal: NodeJS.Signals) => void
     isAlive: (pid: number) => boolean
+    holderIdentity: (record: RuntimeOwnerRecord) => OrcadProcessIdentityVerdict
     waitMs: number
     now: () => number
     sleep: (ms: number) => Promise<void>
+    signal?: AbortSignal
   }
 ): Promise<boolean> {
+  if (options.signal?.aborted) {
+    return false
+  }
+  const totalDeadline = options.now() + options.waitMs
+  const termGraceMs = Math.min(DEFAULT_REAP_SIGTERM_GRACE_MS, Math.floor(options.waitMs / 2))
   console.warn(
-    `[runtime-owner] Wedged backend holder pid=${record.pid} still owns ${record.profilePath}; sending SIGKILL.`
+    `[runtime-owner] Wedged backend holder pid=${record.pid} still owns ${record.profilePath}; sending SIGTERM then SIGKILL.`
   )
-  try {
-    options.killProcess(record.pid, 'SIGKILL')
-  } catch (error) {
-    const code = error instanceof Error && 'code' in error ? error.code : undefined
-    if (code !== 'ESRCH') {
-      console.warn(`[runtime-owner] SIGKILL of pid=${record.pid} failed:`, error)
-      return false
-    }
+  const termOutcome = sendReapSignal(record, 'SIGTERM', options)
+  if (termOutcome === 'gone') {
+    return true
   }
-  const deadline = options.now() + options.waitMs
-  while (options.isAlive(record.pid)) {
-    if (options.now() >= deadline) {
-      return false
-    }
-    await options.sleep(DEFAULT_REAP_EXIT_POLL_MS)
+  if (termOutcome === 'refused') {
+    return false
   }
-  return true
+  const termDeadline = Math.min(totalDeadline, options.now() + termGraceMs)
+  if (await waitForHolderExit(record.pid, termDeadline, options)) {
+    return true
+  }
+  if (options.signal?.aborted) {
+    return false
+  }
+  const killOutcome = sendReapSignal(record, 'SIGKILL', options)
+  if (killOutcome === 'gone') {
+    return true
+  }
+  if (killOutcome === 'refused') {
+    return false
+  }
+  return waitForHolderExit(record.pid, totalDeadline, options)
 }
 
 export function formatRuntimeOwnerHeldMessage(

@@ -17,8 +17,10 @@ import {
   type StartupDiagnosticSink
 } from '../diagnostics/startup-diagnostics'
 import {
+  abortableSleep,
   canReapWedgedBackendHolder,
   formatRuntimeOwnerHeldMessage,
+  readRuntimeOwnerBootId,
   readRuntimeOwnerRecord,
   reapWedgedBackendHolder,
   removeRuntimeOwnerRecordIfOwnedSync,
@@ -74,6 +76,7 @@ export type AcquireRuntimeOwnerLockOptions = {
   ownerUid?: (pid: number) => number | null
   holderIdentity?: (record: RuntimeOwnerRecord) => OrcadProcessIdentityVerdict
   killProcess?: (pid: number, signal: NodeJS.Signals) => void
+  bootId?: () => string | null | Promise<string | null>
   bootStartedAtMs?: () => number
   platform?: NodeJS.Platform
   now?: () => number
@@ -97,9 +100,9 @@ export async function acquireRuntimeOwnerLock(
   const role = options.role ?? 'main'
   const platform = options.platform ?? process.platform
   const now = options.now ?? Date.now
-  const sleep =
-    options.sleep ??
-    ((ms: number) => new Promise<void>((resolveSleep) => setTimeout(resolveSleep, ms)))
+  const sleep = options.sleep ?? ((ms: number) => abortableSleep(ms, options.signal))
+  const currentIdentity = (options.identity ?? defaultIdentity)()
+  const currentBootId = await (options.bootId ?? readRuntimeOwnerBootId)()
   const isAlive = options.processIsAlive ?? isProcessAlive
   const readStartedAt = options.startedAtMs ?? readOrcadProcessStartedAtMs
   const readIncarnation = options.incarnation ?? readOrcadProcessIncarnation
@@ -123,10 +126,25 @@ export async function acquireRuntimeOwnerLock(
 
   let opened: OpenedOwnerLock | null = null
   let lastBusy = false
+  let lastReplaced = false
 
   while (!options.signal?.aborted) {
     try {
-      opened = await openRuntimeOwnerLock(userDataPath, lockPath)
+      const candidate = await openRuntimeOwnerLock(userDataPath, lockPath)
+      if (candidate.replacedDuringAcquire) {
+        try {
+          candidate.db.close()
+        } catch {
+          // Best-effort close of lock on unlinked inode before retrying.
+        }
+        lastReplaced = true
+        if (now() >= deadline) {
+          break
+        }
+        await sleep(Math.min(pollIntervalMs, Math.max(1, deadline - now())))
+        continue
+      }
+      opened = candidate
       break
     } catch (cause) {
       if (!isSqliteBusyError(cause)) {
@@ -151,23 +169,38 @@ export async function acquireRuntimeOwnerLock(
   if (!opened && lastBusy) {
     const holder = await readRuntimeOwnerRecord(recordPath)
     if (
-      canReapWedgedBackendHolder(holder, userDataPath, {
+      holder &&
+      (await canReapWedgedBackendHolder(holder, userDataPath, {
         platform,
+        currentIdentity,
+        currentBootId,
         isAlive,
         holderIdentity,
         bootStartedAtMs
-      })
+      }))
     ) {
       const reaped = await reapWedgedBackendHolder(holder, {
         killProcess,
         isAlive,
+        holderIdentity,
         waitMs: options.reapExitWaitMs ?? DEFAULT_REAP_EXIT_WAIT_MS,
         now,
-        sleep
+        sleep,
+        signal: options.signal
       })
-      if (reaped) {
+      if (reaped && !options.signal?.aborted) {
         try {
-          opened = await openRuntimeOwnerLock(userDataPath, lockPath)
+          const candidate = await openRuntimeOwnerLock(userDataPath, lockPath)
+          if (candidate.replacedDuringAcquire) {
+            try {
+              candidate.db.close()
+            } catch {
+              // Best-effort close of lock on unlinked inode.
+            }
+            lastReplaced = true
+          } else {
+            opened = candidate
+          }
         } catch (cause) {
           if (!isSqliteBusyError(cause)) {
             const message = `Could not acquire the runtime owner lock at ${lockPath} after reaping pid ${holder.pid}: ${errorDetail(cause)}`
@@ -180,6 +213,11 @@ export async function acquireRuntimeOwnerLock(
   }
 
   if (!opened) {
+    if (lastReplaced && !lastBusy) {
+      const message = `Runtime owner lock at ${lockPath} was repeatedly replaced during acquisition.`
+      writeStartupDiagnosticLine(`[runtime-owner] ${message}`, options.write)
+      return { state: 'blocked', code: 'failed', message }
+    }
     const message = formatRuntimeOwnerHeldMessage(
       userDataPath,
       await readRuntimeOwnerRecord(recordPath)
@@ -188,11 +226,13 @@ export async function acquireRuntimeOwnerLock(
     return { state: 'blocked', code: 'held', message }
   }
 
+  const incarnation = readIncarnation(process.pid)
   const record: RuntimeOwnerRecord = {
     pid: process.pid,
     startedAtMs: readStartedAt(process.pid),
-    ...readIncarnation(process.pid),
-    identity: (options.identity ?? defaultIdentity)(),
+    ...(currentBootId ? { bootId: currentBootId } : {}),
+    ...incarnation,
+    identity: currentIdentity,
     role,
     profilePath: userDataPath,
     acquiredAt: new Date(now()).toISOString(),
@@ -252,11 +292,6 @@ export async function acquireRuntimeOwnerLock(
   }, watchdogIntervalMs)
   watchdog.unref()
 
-  if (opened.replacedDuringAcquire) {
-    clearInterval(watchdog)
-    queueMicrotask(notifyLost)
-  }
-
   const lock: RuntimeOwnerLock = {
     path: lockPath,
     recordPath,
@@ -266,6 +301,7 @@ export async function acquireRuntimeOwnerLock(
         return
       }
       released = true
+      process.off('exit', onProcessExit)
       clearInterval(watchdog)
       removeRuntimeOwnerRecordIfOwnedSync(recordPath, record.nonce)
       try {
@@ -275,6 +311,9 @@ export async function acquireRuntimeOwnerLock(
       }
     }
   }
-  process.once('exit', () => lock.release())
+  const onProcessExit = (): void => {
+    lock.release()
+  }
+  process.once('exit', onProcessExit)
   return { state: 'acquired', lock }
 }
