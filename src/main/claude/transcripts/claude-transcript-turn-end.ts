@@ -28,13 +28,14 @@ export function createClaudeTranscriptTurnEnd() {
   }
 }
 
-/** A final reply: it asks for no tool and stopped on its own. */
+/** A final reply's text; a thinking line with the same stop reason can still be followed by more. */
 function endsTurn(row: Record<string, unknown>): boolean {
   const message = claudeRecord(row.message)
+  const content = Array.isArray(message?.content) ? message.content : []
   return (
     row.type === 'assistant' &&
-    ['end_turn', 'stop_sequence', 'refusal'].includes(String(message?.stop_reason)) &&
-    (!Array.isArray(message?.content) ||
-      !message.content.some((part) => claudeRecord(part)?.type === 'tool_use'))
+    ['end_turn', 'stop_sequence'].includes(String(message?.stop_reason)) &&
+    content.some((part) => claudeRecord(part)?.type === 'text') &&
+    !content.some((part) => claudeRecord(part)?.type === 'tool_use')
   )
 }
