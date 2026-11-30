@@ -173,28 +173,30 @@ export function applyJournalSqlSendAdmission(
   if (queue) {
     // Cards this message carries leave the queue with it; its own body already holds their text.
     const carriedIds = carried.map((row) => row.card.messageId)
-    const queuedBytes = Number(
-      db
-        .prepare(`SELECT COALESCE(SUM(length(CAST(json_extract(payload_json,'$.body') AS BLOB))),0) AS bytes
+    const carriedJson = JSON.stringify(carriedIds)
+    const queueSummary = db
+      .prepare(`SELECT COALESCE(SUM(length(CAST(json_extract(payload_json,'$.body') AS BLOB))),0) AS bytes,
+          COALESCE(SUM(CASE WHEN instr(payload_json,'"itemOwner"')>0 THEN 1 ELSE 0 END),0) AS owner_rows
       FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
         AND message_id NOT IN (SELECT value FROM json_each(?))`)
-        .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
-    )
+      .get(...scope.prefix, carriedJson)!
+    const queuedBytes = Number(queueSummary.bytes)
     const incomingBytes = publishedQueuedBodyBytes(input.body)
     let refusal = queuedMessagePublishedBytesRefusal(
       queuedBytes + incomingBytes,
       operation.fromPerson
     )
-    if (refusal) {
+    if (refusal && Number(queueSummary.owner_rows) > 0) {
       // Subtract optional display-only itemOwner bytes only on cards that actually carry them.
       const rows = db
         .prepare(`SELECT json_extract(payload_json,'$.body') AS body,
             length(CAST(json_extract(payload_json,'$.body') AS BLOB)) AS raw_bytes
           FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
             AND message_id NOT IN (SELECT value FROM json_each(?))
+            AND instr(payload_json,'"itemOwner"')>0
             AND (json_extract(payload_json,'$.body.itemOwner') IS NOT NULL
               OR json_extract(payload_json,'$.body.from.orchestration.itemOwner') IS NOT NULL)`)
-        .all(...scope.prefix, JSON.stringify(carriedIds))
+        .all(...scope.prefix, carriedJson)
       let ownerBytes = 0
       for (const row of rows) {
         if (typeof row.body === 'string') {

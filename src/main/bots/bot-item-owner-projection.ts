@@ -24,6 +24,7 @@ import {
 import {
   applyQueuedItemOwners,
   coalesceQueueProjection,
+  hasActiveQueueProjection,
   knownItemMailOwnerBotId,
   readOwnerByUid,
   readProjectedQueueMemo,
@@ -230,7 +231,10 @@ export async function projectBotItemOwnerQueuePublication(
   if (memoized) {
     return memoized
   }
-  if (!publication.queuedMessages.some((card) => legacyQueuedMailIds(card.body.from) !== null)) {
+  if (
+    !hasActiveQueueProjection(publication, currentBots) &&
+    !publication.queuedMessages.some((card) => legacyQueuedMailIds(card.body.from) !== null)
+  ) {
     clearDrainedSessionLegacyMemo(deps.getOrchestrationDb, sessionId)
     writeProjectedQueueMemo(publication, currentBots, publication)
     return publication

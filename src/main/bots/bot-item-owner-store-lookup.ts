@@ -58,6 +58,14 @@ export function writeProjectedQueueMemo(
   projectedQueueByPublication.set(publication, { botsList, projected })
 }
 
+export function hasActiveQueueProjection(
+  publication: QueuePublication,
+  botsList: readonly Pick<Bot, 'id' | 'name'>[]
+): boolean {
+  const entry = inFlightQueueProjection.get(publication)
+  return Boolean(entry && entry.botsList === botsList && !entry.abort.signal.aborted)
+}
+
 /** Coalesce concurrent cold subscribers projecting the exact same canonical QueuePublication. */
 export async function coalesceQueueProjection(
   publication: QueuePublication,
@@ -66,7 +74,7 @@ export async function coalesceQueueProjection(
   signal?: AbortSignal
 ): Promise<QueuePublication> {
   let entry = inFlightQueueProjection.get(publication)
-  if (!entry || entry.botsList !== botsList) {
+  if (!entry || entry.botsList !== botsList || entry.abort.signal.aborted) {
     const abort = new AbortController()
     const created = {
       botsList,

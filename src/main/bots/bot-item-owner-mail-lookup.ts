@@ -55,8 +55,17 @@ export function botItemOwnerDepsForRuntime(
         return db
           ? {
               key: db,
-              readMessageUids: (messageIds, signal) =>
-                attributionOrchestrationReader().read(db, 'botItemMailUids', { messageIds }, signal)
+              readMessageUids: (messageIds, signal) => {
+                if (runtime.getOpenOrchestrationDb() !== db) {
+                  return Promise.reject(new Error('orchestration database closed'))
+                }
+                return attributionOrchestrationReader().read(
+                  db,
+                  'botItemMailUids',
+                  { messageIds },
+                  signal
+                )
+              }
             }
           : null
       } catch {

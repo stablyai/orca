@@ -657,4 +657,57 @@ describe('bot item owner codecs and projections', () => {
     await pending
     expect(lateOwnerCalls).toBe(0)
   })
+
+  it('starts a fresh queue projection when a new viewer arrives after the previous waiter aborted before settlement', async () => {
+    let releaseFirstMail!: () => void
+    const firstMailGate = new Promise<void>((resolve) => {
+      releaseFirstMail = resolve
+    })
+    let mailReads = 0
+    const dbKey = { getMessageById: () => makeMessageRow({ id: 'msg_item_race' }) }
+    const bots = [{ id: 'bot-review', name: 'Review Bot' }]
+    const deps: BotItemOwnerProjectionDeps = {
+      existingStore: async () => ({
+        ownerBotIds: async (uids) => Object.fromEntries(uids.map((uid) => [uid, 'bot-review']))
+      }),
+      bots: () => bots,
+      getOrchestrationDb: () => ({
+        key: dbKey,
+        readMessageUids: async (ids) => {
+          mailReads++
+          if (mailReads === 1) {
+            await firstMailGate
+          }
+          return Object.fromEntries(ids.map((id) => [id, ['item-race']]))
+        }
+      })
+    }
+
+    const pub = {
+      queuedMessages: [makeQueuedItemMail('msg_item_race')],
+      queuePause: null,
+      nextQueuedMessageId: null
+    }
+    const viewer1Abort = new AbortController()
+    const viewer1Promise = projectBotItemOwnerQueuePublication(
+      pub,
+      deps,
+      'sess-race',
+      viewer1Abort.signal
+    )
+    // Abort viewer 1 while the first mail read is still unsettled.
+    viewer1Abort.abort()
+    await viewer1Promise
+
+    // Viewer 2 arrives before viewer 1's compute settles: must start a fresh lookup and receive itemOwner.
+    const viewer2Promise = projectBotItemOwnerQueuePublication(pub, deps, 'sess-race')
+    releaseFirstMail()
+    const viewer2Result = await viewer2Promise
+    const viewer2From = viewer2Result.queuedMessages[0]?.body.from
+    expect(
+      viewer2From?.orchestration?.message === 'mail-notice'
+        ? viewer2From.orchestration.itemOwner
+        : null
+    ).toEqual({ botId: 'bot-review', name: 'Review Bot' })
+  })
 })
