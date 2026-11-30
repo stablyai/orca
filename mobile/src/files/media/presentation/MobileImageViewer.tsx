@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType } from 'react'
+import { useEffect, useMemo, useRef, type ComponentType } from 'react'
 import {
   Animated,
   Easing,
@@ -62,12 +62,15 @@ export function MobileImageViewer({
   const insets = useWindowSafeAreaInsets()
   const controlsTop = insets.top + spacing.sm
   // The stage stays full-bleed and fit uses all of it; content is centered and panned clear of the notch, cutouts and control row.
-  const contentInsets = {
-    top: controlsTop + BUTTON_SIZE + spacing.sm,
-    right: insets.right,
-    bottom: insets.bottom,
-    left: insets.left
-  }
+  const contentInsets = useMemo(
+    () => ({
+      top: controlsTop + BUTTON_SIZE + spacing.sm,
+      right: insets.right,
+      bottom: insets.bottom,
+      left: insets.left
+    }),
+    [controlsTop, insets.right, insets.bottom, insets.left]
+  )
   const { style, stageStyle, close } = useViewerPresence(onClose)
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the sheet underneath.
   useBackClaim(() => {

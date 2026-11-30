@@ -41,14 +41,14 @@ function mount(): void {
   act(() => {
     renderer = create(createElement(Probe))
   })
-  // SAFETY: the hook reads only the canvas size.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only clientWidth and clientHeight of the canvas.
   const canvas = { clientWidth: viewport.width, clientHeight: viewport.height } as HTMLDivElement
   act(() => panZoom?.setCanvas(canvas))
 }
 
 function pointer(type: string, at: PanZoomPoint): React.PointerEvent<HTMLDivElement> {
   clock += 50
-  // SAFETY: the hook reads only these fields of a pointer event.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only these fields of a pointer event.
   return {
     type,
     pointerId: 1,
