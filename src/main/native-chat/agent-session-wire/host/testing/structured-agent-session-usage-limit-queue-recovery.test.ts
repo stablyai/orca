@@ -328,36 +328,39 @@ it('continues a resetless relaunched cut when room follows a day-old unknown spe
 it.each([
   { name: 'foreground native chat', background: false },
   { name: 'background chat', background: true }
-])('caps resetless continuations after switch-derived resets in a $name', async ({ background }) => {
-  const { current, fence, host, journal, pass, relaunch } = await relaunchedChat(null)
-  if (background) {
-    await current.store.setSessionTabVisibility(SESSION, false, undefined, { background: true })
-  }
+])(
+  'caps resetless continuations after switch-derived resets in a $name',
+  async ({ background }) => {
+    const { current, fence, host, journal, pass, relaunch } = await relaunchedChat(null)
+    if (background) {
+      await current.store.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+    }
 
-  for (let count = 0; count < 5; count++) {
-    const cut = await journal.reads.usageLimitCut()
-    expect(cut).toMatchObject({ chain: count })
-    const mutation = await usageLimitContinueMutation({
-      sessionId: SESSION,
-      cut: { ...cut!, resetsAt: NOW + (count + 1) * 60_000, resetFromSwitch: true },
-      at: NOW + count,
-      expectedRuntimeFence: fence()
-    })
-    const id = mutation.envelope.clientOperationId
-    expect(await host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
-    await current.settleAccepted(id, id)
-    await appendUsageLimitedTurn(journal, {
-      fence: fence(),
-      resetsAt: null,
-      name: `resetless-${count}`,
-      at: NOW + count + 1,
-      userItemId: agentJournalSubmissionKey(id)
-    })
-  }
+    for (let count = 0; count < 5; count++) {
+      const cut = await journal.reads.usageLimitCut()
+      expect(cut).toMatchObject({ chain: count })
+      const mutation = await usageLimitContinueMutation({
+        sessionId: SESSION,
+        cut: { ...cut!, resetsAt: NOW + (count + 1) * 60_000, resetFromSwitch: true },
+        at: NOW + count,
+        expectedRuntimeFence: fence()
+      })
+      const id = mutation.envelope.clientOperationId
+      expect(await host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
+      await current.settleAccepted(id, id)
+      await appendUsageLimitedTurn(journal, {
+        fence: fence(),
+        resetsAt: null,
+        name: `resetless-${count}`,
+        at: NOW + count + 1,
+        userItemId: agentJournalSubmissionKey(id)
+      })
+    }
 
-  expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 5 })
-  await relaunch()
-  expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
-  expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
-  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'failed' })
-})
+    expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 5 })
+    await relaunch()
+    expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
+    expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
+    expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'failed' })
+  }
+)
