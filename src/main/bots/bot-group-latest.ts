@@ -100,7 +100,7 @@ async function saveEndedTurn(
     )
   })
   const sidebarChanged =
-    finished !== null &&
+    finished != null &&
     groups.store.setLatest(
       groupId,
       { authorName: turn.botName, text: finished.text, at: finished.completedAt ?? endedAt },
