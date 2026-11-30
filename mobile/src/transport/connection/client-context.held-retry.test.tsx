@@ -13,7 +13,8 @@ const host: HostProfile = {
   name: 'Desk',
   endpoint: 'ws://10.0.0.2:6768',
   deviceToken: 't',
-  lastConnected: 0
+  lastConnected: 0,
+  publicKeyB64: ''
 }
 let dials = 0
 let reconnect: RelayReconnectController
