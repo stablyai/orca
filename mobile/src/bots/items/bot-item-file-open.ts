@@ -16,17 +16,20 @@ export function openBotItemFile(input: {
   router: MobileFilePreviewRouter
   hostId: string
   worktreeId: string
+  /** Set for a relayed bot. Omitted for the paired computer, which the preview already assumes. */
+  executionHost?: string
   t: ReturnType<typeof useMobileTranslation>
   toast: (message: string) => void
   /** Closes the bot's sheet once the preview is up. */
   onRequestClose: () => void
 }): void {
-  const { path, router, hostId, worktreeId, t, toast, onRequestClose } = input
+  const { path, router, hostId, worktreeId, executionHost, t, toast, onRequestClose } = input
+  const relayedHost = executionHost ? { executionHost } : {}
   // A comment's text file opens from the bot host's attachment store, as in chat.
   if (isCommittedChatAttachmentCandidate(path)) {
     navigateToMobileFilePreview(
       router,
-      { hostId, worktreeId, source: 'chatAttachment', absolutePath: path },
+      { hostId, worktreeId, source: 'chatAttachment', absolutePath: path, ...relayedHost },
       { embedded: true, onRequestClose }
     )
     return
@@ -49,6 +52,7 @@ export function openBotItemFile(input: {
     {
       hostId,
       worktreeId,
+      ...relayedHost,
       relativePath: filePath.replace(/^\.\//, ''),
       name: filePath.split('/').at(-1) ?? filePath,
       ...(line !== null ? { line: String(line) } : {}),

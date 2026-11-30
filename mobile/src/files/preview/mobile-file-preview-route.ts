@@ -18,6 +18,8 @@ export type MobileFilePreviewRouteParams = {
   column?: string
   name?: string
   worktreeName?: string
+  /** The server a relayed bot runs on. Absent for the paired computer. */
+  executionHost?: string
 }
 
 export type MobileFilePreviewRouteState =
@@ -45,6 +47,7 @@ type RawPreviewRouteParams = {
   column?: MobileFilePreviewParamValue
   name?: MobileFilePreviewParamValue
   worktreeName?: MobileFilePreviewParamValue
+  executionHost?: MobileFilePreviewParamValue
 }
 
 function singleParam(value: MobileFilePreviewParamValue): string | null {
@@ -71,6 +74,8 @@ export function normalizeMobileFilePreviewRouteParams(
       message: 'Unable to load preview'
     }
   }
+  const executionHost = optionalSingleParam(params.executionHost)
+  const relayedHost = executionHost ? { executionHost } : {}
   if (source === 'chatAttachment') {
     return absolutePath
       ? {
@@ -80,7 +85,8 @@ export function normalizeMobileFilePreviewRouteParams(
             worktreeId,
             source,
             absolutePath,
-            name: optionalSingleParam(params.name)
+            name: optionalSingleParam(params.name),
+            ...relayedHost
           }
         }
       : {
@@ -111,7 +117,8 @@ export function normalizeMobileFilePreviewRouteParams(
         line: optionalSingleParam(params.line),
         column: optionalSingleParam(params.column),
         name: optionalSingleParam(params.name),
-        worktreeName: optionalSingleParam(params.worktreeName)
+        worktreeName: optionalSingleParam(params.worktreeName),
+        ...relayedHost
       }
     }
   }
@@ -131,7 +138,8 @@ export function normalizeMobileFilePreviewRouteParams(
       line: optionalSingleParam(params.line),
       column: optionalSingleParam(params.column),
       name: optionalSingleParam(params.name),
-      worktreeName: optionalSingleParam(params.worktreeName)
+      worktreeName: optionalSingleParam(params.worktreeName),
+      ...relayedHost
     }
   }
 }

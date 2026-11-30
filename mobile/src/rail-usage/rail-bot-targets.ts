@@ -1,3 +1,4 @@
+import type { BotItem } from '../../../src/shared/bots/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -151,21 +152,96 @@ export function singleNullClientHostName(targets: readonly RailBotTarget[]): str
   return [...names][0] ?? null
 }
 
-/** The host an open item was last seen on, after a page refresh drops it from the loaded list. */
-export function rememberedRailTarget(
+/** An item id is unique on one computer only. Two hosts can reuse it, so ownership includes the target. */
+export function railBotItemOwnerId(targetKey: string, itemUid: string): string {
+  return `${targetKey}\0${itemUid}`
+}
+
+/** Live ownership, then the open or sheet hint that still matches this item, then one remembered computer. */
+export function railBotItemOwnerIdForItem(
+  itemUid: string,
+  liveOwnerId: string | null,
+  hints: readonly (string | null)[],
+  remembered: ReadonlyMap<string, string>
+): string | null {
+  if (liveOwnerId) {
+    return liveOwnerId
+  }
+  const suffix = `\0${itemUid}`
+  for (const hint of hints) {
+    if (hint?.endsWith(suffix)) {
+      return hint
+    }
+  }
+  return railBotItemOwnerIdForUid(itemUid, remembered)
+}
+
+/** The open page's owner. A step onto another item uses the single computer remembered for that id. */
+export function railOpenedItemOwnerId(
   itemUid: string | null,
+  openedOwnerId: string | null,
+  remembered: ReadonlyMap<string, string>
+): string | null {
+  if (itemUid === null) {
+    return null
+  }
+  if (openedOwnerId?.endsWith(`\0${itemUid}`)) {
+    return openedOwnerId
+  }
+  return railBotItemOwnerIdForUid(itemUid, remembered)
+}
+
+/** Remember each loaded row's computer so Next still finds it after that row leaves the page. */
+export function rememberRailGroupOwners(
+  members: readonly BotItem[],
+  ownerIdOf: (item: BotItem) => string | null,
+  ownerOf: ReadonlyMap<string, RailBotTarget>,
+  remembered: Map<string, string>
+): void {
+  for (const member of members) {
+    const ownerId = ownerIdOf(member)
+    const owner = ownerId ? ownerOf.get(ownerId) : undefined
+    if (ownerId && owner) {
+      remembered.set(ownerId, owner.key)
+    }
+  }
+}
+
+/** The remembered owner of `itemUid` when exactly one computer has opened it. Two matches stay unresolved. */
+export function railBotItemOwnerIdForUid(
+  itemUid: string,
+  remembered: ReadonlyMap<string, string>
+): string | null {
+  const suffix = `\0${itemUid}`
+  let found: string | null = null
+  for (const ownerId of remembered.keys()) {
+    if (!ownerId.endsWith(suffix)) {
+      continue
+    }
+    if (found) {
+      return null
+    }
+    found = ownerId
+  }
+  return found
+}
+
+/** The host an open item was last seen on, after a page refresh drops it from the loaded list.
+ *  `ownerId` is `railBotItemOwnerId`, so a shared item id cannot move the action to the other computer. */
+export function rememberedRailTarget(
+  ownerId: string | null,
   ownerOf: ReadonlyMap<string, RailBotTarget>,
   targets: readonly RailBotTarget[],
   remembered: Map<string, string>
 ): RailBotTarget | null {
-  if (!itemUid) {
+  if (!ownerId) {
     return null
   }
-  const live = ownerOf.get(itemUid)
+  const live = ownerOf.get(ownerId)
   if (live) {
-    remembered.set(itemUid, live.key)
+    remembered.set(ownerId, live.key)
     return live
   }
-  const key = remembered.get(itemUid)
+  const key = remembered.get(ownerId)
   return (key ? targets.find((target) => target.key === key) : undefined) ?? null
 }

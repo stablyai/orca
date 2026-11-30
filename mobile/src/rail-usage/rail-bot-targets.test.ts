@@ -3,7 +3,13 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/exec
 import type { PhoneBot } from '../bots/host-bots-operations'
 import type { HomeBots } from '../home/bots/home-bot-rows'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { homeRailBotsSource } from './rail-bot-targets'
+import {
+  homeRailBotsSource,
+  railBotItemOwnerId,
+  railBotItemOwnerIdForUid,
+  rememberedRailTarget,
+  type RailBotTarget
+} from './rail-bot-targets'
 
 function fakeClient(): RpcClient {
   return {
@@ -150,5 +156,42 @@ describe('homeRailBotsSource', () => {
     ])
     expect(source.targets[0]!.client).toBe(clientA)
     expect(source.targets[2]!.client).toBe(clientB)
+  })
+})
+
+describe('rememberedRailTarget', () => {
+  function target(key: string): RailBotTarget {
+    return {
+      key,
+      bot: fakeBot(key, key),
+      client: null,
+      pairedHostId: key,
+      executionHost: LOCAL_EXECUTION_HOST_ID,
+      hostKey: key,
+      hostName: key,
+      online: true
+    }
+  }
+
+  it('keeps an item on the computer that opened it when another computer reuses the id', () => {
+    const a = target('host-a')
+    const b = target('host-b')
+    const uid = 'item-1'
+    const ownerOf = new Map<string, RailBotTarget>([
+      [railBotItemOwnerId(a.key, uid), a],
+      [railBotItemOwnerId(b.key, uid), b]
+    ])
+    const remembered = new Map<string, string>()
+    expect(
+      rememberedRailTarget(railBotItemOwnerId(a.key, uid), ownerOf, [a, b], remembered)?.key
+    ).toBe(a.key)
+    expect(
+      rememberedRailTarget(railBotItemOwnerId(b.key, uid), ownerOf, [a, b], remembered)?.key
+    ).toBe(b.key)
+    ownerOf.delete(railBotItemOwnerId(a.key, uid))
+    expect(
+      rememberedRailTarget(railBotItemOwnerId(a.key, uid), ownerOf, [a, b], remembered)?.key
+    ).toBe(a.key)
+    expect(railBotItemOwnerIdForUid(uid, remembered)).toBeNull()
   })
 })

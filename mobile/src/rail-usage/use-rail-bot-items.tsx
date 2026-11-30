@@ -16,7 +16,7 @@ import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-fe
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { subscribeRuntimeClientEvents } from '../transport/runtime-client-event-subscription'
 import { TargetHostGatesProvider } from './RailBotItemTargetHost'
-import type { RailBotTarget } from './rail-bot-targets'
+import { railBotItemOwnerId, type RailBotTarget } from './rail-bot-targets'
 
 type TargetItemsReport = {
   items: PhoneBotItems
@@ -212,7 +212,7 @@ export function useRailBotItems({
     [targets]
   )
 
-  const { shownReads, groups, ownerOf, asks } = useMemo(() => {
+  const { shownReads, groups, ownerOf, ownerIdByItem, asks } = useMemo(() => {
     const shownReads = shownTargets.flatMap((target) => {
       const report = reports.get(target.key)
       return report?.items.read ? [{ target, items: report.items, read: report.items.read }] : []
@@ -240,22 +240,27 @@ export function useRailBotItems({
         }))
       )
     }
-    const ownerOf = new Map<string, RailBotTarget>(
-      shownReads.flatMap(({ target, items, read }) =>
-        [...read.items, ...items.items].map((item) => [item.uid, target] as const)
-      )
-    )
+    const ownerOf = new Map<string, RailBotTarget>()
+    const ownerIdByItem = new Map<BotItem, string>()
+    for (const { target, items, read } of shownReads) {
+      for (const item of [...read.items, ...items.items]) {
+        const ownerId = railBotItemOwnerId(target.key, item.uid)
+        ownerOf.set(ownerId, target)
+        ownerIdByItem.set(item, ownerId)
+      }
+    }
     const asks = shownTargets.flatMap((target) =>
       (reports.get(target.key)?.asks ?? []).map((ask) => ({
         ask: { ...ask, key: `${target.key}:${ask.key}` },
         target
       }))
     )
-    return { shownReads, groups, ownerOf, asks }
+    return { shownReads, groups, ownerOf, ownerIdByItem, asks }
   }, [shownTargets, reports, needsYouOnly, now])
 
   const isUnseen = (item: BotItem): boolean => {
-    const owner = ownerOf.get(item.uid)
+    const ownerId = ownerIdByItem.get(item)
+    const owner = ownerId ? ownerOf.get(ownerId) : undefined
     const seen = owner ? reports.get(owner.key)?.items.read?.seenEventId : undefined
     return seen !== undefined && isBotItemUnseen(item, seen)
   }
@@ -336,6 +341,7 @@ export function useRailBotItems({
     showHostNames,
     groups,
     ownerOf,
+    ownerIdOf: (item: BotItem) => ownerIdByItem.get(item) ?? null,
     asks,
     isUnseen,
     allRead,

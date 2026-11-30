@@ -35,6 +35,9 @@ import { RailBotItemsFilter } from './RailBotItemsFilter'
 import { TargetHostGatesProvider, TargetItemSheetsHost } from './RailBotItemTargetHost'
 import { useRailBotItemOpeners } from './rail-bot-item-openers'
 import {
+  railBotItemOwnerIdForItem,
+  railOpenedItemOwnerId,
+  rememberRailGroupOwners,
   rememberedRailTarget,
   singleNullClientHostName,
   type RailBotsSource
@@ -63,6 +66,8 @@ export function RailBotItemsSheet({
   const now = useNow(60_000, visible)
   const showingRef = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
   const targetKeyByUid = useRef(new Map<string, string>())
+  const openOwnerId = useRef<string | null>(null)
+  const sheetOwnerId = useRef<string | null>(null)
   const openers = useRailBotItemOpeners({ onClose, showToast })
 
   useEffect(() => {
@@ -83,6 +88,7 @@ export function RailBotItemsSheet({
     showHostNames,
     groups,
     ownerOf,
+    ownerIdOf,
     asks,
     isUnseen,
     allRead,
@@ -106,8 +112,16 @@ export function RailBotItemsSheet({
     opened: visible
   })
 
+  const ownerIdFor = (item: BotItem): string | null =>
+    railBotItemOwnerIdForItem(
+      item.uid,
+      ownerIdOf(item),
+      [sheetOwnerId.current, openOwnerId.current],
+      targetKeyByUid.current
+    )
+
   const openChat = (item: BotItem): void => {
-    const target = rememberedRailTarget(item.uid, ownerOf, targets, targetKeyByUid.current)
+    const target = rememberedRailTarget(ownerIdFor(item), ownerOf, targets, targetKeyByUid.current)
     openers.openChat(target ?? undefined, item.chat.id, item.chat.kind === 'home')
   }
 
@@ -161,10 +175,11 @@ export function RailBotItemsSheet({
     )
   } else {
     const row = (item: BotItem, id: BotItemGroupId) => {
-      const owner = ownerOf.get(item.uid)
+      const ownerId = ownerIdOf(item)
+      const owner = ownerId ? ownerOf.get(ownerId) : undefined
       return (
         <MobileBotItemRow
-          key={item.uid}
+          key={ownerId ?? item.uid}
           item={item}
           stale={id === 'stale'}
           snoozed={id === 'snoozed'}
@@ -180,17 +195,14 @@ export function RailBotItemsSheet({
           onPress={() => {
             const section = botItemWalkOf(groups, groups.closed.length, item.uid)
             // Next can land on a neighbor a refresh has already dropped from the loaded page.
-            if (section) {
-              for (const uid of section.uids) {
-                const walkOwner = ownerOf.get(uid)
-                if (walkOwner) {
-                  targetKeyByUid.current.set(uid, walkOwner.key)
-                }
-              }
-            }
+            rememberRailGroupOwners(groups[id], ownerIdOf, ownerOf, targetKeyByUid.current)
+            openOwnerId.current = ownerId
             walk.open(item, section)
           }}
-          onLongPress={() => setSheet({ kind: 'row', item })}
+          onLongPress={() => {
+            sheetOwnerId.current = ownerId
+            setSheet({ kind: 'row', item })
+          }}
         />
       )
     }
@@ -319,17 +331,17 @@ export function RailBotItemsSheet({
   const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
   const itemUid = shownItem?.uid ?? null
-  const itemTarget = rememberedRailTarget(itemUid, ownerOf, targets, targetKeyByUid.current)
+  const itemOwnerId = railOpenedItemOwnerId(itemUid, openOwnerId.current, targetKeyByUid.current)
+  const itemTarget = rememberedRailTarget(itemOwnerId, ownerOf, targets, targetKeyByUid.current)
 
   useEffect(() => {
     showingRef.current = { visible, item: itemUid }
   }, [visible, itemUid])
 
-  const sheetItemUid =
-    sheet === null ? null : 'item' in sheet ? sheet.item.uid : (sheet.items[0]?.uid ?? null)
+  const sheetItem = sheet === null ? null : 'item' in sheet ? sheet.item : (sheet.items[0] ?? null)
   // A sheet item stays on its owner. Another target's client would move or snooze it on the wrong host.
-  const sheetTarget = sheetItemUid
-    ? (ownerOf.get(sheetItemUid) ?? null)
+  const sheetTarget = sheetItem
+    ? rememberedRailTarget(ownerIdFor(sheetItem), ownerOf, targets, targetKeyByUid.current)
     : (itemTarget ?? targets[0] ?? null)
 
   const pageNode =

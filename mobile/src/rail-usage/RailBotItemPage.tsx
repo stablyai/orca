@@ -1,4 +1,5 @@
 import type { BotItem } from '../../../src/shared/bots/bot-items'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { botHomeWorktreeId } from '../bots/host-bots-read'
 import { openBotItemFile } from '../bots/items/bot-item-file-open'
@@ -59,6 +60,9 @@ export function RailBotItemPage({
             router,
             hostId: target.pairedHostId,
             worktreeId: botHomeWorktreeId(target.bot),
+            ...(target.executionHost === LOCAL_EXECUTION_HOST_ID
+              ? {}
+              : { executionHost: target.executionHost }),
             t,
             toast: showToast,
             onRequestClose: onClose
