@@ -1,5 +1,5 @@
 import { access } from 'node:fs/promises'
-import { OrcaRuntimeWithChatAgentWatchdog } from '../chat-agent-watchdog/chat-agent-watchdog-runtime'
+import { OrcaRuntimeWithPaneAgentRestartForClient } from './pane-agent-restart-for-client'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   isResumableTuiAgent,
@@ -35,7 +35,7 @@ const RESTARTS_AT_ONCE = 3
 
 /** This host's own agent terminals still on an older MCP server list than the host's now, and
  *  restarting them in place, their conversation resumed. Chats pick a change up on their next turn. */
-export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithChatAgentWatchdog {
+export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithPaneAgentRestartForClient {
   private async staleMcpTerminals(): Promise<StaleTerminal[]> {
     const live: { pty: RuntimePtyWorktreeRecord; pane: TerminalMcpPaneLaunch }[] = []
     for (const [ptyId, pane] of await terminalMcpPanes.all()) {
