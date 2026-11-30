@@ -58,17 +58,19 @@ export function waitEndEffects(
   return {
     expire: async (automation) => {
       await expiredCard(automation)
-      await runtime.deleteAutomation(automation.id)
-      await runtime.botItems.waitEnded({
-        ...itemWaitFacts(automation),
-        ending: { kind: 'expired', at: Date.now() }
-      })
+      const result = await runtime.deleteAutomation(automation.id)
+      if (result.removed) {
+        await runtime.botItems.waitEnded({
+          ...itemWaitFacts(automation),
+          ending: { kind: 'expired', at: Date.now() }
+        })
+      }
     },
     remove: async (automationId) => {
       // Read first: the delete drops the wait's runs with it.
       const ended = waitEndedByRun(runtime, automationId)
       const result = await runtime.deleteAutomation(automationId)
-      if (ended) {
+      if (ended && result.removed) {
         await runtime.botItems.waitEnded(ended)
       }
       return result

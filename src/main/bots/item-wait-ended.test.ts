@@ -233,4 +233,134 @@ describe('a linked automation ending', () => {
     expect(itemWaitEnded({ id: 'gone-1' })).toBeNull()
     expect(lines()).toEqual([])
   })
+
+  it('records the run ending once when a claimed wait is deleted before the scheduler tick', async () => {
+    const automation = watch(Date.now() + 2 * HOUR)
+    ran(automation.id, 'event', Date.now())
+    const recordCancelled = vi.fn(async () => undefined)
+    const rt = { ...runtime(), bots: { update: recordCancelled } }
+
+    await deleteAutomationRecordingCancelledWait(rt, automation.id, undefined)
+    await tick()
+
+    expect(recordCancelled).not.toHaveBeenCalled()
+    expect(store.listAutomations()).toEqual([])
+    expect(lines()).toEqual([
+      'set wait on PR #48061',
+      'Wait on PR #48061 woke when CI finished · item-chat'
+    ])
+  })
+
+  it('writes wait_ended strictly once and serializes removal on the lane when tick and delete race', async () => {
+    const automation = watch(Date.now() + 2 * HOUR)
+    ran(automation.id, 'event', Date.now())
+
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' })),
+        available: () => true
+      }
+    })
+    const base = runtime()
+    let inFlight = 0
+    let maxConcurrent = 0
+    let deleteCalls = 0
+    let releaseDelete!: () => void
+    const deleteGate = new Promise<void>((resolve) => {
+      releaseDelete = resolve
+    })
+    const racingRuntime: WaitEndRuntime &
+      Parameters<typeof deleteAutomationRecordingCancelledWait>[0] = {
+      ...base,
+      inAutomationLane: (id, operation) => service.runInAutomationLane(id, operation),
+      deleteAutomation: async (id: string) => {
+        deleteCalls += 1
+        inFlight += 1
+        maxConcurrent = Math.max(maxConcurrent, inFlight)
+        await deleteGate
+        inFlight -= 1
+        const present = store.listAutomations().some((entry) => entry.id === id)
+        if (!present) {
+          return { removed: false, id }
+        }
+        store.deleteAutomation(id)
+        return { removed: true, id }
+      }
+    }
+    service.once = waitEndEffects(racingRuntime, async () => undefined)
+    service.start()
+
+    // Start delete in the lane first; while it is suspended, advance the scheduler tick.
+    const deleteDone = deleteAutomationRecordingCancelledWait(
+      racingRuntime,
+      automation.id,
+      undefined
+    )
+    const tickDone = vi.advanceTimersByTimeAsync(TICK_MS)
+    await Promise.resolve()
+    await Promise.resolve()
+    releaseDelete()
+    await Promise.all([tickDone, deleteDone])
+    service.stop()
+
+    expect(maxConcurrent).toBe(1)
+    expect(deleteCalls).toBe(1)
+    const endedEvents = items.events(uid, 0, 50).filter((event) => event.kind === 'wait_ended')
+    expect(endedEvents).toHaveLength(1)
+    expect(lines()).toEqual([
+      'set wait on PR #48061',
+      'Wait on PR #48061 woke when CI finished · item-chat'
+    ])
+  })
+
+  it('skips wait_ended when expire or remove sees removed: false', async () => {
+    const automation = watch(undefined)
+    ran(automation.id, 'event', Date.now())
+    const rt: WaitEndRuntime = {
+      ...runtime(),
+      deleteAutomation: async (id: string) => ({ removed: false, id })
+    }
+    const effects = waitEndEffects(rt, async () => undefined)
+    await effects.expire(automation)
+    await effects.remove(automation.id)
+
+    expect(items.events(uid, 0, 50).filter((event) => event.kind === 'wait_ended')).toEqual([])
+  })
+
+  it('never writes wait_ended for a recurring automation that stays after runs or is later removed', async () => {
+    const recurring = store.createAutomation({
+      name: 'Hourly PR check',
+      prompt: 'Check PR state.',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'UTC',
+      ...EVENT_ONLY_SCHEDULE,
+      bot: {
+        botId: AGENT.botId,
+        runsIn: 'chat',
+        chat: { sessionId: AGENT.chatId },
+        resultsTo: 'chat'
+      },
+      on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: PR }]
+    })
+    items.link(uid, [{ kind: 'automation', ref: recurring.id }], AGENT, {}, Date.now(), [
+      {
+        id: recurring.id,
+        name: recurring.name,
+        on: [{ source: 'github', event: 'ci_finished', subject: PR }]
+      }
+    ])
+    ran(recurring.id, 'event', Date.now())
+
+    await tick()
+    await tick()
+
+    expect(store.listAutomations().map((entry) => entry.id)).toEqual([recurring.id])
+    expect(items.events(uid, 0, 50).filter((event) => event.kind === 'wait_ended')).toEqual([])
+
+    await deleteAutomationRecordingCancelledWait(runtime(), recurring.id, undefined)
+    expect(items.events(uid, 0, 50).filter((event) => event.kind === 'wait_ended')).toEqual([])
+  })
 })

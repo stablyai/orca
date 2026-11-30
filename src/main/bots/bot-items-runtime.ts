@@ -146,8 +146,12 @@ export class BotItemsHost {
   /** This profile's store, opened only when its items file exists. */
   private async existingStore(): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
-    const exists = this.stores.has(path) || (await access(path).then(Boolean, () => false))
-    return exists ? this.store() : null
+    const onDisk = () =>
+      access(path).then(
+        () => true,
+        () => false
+      )
+    return this.stores.has(path) || (await onDisk()) ? this.store() : null
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
