@@ -25,6 +25,7 @@ export class StatusPorcelainParser {
   /** Changed records in Git's output order, including deferred unmerged rows. */
   readonly statusRecords: StatusPorcelainRecord[] = []
   readonly branch: BranchMetadata = {}
+  ambiguousBranchName?: string
 
   /** Total changed-file entries observed (including any past the limit). */
   get statusLength(): number {
@@ -117,9 +118,10 @@ export class StatusPorcelainParser {
     }
     if (line.startsWith('# branch.head ')) {
       const branchHead = line.slice('# branch.head '.length).trim()
-      // Undefined preserves transport compatibility and lets renderer clear detached-HEAD branch state.
+      // Preserve undefined on the wire while Git's shared branch marker is ambiguous.
+      this.ambiguousBranchName = branchHead === '(detached)' ? branchHead : undefined
       this.branch.branch =
-        branchHead && branchHead !== '(detached)' ? `refs/heads/${branchHead}` : undefined
+        branchHead && !this.ambiguousBranchName ? `refs/heads/${branchHead}` : undefined
       return
     }
     if (line.startsWith('# branch.upstream ')) {
