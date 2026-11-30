@@ -63,12 +63,15 @@ import { acpRelayAgent } from '../../../../acp/process/acp-relay-work-markers'
 
 // A chat not reopened since a restart still runs its agy under the terminal host on the old setting.
 const stopLiveChats = async (): Promise<void> => {
-  await Promise.all([
+  // Both settle before the caller's fence releases, even when one rejects.
+  const stops = await Promise.allSettled([
     stopStructuredAgentChats('antigravity', 'Antigravity'),
-    endDetachedProviderRelays(acpRelayAgent('antigravity')).catch((error: unknown) =>
-      console.warn('[antigravity] a kept chat agent was not ended:', error)
-    )
+    endDetachedProviderRelays(acpRelayAgent('antigravity'))
   ])
+  const failed = stops.find((stop) => stop.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
 }
 
 // Running chats hold the old key until they start again; unrelated auth methods keep running.

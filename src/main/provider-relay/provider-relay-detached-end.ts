@@ -1,21 +1,25 @@
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { dropListedProviderRelay } from './provider-relay-chat-drop'
+import { keptProviderRelayUnread } from './provider-relay-launch-inventory'
 import { listEveryProviderRelay } from './provider-relay-running-chats'
 
 /**
  * Ends the agents of `agent` no app has attached (a chat not reopened since a restart), for a
  * setting they launched with that no longer holds: their chats start afresh at their next send.
- * A newer Orca's daemon keeps its own.
+ * One holding output no app has read yet goes on until its chat takes it, then owes a fresh agent
+ * at its next send (its launch note no longer matches). A newer Orca's daemon keeps its own.
+ * Rejects when a close failed; a daemon that doesn't answer is left to that fresh-agent check.
  */
 export async function endDetachedProviderRelays(agent: string): Promise<void> {
   const relays = (await listEveryProviderRelay()) ?? []
-  await Promise.allSettled(
+  const closes = await Promise.allSettled(
     relays
       .filter(
         ({ channel, info }) =>
           info.agent === agent &&
           !info.attached &&
           info.exit === null &&
+          !keptProviderRelayUnread(info) &&
           !isNewerDaemonRelayClient(channel.client)
       )
       .map(({ channel, info }) => {
@@ -23,4 +27,7 @@ export async function endDetachedProviderRelays(agent: string): Promise<void> {
         return channel.close(info.relayId)
       })
   )
+  if (closes.some((close) => close.status === 'rejected')) {
+    throw new Error('A kept chat agent on the terminal host could not be stopped. Try again.')
+  }
 }

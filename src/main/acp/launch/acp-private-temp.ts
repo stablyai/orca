@@ -20,8 +20,22 @@ const CHAT_FOLDER = /^[0-9a-f]{16}$/
 const RUN_PREFIX = 'run-'
 // Why: agent children bind sockets under TMPDIR; reported MCP proxy names run 43-46 bytes.
 const SOCKET_UNDER_RUN_FOLDER = `/${'x'.repeat(16)}/${'x'.repeat(56)}`
-/** Per root: chat folders launched this app run, which no sweep removes. */
-const launchedThisRun = new Map<string, Set<string>>()
+/** Per root: chat folders with a launch of this app run still live (counted), which no sweep
+ *  removes; a lost agent's chat counts no more, so a later sweep asks the daemons about it. */
+const liveLaunches = new Map<string, Map<string, number>>()
+const liveLaunch = (root: string, name: string): boolean =>
+  (liveLaunches.get(root)?.get(name) ?? 0) > 0
+
+function countLaunch(root: string, name: string, delta: 1 | -1): void {
+  const counts = liveLaunches.get(root) ?? new Map<string, number>()
+  liveLaunches.set(root, counts)
+  const count = (counts.get(name) ?? 0) + delta
+  if (count > 0) {
+    counts.set(name, count)
+  } else {
+    counts.delete(name)
+  }
+}
 /** Per root: run folders this app run made and hasn't removed. */
 const madeThisRun = new Map<string, Set<string>>()
 /** Per root: its run folders' sweep, and its chat folders', in flight or done (true). */
@@ -114,7 +128,7 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
   }
   const kept = new Set([...running].map(chatFolderName))
   const removals = chats.flatMap((name) => {
-    if (kept.has(name) || launchedThisRun.get(root)?.has(name)) {
+    if (kept.has(name) || liveLaunch(root, name)) {
       return []
     }
     chatFolder(join(root, name), logger).remove()
@@ -124,7 +138,7 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
   await Promise.allSettled(removals)
   // An earlier run's agent still running may never be reattached here, so its exit leaves its
   // folder to a later launch's sweep.
-  return !chats.some((name) => kept.has(name) && !launchedThisRun.get(root)?.has(name))
+  return !chats.some((name) => kept.has(name) && !liveLaunch(root, name))
 }
 
 /** Runs a root's sweep once it succeeds; a failed one is tried again by a later launch. */
@@ -230,7 +244,18 @@ export async function acpPrivateTempConnect<
   const root = acpTempRoot(dataRoot, logger)
   const chat = sessionId === undefined ? null : chatFolderName(sessionId)
   if (chat !== null) {
-    named(launchedThisRun, root).add(chat)
+    countLaunch(root, chat, 1)
+  }
+  let released = chat === null
+  const release = (lost = false) => {
+    if (!released && chat !== null) {
+      released = true
+      countLaunch(root, chat, -1)
+      // Why: nothing here removes a lost agent's folder; a later launch's sweep asks the daemons.
+      if (lost && chatSweeps.get(root) === true) {
+        chatSweeps.delete(root)
+      }
+    }
   }
   // Why: runs from before the /tmp root left their folders (about 1 GB each) in the data root.
   const roots = [...new Set([dataRoot, root])]
@@ -242,6 +267,7 @@ export async function acpPrivateTempConnect<
   const own = await mkdir(root, { recursive: true })
     .then(() => (chat === null ? oneRunFolder(root, logger) : null))
     .catch((error: unknown) => {
+      release()
       throw launchPreparationFailure(error)
     })
   const chatFolderOf = chat === null ? null : chatFolder(join(root, chat), logger)
@@ -271,6 +297,7 @@ export async function acpPrivateTempConnect<
       if (!connected) {
         connected = true
         direct?.remove()
+        release()
       }
     },
     connect: (launch, options) => {
@@ -283,15 +310,18 @@ export async function acpPrivateTempConnect<
         const connection = deps.connect({ ...launch, env: { ...launch.env, ...env } }, options)
         // An exit the host couldn't prove leaves the chat's folder to the chat's next spawn.
         connection.onExit((exit) => {
-          if (!exit.outcomeLost || folder !== chatFolderOf) {
+          const lost = exit.outcomeLost === true && folder === chatFolderOf
+          if (!lost) {
             folder?.remove()
           }
+          release(lost)
         })
         return connection
       } catch (error) {
         if (!options.relayed) {
           folder?.remove()
         }
+        release()
         throw error
       }
     }
