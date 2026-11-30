@@ -5305,7 +5305,6 @@
             "946d9f94d0": "Cancelar",
             "67c4ecda49": "Fuerza el cierre de este terminal. Cualquier trabajo sin guardar en el panel se perderá. Esto no se puede deshacer.",
             "92924a14e3": "Limpiar espacios de trabajo",
-            "27a74f91f0": "No hay nada ejecutándose ahora mismo",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nombre",
             "e7cf14ec78": "Sesiones de terminal no disponibles. La lista puede estar obsoleta.",
@@ -5333,16 +5332,9 @@
             "0f9e50eb07": "Otro",
             "d406915b78": "Renderer",
             "81cd37af99": "Principal",
-            "fa6d36758d": "Terminar sesión {{value0}}",
             "e9a5d3c2b1f0": "¿Terminar {{value0}}?",
             "8a0472ab54": "No se pudo contactar con {{value0}}; se desconocen sus recursos.",
-            "1ea066b73f": "Actualiza {{value0}} para ver sus recursos.",
-            "endOrphanTerminals_one": "Terminar {{count}} terminal huérfano",
-            "endOrphanTerminals_other": "Terminar {{count}} terminales huérfanos",
-            "endOrphanTerminals_many": "Terminar {{count}} terminales huérfanos",
-            "orphanCount_one": "{{count}} huérfano",
-            "orphanCount_other": "{{count}} huérfanos",
-            "orphanCount_many": "{{count}} huérfanos"
+            "1ea066b73f": "Actualiza {{value0}} para ver sus recursos."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Administrar hosts remotos…",
@@ -5463,7 +5455,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Espacio",
             "0582df6d2e": "Escanear",
-            "f5e1a84d79": "Actualizar",
             "2af2174d6d": "Cancelar",
             "5691353a21": "Deteniendo",
             "0583c806ac": "No se ha escaneado el uso de disco del espacio de trabajo.",
@@ -22219,7 +22210,8 @@
       "offerCard": {
         "notNow": "Ahora no",
         "dismiss": "Descartar",
-        "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo."
+        "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo.",
+        "maybeSent": "No se pudo confirmar que el bot lo recibió, pero puede que ya lo tenga."
       },
       "tidyUp": {
         "tidiedMemory": "Memoria ordenada",
@@ -26353,8 +26345,6 @@
     "countUnavailable": "recuento de terminales no disponible",
     "openToObserve": "Abre Recursos para observar las sesiones de terminal.",
     "refresh": "Actualizar",
-    "restartLocal": "Reiniciar daemon local",
-    "killAllLocal": "Finalizar todas las sesiones locales",
     "killFailed": "No se pudo finalizar el terminal. Se conservan las sesiones observadas por última vez.",
     "owner": {
       "orca": "Orca",
@@ -27950,6 +27940,7 @@
       "subject": "en {{subject}}",
       "contains": "el texto contiene «{{text}}»",
       "from": "de {{people}}",
+      "except": "excepto de {{people}}",
       "you": "ti",
       "onOwnerMessage": "en tus mensajes",
       "slackThread": "en un hilo de {{channel}}",
@@ -29404,6 +29395,13 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta",
         "linked": "enlazó {{links}}",
+        "setWait": "configuró la espera {{name}}",
+        "waitWokeOn": "La espera {{name}} se activó: {{event}}",
+        "waitWoke": "La espera {{name}} se activó",
+        "waitWokeAtDeadline": "La espera {{name}} se activó en su plazo",
+        "waitExpired": "La espera {{name}} caducó sin activarse",
+        "waitCancelled": "La espera {{name}} se canceló",
+        "openChat": "Abrir chat",
         "onPr": "en la PR #{{number}}",
         "made": "· Elemento agregado",
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
