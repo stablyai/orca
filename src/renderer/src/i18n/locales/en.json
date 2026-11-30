@@ -15277,7 +15277,9 @@
             "windows": "window percentage",
             "reset": "time until reset, e.g. 3h 15m",
             "resetAt": "reset clock time, e.g. 20:50",
+            "timePercent": "share of the window passed (Used) or left (Remaining), e.g. 35%",
             "optional": "dropped when a placeholder inside is empty",
+            "separator": "separator, shown only between two shown [ … ] groups",
             "namedUsagePools": "named usage pools, e.g. Cursor plan pools"
           }
         },
