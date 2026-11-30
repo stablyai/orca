@@ -17,17 +17,17 @@ const lookup = vi.hoisted(() => ({
 }))
 vi.mock(import('node:fs/promises'), async (importOriginal) => {
   const fs = await importOriginal()
-  const lstat = (async (...args: Parameters<typeof fs.lstat>) => {
+  const lstat = async (...args: Parameters<typeof fs.lstat>) => {
     const path = String(args[0])
     if (path.includes('/fitted-') || path.includes('\\fitted-')) {
       await lookup.fitted(path)
     }
     return fs.lstat(...args)
-  }) as typeof fs.lstat
-  const rename = (async (...args: Parameters<typeof fs.rename>) => {
+  }
+  const rename = async (...args: Parameters<typeof fs.rename>) => {
     await lookup.rename(String(args[0]), String(args[1]))
     return fs.rename(...args)
-  }) as typeof fs.rename
+  }
   return { ...fs, lstat, rename }
 })
 vi.mock('../../worker-threads/worker-thread-request-queue', () => ({

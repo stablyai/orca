@@ -298,7 +298,7 @@ export async function fitAgentMessageImages(
   const blocks = body.blocks.map((block) => {
     const path =
       block.type === 'image-ref' && block.path && !block.url ? fitted.get(block.path) : undefined
-    return path && path !== block.path ? { ...block, path } : block
+    return block.type === 'image-ref' && path && path !== block.path ? { ...block, path } : block
   })
   return blocks.some((block, index) => block !== body.blocks[index]) ? { ...body, blocks } : body
 }
