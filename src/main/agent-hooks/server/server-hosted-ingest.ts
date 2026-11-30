@@ -1,4 +1,5 @@
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import { HookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { withPrefetchedRolloutReads } from '../../../shared/agent-hook-listener/providers/codex/codex-rollout-prefetch-scope'
 import { trackEmptyPaneKeyHook } from './server-transport-rules'
 import { AgentHookServerClaudeStatusLineModel } from './server-claude-statusline-model'
@@ -236,7 +237,7 @@ export abstract class AgentHookServerHostedIngest extends AgentHookServerClaudeS
       if (event.kind === 'transport-interference') {
         this.transportInterference.record({
           source: event.source,
-          error: new Error(event.message)
+          error: new HookRequestTruncatedError(event.bytesRead, event.contentLength)
         })
         continue
       }

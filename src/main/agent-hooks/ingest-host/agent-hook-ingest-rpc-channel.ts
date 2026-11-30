@@ -1,5 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { IngestHostPort, IngestHostRpcRequest } from './agent-hook-ingest-protocol'
+import type {
+  IngestHostPort,
+  IngestHostRpcPayload,
+  IngestHostRpcRequest
+} from './agent-hook-ingest-protocol'
 
 export const CLAUDE_PERMISSION_REQUEST_DECISION = 'claude-permission-request-v1'
 export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
@@ -59,7 +63,7 @@ export class IngestHostRpcChannel {
   send(
     req: IncomingMessage,
     res: ServerResponse,
-    request: Omit<IngestHostRpcRequest, 'type' | 'id'>,
+    request: IngestHostRpcPayload,
     timeoutMs: number
   ): void {
     const id = this.nextId++
@@ -99,7 +103,8 @@ export class IngestHostRpcChannel {
     this.pending.set(id, { kind: request.kind, decisionHeader, res, timer, onClose })
     res.once('close', onClose)
     try {
-      this.port.postMessage({ type: 'rpc-request', id, ...request } as IngestHostRpcRequest)
+      const message: IngestHostRpcRequest = { type: 'rpc-request', id, ...request }
+      this.port.postMessage(message)
     } catch {
       const rpc = this.pending.get(id)
       if (rpc) {

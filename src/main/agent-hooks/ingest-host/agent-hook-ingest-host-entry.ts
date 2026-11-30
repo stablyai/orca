@@ -1,11 +1,12 @@
 import { createAgentHookIngestHostRuntime } from './agent-hook-ingest-host-runtime'
 import type { IngestHostPort } from './agent-hook-ingest-protocol'
 
-type ParentPort = {
-  once: (event: 'message', listener: (event: { ports: IngestHostPort[] }) => void) => void
+type UtilityParentPort = {
+  once(event: 'message', listener: (event: { ports: IngestHostPort[] }) => void): unknown
 }
 
-const parentPort = (process as unknown as { parentPort?: ParentPort }).parentPort
+// Electron types it as always set, but only a utility process has one.
+const parentPort: UtilityParentPort | undefined = process.parentPort
 
 if (parentPort) {
   parentPort.once('message', (event) => {

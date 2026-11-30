@@ -177,7 +177,8 @@ export function createAgentHookIngestHostRuntime(port: IngestHostPort): {
         enqueueBatchEvent({
           kind: 'transport-interference',
           source: resolveHookSource(pathname) ?? null,
-          message: error instanceof Error ? error.message : String(error)
+          bytesRead: error.bytesRead,
+          contentLength: error.contentLength
         })
       }
       endHttpResponse(res, 204)

@@ -17,30 +17,30 @@ export type IngestHostBatchEvent =
   | {
       kind: 'transport-interference'
       source: AgentHookSource | null
-      message: string
+      bytesRead: number
+      contentLength: number
     }
 
-export type IngestHostRpcRequest =
+export type IngestHostRpcPayload =
   | {
-      type: 'rpc-request'
-      id: number
       kind: 'startup-prompt-claim'
       body: unknown
     }
   | {
-      type: 'rpc-request'
-      id: number
       kind: 'claude-agent-view'
       body: unknown
     }
   | {
-      type: 'rpc-request'
-      id: number
       kind: 'hook-decision'
       source: AgentHookSource
       body: unknown
       decisionHeader?: string
     }
+
+export type IngestHostRpcRequest = {
+  type: 'rpc-request'
+  id: number
+} & IngestHostRpcPayload
 
 export type IngestHostToMainMessage =
   | { type: 'listening'; port: number }

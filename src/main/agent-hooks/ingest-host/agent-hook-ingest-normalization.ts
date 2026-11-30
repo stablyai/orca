@@ -14,19 +14,21 @@ import {
 /** Merges transport headers and pre-parses JSON string payloads off the main thread. */
 export function normalizeRawHookBody(body: unknown, headers: IncomingHttpHeaders): unknown {
   const merged = mergeAgentHookRequestHeaders(body, headers)
-  if (typeof merged !== 'object' || merged === null || Array.isArray(merged)) {
+  if (
+    typeof merged !== 'object' ||
+    merged === null ||
+    Array.isArray(merged) ||
+    !('payload' in merged) ||
+    typeof merged.payload !== 'string'
+  ) {
     return merged
   }
-  const record = merged as Record<string, unknown>
-  if (typeof record.payload !== 'string') {
-    return merged
-  }
-  const trimmed = record.payload.trim()
+  const trimmed = merged.payload.trim()
   if (!trimmed) {
     return merged
   }
   try {
-    return { ...record, payload: parseAgentHookJson(record.payload) }
+    return { ...merged, payload: parseAgentHookJson(merged.payload) }
   } catch {
     return merged
   }

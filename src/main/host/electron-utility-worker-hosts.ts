@@ -168,6 +168,7 @@ export function installElectronAgentHookIngestHost(): void {
       },
       onMessage: (listener: (message: IngestHostToMainMessage) => void) => {
         port1.on('message', (event) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MessagePortMain carries typed IngestHostToMainMessage payloads from our own ingest host entry.
           listener(event.data as IngestHostToMainMessage)
         })
       },
