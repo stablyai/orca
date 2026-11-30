@@ -42,22 +42,14 @@ export async function finishStructuredWorkerInterrupt(
     return { state: 'settled' }
   }
 
-  await delay(remaining())
-  // Hold the writer for one short read so unrelated output cannot invalidate every snapshot.
-  const signal = AbortSignal.any([interrupt.signal, AbortSignal.timeout(FALLBACK_READ_MS)])
-  const readWork = ctx.readWork
-  const answer = await withTimeoutResult(
-    ctx.journal.readInOrder(async () => {
-      signal.throwIfAborted()
-      return waitForPromiseWithSignal(
-        readContextStructuredAgentSessionTurn({
-          readWork: readWork && ((operation) => readWork(operation, signal))
-        }),
-        signal
-      )
-    }),
-    FALLBACK_READ_MS
-  )
+  if (remaining() > 0) {
+    const early = await readInterruptTurn(ctx, interrupt.signal)
+    if (early.ok && early.value.activeTurnId !== turnId) {
+      return { state: 'settled' }
+    }
+    await delay(remaining())
+  }
+  const answer = await readInterruptTurn(ctx, interrupt.signal)
   if (!answer.ok) {
     return {
       state: 'refused',
@@ -71,4 +63,22 @@ export async function finishStructuredWorkerInterrupt(
   interrupt.requireCurrent()
   await stopChild()
   return { state: 'restarting', graceMs: WORKER_INTERRUPT_GRACE_MS }
+}
+
+function readInterruptTurn(ctx: AgentSessionTurnContext, budget: AbortSignal) {
+  // Hold the writer for one short read so unrelated output cannot invalidate every snapshot.
+  const signal = AbortSignal.any([budget, AbortSignal.timeout(FALLBACK_READ_MS)])
+  const readWork = ctx.readWork
+  return withTimeoutResult(
+    ctx.journal.readInOrder(async () => {
+      signal.throwIfAborted()
+      return waitForPromiseWithSignal(
+        readContextStructuredAgentSessionTurn({
+          readWork: readWork && ((operation) => readWork(operation, signal))
+        }),
+        signal
+      )
+    }),
+    FALLBACK_READ_MS
+  )
 }
