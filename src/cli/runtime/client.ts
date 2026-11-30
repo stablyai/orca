@@ -19,7 +19,7 @@ import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
-import { attachMutationRecovery } from './connection/client-error-recovery'
+import { attachMutationRecovery, isRequestUnsent } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
 import type { RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -158,10 +158,11 @@ export class RuntimeClient {
           params,
           timeoutMs: effectiveTimeoutMs,
           envelope,
-          requestSelection: options?.requestSelection
+          requestSelection: options?.requestSelection,
+          pinnedRuntimeId: options?.preflightRuntimeId
         })
       } catch (error) {
-        throw recover(error, null)
+        throw isRequestUnsent(error) ? error : recover(error, null)
       }
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)

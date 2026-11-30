@@ -17,6 +17,7 @@ import { recordRuntimeEnvironmentUsage } from '../../../shared/remote-runtime/ho
 import { prepareRecipeVmEnvironmentCall } from '../pairing/recipe-vm-wake-gate'
 import { resolveRemoteConnection } from '../pairing/runtime-remote-pairing'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+import { runtimeRestartedSincePreflightError } from './runtime-restarting-error'
 
 import type {
   sendWebSocketRequest,
@@ -45,6 +46,9 @@ export class RemoteRuntimeCompatGate {
     timeoutMs: number
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
+    /** Send only to this runtime, the one a caller's capability read answered from: the status
+     *  read on the request's own socket must name it, or the request is refused unsent. */
+    pinnedRuntimeId?: string | null
   }): Promise<RuntimeRpcResponse<TResult>> {
     // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
     if (
@@ -63,7 +67,8 @@ export class RemoteRuntimeCompatGate {
       )
     }
     const connection = this.connectionAfterWake ?? args.connection
-    if (!args.requestSelection && (this.checked || args.method === 'status.get')) {
+    const pin = args.pinnedRuntimeId
+    if (!pin && !args.requestSelection && (this.checked || args.method === 'status.get')) {
       return args.transport.sendWebSocketRequest<TResult>(
         connection,
         args.method,
@@ -82,6 +87,9 @@ export class RemoteRuntimeCompatGate {
           throw new RuntimeRpcFailureError(response)
         }
         this.noteVerifiedStatus(response.result)
+        if (pin && response.result.runtimeId !== pin) {
+          throw runtimeRestartedSincePreflightError()
+        }
         if (this.environmentSelector) {
           recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
             runtimeId: response._meta.runtimeId
