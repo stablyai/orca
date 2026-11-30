@@ -66,7 +66,6 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
         answers.push(() => resolve({ itemId, body } as AgentJournalRenderItem))
       })
     },
-    head: async () => null,
     latestTurn: async () => null
   }
   const watch = new ChatWorkerModelWait(
@@ -88,46 +87,6 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
   watch.dispose()
   db.close()
-})
-
-// Review: every quiet round of every stalled chat worker read the journal again, and a restart
-// fence scanned the Run's mail. A told quiet now reads nothing more, and the fence is the mail id.
-it('reads the journal head once per quiet stretch, however many rounds it stays quiet', async () => {
-  for (const rounds of [10, 100]) {
-    const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
-      objective: 'ship',
-      coordinatorHandle: 'term_coordinator',
-      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
-    })
-    createRootDispatch(
-      db,
-      db.createTask({ spec: 'work', runId: run.id }).id,
-      formatOrcaSessionAddress(SESSION)
-    )
-    let headReads = 0
-    const journal: ChatModelWaitJournal = {
-      observe: () => () => {},
-      item: async () => null,
-      head: async () => {
-        headReads += 1
-        return { epoch: 'epoch-1', sequence: 7 }
-      },
-      latestTurn: async () => null
-    }
-    const watch = new ChatWorkerModelWait(
-      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-      journal
-    )
-    watch.observe(SESSION, 'working')
-    for (let round = 0; round < rounds; round++) {
-      await vi.advanceTimersByTimeAsync(10 * MINUTE)
-    }
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
-    expect(headReads).toBe(1)
-    watch.dispose()
-    db.close()
-  }
 })
 
 // Review: a notice waiting on a slow item read armed its recheck and another timer, which kept
@@ -159,7 +118,6 @@ it('keeps one timer per watch through notices that wait on a slow read', async (
           resolve({ itemId, body, sequence: 1 } as unknown as AgentJournalRenderItem)
         )
       }),
-    head: async () => ({ epoch: 'epoch-1', sequence: 7 }),
     latestTurn: async () => null
   }
   const watch = new ChatWorkerModelWait(

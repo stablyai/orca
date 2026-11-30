@@ -45,19 +45,21 @@ function chatWorker() {
       release()
     }
   }
-  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const feed: {
+    onItems?: (ids: readonly string[] | null, cursor?: { epoch: string; sequence: number }) => void
+  } = {}
+  const cursor = () => ({ epoch: 'epoch-1', sequence: head })
   const journal: ChatModelWaitJournal = {
     observe: (_sessionId, listener) => {
       feed.onItems = listener
       // As the host does: a subscription opens with a reset of what it already holds.
-      listener(null)
+      listener(null, cursor())
       return () => {}
     },
     item: async (_sessionId, itemId) => {
       await held.get(itemId)
       return rows.get(itemId) ?? null
     },
-    head: async () => ({ epoch: 'epoch-1', sequence: head }),
     latestTurn: async () => {
       const turn = rows.get('turn-1')
       return turn?.body.kind === 'turn'
@@ -79,21 +81,8 @@ function chatWorker() {
       turnScope: { kind: 'turn', turnItemId: 'turn-1' }
     } as AgentJournalRenderItem)
     head += 1
-    feed.onItems?.([itemId])
+    feed.onItems?.([itemId], cursor())
     await vi.advanceTimersByTimeAsync(0)
-  }
-  // A head read the test answers late: it reports the head as it stood when the read began.
-  const hangHead = () => {
-    const late: (() => void)[] = []
-    journal.head = () => {
-      const at = head
-      return new Promise((resolve) => late.push(() => resolve({ epoch: 'epoch-1', sequence: at })))
-    }
-    return () => {
-      for (const answer of late.splice(0)) {
-        answer()
-      }
-    }
   }
   const watch = (processStartedAt?: number) =>
     new ChatWorkerModelWait(
@@ -104,7 +93,7 @@ function chatWorker() {
       processStartedAt
     )
   const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
-  return { db, run, write, watch, mail, hangHead, holdRead }
+  return { db, run, write, watch, mail, holdRead }
 }
 
 function openDispatch(db: OrchestrationDb, runId: string): string {
@@ -294,20 +283,6 @@ it('gives a worker a fresh ten minutes after the machine slept, instead of telli
   worker.db.close()
 })
 
-it('still wakes the coordinator when the journal head read never answers', async () => {
-  const worker = chatWorker()
-  openDispatch(worker.db, worker.run.id)
-  worker.hangHead()
-  const watch = worker.watch()
-  watch.observe(SESSION, 'working')
-  await worker.write('turn-1', turnRow)
-  await worker.write('tool-1', toolCall('completed'))
-  await vi.advanceTimersByTimeAsync(11 * MINUTE)
-  expect(worker.mail()).toHaveLength(1)
-  watch.dispose()
-  worker.db.close()
-})
-
 it('labels no stall after a quick restart in a turn begun before this process', async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
@@ -367,33 +342,6 @@ it('tells a second quiet after a slow read showed output, at the same journal he
   worker.db.close()
 })
 
-it("keys a later quiet on its own head when an earlier quiet's head read answers late", async () => {
-  const worker = chatWorker()
-  openDispatch(worker.db, worker.run.id)
-  const before = worker.watch()
-  before.observe(SESSION, 'working')
-  await worker.write('turn-1', turnRow)
-  await worker.write('tool-1', toolCall('completed'))
-  await vi.advanceTimersByTimeAsync(11 * MINUTE)
-  expect(worker.mail()).toHaveLength(1)
-  before.dispose()
-
-  // After a restart the first head read is slow: that quiet is told under its own key.
-  const answerLate = worker.hangHead()
-  const after = worker.watch()
-  after.observe(SESSION, 'working')
-  await vi.advanceTimersByTimeAsync(11 * MINUTE)
-  expect(worker.mail()).toHaveLength(2)
-  // A new tool call, then a new quiet; the old read answers, with the old head, as it is told.
-  await worker.write('tool-2', toolCall('completed'))
-  await vi.advanceTimersByTimeAsync(10 * MINUTE)
-  answerLate()
-  await vi.advanceTimersByTimeAsync(MINUTE)
-  expect(worker.mail()).toHaveLength(3)
-  after.dispose()
-  worker.db.close()
-})
-
 it("labels no stall when a tool's read lands after the read of the output that followed it", async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
@@ -404,6 +352,40 @@ it("labels no stall when a tool's read lands after the read of the output that f
   await worker.write('tool-1', toolCall('completed'))
   await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
   release()
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  const [wait, ...rest] = worker.mail()
+  expect(rest).toEqual([])
+  expect(wait.subject).toBe('Worker has made no progress')
+  watch.dispose()
+  worker.db.close()
+})
+
+it('keeps the stall label when an earlier reply\'s read lands after the tool that followed it', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  const release = worker.holdRead('reply')
+  await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
+  await worker.write('tool-1', toolCall('completed'))
+  release()
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  const [stall, ...rest] = worker.mail()
+  expect(rest).toEqual([])
+  expect(stall.subject).toBe('Worker looks stuck after a tool call')
+  watch.dispose()
+  worker.db.close()
+})
+
+it('counts a plan the model writes after a tool as output, but not a context-usage update', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-1', toolCall('completed'))
+  await worker.write('plan', { kind: 'status', text: '1. ship', presentation: 'plan-document' })
   await vi.advanceTimersByTimeAsync(12 * MINUTE)
   const [wait, ...rest] = worker.mail()
   expect(rest).toEqual([])

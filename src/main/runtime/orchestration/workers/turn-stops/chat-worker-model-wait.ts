@@ -1,16 +1,18 @@
 /** Chat workers whose turn is open but whose model is not answering. Each working chat worker has one
  *  journal subscription and one timer. Every journal change restarts the stopwatch except a retry row,
  *  so a retry still going is waiting too; a running root tool call, or a prompt waiting on a person,
- *  pauses it. When the timer fires only the journal's head is read: the changes already said what is
- *  open. A wait whose last change was a finished root tool call is a stall, told once per that call;
- *  a wait already told at the same head (a watch begun after an Orca restart) is not told again. */
+ *  pauses it. Changed rows are read one at a time in commit order, so the last thing the journal
+ *  says is the last thing read. Nothing is read when the timer fires. A wait whose last change was a
+ *  finished root tool call is a stall; a wait is told once per journal head, so a watch begun after
+ *  an Orca restart over the same head is not told again. */
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { readJournalHead, reportChatModelWait } from './chat-model-wait-report'
+import { reportChatModelWait } from './chat-model-wait-report'
 import type { ChatModelWait as Watch } from './chat-model-wait-state'
 import { journalRowAfter, journalRowRef } from './journal-row-ref'
+import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { WORKER_MODEL_WAIT_MS, type WorkerModelWaitNotice } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
@@ -21,8 +23,6 @@ const TURN_START_SLACK_MS = 5_000
 // An item read still out may be output that resumed: the notice waits for it, a bounded time.
 const READ_SETTLE_MS = 5_000
 const READ_SETTLE_MAX_MS = 30_000
-// A wake never waits on a journal read that doesn't answer.
-const HEAD_DEADLINE_MS = 5_000
 // A turn begun before this process may have tools running that no watch here saw start.
 const PROCESS_STARTED_AT = Date.now() - process.uptime() * 1000
 
@@ -63,17 +63,17 @@ export class ChatWorkerModelWait {
       activityAt: startedAt,
       paused: new Set(),
       plain: new Map(),
-      reading: new Map(),
+      queue: [],
+      queued: new Set(),
       retried: false,
       generation: 0,
       cancelTimer: () => {},
       unsubscribe: () => {}
     }
     this.watches.set(sessionId, watch)
-    watch.unsubscribe = this.journal.observe(sessionId, (ids, cursor) => {
-      watch.seen = cursor ?? watch.seen
-      this.changed(sessionId, watch, ids)
-    })
+    watch.unsubscribe = this.journal.observe(sessionId, (ids, cursor) =>
+      this.changed(sessionId, watch, ids, cursor)
+    )
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
     void this.journal
       .latestTurn(sessionId)
@@ -105,31 +105,52 @@ export class ChatWorkerModelWait {
     }
   }
 
-  private changed(sessionId: string, watch: Watch, itemIds: readonly string[] | null): void {
+  private changed(
+    sessionId: string,
+    watch: Watch,
+    itemIds: readonly string[] | null,
+    cursor: AgentJournalCursor | undefined
+  ): void {
     if (!itemIds) {
       watch.generation += 1
       watch.paused.clear()
       watch.plain.clear()
-      watch.reading.clear()
+      watch.queue = []
+      watch.queued.clear()
+      watch.inFlight = undefined
       watch.activityAt = this.now()
       watch.tool = undefined
-      watch.output = undefined
-      watch.seen = undefined
+      watch.seen = cursor
       return
     }
+    watch.seen = cursor ?? watch.seen
+    // In commit order: an earlier row's read never lands after a later one's. A row already
+    // waiting is read once, at its latest.
     for (const itemId of itemIds) {
+      if (!watch.queued.has(itemId)) {
+        watch.queued.add(itemId)
+        watch.queue.push(itemId)
+      }
+    }
+    this.next(sessionId, watch)
+  }
+
+  private next(sessionId: string, watch: Watch): void {
+    while (watch.inFlight === undefined) {
+      const itemId = watch.queue.shift()
+      if (itemId === undefined) {
+        return
+      }
+      watch.queued.delete(itemId)
       const output = watch.plain.get(itemId)
-      if (output !== undefined) {
+      if (output === undefined) {
+        this.read(sessionId, watch, itemId)
+      } else {
         watch.activityAt = this.now()
         watch.lastRetry = undefined
         if (output) {
           watch.tool = undefined
         }
-      } else if (watch.reading.has(itemId)) {
-        // A tool streaming its output commits often: one read in flight, then one for the latest.
-        watch.reading.set(itemId, true)
-      } else {
-        this.read(sessionId, watch, itemId)
       }
     }
   }
@@ -137,7 +158,7 @@ export class ChatWorkerModelWait {
   private read(sessionId: string, watch: Watch, itemId: string): void {
     const { generation } = watch
     const current = () => this.watches.get(sessionId) === watch && watch.generation === generation
-    watch.reading.set(itemId, false)
+    watch.inFlight = itemId
     void this.journal
       .item(sessionId, itemId)
       .then((item) => {
@@ -149,13 +170,9 @@ export class ChatWorkerModelWait {
         console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
       })
       .finally(() => {
-        if (!current()) {
-          return
-        }
-        const again = watch.reading.get(itemId)
-        watch.reading.delete(itemId)
-        if (again) {
-          this.read(sessionId, watch, itemId)
+        if (current()) {
+          watch.inFlight = undefined
+          this.next(sessionId, watch)
         }
       })
   }
@@ -177,20 +194,11 @@ export class ChatWorkerModelWait {
     watch.lastRetry = undefined
     // A running root tool's output is tool time: the finished call it runs beside still keys the stall.
     const rootTool = body.kind === 'tool-call' && isRootAgentJournalItem(item)
+    // A status row is output only as a plan the model writes; a context-usage update is not.
     const output =
-      body.kind !== 'turn' && body.kind !== 'status' && !(rootTool && body.state === 'running')
-    // Reads land in any order: journal order says whether output followed the tool.
-    if (output && !rootTool && (!watch.output || journalRowAfter(item, watch.output))) {
-      watch.output = journalRowRef(item)
-    }
-    if (
-      rootTool &&
-      body.state !== 'running' &&
-      watch.output &&
-      !journalRowAfter(item, watch.output)
-    ) {
-      // Created before output already seen: not the last thing the model did.
-    } else if (rootTool && body.state !== 'running') {
+      (body.kind === 'status' && body.presentation === 'plan-document') ||
+      (body.kind !== 'turn' && body.kind !== 'status' && !(rootTool && body.state === 'running'))
+    if (rootTool && body.state !== 'running') {
       // Parallel calls finish in any order: the newest-created one keys the stall, as at a restart.
       const { tool } = watch
       const newest = !tool || journalRowAfter(item, tool.row)
@@ -273,47 +281,30 @@ export class ChatWorkerModelWait {
     if (this.settling(sessionId, watch)) {
       return
     }
-    const { activityAt } = watch
-    const head = readJournalHead(
-      this.journal,
-      sessionId,
-      watch,
-      activityAt,
-      this.setTimer,
-      HEAD_DEADLINE_MS
-    )
-    void head.then((head) => {
-      if (this.watches.get(sessionId) !== watch || watch.activityAt !== activityAt) {
-        // A change meanwhile restarted the stopwatch, and the timer armed below tells of it.
-        return
-      }
-      if (this.settling(sessionId, watch, true)) {
-        return
-      }
-      // Reads still out after the bound may be output: the wake goes, without the stall label,
-      // and not under the head, which a quiet after those reads would share.
-      const { seen } = watch
-      const settled = watch.reading.size === 0
-      const tool = settled ? this.labelledTool(watch) : undefined
-      const named =
-        head && settled && (!seen || (seen.epoch === head.epoch && head.sequence <= seen.sequence))
-      const notice: Omit<WorkerModelWaitNotice, 'from'> = {
-        kind: 'waiting',
-        // Any journal write moves the head (its epoch is new per journal, its sequence only
-        // grows): one head is one quiet, also for a watch begun after an Orca restart. Without
-        // it, the quiet's own identity.
-        stretchKey: named ? `head:${head.epoch}:${head.sequence}` : quiet,
-        // A context-usage row after the tool moves the stopwatch, not the stall's start.
-        waitedMs: this.now() - (tool?.at ?? activityAt),
-        ...(tool ? { afterTool: true, toolReturnedAt: tool.at } : {}),
-        ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {})
-      }
-      // One told without its label keeps the stall's own notice for a settled look.
-      if (this.report(sessionId, notice)) {
-        watch.told = tool || !watch.tool ? quiet : `${watch.turnKey}:${activityAt}`
-      }
-    })
+    const { activityAt, seen } = watch
+    // Reads still out after the bound may be output: the wake goes, without the stall label, and
+    // not under the head, which a quiet after those reads would share.
+    const settled = !this.reading(watch)
+    const tool = settled ? this.labelledTool(watch) : undefined
+    const notice: Omit<WorkerModelWaitNotice, 'from'> = {
+      kind: 'waiting',
+      // Every row up to the head is read: one head is one quiet, also for a watch begun after an
+      // Orca restart (its epoch is new per journal, and its sequence only grows).
+      stretchKey: settled && seen ? `head:${seen.epoch}:${seen.sequence}` : quiet,
+      // A context-usage row after the tool moves the stopwatch, not the stall's start.
+      waitedMs: now - (tool?.at ?? activityAt),
+      ...(tool ? { afterTool: true, toolReturnedAt: tool.at } : {}),
+      ...(watch.lastRetry ? { lastSeen: watch.lastRetry } : {})
+    }
+    // One told without its label keeps the stall's own notice for a settled look.
+    if (this.report(sessionId, notice)) {
+      watch.told = tool || !watch.tool ? quiet : `${watch.turnKey}:${activityAt}`
+    }
     this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+  }
+
+  private reading(watch: Watch): boolean {
+    return watch.inFlight !== undefined || watch.queue.length > 0
   }
 
   /** In a turn begun before the watch, a parallel call may still run unseen: no stall label. */
@@ -328,16 +319,13 @@ export class ChatWorkerModelWait {
   }
 
   /** An item read still out may be output that resumed: wait for it, but never past the bound. */
-  private settling(sessionId: string, watch: Watch, rearm = false): boolean {
+  private settling(sessionId: string, watch: Watch): boolean {
     const now = this.now()
     if (watch.settle?.activityAt !== watch.activityAt) {
       watch.settle = { activityAt: watch.activityAt, since: now }
     }
-    if (watch.reading.size === 0 || now - watch.settle.since >= READ_SETTLE_MAX_MS) {
+    if (!this.reading(watch) || now - watch.settle.since >= READ_SETTLE_MAX_MS) {
       return false
-    }
-    if (rearm) {
-      watch.cancelTimer()
     }
     this.arm(sessionId, watch, READ_SETTLE_MS)
     return true

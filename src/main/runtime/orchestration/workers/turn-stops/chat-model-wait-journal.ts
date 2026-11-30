@@ -4,15 +4,14 @@ import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type ChatModelWaitJournal = {
-  /** Calls `onItems` with the ids each commit changed and where the journal stands after it, or
-   *  null when the journal was replaced (nothing seen before still holds); returns the unsubscribe. */
+  /** Calls `onItems` with the ids each commit changed, or null when the journal was replaced
+   *  (nothing seen before still holds; the first call is one), with where the journal stands after
+   *  it; returns the unsubscribe. */
   observe: (
     sessionId: string,
     onItems: (itemIds: readonly string[] | null, cursor?: AgentJournalCursor) => void
   ) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  /** Where the journal stands: any write moves it. */
-  head: (sessionId: string) => Promise<AgentJournalCursor | null>
   latestTurn: (sessionId: string) => Promise<AgentSessionLatestTurn | null>
 }
 
@@ -25,7 +24,7 @@ export const hostJournal: ChatModelWaitJournal = {
     return host.observeConversationPublications(sessionId, {
       next: (publication) => {
         if (publication.kind === 'reset') {
-          onItems(null)
+          onItems(null, publication.cursor)
           return
         }
         const { commit } = publication
@@ -43,8 +42,6 @@ export const hostJournal: ChatModelWaitJournal = {
   // The host's item read serves any item, not only approvals.
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
-  head: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.reads.journalCursor(sessionId)) ?? null,
   latestTurn: async (sessionId) =>
     (await getStructuredAgentSessionHost()?.reads.latestTurn(sessionId)) ?? null
 }
