@@ -31977,6 +31977,12 @@
     },
     "errors": {
       "loadPullRequest": "Certaines données de la pull request n’ont pas pu être chargées."
+    },
+    "readFailed": {
+      "retry": "Réessayer",
+      "comments": "Impossible de charger les commentaires.",
+      "reviewComments": "Impossible de charger les commentaires de ligne.",
+      "files": "Impossible de charger les fichiers modifiés."
     }
   }
 }

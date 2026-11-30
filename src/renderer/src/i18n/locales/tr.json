@@ -31910,6 +31910,12 @@
     },
     "errors": {
       "loadPullRequest": "Bazı pull request verileri yüklenemedi."
+    },
+    "readFailed": {
+      "retry": "Yeniden dene",
+      "comments": "Yorumlar yüklenemedi.",
+      "reviewComments": "Satır yorumları yüklenemedi.",
+      "files": "Değiştirilen dosyalar yüklenemedi."
     }
   }
 }

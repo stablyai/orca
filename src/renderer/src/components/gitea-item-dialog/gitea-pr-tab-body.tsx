@@ -2,6 +2,8 @@ import { GiteaIssueComments } from '@/components/gitea-item-dialog/gitea-issue-c
 import { GiteaPrChecks } from '@/components/gitea-item-dialog/gitea-pr-checks'
 import { GiteaPrFileDiff } from '@/components/gitea-item-dialog/gitea-pr-file-diff'
 import { GiteaItemDescription } from '@/components/gitea-item-dialog/gitea-item-description'
+import { GiteaReadFailed } from '@/components/gitea-item-dialog/gitea-read-failed'
+import type { GiteaPrListRead } from '@/components/gitea-item-dialog/use-gitea-pr-resources'
 import { Button } from '@/components/ui/button'
 import type {
   GiteaComment,
@@ -30,6 +32,8 @@ type GiteaPrTabBodyProps = {
   onToggleSideBySide: () => void
   reviewComments: GiteaPRReviewComment[]
   onAddReviewComment: (path: string, line: number, body: string) => Promise<boolean>
+  failedReads: ReadonlySet<GiteaPrListRead>
+  onRetryRead: (read: GiteaPrListRead) => void
 }
 
 export function GiteaPrTabBody({
@@ -48,14 +52,21 @@ export function GiteaPrTabBody({
   sideBySide,
   onToggleSideBySide,
   reviewComments,
-  onAddReviewComment
+  onAddReviewComment,
+  failedReads,
+  onRetryRead
 }: GiteaPrTabBodyProps): React.JSX.Element {
   const t = useTranslate()
   if (tab === 'conversation') {
     return (
       <>
         <GiteaItemDescription body={body} editable={bodyEditable} onSave={onSaveBody} />
-        <GiteaIssueComments comments={comments} />
+        <GiteaIssueComments
+          comments={comments}
+          onRetryFailedRead={
+            failedReads.has('comments') ? () => onRetryRead('comments') : undefined
+          }
+        />
       </>
     )
   }
@@ -80,7 +91,18 @@ export function GiteaPrTabBody({
               : t('auto.components.gitea.pr.tab.body.5372c28376', 'Side by side')}
           </Button>
         </div>
-        {files.length === 0 ? (
+        {failedReads.has('reviewComments') ? (
+          <GiteaReadFailed
+            message={t('gitea.readFailed.reviewComments', "Couldn't load line comments.")}
+            onRetry={() => onRetryRead('reviewComments')}
+          />
+        ) : null}
+        {failedReads.has('files') ? (
+          <GiteaReadFailed
+            message={t('gitea.readFailed.files', "Couldn't load changed files.")}
+            onRetry={() => onRetryRead('files')}
+          />
+        ) : files.length === 0 ? (
           <p className="px-1 py-6 text-sm text-muted-foreground">
             {t('auto.components.gitea.pr.tab.body.53ab0c5a49', 'No changed files.')}
           </p>

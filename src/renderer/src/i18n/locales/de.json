@@ -31478,6 +31478,12 @@
     },
     "errors": {
       "loadPullRequest": "Einige Pull-Request-Daten konnten nicht geladen werden."
+    },
+    "readFailed": {
+      "retry": "Erneut versuchen",
+      "comments": "Kommentare konnten nicht geladen werden.",
+      "reviewComments": "Zeilenkommentare konnten nicht geladen werden.",
+      "files": "Geänderte Dateien konnten nicht geladen werden."
     }
   }
 }
