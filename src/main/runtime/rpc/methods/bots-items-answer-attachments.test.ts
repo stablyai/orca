@@ -358,7 +358,10 @@ it('claims an item answer for the chat it actually mails and replays the same an
             ? {
                 conversationCommand: {
                   command: 'clear',
+                  state: 'completed',
                   phase: 'committed',
+                  operationId: 'fixture-clear',
+                  callerKey: 'fixture-owner',
                   replacementSessionId: CLEARED
                 }
               }

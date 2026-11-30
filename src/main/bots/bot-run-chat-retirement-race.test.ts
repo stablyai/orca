@@ -33,7 +33,7 @@ import { sendPointToPointMessage } from '../runtime/rpc/methods/orchestration/me
 import { JournalIndeterminateWriteError } from '../native-chat/agent-session-journal/journal-sql-owner'
 import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 
-it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
+it.each(['Run mail', 'an open item', 'mail owed by a closed item', 'a profile replacement'])(
   'keeps a chat open with %s',
   async (work) => {
     const rig = await openAuthorityRuntime(
@@ -159,6 +159,8 @@ it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
           runId: run.id
         })
         expect(sessionAwaitsMail(db, [B])).toBe(true)
+      } else if (work === 'a profile replacement') {
+        rig.runtime.serveOrcaProfile('switched-profile')
       } else {
         await items.add(
           {
@@ -177,7 +179,9 @@ it.each(['Run mail', 'an open item', 'mail owed by a closed item'])(
       pass.resolve()
       await sweep
       expect(rig.store.isSessionInBackground(B)).toBe(true)
-      expect(closer.nextSweepAt()).toBeUndefined()
+      if (work !== 'a profile replacement') {
+        expect(closer.nextSweepAt()).toBeUndefined()
+      }
     } finally {
       pass.resolve()
       await sweep
