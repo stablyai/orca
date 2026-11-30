@@ -4867,24 +4867,17 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "Atualizando skills",
             "runningOne": "Atualizando {{value0}}…",
-            "runningAria": "Skills sendo atualizadas. Clique para abrir os detalhes.",
             "successLabel": "Skills atualizadas",
-            "successAria": "Skills atualizadas. Clique para abrir os detalhes.",
-            "attentionAria": "Algumas atualizações de skills foram ignoradas. Clique para abrir os detalhes.",
-            "attentionLabel": "Skills precisam de atenção",
             "attentionTooltip": "Algumas atualizações de skills foram ignoradas — clique para ver os detalhes",
             "runningSkills_one": "Atualizando {{count}} skill…",
             "runningSkills_other": "Atualizando {{count}} skills…",
             "runningSkills_many": "Atualizando {{count}} skills…"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "Falha na atualização. Clique para expandir.",
             "2201df6987": "Falha na atualização — clique para ver os detalhes",
             "8533c12c3c": "Falha na atualização",
-            "962404f68e": "Atualização pronta para instalar. Clique para expandir.",
             "248ee5d8ef": "Orca v{{value0}} baixando… {{value1}}%",
             "57a29c3b0e": "Atualização pronta",
-            "fd1d3b3a1d": "Atualização baixando, {{value0}} por cento. Clique para expandir.",
             "9d13213a56": "Orca v{{value0}} pronto para instalar"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -5196,37 +5189,19 @@
             }
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "Abrir agentes interrompidos disponíveis para retomar",
-            "failedTooltip": "Agentes que o Orca não conseguiu retomar após reiniciar. Clique para ver detalhes.",
-            "checkTooltip": "Agentes que o Orca não conseguiu retomar, ou cuja retomada não conseguiu confirmar, após a reinicialização. Clique para ver os detalhes.",
-            "resumingTooltip": "Restaurando agentes interrompidos e pedindo que continuem…",
             "resumingProgressLabel": "Retomando agentes {{value0}}/{{value1}}",
-            "resumingProgressAria": "Retomando agentes, {{value0}} de {{value1}} concluídos. Clique para abrir os detalhes.",
-            "resumedTooltip": "Agentes que o Orca retomou após a reinicialização. Clique para vê-los.",
             "chatsFailedLabel_one": "Não foi possível retomar {{count}} agente",
             "chatsFailedLabel_other": "Não foi possível retomar {{count}} agentes",
             "chatsFailedLabel_many": "Não foi possível retomar {{count}} agentes",
-            "chatsFailedAria_one": "Não foi possível retomar {{count}} agente. Clique para ver os detalhes.",
-            "chatsFailedAria_other": "Não foi possível retomar {{count}} agentes. Clique para ver os detalhes.",
-            "chatsFailedAria_many": "Não foi possível retomar {{count}} agentes. Clique para ver os detalhes.",
             "resumedLabelCount_one": "{{count}} agente retomado",
             "resumedLabelCount_other": "{{count}} agentes retomados",
             "resumedLabelCount_many": "{{count}} agentes retomados",
-            "resumedAriaCount_one": "{{count}} agente retomado. Clique para vê-lo.",
-            "resumedAriaCount_other": "{{count}} agentes retomados. Clique para vê-los.",
-            "resumedAriaCount_many": "{{count}} agentes retomados. Clique para vê-los.",
-            "checkLabelCount_one": "{{count}} agente para verificar",
-            "checkLabelCount_other": "{{count}} agentes para verificar",
-            "checkLabelCount_many": "{{count}} agentes para verificar",
-            "checkAriaCount_one": "{{count}} agente para verificar após a retomada. Clique para ver os detalhes.",
-            "checkAriaCount_other": "{{count}} agentes para verificar após a retomada. Clique para ver os detalhes.",
-            "checkAriaCount_many": "{{count}} agentes para verificar após a retomada. Clique para ver os detalhes.",
             "labelCount_one": "{{count}} agente para retomar",
             "labelCount_other": "{{count}} agentes para retomar",
             "labelCount_many": "{{count}} agentes para retomar",
-            "ariaLabelCount_one": "{{count}} agente disponível para retomar",
-            "ariaLabelCount_other": "{{count}} agentes disponíveis para retomar",
-            "ariaLabelCount_many": "{{count}} agentes disponíveis para retomar"
+            "checkLabelCount_one": "{{count}} agente para verificar",
+            "checkLabelCount_other": "{{count}} agentes para verificar",
+            "checkLabelCount_many": "{{count}} agentes para verificar"
           },
           "StatusBarUsageChangeNotices": {
             "compactTitle": "A exibição de uso agora é compacta",
@@ -24139,7 +24114,7 @@
         "staysDefault": "{{email}} continua como padrão"
       },
       "workerDock": {
-        "commandOutputPending": "A saída do comando ainda não está disponível.",
+        "commandOutputPending": "Ainda sem saída.",
         "notNow": "Agora não",
         "retry": "Tentar novamente",
         "dismiss": "Dispensar",
@@ -24855,7 +24830,10 @@
           "bottom": "final",
           "scrollback": "histórico",
           "snap": "encaixar",
-          "position": "posição"
+          "position": "posição",
+          "bold": "negrito",
+          "bright": "brilhante",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "O Claude Code neste computador usa as cores do seu terminal e acompanha as mudanças de tema em tempo real, inclusive fora do Orca. Desativar isso restaura seu tema anterior do Claude Code. Escolher um tema no Claude Code interrompe a sincronização.",
@@ -25396,12 +25374,8 @@
           "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",
           "recommended": "Recomendado",
           "unsupported": "Atualize o Orca em {{host}} para usar esta configuração lá.",
-          "confirmTitle": "Excluir o histórico de agentes dos espaços de trabalho excluídos?",
-          "confirmDescription": "O Orca vai excluir os chats do Orca, do Claude Code e do Codex de espaços de trabalho que não existem mais, incluindo os excluídos antes de hoje. Os chats dos espaços de trabalho que você ainda tem são mantidos. Chats excluídos não podem ser recuperados.",
           "cancel": "Cancelar",
           "turnOn": "Ativar",
-          "title": "Excluir o histórico de agentes quando um espaço de trabalho for excluído",
-          "description": "Os chats do Orca, do Claude Code e do Codex de espaços de trabalho excluídos são removidos automaticamente para liberar espaço em disco. Eles não podem ser recuperados.",
           "codexHistoryBadge": "Histórico do Codex: {{size}}",
           "codexHistoryBadgeAtLeast": "Histórico do Codex: {{size}}+",
           "codexHistoryTooltip": "Espaço que o Codex usa para o próprio histórico de chats em {{host}}, incluindo chats de espaços de trabalho que você ainda tem.",
@@ -25410,7 +25384,19 @@
           "transcripts": "transcrições",
           "diskSpace": "espaço em disco",
           "cleanup": "limpeza",
-          "chatHistory": "excluir histórico de chats"
+          "chatHistory": "excluir histórico de chats",
+          "orcaConfirmTitle": "Excluir os chats do Orca dos espaços de trabalho excluídos?",
+          "orcaConfirmDescription": "O Orca vai excluir os chats dele de espaços de trabalho que não existem mais, incluindo os excluídos antes de hoje. Os chats dos espaços de trabalho que você ainda tem são mantidos. Chats excluídos não podem ser recuperados.",
+          "cliConfirmTitle": "Excluir o histórico do Claude Code e do Codex dos espaços de trabalho excluídos?",
+          "cliConfirmDescription": "O Orca vai excluir os chats do Claude Code e do Codex de espaços de trabalho que não existem mais, incluindo os excluídos antes de hoje. Os chats dos espaços de trabalho que você ainda tem são mantidos. Chats excluídos não podem ser recuperados.",
+          "cliTitle": "Excluir o histórico do Claude Code e do Codex quando um espaço de trabalho for excluído",
+          "cliDescription": "As transcrições do Claude Code e do Codex de espaços de trabalho excluídos são removidas automaticamente para liberar espaço em disco. Elas não podem ser recuperadas.",
+          "orcaTitle": "Excluir os chats do Orca quando um espaço de trabalho for excluído",
+          "orcaDescription": "Os chats do Orca de espaços de trabalho excluídos são removidos automaticamente para liberar espaço em disco. Eles não podem ser recuperados.",
+          "legacyTitle": "Excluir o histórico de agentes quando um espaço de trabalho for excluído",
+          "legacyDescription": "Os chats do Orca, do Claude Code e do Codex de espaços de trabalho excluídos são removidos automaticamente para liberar espaço em disco. Eles não podem ser recuperados.",
+          "legacyConfirmTitle": "Excluir o histórico de agentes dos espaços de trabalho excluídos?",
+          "legacyConfirmDescription": "O Orca vai excluir os chats do Orca, do Claude Code e do Codex de espaços de trabalho que não existem mais, incluindo os excluídos antes de hoje. Os chats dos espaços de trabalho que você ainda tem são mantidos. Chats excluídos não podem ser recuperados."
         }
       },
       "notifications": {
@@ -25437,6 +25423,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Nome de usuário do Git em {{host}}"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Texto em negrito com cores brilhantes",
+        "boldBrightDescription": "Desenha o texto em negrito com a variante brilhante das oito cores ANSI básicas. Desative para manter as cores normais."
       }
     },
     "jiraIssueAssigneeField": {
@@ -26156,6 +26146,15 @@
       "currentLogin": "Login atual do agy",
       "currentNotSaved": "Login atual do agy · não salvo",
       "noEmailNotSaved": "agy não informou um e-mail · não salvo",
+      "adcAuth": "AGY_ADC_AUTH está definido, então o agy e os chats usam o gcloud · remova-o para usar uma conta Google",
+      "adcAuthTerminal": "AGY_ADC_AUTH está definido, então o agy no terminal usa o gcloud · remova-o para usar uma conta Google",
+      "adcTitle": "Credenciais do gcloud",
+      "environment": "Ambiente",
+      "googleLogin": "Login do Google",
+      "expired": "Expirado",
+      "expiredUnused": "Expirou em {{date}} · não salvo",
+      "expiredOn": "Expirou em {{date}}",
+      "signInAgain": "Entrar novamente",
       "saveShort": "Salvar",
       "chatTitle": "Chat do Antigravity",
       "terminalTitle": "agy no terminal",
@@ -26729,9 +26728,7 @@
       "serverGuidance": "Pare o servidor pelo terminal ou serviço que o iniciou e tente novamente. Os dispositivos conectados serão desconectados.",
       "mixedGuidance": "Feche as outras janelas do Orca e pare o servidor pelo terminal ou serviço que o iniciou. Os dispositivos conectados serão desconectados. Depois, tente novamente.",
       "instanceGuidance": "Encerre as outras instâncias do Orca e tente novamente. A atualização baixada continuará pronta.",
-      "waitingAriaLabel": "Atualização aguardando outras instâncias do Orca. Clique para expandir.",
-      "preparingLabel": "Preparando atualização",
-      "preparingAriaLabel": "Preparando atualização. Clique para expandir."
+      "preparingLabel": "Preparando atualização"
     },
     "wslMoveInstallHeld": "Um projeto está sendo movido para o host WSL dele. Instale a atualização quando a movimentação terminar.",
     "wslMoveUndoInstallHeld": "Um projeto está voltando do host WSL dele. Instale a atualização quando isso terminar.",
@@ -29520,6 +29517,7 @@
       },
       "activity": {
         "linked": "vinculou {{links}}",
+        "onPr": "no PR #{{number}}",
         "anotherAgent": "Outro agente",
         "you": "Você",
         "waitingOn": "Aguardando",
@@ -29622,13 +29620,13 @@
       "link": {
         "automation": "Automação",
         "automationOn": "Vai despertar o agente para este item",
-        "automationEnded": "Encerrada",
         "fileIsFolder": "{{path}} é uma pasta",
         "fileOutside": "{{path}} não está na pasta deste bot",
         "issue": "Issue #{{number}}",
         "notRead": "Ainda não lido",
         "pr": "PR #{{number}}",
-        "serverPr": "PR ainda não exibido para trabalho em servidor"
+        "serverPr": "PR ainda não exibido para trabalho em servidor",
+        "watchingPr": "Acompanhando o PR #{{number}}"
       },
       "menu": {
         "waiting": "Aguardando…"
@@ -31921,19 +31919,12 @@
     "copyCommand": "Copiar",
     "manualHint": "Execute em um terminal:",
     "noOutput": "O comando não exibiu nada.",
-    "heading_one": "{{count}} atualização de CLI disponível",
-    "heading_other": "{{count}} atualizações de CLI disponíveis",
-    "heading_many": "{{count}} atualizações de CLI disponíveis",
     "updateAll": "Atualizar todos",
     "thisComputer": "Este computador",
     "statusUpdating": "Atualizando CLIs",
-    "statusUpdatingTooltip": "As atualizações das CLIs de agentes estão em andamento",
-    "statusFailed": "Falha na atualização da CLI",
-    "statusFailedTooltip": "Abra para ver o que deu errado",
     "statusCount_one": "{{count}} atualização de CLI",
     "statusCount_other": "{{count}} atualizações de CLI",
     "statusCount_many": "{{count}} atualizações de CLI",
-    "statusTooltip": "Há versões mais novas de CLIs de agentes",
     "failedButton": "Falha na atualização",
     "failedChip": "falha na atualização",
     "failedChipLabel": "Falha na atualização: ver erro",
@@ -31959,7 +31950,10 @@
     "toastFailedCount_other": "{{count}} atualizações falharam",
     "toastFailedCount_many": "{{count}} atualizações falharam",
     "toastClose": "Fechar",
-    "queued": "Na fila"
+    "queued": "Na fila",
+    "unreadAfterUpdate": "O Orca não conseguiu ler a versão de {{location}} após a atualização.",
+    "readsVersion": "O Orca lê o {{agent}} {{version}} de {{location}}.",
+    "readsBehindLatest": "O Orca lê o {{agent}} {{version}} de {{location}}; a versão mais recente é {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Alguns trabalhos em segundo plano foram pausados após falhas repetidas",

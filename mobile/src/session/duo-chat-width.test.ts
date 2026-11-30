@@ -129,6 +129,28 @@ describe('the device-wide Duo chat width', () => {
     expect(view.read()).toEqual([false, false])
   })
 
+  it('keeps the newer toggle when an older shell reply arrives after the local write', async () => {
+    const pref = await load()
+    const view = await mount(pref)
+
+    await act(async () => {
+      pref.toggleDuoChatExpanded()
+      for (let i = 0; i < 8; i += 1) {
+        await Promise.resolve()
+      }
+    })
+    await act(async () => {
+      pref.toggleDuoChatExpanded()
+      for (let i = 0; i < 8; i += 1) {
+        await Promise.resolve()
+      }
+    })
+    await act(async () => {
+      pref.applyStoredDuoChatExpanded('false')
+    })
+
+    expect(view.read()).toEqual([true, true])
+  })
   it('ignores a stale stored value while a toggle is still saving', async () => {
     let finish!: () => void
     io.setItem = () =>

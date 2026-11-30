@@ -28,6 +28,7 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalFontStyle',
   'orca:terminalAutocompleteEnabled',
   'orca:terminalLinkOpenMode',
+  /** Whether every Duo chat runs across the status column. */
   'orca:duoChatExpanded',
   /** Chat text size, font and spacing, so an open chat follows Settings too. */
   'orca:nativeChatText',

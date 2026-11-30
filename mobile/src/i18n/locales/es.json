@@ -2059,6 +2059,7 @@
       "hostOfflineDetail": "Comprueba que no esté en reposo, que Orca esté en ejecución y que hayas iniciado sesión.",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "Emparejamiento no válido — vuelve a emparejar tu escritorio",
+      "relayAccessRefreshDetail": "Conéctate una vez en la misma red que {{host}} para renovar el acceso a Relay. Si Relay sigue rechazándolo, vuelve a emparejar",
       "rePairDetail": "Vuelve a emparejar tu escritorio.",
       "reconnecting": "Reconectando…",
       "relayAccessRefused": "Relay rechazó el acceso a {{host}}",
@@ -3406,7 +3407,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Descartar la advertencia de creación del espacio de trabajo",
-      "setupNeedsNewerOrca": "Se aprobó la configuración. Ejecutarla aquí requiere una versión más reciente."
+      "setupNeedsNewerOrca": "Se aprobó la configuración. Ejecutarla aquí requiere una versión más reciente.",
+      "dismissSetupUpdateNotice": "Descartar aviso de actualización"
     },
     "diffLineRow": {
       "addNoteLabel": "Agregar nota en la línea {{line}}",
@@ -5633,6 +5635,7 @@
       "repositoryServer": "el servidor que ejecuta este repositorio"
     },
     "trackerAccount": {
+      "destinationChanged": "Cambió el ordenador que guarda esta cuenta. Vuelve a abrir la configuración para confirmar el nuevo destino.",
       "destinationUnconfirmed": "No se pudo confirmar qué ordenador guarda esta cuenta. Vuelve a conectarte e inténtalo de nuevo."
     }
   },
@@ -5710,7 +5713,6 @@
       "automaticName": "Nombre automático",
       "existing": "Rama existente",
       "existingHint": "Los nuevos commits se añaden a esta rama.",
-      "hostUpdateRequired": "Actualiza Orca en el host del espacio de trabajo para reutilizar una rama o crear explícitamente una rama independiente.",
       "newHint": "Crear una nueva rama local",
       "newName": "Nombre de la nueva rama",
       "title": "Rama para este árbol de trabajo"
@@ -6722,6 +6724,7 @@
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
         "made": "· Elemento agregado",
         "linked": "· Enlaces agregados: {{links}}",
+        "onPr": "en la PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker detenido:",
         "workerFinished": "Worker finalizado:",
@@ -6766,7 +6769,7 @@
         "fileOutside": "{{path}} no está en la carpeta de este bot",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "automationEnded": "Finalizada"
+        "watchingPr": "Vigilando la PR #{{number}}"
       },
       "open": {
         "failed": "No se pudo abrir este elemento.",

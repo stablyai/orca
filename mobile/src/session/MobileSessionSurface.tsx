@@ -86,7 +86,11 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     controller.requestLeaveSession()
   })
   return (
-    <DuoRailJumpHost chatVisible={controller.showNativeChat} keyboardInset={keyboardInset}>
+    <DuoRailJumpHost
+      chatVisible={controller.showNativeChat}
+      keyboardInset={keyboardInset}
+      hideFreeBand={sidebar.shown && !sidebar.docked}
+    >
       <View ref={setMobileSessionRootRef} style={styles.container}>
         <MobileSessionSidebarStage
           sidebar={sidebar}
@@ -129,7 +133,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
           keyboardInset={keyboardInset}
           onBack={onRailBack}
         />
-        <DuoRailJumpOverlay />
+        {sidebarOpen && !sidebarDocked ? null : <DuoRailJumpOverlay />}
         <MobileSessionSheets controller={controller} />
       </View>
     </DuoRailJumpHost>
