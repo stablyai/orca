@@ -71,6 +71,9 @@ vi.mock('lucide-react-native', () => ({ ChevronUp: 'ChevronUp', Timer: 'Timer' }
 vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'AskCard' }))
 vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'PermissionCard' }))
 vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'QuestionCard' }))
+vi.mock('./MobileNativeChatTerminalAsk', () => ({
+  MobileNativeChatTerminalAsk: 'TerminalAskCard'
+}))
 
 let tree: ReactTestRenderer | null = null
 
