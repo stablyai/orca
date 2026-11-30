@@ -27,6 +27,14 @@ describe('splitSymbolToken', () => {
     })
   })
 
+  it('splits artisan Controller@method and PHP -> calls', () => {
+    expect(splitSymbolToken('Order\\OrderController@index')).toEqual({
+      name: 'index',
+      container: 'Order::OrderController'
+    })
+    expect(splitSymbolToken('Billing->charge')).toEqual({ name: 'charge', container: 'Billing' })
+  })
+
   it('strips trailing ? and ! from names', () => {
     expect(splitSymbolToken('valid?')).toEqual({ name: 'valid', container: null })
     expect(splitSymbolToken('save!')).toEqual({ name: 'save', container: null })
@@ -65,6 +73,31 @@ describe('rankWorkspaceSymbols', () => {
     ])
     expect(rankWorkspaceSymbols('Greeter', candidates, '/repo')).toHaveLength(1)
     expect(rankWorkspaceSymbols('App\\Greeter', candidates, '/repo')).toHaveLength(1)
+  })
+
+  it('matches PHP backslash containers against :: joined tokens', () => {
+    const candidates = toWorkspaceSymbolCandidates([
+      sym(
+        'index',
+        6,
+        'file:///repo/app/Http/Controllers/UserController.php',
+        'App\\Http\\Controllers\\UserController'
+      ),
+      sym(
+        'index',
+        6,
+        'file:///repo/app/Http/Controllers/Order/OrderController.php',
+        'App\\Http\\Controllers\\Order\\OrderController'
+      ),
+      sym('App\\Mail\\Mailer', 5, 'file:///repo/app/Mail/Mailer.php'),
+      sym('App\\Service\\Mailer', 5, 'file:///repo/app/Service/Mailer.php')
+    ])
+    expect(rankWorkspaceSymbols('Order\\OrderController@index', candidates, '/repo')[0].uri).toBe(
+      'file:///repo/app/Http/Controllers/Order/OrderController.php'
+    )
+    expect(rankWorkspaceSymbols('App\\Service\\Mailer', candidates, '/repo')[0].uri).toBe(
+      'file:///repo/app/Service/Mailer.php'
+    )
   })
 
   it('matches predicates and bang methods by base name', () => {

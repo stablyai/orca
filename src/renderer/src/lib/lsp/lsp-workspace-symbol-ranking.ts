@@ -16,7 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function splitSymbolToken(token: string): { name: string; container: string | null } {
-  const parts = token.replace(/[?!]$/, '').split(/::|#|\.|\\/)
+  const parts = token.replace(/[?!]$/, '').split(/::|->|#|@|\.|\\/)
   const name = parts.pop() ?? token
   return { name, container: parts.length > 0 ? parts.join('::') : null }
 }
@@ -56,6 +56,11 @@ function baseName(name: string): string {
   return (name.split(/::|\\/).pop() ?? name).replace(/[?!]$/, '')
 }
 
+// Why: PHP servers report containers as App\Service, while tokens are compared joined with `::`.
+function toColonContainer(name: string): string {
+  return name.replace(/\\/g, '::')
+}
+
 function normalizePath(uri: string): string {
   let path = uri.replace(/^file:\/\//, '')
   try {
@@ -89,15 +94,16 @@ export function rankWorkspaceSymbols(
   const root = normalizeRoot(worktreePath)
   const score = (candidate: WorkspaceSymbolCandidate): number => {
     const path = normalizePath(candidate.uri)
-    const qualified = candidate.containerName
-      ? `${candidate.containerName}::${baseName(candidate.name)}`
-      : candidate.name
+    const containerName = candidate.containerName ? toColonContainer(candidate.containerName) : null
+    const qualified = containerName
+      ? `${containerName}::${baseName(candidate.name)}`
+      : toColonContainer(candidate.name)
     let total = 0
     if (
       container &&
       (qualified.endsWith(`${container}::${name}`) ||
-        candidate.containerName === container ||
-        candidate.containerName?.endsWith(`::${container}`))
+        containerName === container ||
+        containerName?.endsWith(`::${container}`))
     ) {
       total += 4
     }

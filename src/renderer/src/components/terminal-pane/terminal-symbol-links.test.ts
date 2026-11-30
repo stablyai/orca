@@ -51,6 +51,15 @@ describe('extractSymbolTokens', () => {
     expect(tokens.map((t) => t.text)).toContain('App\\Service\\Mailer::send')
   })
 
+  it('keeps artisan route:list actions and PHP trace calls whole', () => {
+    const route = extractSymbolTokens(
+      '  GET|HEAD  orders ..... orders.index › OrderController@index'
+    )
+    expect(route.map((t) => t.text)).toContain('OrderController@index')
+    const trace = extractSymbolTokens('#3 app/Jobs/Bill.php(23): App\\Services\\Billing->charge()')
+    expect(trace.map((t) => t.text)).toContain('App\\Services\\Billing->charge')
+  })
+
   it('skips short tokens and numbers', () => {
     expect(extractSymbolTokens('at 12 go for the x1').map((t) => t.text)).toEqual([])
   })
