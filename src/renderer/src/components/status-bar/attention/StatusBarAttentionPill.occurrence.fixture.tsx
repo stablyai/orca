@@ -120,8 +120,10 @@ function createHostStub() {
 
 let stub: ReturnType<typeof createHostStub> | null = null
 let stores: Record<HostKey, NativeChatRestartStore> | null = null
+let restore: (() => void) | null = null
 
 function install(): void {
+  restore?.()
   stub = createHostStub()
   const active = stub
   const runtime = window.api.runtime
@@ -142,6 +144,14 @@ function install(): void {
     // A dismissal from the resume toast that holds this computer's turn with no running row.
     dismiss: (host: HostKey, ids: string[]) => void live[host].dismissNativeChatRestartOffer(ids)
   })
+  // The fixture page is reused, so the next fixture gets the real runtime and no stray stores.
+  restore = () => {
+    Reflect.set(window.api, 'runtime', runtime)
+    live.local.dispose()
+    live.build.dispose()
+    Reflect.deleteProperty(window, '__occurrence')
+    restore = null
+  }
 }
 
 function useStoreSnapshot(store: NativeChatRestartStore) {
@@ -161,6 +171,7 @@ function RealOccurrences(): React.JSX.Element | null {
       stub!.setReading('build')
       await live.build.readNativeChatRestartOffer()
     })()
+    return () => restore?.()
   }, [live])
   const hosts = useMemo((): AttentionHost[] => {
     const entries = [

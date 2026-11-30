@@ -61,6 +61,16 @@ describe('summarizeResumeHost', () => {
     expect(summary.retryIds).toEqual([])
     expect(summary.unconfirmed).toBe(true)
   })
+
+  it('never offers Resume for an offered agent that may still be working', () => {
+    const summary = summarizeResumeHost(
+      { candidates: [chat('a'), chat('b')], failed: [failure('b', 'unconfirmed')] },
+      null
+    )
+    expect(summary.pendingIds).toEqual(['a'])
+    expect(summary.failureIds).toEqual(['b'])
+    expect(summary.retryIds).toEqual([])
+  })
 })
 
 describe('summarizeAttention', () => {

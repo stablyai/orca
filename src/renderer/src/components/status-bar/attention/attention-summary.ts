@@ -76,9 +76,12 @@ export function summarizeResumeHost(
     view.counts.resumed === run.entries.length
       ? view.counts.resumed
       : 0
+  // An offered agent with a failure record waits as that failure, as in the resume toast: one
+  // that may still be working must never be sent again by Resume, and none is counted twice.
+  const failing = new Set(waiting.map((failure) => failure.sessionId))
   return {
     pendingIds: offer.candidates
-      .filter((candidate) => !inRun.has(candidate.sessionId))
+      .filter((candidate) => !inRun.has(candidate.sessionId) && !failing.has(candidate.sessionId))
       .map((candidate) => candidate.sessionId),
     running: running ? { done: view?.counts.done ?? 0, total: view?.counts.total ?? 0 } : null,
     failureIds: waiting.map((failure) => failure.sessionId),
