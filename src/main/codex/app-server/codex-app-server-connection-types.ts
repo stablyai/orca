@@ -60,6 +60,11 @@ export type CodexAppServerConnection = {
     rebuilt?: boolean
     /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
     replayThrough?: () => number
+    /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
+    launchOutgrown?: (
+      toolsOutdated: boolean,
+      owesWork: () => Promise<boolean>
+    ) => Promise<boolean | 'pending' | undefined>
   }
 }
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'

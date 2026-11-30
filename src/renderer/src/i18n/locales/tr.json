@@ -2282,8 +2282,7 @@
         "add": "Bu repo için sunucu ekle",
         "files": "Bu reponun dosyalarından",
         "open": "{{file}} dosyasını aç"
-      },
-      "unreadable": "Kayıtlı oturum açma bilgisi veya anahtar bu bilgisayarda açılamıyor"
+      }
     }
   },
   "menu": {
@@ -18217,6 +18216,11 @@
           "docLinkAmbiguous": "Belge bağlantısı belirsiz",
           "docLinkNotFound": "Belge bulunamadı"
         },
+        "MarkdownImageCarousel": {
+          "label": "Görsel döngüsü",
+          "roledescription": "döngü",
+          "unavailable": "Görsel kullanılamıyor"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Başlık yok",
           "bbe8369097": "İçindekiler'i kapat",
@@ -21568,6 +21572,8 @@
         "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
         "continuedOutside": "Bu sohbetin dışında devam edildi.",
         "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+        "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
+        "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",
         "copyError": "Hatayı kopyala",
@@ -23136,22 +23142,12 @@
         "statusCanContinueAtAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti {{autoTime}} saatinde sürdürecek.",
         "statusCanContinueAtNoAuto": "{{time}} saatinde devam edebilirsiniz. Orca bu sohbeti otomatik olarak sürdürmeyecek.",
         "statusCanContinueAt": "{{time}} saatinde devam edebilirsiniz.",
-        "resetUnknown": "Sıfırlama zamanı bilinmiyor",
-        "continuesAt": "{{time}} saatinde devam eder",
-        "autoContinuesAt": "{{time}} saatinde otomatik olarak devam edecek",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek",
         "statusAccountOutOfQuota": "{{account}} hesabının kotası doldu, {{time}} saatinde yenilenecek.",
         "unnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek",
         "statusUnnamedAccountOutOfQuota": "Bu hesabın kotası doldu, {{time}} saatinde yenilenecek.",
-        "canContinueAt": "{{time}} saatinde devam edilebilir",
-        "titleWeeklyReached": "{{agent}} için haftalık kullanım sınırına ulaşıldı",
-        "titleExtraUsageReached": "{{agent}} için ek kullanım sınırına ulaşıldı",
-        "titleUsageReached": "{{agent}} için kullanım sınırına ulaşıldı",
-        "statusHasUsageAuto": "{{agent}} için yeniden kullanım hakkı var. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusHasUsage": "{{agent}} için yeniden kullanım hakkı var.",
-        "titleHasUsage": "{{agent}} için yeniden kullanım hakkı var",
-        "statusCanContinueNowAuto": "{{agent}} şimdi devam edebilir. Orca bu sohbeti {{time}} saatinde sürdürecek.",
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et"
@@ -23189,7 +23185,6 @@
         "close": "Kapat",
         "loading": "Yükleniyor…",
         "notRunning": "Sonraki mesajınızı gönderdiğinizde bağlanır",
-        "unsupported": "Burada yönetmek için bu sohbetin ana makinesindeki Orca’yı güncelleyin",
         "readFailed": "Yüklenemedi",
         "retry": "Yeniden dene",
         "empty": "Bu sohbet için ayarlanmış sunucu yok",
@@ -24285,6 +24280,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Kalın metni parlak renklerle çiz",
         "boldBrightDescription": "Kalın metni sekiz temel ANSI renginin parlak varyantıyla çizer. Normal renklerini korumak için kapatın."
+      },
+      "terminalThemes": {
+        "serverDescription": "{{host}} tarafından telefonlar ve başsız terminaller için kullanılan terminal temaları.",
+        "serverLoadFailed": "{{host}} üzerinden terminal temaları yüklenemedi.",
+        "retry": "Tekrar dene"
       }
     },
     "agentChildRow": {
@@ -30258,6 +30258,7 @@
         "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
         "slackUnavailable": "Slack yanıt vermedi. Yeniden deneyin.",
         "slackRefused": "Slack uygulamanın kurulmasına izin vermedi.",
+        "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
@@ -30932,7 +30933,9 @@
       "updateHost": "Uygulamalarda oturum açmak için {{host}} üzerindeki Orca'yı güncelleyin",
       "updateServer": "Uygulamalarda oturum açmak için sunucudaki Orca'yı güncelleyin",
       "updateHostShort": "{{host}} üzerindeki Orca'yı güncelle",
-      "updateServerShort": "Sunucudaki Orca'yı güncelle"
+      "updateServerShort": "Sunucudaki Orca'yı güncelle",
+      "keyMissing": "Kayıtlı anahtar eksik",
+      "enterKey": "Anahtarı gir"
     },
     "handToBot": {
       "cantMove": "{{name}} buradan {{bot}} altına taşınamıyor.",

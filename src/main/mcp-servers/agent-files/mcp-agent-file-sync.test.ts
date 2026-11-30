@@ -252,6 +252,22 @@ describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
     expect(readdirSync(dirname(paths.droid))).toEqual(['mcp.json'])
   })
 
+  it('cleans up orphaned JSON entries identifiable as this Orca even without a ledger record', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const app = instance(folder, homeDir, join(homeDir, 'one', 'orca'))
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    await syncMcpAgentFiles(app)
+    expect(serverKeys(parse(read(paths.cursor)), 'postgres')).toHaveLength(1)
+
+    // Simulate a crash between file publish and ledger write, then withdrawing consent.
+    rmSync(join(folder, '.orca', 'agent-files-ledger.json'), { force: true })
+    await setMcpAgentFileAllowed('cursor', false, folder)
+    await syncMcpAgentFiles(app)
+
+    expect(serverKeys(parse(read(paths.cursor)), 'postgres')).toEqual([])
+    expect(parse(read(paths.cursor)).mcpServers.context7).toBeDefined()
+  })
+
   it('writes nothing while the MCP servers switch is off', async () => {
     const { homeDir, folder, paths } = await setUp()
     await setMcpAgentFileAllowed('cursor', true, folder)

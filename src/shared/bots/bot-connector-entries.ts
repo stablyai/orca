@@ -28,7 +28,7 @@ type ComposioSignIn = Pick<ComposioConnection, 'app' | 'label'> & {
 }
 
 /** A tool as each side reads it; the phone's sign-in carries only its state. */
-type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote'> & {
+type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote' | 'keyMissing'> & {
   signIn?: { state: NonNullable<BotOwnTool['signIn']>['state'] }
 }
 
@@ -129,10 +129,13 @@ export function botToolAppsOf<Tool extends AppTool>(
   }))
 }
 
-/** Signing in again or fixing a server that won't start is the owner's to do. */
+/** Signing in again, entering a missing key, or fixing a server that won't start is the owner's to do. */
 function botToolAppNeedsOwner({ tool, problem }: BotToolApp<AppTool>): boolean {
   if (tool.signIn) {
     return tool.signIn.state !== 'signed-in'
+  }
+  if (tool.keyMissing) {
+    return true
   }
   return problem?.kind === 'sign-in' || problem?.kind === 'failed'
 }

@@ -345,7 +345,7 @@ export function MobileBotSlackSetup(props: {
         return (
           <MobileStateView
             iconElement={mark}
-            title={slackErrorMessage(step.code, props.hostName, t)}
+            title={slackErrorMessage(step, props.hostName, t)}
             action={
               props.online
                 ? { label: t('bots.slack.setup.retry', 'Try again'), onPress: setup.retry }
