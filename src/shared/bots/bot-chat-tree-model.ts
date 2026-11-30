@@ -42,6 +42,8 @@ export type BotChatTreeDispatch = {
   worktreeId: string | null
   /** Its Task's title, for search; absent when the host read none. */
   title?: string
+  /** The Task it is an attempt at; absent when the host read none. */
+  taskId?: string
   /** The paired server that runs it as its own; this host keeps no worker record for it. */
   serverEnvironmentId?: string
   /** The agent that server named for it. */
@@ -92,23 +94,8 @@ export function placeBotChatDispatches(
 type FinishedRef = { key: string; at: number; placed?: BotChatTreePlaced; extra?: BotChatTreeExtra }
 
 /** Newest first; the key breaks ties, so a cursor names one place in the list. */
-function finishedOrder(a: FinishedRef, b: FinishedRef): number {
+export function finishedOrder(a: BotChatTreeCursor, b: BotChatTreeCursor): number {
   return b.at - a.at || (a.key < b.key ? 1 : a.key > b.key ? -1 : 0)
-}
-
-/** A chat's finished list as a surface shows it: the host's newest plus the pages it read, each once,
- *  in list order. Rows read earlier stay, so one finishing between pages never opens a gap; one running
- *  again (its terminal turned up) shows only as running. */
-export function mergeShownFinished(
-  newest: readonly BotChatTreeWorker[],
-  loaded: readonly BotChatTreeWorker[],
-  runningKeys?: ReadonlySet<string>
-): BotChatTreeWorker[] {
-  const retained = runningKeys ? loaded.filter((worker) => !runningKeys.has(worker.key)) : loaded
-  const byKey = new Map([...retained, ...newest].map((worker) => [worker.key, worker]))
-  const order = (a: BotChatTreeWorker, b: BotChatTreeWorker): number =>
-    finishedOrder({ ...botChatTreeCursor(a), key: a.key }, { ...botChatTreeCursor(b), key: b.key })
-  return [...byKey.values()].sort(order)
 }
 
 /** A worker's place in its chat's finished list, for the next page's cursor. */
@@ -244,6 +231,7 @@ export function botChatTreeDispatchWorker(
         : {}),
       ...(note ? { note } : {}),
       dispatchId: dispatch.id,
+      ...(dispatch.taskId ? { taskId: dispatch.taskId } : {}),
       // A paired server's own worker: its record there names its host and workspace.
       ...(dispatch.serverEnvironmentId
         ? {
@@ -269,6 +257,7 @@ export function botChatTreeDispatchWorker(
     ...(worker.paneKey ? { paneKey: worker.paneKey } : {}),
     ...(note ? { note } : {}),
     dispatchId: worker.dispatchId,
+    ...(dispatch.taskId ? { taskId: dispatch.taskId } : {}),
     ...(worker.hostEnvironmentId
       ? { hostId: toRuntimeExecutionHostId(worker.hostEnvironmentId) }
       : {}),

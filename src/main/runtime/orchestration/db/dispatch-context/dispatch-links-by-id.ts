@@ -24,13 +24,15 @@ export type DispatchCreatorLink = CreatedDispatch & {
   serverEnvironmentId: string | null
   /** The agent the server named for it; null for this Orca's, whose worker record names it. */
   serverAgent: string | null
+  /** The Task it is an attempt at; a retry is a newer Dispatch of the same Task. */
+  taskId: string | null
 }
 
 export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_orca_session_id, d.creator_pane_key,
   d.assignee_orca_session_id, d.assignee_pane_key, COALESCE(w.worktree_id, r.worktree_id) AS worktree_id,
   COALESCE(d.completed_at, d.created_at) AS at, d.completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
-  NULL AS server_environment_id, NULL AS server_agent`
+  NULL AS server_environment_id, NULL AS server_agent, d.task_id`
 export const DISPATCH_LINK_JOINS = `LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
   LEFT JOIN worker_terminal_resources r ON r.owner_dispatch_id = d.id
   LEFT JOIN tasks t ON t.id = d.task_id`
@@ -55,7 +57,7 @@ export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
   CASE WHEN ${REMOTE_LIVE} THEN rd.created_at ELSE rd.updated_at END AS at,
   CASE WHEN ${REMOTE_LIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
-  rd.environment_id AS server_environment_id, rd.agent AS server_agent`
+  rd.environment_id AS server_environment_id, rd.agent AS server_agent, rd.task_id`
 export const REMOTE_DISPATCH_LINK_JOINS = `LEFT JOIN tasks t ON t.id = rd.task_id
   LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id`
 
@@ -91,7 +93,8 @@ export function dispatchLinkRows(rows: unknown[]): DispatchCreatorLink[] {
             serverEnvironmentId: textOrNull(
               'server_environment_id' in row ? row.server_environment_id : null
             ),
-            serverAgent: textOrNull('server_agent' in row ? row.server_agent : null)
+            serverAgent: textOrNull('server_agent' in row ? row.server_agent : null),
+            taskId: textOrNull('task_id' in row ? row.task_id : null)
           }
         ]
       : []

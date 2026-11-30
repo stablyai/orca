@@ -8,6 +8,7 @@ import {
   placeBotChatDispatches,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
+import { withoutRetriedFailures } from '../../shared/bots/bot-chat-tree-shown'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
 import {
   readAgentSessionRecordStore,
@@ -169,7 +170,8 @@ export async function readBotChatTreeParts(
   })
   const everyPlaced = placeBotChatDispatches(chats, build.placement.dispatches())
   // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
-  const placed = everyPlaced.filter(
+  // A failure its Task has retried since shows no more: the retry's row stands for the work.
+  const placed = withoutRetriedFailures(everyPlaced).filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
   const page =

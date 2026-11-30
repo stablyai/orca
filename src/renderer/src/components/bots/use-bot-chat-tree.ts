@@ -11,7 +11,8 @@ import {
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
-import { botChatTreeCursor, mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-model'
+import { botChatTreeCursor } from '../../../../shared/bots/bot-chat-tree-model'
+import { mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-shown'
 import { createBotHostRead, useBotHostRead, type BotHostReadState } from './use-bot-host-read'
 import { useBotHostReadState } from './use-bot-host-read-state'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -197,9 +198,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   const chats = useMemo(() => {
     const ackOf = new Map(turnPanes.map((paneKey, index) => [paneKey, acks[index] ?? 0]))
     const entries = read?.chats ?? []
-    const runningKeys = Object.keys(byChat).length
-      ? new Set(entries.flatMap((chat) => chat.running.map((worker) => worker.key)))
-      : undefined
+    const running = Object.keys(byChat).length ? entries.flatMap((chat) => chat.running) : undefined
     return orderBotChats(
       entries.map((chat) => {
         const loaded = byChat[chat.chatId]
@@ -210,7 +209,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
           unread: turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread,
           ...(loaded
             ? {
-                finished: mergeShownFinished(chat.finished, loaded, runningKeys)
+                finished: mergeShownFinished(chat.finished, loaded, running)
               }
             : {})
         }
