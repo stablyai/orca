@@ -147,7 +147,7 @@ export function permissionTestSession(
     turnSeq += 1
     session.dispatchWaiters.push({
       sentUuid: `sent-${turnSeq}`,
-      contentKey: `turn-${turnSeq}`,
+      dispatchSequence: turnSeq,
       clientMessageId: `msg-${turnSeq}`,
       requestedAt: turnSeq,
       acceptsResult: false,

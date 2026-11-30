@@ -37,10 +37,7 @@ export async function acquireClaudeSession({
   naming,
   permissionNoticeDedupe,
   callbacks
-}: Omit<
-  Parameters<typeof resolveClaudeAcquisitionLaunch>[0],
-  'previous' | 'attempt'
-> & {
+}: Omit<Parameters<typeof resolveClaudeAcquisitionLaunch>[0], 'previous' | 'attempt'> & {
   permissionNoticeDedupe?: ClaudePermissionNoticeDedupe
 }): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
@@ -275,9 +272,7 @@ export async function acquireClaudeSession({
     session.reportedOptions = observedOptions
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess
-    if (permissionNoticeDedupe) {
-      session.permissionNoticeDedupe = permissionNoticeDedupe
-    }
+    if (permissionNoticeDedupe) session.permissionNoticeDedupe = permissionNoticeDedupe
     adoptClaudeStructuredSpawnOptions(session, {
       ...launch.savedOptions,
       sdkOptions: launch.options

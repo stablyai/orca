@@ -166,7 +166,7 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
     })
   )
   expect(attachResult).toMatchObject({ ok: true })
-  const fence = attachResult.ok ? attachResult.snapshot.session.lease.runtimeFence : 1
+  const fence = attachResult.ok ? attachResult.fence : 1
 
   const readItems = async () => {
     const page = await host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
@@ -201,12 +201,21 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
 
   const close = async () => {
     await adapter.closeAll()
-    await host.dispose()
-    await closeTestJournalHostDatabase(journalDatabase)
-    await store.close()
+    await host.flushAllStreamedEvents()
+    await closeTestJournalHostDatabase(root)
   }
 
   return { host, adapter, sentMessages, readItems, sendPrompt, close }
+}
+
+function hasPromptText(
+  item: { body: { kind: string; blocks?: readonly { type: string; text?: string }[] } },
+  text: string
+): boolean {
+  return (
+    item.body.kind === 'message' &&
+    (item.body.blocks?.some((block) => block.type === 'text' && block.text === text) ?? false)
+  )
 }
 
 it('places prompt before fallback warning through real host, SQLite journal, and Claude adapter; stays silent on idle open and recovered restart', async () => {
@@ -229,9 +238,7 @@ it('places prompt before fallback warning through real host, SQLite journal, and
     await first.sendPrompt('first prompt')
     await eventually(async () => {
       const items = await first.readItems()
-      const prompt = items.find(
-        (item) => item.body.kind === 'message' && item.body.content === 'first prompt'
-      )
+      const prompt = items.find((item) => hasPromptText(item, 'first prompt'))
       const warnings = items.filter(
         (item) => item.body.kind === 'status' && item.body.text === AUTO_SETTINGS_WARNING
       )
@@ -244,9 +251,7 @@ it('places prompt before fallback warning through real host, SQLite journal, and
     await first.sendPrompt('second prompt')
     await eventually(async () => {
       const items = await first.readItems()
-      expect(
-        items.some((item) => item.body.kind === 'message' && item.body.content === 'second prompt')
-      ).toBe(true)
+      expect(items.some((item) => hasPromptText(item, 'second prompt'))).toBe(true)
       const warnings = items.filter(
         (item) => item.body.kind === 'status' && item.body.text === AUTO_SETTINGS_WARNING
       )
@@ -273,9 +278,7 @@ it('places prompt before fallback warning through real host, SQLite journal, and
     await second.sendPrompt('third prompt after restart')
     await eventually(async () => {
       const items = await second.readItems()
-      const prompt = items.find(
-        (item) => item.body.kind === 'message' && item.body.content === 'third prompt after restart'
-      )
+      const prompt = items.find((item) => hasPromptText(item, 'third prompt after restart'))
       const warnings = items.filter(
         (item) => item.body.kind === 'status' && item.body.text === AUTO_SETTINGS_WARNING
       )
@@ -297,14 +300,14 @@ it('places prompt before fallback warning through real host, SQLite journal, and
     await third.sendPrompt('fourth prompt recovered')
     await eventually(async () => {
       const items = await third.readItems()
-      expect(
-        items.some(
-          (item) => item.body.kind === 'message' && item.body.content === 'fourth prompt recovered'
-        )
-      ).toBe(true)
+      expect(items.some((item) => hasPromptText(item, 'fourth prompt recovered'))).toBe(true)
       const statusRows = items.filter((item) => item.body.kind === 'status')
       expect(statusRows).toHaveLength(2)
-      expect(statusRows.every((item) => item.body.kind === 'status' && item.body.text === AUTO_SETTINGS_WARNING)).toBe(true)
+      expect(
+        statusRows.every(
+          (item) => item.body.kind === 'status' && item.body.text === AUTO_SETTINGS_WARNING
+        )
+      ).toBe(true)
     })
   } finally {
     await third.close()
@@ -334,9 +337,7 @@ it('places prompt before independent Full-access unconfirmed warning through rea
     await rig.sendPrompt('run build')
     await eventually(async () => {
       const items = await rig.readItems()
-      const prompt = items.find(
-        (item) => item.body.kind === 'message' && item.body.content === 'run build'
-      )
+      const prompt = items.find((item) => hasPromptText(item, 'run build'))
       const warnings = items.filter(
         (item) => item.body.kind === 'status' && item.body.text === UNCONFIRMED_WARNING
       )

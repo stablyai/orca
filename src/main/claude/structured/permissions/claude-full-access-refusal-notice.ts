@@ -167,7 +167,10 @@ function claudeAutoRefusalNotice(session: ClaudeNoticeFacts): ClaudeFullAccessRe
 
 function previousPermissionNoticeId(session: ClaudeNoticeState): string | undefined {
   const key = claudePermissionNoticeDedupeKey(session)
-  return (key ? session.permissionNoticeDedupe?.get(key) : undefined) ?? session.fullAccessRefusalNoticeId
+  return (
+    (key ? session.permissionNoticeDedupe?.get(key) : undefined) ??
+    session.fullAccessRefusalNoticeId
+  )
 }
 
 export function claimClaudeFullAccessRefusalNotice(

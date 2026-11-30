@@ -23,9 +23,11 @@ export async function acquireFullAccessPermissionTestSession(
   }
 ) {
   const permissionMode = options?.permissionMode ?? 'bypassPermissions'
-  const fixture = permissionTestSession(permissionMode, reply, {
-    ...(options?.dedupe ? { dedupe: options.dedupe } : {})
-  })
+  const fixture = permissionTestSession(
+    permissionMode,
+    reply,
+    options?.dedupe ? { dedupe: options.dedupe } : undefined
+  )
   const { providerSessionId, connection, fence } = fixture.session
   const reads = {
     ...journalSqlReads(

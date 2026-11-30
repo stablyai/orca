@@ -367,9 +367,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     identity: Pick<AgentSessionJournalIdentity, 'agent'>
   ): StructuredAgentRegistration {
     const registration = this.agents.registration(identity.agent)
-    if (!registration) {
-      throw new Error(`structured sessions do not support ${identity.agent}`)
-    }
+    if (!registration) throw new Error(`structured sessions do not support ${identity.agent}`)
     return registration
   }
 

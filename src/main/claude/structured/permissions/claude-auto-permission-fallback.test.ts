@@ -80,11 +80,14 @@ it.each([
     warning: settingsWarning
   }
 ])('keeps Ask after an untagged refusal: $message', async ({ message, warning }) => {
-  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto', async (mode) => {
-    if (mode === 'auto') {
-      await refuseClaudePermission(undefined, message)
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession(
+    'auto',
+    async (mode) => {
+      if (mode === 'auto') {
+        await refuseClaudePermission(undefined, message)
+      }
     }
-  })
+  )
   frame('init', 'auto')
   finishPermissionCatchUp(session)
   await applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)

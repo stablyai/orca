@@ -129,15 +129,10 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   }
 
   promptSuggestionInterestChanged(sessionId: string, wanted: boolean): void {
-    if (wanted) {
-      this.suggestionReaders.add(sessionId)
-    } else {
-      this.suggestionReaders.delete(sessionId)
-    }
+    if (wanted) this.suggestionReaders.add(sessionId)
+    else this.suggestionReaders.delete(sessionId)
     const session = this.sessions.get(sessionId)
-    if (session) {
-      syncClaudePromptSuggestionPause(session, wanted)
-    }
+    if (session) syncClaudePromptSuggestionPause(session, wanted)
   }
 
   /** Await exit publication after cleanup/cursor writes; unproven exits stay indexed for retry. */
@@ -163,10 +158,13 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   bindPromptItemId = (sessionId: string, journalItemId: string, promptKey: string): void =>
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) => {
-    const { requestTimeoutMs, logger } = this.deps
-    return dispatchClaudeMessage(this.session(input.sessionId), input, requestTimeoutMs, logger)
-  }
+  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) =>
+    dispatchClaudeMessage(
+      this.session(input.sessionId),
+      input,
+      this.deps.requestTimeoutMs,
+      this.deps.logger
+    )
 
   forkForRewind = claudeForkForRewind
   copyConversation = copyClaudeConversation
@@ -273,26 +271,21 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     try {
       const closed = await close()
       const receipt = this.settledExitErrors.get(sessionId)
-      if (closed && isKillDeliveredExitReceipt(receipt)) {
-        throw receipt
-      }
+      if (closed && isKillDeliveredExitReceipt(receipt)) throw receipt
       return closed
     } finally {
       this.publishChildWork(sessionId, session)
     }
   }
 
-  private releaseProviderSession = (
-    request: acquisitionRelease.ClaudeReleaseRequest
-  ): Promise<boolean> =>
+  private releaseProviderSession = (request: acquisitionRelease.ClaudeReleaseRequest) =>
     acquisitionRelease.releaseClaudeAcquisition({
       ...request,
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       exits: this.exits,
       settledExitErrors: this.settledExitErrors,
-      onExitProven: (sessionId, exit) =>
-        settleClaudeUnexpectedExit(this.exitLifecycle, sessionId, exit),
+      onExitProven: (id, exit) => settleClaudeUnexpectedExit(this.exitLifecycle, id, exit),
       ...this.deps
     })
 

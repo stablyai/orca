@@ -175,8 +175,18 @@ it('preserves Full access startup decisions when initialize and root disagree', 
 })
 
 it.each([
-  { outcome: 'open', initDuringOpen: false, sent: ['default', 'auto'], warnedAfterTurn: [UNCONFIRMED] },
-  { outcome: 'open', initDuringOpen: true, sent: ['default', 'auto'], warnedAfterTurn: [UNCONFIRMED] },
+  {
+    outcome: 'open',
+    initDuringOpen: false,
+    sent: ['default', 'auto'],
+    warnedAfterTurn: [UNCONFIRMED]
+  },
+  {
+    outcome: 'open',
+    initDuringOpen: true,
+    sent: ['default', 'auto'],
+    warnedAfterTurn: [UNCONFIRMED]
+  },
   { outcome: 'plan', initDuringOpen: false, sent: ['plan'], warnedAfterTurn: [] },
   { outcome: 'close', initDuringOpen: false, sent: [], warnedAfterTurn: [] }
 ])(
@@ -216,7 +226,7 @@ it.each([
     if (outcome !== 'close') {
       session.dispatchWaiters.push({
         sentUuid: 'sent-1',
-        contentKey: 'turn-1',
+        dispatchSequence: 1,
         clientMessageId: 'msg-1',
         requestedAt: 1,
         acceptsResult: false,
