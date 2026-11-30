@@ -91,7 +91,9 @@ export function withSavedCutOutput(
     kept?.kind === 'tool-call' &&
     kept.output !== undefined &&
     isCapCut(kept.output) &&
-    body.output?.head === kept.output.head
+    body.output !== undefined &&
+    // Rebuilt from the cut copy, or from the whole output it was cut from, of any tool.
+    (body.output.head === kept.output.head || isWholeOfCutOutput(body.output.head, kept.output))
     ? { ...body, output: kept.output }
     : body
 }

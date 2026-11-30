@@ -104,3 +104,31 @@ it('holds the saved cut copy of a helper result, and rebuilds the saved output f
   const again = codexItemBody(kept!)
   expect(again && withSavedCutOutput(again, saved)).toEqual(saved.body)
 })
+
+it('keeps the saved cut copy of any tool rebuilt whole, so an unchanged row is never revised', () => {
+  // A wait on several helpers is rebuilt whole: its parts aren't held as the cut copy.
+  const helpers = (message: string): CodexThreadItem => ({
+    type: 'collabAgentToolCall',
+    id: 'cmd-1',
+    tool: 'wait',
+    status: 'completed',
+    prompt: null,
+    receiverThreadIds: ['helper-1', 'helper-2'],
+    agentsStates: {
+      'helper-1': { status: 'completed', message },
+      'helper-2': { status: 'completed', message }
+    }
+  })
+  const rebuilt = codexItemBody(helpers(whole))
+  if (rebuilt?.kind !== 'tool-call') {
+    throw new Error('helper call is not a tool call')
+  }
+  const saved = capJournalToolOutput(
+    { itemId: 'cmd-1', revision: 1, sequence: 1, observedAt: 0, body: rebuilt },
+    undefined
+  )
+  expect(withSavedCutOutput(rebuilt, saved)).toEqual(saved.body)
+  // A different output is still a change.
+  const other = codexItemBody(helpers(`${whole}!`))
+  expect(other && withSavedCutOutput(other, saved)).not.toEqual(saved.body)
+})
