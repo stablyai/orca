@@ -76,7 +76,7 @@ export function BotGroupChat({
   }, [tabId, roomName])
   const bots = useBots()
 
-  const [error, setError] = useState<string | null>(null)
+  const [composerError, setComposerError] = useState<string | null>(null)
   const [sessions, setSessions] = useState<ReadonlyMap<string, BotGroupSession>>(() => new Map())
   const report = useCallback(
     (sessionId: string, session: BotGroupSession | null) =>
@@ -91,12 +91,13 @@ export function BotGroupChat({
       }),
     []
   )
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, readError } = useBotGroupTranscript(
     place?.group,
     threadId,
-    isVisible,
-    setError
+    isVisible
   )
+  const transcriptLoading = !data && readError === null
+  const error = readError ?? composerError
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -260,7 +261,7 @@ export function BotGroupChat({
     group,
     chosen,
     onSent,
-    onError: setError
+    onError: setComposerError
   })
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
@@ -277,7 +278,7 @@ export function BotGroupChat({
             ))
           : null}
         {/* Why: stays mounted across the read so the status is announced once and cleared when it lands. */}
-        <BotGroupTranscriptLoadingStatus loading={isVisible && !data && !error} />
+        <BotGroupTranscriptLoadingStatus loading={isVisible && transcriptLoading} />
         <NativeChatMentionNamesContext.Provider value={mentionNames}>
           <NativeChatTranscriptViewport
             scrollRef={follow.scrollRef}
@@ -300,12 +301,9 @@ export function BotGroupChat({
                     {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
                   </Button>
                 ) : null}
-                {!data ? (
-                  // Why: a failed read's error shows in the composer's notice, so it replaces the bars.
-                  error ? null : (
-                    <BotGroupTranscriptLoading />
-                  )
-                ) : messages.length === 0 ? (
+                {transcriptLoading ? (
+                  <BotGroupTranscriptLoading />
+                ) : !data ? null : messages.length === 0 ? (
                   <div className="py-12 text-center">
                     <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
                     <p className="mt-2 text-sm text-chat-foreground-faint">

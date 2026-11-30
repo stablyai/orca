@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -26,10 +26,10 @@ function readPage(
 export function useBotGroupTranscript(
   group: BotRef | undefined,
   threadId: string | undefined,
-  isVisible: boolean,
-  setError: (message: string | null) => void
+  isVisible: boolean
 ) {
   const [data, apply] = useReducer(reduceBotGroupTranscript, null)
+  const [readError, setReadError] = useState<string | null>(null)
   const groupId = group?.id
   const hostId = group?.hostId
   useEffect(() => {
@@ -41,14 +41,19 @@ export function useBotGroupTranscript(
     let request = 0
     const read = () => {
       const current = ++request
+      setReadError(null)
       void readPage(ref, threadId)
         .then((page) => {
           if (!closed && request === current) {
             apply({ kind: 'recent', page })
-            setError(null)
+            setReadError(null)
           }
         })
-        .catch((error: unknown) => !closed && setError(String(error)))
+        .catch((error: unknown) => {
+          if (!closed && request === current) {
+            setReadError(String(error))
+          }
+        })
     }
     read()
     const stopListening = onBotsChanged(
@@ -64,13 +69,13 @@ export function useBotGroupTranscript(
       closed = true
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, setError])
+  }, [apply, groupId, hostId, threadId, isVisible])
   const loadEarlier = () => {
     if (data?.hasEarlier) {
       void readPage(data.group, threadId, data.messages[0]?.sequence)
         .then((page) => apply({ kind: 'earlier', page }))
-        .catch((error: unknown) => setError(String(error)))
+        .catch((error: unknown) => setReadError(String(error)))
     }
   }
-  return { data, apply, loadEarlier }
+  return { data, apply, loadEarlier, readError }
 }
