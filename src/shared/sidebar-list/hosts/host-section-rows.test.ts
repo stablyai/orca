@@ -95,7 +95,7 @@ const describeRow = (row: HostSectionRow): string => {
 }
 
 // Group "outer" holds ssh project b and group "inner": local project e, ssh project d, empty
-// project z and folder f, plus the empty group "void". d1 is a lineage child of e1, so it sits in
+// project z, folder f and empty group "hollow", plus the empty group "void". d1 is a lineage child of e1, so it sits in
 // the local section with e1. Empty groups ("void", root "spare") have no rows, so no host section.
 const repos = [
   repo('a'),
@@ -124,7 +124,8 @@ const plan = planSidebarRows({
     group('spare'),
     group('outer', { tabOrder: 1 }),
     group('inner', { parentGroupId: 'outer' }),
-    group('void', { parentGroupId: 'outer', tabOrder: 1 })
+    group('void', { parentGroupId: 'outer', tabOrder: 1 }),
+    group('hollow', { parentGroupId: 'inner' })
   ],
   placeholderRepoIds: new Set(['z']),
   importedWorktreesByRepo: new Map(),
@@ -150,6 +151,7 @@ const sectionRows = (collapsedGroups: string[]): string[] =>
 
 const expanded = [
   'project-group:spare',
+  'project-group:hollow',
   'project-group:void',
   'host:local#4',
   'project-group:outer',
@@ -200,4 +202,18 @@ it('keeps a collapsed project group in each host section it spans, where it sits
     'c1'
   ])
   expect(sectionRows(['project-group:spare'])).toEqual(expanded)
+  // A collapsed host section drops the parents' headers; their empty descendants stay hidden.
+  expect(sectionRows(['project-group:outer', 'host:local', 'host:ssh:box'])).toEqual([
+    'project-group:spare',
+    'host:local#4',
+    'host:ssh:box#2'
+  ])
+  expect(sectionRows(['project-group:outer', 'host:local'])).toEqual([
+    'project-group:spare',
+    'host:local#4',
+    'host:ssh:box#2',
+    'project-group:outer',
+    'repo:c',
+    'c1'
+  ])
 })

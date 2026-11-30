@@ -33,12 +33,14 @@ import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
+  filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
+import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
-const EMPTY_REPO_ID_SET: ReadonlySet<string> = Object.freeze(new Set<string>())
 const EMPTY_IMPORTED_BY_REPO: ReadonlyMap<string, ImportedWorktreesCardCandidate> = new Map()
 const EMPTY_INBOX_BY_REPO: ReadonlyMap<string, NewExternalWorktreesInboxCandidate> = new Map()
 const EMPTY_PENDING_CREATIONS: readonly PendingCreationRef[] = []
@@ -75,6 +77,8 @@ export function computeRenderedSidebarRows(
   )
 
   const repoMap = getIndexedRepoMap(state.repos)
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const hiddenProjects = indexHiddenProjects(state.repos, defaultHostId)
   const plan = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
@@ -86,15 +90,25 @@ export function computeRenderedSidebarRows(
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
-    worktreeMap: getIndexedWorktreeMap(selectWorktreesByRepo(state)),
+    worktreeMap: getIndexedWorktreeMap(worktreesByRepo),
     nestLineage: true,
     projectGroups: filterProjectGroupsForVisibleHosts(
       projectGroups,
       visibleHostIdSet,
       defaultHostId
     ),
-    // Why empty: placeholder/imported/inbox/pending inputs never emit item or folder-workspace rows, the only two the order reads.
-    placeholderRepoIds: EMPTY_REPO_ID_SET,
+    // Same empty-project headers as the mounted list: they decide which host sections exist.
+    placeholderRepoIds: getEmptyProjectPlaceholderRepoIds({
+      groupBy: state.groupBy,
+      repos: filterReposForVisibleHosts(state.repos, visibleHostIdSet, defaultHostId),
+      worktreesByRepo,
+      visibleWorktrees,
+      filterRepoIds: state.filterRepoIds,
+      hiddenProjects,
+      pendingVmRepoIds: readHiddenVmCheckouts().repoIds
+    }),
+    // Why empty: imported/inbox/pending inputs never emit item or folder-workspace rows, the only two the order reads.
+
     importedWorktreesByRepo: EMPTY_IMPORTED_BY_REPO,
     newExternalWorktreesInboxByRepo: EMPTY_INBOX_BY_REPO,
     pendingCreations: EMPTY_PENDING_CREATIONS,
@@ -109,7 +123,7 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: state.filterRepoIds,
-    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId)
+    hiddenProjects
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
