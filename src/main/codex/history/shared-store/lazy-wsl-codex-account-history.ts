@@ -39,19 +39,14 @@ export class LazyWslCodexAccountHistoryLaunches {
       })
   }
 
-  cancelImportForDistro(distro: string): void {
-    void this.load()
-      .then((launches) => launches.cancelImportForDistro(distro.toLowerCase()))
+  cancelImports(isCurrent?: (target: WslCodexHistoryImportTarget) => boolean): void {
+    void this.instance
+      ?.then((launches) => launches.cancelImports(isCurrent))
       .catch((error: unknown) => {
-        console.warn('[codex-account-history] Loading WSL history import cancellation failed:', error)
-      })
-  }
-
-  cancelImports(): void {
-    void this.load()
-      .then((launches) => launches.cancelImports())
-      .catch((error: unknown) => {
-        console.warn('[codex-account-history] Loading WSL history import cancellation failed:', error)
+        console.warn(
+          '[codex-account-history] Loading WSL history import cancellation failed:',
+          error
+        )
       })
   }
 }

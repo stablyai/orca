@@ -1,26 +1,31 @@
-import { spawn } from 'node:child_process'
-import { mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 
-/** Holds a Linux kernel lock only while store metadata is touched. */
-export async function withCodexHistoryPublicationLock<T>(
-  storeHome: string,
-  job: () => Promise<T>
-): Promise<T | null> {
-  await mkdir(storeHome, { recursive: true })
-  const child = spawn('/usr/bin/flock', ['--nonblock', join(storeHome, '.orca-history-publish.lock'), 'sh', '-c', 'printf 1; cat'], {
-    stdio: ['pipe', 'pipe', 'ignore']
-  })
-  const acquired = await new Promise<boolean>((resolve, reject) => {
-    child.once('error', reject)
-    child.stdout.once('data', (chunk: Buffer) => resolve(chunk.toString() === '1'))
-    child.once('close', () => resolve(false))
-  })
-  if (!acquired) return null
-  try {
-    return await job()
-  } finally {
-    child.stdin.end()
-    await new Promise<void>((resolve) => child.once('close', () => resolve()))
+/** SQLite holds the guest's kernel file lock until rollback or process death. */
+export class CodexHistoryGuestLock {
+  private readonly connection: DatabaseSync
+
+  constructor(path: string, timeout = 0) {
+    this.connection = new DatabaseSync(path, { timeout })
+  }
+
+  async run<T>(job: () => Promise<T>): Promise<T | null> {
+    try {
+      this.connection.exec('BEGIN IMMEDIATE')
+    } catch (error) {
+      const code = (error as { errcode?: number }).errcode
+      if (code === 5 || code === 6) {
+        return null
+      }
+      throw error
+    }
+    try {
+      return await job()
+    } finally {
+      this.connection.exec('ROLLBACK')
+    }
+  }
+
+  close(): void {
+    this.connection.close()
   }
 }

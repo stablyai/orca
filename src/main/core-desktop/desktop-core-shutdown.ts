@@ -69,15 +69,13 @@ function stopPluginsAndSessions(
   core.pluginAutoUpdater = null
   core.pluginUpdateReviewNotices = null
   const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
+  core.codexRuntimeHome?.stopWslCodexHistoryWork()
   const codexBackfillRecoveryShutdown = Promise.all([
     import('../codex/history/index/codex-state-db-backfill-recovery').then(
       ({ stopCodexStateDbBackfillRecoveries }) => stopCodexStateDbBackfillRecoveries()
     ),
     import('../codex/history/shared-store/codex-account-history-index').then(
       ({ stopCodexAccountHistoryWork }) => stopCodexAccountHistoryWork()
-    ),
-    import('../codex/history/shared-store/wsl-codex-account-history').then(
-      ({ stopWslCodexAccountHistoryImports }) => stopWslCodexAccountHistoryImports()
     )
   ]).then(() => {})
   // Stamp resume reasons before stopping sessions; an update restart was not a user quit.

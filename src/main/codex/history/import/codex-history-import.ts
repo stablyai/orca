@@ -11,6 +11,7 @@ import { StoreNames, readEntries } from './codex-history-store-names'
 import { datedFolderOf, listDayFolders } from './codex-history-import-folders'
 import { importHomeUnusableReason } from './codex-history-import-home-check'
 import { copyConversationIntoStore } from './codex-history-import-conversation'
+import type { ImportPublishOutcome } from './codex-history-import-publish'
 import { canHardLinkIn, pickImportForm } from './codex-history-import-staging'
 import {
   removeAbandonedStagedImports,
@@ -39,7 +40,7 @@ export type CodexHistoryImportArgs = {
   /** Resolves once no launch waits for the history queue. */
   waitForLaunches: () => Promise<void>
   /** Runs a short publish job inside the history queue. */
-  publish: <T>(job: () => Promise<T>) => Promise<T>
+  publish: (job: () => Promise<ImportPublishOutcome>) => Promise<ImportPublishOutcome>
 }
 
 function rolloutKey(name: string): string {
@@ -114,6 +115,9 @@ async function importFolder(
       handled.add(key)
       continue
     }
+    if (!args.isCurrent()) {
+      return { copied, stopped: true }
+    }
     const name = await pickImportForm(path, key, keyForms)
     if (!name) {
       failed = true
@@ -162,9 +166,15 @@ async function importFolder(
  * Returns how many were copied, or null when it stopped early (progress so far is kept).
  */
 export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<number | null> {
+  if (!args.isCurrent()) {
+    return null
+  }
   await removeAbandonedStagedImports(stagingRecordPath(args.ledgerPath)).catch((error: unknown) =>
     console.warn('[codex-history-import] Could not remove an abandoned staged copy:', error)
   )
+  if (!args.isCurrent()) {
+    return null
+  }
   const reason = await importHomeUnusableReason(args.importHome, args.storeHome)
   if (reason) {
     if (reason !== 'missing') {

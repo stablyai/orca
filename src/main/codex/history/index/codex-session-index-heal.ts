@@ -3,8 +3,6 @@ import { resolveCodexCommand } from '../../../codex-cli/command'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
-import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command'
-import { resolveWslExecutablePath } from '../../../wsl/execution/wsl-executable-path'
 import { getCodexSessionBackfillStateDirPath } from '../../configuration/homes/codex-home-paths'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
 import {
@@ -295,23 +293,6 @@ export function buildNativeHealInvocation(
     cliPath: command,
     // Override inherited managed homes to avoid indexing the wrong database.
     env: { CODEX_HOME: codexHomePath },
-    timeoutMs
-  }
-}
-
-/** Runs the distro's own codex against a guest home; Windows cannot open its sqlite over 9p. */
-export function buildWslHealInvocation(
-  distro: string,
-  linuxCodexHomePath: string,
-  timeoutMs: number
-): CodexAppServerInvocation {
-  return {
-    command: resolveWslExecutablePath(),
-    args: buildWslCodexAppServerArgs(distro, linuxCodexHomePath, [
-      ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
-    ]),
-    // Why null: the guest resolves `codex` inside the distro, so a host path pairs nothing.
-    cliPath: null,
     timeoutMs
   }
 }

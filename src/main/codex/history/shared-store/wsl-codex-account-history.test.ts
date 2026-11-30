@@ -10,18 +10,22 @@ describe('WslCodexAccountHistoryLaunches', () => {
     const helperArgs: string[][] = []
     const dependencies: WslAccountHistoryDependencies = {
       runHelper: async ({ helperArgs: args }) => {
-        helperArgs.push(args)
+        helperArgs.push([...args])
         return JSON.stringify({
           result: args[0] === 'import' ? 'imported' : 'shared',
           pendingDir: '/home/orca/.local/share/orca/codex-index-pending'
         })
       },
       runCancellableHelper: async ({ helperArgs: args }) => {
-        helperArgs.push(args)
-        return { close: vi.fn(), result: Promise.resolve(JSON.stringify({ result: 'imported', pendingDir: '/home/orca/.local/share/orca/codex-index-pending' })) }
+        helperArgs.push([...args])
+        return {
+          close: () => {},
+          write: async () => {},
+          ready: Promise.resolve(true),
+          result: Promise.resolve(JSON.stringify({ result: 'imported' }))
+        }
       },
-      requireRunning: async () => {},
-      subscribeStops: () => () => {}
+      requireRunning: async () => {}
     }
     const history = new WslCodexAccountHistoryLaunches(dependencies)
     const sourceHome = resolveWslCodexSessionSourceHome(
@@ -54,23 +58,29 @@ describe('WslCodexAccountHistoryLaunches', () => {
     })
   })
 
-  it('closes the active import channel without starting another guest command', async () => {
+  it('invalidates a pending import before its helper can start', async () => {
     const helperArgs: string[][] = []
-    let closeImport: (() => void) | undefined
+    let signal: AbortSignal | undefined
+    let finishSetup: () => void = () => {}
+    const waiting = new Promise<void>((resolve) => (finishSetup = resolve))
     const dependencies: WslAccountHistoryDependencies = {
       runHelper: async ({ helperArgs: args }) => {
-        helperArgs.push(args)
+        helperArgs.push([...args])
         return JSON.stringify({ result: 'shared', pendingDir: '/home/orca/.local/share/orca' })
       },
-      runCancellableHelper: async ({ helperArgs: args }) => {
-        helperArgs.push(args)
-        let finish: (value: string) => void = () => {}
-        const result = new Promise<string>((resolve) => (finish = resolve))
-        closeImport = () => finish(JSON.stringify({ result: 'stopped', pendingDir: '/home/orca/.local/share/orca' }))
-        return { close: () => closeImport?.(), result }
+      runCancellableHelper: async (args) => {
+        signal = args.signal
+        await waiting
+        signal?.throwIfAborted()
+        helperArgs.push([...args.helperArgs])
+        return {
+          close: () => {},
+          write: async () => {},
+          ready: Promise.resolve(true),
+          result: Promise.resolve(JSON.stringify({ result: 'imported' }))
+        }
       },
-      requireRunning: async () => {},
-      subscribeStops: () => () => {}
+      requireRunning: async () => {}
     }
     const history = new WslCodexAccountHistoryLaunches(dependencies)
     const target = {
@@ -80,17 +90,10 @@ describe('WslCodexAccountHistoryLaunches', () => {
     }
 
     history.importSource(target)
-    await vi.waitFor(() =>
-      expect(helperArgs.map((args) => args.slice(0, 3))).toEqual([
-        ['import', target.sourceHome, target.storeHome]
-      ])
-    )
-    history.cancelImportForDistro(target.distro.toLowerCase())
-    await vi.waitFor(() =>
-      expect(helperArgs.map((args) => args.slice(0, 3))).toEqual([
-        ['import', target.sourceHome, target.storeHome]
-      ])
-    )
-    closeImport?.()
+    history.cancelImports(() => false)
+    expect(signal?.aborted).toBe(true)
+    finishSetup()
+    await history.run({ ...target, accountHome: '/home/orca/account', shared: false })
+    expect(helperArgs).toEqual([['unshare', '/home/orca/account', target.storeHome]])
   })
 })

@@ -4,7 +4,7 @@ import {
   codexRolloutDeletionEpoch,
   isCodexRolloutHeldForDeletion
 } from '../rollouts/codex-rollout-deletion-guard'
-import { RolloutSourceReadError } from '../rollouts/codex-rollout-staged-copy'
+import { removeStagedCopy, RolloutSourceReadError } from '../rollouts/codex-rollout-staged-copy'
 import type { CodexHistoryImportArgs } from './codex-history-import'
 import { publishStagedImport, type ImportPublishOutcome } from './codex-history-import-publish'
 import { canWriteIn, stagedImportPath, stageImportRollout } from './codex-history-import-staging'
@@ -51,6 +51,9 @@ export async function copyConversationIntoStore(
     return 'failed'
   }
   try {
+    if (!args.isCurrent()) {
+      return 'refused'
+    }
     if ((await stageImportRollout(copy.from, staged)) === 'source-changed') {
       return 'refused'
     }

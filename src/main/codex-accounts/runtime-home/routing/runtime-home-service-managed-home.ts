@@ -165,6 +165,15 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
 
   onCodexHistoryImportSettingsChanged(): void {
     this.importCodexHistoryInBackground({ settingChanged: true })
+    const settings = this.store.getSettings()
+    this.wslAccountHistory.cancelImports(
+      ({ distro, sourceHome }) =>
+        isCodexHistorySharedAcrossAccounts(settings) &&
+        resolveWslCodexHistorySource(settings, distro) === sourceHome
+    )
+  }
+
+  stopWslCodexHistoryWork(): void {
     this.wslAccountHistory.cancelImports()
   }
 
@@ -345,7 +354,9 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     // The launched home first: the launch waits for it, never for its siblings' migrations.
     const launch = accountHomes.includes(launched) ? run(launched, true) : Promise.resolve()
     for (const home of accountHomes.filter((candidate) => candidate !== launched)) {
-      void run(home, false)
+      void run(home, false).catch((error: unknown) => {
+        console.warn('[codex-account-history] WSL background history pass failed:', error)
+      })
     }
     const source = resolveWslCodexHistorySource(settings, distro)
     if (shared && source) {
@@ -354,8 +365,6 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
         sourceHome: source,
         storeHome: linuxPathOf(storeHome)
       })
-    } else {
-      this.wslAccountHistory.cancelImportForDistro(distro)
     }
     return launch
   }

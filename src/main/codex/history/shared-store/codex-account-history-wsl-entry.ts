@@ -1,98 +1,158 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
+import { createInterface } from 'node:readline'
+import { finished } from 'node:stream/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   listCodexIndexPendingRollouts,
   shareCodexAccountHistory,
   unshareCodexAccountHistory
 } from './codex-account-history-links'
 import { importCodexHistory } from '../import/codex-history-import'
-import { withCodexHistoryPublicationLock } from './codex-history-guest-lock'
+import { CodexHistoryGuestLock } from './codex-history-guest-lock'
 
-const IMPORT_STATE_DIR = join(homedir(), '.local', 'share', 'orca', 'codex-account-history')
+const ORCA_STATE = join(homedir(), '.local', 'share', 'orca')
+const IMPORT_STATE = join(ORCA_STATE, 'codex-account-history')
+const PENDING_DIR = join(ORCA_STATE, 'codex-index-pending')
+const PUBLICATION_WAIT_MS = 2_000
 
-function printResult(result: string, pendingDir: string, pending: readonly string[] = []): void {
+async function printResult(result: string): Promise<void> {
+  const pending = await listCodexIndexPendingRollouts(PENDING_DIR)
   process.stdout.write(pending.map((name) => `${name}\n`).join(''))
-  process.stdout.write(`${JSON.stringify({ result, pendingDir })}\n`)
+  process.stdout.write(`${JSON.stringify({ result })}\n`)
 }
 
-// Runs inside a WSL distro on Orca's pinned Node: `<share|unshare> <account home> <store home>`
-// `import <source home> <store home>` keeps stdin open; EOF is cancellation.
-// Prints each rollout still owed an index row, then `{"result":…,"pendingDir":…}` last.
+async function clearMarkers(names: readonly unknown[]): Promise<void> {
+  for (const name of names) {
+    if (typeof name === 'string' && name.startsWith('rollout-') && basename(name) === name) {
+      await rm(join(PENDING_DIR, name), { force: true })
+    }
+  }
+}
+
+// Runs on pinned Node in the guest. Import and healing receive stdin EOF if the owner dies.
 async function main(): Promise<void> {
   const [mode, home = '', storeHome = ''] = process.argv.slice(2)
-  if (!['share', 'unshare', 'import', 'pending'].includes(mode ?? '')) {
-    throw new Error(`Unknown Codex account history mode: ${mode}`)
-  }
   if (!home.startsWith('/') || !storeHome.startsWith('/')) {
     throw new Error('Codex account history needs absolute Linux homes')
   }
+  const ended =
+    mode === 'import' ? finished(process.stdin, { cleanup: true }).catch(() => {}) : null
+  if (ended) {
+    process.stdin.resume()
+  }
+  try {
+    await mkdir(IMPORT_STATE, { recursive: true })
+    const publication = new CodexHistoryGuestLock(
+      join(IMPORT_STATE, 'publication.sqlite'),
+      mode === 'share' || mode === 'unshare' ? PUBLICATION_WAIT_MS : 0
+    )
+    try {
+      if (mode === 'import' && ended) {
+        await importSource(home, storeHome, publication, ended)
+      } else {
+        const result = await publication.run(() => runMetadataPass(mode, home, storeHome))
+        if (result === null) {
+          process.exitCode = 75
+        }
+      }
+    } finally {
+      publication.close()
+    }
+  } finally {
+    if (ended) {
+      process.stdin.destroy()
+    }
+  }
+}
+
+async function runMetadataPass(
+  mode: string | undefined,
+  home: string,
+  storeHome: string
+): Promise<void> {
   const onWarning = (error: unknown): void => {
     console.error(error instanceof Error ? error.message : String(error))
   }
-  // Beside the guest's account homes, so it is per store and never inside the user's ~/.codex.
-  const pendingDir = join(homedir(), '.local', 'share', 'orca', 'codex-index-pending')
-  if (mode === 'pending') {
-    printResult('pending', pendingDir, await listCodexIndexPendingRollouts(pendingDir))
-    return
-  }
-  if (mode === 'import') {
-    await importSource(home, storeHome, pendingDir)
-    return
-  }
-  const result = await withCodexHistoryPublicationLock(storeHome, async () => {
-    if (mode === 'unshare') {
-      const complete = await unshareCodexAccountHistory({
-        accountHome: home,
-        storeHome,
-        onWarning
-      })
-      return complete ? 'unshared' : 'incomplete'
-    } else {
-      return shareCodexAccountHistory({
+  switch (mode) {
+    case 'unshare': {
+      const complete = await unshareCodexAccountHistory({ accountHome: home, storeHome, onWarning })
+      await printResult(complete ? 'unshared' : 'incomplete')
+      break
+    }
+    case 'share': {
+      const result = await shareCodexAccountHistory({
         accountHome: home,
         storeHome,
         sqliteHome: storeHome,
-        indexPendingDir: pendingDir,
+        indexPendingDir: PENDING_DIR,
         platform: 'linux',
         onWarning
       })
+      await printResult(result)
+      break
     }
-  })
-  if (result === null) {
-    throw new Error('Codex account history publication lock is busy')
+    case 'pending':
+      await printResult('pending')
+      break
+    case 'heal': {
+      const lines = createInterface({ input: process.stdin })
+      try {
+        process.stdout.write('ready\n')
+        for await (const line of lines) {
+          const names: unknown = JSON.parse(line)
+          if (Array.isArray(names)) {
+            await clearMarkers(names)
+          }
+        }
+      } finally {
+        lines.close()
+        process.stdin.destroy()
+      }
+      break
+    }
+    default:
+      throw new Error(`Unknown Codex account history mode: ${mode}`)
   }
-  printResult(result, pendingDir, await listCodexIndexPendingRollouts(pendingDir))
 }
 
 async function importSource(
   sourceHome: string,
   storeHome: string,
-  pendingDir: string
+  publication: CodexHistoryGuestLock,
+  ended: Promise<void>
 ): Promise<void> {
-  await mkdir(IMPORT_STATE_DIR, { recursive: true })
-  let cancelled = false
-  process.stdin.on('data', () => (cancelled = true))
-  process.stdin.on('end', () => (cancelled = true))
-  process.stdin.on('close', () => (cancelled = true))
-  process.stdin.resume()
-  const copied = await importCodexHistory({
-    importHome: sourceHome,
-    storeHome,
-    ledgerPath: join(IMPORT_STATE_DIR, 'import-ledger.json'),
-    indexPendingDir: pendingDir,
-    runId: `wsl${process.pid}`,
-    isCurrent: () => !cancelled,
-    waitForLaunches: async () => {},
-    publish: async (job) => (await withCodexHistoryPublicationLock(storeHome, job)) ?? 'refused'
+  let cancelled = process.stdin.readableEnded || process.stdin.destroyed
+  void ended.then(() => {
+    cancelled = true
   })
-  printResult(
-    copied === null || cancelled ? 'stopped' : 'imported',
-    pendingDir,
-    await listCodexIndexPendingRollouts(pendingDir)
-  )
-  process.stdin.destroy()
+  const importLock = new CodexHistoryGuestLock(join(IMPORT_STATE, 'import.sqlite'))
+  try {
+    const copied = await importLock.run(() =>
+      importCodexHistory({
+        importHome: sourceHome,
+        storeHome,
+        ledgerPath: join(IMPORT_STATE, 'import-ledger.json'),
+        indexPendingDir: PENDING_DIR,
+        runId: `wsl${process.pid}`,
+        isCurrent: () => !cancelled,
+        waitForLaunches: async () => {},
+        publish: async (job) => {
+          const result = await publication.run(job)
+          if (result === null) {
+            cancelled = true
+            return 'refused'
+          }
+          return result
+        }
+      })
+    )
+    await publication.run(() => printResult(copied === null || cancelled ? 'stopped' : 'imported'))
+  } finally {
+    importLock.close()
+  }
 }
+
 void main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error))
   process.exitCode = 1
