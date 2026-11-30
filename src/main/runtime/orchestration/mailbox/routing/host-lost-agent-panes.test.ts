@@ -47,8 +47,12 @@ async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord, rew
       }
     })
   )
-  const resume = vi.fn(async () => true)
-  const notifier = { resumeSleepingAgents: resume } as unknown as RuntimeNotifier
+  const resume = vi.fn<RuntimeNotifier['resumeSleepingAgents']>(async () => true)
+  const members: Partial<RuntimeNotifier> = { resumeSleepingAgents: resume }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mail path calls only resumeSleepingAgents; every other member is a no-op.
+  const notifier = new Proxy(members, {
+    get: (_target, key) => (key === 'resumeSleepingAgents' ? resume : () => {})
+  }) as RuntimeNotifier
   try {
     runtime.setOrchestrationDb(db)
     runtime.setNotifier(notifier)
@@ -71,7 +75,7 @@ async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord, rew
     await vi.advanceTimersByTimeAsync(2_500)
     await settled()
     await settled()
-    return resume.mock.calls.map((call) => (call as unknown[]).slice(0, 3))
+    return resume.mock.calls.map((call) => call.slice(0, 3))
   } finally {
     runtime.setNotifier(null)
     db.close()

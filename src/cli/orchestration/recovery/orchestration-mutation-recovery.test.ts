@@ -151,7 +151,10 @@ describe('ask recovery after a lost connection', () => {
         orchestrationRequestId: 'req-ask',
         originalCommand: ['orca', 'orchestration', 'ask', '--question', 'Ship it?', '--wait']
       })
-    ) as RuntimeClientError
+    )
+    if (!(recovered instanceof RuntimeClientError)) {
+      throw new Error('expected a recovery error')
+    }
     expect(recovered.message).toContain('--retry-request req-ask')
     expect(recovered.message).toContain('orchestration ask --resume <message_id>')
 
