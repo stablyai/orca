@@ -23,10 +23,7 @@ import {
 } from '../journal-sql-worker-bundle.test-fixture'
 import Database from '../../../sqlite/sync-database'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
-import {
-  claudeImportSnapshotDirectory,
-  removeEmptyClaudeImportRoots
-} from './journal-claude-import-snapshot'
+import { claudeImportSnapshotDirectory } from './journal-claude-import-snapshot'
 import { prepareClaudeImport, type PreparedClaudeImport } from './journal-claude-import-worker'
 
 const sessionId = '036bbe91-0be6-4ad5-b63d-b247ec7298ae'
@@ -144,7 +141,10 @@ const result = row('result', 'edit', 'user', {
   }
 })
 
-async function prepare(rows?: readonly unknown[], signal?: AbortSignal, selection?: string) {
+async function prepare(
+  rows?: readonly unknown[],
+  options: { signal?: AbortSignal; selection?: string; precompactFlag?: string } = {}
+) {
   if (rows) {
     await writeFile(source, rows.map((entry) => JSON.stringify(entry)).join('\n') + '\n')
   }
@@ -153,12 +153,13 @@ async function prepare(rows?: readonly unknown[], signal?: AbortSignal, selectio
       directory,
       path: source,
       sessionId,
+      precompactFlag: options.precompactFlag,
       source: { workspaceCwd: cwd, providerSessionId: sessionId }
     },
-    signal,
+    options.signal,
     {
       worker: join(bundle, 'journal-claude-import-worker-entry.js'),
-      selection: selection ?? join(bundle, 'journal-claude-selection-entry.js')
+      selection: options.selection ?? join(bundle, 'journal-claude-selection-entry.js')
     }
   )
   workers.push(prepared)
@@ -289,11 +290,39 @@ it.each([
   30_000
 )
 
+it('keeps a validated compaction notice when selected rows have no displayable message', async () => {
+  const prepared = await prepare([
+    { ...compact, parentUuid: null },
+    { ...summary, isMeta: false }
+  ])
+  expect(ids(prepared)).toEqual(['boundary'])
+  expect(prepared.items[0]?.body).toEqual({
+    kind: 'status',
+    text: 'Context compacted',
+    presentation: 'compaction'
+  })
+})
+
+it('uses the provider precompact flag in the isolated SDK process', async () => {
+  const prepared = await prepare(
+    [
+      u,
+      a,
+      { type: 'padding', data: 'x'.repeat(5_242_880) },
+      compact,
+      summary,
+      row('after', 'summary')
+    ],
+    { precompactFlag: '1' }
+  )
+  expect(ids(prepared)).toEqual(['u', 'a', 'after'])
+})
+
 it('returns unavailable for the selected empty chain and for an isolated loader failure', async () => {
   await expect(prepare([u, hidden, row('terminal', 'hidden', 'system')])).rejects.toThrow(
     'could not be read'
   )
-  await expect(prepare([u], undefined, join(bundle, 'missing.js'))).rejects.toThrow(
+  await expect(prepare([u], { selection: join(bundle, 'missing.js') })).rejects.toThrow(
     'could not be read'
   )
   expect(await readdir(directory)).toEqual([])
@@ -328,7 +357,7 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
   expect(await readdir(directory)).toEqual([])
 
   const controller = new AbortController()
-  const cancelled = await prepare([u], controller.signal)
+  const cancelled = await prepare([u], { signal: controller.signal })
   controller.abort()
   await expect(cancelled.prove()).rejects.toMatchObject({ name: 'AbortError' })
   await cancelled.close()
@@ -339,8 +368,17 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
   await writeFile(partial, '{"type":"user"')
   await mkdir(join(directory, 'import-EMPTY0', 'projects', '-workspace'), { recursive: true })
   await mkdir(join(root, 'import-OUTSID'))
-  await removeEmptyClaudeImportRoots(directory)
-  expect(await readdir(directory)).toEqual(['import-ABCDEF'])
+  const completeCrash = join(directory, 'import-CRASH0', 'projects', '-workspace')
+  await mkdir(completeCrash, { recursive: true })
+  await writeFile(join(completeCrash, sessionId + '.jsonl'), JSON.stringify(u) + '\n')
+  database = await JournalSqlDatabase.open(root, {
+    writerPath: journalSqlWorkerPath(),
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: (error) => {
+      throw error
+    }
+  })
+  expect((await readdir(directory)).sort()).toEqual(['import-ABCDEF', 'import-CRASH0'])
   expect(await readFile(partial, 'utf8')).toBe('{"type":"user"')
   expect(await readdir(root)).toContain('import-OUTSID')
 })
