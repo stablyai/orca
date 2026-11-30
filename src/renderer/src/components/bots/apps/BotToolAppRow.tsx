@@ -130,7 +130,7 @@ export function BotToolAppRow({
       name={title ?? name}
       description={face.line}
       status={null}
-      checking={!owned && problem?.kind === 'unconfirmed' && !problem.detail}
+      checking={!owned && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail}
       fix={face.fix}
       defaultOpen={defaultOpen === true || started}
       actions={{

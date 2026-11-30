@@ -225,6 +225,7 @@ export async function botToolProblems(
   const ownerStdioNames = cli.agent === 'codex' ? await codexStdioToolNames(cli) : new Set<string>()
   // A tool Orca signs in to has its state from Orca's own store; checking it would start it. One
   // whose saved login is lost is known without a check, which would only meet the relay's refusal.
+  signal?.throwIfAborted()
   const reader = botToolCredentialsReader(cli.folder)
   const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped))
   const taken = { ...codexTakenToolProblems(scoped, ownerStdioNames), ...lost }

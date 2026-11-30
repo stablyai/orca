@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -7,6 +7,7 @@ import {
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
 import {
+  botToolCredentialsPath,
   changeBotToolCredentials,
   readBotToolOAuth,
   useBotToolCredentialsRoot
@@ -24,7 +25,13 @@ import {
   writeToolsFile,
   type Seen
 } from '../tool-relay/bot-tool-relay.test-fixtures'
-import { _resetLostBotToolLoginsForTests, BOT_TOOL_LOST_LOGIN } from './bot-tool-lost-login'
+import {
+  _resetLostBotToolLoginsForTests,
+  BOT_TOOL_LOST_LOGIN,
+  lostBotToolLoginFix
+} from './bot-tool-lost-login'
+import { setBotToolOAuthDeps } from './bot-tool-oauth'
+import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { settleBotToolRevocations } from './bot-tool-oauth-revoke'
 import { ownedSignInKey } from './bot-tool-owned-sign-in'
 
@@ -112,6 +119,7 @@ afterEach(async () => {
   await settleBotToolRevocations()
   relay.close()
   closeUpstreams()
+  setBotToolOAuthDeps({})
   _resetLostBotToolLoginsForTests()
   _resetSecretStoreForTests()
   useBotToolCredentialsRoot(null)
@@ -217,6 +225,106 @@ it('leaves tools with a working key or no saved login as they were, without aski
   )
   expect(await botToolProblems(home(folder))).toEqual({})
   expect(app.seen).toEqual([])
-  // An id the tools file doesn't name is still no such tool.
-  expect((await callThroughRelay(folder, 'cred-other-001')).status).toBe(404)
+  // A working saved key still relays cleanly; an id the tools file doesn't name is still 404.
+  const working = await callThroughRelay(folder, 'cred-works-001')
+  expect(working.status).toBe(200)
+  expect(JSON.parse(working.body)).toEqual({
+    jsonrpc: '2.0',
+    id: 1,
+    result: { serverInfo: { name: 'keyed' } }
+  })
+  const unknown = await callThroughRelay(folder, 'cred-other-001')
+  expect(unknown.status).toBe(404)
+  expect(JSON.parse(unknown.body)).toEqual({ error: 'This bot has no such tool.' })
+})
+
+it('adopting a lost sign-in preserves sibling unreadable envelopes and older-layout entries', async () => {
+  const app = await signInServer()
+  const otherFolder = tempDir('lost-login-other-')
+  changeBotToolCredentials(
+    otherFolder,
+    new Map([['cred-sibling-01', { url: app.url, headers: { 'X-Api-Key': 'secret' } }]])
+  )
+  const siblingEnvelope: string = JSON.parse(
+    readFileSync(botToolCredentialsPath(otherFolder), 'utf8')
+  ).credentials['cred-sibling-01']
+
+  const folder = tempDir('lost-login-preserve-')
+  const olderLayout = {
+    credentials: { 'cred-v1-00001': { kind: 'headers', url: app.url, headers: { k: 'sealed:a' } } }
+  }
+  writeFileSync(
+    botToolCredentialsPath(folder),
+    JSON.stringify({
+      version: 2,
+      credentials: { 'cred-sibling-01': siblingEnvelope },
+      olderLayout
+    })
+  )
+  writeToolsFile(folder, { 'cred-lost-0001': app.url })
+
+  await expect(ownedSignInKey(folder, 'tool-0', {})).resolves.toEqual({
+    folder,
+    credentialId: 'cred-lost-0001'
+  })
+  expect(readBotToolOAuth(folder, 'cred-lost-0001')).toMatchObject({ url: app.url, grant: 0 })
+  const onDisk = JSON.parse(readFileSync(botToolCredentialsPath(folder), 'utf8'))
+  expect(onDisk.credentials['cred-sibling-01']).toBe(siblingEnvelope)
+  expect(onDisk.olderLayout).toEqual(olderLayout)
+})
+
+it('treats 403 and 400 refusals without OAuth metadata as key-only without altering default discovery', async () => {
+  const refusing = (status: number) =>
+    upstream((seen, res) => {
+      res.writeHead(seen.path === '/mcp' ? status : 404, { 'content-type': 'application/json' })
+      res.end('{"error":"missing key"}')
+    })
+  const forbidden = await refusing(403)
+  const badRequest = await refusing(400)
+  const folder = tempDir('lost-login-refused-')
+  writeToolsFile(folder, { 'cred-403-0001': forbidden.url, 'cred-400-0001': badRequest.url })
+
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: forbidden.url, remote: false, keyMissing: true },
+    { name: 'tool-1', detail: badRequest.url, remote: false, keyMissing: true }
+  ])
+  expect(await discoverBotToolAuth(forbidden.url)).toEqual({ kind: 'unavailable' })
+  expect(await discoverBotToolAuth(badRequest.url)).toEqual({ kind: 'unavailable' })
+})
+
+it('caches failed discovery across back-to-back list and problems checks, recovers after TTL, and catches throws', async () => {
+  let failing = true
+  const server = await upstream((seen, res) => {
+    if (failing) {
+      res.writeHead(503, { 'content-type': 'application/json' })
+      res.end('{"error":"down"}')
+      return
+    }
+    res.writeHead(seen.path === '/mcp' ? 401 : 404, { 'content-type': 'application/json' })
+    res.end('{"error":"key"}')
+  })
+  let clock = 1_000_000
+  setBotToolOAuthDeps({ now: () => clock })
+  const folder = tempDir('lost-login-offline-')
+  writeToolsFile(folder, { 'cred-down-0001': server.url })
+
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: server.url, remote: false }
+  ])
+  expect(await botToolProblems(home(folder))).toEqual({
+    'tool-0': { kind: 'failed', detail: BOT_TOOL_LOST_LOGIN }
+  })
+  // Back-to-back list + problems must share the cached failure, never double-probing a down server.
+  expect(server.seen).toHaveLength(1)
+
+  // After the failure cooldown expires and the server returns, the next list recovers.
+  failing = false
+  clock += 31_000
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: server.url, remote: false, keyMissing: true }
+  ])
+  expect(server.seen.filter((entry) => entry.path === '/mcp')).toHaveLength(2)
+
+  // A malformed address that throws synchronously inside discovery resolves to null without leaking.
+  await expect(lostBotToolLoginFix('not-a-valid-url')).resolves.toBeNull()
 })

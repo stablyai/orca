@@ -7504,6 +7504,7 @@
       "signInMissing": "{{agent}} 未登录",
       "signInHeld": "由 {{agent}} 保管",
       "wontStart": "无法启动",
+      "keyMissing": "找不到已保存的密钥",
       "unconfirmed": "未确认",
       "checkAgain": "重新检查",
       "uses": "用途",

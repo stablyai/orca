@@ -19,8 +19,8 @@ import { BotToolSecretRows } from './BotToolSecretRows'
 
 export type BotToolKeyFix = {
   line: string
-  /** Enter key; none while its rows are open. */
-  fix: BotConnectorFix | null
+  /** Enter key; kept on the Connectors list while its rows are open on the page. */
+  fix: BotConnectorFix
   entering: boolean
   close: () => void
 }
@@ -34,14 +34,13 @@ export function useBotToolKeyFix(tool: BotOwnTool, disabled: boolean): BotToolKe
   }
   return {
     line: t('bots.toolApp.keyMissing', 'Saved key is missing'),
-    fix: entering
-      ? null
-      : {
-          label: t('bots.toolApp.enterKey', 'Enter key'),
-          onClick: () => setEntering(true),
-          disabled,
-          opensRow: true
-        },
+    fix: {
+      label: t('bots.toolApp.enterKey', 'Enter key'),
+      onClick: () => setEntering(true),
+      disabled,
+      opensRow: true,
+      ...(entering ? { listOnly: true } : {})
+    },
     entering,
     close: () => setEntering(false)
   }

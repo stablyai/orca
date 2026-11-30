@@ -3,6 +3,7 @@
 // reset keychain). What its server offers decides how the owner replaces it: Orca's sign-in, or its
 // key entered again.
 import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import {
   botToolCredentialsTransaction,
   commitBotToolOAuth,
@@ -31,22 +32,33 @@ export function lostBotToolLogin(
   return !reader.has(id) ? 'missing' : reader.unreadable(id) ? 'unreadable' : null
 }
 
-// A server's answer is kept a while: a list asks on every refresh. No answer is never kept.
+// A server's answer is kept 10 minutes; a failed probe (offline, 5xx) is kept briefly so a list
+// read and its problems check don't probe an unreachable server back to back.
 const FIX_TTL_MS = 10 * 60_000
-const fixes = new Map<string, { at: number; fix: Promise<BotToolLostLoginFix> }>()
+const FAILURE_TTL_MS = 30_000
+type CachedFix = { at: number; ttl: number; fix: Promise<BotToolLostLoginFix> }
+const fixes = new BoundedMap<string, CachedFix>({ maxEntries: 256 })
 
 export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
   const kept = fixes.get(url)
-  if (kept && now() - kept.at < FIX_TTL_MS) {
+  if (kept && now() - kept.at < kept.ttl) {
     return kept.fix
   }
-  const fix = discoverBotToolAuth(url, discoveryOptions()).then((need): BotToolLostLoginFix =>
-    need.kind === 'oauth' ? 'sign-in' : need.kind === 'unavailable' ? null : 'key'
-  )
-  fixes.set(url, { at: now(), fix })
+  const fix = Promise.resolve()
+    .then(() =>
+      discoverBotToolAuth(url, { ...discoveryOptions(), clientRefusalIsUnsupported: true })
+    )
+    .then(
+      (need): BotToolLostLoginFix =>
+        need.kind === 'oauth' ? 'sign-in' : need.kind === 'unavailable' ? null : 'key',
+      (): BotToolLostLoginFix => null
+    )
+  const entry: CachedFix = { at: now(), ttl: FIX_TTL_MS, fix }
+  fixes.set(url, entry)
   void fix.then((answer) => {
-    if (answer === null && fixes.get(url)?.fix === fix) {
-      fixes.delete(url)
+    if (answer === null && fixes.get(url) === entry) {
+      entry.at = now()
+      entry.ttl = FAILURE_TTL_MS
     }
   })
   return fix
