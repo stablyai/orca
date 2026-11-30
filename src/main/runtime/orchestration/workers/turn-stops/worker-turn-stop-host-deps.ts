@@ -35,6 +35,11 @@ export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): Usa
     }))
   return {
     arm: (dispatchId) => get().arm(dispatchId),
+    reported: (dispatchId, facts) => {
+      if (facts?.orcaContinues === true) {
+        get().arm(dispatchId)
+      }
+    },
     release: (dispatchId) => stalls?.release(dispatchId),
     retire: (dispatchId) => stalls?.retire(dispatchId),
     dispose: () => stalls?.dispose()

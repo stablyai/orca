@@ -25,6 +25,7 @@ const MAX_PROMISES = 8
 /** How soon a startup deferral, or a reminder that could not be stored, is tried again. */
 const STARTUP_RECHECK_MS = 60_000
 const MAX_SAVE_RETRIES = 6
+const PROBE_MS = 60 * 60_000
 // setTimeout's ceiling; a later deadline re-arms when it fires.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -40,6 +41,8 @@ export type UsageLimitStallDeps = WorkerTurnStopReportDeps & {
 /** Arms a held worker's deadline, or releases it once the worker resumed or went away. */
 export type UsageLimitStallTimers = {
   arm: (dispatchId: string) => void
+  /** A report was stored: one that promised a continue, sent now or recovered later, arms it. */
+  reported: (dispatchId: string, facts: Record<string, unknown> | undefined) => void
   release: (dispatchId: string) => void
   /** A Dispatch row changed (null: many did); a worker no longer open or stopping owes no stall. */
   retire: (dispatchId: string | null) => void
@@ -140,7 +143,12 @@ export function readUsageLimitStall(
 /** One timer per held chat worker, to the deadline its usage-limit escalation set; what is true when
  *  it fires decides. Armed when the escalation goes out and again after a restart. */
 export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
-  private readonly armed = new Map<string, { report: string; cancel: () => void; owner: object }>()
+  private readonly armed = new Map<string, { report: string; cancel: () => void; owner: symbol }>()
+
+  /** Workers whose reminder could not be stored through every retry: one shared probe per hour
+   *  tries the first again, and any stored reminder re-arms them all. */
+  private readonly exhausted = new Set<string>()
+  private probe: { cancel: () => void } | undefined
 
   constructor(private readonly deps: UsageLimitStallDeps) {}
 
@@ -172,16 +180,46 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     }
   }
 
+  reported = (dispatchId: string, facts: Record<string, unknown> | undefined): void => {
+    if (facts?.orcaContinues === true) {
+      this.arm(dispatchId)
+    }
+  }
+
   /** A worker that works again or went away owes no stall; a no-op when nothing is armed. */
   release = (dispatchId: string): void => {
     this.armed.get(dispatchId)?.cancel()
     this.armed.delete(dispatchId)
+    this.exhausted.delete(dispatchId)
   }
 
   dispose = (): void => {
     for (const id of this.armed.keys()) {
       this.release(id)
     }
+    this.exhausted.clear()
+    this.probe?.cancel()
+    this.probe = undefined
+  }
+
+  private probeLater(): void {
+    this.probe ??= this.deps.setTimer(() => {
+      this.probe = undefined
+      const first = this.exhausted.values().next().value
+      if (first !== undefined) {
+        this.exhausted.delete(first)
+        this.arm(first)
+      }
+    }, PROBE_MS)
+  }
+
+  /** Storage works again: every reminder that gave up is owed once more. */
+  private recovered(): void {
+    const ids = [...this.exhausted]
+    this.exhausted.clear()
+    this.probe?.cancel()
+    this.probe = undefined
+    ids.forEach(this.arm)
   }
 
   /** Told inside the write that changed the row, so it reads once that write is done. Only armed
@@ -210,7 +248,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
    *  fires, so an arm meanwhile coalesces and a release stops what it would do next. */
   private schedule(dispatchId: string, report: string, at: number, failures = 0): void {
     this.armed.get(dispatchId)?.cancel()
-    const owner = {}
+    const owner = Symbol(dispatchId)
     const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - this.deps.now()))
     const timer = this.deps.setTimer(() => this.fire(dispatchId, report, failures, owner), delay)
     this.armed.set(dispatchId, { report, cancel: timer.cancel, owner })
@@ -220,7 +258,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     dispatchId: string,
     report: string,
     failures: number,
-    owner: object
+    owner: symbol
   ): Promise<void> {
     const owns = () => this.armed.get(dispatchId)?.owner === owner
     const done = () => owns() && this.armed.delete(dispatchId)
@@ -277,10 +315,15 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
           this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS * 2 ** failures, failures + 1)
         } else {
           done()
+          this.exhausted.add(dispatchId)
+          this.probeLater()
         }
         return
       }
       done()
+      if (this.exhausted.size > 0) {
+        this.recovered()
+      }
       // A reminder that set its next reminder is itself a promise: its deadline is armed now.
       if (remindAt !== undefined) {
         this.arm(dispatchId)

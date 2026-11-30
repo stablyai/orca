@@ -218,6 +218,7 @@ export function sendWorkerReport(
       console.warn('[orchestration] waking for a worker stop report failed', handle, error)
     }
   }
+  deps.usageLimitStall?.reported(dispatchId, sent ? stop.requestError?.facts : undefined)
   return sent
 }
 

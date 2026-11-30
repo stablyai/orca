@@ -97,6 +97,8 @@ async function startWorker({
     isWaitingForMail: () => false,
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),
+      reported: (dispatchId: string, facts: Record<string, unknown> | undefined) =>
+        stalls.reported(dispatchId, facts),
       release: (dispatchId: string) => stalls.release(dispatchId),
       retire: (dispatchId: string | null) => stalls.retire(dispatchId),
       dispose: () => stalls.dispose()
