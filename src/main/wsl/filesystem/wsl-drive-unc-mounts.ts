@@ -10,7 +10,7 @@ import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-comm
 import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
 import { parseWindowsDriveMountInfo, type WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
-import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
 
 const READ_TIMEOUT_MS = 10_000
 
@@ -20,7 +20,7 @@ export async function readWslDistroDriveMounts(
 ): Promise<WindowsDriveMount[] | null> {
   const fence = buildPosixStdoutFence('cat /proc/self/mountinfo', 'WSL')
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
     env: { ...process.env, WSL_UTF8: '1' },
     cwd: resolveWslInteropSpawnCwd(),

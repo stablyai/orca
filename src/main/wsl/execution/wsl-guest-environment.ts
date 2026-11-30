@@ -3,7 +3,7 @@ import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { resolveWslExecutablePath } from './wsl-executable-path'
+import { resolveWslExecutablePathAsync } from './wsl-executable-path'
 import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 
 /** Cache the distro login environment to retain user PATH without repeated blocking profile/login-shell probes (#14288/#9768). */
@@ -63,7 +63,7 @@ async function probeGuestEnvironment(
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', captured.command]),
     // This path spawns wsl.exe directly; request UTF-8 or its UTF-16 errors corrupt the NUL-delimited payload (#9010).
     env: { ...process.env, WSL_UTF8: '1' },

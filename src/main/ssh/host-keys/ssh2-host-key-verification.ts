@@ -9,7 +9,7 @@ import {
 import { HostKeyVerificationError, hostKeyPolicyForOwner } from './ssh-host-key-decision'
 import {
   siteConfigMayRestrictHostKeys,
-  sshGArgsForHost,
+  sshGArgsForHostAsync,
   type SshResolvedConfig
 } from '../config/ssh-g-config-resolution'
 import {
@@ -95,7 +95,7 @@ export async function installSsh2HostKeyVerification(
   // Only successful ssh -G output can claim -F hid site config; missing/broken probes must not invent suppression from argv alone.
   const sshGSuppressedSiteConfig =
     hostKeyResolved !== null &&
-    sshGArgsForHost(host.target.configHost || host.target.label).includes('-F')
+    (await sshGArgsForHostAsync(host.target.configHost || host.target.label)).includes('-F')
   // Inspect site config conservatively: -F excludes it and /dev/null cannot recover it; any uncertainty retains refusal.
   const { siteMayRestrict, knownHostsEvidence, trustedHostKeys } =
     await host.loadTrustSources(sshGSuppressedSiteConfig)

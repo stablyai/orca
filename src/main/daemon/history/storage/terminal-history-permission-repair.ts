@@ -8,7 +8,7 @@ import {
   PRIVATE_FILE_MODE,
   supportsPosixFileModes
 } from '../../endpoint/publication/daemon-private-file-modes'
-import { isTerminalHistorySessionDirRecoveryProtected } from './terminal-history-recovery-quarantine'
+import { isTerminalHistorySessionDirRecoveryProtectedAsync } from './terminal-history-recovery-quarantine'
 
 const REPAIR_MARKER_NAME = '.permissions-repaired-v1'
 // Bound repair work across the retained session backlog.
@@ -37,7 +37,10 @@ async function tightenTree(root: string): Promise<void> {
       return
     }
     // chmod changes recovery fingerprints; frozen trees are tightened by their own writers after recovery.
-    if (current.depth > 0 && isTerminalHistorySessionDirRecoveryProtected(current.dir)) {
+    if (
+      current.depth > 0 &&
+      (await isTerminalHistorySessionDirRecoveryProtectedAsync(current.dir))
+    ) {
       continue
     }
     await chmodQuietly(current.dir, PRIVATE_DIR_MODE)
@@ -60,7 +63,10 @@ async function tightenTree(root: string): Promise<void> {
         }
       } else if (entry.isFile()) {
         // A freeze may begin after this directory was queued.
-        if (current.depth > 0 && isTerminalHistorySessionDirRecoveryProtected(current.dir)) {
+        if (
+          current.depth > 0 &&
+          (await isTerminalHistorySessionDirRecoveryProtectedAsync(current.dir))
+        ) {
           break
         }
         await chmodQuietly(child, PRIVATE_FILE_MODE)

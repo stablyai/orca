@@ -228,7 +228,7 @@ PATH="$cleaned_path" exec "$real_command" "$@"
 
 export function renderLegacyTerminalPosixTombstone(
   command: 'git' | 'gh',
-  interpreter: string = resolvePosixTombstoneInterpreter() ?? WINDOWS_POSIX_INTERPRETER
+  interpreter: string = WINDOWS_POSIX_INTERPRETER
 ): string {
   return POSIX_TOMBSTONE.replaceAll('__ORCA_INTERPRETER__', interpreter).replaceAll(
     '__ORCA_COMMAND__',

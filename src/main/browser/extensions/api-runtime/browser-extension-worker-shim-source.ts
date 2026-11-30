@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { findBundledMainFile } from '../../bundled-main-file-path'
+import { findBundledMainFileAsync } from '../../bundled-main-file-path'
 import {
   BROWSER_EXTENSION_CONTENT_SCRIPT_FILE,
   BROWSER_EXTENSION_WORKER_SHIM_FILE
@@ -10,7 +10,7 @@ const scripts = new Map<string, string>()
 async function readBundledScript(fileName: string): Promise<string> {
   let script = scripts.get(fileName)
   if (script === undefined) {
-    const path = findBundledMainFile(fileName)
+    const path = await findBundledMainFileAsync(fileName)
     if (!path) {
       throw new Error(`Orca’s ${fileName} is missing from this build`)
     }

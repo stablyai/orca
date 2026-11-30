@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   ensurePrivateDir,
@@ -57,6 +58,18 @@ export function isTerminalHistorySessionDirRecoveryProtected(sessionDir: string)
   return (
     recoveryFrozenSessionDirs.has(resolve(sessionDir)) ||
     existsSync(join(sessionDir, RECOVERY_PROTECTION_MARKER))
+  )
+}
+
+export async function isTerminalHistorySessionDirRecoveryProtectedAsync(
+  sessionDir: string
+): Promise<boolean> {
+  if (recoveryFrozenSessionDirs.has(resolve(sessionDir))) {
+    return true
+  }
+  return access(join(sessionDir, RECOVERY_PROTECTION_MARKER)).then(
+    () => true,
+    () => false
   )
 }
 

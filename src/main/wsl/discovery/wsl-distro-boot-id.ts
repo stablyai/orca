@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 
 const BOOT_ID_TIMEOUT_MS = 5_000
@@ -12,7 +12,7 @@ const BOOT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export async function readWslDistroBootId(distro: string): Promise<string | null> {
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: await resolveWslExecutablePathAsync(),
     // --exec with no shell: no rc files, so stdout is the file alone.
     args: buildWslExecArgs(distro, ['cat', '/proc/sys/kernel/random/boot_id']),
     env: { ...process.env, WSL_UTF8: '1' },

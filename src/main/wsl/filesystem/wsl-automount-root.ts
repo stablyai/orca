@@ -19,7 +19,7 @@ import {
   onConfirmedRunningWslDistros,
   onRunningWslDistrosStopped
 } from '../discovery/wsl-running-distro-cache'
-import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
 
 export const DEFAULT_WSL_AUTOMOUNT_ROOT = '/mnt/'
 
@@ -217,7 +217,7 @@ export async function readWslAutomountRoot(
 ): Promise<string | null> {
   const fence = buildPosixStdoutFence("wslpath -u 'C:\\'", 'WSL')
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
     env: { ...process.env, WSL_UTF8: '1' },
     cwd: resolveWslInteropSpawnCwd(),

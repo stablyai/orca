@@ -4,6 +4,7 @@ import {
   DaemonEndpointUnavailableError,
   getDaemonSocketBindPath,
   publishDaemonEndpoint,
+  readDaemonEndpointOwnershipState,
   readDaemonEndpointOwnershipStateAsync,
   type DaemonEndpointOwnershipState,
   type DaemonSocketIdentity
@@ -110,7 +111,17 @@ export class DaemonEndpointLifecycle {
     if (this.ownershipLost) {
       return true
     }
-    return this.observeOwnership() === 'lost'
+    if (process.platform === 'win32' || !this.ownedSocketIdentity || !this.options.isServing()) {
+      return false
+    }
+    const state = readDaemonEndpointOwnershipState(
+      this.options.socketPath,
+      this.ownedSocketIdentity
+    )
+    if (state !== 'lost') {
+      this.ownershipLossStreak = 0
+    }
+    return state === 'lost'
   }
 
   get lost(): boolean {
