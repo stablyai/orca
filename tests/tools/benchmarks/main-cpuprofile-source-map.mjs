@@ -2,6 +2,7 @@
 // Nearest-preceding mappings: esbuild's source-less segments made exact lookup classify ~1/3 of busy samples as unknown.
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { TraceMap, decodedMappings } from '@jridgewell/trace-mapping'
 
 const indexCache = new Map()
@@ -13,8 +14,8 @@ function mappingIndexFor(url) {
   }
   let built = null
   // Heap profiles carry bare paths where CPU profiles carry file:// URLs.
-  if (url.startsWith('file://') || url.startsWith('/')) {
-    const filePath = url.startsWith('/') ? url : new URL(url).pathname
+  if (url.startsWith('file://') || url.startsWith('/') || /^[A-Za-z]:[\\/]/.test(url)) {
+    const filePath = url.startsWith('file://') ? fileURLToPath(url) : url
     try {
       const map = new TraceMap(JSON.parse(readFileSync(`${filePath}.map`, 'utf8')))
       const lines = decodedMappings(map)
@@ -33,7 +34,7 @@ function mappingIndexFor(url) {
 }
 
 function sourceRelative(dir, source) {
-  const absolute = resolve(dir, source)
+  const absolute = resolve(dir, source).replaceAll('\\', '/')
   const nodeModules = absolute.lastIndexOf('/node_modules/')
   if (nodeModules !== -1) {
     return absolute.slice(nodeModules + 1)

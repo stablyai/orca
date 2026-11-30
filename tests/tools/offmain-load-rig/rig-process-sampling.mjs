@@ -1,47 +1,11 @@
 // CPU and RSS of the rig copy's processes from ps: main's own thread, every app helper, and the daemon tree.
-import { execFileSync } from 'node:child_process'
+import { listProcesses, mainThreadCpuMs } from './rig-process-table.mjs'
 
-const cpuTimeMs = (text) => {
-  const parts = text.trim().split(':').map(Number)
-  return parts.reduce((total, part) => total * 60 + part, 0) * 1000
-}
+export { mainThreadCpuMs }
 
-/** Main thread only (the first thread ps -M lists), user + system ms; null if ps can't read it. */
-export function mainThreadCpuMs(pid) {
-  try {
-    const lines = execFileSync('ps', ['-M', '-p', String(pid)], {
-      encoding: 'utf8',
-      env: { ...process.env, LC_ALL: 'C' }
-    })
-      .split('\n')
-      .filter(Boolean)
-    const header = lines[0].trim().split(/\s+/)
-    const row = lines[1].trim().split(/\s+/)
-    // Rows are left-aligned under the header up to COMMAND.
-    const stime = row[header.indexOf('STIME')]
-    const utime = row[header.indexOf('UTIME')]
-    return cpuTimeMs(stime) + cpuTimeMs(utime)
-  } catch {
-    return null
-  }
-}
-
-/** One ps read of every process under the app and the daemons, classed by role. */
+/** One process-table read of every process under the app and the daemons, classed by role. */
 export function sampleTree(appPid, daemonPids) {
-  const rows = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,time=,comm='], {
-    encoding: 'utf8',
-    env: { ...process.env, LC_ALL: 'C' }
-  })
-    .split('\n')
-    .map((line) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line))
-    .filter(Boolean)
-    .map(([, pid, ppid, rss, time, comm]) => ({
-      pid: Number(pid),
-      ppid: Number(ppid),
-      rssKb: Number(rss),
-      cpuMs: cpuTimeMs(time),
-      comm
-    }))
+  const rows = listProcesses()
   const children = new Map()
   for (const row of rows) {
     children.set(row.ppid, [...(children.get(row.ppid) ?? []), row])
@@ -69,7 +33,7 @@ export function sampleTree(appPid, daemonPids) {
 }
 
 function helperRole(comm) {
-  if (/Renderer/.test(comm)) {
+  if (/Renderer|--type=renderer/.test(comm)) {
     return 'renderer'
   }
   if (/GPU/.test(comm)) {

@@ -381,4 +381,8 @@ function installOffmainRig(outDir, spansOn) {
       }
     }
   }
+  // The startup window opens before any app code runs; the driver closes it once the session is ready.
+  if (process.env.ORCA_OFFMAIN_RIG_STARTUP_PROFILE === '1') {
+    void globalThis.__offmainRig.startWindow('startup', { loopResolutionMs: 1 })
+  }
 }

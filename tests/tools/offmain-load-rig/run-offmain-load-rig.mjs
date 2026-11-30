@@ -26,6 +26,7 @@ import {
   startChatStorms,
   startTerminalStorms,
   typeIntoFocused,
+  timeTerminalCreates,
   writeChatStub
 } from './rig-workloads.mjs'
 
@@ -162,8 +163,9 @@ class RigRun {
     }
   }
 
-  async launch(label) {
+  async launch(label, extraEnv = {}) {
     this.rig = await launchRigApp({
+      extraEnv,
       userDataDir: this.userDataDir,
       outDir: this.outDir,
       label: `${this.runId}-${label}`,
@@ -191,6 +193,7 @@ class RigRun {
       stallMs = 0,
       nativeSample = false,
       loopResolutionMs = 1,
+      during = null,
       extra = {}
     }
   ) {
@@ -222,6 +225,7 @@ class RigRun {
           )
         )
       : Promise.resolve(null)
+    const duringResult = during ? await during() : null
     const keys = type
       ? await typeIntoFocused(this.rig.page, { ptyId: this.focusPtyId, durationMs })
       : (await sleep(durationMs), [])
@@ -259,6 +263,7 @@ class RigRun {
         daemonWrites: main.daemonWrites,
         gc: main.gc
       },
+      ...(duringResult ? { during: duringResult } : {}),
       ...extra
     })
     this.checkScreen(window)
@@ -361,7 +366,16 @@ class RigRun {
     const seedDir = await ensureSeed(args, this.pidLog)
     copyProfile(seedDir, this.userDataDir)
     const coldAt = Date.now()
-    await this.launch('cold')
+    await this.launch('cold', { ORCA_OFFMAIN_RIG_STARTUP_PROFILE: '1' })
+    const startupWindow = await this.rig.app.evaluate(() => globalThis.__offmainRig.stopWindow())
+    this.record({
+      kind: 'window',
+      window: 'startup',
+      dir: startupWindow.dir,
+      durationMs: startupWindow.wallMs,
+      probes: { profile: true, spans: true, stallMs: 0, nativeSample: false },
+      mainLoop: startupWindow.loop
+    })
     this.record({
       kind: 'startup',
       window: 'cold-start',
@@ -427,6 +441,15 @@ class RigRun {
         if (want(name)) {
           await this.stormWindow(name, options)
         }
+      }
+      if (args.profile === 'small' && want('terminal-create')) {
+        const offset = this.stormOffset
+        this.stormOffset += 10
+        await this.measure('terminal-create', {
+          durationMs: 2_000,
+          type: false,
+          during: () => timeTerminalCreates(this.rig.page, { count: 10, offset })
+        })
       }
       if (args.profile === 'small' && want('restore-burst')) {
         await this.restartBurst()

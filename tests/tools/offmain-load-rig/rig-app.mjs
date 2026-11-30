@@ -5,10 +5,18 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { waitForAppWindow } from '../../../config/scripts/performance/fleet-gate/fleet-gate-app-ready.mjs'
 import {
-  descendantPids,
-  readDaemonPids,
+  readDaemonPids as readUnixDaemonPids,
   stopCopyDaemons
 } from '../../../config/scripts/performance/fleet-gate/fleet-gate-copies.mjs'
+import { readWindowsDaemonPids, stopWindowsDaemons } from './rig-process-table.mjs'
+
+// The gate's daemon helpers read ps, which Windows lacks.
+const readDaemonPids = (userDataDir) =>
+  process.platform === 'win32'
+    ? readWindowsDaemonPids(userDataDir)
+    : readUnixDaemonPids(userDataDir)
+const stopDaemons = async (userDataDir) =>
+  process.platform === 'win32' ? stopWindowsDaemons(userDataDir) : stopCopyDaemons(userDataDir)
 
 const rigDir = import.meta.dirname
 export const repoRoot = path.resolve(rigDir, '..', '..', '..')
@@ -54,8 +62,8 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
       '--password-store=basic',
       '--use-mock-keychain',
       repoRoot,
-      '-ApplePersistenceIgnoreState',
-      'YES'
+      // macOS: no saved-window recovery dialog after a killed copy.
+      ...(process.platform === 'darwin' ? ['-ApplePersistenceIgnoreState', 'YES'] : [])
     ],
     env: rigEnv({ userDataDir, outDir, spans, extraEnv }),
     timeout: 180_000
@@ -83,7 +91,7 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
     }
     if (!keepDaemon) {
       const daemons = readDaemonPids(userDataDir)
-      await stopCopyDaemons(userDataDir)
+      await stopDaemons(userDataDir)
       appendPidLog(pidLog, { label, kind: 'daemons-stopped', pids: daemons })
     }
   }
@@ -109,16 +117,4 @@ export async function launchRigApp({ userDataDir, outDir, label, spans, pidLog, 
     await close()
     throw error
   }
-}
-
-/** CPU% and RSS of main, every renderer/helper, and the daemon tree, from one ps call. */
-export function sampleProcessTree(appPid, daemonPids) {
-  const roots = [appPid, ...daemonPids]
-  const members = new Set(roots)
-  for (const root of roots) {
-    for (const pid of descendantPids(root)) {
-      members.add(pid)
-    }
-  }
-  return members
 }

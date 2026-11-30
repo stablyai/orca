@@ -6,10 +6,24 @@ import { createChatBurst } from '../../../config/scripts/performance/fleet-gate/
 const rigDir = import.meta.dirname
 const stormScript = path.join(rigDir, 'storm-output.mjs')
 const chatStub = path.join(rigDir, 'streaming-claude-stub.cjs')
+const echoScript = path.join(rigDir, 'echo-raw.mjs')
+
+/** A command line for the terminal's default shell (PowerShell on Windows). */
+function shellCommand(executable, args) {
+  if (process.platform === 'win32') {
+    return `& ${[executable, ...args].map((part) => `"${part}"`).join(' ')}`
+  }
+  return [executable, ...args].map((part) => `'${part.replaceAll("'", `'\\''`)}'`).join(' ')
+}
 
 /** An absolute `claude` override that runs the streaming stub; no model or real CLI is involved. */
 export function writeChatStub(stubDir) {
   fs.mkdirSync(stubDir, { recursive: true })
+  if (process.platform === 'win32') {
+    const command = path.join(stubDir, 'claude.cmd')
+    fs.writeFileSync(command, `@echo off\r\n"${process.execPath}" "${chatStub}" %*\r\n`)
+    return command
+  }
   const command = path.join(stubDir, 'claude')
   const quote = (value) => `'${value.replaceAll("'", `'\\''`)}'`
   fs.writeFileSync(command, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(chatStub)} "$@"\n`)
@@ -68,23 +82,30 @@ export async function setupFocusedCat(page) {
 
 /** Waits for the shell, then replaces it with `cat` so echoes come from the tty alone. */
 export async function reattachFocusedCat(page, ptyId) {
-  await page.evaluate(async (id) => {
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-    let seen = 0
-    const off = window.api.pty.onData((payload) => {
-      if (payload.id === id) {
-        seen += payload.data.length
+  const command =
+    process.platform === 'win32'
+      ? `${shellCommand(process.execPath, [echoScript])}\r`
+      : 'exec cat\r'
+  await page.evaluate(
+    async ({ id, command }) => {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      let seen = 0
+      const off = window.api.pty.onData((payload) => {
+        if (payload.id === id) {
+          seen += payload.data.length
+        }
+      })
+      const started = performance.now()
+      while (seen === 0 && performance.now() - started < 20_000) {
+        await sleep(100)
       }
-    })
-    const started = performance.now()
-    while (seen === 0 && performance.now() - started < 20_000) {
-      await sleep(100)
-    }
-    await sleep(1500)
-    window.api.pty.write(id, 'exec cat\r', 'driving')
-    await sleep(1000)
-    off()
-  }, ptyId)
+      await sleep(1500)
+      window.api.pty.write(id, command, 'driving')
+      await sleep(1500)
+      off()
+    },
+    { id: ptyId, command }
+  )
 }
 
 /** Finds the restored focused pane's pty after a restart (the active tab of the focused workspace). */
@@ -110,7 +131,11 @@ export async function findActivePty(page) {
 /** Background terminals in other workspaces, each running the output storm for `seconds`. */
 export async function startTerminalStorms(page, { count, offset, bytesPerSecond, seconds }) {
   const worktrees = (await rigWorktrees(page)).slice(offset, offset + count)
-  const command = `'${process.execPath}' '${stormScript}' ${bytesPerSecond} ${seconds}`
+  const command = shellCommand(process.execPath, [
+    stormScript,
+    String(bytesPerSecond),
+    String(seconds)
+  ])
   return page.evaluate(
     async ({ ids, command }) => {
       let ok = 0
@@ -201,5 +226,25 @@ export async function typeIntoFocused(page, { ptyId, durationMs, gapMs = 100 }) 
       return samples
     },
     { ptyId, durationMs, gapMs }
+  )
+}
+
+/** Creates plain shell terminals one at a time and times each terminal.create call (the Windows stall). */
+export async function timeTerminalCreates(page, { count, offset }) {
+  const worktrees = (await rigWorktrees(page)).slice(offset, offset + count)
+  return page.evaluate(
+    async (ids) => {
+      const calls = []
+      for (const id of ids) {
+        const started = performance.now()
+        const response = await window.api.runtime.call({
+          method: 'terminal.create',
+          params: { worktree: `id:${id}`, clientMutationId: crypto.randomUUID() }
+        })
+        calls.push({ ms: performance.now() - started, ok: Boolean(response.ok) })
+      }
+      return calls
+    },
+    worktrees.map((worktree) => worktree.id)
   )
 }
