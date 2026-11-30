@@ -7,15 +7,16 @@ export function progressNoteTime(updatedAt: number | string | null | undefined):
   return at === null || at === undefined || !Number.isFinite(at) ? null : at
 }
 
-/** The note's clock time, with its date unless it was written on `today`'s calendar day. */
-export function progressNoteClock(at: number, today: number, locale?: string): string {
+/** The note's clock time, with its date unless it was written on `today`'s calendar day; always
+ *  with its date when no `today` is given (a rendered row has no clock to know the day). */
+export function progressNoteClock(at: number, today: number | null, locale?: string): string {
   const date = new Date(at)
   const time = date.toLocaleTimeString(locale, {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false
   })
-  return date.toDateString() === new Date(today).toDateString()
+  return today !== null && date.toDateString() === new Date(today).toDateString()
     ? time
     : `${date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })} ${time}`
 }
