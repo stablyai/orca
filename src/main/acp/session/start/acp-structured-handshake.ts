@@ -113,7 +113,6 @@ export async function initializeAcpStructuredSession(
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
   if (resume) {
-    const reopenMeta = launch.sessionMetaOnReopen ? sessionMeta : undefined
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -127,7 +126,7 @@ export async function initializeAcpStructuredSession(
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
-                ...acpSessionStartMeta(spec, meta, reopenMeta),
+                ...acpSessionStartMeta(spec, meta),
                 ...setup
               },
               acceptSession
