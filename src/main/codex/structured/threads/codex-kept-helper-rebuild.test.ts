@@ -1,0 +1,157 @@
+import { expect, it } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
+import { catchUpCodexThread } from './codex-structured-thread-catch-up'
+import { chat, codexWith, SESSION, THREAD } from './codex-thread-catch-up-contract-test-fixture'
+import { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
+import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
+
+const command = (id: string, status: string, output?: string) => ({
+  type: 'commandExecution',
+  id,
+  command: `run ${id}`,
+  cwd: '/w',
+  status,
+  ...(output === undefined ? {} : { aggregatedOutput: output, exitCode: 0 })
+})
+
+it("rebuilds a helper's commands that ended while no app was attached onto their own rows", async () => {
+  const clock = { now: 1_700_000_000_000 }
+  const c = await chat(clock)
+  const translator = createCodexJournalTranslator({
+    sink: c.deferred.sink,
+    sessionId: SESSION,
+    primaryThreadId: () => THREAD
+  })
+  const send = (threadId: string, method: string, params: Record<string, unknown>) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: SESSION,
+      threadId,
+      method,
+      params: { threadId, ...params }
+    })
+  // Live before the quit: each helper's command was running.
+  for (const [helper, turnId, id] of [
+    ['helper-a', 'a-1', 'cmd-a'],
+    ['helper-b', 'b-1', 'cmd-b']
+  ] as const) {
+    send(helper, 'turn/started', { turn: { id: turnId, status: 'inProgress' } })
+    send(helper, 'item/started', { turnId, item: command(id, 'inProgress') })
+  }
+  translator.flush()
+  await c.deferred.drained()
+
+  const rebuild = (threadId: string, turns: Record<string, unknown>[]) => {
+    const helper: CodexHistoryHelper = {
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+      linkage: () => ({ agentId: threadId, producerKind: 'agent' })
+    }
+    return catchUpCodexThread({
+      connection: codexWith(turns),
+      threadId,
+      sessionId: SESSION,
+      sink: c.deferred.sink,
+      liveTurns: true,
+      helper
+    }).then(() => c.deferred.drained())
+  }
+  const turn = (id: string, status: string, items: unknown[]) => ({
+    id,
+    status,
+    itemsView: 'full',
+    startedAt: 1_700_000_000,
+    items
+  })
+  // Case 1: an earlier turn's background command ended after the helper moved on.
+  await rebuild('helper-a', [
+    turn('a-1', 'completed', [command('cmd-a', 'completed', 'a done\n')]),
+    turn('a-2', 'completed', [{ type: 'agentMessage', id: 'm-a', text: 'next' }])
+  ])
+  // Case 2: a command ended inside a turn Codex still runs.
+  await rebuild('helper-b', [
+    turn('b-1', 'inProgress', [command('cmd-b', 'completed', 'b done\n')])
+  ])
+
+  const items = await readTestJournalItems(c.journal)
+  for (const [helper, id, output] of [
+    ['helper-a', 'cmd-a', 'a done'],
+    ['helper-b', 'cmd-b', 'b done']
+  ]) {
+    const rows = items.filter(
+      (item) => item.body.kind === 'tool-call' && JSON.stringify(item.body).includes(`run ${id}`)
+    )
+    // One row, the live one, now finished with its output, still the helper's.
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.agentId).toBe(helper)
+    expect(rows[0]!.body.kind === 'tool-call' && rows[0]!.body.state).not.toBe('running')
+    expect(JSON.stringify(rows[0]!.body)).toContain(output)
+  }
+  // A helper's turns have no rows of their own in the chat's timeline.
+  expect(items.filter((item) => item.body.kind === 'turn')).toEqual([])
+  expect(items.find((item) => JSON.stringify(item.body).includes('next'))?.agentId).toBe('helper-a')
+})
+
+it('claims and rebuilds every helper of the tree, each under the parent that spawned it', async () => {
+  const claimed: string[] = []
+  const rebuilt: { threadId: string; parent: string | undefined }[] = []
+  const spawn = (child: string) => ({
+    type: 'collabAgentToolCall',
+    id: `spawn-${child}`,
+    tool: 'spawnAgent',
+    status: 'completed',
+    receiverThreadIds: [child]
+  })
+  const connection = {
+    request: async (method: string, params?: Record<string, unknown>) => {
+      if (method === 'thread/loaded/list') {
+        return { data: ['helper-nested', 'other-chat'], nextCursor: null }
+      }
+      // The nested helper's metadata can't be read: only its parent's history names its parent.
+      throw new Error(`${method} ${String(params?.threadId)} failed`)
+    },
+    relay: {
+      reattached: false,
+      ownServer: false,
+      releaseOutput: () => {},
+      endedWork: () => undefined,
+      openWork: () => undefined,
+      claimHelper: (threadId: string) => {
+        claimed.push(threadId)
+        return true
+      },
+      heldByOther: (threadId: string) => threadId === 'other-chat'
+    }
+  }
+  const { helpers, spawns } = await rebuildKeptCodexHelpers({
+    connection,
+    sessionId: SESSION,
+    primaryThreadId: THREAD,
+    spawned: new Map([['helper-a', { threadId: THREAD, turnId: 't-1', item: spawn('helper-a') }]]),
+    followed: [],
+    // Case 3: spawned only in an older turn catch-up doesn't reread; its saved card still works.
+    working: new Map([['helper-old', null]]),
+    catchUp: async (threadId, helper, onSpawn) => {
+      rebuilt.push({ threadId, parent: helper.linkage('x').parentAgentId })
+      if (threadId === 'helper-a') {
+        onSpawn('helper-nested', 'ta-1', spawn('helper-nested'))
+      }
+    },
+    onError: () => {}
+  })
+  // Each is claimed so its later frames reach the chat; another chat's thread is left alone.
+  expect(claimed).toEqual(['helper-a', 'helper-nested', 'helper-old'])
+  expect(helpers).toEqual(claimed)
+  // Parents first; case 4: the nested helper is filed under the helper that spawned it.
+  expect(rebuilt).toEqual([
+    { threadId: 'helper-a', parent: undefined },
+    { threadId: 'helper-nested', parent: 'helper-a' },
+    { threadId: 'helper-old', parent: undefined }
+  ])
+  expect(spawns.map(({ threadId, item }) => [threadId, item.receiverThreadIds])).toEqual([
+    [THREAD, ['helper-a']],
+    [THREAD, ['helper-old']],
+    ['helper-a', ['helper-nested']]
+  ])
+})
