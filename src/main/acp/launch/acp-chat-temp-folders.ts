@@ -116,7 +116,8 @@ export function sweepChatFoldersSoon(root: string, logger?: StructuredAgentSessi
   const attempt = sweepChatFolders(root, logger)
     .catch(() => false)
     .then((swept) => {
-      if (swept) {
+      // A launch may have left a folder in the gap since the sweep's own check.
+      if (swept && waitingOf(root).size === 0) {
         chatSweeps.set(root, true)
         return
       }

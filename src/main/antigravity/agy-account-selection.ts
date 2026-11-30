@@ -9,10 +9,8 @@ type Vault = {
   selectedAccountId: string | null
   accounts: readonly { id: string; email: string | null }[]
 }
-/** How often relayed agys whose exit the host couldn't prove are checked against the hosts' lists. */
+/** The shortest gap between asks of the hosts' lists about relayed agys whose exit went unproven. */
 const UNPROVEN_EXIT_RECHECK_MS = 2 * 60_000
-/** The longest wait between them once their answers stop changing. */
-const UNPROVEN_EXIT_RECHECK_MAX_MS = 32 * 60_000
 
 /** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
 type Process = { onExit(listener: (exit?: { outcomeLost?: true }) => void): void }
@@ -44,9 +42,9 @@ export class AgyAccountSelection {
   /** Run by a terminal host, so its lists can prove it gone. */
   private readonly relayed = new WeakSet<Process>()
   private recheck: ReturnType<typeof setTimeout> | null = null
-  /** A list round is under way: it, not `spawned`, decides whether another follows. */
+  /** A list round is under way. */
   private rechecking = false
-  private recheckDelay = UNPROVEN_EXIT_RECHECK_MS
+  private lastRecheck = Number.NEGATIVE_INFINITY
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
@@ -69,6 +67,7 @@ export class AgyAccountSelection {
       this.stuck = null
       this.revision += 1
       this.notify()
+      this.recheckHeld()
     }
   }
 
@@ -101,6 +100,7 @@ export class AgyAccountSelection {
       this.stuck = null
       this.revision += 1
       this.notify()
+      this.recheckHeld()
     }
   }
 
@@ -120,6 +120,7 @@ export class AgyAccountSelection {
   /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
   readonly started = (process: Process): void => {
     this.track(process, this.current() ?? NONE)
+    this.recheckHeld()
     process.onExit((exit) => {
       const chat = this.chats.get(process)
       this.chats.delete(process)
@@ -147,42 +148,39 @@ export class AgyAccountSelection {
       return
     }
     this.unproven.set(chat, process)
-    this.recheckDelay = UNPROVEN_EXIT_RECHECK_MS
-    this.recheckUnproven()
+    // Its daemon may still list it a moment after the loss, so the first ask waits a round.
+    this.recheckHeld(UNPROVEN_EXIT_RECHECK_MS)
   }
 
-  // Why: a chat never sent to again would otherwise block the selected login's restore forever; a
-  // timer alone could restore it under an agy still running detached, so the hosts' lists decide.
-  private recheckUnproven(): void {
-    if (this.recheck) {
+  /**
+   * Asks the hosts' lists about the held agys when something happens that a restore could follow:
+   * one is held, an agy starts, or the selection changes. Never on an idle timer: an unchanged
+   * answer waits for the next such event. At most one ask per UNPROVEN_EXIT_RECHECK_MS; one that
+   * comes sooner is deferred to the end of that gap.
+   */
+  private recheckHeld(atLeast = 0): void {
+    if (this.unproven.size === 0 || this.recheck || this.rechecking) {
       return
     }
+    const wait = Math.max(atLeast, this.lastRecheck + UNPROVEN_EXIT_RECHECK_MS - Date.now(), 0)
     this.recheck = setTimeout(() => {
+      this.recheck = null
       this.rechecking = true
+      this.lastRecheck = Date.now()
       // Only holds from before the lists were asked for: a later one may be missing from them.
       const asked = [...this.unproven]
       void providerRelayRunningChats(asked.map(([chat]) => chat))
         .catch(() => null)
         .then((running) => {
           this.rechecking = false
-          this.recheck = null
-          let released = false
           for (const [chat, process] of asked) {
             if (running && !running.has(chat) && this.unproven.get(chat) === process) {
               this.unproven.delete(chat)
               this.ended(process)
-              released = true
             }
           }
-          // An unchanged answer waits twice as long next time, up to the cap.
-          this.recheckDelay = released
-            ? UNPROVEN_EXIT_RECHECK_MS
-            : Math.min(this.recheckDelay * 2, UNPROVEN_EXIT_RECHECK_MAX_MS)
-          if (this.unproven.size > 0) {
-            this.recheckUnproven()
-          }
         })
-    }, this.recheckDelay)
+    }, wait)
     this.recheck.unref?.()
   }
 
@@ -218,8 +216,8 @@ export class AgyAccountSelection {
     if (earlier && earlier !== process) {
       this.ended(earlier)
     }
-    // Nothing left to prove gone: no list round for it (a round under way re-arms only if needed).
-    if (this.recheck && !this.rechecking && this.unproven.size === 0) {
+    // Nothing left to prove gone: no list round for it.
+    if (this.recheck && this.unproven.size === 0) {
       clearTimeout(this.recheck)
       this.recheck = null
     }
