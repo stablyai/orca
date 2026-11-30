@@ -156,8 +156,7 @@ function MenuItemLabelWithReason({
   return (
     <span className="grid min-w-0 flex-1">
       {label}
-      {/* A disabled row cannot show the button's tooltip, so its reason sits under the label,
-          wrapping to the other rows' width (contain-inline-size) instead of widening the menu. */}
+      {/* A disabled row shows no tooltip; contain-inline-size wraps the reason to the menu's width. */}
       {reason ? (
         <span className="text-xs whitespace-normal text-muted-foreground contain-inline-size">
           {reason}

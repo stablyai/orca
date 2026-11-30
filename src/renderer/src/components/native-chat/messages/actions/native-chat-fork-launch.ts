@@ -62,7 +62,9 @@ function executionHostIdFor(target: RuntimeClientTarget): ExecutionHostId {
 
 /** A side chat (`/btw`) opens beside its source; its question, if any, is the fork's first message,
  *  and its draft, if any, waits unsent in the fork's composer. */
-export type NativeChatSideChatRequest = { question?: string; draft?: string }
+export type NativeChatSideChatRequest =
+  | { question: string; draft?: never }
+  | { draft: string; question?: never }
 
 /** Whether a side question reached the fork; `unconfirmed` may have. */
 export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'

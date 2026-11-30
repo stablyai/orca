@@ -67,14 +67,21 @@ export function useStructuredNativeChatPaneCommands({
     },
     [groupId, tabId, terminalPaneActions]
   )
+  // A fork made mid-reply leaves that turn out, so the quote could come from a reply it lacks.
+  const sideChatBlockedReason =
+    sideChat &&
+    (sideChat.notReadyReason ??
+      (sessionContext.isWorking ? sideChatRefusal({ kind: 'reply-running' }, t) : null))
   const menu: NativeChatSurfaceMenu = {
     rewind,
     sideChat: sideChat && {
-      // A fork made mid-reply leaves that turn out, so the quote could come from a reply it lacks.
-      blockedReason:
-        sideChat.notReadyReason ??
-        (sessionContext.isWorking ? sideChatRefusal({ kind: 'reply-running' }, t) : null),
+      blockedReason: sideChatBlockedReason ?? null,
       ask: (selection) => {
+        // A reply may have started after the menu opened.
+        if (sideChatBlockedReason) {
+          toast.error(sideChatBlockedReason)
+          return
+        }
         void sideChat.open({ draft: formatNativeChatQuote(selection) }).then((result) => {
           if ('refused' in result) {
             toast.error(result.refused)
