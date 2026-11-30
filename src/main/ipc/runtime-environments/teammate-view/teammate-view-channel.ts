@@ -23,6 +23,7 @@ import type { RpcResponse } from '../../../runtime/rpc/core'
 import type { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { mapRuntimeError } from '../../../runtime/rpc/responses/rpc-response'
+import { viewCallParamsToHome } from './teammate-view-call-fingerprint'
 import { RuntimeBinaryMessageRouter } from '../../../runtime/rpc/server/runtime-binary-message-router'
 import { fingerprintAuthenticatedPairingCredential } from '../../../runtime/rpc/server/pairing/device-principal'
 import type {
@@ -56,6 +57,9 @@ const openStreams = new Set<OpenStream>()
 /** Set once by the window's runtime handlers; `orca serve` has no window and none. */
 export function setTeammateViewHost(next: TeammateViewHost | null): void {
   stopWatchingShares()
+  for (const stream of openStreams) {
+    stream.end()
+  }
   host = next
   // A share that ends or is declined ends its views' streams, as its devices' sockets end.
   stopWatchingShares = next?.runtime.onBotsWritten(() => endViewsWithoutShare(next)) ?? (() => {})
@@ -71,13 +75,16 @@ function endViewsWithoutShare(current: TeammateViewHost): void {
   }
 }
 
-/** Whether an invoke came from a window's own document: no guest view, no subframe. */
+/** Whether an invoke came from a window's own document: no guest view, no subframe, no destroyed frame. */
 export function isHostWindowDocument(
   event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>
 ): boolean {
   return (
+    !event.sender.isDestroyed() &&
+    event.senderFrame !== null &&
     event.senderFrame === event.sender.mainFrame &&
-    BrowserWindow.fromWebContents(event.sender) !== null
+    event.sender.getType() === 'window' &&
+    BrowserWindow.fromWebContents(event.sender)?.webContents === event.sender
   )
 }
 
@@ -136,7 +143,12 @@ export async function answerTeammateViewCall(
     return refusal(id)
   }
   const response = await view.current.dispatcher.dispatch(
-    { id, authToken: '', method: args.method, params: viewParamsToHome(args.params, view.key) },
+    {
+      id,
+      authToken: '',
+      method: args.method,
+      params: viewCallParamsToHome(args.method, args.params, view.key)
+    },
     deviceOptions(view, view.caller.pairedDeviceId)
   )
   return toWindow(view, args.method, response)
