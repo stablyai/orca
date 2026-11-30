@@ -5476,6 +5476,9 @@
     "github": {
       "needsNewerOrca": "GitHub 항목을 편집하려면 더 최신 버전이 필요합니다.",
       "repositoryServer": "이 저장소를 실행하는 서버"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
     }
   },
   "terminal": {

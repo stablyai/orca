@@ -5466,6 +5466,9 @@
     "github": {
       "needsNewerOrca": "GitHub の項目を編集するには新しいバージョンが必要です。",
       "repositoryServer": "このリポジトリを実行しているサーバー"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "このアカウントを保存するコンピュータを確認できませんでした。再接続してからもう一度お試しください。"
     }
   },
   "terminal": {

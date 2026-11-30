@@ -5481,6 +5481,9 @@
     "github": {
       "needsNewerOrca": "Zum Bearbeiten von GitHub-Elementen ist eine neuere Version nötig.",
       "repositoryServer": "dem Server, auf dem dieses Repository läuft"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "Es konnte nicht bestätigt werden, welcher Computer dieses Konto speichert. Verbinde dich neu und versuche es dann erneut."
     }
   },
   "terminal": {

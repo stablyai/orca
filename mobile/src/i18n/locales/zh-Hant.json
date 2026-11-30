@@ -5466,6 +5466,9 @@
     "github": {
       "needsNewerOrca": "編輯 GitHub 項目需要更新的版本。",
       "repositoryServer": "執行此儲存庫的伺服器"
+    },
+    "trackerAccount": {
+      "destinationUnconfirmed": "無法確認由哪台電腦儲存此帳號。請重新連線後再試一次。"
     }
   },
   "terminal": {
