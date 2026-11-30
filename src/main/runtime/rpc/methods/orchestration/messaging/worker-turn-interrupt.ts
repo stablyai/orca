@@ -185,7 +185,8 @@ async function prepareChatInterrupt(
   if (!work) {
     throw refuseWorkerInterrupt('Orca could not verify the chat worker’s current turn.')
   }
-  if (!work.working()) {
+  const turnId = work.activeTurnId()
+  if (turnId === null) {
     return null
   }
 
@@ -196,7 +197,6 @@ async function prepareChatInterrupt(
   ) {
     throw refuseWorkerInterrupt('The worker chat has no current provider connection.')
   }
-  const turnId = work.activeTurnId() ?? undefined
   return async () => {
     requireCurrent()
     const result = await host.cancel(
@@ -223,7 +223,7 @@ async function prepareChatInterrupt(
     const completion = await host.serialize(sessionId, () => host.currentWork(sessionId))
     if (
       completion?.working() &&
-      completion.activeTurnId() === work.activeTurnId() &&
+      completion.activeTurnId() === turnId &&
       host.deps.store.getConversation(sessionId)?.currentFence === fence
     ) {
       throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')

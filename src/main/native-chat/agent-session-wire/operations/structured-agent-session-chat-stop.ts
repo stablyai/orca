@@ -193,7 +193,13 @@ export function mutateWithChatStop<TValue>(
       stoppedSend: params.stoppedSend,
       withdrawsContinue: withdrawnCut !== undefined
     })
-    if (!target) {
+    if (
+      !target ||
+      (params.workerInterrupt &&
+        (target.reach !== 'interrupt' ||
+          turnId === undefined ||
+          (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId() !== turnId))
+    ) {
       return { ok: true, value: { ...named, cancelled: false } }
     }
     const previouslyStopped =

@@ -173,7 +173,7 @@ export function cancelStructuredAgentSessionTurn(
   const plan = cancelPlan(params)
   const { prompt } = params
   const stoppedPrePrompt =
-    !prompt && params.turnId === undefined
+    !prompt && !params.workerInterrupt && params.turnId === undefined
       ? abortProviderWaitForStop(context, caller, params.envelope, plan)
       : null
   // Only live-turn prompt Cancel reaches chat Stop; it shares the untargeted Stop path.

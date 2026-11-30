@@ -108,16 +108,20 @@ export async function acceptCapturedChatStop(
   settlesOtherWork: boolean,
   workerInterrupt?: true
 ): Promise<Accepted<{ settled: boolean; turnId: string | null }>> {
-  if (workerInterrupt && target.reach !== 'withdraw') {
+  if (workerInterrupt) {
     const accepted = await acceptChatStop(ctx, {
-      event: { reason: 'worker-interrupt', caller: callerKey },
+      event: {
+        reason: 'worker-interrupt',
+        caller: callerKey,
+        ...(target.turnId !== null ? { turnId: target.turnId } : {})
+      },
       fence: ctx.fence
     })
     return accepted.ok
       ? { ok: true, value: { settled: settlesOtherWork, turnId: accepted.value.turnId } }
       : accepted
   }
-  if (!target.marks || workerInterrupt) {
+  if (!target.marks) {
     const accepted = await acceptStopTarget(ctx)
     return accepted.ok ? { ok: true, value: { settled: false, turnId: null } } : accepted
   }
