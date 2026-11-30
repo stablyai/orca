@@ -218,7 +218,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     hostScopedGroups,
     collapsedGroups: args.effectiveCollapsedGroups,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId ?? null,
-    groupBy: getSectionGroupBy(args.groupBy),
+    groupBy: args.groupBy,
     pinnedDisplayPolicy,
     worktrees,
     visibleWorktrees: worktrees,

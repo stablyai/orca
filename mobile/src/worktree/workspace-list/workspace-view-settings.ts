@@ -39,7 +39,10 @@ export type WorkspaceViewSettings = {
     // Written with the card properties only: whether they are a Card layout preset.
     | '_worktreeCardModeDefaulted'
   >
->
+> & {
+    /** Read-only: whether the desktop's ui.set takes groupByHost. */
+    acceptsGroupByHost?: boolean
+  }
 
 export type MobileViewState = {
   /** The shown grouping; Host is the desktop's groupByHost flag, never its groupBy. */
@@ -185,11 +188,7 @@ export function applyDesktopViewSettings(
         : isGroupBy(settings.groupBy)
           ? settings.groupBy
           : current.groupBy,
-    // A read that carries groupBy is the desktop's whole view; only it can say the flag is gone.
-    groupByHostSupported:
-      settings.groupBy !== undefined
-        ? settings.groupByHost !== undefined
-        : current.groupByHostSupported,
+    groupByHostSupported: settings.acceptsGroupByHost ?? current.groupByHostSupported,
     sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
     filters,
     collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,

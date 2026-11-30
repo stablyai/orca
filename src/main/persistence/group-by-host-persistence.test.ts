@@ -97,6 +97,16 @@ describe('Group by Host persistence', () => {
     expect(reopened.getUI().visibleWorkspaceHostIds).toEqual(['local', 'ssh:devbox'])
   })
 
+  it('converts an SSH host and a WSL distro, which are always two machines', async () => {
+    writeDataFile(
+      profileWithUI({
+        groupBy: 'repo',
+        visibleWorkspaceHostIds: ['ssh:buildbox', 'runtime:wsl:Ubuntu']
+      })
+    )
+    expect(resolveWorkspaceGroupBy(createStore().getUI())).toBe('host')
+  })
+
   it.each([
     ['no host filter', {}],
     ['all hosts', { visibleWorkspaceHostIds: null }],

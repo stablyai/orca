@@ -175,7 +175,11 @@ export const CLIENT_UI_METHODS = [
     name: 'ui.get',
     permission: 'workspace',
     params: null,
-    handler: (_params, context) => ({ ui: uiForCaller(context.runtime.getUIState(), context) })
+    // Why a reply field: a saved groupByHost outlives a downgrade, so only this says ui.set takes it.
+    handler: (_params, context) => ({
+      ui: uiForCaller(context.runtime.getUIState(), context),
+      acceptsGroupByHost: true
+    })
   }),
   defineMethod({
     name: 'ui.set',

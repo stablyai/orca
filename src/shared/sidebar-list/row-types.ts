@@ -22,14 +22,19 @@ export function getSectionPinnedDisplayPolicy(
 ): PinnedWorktreeDisplayPolicy {
   return groupBy === 'host' ? 'single-location' : policy
 }
+
 /** A row's own registration of its repo; the same repo id can be registered on several hosts. */
 export type RepoOfWorktree = (worktree: Worktree) => Repo | undefined
 export type PinnedWorktreeDisplayPolicy = 'single-location' | 'duplicate-in-groups'
 
 export function getPinnedWorktreeDisplayPolicy(
-  settings?: { showPinnedWorktreesInGroups?: boolean } | null
+  settings?: { showPinnedWorktreesInGroups?: boolean } | null,
+  groupBy: WorktreeGroupBy = 'none'
 ): PinnedWorktreeDisplayPolicy {
-  return settings?.showPinnedWorktreesInGroups === true ? 'duplicate-in-groups' : 'single-location'
+  return getSectionPinnedDisplayPolicy(
+    settings?.showPinnedWorktreesInGroups === true ? 'duplicate-in-groups' : 'single-location',
+    groupBy
+  )
 }
 
 /** Which glyph a group header draws; each client maps it to its own icon and tone. */

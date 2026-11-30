@@ -75,15 +75,19 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   if (!occurrence) {
     return []
   }
-  const keys = [`host:${hostId}`]
+  const keys: string[] = []
+  let root = args.worktree
   let ancestor = occurrence.parent
   while (ancestor) {
     keys.push(getWorktreeLineageGroupKey(ancestor.row))
-    // A nested child sits in its lineage root's host section, which may be another machine.
-    keys.push(
-      `host:${getWorktreeExecutionHostId(ancestor.row, args.repoMap.get(ancestor.row.repoId), args.defaultHostId)}`
-    )
+    root = ancestor.row
     ancestor = ancestor.parent
+  }
+  // Only Group by Host draws host sections; a nested row sits in its lineage root's.
+  if (args.groupBy === 'host') {
+    keys.push(
+      `host:${getWorktreeExecutionHostId(root, args.repoMap.get(root.repoId), args.defaultHostId)}`
+    )
   }
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {

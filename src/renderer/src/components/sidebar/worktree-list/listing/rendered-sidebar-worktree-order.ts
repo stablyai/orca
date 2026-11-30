@@ -19,7 +19,6 @@ import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import {
   getPinnedWorktreeDisplayPolicy,
   getSectionGroupBy,
-  getSectionPinnedDisplayPolicy,
   type ImportedWorktreesCardCandidate,
   type NewExternalWorktreesInboxCandidate,
   type PendingCreationRef
@@ -49,10 +48,7 @@ const EMPTY_INBOX_BY_REPO: ReadonlyMap<string, NewExternalWorktreesInboxCandidat
 const EMPTY_PENDING_CREATIONS: readonly PendingCreationRef[] = []
 
 function getSidebarPinnedDisplayPolicy(state: AppState) {
-  return getSectionPinnedDisplayPolicy(
-    getPinnedWorktreeDisplayPolicy(state.settings),
-    resolveWorkspaceGroupBy(state)
-  )
+  return getPinnedWorktreeDisplayPolicy(state.settings, resolveWorkspaceGroupBy(state))
 }
 
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
