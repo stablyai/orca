@@ -81,13 +81,6 @@ export async function startWorker(
     startParams.on || startParams.terminal
       ? undefined
       : await snapshotCoordinatorChatPermission(orchestrationCaller, runtime, startParams)
-  if (startParams.permission && !parentPermission?.ownerTurn) {
-    throw new OrchestrationError(
-      'permission_denied',
-      'Only a coordinator chat acting for its owner can use --permission.',
-      { effectsApplied: false }
-    )
-  }
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)

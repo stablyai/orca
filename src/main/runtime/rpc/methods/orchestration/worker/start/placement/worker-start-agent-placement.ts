@@ -10,7 +10,6 @@ import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-laun
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
-import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { WORKER_START_VOCABULARY } from '../../../structured-workers/orchestration-worker-start-mode'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { tearDownFailedWorkerStart } from '../readiness/failed-worker-start-teardown'
@@ -237,13 +236,7 @@ function launchedWorkerReceipt(
   if (!session) {
     return args.launch.receipt
   }
-  const seededPermission =
-    args.params.permission === session.permissionMode ? args.params.permission : undefined
-  const receipt = structuredWorkerLaunchReceipt(
-    args.launch.receipt,
-    session.options,
-    seededPermission
-  )
+  const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)
   recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
   return receipt
 }
@@ -271,9 +264,7 @@ function workerSurfaceFactory(
         worktreeId,
         agent,
         dispatchId: args.dispatchId,
-        parentPermission: args.params.permission
-          ? { agent, mode: args.params.permission }
-          : args.parentPermission,
+        parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects
       })
@@ -285,9 +276,6 @@ function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
-      if (args.params.permission) {
-        throw new OrchestrationError('agent_unconfigured', 'The Codex retry could not open a chat.')
-      }
       recordSurfaceStage(worktreeId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,

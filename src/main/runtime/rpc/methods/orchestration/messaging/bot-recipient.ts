@@ -12,6 +12,7 @@ import { readBotConversationActsFor } from '../../../../../bots/bot-conversation
 import {
   readBotActingTurn,
   type BotActingTurn,
+  type BotActingTurnLookups,
   type BotRequestConversation
 } from '../../../../../bots/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
@@ -282,13 +283,12 @@ async function readOwnActingSender(
 }
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
- *  `opening` reads the message about to open a turn. `latestOnly` excludes historical authority. */
+ *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
 export async function readBotTurn(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
-  opening?: AgentJournalMessageItem,
-  options?: { latestOnly: true }
+  opening?: AgentJournalMessageItem
 ): Promise<{
   turn: BotActingTurn
   conversation: BotRequestConversation | null
@@ -302,7 +302,7 @@ export async function readBotTurn(
   const host = await requireStructuredHost(runtime)
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   let recorded = readBotConversationActsFor(runtime, root)
-  if (!recorded && !options?.latestOnly) {
+  if (!recorded) {
     // Conversations from before Orca recorded this, and ones a person opened: their first message
     // says, and is kept as the record.
     const first = await readFirstMessageActsFor(db, host.journalReads(root), workspaceId)
@@ -312,25 +312,30 @@ export async function readBotTurn(
     }
   }
   const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
-  const lookups = {
+  const lookups = botTurnLookups(runtime, db, sessionId, conversation, actsFor)
+  const turn = opening
+    ? readBotActingTurn([openingItem(opening)], lookups, [])
+    : await readNewestBotActingTurn(await host.journalReads(sessionId), lookups)
+  // The prompt that opened the turn names its event; a conversation an automation or request started keeps it.
+  const triggeredBy = turn.triggeredBy ?? recorded?.triggeredBy ?? null
+  return { turn, conversation, actsFor, triggeredBy }
+}
+
+export function botTurnLookups(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  sessionId: string,
+  conversation: BotRequestConversation | null,
+  actsFor: BotRequestAsker[]
+): BotActingTurnLookups {
+  return {
     isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>
       automationPlace(runtime, sessionId, run, conversation),
-    conversationWorkspaceId: workspaceId
+    conversationWorkspaceId: conversation ? workspaceOf(conversation.externalId) : null
   }
-  const turn = opening
-    ? readBotActingTurn([openingItem(opening)], lookups, [])
-    : await readNewestBotActingTurn(
-        await host.journalReads(sessionId),
-        lookups,
-        undefined,
-        !options?.latestOnly
-      )
-  // The prompt that opened the turn names its event; a conversation an automation or request started keeps it.
-  const triggeredBy = turn.triggeredBy ?? recorded?.triggeredBy ?? null
-  return { turn, conversation, actsFor, triggeredBy }
 }
 
 /** A message not yet in the journal, as the one row of the turn it opens. */

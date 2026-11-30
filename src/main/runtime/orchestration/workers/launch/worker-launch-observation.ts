@@ -10,8 +10,7 @@ const selection = lazyZodSchema(() =>
   z.object({
     agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH).nullable()),
     model: salvagedOptional('model', z.string().nullable()),
-    effort: salvagedOptional('effort', z.string().nullable()),
-    seededPermission: salvagedOptional('seededPermission', z.literal('full-access'))
+    effort: salvagedOptional('effort', z.string().nullable())
   })
 )
 const launch = lazyZodSchema(() =>

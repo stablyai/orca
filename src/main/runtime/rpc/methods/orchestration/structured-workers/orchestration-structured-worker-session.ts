@@ -137,7 +137,6 @@ export async function createStructuredWorkerSession(args: {
   host: StructuredAgentSessionHost
   /** The lease the create was admitted at. */
   fence: number
-  permissionMode: AgentSessionRecord['permissionMode']
   /** The provider options the session launches with: the dispatch's own over the seeded saved selection, or in its place for a leveled Antigravity model, which a saved listing turns into its family and effort. */
   options?: Readonly<Record<string, string>>
 }> {
@@ -196,13 +195,7 @@ export async function createStructuredWorkerSession(args: {
     }
     const options = await seedListedAntigravityFamily(host, record)
     ensureStructuredWorkerSessionBinding(identity)
-    return {
-      identity,
-      host,
-      fence: created.value.fence,
-      options,
-      permissionMode: record.permissionMode
-    }
+    return { identity, host, fence: created.value.fence, options }
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
     structuredWorkerIdentities.forget(identity.handle)

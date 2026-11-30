@@ -35,7 +35,6 @@ export const WorkerStartParams = lazyZodSchema(() =>
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
-      permission: z.literal('full-access').optional(),
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
@@ -74,21 +73,6 @@ export const WorkerStartParams = lazyZodSchema(() =>
           path: ['retryOf'],
           message:
             '--retry-of needs --task <task_id> naming the failed Task; --spec creates a new one'
-        })
-      }
-      if (
-        params.permission &&
-        (!params.retryOf ||
-          params.on ||
-          params.terminal ||
-          params.worktree === 'new-child' ||
-          params.worktree === 'new-top-level')
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['permission'],
-          message:
-            '--permission requires --retry-of in an existing local workspace without --terminal'
         })
       }
     })

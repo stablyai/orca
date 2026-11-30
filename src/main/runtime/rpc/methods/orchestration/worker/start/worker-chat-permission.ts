@@ -9,86 +9,111 @@ import {
   type OrchestrationEntryCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
-import { readBotConversationActsFor } from '../../../../../../bots/bot-conversation-acts-for'
 import { turnActsForOwner } from '../../../../../../bots/bot-request-asker'
-import { canonicalOrcaSessionId } from '../../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import { readBotTurn } from '../../messaging/bot-recipient'
+import { readAcceptedBotTurn } from '../../messaging/bot-accepted-turn'
 
 export type CoordinatorChatPermission = {
-  agent: string
+  /** The coordinator chat's agent; absent when Orca could not read one. */
+  agent?: string
   mode: AgentChatPermissionChoice
   /** The coordinator's running turn acts for the owner, as Orca verified it. */
   ownerTurn?: true
 }
 
+const ASK: CoordinatorChatPermission = { mode: 'ask' }
+
+/**
+ * What a chat worker started on this host inherits from its coordinator. Enforced here: a fresh
+ * structured start from a coordinator chat (an unreadable or unsupported chat reads as Ask) and a
+ * paired Orca's chat-lineage start (no requester proof crosses the pairing, so Ask). A terminal
+ * coordinator, and a paired one outside a chat lineage, keep the new-chat default. Not enforced: a
+ * follow-up into a retained or reopened worker chat keeps that chat's own saved mode, and a paired
+ * server too old to read this applies its own default.
+ */
 export async function snapshotCoordinatorChatPermission(
   caller: OrchestrationEntryCaller | undefined,
   runtime: OrcaRuntimeService,
-  start: { agent?: string; permission?: 'full-access' }
+  start: { agent?: string; chatLineage?: true }
 ): Promise<CoordinatorChatPermission | undefined> {
+  if (caller?.kind === 'peer') {
+    return start.chatLineage ? ASK : undefined
+  }
   const session = sessionCallerOf(caller)
-  const host = session && getStructuredAgentSessionHost()
-  if (!session || !host) {
+  if (!session) {
     return undefined
   }
+  const host = getStructuredAgentSessionHost()
   const { sessionId } = session
-  const record = host.deps.store.getRecord(sessionId)
-  if (!record) {
-    return undefined
-  }
-  const support = agentChatPermissionModes(record.provider)
-  if (!support) {
-    return undefined
+  const record = host?.deps.store.getRecord(sessionId)
+  const support = record && agentChatPermissionModes(record.provider)
+  if (!host || !record || !support) {
+    return ASK
   }
   const saved = savedChatPermissionMode(support, record.permissionMode)
   const { adapter } = host.deps
   const launch = host.reads.childLaunchPermissionMode(sessionId)
   const requiresAcquisition = adapter.permissionModeRequiresAcquisition?.(sessionId, saved)
-  const running = saved === 'own' ? launch : (adapter.runningPermissionMode?.(sessionId) ?? launch)
-  const pending =
-    saved === 'own'
-      ? (requiresAcquisition ?? (running !== undefined && running !== saved))
-      : requiresAcquisition === true || (running !== undefined && running !== saved)
-  const permission: CoordinatorChatPermission = {
-    agent: record.provider,
-    mode: pending ? 'ask' : saved
-  }
-  if (start.permission || (permission.mode === 'own' && start.agent !== record.provider)) {
-    const ownerTurn = await runningTurnActsForOwner(runtime, host, sessionId)
-    if (ownerTurn) {
-      return { ...permission, ownerTurn: true }
+  if (saved === 'own') {
+    const pending = requiresAcquisition ?? (launch !== undefined && launch !== 'own')
+    const permission: CoordinatorChatPermission = {
+      agent: record.provider,
+      mode: pending ? 'ask' : saved
     }
+    // Only another agent's worker reads the owner's turn: the same agent inherits the chat's own mode.
+    return !pending &&
+      start.agent !== record.provider &&
+      (await acceptedInputActsForOwner(runtime, host, sessionId))
+      ? { ...permission, ownerTurn: true }
+      : permission
   }
-  return permission
+  const running = adapter.runningPermissionMode?.(sessionId) ?? launch
+  const pending = requiresAcquisition === true || (running !== undefined && running !== saved)
+  return { agent: record.provider, mode: pending ? 'ask' : saved }
 }
 
-/** Require a live turn and either recorded provenance or a message the host owner typed. */
-async function runningTurnActsForOwner(
+/** The running turn's exact accepted input (its opener and the steers its provider took, never a
+ *  queued send) acts for the owner, and is unchanged across the decision. No running turn, a turn
+ *  only a worker's report woke, any unreadable read, or any change reads as not the owner. */
+async function acceptedInputActsForOwner(
   runtime: OrcaRuntimeService,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: OrcaSessionId
 ): Promise<boolean> {
   try {
-    const recorded = readBotConversationActsFor(runtime, canonicalOrcaSessionId(sessionId))
-    const active = (await host.reads.currentWorkAtRest(sessionId))?.activeTurnId()
-    if (!active) {
+    const work = await host.reads.currentWorkAtRest(sessionId)
+    const active = work?.activeTurn()
+    if (!work || !active) {
       return false
     }
-    const { turn } = await readBotTurn(
-      runtime,
-      runtime.getOrchestrationDb(),
-      sessionId,
-      undefined,
-      {
-        latestOnly: true
-      }
-    )
+    const reads = await host.journalReads(sessionId)
+    const accepted = async (through: number) => {
+      const read = await reads.turnAttribution(active.turnId, through)
+      return read.turnItemId === active.item.itemId && read.cursor.epoch === work.cursor.epoch
+        ? (read.messages ?? [])
+        : []
+    }
+    const messages = await accepted(work.cursor.sequence)
+    if (messages.length === 0) {
+      return false
+    }
+    const sends = await Promise.all(messages.map((item) => reads.acceptedSendOfRow(item.itemId)))
+    const turn = readAcceptedBotTurn(runtime, runtime.getOrchestrationDb(), sessionId, {
+      messages,
+      submissions: sends.filter((send) => send !== null)
+    })
+    if (!turn || !turnActsForOwner(turn)) {
+      return false
+    }
+    // The same turn still runs and has taken no input since it was read.
+    const after = await host.reads.currentWorkAtRest(sessionId)
+    if (after?.activeTurn()?.item.itemId !== active.item.itemId) {
+      return false
+    }
+    const now = await accepted(after.cursor.sequence)
     return (
-      turn.rootItemId !== null &&
-      (recorded !== undefined || turn.typedByOwner === true) &&
-      turnActsForOwner(turn) &&
-      (await host.reads.currentWorkAtRest(sessionId))?.activeTurnId() === active
+      now.length === messages.length &&
+      now.every((item, index) => item.itemId === messages[index]?.itemId)
     )
   } catch {
     return false

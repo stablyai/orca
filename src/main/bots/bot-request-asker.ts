@@ -246,109 +246,9 @@ export function readBotActingTurnWithin(
   const sends = personSendsOf(submissions)
   // A turn only worker mail woke reads an older turn's askers, never its place: its work is no thread's.
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
-    const readings = window.map((item) => ({ item, reading: readItem(item.body, lookups) }))
-    const carried = window.flatMap((item) =>
-      carriedAskersOf(item.body, lookups.conversationWorkspaceId)
-    )
-    const typedByAnother = window.some(typedOnAnotherDevice)
-    const requestIds = readings.flatMap((entry) =>
-      entry.reading.kind === 'request' ? entry.reading.messageIds : []
-    )
-    const first = readings.find((entry) => entry.reading.kind === 'request')
-    if (first) {
-      // The people each request was for, from Orca's records, never the sending bot's text; with the
-      // conversation's and anyone stamped in the same turn, so a mixed turn is held to the least trusted.
-      const records = requestIds.map((messageId) => lookups.botRequestActsFor(messageId))
-      const origin = records.find((record) => record?.origin)?.origin
-      const originPlace = requestsOriginPlace(
-        records.filter((record) => !record?.wantsNothing).map((record) => record?.originPlace),
-        index > 0 ||
-          readings.some(
-            (entry) => entry.reading.kind === 'asker' || entry.reading.kind === 'conversation'
-          )
-      )
-      const fromRequests = records.flatMap((record): BotRequestAsker[] =>
-        record && record.askers.length > 0 ? record.askers : [{ kind: 'unknown' }]
-      )
-      const stamped = readings.flatMap((entry) =>
-        entry.reading.kind === 'asker' ? [entry.reading.asker] : []
-      )
-      return {
-        rootItemId: first.item.itemId,
-        askers: distinctAskers([
-          ...lookups.conversationActsFor,
-          ...fromRequests,
-          ...stamped,
-          ...carried
-        ]),
-        askedBy: requestTurnAskedBy(records, window, sends, typedByAnother),
-        request: null,
-        actingOnRequestId: requestIds[0] ?? null,
-        requestIds,
-        wokenAt: null,
-        ...(typedByAnother ? { typedByAnother: true as const } : {}),
-        ...(origin ? { origin } : {}),
-        ...(originPlace ? { originPlace } : {})
-      }
-    }
-    const openers = readings.flatMap((entry) =>
-      entry.reading.kind === 'asker' || entry.reading.kind === 'conversation'
-        ? [{ item: entry.item, reading: entry.reading }]
-        : []
-    )
-    const opener = openers[0]
-    if (opener) {
-      const stamped = openers.flatMap((entry): BotRequestAsker[] =>
-        entry.reading.kind === 'asker' ? [entry.reading.asker] : []
-      )
-      // An event's automation prompt acts for the automation's creator; the event itself is content.
-      const [origin] = openers.flatMap((entry) =>
-        entry.reading.kind === 'conversation' && entry.reading.triggeredBy
-          ? [entry.reading.triggeredBy]
-          : []
-      )
-      // An automation's run acts for the owner wherever it lands; an older run's prompt asks for whom its
-      // conversation acts; an unstamped message is the owner's own.
-      const ran = openers.some(
-        (entry) => entry.reading.kind === 'conversation' && entry.reading.run
-      )
-      // Only the newest turn: one a worker's report reads back to is not the turn now running.
-      const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
-      // A paired device Orca can't place as the owner asked as someone it can't name.
-      const askedBy = openers.flatMap((entry): readonly BotRequestAsker[] =>
-        entry.reading.kind === 'asker'
-          ? [entry.reading.asker]
-          : entry.reading.kind === 'conversation' && entry.reading.run
-            ? OWNER_ACTS_FOR
-            : entry.item.body.kind === 'message' && entry.item.body.memorySource
-              ? lookups.conversationActsFor
-              : typedOnAnotherDevice(entry.item)
-                ? [{ kind: 'unknown' }]
-                : OWNER_ACTS_FOR
-      )
-      return {
-        rootItemId: opener.item.itemId,
-        // Anyone stamped in the same turn still holds a mixed turn to the least trusted.
-        askers: distinctAskers([
-          ...(ran ? OWNER_ACTS_FOR : lookups.conversationActsFor),
-          ...stamped,
-          ...carried
-        ]),
-        askedBy: distinctAskers(askedBy),
-        request: requestTextOf(opener.item.body),
-        actingOnRequestId: null,
-        requestIds: [],
-        wokenAt: opener.reading.wokenAt ?? null,
-        ...(index === 0
-          ? originOf(openers.map((entry) => entry.reading.wokenAt ?? undefined))
-          : {}),
-        ...(typedByOwner ? { typedByOwner: true as const } : {}),
-        ...(typedByAnother ? { typedByAnother: true as const } : {}),
-        ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy
-          ? { triggeredBy: opener.reading.triggeredBy }
-          : {}),
-        ...(origin ? { origin } : {})
-      }
+    const turn = readTurnWindow(window, index, lookups, sends)
+    if (turn) {
+      return turn
     }
   }
   if (newestTurns !== null) {
@@ -364,6 +264,118 @@ export function readBotActingTurnWithin(
     requestIds: [],
     wokenAt: null
   }
+}
+
+/** One turn's messages, such as exactly those the running turn accepted (its opener and the steers
+ *  its provider took) with `sends` over their submissions; `index` 0 is the newest turn. Null when
+ *  no message in it opened a turn, such as a turn only a worker's report woke. */
+export function readTurnWindow(
+  window: readonly AgentJournalRenderItem[],
+  index: number,
+  lookups: BotActingTurnLookups,
+  sends: ReturnType<typeof personSendsOf>
+): BotActingTurn | null {
+  const readings = window.map((item) => ({ item, reading: readItem(item.body, lookups) }))
+  const carried = window.flatMap((item) =>
+    carriedAskersOf(item.body, lookups.conversationWorkspaceId)
+  )
+  const typedByAnother = window.some(typedOnAnotherDevice)
+  const requestIds = readings.flatMap((entry) =>
+    entry.reading.kind === 'request' ? entry.reading.messageIds : []
+  )
+  const first = readings.find((entry) => entry.reading.kind === 'request')
+  if (first) {
+    // The people each request was for, from Orca's records, never the sending bot's text; with the
+    // conversation's and anyone stamped in the same turn, so a mixed turn is held to the least trusted.
+    const records = requestIds.map((messageId) => lookups.botRequestActsFor(messageId))
+    const origin = records.find((record) => record?.origin)?.origin
+    const originPlace = requestsOriginPlace(
+      records.filter((record) => !record?.wantsNothing).map((record) => record?.originPlace),
+      index > 0 ||
+        readings.some(
+          (entry) => entry.reading.kind === 'asker' || entry.reading.kind === 'conversation'
+        )
+    )
+    const fromRequests = records.flatMap((record): BotRequestAsker[] =>
+      record && record.askers.length > 0 ? record.askers : [{ kind: 'unknown' }]
+    )
+    const stamped = readings.flatMap((entry) =>
+      entry.reading.kind === 'asker' ? [entry.reading.asker] : []
+    )
+    return {
+      rootItemId: first.item.itemId,
+      askers: distinctAskers([
+        ...lookups.conversationActsFor,
+        ...fromRequests,
+        ...stamped,
+        ...carried
+      ]),
+      askedBy: requestTurnAskedBy(records, window, sends, typedByAnother),
+      request: null,
+      actingOnRequestId: requestIds[0] ?? null,
+      requestIds,
+      wokenAt: null,
+      ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(origin ? { origin } : {}),
+      ...(originPlace ? { originPlace } : {})
+    }
+  }
+  const openers = readings.flatMap((entry) =>
+    entry.reading.kind === 'asker' || entry.reading.kind === 'conversation'
+      ? [{ item: entry.item, reading: entry.reading }]
+      : []
+  )
+  const opener = openers[0]
+  if (opener) {
+    const stamped = openers.flatMap((entry): BotRequestAsker[] =>
+      entry.reading.kind === 'asker' ? [entry.reading.asker] : []
+    )
+    // An event's automation prompt acts for the automation's creator; the event itself is content.
+    const [origin] = openers.flatMap((entry) =>
+      entry.reading.kind === 'conversation' && entry.reading.triggeredBy
+        ? [entry.reading.triggeredBy]
+        : []
+    )
+    // An automation's run acts for the owner wherever it lands; an older run's prompt asks for whom its
+    // conversation acts; an unstamped message is the owner's own.
+    const ran = openers.some((entry) => entry.reading.kind === 'conversation' && entry.reading.run)
+    // Only the newest turn: one a worker's report reads back to is not the turn now running.
+    const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
+    // A paired device Orca can't place as the owner asked as someone it can't name.
+    const askedBy = openers.flatMap((entry): readonly BotRequestAsker[] =>
+      entry.reading.kind === 'asker'
+        ? [entry.reading.asker]
+        : entry.reading.kind === 'conversation' && entry.reading.run
+          ? OWNER_ACTS_FOR
+          : entry.item.body.kind === 'message' && entry.item.body.memorySource
+            ? lookups.conversationActsFor
+            : typedOnAnotherDevice(entry.item)
+              ? [{ kind: 'unknown' }]
+              : OWNER_ACTS_FOR
+    )
+    return {
+      rootItemId: opener.item.itemId,
+      // Anyone stamped in the same turn still holds a mixed turn to the least trusted.
+      askers: distinctAskers([
+        ...(ran ? OWNER_ACTS_FOR : lookups.conversationActsFor),
+        ...stamped,
+        ...carried
+      ]),
+      askedBy: distinctAskers(askedBy),
+      request: requestTextOf(opener.item.body),
+      actingOnRequestId: null,
+      requestIds: [],
+      wokenAt: opener.reading.wokenAt ?? null,
+      ...(index === 0 ? originOf(openers.map((entry) => entry.reading.wokenAt ?? undefined)) : {}),
+      ...(typedByOwner ? { typedByOwner: true as const } : {}),
+      ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy
+        ? { triggeredBy: opener.reading.triggeredBy }
+        : {}),
+      ...(origin ? { origin } : {})
+    }
+  }
+  return null
 }
 
 /** Whether the turn acts for the owner: the owner typed it at the host's window, or everyone it acts
