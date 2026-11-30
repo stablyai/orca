@@ -4691,6 +4691,7 @@
         "9abc59f814": "Aktualisierung verfügbar",
         "aad383aecc": "Versionshinweise",
         "b1d867f4fb": "Terminal-Sitzungen werden während der Aktualisierung nicht unterbrochen.",
+        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen.",
         "09a55c39b5": "Wird installiert…",
         "ea2a41adbe": "Die neueste Version ist installiert.",
         "ba5ffc949c": "Es wird nach Aktualisierungen gesucht…",
@@ -21006,7 +21007,15 @@
         "ownershipUnknownShort": "Noch nicht bereit.",
         "notAttachedShort": "Keine Verbindung.",
         "dispatchRejectedShort": "Der Agent hat abgelehnt.",
-        "unsupportedShort": "Orca kann ihn nicht fortsetzen."
+        "unsupportedShort": "Orca kann ihn nicht fortsetzen.",
+        "mayStillRunShort": "Sein Agent läuft möglicherweise noch.",
+        "notSignedInShort": "Nicht angemeldet.",
+        "notInstalledShort": "Der Agent ist nicht installiert.",
+        "conversationGoneShort": "Die gespeicherte Unterhaltung ist weg.",
+        "otherAccountShort": "Die Unterhaltung liegt in einem anderen Konto.",
+        "folderGoneShort": "Der Ordner ist weg.",
+        "startFailedShort": "Der Agent ist nicht gestartet.",
+        "commandNotRunnableShort": "Sein Befehl in den Einstellungen hat den Agent nicht gestartet."
       }
     },
     "i18n": {
@@ -21561,6 +21570,8 @@
         "orcaStopUpdate": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet.",
         "orcaStopQuit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
         "orcaStopCrash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
+        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
         "orcaStopRemote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
         "orcaStopCanContinue": "Die Unterhaltung kann fortgesetzt werden.",
         "orcaStopUnnamedServer": "dem entfernten Server",

@@ -20532,6 +20532,7 @@
         "9abc59f814": "Atualização Disponível",
         "aad383aecc": "Notas da versão",
         "b1d867f4fb": "Suas sessões de terminal não serão interrompidas durante a atualização.",
+        "2d6c3703a9": "Suas sessões de terminal e a maioria dos chats não serão interrompidas durante a atualização.",
         "09a55c39b5": "Instalando...",
         "ea2a41adbe": "Você está na versão mais recente.",
         "ba5ffc949c": "Verificando atualizações...",
@@ -22198,7 +22199,15 @@
         "ownershipUnknownShort": "Ainda não está pronto para retomar.",
         "notAttachedShort": "Não reconectou.",
         "dispatchRejectedShort": "O agente se recusou a continuar.",
-        "unsupportedShort": "O Orca não pode retomar este agente."
+        "unsupportedShort": "O Orca não pode retomar este agente.",
+        "mayStillRunShort": "O agente pode ainda estar em execução.",
+        "notSignedInShort": "Sem sessão iniciada.",
+        "notInstalledShort": "O agente não está instalado.",
+        "conversationGoneShort": "A conversa salva não existe mais.",
+        "otherAccountShort": "A conversa está em outra conta.",
+        "folderGoneShort": "A pasta não existe mais.",
+        "startFailedShort": "O agente não iniciou.",
+        "commandNotRunnableShort": "O comando nas Configurações não iniciou o agente."
       }
     },
     "startup": {
@@ -22395,6 +22404,8 @@
         "orcaStopUpdate": "O Orca em {{machine}} reiniciou para uma atualização enquanto esta resposta estava em andamento.",
         "orcaStopQuit": "O Orca em {{machine}} foi fechado enquanto esta resposta estava em andamento.",
         "orcaStopCrash": "O Orca em {{machine}} parou inesperadamente enquanto esta resposta estava em andamento.",
+        "orcaStopReboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
+        "orcaStopRebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
         "orcaStopRemote": "O Orca em {{machine}} parou enquanto esta resposta estava em andamento.",
         "orcaStopCanContinue": "Você pode continuar nesta conversa.",
         "orcaStopUnnamedServer": "o servidor remoto",
