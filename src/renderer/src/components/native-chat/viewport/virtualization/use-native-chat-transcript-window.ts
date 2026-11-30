@@ -26,6 +26,7 @@ export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
 
 const FALLBACK_ROW_PX = 48
 const KEPT_ROW_SIZE_SETS = 2
+type KeptRowSizes = { width: number | undefined; rows: VirtualItem[] }
 
 export type NativeChatTranscriptWindow = {
   virtualItems: VirtualItem[]
@@ -102,13 +103,15 @@ export function useNativeChatTranscriptWindow({
   const scaledGapPx = NATIVE_CHAT_ROW_GAP_PX * typography.spacingScale
   const [jumpDrawnAbovePx, setJumpDrawnAbovePx] = useState(0)
   // Why: a reopened chat mounts the rows it showed at their measured heights, so mounting reads no layout per
-  // row. Only rows on screen when it was left are kept: they mount again, so the ResizeObserver corrects any
-  // that changed, and rows never re-mounted stay estimates rather than stale "measured" sizes.
-  const keptRows = useNativeChatViewMemory<VirtualItem[]>(
+  // row. Only rows on screen when it was left are kept, and only while they mount again at the same width (the
+  // ResizeObserver re-checks each), so no row keeps a stale "measured" height.
+  const keptRows = useNativeChatViewMemory<KeptRowSizes>(
     `row-sizes:${typography.spacingScale}`,
     KEPT_ROW_SIZE_SETS
   )
-  const [initialMeasurementsCache] = useState(() => keptRows.saved ?? [])
+  const [kept] = useState(() => keptRows.saved)
+  // The virtualizer adopts this array as its own, so each view gets a fresh one.
+  const [initialMeasurementsCache] = useState(() => kept?.rows.slice() ?? [])
   // Keep offscreen sizes as estimates through reflows; ResizeObserver refreshes mounted rows.
   const virtualizer = useVirtualizer({
     count: slots.length,
@@ -143,14 +146,29 @@ export function useNativeChatTranscriptWindow({
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
   const keepRows = keptRows.write
+  useLayoutEffect(() => {
+    if (!kept) {
+      return
+    }
+    // Before the first paint: drop kept heights unless every kept row mounted again at the same width.
+    const mounted = new Set(virtualizer.getVirtualItems().map((item) => item.key))
+    if (
+      scrollRef.current?.clientWidth !== kept.width ||
+      kept.rows.some((item) => !mounted.has(item.key))
+    ) {
+      virtualizer.measure()
+    }
+  }, [kept, scrollRef, virtualizer])
   useLayoutEffect(
     () => () => {
       const shown = virtualizer
         .getVirtualItems()
         .filter((item) => virtualizer.itemSizeCache.has(item.key))
-      keepRows(shown.length > 0 ? shown : undefined)
+      keepRows(
+        shown.length > 0 ? { width: scrollRef.current?.clientWidth, rows: shown } : undefined
+      )
     },
-    [keepRows, virtualizer]
+    [keepRows, scrollRef, virtualizer]
   )
   const finishReaderTakeover = useCallback(() => {
     if (readerTakeoverFrameRef.current !== null) {
