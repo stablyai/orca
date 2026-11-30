@@ -60,6 +60,19 @@ export class StructuredMailBurstWait {
     }
   ) {}
 
+  /** A wait still holds: checked before a pass reads the mailbox's mail, so arrivals inside the
+   *  window don't each reread it. Mail that needs action, or the chat working, ends the hold. */
+  async holding(db: OrchestrationDb, mailboxHandle: string, sessionId: string): Promise<boolean> {
+    const waiting = this.waiting.get(mailboxHandle)
+    return (
+      waiting !== undefined &&
+      !waiting.fired &&
+      !actionPending(db, mailboxHandle) &&
+      (await this.deps.idle(sessionId).catch(() => false)) === true &&
+      this.waiting.get(mailboxHandle) === waiting
+    )
+  }
+
   /** FYI-only mail to an idle chat waits a moment for the rest of its burst. Mail that needs action
    *  never waits, and takes the waiting mail with it. */
   async waits(

@@ -228,6 +228,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
         return
       }
+      if (await this.burst.holding(db, mailboxHandle, target.sessionId)) {
+        this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
+        return
+      }
       const batch = selectOwnedMail(this.deps, {
         db,
         mailboxHandle,

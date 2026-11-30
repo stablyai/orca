@@ -21,8 +21,29 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
+import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
+
+/** The same admission with each message's report item read once, however its batch splits. */
+function withItemReads<TWaiter extends OrchestrationMessageWaiter>(
+  ctx: StructuredMailCardAdmission<TWaiter>
+): StructuredMailCardAdmission<TWaiter> {
+  const read = ctx.deps.reportItem
+  if (!read) {
+    return ctx
+  }
+  const items = new Map<string, Promise<BotItemReportFact | null>>()
+  const reportItem = (db: OrchestrationDb, message: MessageRow) => {
+    let item = items.get(message.id)
+    if (!item) {
+      item = read(db, message).catch(() => null)
+      items.set(message.id, item)
+    }
+    return item
+  }
+  return { ...ctx, deps: { ...ctx.deps, reportItem } }
+}
 
 export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWaiter> = {
   deps: StructuredPointerDeliveryDependencies<TWaiter>
@@ -61,10 +82,13 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     return 'next'
   }
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
-  const readItem = ctx.deps.reportItem
-  const reportItems = readItem
-    ? await Promise.all(members.map((message) => readItem(db, message).catch(() => null)))
-    : members.map(() => null)
+  const reportItems: (BotItemReportFact | null)[] = []
+  for (const message of members) {
+    // One at a time, as one card per message read them; a split reuses them (`withItemReads`).
+    reportItems.push(
+      ctx.deps.reportItem ? await ctx.deps.reportItem(db, message).catch(() => null) : null
+    )
+  }
   const fence = ctx.deps.host.currentFence(sessionId)
   if (fence === null) {
     return 'park'
@@ -214,7 +238,7 @@ function solo(message: MessageRow): boolean {
 /** A pass's selected mail as few cards as it can be, oldest first: runs between solo messages fold,
  *  and messages Orca withdrew from a waiting card go back as one card in that card's place. */
 export async function admitStructuredMailBatch<TWaiter extends OrchestrationMessageWaiter>(
-  ctx: StructuredMailCardAdmission<TWaiter>,
+  base: StructuredMailCardAdmission<TWaiter>,
   db: OrchestrationDb,
   mailboxHandle: string,
   target: StructuredPointerTarget,
@@ -222,6 +246,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   senderSnapshot: SenderSnapshotResolver,
   replaced: ReadonlyMap<string, string>
 ): Promise<StructuredMailAdmitStep> {
+  const ctx = withItemReads(base)
   const cards: { members: MessageRow[]; replaces?: string }[] = []
   for (const message of batch) {
     const replaces = replaced.get(message.id)
@@ -259,13 +284,14 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
 
 /** Earlier cards made again, each as one card, oldest first by their messages' sequence. */
 export async function resendStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
-  ctx: StructuredMailCardAdmission<TWaiter>,
+  base: StructuredMailCardAdmission<TWaiter>,
   db: OrchestrationDb,
   mailboxHandle: string,
   target: StructuredPointerTarget,
   resend: readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver
 ): Promise<StructuredMailAdmitStep> {
+  const ctx = withItemReads(base)
   const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
   for (const again of resend) {
     if (again.row.session_id !== target.sessionId) {
