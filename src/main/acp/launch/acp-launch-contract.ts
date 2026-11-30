@@ -42,10 +42,10 @@ export type AcpLaunchAccount = {
   /** False for a launch that signs in some other way (a key, gcloud), which no saved account names. */
   usedBy?(launch: { antigravityChatAuth?: AntigravityChatAuthConfig }): boolean
   /** A chat's process spawned on `key` (none: on a login no saved account names); `prepared` when
-   *  its preparation said so. */
+   *  its preparation said so; `relayed` when a terminal host runs it. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; relayed?: true }
   ): void
 }
 

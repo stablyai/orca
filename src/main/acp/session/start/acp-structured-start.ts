@@ -49,7 +49,7 @@ export async function startAcpStructuredSession(
       deps: deps,
       generation,
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch) => {
+      track: (connection, launch, relayed) => {
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
         // A kept agent's login is its own spawn's; this launch's preparation says nothing of it.
@@ -69,7 +69,8 @@ export async function startAcpStructuredSession(
         account?.spawned?.(connection, {
           sessionId,
           ...(accountKey === undefined ? {} : { key: accountKey }),
-          ...(login ? { prepared: login } : {})
+          ...(login ? { prepared: login } : {}),
+          ...(relayed ? { relayed: true as const } : {})
         })
       },
       onExit: (session) => {

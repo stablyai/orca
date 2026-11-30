@@ -9,7 +9,7 @@ type Vault = {
   selectedAccountId: string | null
   accounts: readonly { id: string; email: string | null }[]
 }
-/** How often an exit the host couldn't prove is checked against the terminal hosts' lists. */
+/** How often relayed agys whose exit the host couldn't prove are checked against the hosts' lists. */
 const UNPROVEN_EXIT_RECHECK_MS = 2 * 60_000
 
 /** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
@@ -30,11 +30,16 @@ export class AgyAccountSelection {
   private readVault: (() => Promise<unknown>) | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
-  /** A chat's agy whose exit the host couldn't prove: counted until that chat's next agy spawns or
-   *  every terminal host lists none running for the chat. */
+  /** A chat's agy whose exit the host couldn't prove: counted until that chat's next agy spawns or,
+   *  for a relayed one, every terminal host lists none running for the chat. */
   private readonly unproven = new Map<string, Process>()
   private readonly chats = new Map<Process, string>()
   private readonly exited = new WeakSet<Process>()
+  /** Exited unproven before `spawned` named its chat. */
+  private readonly lostBeforeSpawned = new WeakSet<Process>()
+  /** Run by a terminal host, so its lists can prove it gone. */
+  private readonly relayed = new WeakSet<Process>()
+  private recheck: ReturnType<typeof setTimeout> | null = null
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
@@ -111,40 +116,53 @@ export class AgyAccountSelection {
     process.onExit((exit) => {
       const chat = this.chats.get(process)
       this.chats.delete(process)
-      // Still counted as running: no restore of the selected login is trusted over it.
       this.exited.add(process)
-      if (exit?.outcomeLost && chat !== undefined && this.processes.has(process)) {
-        this.unproven.set(chat, process)
-        this.recheckUnproven(chat, process)
+      // Still counted as running: no restore of the selected login is trusted over it.
+      if (exit?.outcomeLost && this.processes.has(process)) {
+        if (chat === undefined) {
+          // A chat's `spawned` follows its start synchronously; anything else (a listing) ends here.
+          this.lostBeforeSpawned.add(process)
+          queueMicrotask(() => this.lostBeforeSpawned.delete(process) && this.ended(process))
+        } else {
+          this.holdUnproven(chat, process)
+        }
         return
       }
       this.ended(process)
     })
   }
 
+  private holdUnproven(chat: string, process: Process): void {
+    this.unproven.set(chat, process)
+    if (this.relayed.has(process)) {
+      this.recheckUnproven()
+    }
+  }
+
   // Why: a chat never sent to again would otherwise block the selected login's restore forever; a
   // timer alone could restore it under an agy still running detached, so the hosts' lists decide.
-  private recheckUnproven(chat: string, process: Process): void {
-    const held = () => this.unproven.get(chat) === process
-    setTimeout(() => {
-      if (!held()) {
-        return
-      }
-      void providerRelayRunningChats().then(
-        (running) => {
-          if (!held()) {
-            return
+  // Only a relayed agy is on them: one spawned directly stays held until its chat's next spawn.
+  private recheckUnproven(): void {
+    if (this.recheck) {
+      return
+    }
+    this.recheck = setTimeout(() => {
+      void providerRelayRunningChats()
+        .catch(() => null)
+        .then((running) => {
+          this.recheck = null
+          for (const [chat, process] of this.unproven) {
+            if (running && !running.has(chat) && this.relayed.has(process)) {
+              this.unproven.delete(chat)
+              this.ended(process)
+            }
           }
-          if (running && !running.has(chat)) {
-            this.unproven.delete(chat)
-            this.ended(process)
-          } else {
-            this.recheckUnproven(chat, process)
+          if ([...this.unproven.values()].some((process) => this.relayed.has(process))) {
+            this.recheckUnproven()
           }
-        },
-        () => held() && this.recheckUnproven(chat, process)
-      )
-    }, UNPROVEN_EXIT_RECHECK_MS).unref?.()
+        })
+    }, UNPROVEN_EXIT_RECHECK_MS)
+    this.recheck.unref?.()
   }
 
   private ended(process: Process): void {
@@ -158,12 +176,15 @@ export class AgyAccountSelection {
   /** A chat's agy spawned on `key`; one whose preparation failed says so in that chat. */
   readonly spawned = (
     process: Process,
-    chat: { sessionId: string; key?: string; prepared?: AgyPreparedLogin }
+    chat: { sessionId: string; key?: string; prepared?: AgyPreparedLogin; relayed?: true }
   ): void => {
     // The chat's agy again: one before it whose exit went unproven is gone now.
     const earlier = this.unproven.get(chat.sessionId)
     this.unproven.delete(chat.sessionId)
-    // One that already exited (before its attach finished) has nothing left to count.
+    if (chat.relayed) {
+      this.relayed.add(process)
+    }
+    // One that already exited (before its attach finished) is held only if that exit went unproven.
     if (!this.exited.has(process)) {
       this.chats.set(process, chat.sessionId)
     }
@@ -175,6 +196,9 @@ export class AgyAccountSelection {
     }
     if (earlier && earlier !== process) {
       this.ended(earlier)
+    }
+    if (this.lostBeforeSpawned.delete(process) && this.processes.has(process)) {
+      this.holdUnproven(chat.sessionId, process)
     }
     const { prepared } = chat
     if (prepared?.failure !== undefined) {
