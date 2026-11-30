@@ -39,6 +39,14 @@ describe('nextNativeChatAgentPresence', () => {
     expect(nextNativeChatAgentPresence(shellLeft, { ...gone, now: 50 }).exit?.at).toBe(50)
   })
 
+  it('does not report a suspended agent as exited on Linux or macOS', () => {
+    // Ctrl+Z: 128 + SIGTSTP is 148 on Linux and 146 on macOS; a resume would run the live session twice.
+    for (const exitCode of [148, 146]) {
+      const suspended = { agentGone: true, agentRunning: false, exitCode, sessionId: 'a', now: 10 }
+      expect(nextNativeChatAgentPresence(NATIVE_CHAT_AGENT_PRESENT, suspended).exit).toBeNull()
+    }
+  })
+
   it('names SIGKILL as a kill and other signal deaths by signal', () => {
     expect(nativeChatAgentExitWording(137)).toEqual({ kind: 'killed', code: 137 })
     expect(nativeChatAgentExitWording(143)).toEqual({

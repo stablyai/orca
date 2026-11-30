@@ -22061,7 +22061,27 @@
       "htmlView": "HTML 视图",
       "htmlViewCode": "代码",
       "htmlViewPreview": "预览",
-      "htmlViewPreviewWaiting": "此代码块完成后即可预览"
+      "htmlViewPreviewWaiting": "此代码块完成后即可预览",
+      "agentPresence": {
+        "exited": "{{agent}} 已不在此终端中运行。已暂停发送，以免内容输入到 shell 中。",
+        "exitedWithCode": "{{agent}} 已退出（退出码 {{code}}）。已暂停发送，以免内容输入到 shell 中。",
+        "stoppedBySignal": "{{agent}} 被 {{signal}} 停止（退出码 {{code}}）。已暂停发送，以免内容输入到 shell 中。",
+        "killed": "{{agent}} 被终止（退出码 {{code}}，通常是内存不足）。已暂停发送，以免内容输入到 shell 中。",
+        "restartedNewSession": "{{agent}} 已在新会话中重启。之前的消息不在其上下文中。",
+        "runningAgain": "{{agent}} 已重新运行。",
+        "resumeSession": "恢复会话",
+        "startNewSession": "开始新会话",
+        "resumePreviousSession": "恢复上一个会话",
+        "resuming": "正在恢复 {{agent}}…",
+        "starting": "正在启动新的 {{agent}} 会话…",
+        "failed": {
+          "noResume": "Orca 没有可在此终端中恢复的 {{agent}} 会话。请改为开始新会话。",
+          "heldElsewhere": "另一个终端已在运行此 {{agent}} 会话。",
+          "paneUnavailable": "此终端未在 Orca 窗口中打开，因此无法在其中重启 {{agent}}。",
+          "noLaunchCommand": "Orca 无法在此处生成启动 {{agent}} 的命令。",
+          "didNotStart": "{{agent}} 未启动。请检查终端，然后重试。"
+        }
+      }
     },
     "tab": {
       "bar": {

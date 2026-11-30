@@ -32,22 +32,34 @@ export type NativeChatAgentPresenceObservation = {
 
 export const NATIVE_CHAT_AGENT_PRESENT: NativeChatAgentPresence = { exit: null, restartFrom: null }
 
+/** Ctrl+Z, `kill -STOP` and background terminal reads or writes stop an agent without ending it; the shell reports
+ *  128 + SIGTSTP, SIGSTOP, SIGTTIN or SIGTTOU, numbered 20, 19, 21, 22 on Linux and 18, 17, 21, 22 on macOS. The
+ *  other signals in 17-19 (SIGCHLD, SIGCONT) never end a process, so the union names no real exit. */
+const SUSPENDED_AGENT_EXIT_CODES: ReadonlySet<number> = new Set([145, 146, 147, 148, 149, 150])
+
+/** The agent is stopped, not gone: offering to resume it would run its session twice. */
+export function isSuspendedAgentExitCode(exitCode: number | null | undefined): boolean {
+  return exitCode != null && SUSPENDED_AGENT_EXIT_CODES.has(exitCode)
+}
+
 /** Unknown evidence keeps the previous answer; the same answer returns the same object. */
 export function nextNativeChatAgentPresence(
   previous: NativeChatAgentPresence,
   observation: NativeChatAgentPresenceObservation
 ): NativeChatAgentPresence {
   const exitCode = observation.exitCode ?? null
+  // A suspended agent still holds its session; it comes back with `fg`, not a restart.
+  const agentGone = observation.agentGone && !isSuspendedAgentExitCode(exitCode)
   // Fresh running evidence after the exit wins over a shell-foreground report that hasn't moved since.
   if (previous.exit && observation.agentRunning) {
     const { sessionId, transcriptPath } = previous.exit
     return {
       exit: null,
       restartFrom: { sessionId, ...(transcriptPath ? { transcriptPath } : {}) },
-      ...(observation.agentGone ? { staleGone: { exitCode } } : {})
+      ...(agentGone ? { staleGone: { exitCode } } : {})
     }
   }
-  if (observation.agentGone) {
+  if (agentGone) {
     if (previous.staleGone?.exitCode === exitCode) {
       return previous
     }

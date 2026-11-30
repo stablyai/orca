@@ -24358,7 +24358,27 @@
         "reviewChanges_other": "Revisar {{count}} mudanças",
         "reviewChanges_many": "Revisar {{count}} mudanças"
       },
-      "tookOver": "Assumiu {{workspace}}"
+      "tookOver": "Assumiu {{workspace}}",
+      "agentPresence": {
+        "exited": "{{agent}} não está mais em execução neste terminal. O envio está pausado para que nada seja digitado no shell.",
+        "exitedWithCode": "{{agent}} saiu (saída {{code}}). O envio está pausado para que nada seja digitado no shell.",
+        "stoppedBySignal": "{{agent}} foi interrompido por {{signal}} (saída {{code}}). O envio está pausado para que nada seja digitado no shell.",
+        "killed": "{{agent}} foi encerrado à força (saída {{code}}, geralmente por falta de memória). O envio está pausado para que nada seja digitado no shell.",
+        "restartedNewSession": "{{agent}} reiniciou em uma nova sessão. As mensagens anteriores não fazem parte do contexto dele.",
+        "runningAgain": "{{agent}} está em execução novamente.",
+        "resumeSession": "Retomar sessão",
+        "startNewSession": "Iniciar nova sessão",
+        "resumePreviousSession": "Retomar sessão anterior",
+        "resuming": "Retomando {{agent}}…",
+        "starting": "Iniciando uma nova sessão do {{agent}}…",
+        "failed": {
+          "noResume": "O Orca não tem nenhuma sessão do {{agent}} para retomar neste terminal. Inicie uma nova sessão.",
+          "heldElsewhere": "Outro terminal já está executando esta sessão do {{agent}}.",
+          "paneUnavailable": "Este terminal não está aberto em uma janela do Orca, então o {{agent}} não pode ser reiniciado nele.",
+          "noLaunchCommand": "O Orca não conseguiu montar um comando para iniciar o {{agent}} aqui.",
+          "didNotStart": "O {{agent}} não iniciou. Verifique o terminal e tente novamente."
+        }
+      }
     },
     "tab": {
       "bar": {

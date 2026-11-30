@@ -22705,6 +22705,26 @@
           "session": "Sesión"
         },
         "stillFailing": "Sigue fallando tras reconectar."
+      },
+      "agentPresence": {
+        "exited": "{{agent}} ya no se está ejecutando en este terminal. El envío está en pausa para que no se escriba nada en el shell.",
+        "exitedWithCode": "{{agent}} salió (salida {{code}}). El envío está en pausa para que no se escriba nada en el shell.",
+        "stoppedBySignal": "{{agent}} fue detenido por {{signal}} (salida {{code}}). El envío está en pausa para que no se escriba nada en el shell.",
+        "killed": "{{agent}} fue terminado a la fuerza (salida {{code}}, a menudo por falta de memoria). El envío está en pausa para que no se escriba nada en el shell.",
+        "restartedNewSession": "{{agent}} se reinició en una sesión nueva. Los mensajes anteriores no forman parte de su contexto.",
+        "runningAgain": "{{agent}} vuelve a estar en ejecución.",
+        "resumeSession": "Reanudar sesión",
+        "startNewSession": "Iniciar nueva sesión",
+        "resumePreviousSession": "Reanudar sesión anterior",
+        "resuming": "Reanudando {{agent}}…",
+        "starting": "Iniciando una nueva sesión de {{agent}}…",
+        "failed": {
+          "noResume": "Orca no tiene ninguna sesión de {{agent}} para reanudar en este terminal. Inicia una sesión nueva.",
+          "heldElsewhere": "Otro terminal ya está ejecutando esta sesión de {{agent}}.",
+          "paneUnavailable": "Este terminal no está abierto en una ventana de Orca, así que {{agent}} no se puede reiniciar en él.",
+          "noLaunchCommand": "Orca no pudo crear un comando para iniciar {{agent}} aquí.",
+          "didNotStart": "{{agent}} no se inició. Revisa el terminal y vuelve a intentarlo."
+        }
       }
     },
     "tab": {
