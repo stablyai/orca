@@ -17,6 +17,9 @@ type Reader = GenerationReader & { answered: number | null }
 // The latest round heard for a host, whether it still counts, and the round asked to confirm it.
 type HostRound = { round: number; open: boolean; confirming: number | null }
 
+// Marks an in-flight askAgain() before it returns so synchronous legacy answers recognize the confirming round.
+const CONFIRMING_PENDING = -1
+
 // Stages waiting for their host's pages to stop reading the active build, which commit deletes first.
 export type DeferredCommits = {
   // Release when the page stops reading; its swap reopens it so the waiting stage can commit.
@@ -43,12 +46,21 @@ export function createDeferredCommits(): DeferredCommits {
   const waiting = new Map<string, StagedGeneration>()
   const fetching = new Map<string, Promise<void>>()
   const drop = (hostKey: string): StagedGeneration | null => {
+    refused.delete(hostKey)
     const found = waiting.get(hostKey)
     if (found === undefined) {
       return null
     }
     waiting.delete(hostKey)
     return found
+  }
+  const confirmSwap = (hostKey: string, current: HostRound, reader: GenerationReader): void => {
+    current.confirming = CONFIRMING_PENDING
+    const next = reader.askAgain()
+    const after = rounds.get(hostKey)
+    if (after !== undefined && after.confirming === CONFIRMING_PENDING) {
+      after.confirming = next
+    }
   }
   return {
     hold: (hostKey, given) => {
@@ -78,7 +90,8 @@ export function createDeferredCommits(): DeferredCommits {
           }
           if (host?.round !== round) {
             held.forEach((each) => (each.answered = null))
-            const confirming = host?.confirming === round ? round : null
+            const confirming =
+              host?.confirming === round || host?.confirming === CONFIRMING_PENDING ? round : null
             rounds.set(hostKey, { round, open: true, confirming })
           }
           reader.answered = round
@@ -89,7 +102,7 @@ export function createDeferredCommits(): DeferredCommits {
           const current = rounds.get(hostKey)
           // Covered pages answer late, so ask every page once more right before reloading any.
           if (current !== undefined && current.confirming !== round) {
-            current.confirming = reader.askAgain()
+            confirmSwap(hostKey, current, reader)
             return
           }
           const swapping = [...held]
@@ -99,8 +112,23 @@ export function createDeferredCommits(): DeferredCommits {
       }
     },
     defer: (staged) => {
-      const replaced = drop(staged.hostKey)
-      waiting.set(staged.hostKey, staged)
+      const { hostKey } = staged
+      const replaced = drop(hostKey)
+      waiting.set(hostKey, staged)
+      const held = readers.get(hostKey)
+      const current = rounds.get(hostKey)
+      const [first] = held ?? []
+      // Pages may answer a resume round before the background fetch finishes staging.
+      if (
+        first !== undefined &&
+        held !== undefined &&
+        current?.open === true &&
+        current.confirming !== current.round &&
+        current.confirming !== CONFIRMING_PENDING &&
+        [...held].every((each) => each.answered === current.round)
+      ) {
+        confirmSwap(hostKey, current, first)
+      }
       return replaced?.directory === staged.directory ? null : replaced
     },
     claim: async (hostKey, buildId) => {

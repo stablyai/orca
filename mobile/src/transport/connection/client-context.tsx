@@ -21,6 +21,7 @@ import {
 import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import { openHostClientEntry, type HostClientStoreEntry } from './host-entry-opener'
 import { shouldPreserveActiveRelay } from '../relay/relay-reconnect-preservation'
+import { requestHostBundleRefresh } from '../../mobile-web-shell/update-recovery/host-bundle-refresh'
 import {
   connectionLogStore,
   recordConnectionRevival
@@ -247,6 +248,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forceReconnect = useCallback(
     async (hostId: string) => {
+      // Check the host's bundle manifest on the next open or on mounted screens without deleting the offline cache.
+      requestHostBundleRefresh(hostId)
       const entry = storeRef.current.get(hostId)
       const logical = entry?.client as Partial<StableLogicalRpcClient> | undefined
       if (entry && shouldPreserveActiveRelay(entry, logical)) {
