@@ -1,8 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { access, mkdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
-import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
 import {
   bestEffortFsyncDirectorySync,
@@ -70,7 +68,7 @@ function isProfileSummary(value: unknown): value is OrcaProfileSummary {
   )
 }
 
-function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
+export function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
   if (!isObject(raw) || !Array.isArray(raw.profiles)) {
     return null
   }
@@ -137,7 +135,7 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
   bestEffortFsyncDirectorySync(dirname(indexPath))
 }
 
-function createInitialProfileIndex(now = Date.now()): OrcaProfileIndex {
+export function createInitialProfileIndex(now = Date.now()): OrcaProfileIndex {
   const profile = createDefaultLocalOrcaProfile(now)
   return {
     schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
@@ -232,53 +230,7 @@ export function getOrcaProfileListState(
   }
 }
 
-async function readProfileIndexFileAsync(indexPath: string): Promise<OrcaProfileIndex | null> {
-  try {
-    return normalizeProfileIndex(JSON.parse(await readFile(indexPath, 'utf-8')))
-  } catch {
-    return null
-  }
-}
-
-export async function getOrcaProfileListStateAsync(
-  userDataPath = getProfileUserDataPath()
-): Promise<OrcaProfileListState> {
-  const indexPath = getOrcaProfileIndexPath(userDataPath)
-  const index =
-    (await readProfileIndexFileAsync(indexPath)) ??
-    (await readProfileIndexFileAsync(`${indexPath}.bak`))
-  if (index) {
-    return {
-      activeProfileId: index.activeProfileId,
-      profiles: index.profiles
-    }
-  }
-  const [hasPrimary, hasBackup] = await Promise.all([
-    access(indexPath).then(
-      () => true,
-      () => false
-    ),
-    access(`${indexPath}.bak`).then(
-      () => true,
-      () => false
-    )
-  ])
-  if (hasPrimary || hasBackup) {
-    throw new Error(`Could not read active profile index ${indexPath}`)
-  }
-  const initial = createInitialProfileIndex()
-  await mkdir(dirname(indexPath), { recursive: true })
-  await mkdir(getOrcaProfileDirectory(initial.activeProfileId, userDataPath), { recursive: true })
-  await writeFileDurable(
-    durableWriteTempPath(indexPath),
-    indexPath,
-    JSON.stringify(initial, null, 2)
-  )
-  return {
-    activeProfileId: initial.activeProfileId,
-    profiles: initial.profiles
-  }
-}
+export { getOrcaProfileListStateAsync } from './profile-index-store-async'
 
 export function createLocalOrcaProfile(
   args: CreateLocalOrcaProfileArgs = {},

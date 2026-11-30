@@ -1,13 +1,10 @@
 import { basename, dirname, join } from 'node:path'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
-import { access, mkdir, readdir, rename } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
-import {
-  deleteFishHistoryFile,
-  deleteFishHistoryFileAsync,
-  resolveFishHistoryDir
-} from './fish-history-session'
-import { readHistoryMeta, readHistoryMetaAsync } from './terminal-history'
+import { deleteFishHistoryFile, resolveFishHistoryDir } from './fish-history-session'
+import { readHistoryMeta } from './terminal-history'
+export { scheduleWorktreeHistoryTreeDeletionAsync } from './terminal-history-deletion-async'
 import {
   getHistoryRoot,
   listWslHistoryRoots,
@@ -127,7 +124,7 @@ function replenishHistoryTreeRemovals(historyRoot: string): void {
   }
 }
 
-function wslDistroForHistoryRoot(historyRoot: string): string | undefined {
+export function wslDistroForHistoryRoot(historyRoot: string): string | undefined {
   return basename(dirname(historyRoot)) === 'terminal-history-wsl'
     ? basename(historyRoot)
     : undefined
@@ -184,7 +181,7 @@ function scheduleHistoryTreeRemovalRetry(dir: string): void {
   historyTreeRemovalRetryTimers.set(dir, timer)
 }
 
-function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
+export function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
   if (pendingHistoryTreeRemovals.has(dir) || tombstonesAwaitingWslDistro.has(dir)) {
     return
   }
@@ -268,50 +265,6 @@ export function scheduleWorktreeHistoryTreeDeletion(dir: string, historyRoot: st
     ])
   }
   const tombstone = tombstoneHistoryTree(dir, historyRoot)
-  if (!tombstone) {
-    return false
-  }
-  scheduleHistoryTreeRemoval(tombstone, wslDistro)
-  return true
-}
-
-async function tombstoneHistoryTreeAsync(dir: string, historyRoot: string): Promise<string | null> {
-  try {
-    await access(dir)
-  } catch {
-    return null
-  }
-  const pendingRoot = getPendingDeleteRoot(historyRoot)
-  try {
-    await mkdir(pendingRoot, { recursive: true })
-    const tombstone = join(
-      pendingRoot,
-      `${basename(dir)}.${Date.now()}.${Math.random().toString(16).slice(2)}`
-    )
-    await rename(dir, tombstone)
-    return tombstone
-  } catch (err) {
-    console.warn(
-      `[pty:history] Failed to tombstone history dir: ${err instanceof Error ? err.message : String(err)}`
-    )
-    return null
-  }
-}
-
-/** Async counterpart to scheduleWorktreeHistoryTreeDeletion for timer/GC paths. */
-export async function scheduleWorktreeHistoryTreeDeletionAsync(
-  dir: string,
-  historyRoot: string
-): Promise<boolean> {
-  const meta = await readHistoryMetaAsync(dir)
-  const wslDistro = wslDistroForHistoryRoot(historyRoot)
-  if (meta?.fishSession && !wslDistro) {
-    await deleteFishHistoryFileAsync(meta.fishSession, [
-      ...(meta.fishHistoryDir ? [meta.fishHistoryDir] : []),
-      resolveFishHistoryDir()
-    ])
-  }
-  const tombstone = await tombstoneHistoryTreeAsync(dir, historyRoot)
   if (!tombstone) {
     return false
   }

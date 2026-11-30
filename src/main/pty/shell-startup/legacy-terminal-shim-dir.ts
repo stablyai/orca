@@ -113,15 +113,13 @@ async function writeNeutralWrappers(rootDir: string): Promise<void> {
   for (const command of ['git', 'gh'] as const) {
     const posixPath = join(posixDir, command)
     const resolved = interpreter ?? (await readVerifiedShebangInterpreterAsync(posixPath))
-    if (resolved === null) {
-      await rm(posixPath, { force: true })
-    } else {
-      await writeFileAtomically(
-        posixPath,
-        renderLegacyTerminalPosixTombstone(command, resolved),
-        0o755
-      )
-    }
+    await (resolved === null
+      ? rm(posixPath, { force: true })
+      : writeFileAtomically(
+          posixPath,
+          renderLegacyTerminalPosixTombstone(command, resolved),
+          0o755
+        ))
     await writeFileAtomically(
       join(win32Dir, `${command}.cmd`),
       renderLegacyTerminalWindowsCmdTombstone(command),

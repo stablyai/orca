@@ -1,19 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import {
-  chmodSync,
-  existsSync,
-  lstatSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
-import { access } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { chmod, lstat, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+export {
+  resolveClaudeGlobalConfigFileAsync,
+  resolveLocalClaudeTrustConfigAsync
+} from './claude-folder-trust-file-async'
 import { dirname, join, posix, resolve, win32 } from 'node:path'
 import { homedir } from 'node:os'
 import '../../filesystem/atomic-file-publication'
-import { renameFileWithWindowsRetry } from '../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { lockClaudeConfig, runSerializedForClaudeConfig } from './claude-global-config-lock'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
@@ -54,25 +49,6 @@ export function resolveClaudeGlobalConfigFile(args: {
   const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
   const legacyFile = join(legacyDir, '.config.json')
   if (args.exists(legacyFile)) {
-    return legacyFile
-  }
-  const suffix = args.env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '-custom-oauth' : ''
-  return join(args.env.CLAUDE_CONFIG_DIR || args.homeDir, `.claude${suffix}.json`)
-}
-
-export async function resolveClaudeGlobalConfigFileAsync(args: {
-  env: ClaudeConfigEnv
-  homeDir: string
-  style: ClaudeTrustPathStyle
-}): Promise<string> {
-  const { join } = pathApi(args.style)
-  const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
-  const legacyFile = join(legacyDir, '.config.json')
-  const hasLegacy = await access(legacyFile).then(
-    () => true,
-    () => false
-  )
-  if (hasLegacy) {
     return legacyFile
   }
   const suffix = args.env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '-custom-oauth' : ''
@@ -120,32 +96,32 @@ function isMissingFileError(error: unknown): boolean {
 type ConfigTarget = { kind: 'file'; path: string } | { kind: 'missing' } | { kind: 'unreadable' }
 
 /** Resolve symlinks before replacement so the rename preserves the link. */
-function resolveConfigTarget(configFile: string): ConfigTarget {
+async function resolveConfigTarget(configFile: string): Promise<ConfigTarget> {
   try {
-    const entry = lstatSync(configFile)
-    const path = entry.isSymbolicLink() ? realpathSync(configFile) : configFile
-    return statSync(path).isFile() ? { kind: 'file', path } : { kind: 'unreadable' }
+    const entry = await lstat(configFile)
+    const path = entry.isSymbolicLink() ? await realpath(configFile) : configFile
+    return (await stat(path)).isFile() ? { kind: 'file', path } : { kind: 'unreadable' }
   } catch (error) {
     return { kind: isMissingFileError(error) ? 'missing' : 'unreadable' }
   }
 }
 
-function readConfigAt(
+async function readConfigAt(
   target: ConfigTarget
-): { path: string; config: Record<string, unknown> } | 'missing-config' | 'unreadable' {
+): Promise<{ path: string; config: Record<string, unknown> } | 'missing-config' | 'unreadable'> {
   if (target.kind === 'missing') {
     return 'missing-config'
   }
   if (target.kind === 'unreadable') {
     return 'unreadable'
   }
-  const config = readConfigObject(target.path)
+  const config = await readConfigObject(target.path)
   return config ? { path: target.path, config } : 'unreadable'
 }
 
-function readConfigObject(target: string): Record<string, unknown> | null {
+async function readConfigObject(target: string): Promise<Record<string, unknown> | null> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(target, 'utf-8'))
+    const parsed: unknown = JSON.parse(await readFile(target, 'utf-8'))
     return isPlainObject(parsed) ? parsed : null
   } catch {
     return null
@@ -162,7 +138,7 @@ async function createReplacementFile(target: string): Promise<ReplacementFile> {
   try {
     if (guestFile) {
       // Copy modes in the guest: Windows exposes synthetic permissions for WSL UNC files.
-      writeFileSync(path, '', { flag: 'wx' })
+      await writeFile(path, '', { flag: 'wx' })
       const copied = await runWslProcess({
         distro: guestFile.distro,
         loginPath: 'none',
@@ -173,27 +149,30 @@ async function createReplacementFile(target: string): Promise<ReplacementFile> {
         throw new Error(`could not copy the guest mode of ${target}: ${copied.stderr.trim()}`)
       }
     } else {
-      const mode = statSync(target).mode & 0o777
-      writeFileSync(path, '', { flag: 'wx', mode })
+      const mode = (await stat(target)).mode & 0o777
+      await writeFile(path, '', { flag: 'wx', mode })
       if (process.platform !== 'win32') {
         // Restore bits narrowed by umask.
-        chmodSync(path, mode)
+        await chmod(path, mode)
       }
     }
   } catch (error) {
-    rmSync(path, { force: true })
+    await rm(path, { force: true }).catch(() => {})
     throw error
   }
   return { target, path }
 }
 
-function replaceConfig(replacement: ReplacementFile, config: Record<string, unknown>): void {
+async function replaceConfig(
+  replacement: ReplacementFile,
+  config: Record<string, unknown>
+): Promise<void> {
   // Reuse the prepared file so its permission bits survive.
-  writeFileSync(replacement.path, `${JSON.stringify(config, null, 2)}\n`, {
+  await writeFile(replacement.path, `${JSON.stringify(config, null, 2)}\n`, {
     encoding: 'utf-8',
     flag: 'r+'
   })
-  renameFileWithWindowsRetry(replacement.path, replacement.target)
+  await renameFileWithWindowsRetryAsync(replacement.path, replacement.target)
 }
 
 export async function grantClaudeFolderTrust(args: {
@@ -224,7 +203,7 @@ async function updateClaudeGlobalConfigNow(args: {
   configFile: string
   change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange
 }): Promise<ClaudeGlobalConfigUpdateOutcome> {
-  const probe = readConfigAt(resolveConfigTarget(args.configFile))
+  const probe = await readConfigAt(await resolveConfigTarget(args.configFile))
   if (typeof probe === 'string') {
     return probe
   }
@@ -233,7 +212,6 @@ async function updateClaudeGlobalConfigNow(args: {
     return planned === 'refuse' ? 'unreadable' : 'unchanged'
   }
 
-  // Copy guest permissions before locking; hold the lock only for synchronous read through rename.
   const replacement = await createReplacementFile(probe.path)
   try {
     let release: () => Promise<void>
@@ -243,12 +221,10 @@ async function updateClaudeGlobalConfigNow(args: {
       return 'locked'
     }
     try {
-      // Stay synchronous so the auth writer cannot interleave and lose updates.
-      const current = readConfigAt(resolveConfigTarget(args.configFile))
+      const current = await readConfigAt(await resolveConfigTarget(args.configFile))
       if (typeof current === 'string') {
         return current
       }
-      // A retargeted symlink invalidates the prepared permissions.
       if (current.path !== replacement.target) {
         return 'unreadable'
       }
@@ -259,13 +235,13 @@ async function updateClaudeGlobalConfigNow(args: {
       if (change.kind === 'unchanged') {
         return 'unchanged'
       }
-      replaceConfig(replacement, change.config)
+      await replaceConfig(replacement, change.config)
       return 'updated'
     } finally {
       await release().catch(() => {})
     }
   } finally {
-    rmSync(replacement.path, { force: true })
+    await rm(replacement.path, { force: true }).catch(() => {})
   }
 }
 

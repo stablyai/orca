@@ -110,6 +110,40 @@ async function writeCanonicalIfStaleAsync(pluginPath: string, source: string): P
   await writeAtomicFileAsync(target, source)
 }
 
+export async function refreshLegacySharedOpenCodePluginAsync(options: {
+  sharedConfigDir: string
+  pluginFileName: string
+  getSource: () => string
+  installsTuiPlugin: boolean
+}): Promise<void> {
+  const pluginsDir = join(options.sharedConfigDir, 'plugins')
+  const pluginPath = join(pluginsDir, options.pluginFileName)
+  let installed: string
+  try {
+    installed = await readFile(pluginPath, 'utf8')
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return
+    }
+    console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
+    return
+  }
+  try {
+    const source = options.getSource()
+    if (options.installsTuiPlugin) {
+      await writeCanonicalIfStaleAsync(
+        join(pluginsDir, openCodeTuiPluginDirName(options.pluginFileName), 'tui.js'),
+        source
+      )
+    }
+    if (installed !== source) {
+      await writeCanonicalIfStaleAsync(pluginPath, source)
+    }
+  } catch (error) {
+    console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
+  }
+}
+
 export async function writeOpenCodePluginConfigAsync(options: {
   configDir: string
   pluginFileName: string

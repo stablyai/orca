@@ -137,6 +137,12 @@ export function readEveryMemoizedCodexHookHashes(): CodexHookHashes[] {
   )
 }
 
+export async function readEveryMemoizedCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  return Object.values((await readMemoAsync()).versions).flatMap((record) =>
+    'hashes' in record ? [record.hashes] : []
+  )
+}
+
 export async function readMemoizedCodexHookAnswerAsync(
   codexPath: string,
   command: string,

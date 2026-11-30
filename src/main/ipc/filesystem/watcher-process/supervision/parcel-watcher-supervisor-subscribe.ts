@@ -86,21 +86,17 @@ export async function subscribeThroughWatcherSupervisor({
   cancelPendingSubscribe
 }: WatcherSupervisorSubscribeOptions): Promise<WatcherProcessSubscription> {
   if (shutdownRequested) {
-    return Promise.reject(
-      new WatcherProcessFailure(
-        'file watcher supervisor disposed',
-        'supervisor',
-        'supervisor_disposed'
-      )
+    throw new WatcherProcessFailure(
+      'file watcher supervisor disposed',
+      'supervisor',
+      'supervisor_disposed'
     )
   }
   if (hooks.signal?.aborted) {
-    return Promise.reject(
-      new WatcherProcessFailure(
-        'file watcher subscription aborted',
-        'subscription',
-        'subscribe_aborted'
-      )
+    throw new WatcherProcessFailure(
+      'file watcher subscription aborted',
+      'subscription',
+      'subscribe_aborted'
     )
   }
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.

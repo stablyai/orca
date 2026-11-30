@@ -15,6 +15,7 @@ import {
 import {
   memoizeCodexHookAnswerAsync,
   readEveryMemoizedCodexHookHashes,
+  readEveryMemoizedCodexHookHashesAsync,
   readMemoizedCodexHookAnswer,
   readMemoizedCodexHookAnswerAsync,
   readMemoizedVersionAnswerAsync
@@ -150,6 +151,27 @@ export function readKnownCodexHookAnswer(
   )
 }
 
+export async function readKnownCodexHookAnswerAsync(
+  codexPath?: string
+): Promise<CodexHookAnswer | null> {
+  const resolved = codexPath ?? (await resolveCodexCommandForSpawn())
+  const fingerprint = await fingerprintCodexAsync(resolved)
+  if (fingerprint === null) {
+    return codexNotFound(resolved)
+  }
+  const command = getManagedCommand(getManagedScriptPath())
+  const known = answers.get(codexBinaryKey(resolved))
+  const current =
+    known?.fingerprint === fingerprint && known.command === command ? known.answer : null
+  if (current?.kind === 'hashes') {
+    return current
+  }
+  return (
+    (await readMemoizedCodexHookAnswerAsync(resolved, command, fingerprint)) ??
+    (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : current)
+  )
+}
+
 export const CODEX_ANSWER_AWAITED: CodexHookAnswer = {
   kind: 'pending',
   failure: 'waiting for Codex to answer'
@@ -175,6 +197,15 @@ export function readEveryKnownCodexHookHashes(): CodexHookHashes[] {
       answer.kind === 'hashes' ? [answer.hashes] : []
     ),
     ...readEveryMemoizedCodexHookHashes()
+  ]
+}
+
+export async function readEveryKnownCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  return [
+    ...[...answers.values()].flatMap(({ answer }) =>
+      answer.kind === 'hashes' ? [answer.hashes] : []
+    ),
+    ...(await readEveryMemoizedCodexHookHashesAsync())
   ]
 }
 

@@ -9,14 +9,11 @@ import {
   unlinkSync,
   writeFileSync
 } from 'node:fs'
-import {
-  access as accessAsync,
-  copyFile as copyFileAsync,
-  readFile as readFileAsync,
-  rename as renameAsync,
-  unlink as unlinkAsync
-} from 'node:fs/promises'
 import { join } from 'node:path'
+export {
+  unlinkDaemonPidFileWhenAsync,
+  unlinkOwnedDaemonPidFileAsync
+} from './daemon-pid-cleanup-async'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'
@@ -274,77 +271,6 @@ function claimAndUnlinkOwnedFile(
     } catch {
       // A uniquely named unowned claim is safer to leave than overwriting a replacement.
     }
-  }
-  return false
-}
-
-export function unlinkOwnedDaemonPidFileAsync(
-  pidPath: string,
-  expectedPid: number,
-  expectedLaunchNonce: string | null
-): Promise<boolean> {
-  return claimAndUnlinkOwnedFileAsync(pidPath, (content) => {
-    try {
-      const parsed: unknown = JSON.parse(content.trim())
-      if (typeof parsed === 'number') {
-        return expectedLaunchNonce === null && parsed === expectedPid
-      }
-      if (!parsed || typeof parsed !== 'object') {
-        return false
-      }
-      const record = parsed as { pid?: unknown; launchNonce?: unknown }
-      if (record.pid !== expectedPid) {
-        return false
-      }
-      return expectedLaunchNonce === null
-        ? record.launchNonce === undefined || record.launchNonce === null
-        : record.launchNonce === expectedLaunchNonce
-    } catch {
-      return false
-    }
-  })
-}
-
-export function unlinkDaemonPidFileWhenAsync(
-  pidPath: string,
-  matches: (content: string) => boolean
-): Promise<boolean> {
-  return claimAndUnlinkOwnedFileAsync(pidPath, matches)
-}
-
-async function claimAndUnlinkOwnedFileAsync(
-  filePath: string,
-  ownsContent: (content: string) => boolean
-): Promise<boolean> {
-  const claimedPath = getDaemonArtifactHoldClaimPath(filePath)
-  try {
-    await renameAsync(filePath, claimedPath)
-  } catch {
-    return false
-  }
-  try {
-    if (ownsContent(await readFileAsync(claimedPath, 'utf8'))) {
-      await unlinkAsync(claimedPath)
-      return true
-    }
-  } catch {
-    // Preserve ownership evidence when validation fails.
-  }
-
-  let restoredOrReplaced = false
-  try {
-    await copyFileAsync(claimedPath, filePath, constants.COPYFILE_EXCL)
-    restoredOrReplaced = true
-  } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') {
-      restoredOrReplaced = await accessAsync(filePath).then(
-        () => true,
-        () => false
-      )
-    }
-  }
-  if (restoredOrReplaced) {
-    await unlinkAsync(claimedPath).catch(() => {})
   }
   return false
 }

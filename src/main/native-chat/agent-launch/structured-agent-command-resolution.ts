@@ -5,8 +5,8 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
   expandHomeArgs,
   isSpawnableCommand,
-  resolveCliCommand,
-  resolveExecutableCommand
+  resolveExecutableCommand,
+  type resolveCliCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   resolveCliCommandAsync,

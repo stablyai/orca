@@ -1,5 +1,4 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 
 // Scan only the active shell family; mixing files lets unused config override the real startup value.
@@ -265,112 +264,21 @@ export function readSessionShellStartupEnvVar(
   )
 }
 
-async function fishSnippetPathsAsync(snippetDir: string): Promise<readonly string[]> {
-  try {
-    return (await readdir(snippetDir))
-      .filter((entry) => entry.endsWith(FISH_SNIPPET_SUFFIX))
-      .sort()
-      .map((entry) => posix.join(snippetDir, entry))
-  } catch {
-    return []
-  }
+export const _shellStartupEnvInternals = {
+  BASH_LOGIN_FILES,
+  FISH_CONFIG_FILE,
+  FISH_SNIPPET_DIR,
+  FISH_SNIPPET_SUFFIX,
+  SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES,
+  cache,
+  parseAssignedValue,
+  zshStartupFilePaths
 }
 
-async function shellStartupFilesAsync(
-  home: string,
-  shell: string | undefined,
-  configHome: string | undefined
-): Promise<ShellStartupFiles> {
-  if (!shell) {
-    return { paths: zshStartupFilePaths(home), syntax: 'export' }
-  }
-  const name = posix.basename(shell).toLowerCase()
-  if (name === 'zsh') {
-    return { paths: zshStartupFilePaths(home), syntax: 'export' }
-  }
-  if (name === 'bash') {
-    return {
-      paths: BASH_LOGIN_FILES.map((file) => posix.join(home, file)),
-      syntax: 'export'
-    }
-  }
-  if (name === 'fish') {
-    const fishDir = posix.join(configHome?.trim() || posix.join(home, '.config'), 'fish')
-    return {
-      paths: [
-        ...(await fishSnippetPathsAsync(posix.join(fishDir, FISH_SNIPPET_DIR))),
-        posix.join(fishDir, FISH_CONFIG_FILE)
-      ],
-      syntax: 'fish-set'
-    }
-  }
-  return { paths: [], syntax: 'export' }
-}
-
-async function readStartupFilesEnvVarAsync(
-  name: string,
-  home: string | undefined,
-  shell: string | undefined,
-  configHome: string | undefined
-): Promise<string | undefined> {
-  if (!home || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
-    return undefined
-  }
-  const cacheKey = `${name}\0${home}\0${shell ?? ''}\0${configHome ?? ''}`
-  const cached = cache.get(cacheKey)
-  if (cache.has(cacheKey)) {
-    cache.delete(cacheKey)
-    cache.set(cacheKey, cached)
-    return cached
-  }
-  let lastMatch: string | undefined
-  const { paths, syntax } = await shellStartupFilesAsync(home, shell, configHome)
-  for (const path of paths) {
-    let content: string
-    try {
-      content = await readFile(path, 'utf8')
-    } catch {
-      continue
-    }
-    const match = parseAssignedValue(content, name, home, syntax)
-    if (match !== undefined) {
-      lastMatch = match
-    }
-  }
-  cache.set(cacheKey, lastMatch)
-  while (cache.size > SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next()
-    if (oldest.done) {
-      break
-    }
-    cache.delete(oldest.value)
-  }
-  return lastMatch
-}
-
-export async function readShellStartupEnvVarAsync(
-  name: string,
-  home = process.env.HOME,
-  shell = process.env.SHELL,
-  configHome = process.env.XDG_CONFIG_HOME
-): Promise<string | undefined> {
-  return process.platform === 'win32'
-    ? undefined
-    : readStartupFilesEnvVarAsync(name, home, shell, configHome)
-}
-
-export function readSessionShellStartupEnvVarAsync(
-  name: string,
-  sessionEnv: ShellStartupEnvSource | undefined,
-  shellOverride?: string
-): Promise<string | undefined> {
-  return readShellStartupEnvVarAsync(
-    name,
-    sessionEnv?.HOME ?? process.env.HOME,
-    shellOverride ?? sessionEnv?.SHELL ?? process.env.SHELL,
-    sessionEnv?.XDG_CONFIG_HOME ?? process.env.XDG_CONFIG_HOME
-  )
-}
+export {
+  readSessionShellStartupEnvVarAsync,
+  readShellStartupEnvVarAsync
+} from './shell-startup-env-async'
 
 export function __resetShellStartupEnvCache(): void {
   cache.clear()

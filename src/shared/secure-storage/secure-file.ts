@@ -10,8 +10,8 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
-import { chmod, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+export { writeSecureFileAsync } from './secure-file-async'
 import {
   DEFAULT_HARDENING_CACHE_BOUNDS,
   SecurePathHardeningCache,
@@ -24,14 +24,11 @@ import {
 } from './secure-path-hardening-retry-budget'
 import {
   restrictWindowsDirectory,
-  restrictWindowsPathAsync,
   restrictWindowsPathSync,
-  writeRestrictedWindowsFile,
-  writeRestrictedWindowsFileAsync
+  writeRestrictedWindowsFile
 } from './secure-path-windows-acl'
 import {
   getHardenedPathCacheEntry,
-  getHardenedPathCacheEntryAsync,
   hardenedPathCacheEntriesMatch,
   type HardenedPathCacheEntry
 } from './secure-path-metadata-snapshot'
@@ -179,139 +176,6 @@ export function writeSecureFile(
     return restricted
   } catch (error) {
     rmSync(tmpFile, { force: true })
-    throw error
-  }
-}
-
-async function hardenSecurePathOnceAsync(
-  targetPath: string,
-  isDirectory: boolean
-): Promise<boolean> {
-  if (isDirectory && process.platform === 'win32') {
-    hardenWindowsDirectoryOnce(targetPath)
-    return true
-  }
-
-  const currentEntry = await getHardenedPathCacheEntryAsync(targetPath, isDirectory)
-  if (!currentEntry) {
-    hardenedPathsThisProcess.delete(targetPath)
-  }
-  const cachedEntry = hardenedPathsThisProcess.get(targetPath)
-  if (currentEntry && cachedEntry && hardenedPathCacheEntriesMatch(currentEntry, cachedEntry)) {
-    return true
-  }
-  if (process.platform === 'win32') {
-    return hardenExistingWindowsFileAsync(targetPath)
-  }
-  const mode = isDirectory ? 0o700 : 0o600
-  if (currentEntry?.mode === mode) {
-    hardenedPathsThisProcess.set(targetPath, currentEntry)
-    return true
-  }
-  await chmod(targetPath, mode)
-  await rememberHardenedPathAsync(targetPath, isDirectory)
-  return true
-}
-
-async function hardenExistingWindowsFileAsync(targetPath: string): Promise<boolean> {
-  if (!mayAttemptHardening(targetPath)) {
-    return false
-  }
-  const restricted = await restrictWindowsPathAsync(targetPath, false)
-  recordHardeningOutcome(targetPath, restricted)
-  if (restricted) {
-    await rememberHardenedPathAsync(targetPath, false)
-  }
-  return restricted
-}
-
-async function rememberHardenedPathAsync(targetPath: string, isDirectory: boolean): Promise<void> {
-  const entry = await getHardenedPathCacheEntryAsync(targetPath, isDirectory)
-  if (entry) {
-    hardenedPathsThisProcess.set(targetPath, entry)
-  } else {
-    hardenedPathsThisProcess.delete(targetPath)
-  }
-}
-
-async function writeModeRestrictedFileAsync(tmpFile: string, contents: string): Promise<boolean> {
-  await writeFile(tmpFile, contents, { encoding: 'utf-8', mode: 0o600 })
-  await chmod(tmpFile, 0o600)
-  return true
-}
-
-async function fsyncPathAsync(path: string, flags: 'r' | 'r+'): Promise<void> {
-  const handle = await open(path, flags)
-  try {
-    await handle.sync()
-  } finally {
-    await handle.close()
-  }
-}
-
-async function bestEffortFsyncDirectoryAsync(directory: string): Promise<void> {
-  if (process.platform === 'win32') {
-    return
-  }
-  try {
-    await fsyncPathAsync(directory, 'r')
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      UNSUPPORTED_DIRECTORY_FSYNC_CODES.has((error as NodeJS.ErrnoException).code ?? '')
-    ) {
-      return
-    }
-    throw error
-  }
-}
-
-/** Async counterpart to writeSecureFile for timer/IPC paths. */
-export async function writeSecureFileAsync(
-  targetPath: string,
-  contents: string,
-  options: {
-    durable?: boolean
-    shouldPublish?: () => boolean
-    onPublished?: () => void
-    ownerOnly?: boolean
-  } = {}
-): Promise<boolean> {
-  const dir = dirname(targetPath)
-  await mkdir(dir, { recursive: true, mode: 0o700 })
-  await hardenSecurePathOnceAsync(dir, true)
-
-  const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
-  try {
-    const restricted =
-      process.platform === 'win32'
-        ? await writeRestrictedWindowsFileAsync(tmpFile, contents, false, {
-            ownerOnly: options.ownerOnly
-          })
-        : await writeModeRestrictedFileAsync(tmpFile, contents)
-    if (options.ownerOnly && !restricted) {
-      await rm(tmpFile, { force: true })
-      return false
-    }
-    if (options.durable) {
-      await fsyncPathAsync(tmpFile, process.platform === 'win32' ? 'r+' : 'r')
-    }
-    if (options.shouldPublish && !options.shouldPublish()) {
-      await rm(tmpFile, { force: true })
-      return false
-    }
-    await rename(tmpFile, targetPath)
-    options.onPublished?.()
-    if (restricted) {
-      await rememberHardenedPathAsync(targetPath, false)
-      recordHardeningOutcome(targetPath, true)
-    }
-    if (options.durable) {
-      await bestEffortFsyncDirectoryAsync(dir)
-    }
-    return restricted
-  } catch (error) {
-    await rm(tmpFile, { force: true }).catch(() => {})
     throw error
   }
 }

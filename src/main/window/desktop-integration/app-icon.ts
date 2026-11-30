@@ -21,8 +21,7 @@ import {
 import {
   getCustomAppIconPath,
   getCustomAppIconRevision,
-  hasCustomAppIcon,
-  hasCustomAppIconAsync
+  hasCustomAppIcon
 } from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
 
@@ -88,19 +87,17 @@ const defaultExecFile: ExecFile = (file, args, optionsOrCallback, callback) => {
 let macDockIconPersistenceGeneration = 0
 let macDockIconPersistenceQueue = Promise.resolve()
 
+export { applyAppIconAsync } from './app-icon-async'
+
+export function getBuiltInAppIconPath(iconId: Exclude<ReturnType<typeof normalizeAppIconId>, typeof CUSTOM_APP_ICON_ID>): string {
+  return APP_ICON_PATHS[iconId]
+}
+
 export function getAppIconPath(value: unknown): string {
   const iconId = normalizeAppIconId(value)
   if (iconId === CUSTOM_APP_ICON_ID) {
     // A missing import (removed file, copied settings) falls back instead of showing a blank tile.
     return hasCustomAppIcon() ? getCustomAppIconPath() : APP_ICON_PATHS.classic
-  }
-  return APP_ICON_PATHS[iconId]
-}
-
-async function getAppIconPathAsync(value: unknown): Promise<string> {
-  const iconId = normalizeAppIconId(value)
-  if (iconId === CUSTOM_APP_ICON_ID) {
-    return (await hasCustomAppIconAsync()) ? getCustomAppIconPath() : APP_ICON_PATHS.classic
   }
   return APP_ICON_PATHS[iconId]
 }
@@ -335,24 +332,7 @@ export function persistMacDockIcon(value: unknown, options: PersistMacDockIconOp
   })
 }
 
-export function applyAppIcon(value: unknown): void {
-  const image = createAppIconImage(value)
-  if (image.isEmpty()) {
-    return
-  }
-  if (process.platform === 'darwin') {
-    app.dock?.setIcon(image)
-  }
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.setIcon(image)
-    }
-  }
-  persistMacDockIcon(value)
-}
-
-export async function applyAppIconAsync(value: unknown): Promise<void> {
-  const iconPath = await getAppIconPathAsync(value)
+export function applyAppIconFromPath(iconPath: string, value: unknown): void {
   let image: Electron.NativeImage
   if (iconPath !== getCustomAppIconPath()) {
     image = nativeImage.createFromPath(iconPath)
@@ -376,4 +356,8 @@ export async function applyAppIconAsync(value: unknown): Promise<void> {
     }
   }
   persistMacDockIcon(value)
+}
+
+export function applyAppIcon(value: unknown): void {
+  applyAppIconFromPath(getAppIconPath(value), value)
 }
