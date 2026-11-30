@@ -28650,6 +28650,13 @@
       },
       "activity": {
         "linked": "{{links}} bağlantılarını bağladı",
+        "setWait": "{{name}} beklemesini ayarladı",
+        "waitWokeOn": "{{name}} beklemesi uyandı: {{event}}",
+        "waitWoke": "{{name}} beklemesi uyandı",
+        "waitWokeAtDeadline": "{{name}} beklemesi süresi dolunca uyandı",
+        "waitExpired": "{{name}} beklemesi uyanmadan sona erdi",
+        "waitCancelled": "{{name}} beklemesi iptal edildi",
+        "openChat": "Sohbeti aç",
         "onPr": "PR #{{number}}",
         "you": "Siz",
         "canceled": "bunu iptal etti",

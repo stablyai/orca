@@ -29518,6 +29518,13 @@
       },
       "activity": {
         "linked": "vinculou {{links}}",
+        "setWait": "definiu a espera {{name}}",
+        "waitWokeOn": "A espera {{name}} foi acionada: {{event}}",
+        "waitWoke": "A espera {{name}} foi acionada",
+        "waitWokeAtDeadline": "A espera {{name}} foi acionada no prazo",
+        "waitExpired": "A espera {{name}} expirou sem ser acionada",
+        "waitCancelled": "A espera {{name}} foi cancelada",
+        "openChat": "Abrir chat",
         "onPr": "no PR #{{number}}",
         "anotherAgent": "Outro agente",
         "you": "Você",
