@@ -23,6 +23,7 @@ import { routeBotMail } from './bot-chat-address'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
+import { interruptWorkerTurn, refuseWorkerInterrupt } from './worker-turn-interrupt'
 import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -96,6 +97,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
         : undefined
       if (remoteAttachment && senderPaneKey) {
+        if (params.interrupt) {
+          throw refuseWorkerInterrupt('This worker is using a legacy paired-server connection.')
+        }
         return sendRemoteMessage({
           params,
           runtime,
@@ -205,7 +209,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
-          const plan = planWorkerFollowUp(db, addressedDispatchId, params.type ?? 'status')
+          const plan = params.interrupt
+            ? undefined
+            : planWorkerFollowUp(db, addressedDispatchId, params.type ?? 'status')
           assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
@@ -236,7 +242,9 @@ export const ORCHESTRATION_SEND_METHODS = [
             addressedDispatchId = followUp.dispatchId
             to = `dispatch:${addressedDispatchId}`
           }
-          assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
+          if (!params.interrupt) {
+            assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
+          }
           const runBound = resolveRunBoundDispatchRecipient(
             runtime,
             db,
@@ -249,6 +257,10 @@ export const ORCHESTRATION_SEND_METHODS = [
             sendWarnings.push(runBound.warning)
           }
         }
+        const interrupt =
+          params.interrupt && addressedDispatchId
+            ? await interruptWorkerTurn(runtime, db, addressedDispatchId, signal)
+            : undefined
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
         }
@@ -282,8 +294,10 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree,
-          withSendWarnings: (sent) =>
-            finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
+          withSendWarnings: (sent) => {
+            const receipt = withSendWarnings(interrupt ? { ...sent, interrupt } : sent)
+            return finished?.receipt(receipt) ?? receipt
+          }
         })
         followThroughWorkerReport(
           runtime,
@@ -291,7 +305,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           params.type === 'worker_done' ? settledDispatchId(sent) : undefined
         )
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
-        return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
+        return interrupt || federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
           ? sent
           : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
       }

@@ -1,3 +1,9 @@
+import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { ORCHESTRATION_WORKER_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  workerInterruptSendRefusal,
+  type WorkerInterruptReceipt
+} from '../../../shared/orchestration/workers/worker-interrupt-send'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
@@ -45,7 +51,7 @@ type SendRecipientWarning = {
   message: string
 }
 
-type OrchestrationSendResult = { next?: string } & (
+type OrchestrationSendResult = { next?: string; interrupt?: WorkerInterruptReceipt } & (
   | {
       message: { id: string; run_id?: string }
       lifecycle?: LifecycleSendResult
@@ -90,9 +96,34 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (type === 'worker_done' && body?.trim() === '') {
       throw new RuntimeClientError('invalid_argument', WORKER_DONE_BLANK_BODY_ERROR)
     }
+    const to = getOptionalStringFlag(flags, 'to')
+    const interrupt = flags.has('interrupt')
+    if (interrupt && flags.get('interrupt') !== true) {
+      throw new RuntimeClientError('invalid_argument', '--interrupt takes no value.')
+    }
+    if (interrupt) {
+      const refusal = workerInterruptSendRefusal({
+        interrupt,
+        to,
+        type,
+        on: getOptionalStringFlag(flags, 'on'),
+        onClient: getOptionalStringFlag(flags, 'on-client'),
+        item: getOptionalStringFlag(flags, 'item'),
+        chat: getOptionalStringFlag(flags, 'chat')
+      })
+      if (refusal) {
+        throw new RuntimeClientError('invalid_argument', refusal)
+      }
+      const status = await client.call<RuntimeStatus>('status.get')
+      if (!status.result.capabilities?.includes(ORCHESTRATION_WORKER_INTERRUPT_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'unsupported_capability',
+          'This Orca cannot interrupt workers yet. Update Orca or use orchestration send without --interrupt to queue the message.'
+        )
+      }
+    }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
-    const to = getOptionalStringFlag(flags, 'to')
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
     }
@@ -118,6 +149,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const sendParams = {
       from,
       to,
+      ...(interrupt ? { interrupt } : {}),
       chat: getOptionalStringFlag(flags, 'chat'),
       item: getOptionalStringFlag(flags, 'item'),
       ...attachedFiles(flags, cwd),
@@ -185,7 +217,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           lifecycle && 'autoReleaseAt' in lifecycle && lifecycle.autoReleaseAt
             ? ` (terminal auto-release at ${lifecycle.autoReleaseAt})`
             : ''
-        return withWarnings(`Sent ${value.message.id}${autoRelease}`)
+        return withWarnings([`Sent ${value.message.id}${autoRelease}`, value.interrupt?.message].filter(Boolean).join('\n'))
       }
       if ('delivery' in value) {
         return withWarnings(
@@ -226,6 +258,7 @@ type SendFields = {
   queuedFor?: 'run_home' | 'worker'
   lifecycle?: string
   autoReleaseAt?: string
+  interrupt?: WorkerInterruptReceipt
   warnings?: string[]
   next?: string
 }
@@ -236,6 +269,7 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
   const common = {
     lifecycle: lifecycle?.action,
     autoReleaseAt: lifecycle && 'autoReleaseAt' in lifecycle ? lifecycle.autoReleaseAt : undefined,
+    interrupt: value.interrupt,
     warnings: value.warnings?.length ? value.warnings.map((warning) => warning.message) : undefined,
     next: value.next
   }

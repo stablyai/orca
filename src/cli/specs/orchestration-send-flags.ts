@@ -1,6 +1,7 @@
 // `orchestration send` flags.
 export const ORCHESTRATION_SEND_FLAGS = [
   'to',
+  'interrupt',
   'chat',
   'item',
   'file',

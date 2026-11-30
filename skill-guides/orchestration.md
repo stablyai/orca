@@ -84,6 +84,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   If a legacy paired-server attachment refuses `send --to dispatch:<id>` with
   `dispatch_inactive`, start new work there with `worker-start --on <server>`
   (load `references/placement-and-remote.md` first).
+  To steer a stuck worker, add `--interrupt` to that command. It ends the current turn, keeps the worker and its edits, and delivers your message on its next turn.
 - Bots: status never wakes. A bot's `--type status` to another bot or to its
   own other chat goes on an item, and the other bot reads it there. To answer a
   bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make

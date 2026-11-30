@@ -12,6 +12,7 @@ import {
   isDispatchMutationMessageType,
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { workerInterruptSendRefusal } from '../../../../../../shared/orchestration/workers/worker-interrupt-send'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 
 const SEND_MESSAGE_TYPE_ERROR = [
@@ -23,6 +24,7 @@ export const SendParams = lazyZodSchema(() =>
   z
     .object({
       to: OptionalString,
+      interrupt: OptionalBoolean,
       subject: requiredString('Missing --subject'),
       from: OptionalString,
       // Kept as '' until the worker_done check below runs, then normalized to undefined.
@@ -55,6 +57,10 @@ export const SendParams = lazyZodSchema(() =>
       devMode: OptionalBoolean
     })
     .superRefine((params, ctx) => {
+      const interruptRefusal = workerInterruptSendRefusal(params)
+      if (interruptRefusal) {
+        ctx.addIssue({ code: 'custom', message: interruptRefusal, path: ['interrupt'] })
+      }
       if (isDispatchMutationMessageType(params.type) && params.to && isGroupAddress(params.to)) {
         // Lifecycle authority targets one coordinator; fanout would leak signals to unrelated terminals.
         ctx.addIssue({

@@ -1,0 +1,207 @@
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { hookRowAgentPhase } from '../../../../../../shared/agent-status/lifecycle/agent-transitions'
+import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import type { WorkerInterruptReceipt } from '../../../../../../shared/orchestration/workers/worker-interrupt-send'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
+import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
+import { inspectWorkerTerminal } from '../worker/observation/worker-observation'
+import { ensureSessionWorkerRecords } from '../worker/observation/session-worker-observation'
+
+const INTERRUPT_TIMEOUT_MS = 10_000
+
+const IDLE: WorkerInterruptReceipt = {
+  state: 'idle',
+  message: 'The worker had no active turn to interrupt. The message was sent normally.'
+}
+const REQUESTED: WorkerInterruptReceipt = {
+  state: 'requested',
+  message: 'Requested the end of the current turn. The worker and its edits are kept, and the message is queued for its next turn.'
+}
+
+export function refuseWorkerInterrupt(reason: string): OrchestrationError {
+  return new OrchestrationError(
+    'invalid_argument',
+    `${reason} Use orca orchestration send --to dispatch:<id> without --interrupt to queue a message, or orca orchestration worker-show --dispatch <id> to check the worker.`
+  )
+}
+
+function activeDispatch(db: OrchestrationDb, dispatchId: string) {
+  const dispatch = db.getDispatchContextById(dispatchId)
+  const workerState = db.getWorkerDispatch(dispatchId)?.state
+  if (
+    dispatch?.status !== 'dispatched' ||
+    !dispatch.assignee_handle ||
+    (workerState !== undefined && workerState !== 'ready')
+  ) {
+    throw refuseWorkerInterrupt('Interrupt requires an active worker Dispatch.')
+  }
+  return dispatch
+}
+
+export async function interruptWorkerTurn(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string,
+  signal: AbortSignal | undefined
+): Promise<WorkerInterruptReceipt> {
+  if (db.getFederatedDispatch(dispatchId)) {
+    throw refuseWorkerInterrupt('This legacy paired-server Dispatch cannot be interrupted from here.')
+  }
+  const dispatch = activeDispatch(db, dispatchId)
+  const mailbox = `dispatch:${dispatchId}`
+  const requireCurrent = () => {
+    const current = activeDispatch(db, dispatchId)
+    if (
+      current.assignee_handle !== dispatch.assignee_handle ||
+      current.assignee_pane_key !== dispatch.assignee_pane_key ||
+      current.process_incarnation !== dispatch.process_incarnation
+    ) {
+      throw refuseWorkerInterrupt('The worker changed before its turn could be interrupted.')
+    }
+  }
+
+  await ensureSessionWorkerRecords(runtime, [{ agentTerminalHandle: dispatch.assignee_handle }])
+  requireCurrent()
+  const custody = structuredMailboxCustody(mailbox, db)
+  if (custody === 'unverifiable') {
+    throw refuseWorkerInterrupt('Orca could not verify which chat owns this Dispatch.')
+  }
+  const result =
+    custody === 'elsewhere'
+      ? await interruptTerminalTurn(runtime, db, dispatchId, requireCurrent, signal)
+      : await interruptChatTurn(custody.sessionId, dispatchId, () => {
+          requireCurrent()
+          const current = structuredMailboxCustody(mailbox, db)
+          if (typeof current !== 'object' || current.sessionId !== custody.sessionId) {
+            throw refuseWorkerInterrupt('The worker chat changed before the interrupt.')
+          }
+        })
+  // Never let a send that waited for an interrupt become a follow-up on a different Dispatch.
+  requireCurrent()
+  return result
+}
+
+async function interruptChatTurn(
+  sessionId: string,
+  dispatchId: string,
+  requireCurrent: () => void
+): Promise<WorkerInterruptReceipt> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    throw refuseWorkerInterrupt('The worker chat host is unavailable.')
+  }
+  const work = await host.currentWorkAtRest(sessionId)
+  requireCurrent()
+  if (!work?.working()) {
+    return IDLE
+  }
+
+  const fence = host.deps.store.getConversation(sessionId)?.currentFence
+  if (fence === undefined || fence === null) {
+    throw refuseWorkerInterrupt('The worker chat has no current provider connection.')
+  }
+  const turnId = work.activeTurnId() ?? undefined
+  const result = await host.cancel(
+    { callerKey: structuredPointerCallerKey(dispatchId) },
+    {
+      envelope: {
+        sessionId,
+        expectedRuntimeFence: fence,
+        clientOperationId: mintAgentSessionOperationId(host.deps.now?.() ?? Date.now()),
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method: 'agentSession.cancel',
+          sessionId,
+          fields: { turnId }
+        })
+      },
+      turnId
+    }
+  )
+  if (!result.ok) {
+    throw refuseWorkerInterrupt(result.refusal.message)
+  }
+  // Stop enqueues wind-down before it returns. Join that lane before mail can start another turn.
+  const completion = await withTimeoutResult(
+    host.serialize(sessionId, () => host.currentWorkAtRest(sessionId)),
+    INTERRUPT_TIMEOUT_MS
+  )
+  if (
+    !completion.ok ||
+    (completion.value?.working() &&
+      completion.value.activeTurnId() === work.activeTurnId() &&
+      host.deps.store.getConversation(sessionId)?.currentFence === fence)
+  ) {
+    throw refuseWorkerInterrupt('Orca could not confirm the chat worker’s turn ended.')
+  }
+  return result.value.cancelled ? REQUESTED : IDLE
+}
+
+async function interruptTerminalTurn(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string,
+  requireCurrent: () => void,
+  signal: AbortSignal | undefined
+): Promise<WorkerInterruptReceipt> {
+  const worker = await inspectWorkerTerminal(runtime, db, dispatchId)
+  requireCurrent()
+  if (!worker.exact || worker.status !== 'live' || !worker.terminalHandle) {
+    throw refuseWorkerInterrupt('Orca could not verify the running terminal worker.')
+  }
+  const handle = worker.terminalHandle
+  const paneKey = runtime.getTerminalPaneKey(handle)
+  const status = () =>
+    paneKey
+      ? runtime
+          .getAgentStatusRowsForPane(paneKey)
+          .find((row) => !row.structuredHost && !row.providerSessionOnly && !row.restoredUnconfirmed)
+      : undefined
+  const turn = status()
+  if (!turn) {
+    throw refuseWorkerInterrupt('Orca could not verify the terminal worker’s current turn.')
+  }
+  const phase = hookRowAgentPhase(turn)
+  if (phase === 'done' || phase === 'rest') {
+    return IDLE
+  }
+  const timeout = AbortSignal.timeout(INTERRUPT_TIMEOUT_MS)
+  const result = await runtime.sendTerminal(
+    handle,
+    { interrupt: true },
+    {
+      inputKind: 'orchestration',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      requireWriteSettlement: true,
+      beforeWrite: () => {
+        requireCurrent()
+        if (
+          !db.isDispatchProcessCurrent({
+            dispatchId,
+            paneKey: runtime.getTerminalPaneKey(handle),
+            processIncarnation: runtime.getTerminalProcessIncarnation(handle)
+          })
+        ) {
+          throw refuseWorkerInterrupt('The terminal process changed before the interrupt.')
+        }
+        const current = status()
+        if (
+          !current ||
+          current.turnStartedAt !== turn.turnStartedAt ||
+          current.stateStartedAt !== turn.stateStartedAt ||
+          current.state !== turn.state
+        ) {
+          throw refuseWorkerInterrupt('The terminal worker’s turn changed before the interrupt.')
+        }
+      }
+    }
+  )
+  if (!result.accepted || result.bytesWritten === 0) {
+    throw refuseWorkerInterrupt('Orca could not confirm the interrupt reached the terminal worker.')
+  }
+  return REQUESTED
+}

@@ -18,14 +18,16 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { createOrchestrationRpcHarness } from '../../../rpc/methods/orchestration/rpc-test-harness'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
-import { OrchestrationDb } from '../../db/orchestration-db'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
   structuredWorkerIdentities,
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
+import { resolveStructuredWorkerIdentity } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { createSessionWorkerLivenessReader } from '../lifecycle/session-worker-liveness'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import {
@@ -37,6 +39,7 @@ import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 const SESSION = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
 const HANDLE = mintStructuredWorkerHandle()
 const RUNTIME = 'runtime-under-test'
+const harness = createOrchestrationRpcHarness()
 let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
 let lane: AcpStructuredLane | undefined
@@ -46,7 +49,9 @@ afterEach(async () => {
   structuredWorkerIdentities.forget(HANDLE)
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
-  db?.close()
+  if (db) {
+    harness.cleanup()
+  }
   lane = undefined
   rig = undefined
   db = undefined
@@ -56,7 +61,7 @@ async function startWorker({
   unavailableErrorRead = false,
   autoContinue = { enabled: false }
 } = {}) {
-  const database = new OrchestrationDb(':memory:')
+  const { db: database, runtime, ctx } = harness.setup(false)
   db = database
   const run = database.createRun({
     objective: 'collect a report',
@@ -217,6 +222,8 @@ async function startWorker({
   }
   return {
     deps,
+    runtime,
+    ctx,
     current,
     database,
     task,
@@ -430,4 +437,53 @@ it('leaves an in-flight worker-stop to settle its own stop when a person closes 
   await worker.current.host.close(SESSION, 'user-close')
   expect(await worker.readReports()).toEqual([])
   expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('stopping')
+})
+
+it('interrupts a working chat through Dispatch mail and accepts its report from the resumed chat', async () => {
+  const worker = await startWorker()
+  const { ctx, runtime, dispatch, task, database, current } = worker
+  const identity = resolveStructuredWorkerIdentity(HANDLE, database)
+  if (!identity) {
+    throw new Error('expected a worker identity')
+  }
+  const to = `dispatch:${dispatch.id}`
+  const thread = activeProviderContext(worker.record()).head?.handle.nativeId
+  const result = await harness.call(
+    'orchestration.send',
+    { from: 'term_coordinator', to, interrupt: true, subject: 'Continue the dispatched task' },
+    ctx
+  )
+  expect(result).toMatchObject({ interrupt: { state: 'requested' } })
+  expect(database.getWorkerDispatch(dispatch.id)?.state).toBe('ready')
+  expect(database.getDispatchContextById(dispatch.id)?.process_incarnation).toBe(
+    identity.processIncarnation
+  )
+  // The ordinary delivery lane starts another turn in the same conversation.
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+  expect(activeProviderContext(worker.record()).head?.handle.nativeId).toBe(thread)
+  expect(await worker.readReports()).toEqual([])
+
+  const report = await harness.call(
+    'orchestration.send',
+    {
+      from: HANDLE,
+      subject: 'Finished the same task',
+      body: 'Completed the work.',
+      type: 'worker_done',
+      payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' })
+    },
+    {
+      runtime,
+      orchestrationCaller: {
+        address: HANDLE,
+        terminalHandle: HANDLE,
+        paneKey: identity.paneKey,
+        orcaSessionId: SESSION,
+        sessionId: SESSION,
+        workspaceId: HOST_TEST_LOCATION.workspaceId
+      }
+    }
+  )
+  expect(report).toMatchObject({ lifecycle: { action: 'completed' } })
+  expect(database.getTask(task.id)?.status).toBe('completed')
 })
