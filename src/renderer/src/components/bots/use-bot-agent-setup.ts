@@ -112,8 +112,10 @@ export function useBotAgentSetup(
     setup,
     initial,
     chatDefault: {
-      /** Nothing chosen: the computer's default agent on the owner's chat defaults. */
+      /** Nothing chosen: the computer's default agent on the owner's chat defaults. An agent a
+       *  card asked for is a choice, shown by name, even when it is that default. */
       chosen:
+        initial !== 'kept' &&
         setup.agent === chatDefaultAgent &&
         !setup.launch &&
         !setup.permissionMode &&
