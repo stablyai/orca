@@ -1,6 +1,6 @@
 // Perf contract: a launch's burst of kept-chat reattaches lists each daemon start once (from the
-// launch pass), not once per chat, and a single chat's check reads its own relay alone, so N kept
-// chats cost O(N) relay rows rather than O(N^2).
+// launch pass), not once per chat, and a single chat's check reads its own relay alone while a burst
+// of checks shares one listing, so N kept chats cost O(N) relay rows rather than O(N^2).
 import { expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
@@ -134,6 +134,12 @@ it.skipIf(process.platform === 'win32')(
         expect(await liveness.providerRelayRunLiveness(record(index), { fresh: true })).toBe('kept')
       }
       expect(counts().rows - before.rows).toBe(20)
+      // A burst of fresh checks at once (a retry of every waiting chat) shares one full listing.
+      const burst = counts().lists
+      await Promise.all(
+        relays.map((_, index) => liveness.providerRelayRunLiveness(record(index), { fresh: true }))
+      )
+      expect(counts().lists - burst).toBeLessThanOrEqual(2)
     }
   }
 )

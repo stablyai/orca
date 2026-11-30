@@ -22,6 +22,8 @@ type InstanceListing = {
 }
 /** By daemon start, or by daemon start and one relay; settled ones go after their 2 s. */
 const instanceListings = new Map<string, InstanceListing>()
+/** Each daemon start's listings still awaiting their answer. */
+const pendingByInstance = new Map<string, number>()
 
 /** The launch inventory's cleanup of an answer: ends relays this build can't reattach. */
 let cleanup: (
@@ -69,8 +71,11 @@ function instanceListing(
   client: DaemonClient,
   instance: string,
   fresh: boolean,
-  relayId: string | undefined
+  named: string | undefined
 ): InstanceListing {
+  // A relay's ask while its start already has one pending lists the whole start, which the rest of
+  // that burst joins: concurrent checks of N chats cost two listings, not N.
+  const relayId = pendingByInstance.has(instance) ? undefined : named
   const key = keyOf(instance, relayId)
   const cached = instanceListings.get(key)
   if (
@@ -108,7 +113,14 @@ function instanceListing(
     })
     .finally(() => {
       entry.settledAt = Date.now()
+      const pending = (pendingByInstance.get(instance) ?? 1) - 1
+      if (pending > 0) {
+        pendingByInstance.set(instance, pending)
+      } else {
+        pendingByInstance.delete(instance)
+      }
     })
+  pendingByInstance.set(instance, (pendingByInstance.get(instance) ?? 0) + 1)
   // Only a settled answer within its 2 s is ever reused: older ones (a restarted daemon's) go.
   for (const [key, old] of instanceListings) {
     if (!old.cleaning && Date.now() - old.settledAt >= INSTANCE_LISTING_FRESH_MS) {
