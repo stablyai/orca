@@ -24,6 +24,37 @@ async function listDaemonGenerations(): Promise<OrcadDaemonGenerationCensus[] | 
     : null
 }
 
+/**
+ * Kept chats still running or holding output for a chat, across every daemon start; null when any
+ * start can't say. A daemon keeps an ended agent's record (a shared server that idle-stopped) for
+ * a day, and that record is no chat to wait for.
+ */
+async function countOutstandingRelays(): Promise<number | null> {
+  const [{ providerRelayRoute }, { providerRelayChannel }, { keptProviderRelayOutstanding }] =
+    await Promise.all([
+      import('../../provider-relay/provider-relay-route'),
+      import('../../provider-relay/provider-relay-channel'),
+      import('../../provider-relay/provider-relay-launch-inventory')
+    ])
+  const route = providerRelayRoute()
+  if (!route) {
+    return null
+  }
+  const listings = await Promise.all(
+    (await route.all()).map((client) =>
+      providerRelayChannel(client)
+        .list()
+        .catch(() => null)
+    )
+  )
+  return listings.every((listing) => listing !== null)
+    ? listings.reduce(
+        (sum, listing) => sum + listing.relays.filter(keptProviderRelayOutstanding).length,
+        0
+      )
+    : null
+}
+
 const UNVERIFIABLE: OrcadTerminalCensus = {
   liveSessions: null,
   startedSinceActivation: null,
@@ -34,7 +65,8 @@ const UNVERIFIABLE: OrcadTerminalCensus = {
 export async function collectOrcadTerminalCensus(
   activatedAt: number,
   listGenerations: () => Promise<OrcadDaemonGenerationCensus[] | null> = listDaemonGenerations,
-  countInProcess: () => Promise<number> = countInProcessTerminals
+  countInProcess: () => Promise<number> = countInProcessTerminals,
+  countOutstanding: () => Promise<number | null> = countOutstandingRelays
 ): Promise<OrcadTerminalCensus> {
   // Count in-process fallback terminals: daemon failure does not make restart safe.
   let inventory: [OrcadDaemonGenerationCensus[] | null, number]
@@ -50,14 +82,19 @@ export async function collectOrcadTerminalCensus(
   }
   const sessions = generations.flatMap((generation) => generation.sessions)
   // Kept chat agents live in the daemon like terminals: every stop, restart and update keeps it.
-  const liveRelays = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
+  const recorded = generations.reduce((sum, generation) => sum + generation.liveRelays, 0)
+  const outstanding = recorded > 0 ? await countOutstanding().catch(() => null) : 0
+  const liveRelays = outstanding === null ? recorded : Math.min(recorded, outstanding)
   const timestampsKnown = sessions.every(
     (session) => Number.isFinite(session.createdAt) && session.createdAt > 0
   )
   const protocols = [
     ...new Set(
       generations
-        .filter((generation) => generation.sessions.length + generation.liveRelays > 0)
+        .filter(
+          (generation) =>
+            generation.sessions.length + (liveRelays > 0 ? generation.liveRelays : 0) > 0
+        )
         .map((generation) => generation.protocolVersion)
     )
   ].sort((a, b) => a - b)
