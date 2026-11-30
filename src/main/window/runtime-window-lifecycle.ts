@@ -18,6 +18,7 @@ import { registerRendererDocumentNavigation } from './security/renderer-document
 import { createRuntimeRendererNotificationSender } from './renderer-relays/runtime-renderer-notification-sender'
 import { requestSessionTabCloseFromRenderer } from './renderer-relays/session-tab-close-request-relay'
 import { requestTerminalPaneMoveFromRenderer } from './renderer-relays/terminal-pane-move-request-relay'
+import { buildMobileFileOpenPayload } from './renderer-relays/mobile-file-open-payload'
 import { revealTerminalPaneInWindow } from './renderer-relays/terminal-pane-reveal-relay'
 import { requestTerminalTabCloseFromRenderer } from './renderer-relays/terminal-tab-close-request-relay'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -203,24 +204,7 @@ export function registerRuntimeWindowLifecycle(
     moveSessionTab: (worktreeId: string, move: RuntimeMobileSessionTabMove) =>
       send('ui:moveSessionTab', { worktreeId, ...move }),
     movePaneToNewTab: (move) => requestTerminalPaneMoveFromRenderer(mainWindow, move),
-    openFile: (
-      worktreeId,
-      filePath,
-      relativePath,
-      runtimeEnvironmentId?,
-      navigation?,
-      position?,
-      preview?
-    ) =>
-      send('ui:openFileFromMobile', {
-        worktreeId,
-        filePath,
-        relativePath,
-        runtimeEnvironmentId,
-        ...(navigation ? { navigation } : {}),
-        ...(position ? { position } : {}),
-        ...(preview ? { preview } : {})
-      }),
+    openFile: (...args) => send('ui:openFileFromMobile', buildMobileFileOpenPayload(...args)),
     revealEditorTab: (reveal) => send('ui:revealEditorTabFromRuntime', reveal),
     openDiff: (
       worktreeId,
