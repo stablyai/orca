@@ -52,6 +52,8 @@ export type CodexHistoryJournalView = {
   workingHelpers?: ReadonlyMap<string, string | null>
   /** The chat ever ran a subagent (a saved card in any state). */
   hadHelpers?: boolean
+  /** Subagents whose saved card reads settled. */
+  settledHelpers?: ReadonlySet<string>
 }
 
 /** `helper`: the view of one helper's thread, from the rows it produced. `helperCards`: also
@@ -66,6 +68,7 @@ export async function readCodexHistoryJournalView(
   return captureHistoryCatchUpView(journal, async (physicalCursor) => {
     const workingHelpers = new Map<string, string | null>()
     let hadHelpers = false
+    const settledHelpers = new Set<string>()
     /** A helper's running tool rows, by position: their keys name no turn. */
     const helperRunning: AgentJournalPosition[] = []
     /** A helper's turns by where their first saved row sits. */
@@ -118,8 +121,16 @@ export async function readCodexHistoryJournalView(
           if (helperCards && body.kind === 'message') {
             for (const block of body.blocks) {
               hadHelpers ||= isSubagentBlock(block)
-              if (isSubagentBlock(block) && normalizeSubagentState(block.state) === 'working') {
+              if (!isSubagentBlock(block)) {
+                continue
+              }
+              // A card revised later reads as its last state.
+              if (normalizeSubagentState(block.state) === 'working') {
                 workingHelpers.set(block.id, block.parentId ?? null)
+                settledHelpers.delete(block.id)
+              } else {
+                settledHelpers.add(block.id)
+                workingHelpers.delete(block.id)
               }
             }
           }
@@ -216,7 +227,7 @@ export async function readCodexHistoryJournalView(
         ? origin
         : null
     return {
-      ...(helperCards ? { workingHelpers, hadHelpers } : {}),
+      ...(helperCards ? { workingHelpers, hadHelpers, settledHelpers } : {}),
       ...(copy ? { covered: nativeCopyIds(copy) } : {}),
       origin: rawOrigin,
       epoch: physicalCursor.epoch,

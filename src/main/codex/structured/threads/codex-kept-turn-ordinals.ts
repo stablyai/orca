@@ -36,6 +36,8 @@ export type KeptCodexTurn = {
   completedAt?: number | null
   /** Its commands still running, seeded into the translator under these rows. */
   running?: { itemId: string; identity: AgentJournalItemIdentity }[]
+  /** A helper whose saved card already read settled: its end isn't restated (its times stand). */
+  settledBefore?: boolean
 }
 
 /**
@@ -173,7 +175,7 @@ export function restateKeptCodexBackgroundWork(
   )?.startedAt
   const endedHere = new Set(ended.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   const carriedHere = new Set(open.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
-  for (const { threadId, turnId, status, items, completedAt } of turns) {
+  for (const { threadId, turnId, status, items, completedAt, settledBefore } of turns) {
     const turn = { id: turnId, status: status ?? 'inProgress' }
     // A child that finished during the chat's latest turn (while no app was attached, say) is seen
     // working first, so its end settles its row and card as a live end does. One that finished
@@ -184,6 +186,7 @@ export function restateKeptCodexBackgroundWork(
       status !== 'inProgress' &&
       threadId !== tracker.primaryThreadId &&
       !superseded &&
+      !settledBefore &&
       endedLately(primaryStartedAt, completedAt)
     // A helper's older run never takes back a card its newer live run already holds.
     if ((status === 'inProgress' && !superseded) || endedChild) {

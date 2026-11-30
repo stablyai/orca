@@ -22,6 +22,8 @@ export type KeptCodexHelperLeads = {
   working: ReadonlyMap<string, string | null>
   /** The chat ever ran a subagent: loaded threads may hold one nothing else names. */
   hadHelpers?: boolean
+  /** Subagents whose saved card already read settled: their ends aren't restated. */
+  settled?: ReadonlySet<string>
   /** Every turn the chat's own history lists. */
   turnIds?: readonly string[]
 }
@@ -107,9 +109,12 @@ export async function reopenKeptCodexState(input: {
         ? [{ ...turn, items: [] }]
         : []
   )
+  const settled = helpers.leads.settled
   return {
     ...kept,
-    turns: all,
+    turns: all.map((turn) =>
+      settled?.has(turn.threadId) ? { ...turn, settledBefore: true } : turn
+    ),
     spawns,
     ...(open ? { open } : {}),
     // Last, after restate: the tracker has seen each such helper working, so this end closes it.
