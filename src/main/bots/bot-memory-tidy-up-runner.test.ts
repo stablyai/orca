@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
+import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { tidyUpState } from './bot-memory-tidy-up'
@@ -216,4 +217,26 @@ it('does not start a waited Tidy now when an owner chat began while it read its 
   await settle()
   expect(reads).toBe(2)
   expect(tidyUpState(states.get('bot-2') ?? {}).runs).toEqual([])
+})
+
+// Last: the host's shutdown state stays set for the rest of this file.
+it('starts no queued run once a headless host begins shutting down (#52673)', async () => {
+  const { ends, deps } = rig(3)
+  const startedBots: string[] = []
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => (startedBots.push(bot.id), start(bot, input))
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  expect(startedBots).toEqual(['bot-0', 'bot-1'])
+  // What orcad's shutdown admission sets, as Electron's will-quit does.
+  markHostShuttingDown()
+  for (const [sessionId, end] of ends) {
+    ends.delete(sessionId)
+    end({ outcome: 'failure', message: '' })
+  }
+  await settle()
+  await settle()
+  expect(startedBots).toEqual(['bot-0', 'bot-1'])
+  expect(runner.slots.holds('bot-2')).toBe(false)
 })

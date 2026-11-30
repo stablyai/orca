@@ -38,7 +38,7 @@ import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
 import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
-import { tidyUpsStoppedForQuit } from './bot-tidy-up-quit'
+import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 import { type TidyUpFailed as Failed, tidyUpReply } from './bot-memory-tidy-up-reply'
 
@@ -229,7 +229,7 @@ export class BotTidyUpRunner {
       const current = this.deps.bots().find((entry) => entry.id === bot.id)
       if (
         !current ||
-        tidyUpsStoppedForQuit() ||
+        isHostShuttingDown() ||
         (waiting.now
           ? !this.idle(current)
           : !this.scheduledMayStart(current, this.deps.now(), sessionId))

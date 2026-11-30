@@ -1,7 +1,7 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
-import { tidyUpsStoppedForQuit } from './bot-tidy-up-quit'
+import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 /** Tidy-ups running at once across bots. */
 export const TIDY_UP_CONCURRENCY = 2
@@ -60,10 +60,11 @@ export class BotTidyUpSlots {
     }
     try {
       const release = await this.semaphore.acquire(() => (turn.now ? 0 : 1))
-      // Admitted during quit: the slot goes back and the run stops.
-      if (tidyUpsStoppedForQuit()) {
+      // Admitted once the host is shutting down, desktop or headless: the slot goes back and the
+      // run stops, so no run sets up a chat session the teardown already stopped.
+      if (isHostShuttingDown()) {
         release()
-        throw new Error('tidy-ups stopped for quit')
+        throw new Error('the host is shutting down')
       }
       return release
     } finally {
