@@ -8,9 +8,9 @@ describe('chatViewRetention', () => {
   it('keeps every visited chat mounted until its tab closes', () => {
     const ids = Array.from({ length: 50 }, (_, index) => `tab-${String(index).padStart(2, '0')}`)
     for (const id of ids) {
-      chatViewRetention.show('layer-a', [id])
+      chatViewRetention.show([id])
     }
-    chatViewRetention.show('layer-a', [])
+    chatViewRetention.show([])
     expect(retained(ids)).toEqual(ids)
 
     chatViewRetention.forget(new Set(ids.slice(1)))

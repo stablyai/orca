@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
+import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import {
@@ -47,6 +48,7 @@ export function retirePurgedTabLaunches(
       if (target) {
         forgetStructuredSessionSelection(tab.entityId, target)
         retireStructuredAgentSessionReadOwner(tab.entityId, target)
+        disposeOrchestrationSessionWorkers(target, tab.entityId)
       }
     }
     // A retained launch here survived a reload, so its persisted record names its host.

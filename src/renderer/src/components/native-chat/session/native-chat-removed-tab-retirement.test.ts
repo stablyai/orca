@@ -22,6 +22,7 @@ function chatTab(id: string, sessionId: string): Tab {
     worktreeId: 'wt',
     executionHostId: 'local',
     contentType: 'agent-session',
+    agentSessionAgent: 'claude',
     label: 'chat',
     customLabel: null,
     color: null,

@@ -187,9 +187,8 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             .join('\n')
         : ''
     useLayoutEffect(() => {
-      chatViewRetention.show(layerId, shownKey ? shownKey.split('\n') : [])
-    }, [layerId, shownKey])
-    useLayoutEffect(() => () => chatViewRetention.show(layerId, []), [layerId])
+      chatViewRetention.show(shownKey ? shownKey.split('\n') : [])
+    }, [shownKey])
     // Keyed by the ids, so a tab's title or status change doesn't resubscribe every owned tab.
     const ownedKey = structuredTabs.map((tab) => tab.id).join('\n')
     const ownedTabIds = useMemo(() => new Set(ownedKey ? ownedKey.split('\n') : []), [ownedKey])
