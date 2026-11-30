@@ -1,76 +1,23 @@
 // Never shorten editable cards: send the longest whole prefix that fits so saving cannot lose hidden text.
 
-import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { BOUNDED_FRAME_CONTENT_BUDGET_BYTES } from '../history/agent-session-history-page-bounds'
 import { jsonBytes } from '../history/json-string-shortening'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
 
-function hasOptionalItemOwner(card: AgentSessionQueuedMessage): boolean {
-  const from = card.body.from
-  return (
-    card.itemOwner !== undefined ||
-    card.body.itemOwner !== undefined ||
-    (from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined)
-  )
-}
-
-function stripOptionalItemOwner(
-  cards: readonly AgentSessionQueuedMessage[]
-): { cards: AgentSessionQueuedMessage[]; savedBytes: number } | null {
-  if (!cards.some(hasOptionalItemOwner)) {
-    return null
-  }
-  let savedBytes = 0
-  const stripped = cards.map((card) => {
-    const from = card.body.from
-    const hasCardOwner = card.itemOwner !== undefined
-    const hasBodyOwner = card.body.itemOwner !== undefined
-    const hasNoticeOwner =
-      from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined
-    if (!hasCardOwner && !hasBodyOwner && !hasNoticeOwner) {
-      return card
-    }
-    if (hasCardOwner) {
-      savedBytes += jsonBytes({ itemOwner: card.itemOwner }) - 1
-    }
-    if (hasBodyOwner) {
-      savedBytes += jsonBytes({ itemOwner: card.body.itemOwner }) - 1
-    }
-    if (hasNoticeOwner && from?.orchestration?.message === 'mail-notice') {
-      savedBytes += jsonBytes({ itemOwner: from.orchestration.itemOwner }) - 1
-    }
-    const { itemOwner: _cardOwner, ...cardRest } = card
-    const { itemOwner: _bodyOwner, ...bodyRest } = card.body
-    if (!hasNoticeOwner || !from || from.orchestration?.message !== 'mail-notice') {
-      return { ...cardRest, body: bodyRest }
-    }
-    const { itemOwner: _noticeOwner, ...orchRest } = from.orchestration
-    return { ...cardRest, body: { ...bodyRest, from: { ...from, orchestration: orchRest } } }
-  })
-  return savedBytes > 0 ? { cards: stripped, savedBytes } : null
-}
-
 export function boundedQueuePublication(publication: QueuePublication): QueuePublication {
   const cards = publication.queuedMessages
-  const totalBytes = jsonBytes(cards)
-  if (totalBytes <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
+  if (jsonBytes(cards) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
     return publication
   }
-  // Drop optional display-only itemOwner metadata before ever dropping a trailing editable card.
-  const stripped = stripOptionalItemOwner(cards)
-  const candidate = stripped ? stripped.cards : cards
-  if (stripped && totalBytes - stripped.savedBytes <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
-    return { ...publication, queuedMessages: candidate }
-  }
   let fits = 0
-  let fitsNot = candidate.length
+  let fitsNot = cards.length
   while (fitsNot - fits > 1) {
     const middle = Math.floor((fits + fitsNot) / 2)
-    if (jsonBytes(candidate.slice(0, middle)) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
+    if (jsonBytes(cards.slice(0, middle)) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
       fits = middle
     } else {
       fitsNot = middle
     }
   }
-  return { ...publication, queuedMessages: candidate.slice(0, fits) }
+  return { ...publication, queuedMessages: cards.slice(0, fits) }
 }

@@ -21,7 +21,7 @@ export abstract class RuntimeBotConstructionHooks extends RuntimeConstructionSer
   // The open item a finished worker's report was started for, from this host's item store.
   protected structuredMailReportItem?: StructuredMailReportItem
 
-  // The owning bot of Orca-authored item mail, from this host's item store and bot catalog.
+  // The owning bot of Orca-authored item mail, read synchronously from persisted payload metadata.
   protected structuredMailItemOwner?: StructuredMailItemOwner
 
   // The chat's bound conversation and whether its answer to this mail lands there; null if unbound.

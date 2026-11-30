@@ -28,7 +28,6 @@ export type AgentSessionSubscribeInput = {
   readHistorySnapshot?: HistoryReader['snapshot']
   readQueueSourceIds?: HistoryReader['queueSourceIds']
   projectJournalEvent?: SubscriberFieldState['projectJournalEvent']
-  projectSubscribeEvent?: SubscriberFieldState['projectSubscribeEvent']
   readsCurrentRequests?: boolean
   /** False for desktops that need exact replay to keep send echoes and current requests. */
   snapshotCatchUp?: boolean

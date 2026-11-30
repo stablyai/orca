@@ -14,11 +14,6 @@ import { bindStructuredAgentSessionStream } from './structured-agent-session-sta
 import { structuredAgentSessionSubscriptionId as subscriptionIdFor } from './structured-agent-session-subscription-id'
 import { SubscribeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
 import * as queuedImages from '../attachments/structured-agent-session-queued-image-capability'
-import {
-  botItemOwnerDepsForRuntime,
-  projectBotItemOwnerQueuePublication,
-  projectBotItemOwnerSubscribeEvent
-} from '../../../../../bots/bot-item-owner-projection'
 import { projectReceiptDeviceEvent } from './structured-agent-session-receipt-devices'
 import {
   liveTextViewerKey,
@@ -50,7 +45,6 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
     if (stream.isClosed()) {
       return
     }
-    const botItemOwnerDeps = botItemOwnerDepsForRuntime(ctx.runtime)
     const projectBackgroundTasks = backgroundTaskSubscriberProjection(ctx)
     // Resolve once registered; the opening snapshot follows on the stream. A racing close disposes it.
     dispose = await host.subscribe({
@@ -60,18 +54,8 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       id: subscriptionId,
       sessionId: params.sessionId,
       ...queuedImages.queuedImageSubscriber(ctx),
-      projectSubscribeEvent: (event, signal) =>
-        projectBotItemOwnerSubscribeEvent(event, botItemOwnerDeps, signal),
-      projectQueuePublication: async (publication, signal) =>
-        queuedImages.projectQueuedImageCardPublication(
-          await projectBotItemOwnerQueuePublication(
-            publication,
-            botItemOwnerDeps,
-            params.sessionId,
-            signal
-          ),
-          ctx
-        ),
+      projectQueuePublication: (publication) =>
+        queuedImages.projectQueuedImageCardPublication(publication, ctx),
       emit: (event) =>
         emit(
           projectReceiptDeviceEvent(

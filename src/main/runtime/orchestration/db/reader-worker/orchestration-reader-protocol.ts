@@ -16,10 +16,6 @@ export type OrchestrationReads = {
     args: WorkerTerminalListPageReadArgs
     value: WorkerTerminalListPageReadResult
   }
-  botItemMailUids: {
-    args: { messageIds: readonly string[] }
-    value: Record<string, string[]>
-  }
   workerReportWaitRows: {
     args: { runId: string }
     value: WorkerTerminalListRow[][]

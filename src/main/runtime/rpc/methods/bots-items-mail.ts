@@ -5,7 +5,6 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
-import { rememberItemMailOwnerBotId } from '../../../bots/bot-item-owner-store-lookup'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
@@ -185,6 +184,7 @@ export async function sendBotItemMail(
     const images = botItemMailImages(deliveredChanges)
     const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
     const asker = answerAskedIn(owed)
+    const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -192,6 +192,7 @@ export async function sendBotItemMail(
         eventId: botItemEventId(event.id),
         kind: event.kind
       })),
+      ...(itemOwner ? { itemOwner } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
@@ -199,7 +200,6 @@ export async function sendBotItemMail(
       ...(asker ? { askedInConversation: asker } : {})
     })
     const to = `orca_session_id:${sessionId}`
-    rememberItemMailOwnerBotId(id, owed.ownerBotId)
     db.insertMessage({
       id,
       from: BOT_ITEM_MAIL_SENDER,

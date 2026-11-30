@@ -19,10 +19,6 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
-import {
-  botItemOwnerDepsForRuntime,
-  resolveLegacyItemMailOwner
-} from '../../../../../bots/bot-item-owner-projection'
 
 export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
   defineMethod({
@@ -37,9 +33,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
         {
           ...params,
           ...(typedBy ? { typedBy } : {}),
-          queuedImageCards: readsQueuedImageCards(ctx),
-          resolveLegacyItemOwner: (from) =>
-            resolveLegacyItemMailOwner(from, botItemOwnerDepsForRuntime(ctx.runtime))
+          queuedImageCards: readsQueuedImageCards(ctx)
         }
       )
     }

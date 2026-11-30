@@ -5,11 +5,7 @@ import { journalDomainInputEligibility } from './journal-domain-input-eligibilit
 import { JournalSqlScope } from './journal-sql-scope'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { journalDomainLinkedInputs } from './journal-domain-input-populations'
-import {
-  getJournalQueueOwnerBytes,
-  journalDomainQueueRow,
-  setJournalQueueOwnerBytes
-} from './journal-domain-queue-rows'
+import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
@@ -177,50 +173,17 @@ export function applyJournalSqlSendAdmission(
   if (queue) {
     // Cards this message carries leave the queue with it; its own body already holds their text.
     const carriedIds = carried.map((row) => row.card.messageId)
-    const carriedJson = JSON.stringify(carriedIds)
     const queuedBytes = Number(
       db
         .prepare(`SELECT COALESCE(SUM(length(CAST(json_extract(payload_json,'$.body') AS BLOB))),0) AS bytes
       FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
         AND message_id NOT IN (SELECT value FROM json_each(?))`)
-        .get(...scope.prefix, carriedJson)!.bytes
+        .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
     )
-    const incomingBytes = publishedQueuedBodyBytes(input.body)
-    let refusal = queuedMessagePublishedBytesRefusal(
-      queuedBytes + incomingBytes,
+    const refusal = queuedMessagePublishedBytesRefusal(
+      queuedBytes + publishedQueuedBodyBytes(input.body),
       operation.fromPerson
     )
-    if (refusal) {
-      let ownerScope = getJournalQueueOwnerBytes(db, target.sessionId, target.epoch)
-      if (ownerScope === undefined) {
-        const loaded = new Map<string, number>()
-        const rows = db
-          .prepare(`SELECT message_id,
-              COALESCE(length(CAST(json_extract(payload_json,'$.body.itemOwner') AS BLOB))+13,0)
-              + COALESCE(length(CAST(json_extract(payload_json,'$.body.from.orchestration.itemOwner') AS BLOB))+13,0) AS bytes
-            FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')`)
-          .all(...scope.prefix)
-        for (const row of rows) {
-          const bytes = Number(row.bytes)
-          if (bytes > 0 && typeof row.message_id === 'string') {
-            loaded.set(row.message_id, bytes)
-          }
-        }
-        ownerScope = setJournalQueueOwnerBytes(db, target.sessionId, target.epoch, loaded)
-      }
-      if (ownerScope.totalBytes > 0) {
-        let ownerBytes = ownerScope.totalBytes
-        for (const carriedId of carriedIds) {
-          ownerBytes -= ownerScope.byId.get(carriedId) ?? 0
-        }
-        if (ownerBytes > 0) {
-          refusal = queuedMessagePublishedBytesRefusal(
-            Math.max(0, queuedBytes - ownerBytes) + incomingBytes,
-            operation.fromPerson
-          )
-        }
-      }
-    }
     if (refusal) {
       return empty({ kind: 'refused', refusal })
     }

@@ -78,20 +78,8 @@ export type StructuredMailReportItem = (
   message: MessageRow
 ) => Promise<BotItemReportFact | null>
 
-/** The owning bot of an Orca-authored item-mail message; null when none or unresolved. */
-export type StructuredMailItemOwner = (message: MessageRow) => Promise<BotItemOwner | null>
-
-/** Read optional report-item and owning-bot facts in parallel before the send fence; never throws. */
-export function readMailAdmissionFacts(
-  deps: { reportItem?: StructuredMailReportItem; itemOwner?: StructuredMailItemOwner },
-  db: OrchestrationDb,
-  message: MessageRow
-): Promise<readonly [BotItemReportFact | null, BotItemOwner | null]> {
-  return Promise.all([
-    deps.reportItem?.(db, message).catch(() => null) ?? null,
-    deps.itemOwner?.(message).catch(() => null) ?? null
-  ])
-}
+/** The owning bot of an Orca-authored item-mail message, read synchronously from persisted payload metadata; null when absent. */
+export type StructuredMailItemOwner = (message: MessageRow) => BotItemOwner | null
 
 export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   getDb: () => OrchestrationDb | null

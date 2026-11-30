@@ -9,12 +9,6 @@ import type {
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { queuedMessageEditableText } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import {
-  botItemMailOwner,
-  isBotItemMailSource,
-  type BotItemOwner
-} from '../../../../shared/bots/bot-item-owner'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import {
   queuedMessageUpdateDecision,
   type QueuedMessageUpdate
 } from '../../agent-session-journal/queued-messages/queued-message-update'
@@ -35,50 +29,28 @@ export function updateQueuedStructuredAgentMessage(
     envelope: AgentSessionMutationEnvelope
     /** Host-local queued-image capability. */
     queuedImageCards?: boolean
-    /** Resolves owning bot for a legacy item-mail card missing `from.orchestration.itemOwner`. */
-    resolveLegacyItemOwner?: (from: AgentMessageSource | undefined) => Promise<BotItemOwner | null>
   }
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageUpdateResult>> {
-  // Host-resolved attribution/typist stamps are not the client's edit: kept out of the operation's fingerprint.
-  const { envelope, queuedImageCards, typedBy, itemOwner, resolveLegacyItemOwner, ...fields } =
-    params
+  // The host's typist stamp is not the client's edit: kept out of the operation's fingerprint.
+  const { envelope, queuedImageCards, typedBy, ...fields } = params
+  const update = { ...fields, ...(typedBy ? { typedBy } : {}) }
   const plan: MutationPlan<AgentSessionQueuedMessageUpdateResult> = {
     method: 'agentSession.queuedMessageUpdate',
     fields,
     conversationWrite: true,
     run: async (ctx) => {
       const queued = ctx.journal.queuedMessages
-      const existing = await Promise.resolve(queued.get(fields.messageId))
-      const baseUpdate = {
-        ...fields,
-        ...(typedBy ? { typedBy } : {}),
-        ...(itemOwner ? { itemOwner } : {})
-      }
-      let decision = queuedMessageUpdateDecision(
-        existing,
+      const decision = queuedMessageUpdateDecision(
+        await Promise.resolve(queued.get(fields.messageId)),
         ctx.sessionId,
-        baseUpdate,
+        update,
         queuedImageCards !== false
       )
       if (decision.status === 'unchanged') {
-        return { ok: true, value: await queued.update(baseUpdate) }
+        return { ok: true, value: await queued.update(update) }
       }
       if (decision.status !== 'ready') {
         return { ok: true, value: decision }
-      }
-      // Recover legacy owner only after editability, change, and CAS fingerprint checks pass.
-      const recoveredOwner =
-        !itemOwner &&
-        existing &&
-        !existing.body.itemOwner &&
-        isBotItemMailSource(existing.body.from) &&
-        !botItemMailOwner(existing.body.from) &&
-        resolveLegacyItemOwner
-          ? await resolveLegacyItemOwner(existing.body.from).catch(() => null)
-          : null
-      const update = recoveredOwner ? { ...baseUpdate, itemOwner: recoveredOwner } : baseUpdate
-      if (recoveredOwner) {
-        decision = { ...decision, body: { ...decision.body, itemOwner: recoveredOwner } }
       }
       // Personal edits may use the user’s byte reserve, even for agent-origin cards.
       const refusal = await queuedMessagesPublishedBytesRefusal(

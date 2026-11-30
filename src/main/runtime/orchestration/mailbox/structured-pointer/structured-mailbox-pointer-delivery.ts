@@ -9,10 +9,9 @@ import {
   type OrchestrationMessageWaiter
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
-import {
-  readMailAdmissionFacts,
-  type StructuredMailFollowUp,
-  type StructuredPointerDeliveryDependencies
+import type {
+  StructuredMailFollowUp,
+  StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
 import { completionReportFollowUp } from '../../workers/reports/report-follow-up-action'
 import { structuredMailMessage } from '../structured-mail/structured-mail-source'
@@ -268,13 +267,14 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   ): Promise<AdmitStep> {
     const sessionId = target.sessionId
     // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
-    const [reportItem, itemOwner] = await readMailAdmissionFacts(this.deps, db, message)
+    const reportItem = (await this.deps.reportItem?.(db, message).catch(() => null)) ?? null
     const fence = this.deps.host.currentFence(sessionId)
     if (fence === null) {
       return 'park'
     }
     // Re-read after the await above: the message could have moved and been offered whole elsewhere.
     const current = db.getMessageById(message.id) ?? message
+    const itemOwner = this.deps.itemOwner?.(current) ?? null
     const { body, whole } = structuredMailMessage({
       db,
       mailboxHandle,

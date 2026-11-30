@@ -6,7 +6,6 @@ import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import { readBotItemMailUids } from '../messages/bot-item-mail-payload-read'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -19,24 +18,18 @@ installWorkerSendLedger('orca-orchestration-reader')
 
 // Main's own lock wait; a longer one is the client's timeout to report.
 const BUSY_TIMEOUT_MS = 5000
-// Best-effort attribution lookups have a 50 ms caller budget; never hold SQLite or quit teardown for 5 s.
-const ATTRIBUTION_BUSY_TIMEOUT_MS = 50
 // Active reader cache (16 MiB) reduces random page faults against checkpoint fsyncs; released on idle by idleShrink.
 const ACTIVE_READER_CACHE_SIZE_KIB = -16384
 
-let opened: { path: string; busyTimeoutMs: number; connection: OrchestrationDbConnection } | null =
-  null
+let opened: { path: string; connection: OrchestrationDbConnection } | null = null
 const idleShrink = new SqliteIdleShrinkTimer()
 
-function connectionFor(path: string, busyTimeoutMs: number): OrchestrationDbConnection {
+function connectionFor(path: string): OrchestrationDbConnection {
   if (opened?.path !== path) {
     closeOrchestrationReader()
-    const db = new Database(path, { readonly: true, fileMustExist: true, timeout: busyTimeoutMs })
+    const db = new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
     db.pragma(`cache_size = ${ACTIVE_READER_CACHE_SIZE_KIB}`)
-    opened = { path, busyTimeoutMs, connection: { db } }
-  } else if (opened.busyTimeoutMs !== busyTimeoutMs) {
-    opened.connection.db.pragma(`busy_timeout = ${busyTimeoutMs}`)
-    opened.busyTimeoutMs = busyTimeoutMs
+    opened = { path, connection: { db } }
   }
   return opened.connection
 }
@@ -46,9 +39,7 @@ export function handleOrchestrationRead(
   request: OrchestrationReaderRequest
 ): OrchestrationReaderResponse {
   try {
-    const busyTimeoutMs =
-      request.read === 'botItemMailUids' ? ATTRIBUTION_BUSY_TIMEOUT_MS : BUSY_TIMEOUT_MS
-    const connection = connectionFor(request.path, busyTimeoutMs)
+    const connection = connectionFor(request.path)
     // One snapshot per read, so its queries agree; it ends before the answer leaves.
     connection.db.exec('BEGIN')
     try {
@@ -76,8 +67,6 @@ function runRead(
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':
       return readWorkerTerminalListPage(connection, request.args)
-    case 'botItemMailUids':
-      return readBotItemMailUids(connection, request.args.messageIds)
     case 'workerReportWaitRows':
       return readWorkerReportWaitRows(connection, request.args.runId)
   }
