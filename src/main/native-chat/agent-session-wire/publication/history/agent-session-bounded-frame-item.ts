@@ -7,6 +7,7 @@ import {
   oversizedHistoryItem
 } from './agent-session-history-page-bounds'
 import { shortenedAgentJournalItem } from './agent-session-item-wire-form'
+import { jsonBytes } from './json-string-shortening'
 
 /** Reserve room for several rows per page. */
 export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
@@ -36,6 +37,27 @@ function oversizedFrameItem(item: AgentJournalRenderItem): AgentJournalRenderIte
 
 // Revision objects are immutable, so readers/subscribers may reuse the bounded form.
 const bounded = new WeakMap<AgentJournalRenderItem, HistoryItemForm>()
+
+export function optionalRowOwnerBytes(item: AgentJournalRenderItem): number {
+  if (item.body.kind === 'bot-item-note' && item.body.owner !== undefined) {
+    return jsonBytes({ owner: item.body.owner }) - 1
+  }
+  if (item.body.kind === 'message') {
+    let bytes = 0
+    if (item.body.itemOwner !== undefined) {
+      bytes += jsonBytes({ itemOwner: item.body.itemOwner }) - 1
+    }
+    const from = item.body.from
+    if (
+      from?.orchestration?.message === 'mail-notice' &&
+      from.orchestration.itemOwner !== undefined
+    ) {
+      bytes += jsonBytes({ itemOwner: from.orchestration.itemOwner }) - 1
+    }
+    return bytes
+  }
+  return 0
+}
 
 export function stripOptionalRowOwner(item: AgentJournalRenderItem): AgentJournalRenderItem {
   if (item.body.kind === 'bot-item-note' && item.body.owner !== undefined) {

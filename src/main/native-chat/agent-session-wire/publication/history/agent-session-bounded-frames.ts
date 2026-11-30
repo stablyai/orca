@@ -6,6 +6,7 @@ import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agen
 import {
   boundedFrameItem,
   BOUNDED_FRAME_ROW_BYTES,
+  optionalRowOwnerBytes,
   stripOptionalRowOwner
 } from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
@@ -232,10 +233,11 @@ export function boundProjectedSubscribeEvent(
       markBoundedBatchFits(candidate.batch)
       return candidate
     }
-    if (
-      fittingBatches.has(original.batch) ||
-      jsonBytes(original.batch) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES
-    ) {
+    if (fittingBatches.has(original.batch)) {
+      return original
+    }
+    if (jsonBytes(original.batch) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
+      markBoundedBatchFits(original.batch)
       return original
     }
     return candidate
@@ -262,41 +264,46 @@ export function boundedFrames(
   if (event.type === 'end') {
     return [event]
   }
-  if (
-    event.type === 'batch' &&
-    !fittingBatches.has(event.batch) &&
-    jsonBytes(event.batch) > BOUNDED_FRAME_CONTENT_BUDGET_BYTES
-  ) {
-    // Drop optional stored/projected owner metadata before splitting a batch across multiple mobile frames.
-    const strippedItems = event.batch.items.map(stripOptionalRowOwner)
-    if (strippedItems.some((item, index) => item !== event.batch.items[index])) {
-      const strippedBatch = { ...event.batch, items: strippedItems }
-      if (jsonBytes(strippedBatch) <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
-        markBoundedBatchFits(strippedBatch)
-        return boundedFrames({ ...event, batch: strippedBatch }, side, previousCursor)
+  if (event.type === 'batch' && !fittingBatches.has(event.batch)) {
+    const batchBytes = jsonBytes(event.batch)
+    if (batchBytes > BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
+      // Drop optional stored/projected owner metadata without re-serializing the batch before splitting.
+      let savedBytes = 0
+      const strippedItems = event.batch.items.map((item) => {
+        const ownerBytes = optionalRowOwnerBytes(item)
+        if (ownerBytes === 0) {
+          return item
+        }
+        savedBytes += ownerBytes
+        return stripOptionalRowOwner(item)
+      })
+      const activeBatch = savedBytes > 0 ? { ...event.batch, items: strippedItems } : event.batch
+      if (savedBytes > 0 && batchBytes - savedBytes <= BOUNDED_FRAME_CONTENT_BUDGET_BYTES) {
+        markBoundedBatchFits(activeBatch)
+        return boundedFrames({ ...event, batch: activeBatch }, side, previousCursor)
       }
-    }
-    const split = <T>(values: T[], first: boolean): T[] => {
-      const middle = Math.ceil(values.length / 2)
-      return first ? values.slice(0, middle) : values.slice(middle)
-    }
-    const half = (first: boolean): BatchFrame => ({
-      ...event,
-      batch: {
-        cursor: first ? (previousCursor ?? event.batch.cursor) : event.batch.cursor,
-        items: split(event.batch.items, first),
-        submissions: split(event.batch.submissions, first),
-        removedItemIds: split(event.batch.removedItemIds, first)
+      const split = <T>(values: T[], first: boolean): T[] => {
+        const middle = Math.ceil(values.length / 2)
+        return first ? values.slice(0, middle) : values.slice(middle)
       }
-    })
-    return [
-      ...boundedFrames(
-        half(true),
-        { queued: undefined, backgroundTasks: undefined },
-        previousCursor
-      ),
-      ...boundedFrames(half(false), side, previousCursor)
-    ]
+      const half = (first: boolean): BatchFrame => ({
+        ...event,
+        batch: {
+          cursor: first ? (previousCursor ?? activeBatch.cursor) : activeBatch.cursor,
+          items: split(activeBatch.items, first),
+          submissions: split(activeBatch.submissions, first),
+          removedItemIds: split(activeBatch.removedItemIds, first)
+        }
+      })
+      return [
+        ...boundedFrames(
+          half(true),
+          { queued: undefined, backgroundTasks: undefined },
+          previousCursor
+        ),
+        ...boundedFrames(half(false), side, previousCursor)
+      ]
+    }
   }
   const lists: SideFields[] = [
     ...(side.queued === undefined ? [] : [boundedQueuePublication(side.queued)]),
