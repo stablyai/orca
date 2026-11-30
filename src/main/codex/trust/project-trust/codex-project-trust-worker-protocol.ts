@@ -18,6 +18,7 @@ export type CodexProjectTrustWorkerRequest =
   | { id: number; kind: 'removeAntigravityOwned'; workspacePath: string; ledgerPath: string }
   | ({ id: number; kind: 'hookPass' } & CodexHookPassWorkerRequest)
   | { id: number; kind: 'hookStatus'; target: CodexHookStatusTarget }
+  | { id: number; kind: 'kiroHookStatus' }
 
 export type CodexProjectTrustWorkerFailure = { name: string; message: string; code?: string }
 

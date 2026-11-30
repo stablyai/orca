@@ -7,7 +7,10 @@ import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
-import { readCodexHookStatusOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
+import {
+  readCodexHookStatusOffMain,
+  readKiroHookStatusOffMain
+} from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
@@ -123,9 +126,12 @@ export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRe
   ['grok', () => grokHookService.removeAsync()]
 ]
 
-/** Readers that parse a config growing with use (Codex's config.toml) on a worker. */
+/** Readers whose configs grow with use (Codex's config.toml, Kiro's custom agents) run on a worker. */
 export const MANAGED_AGENT_HOOK_ASYNC_STATUS_READERS: readonly ManagedAgentHookAsyncStatusReader[] =
-  [['codex', () => readCodexHookStatusOffMain()]]
+  [
+    ['codex', () => readCodexHookStatusOffMain()],
+    ['kiro', () => readKiroHookStatusOffMain()]
+  ]
 
 export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusReader[] = [
   ['claude', () => claudeHookService.getStatus()],

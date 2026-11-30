@@ -255,6 +255,12 @@ function AgentHookConsentOfferCard({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        // Focus moving within the card keeps it paused; leaving it resumes the one pass.
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setPaused(false)
+        }
+      }}
       onKeyDown={(event) => {
         if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
           event.preventDefault()

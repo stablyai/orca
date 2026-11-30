@@ -122,6 +122,17 @@ export async function readCodexHookStatusOffMain(): Promise<AgentHookInstallStat
   return response.hookStatus
 }
 
+/** Kiro's status reads every custom agent's JSON; it shares this worker so it parses them off main. */
+export async function readKiroHookStatusOffMain(): Promise<AgentHookInstallStatus> {
+  const response = await request((id) => ({ id, kind: 'kiroHookStatus' })).catch(() =>
+    request((id) => ({ id, kind: 'kiroHookStatus' }))
+  )
+  if (!response.hookStatus) {
+    throw new Error('Kiro hook status worker returned no status')
+  }
+  return response.hookStatus
+}
+
 /** Call with every config's mutation lock held, in hook-installer order. */
 export async function grantCodexProjectTrustOffMain(
   configFiles: readonly string[],
