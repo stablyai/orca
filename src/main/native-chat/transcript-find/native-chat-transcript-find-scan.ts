@@ -18,6 +18,17 @@ export type NativeChatFindSource = { entryId: string; recordOffset: number; text
 const KEPT_SOURCES_MAX = 65_536
 const KEPT_TEXT_MAX = 8 * 1024 * 1024
 
+type AppendCheckpoint = {
+  carry: Buffer[]
+  carryBytes: number
+  lineStart: number
+  length: number
+  sources: NativeChatFindSource[] | null
+  textLength: number
+  revised: Map<number, { document: OrderedFindDocument; source: NativeChatFindSource | undefined }>
+  updates: Map<string, OrderedFindDocument>
+}
+
 /** Decodes a transcript fed front to back, as the chat's reader decodes it, keeping only the
  *  user and assistant words find searches. */
 export class NativeChatTranscriptFindScan {
@@ -31,6 +42,7 @@ export class NativeChatTranscriptFindScan {
   private sources: NativeChatFindSource[] | null = []
   private textLength = 0
   private rankIndex: NativeChatFindIndex | undefined
+  private appendCheckpoint: AppendCheckpoint | undefined
 
   constructor(
     private readonly filePath: string,
@@ -50,6 +62,56 @@ export class NativeChatTranscriptFindScan {
       from = at + 1
     }
     this.retain(bytes.subarray(from))
+  }
+
+  beginAppend(): void {
+    this.appendCheckpoint = {
+      carry: this.carry,
+      carryBytes: this.carryBytes,
+      lineStart: this.lineStart,
+      length: this.documents.length,
+      sources: this.sources,
+      textLength: this.textLength,
+      revised: new Map(),
+      updates: new Map()
+    }
+    this.carry = this.carry.slice()
+  }
+
+  commitAppend(): void {
+    const checkpoint = this.appendCheckpoint
+    if (checkpoint && this.rankIndex) {
+      this.rankIndex.apply(new Set(checkpoint.updates.keys()), checkpoint.updates)
+    }
+    this.appendCheckpoint = undefined
+  }
+
+  cancelAppend(): void {
+    const checkpoint = this.appendCheckpoint
+    if (!checkpoint) {
+      return
+    }
+    for (let index = checkpoint.length; index < this.documents.length; index++) {
+      const { entryId } = this.documents[index]!
+      this.byId.delete(entryId)
+      this.budget.release(entryId)
+    }
+    this.documents.length = checkpoint.length
+    this.sources = checkpoint.sources
+    if (this.sources) {
+      this.sources.length = checkpoint.length
+    }
+    for (const [index, { document, source }] of checkpoint.revised) {
+      this.documents[index] = document
+      if (this.sources && source) {
+        this.sources[index] = source
+      }
+    }
+    this.textLength = checkpoint.textLength
+    this.carry = checkpoint.carry
+    this.carryBytes = checkpoint.carryBytes
+    this.lineStart = checkpoint.lineStart
+    this.appendCheckpoint = undefined
   }
 
   end(): { documents: NativeChatFindDocument[]; sources: NativeChatFindSource[] | null } {
@@ -127,11 +189,22 @@ export class NativeChatTranscriptFindScan {
     if (existing === undefined) {
       this.budget.retain(source.entryId)
     }
+    const checkpoint = this.appendCheckpoint
+    if (checkpoint && index < checkpoint.length && !checkpoint.revised.has(index)) {
+      checkpoint.revised.set(index, {
+        document: this.documents[index]!,
+        source: this.sources?.[index]
+      })
+    }
     source.entryId = ownRetainedString(source.entryId)
     this.byId.set(source.entryId, index)
     const document = { ...countSource(source, this.foldedQuery), sequence: index, sequenceIndex: 0 }
     this.documents[index] = document
-    this.rankIndex?.apply(new Set([source.entryId]), new Map([[source.entryId, document]]))
+    if (checkpoint) {
+      checkpoint.updates.set(source.entryId, document)
+    } else {
+      this.rankIndex?.apply(new Set([source.entryId]), new Map([[source.entryId, document]]))
+    }
     if (this.sources) {
       this.textLength += source.text.length - (this.sources[index]?.text.length ?? 0)
       if (index >= KEPT_SOURCES_MAX || this.textLength > KEPT_TEXT_MAX) {

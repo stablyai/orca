@@ -116,9 +116,7 @@ function handle(command: NativeChatTranscriptFindCommand): void {
       grok: command.agent === 'grok',
       source
     }
-    if (append) {
-      kept.delete(source)
-    }
+    append?.scan.beginAppend()
     send({ type: 'need-bytes', id, offset: append && command.resume ? command.resume.offset : 0 })
     return
   }
@@ -126,6 +124,7 @@ function handle(command: NativeChatTranscriptFindCommand): void {
     return
   }
   if (command.type === 'cancel') {
+    pending.scan.cancelAppend()
     pending = null
     return
   }
@@ -137,8 +136,9 @@ function handle(command: NativeChatTranscriptFindCommand): void {
     return
   }
   const scan = pending
-  pending = null
+  scan.scan.commitAppend()
   const { documents, sources, index } = scan.scan.snapshot()
+  pending = null
   const completed = { query: scan.input.query, documents, index }
   kept.delete(scan.source)
   kept.set(scan.source, { ...scan, sources, completed })
@@ -160,6 +160,7 @@ parentPort?.on('message', (command: NativeChatTranscriptFindCommand) => {
     handle(command)
   } catch (error) {
     if (pending?.id === command.id) {
+      pending.scan.cancelAppend()
       pending = null
     }
     send({

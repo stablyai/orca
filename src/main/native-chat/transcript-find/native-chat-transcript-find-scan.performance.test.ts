@@ -89,3 +89,30 @@ it('decodes only the appended records and returns a bounded match window at N an
     expect(result.match).toEqual({ entryId: 'new-message', occurrence: 0 })
   }
 })
+
+it('retries a canceled append from the last verified offset at N and 10N', () => {
+  for (const turns of [100, 1000]) {
+    const decode = vi.fn(decodeClaudeChatTranscriptLine)
+    const scan = new NativeChatTranscriptFindScan('/chats/session.jsonl', decode, 'queue')
+    scan.push(transcript(turns))
+    scan.snapshot()
+    decode.mockClear()
+
+    const revised = '{"type":"user","uuid":"u0","message":{"content":"Done"}}\n'
+    const appended = '{"type":"user","uuid":"next","message":{"content":"queue queue"}}\n'
+    scan.beginAppend()
+    scan.push(Buffer.from(revised + appended))
+    scan.cancelAppend()
+    const previous = scan.snapshot().index!.select({ query: 'queue', messageAnchor: 'u0' })
+    expect(previous.totalMatches).toBe(turns)
+    expect(previous.match).toEqual({ entryId: 'u0', occurrence: 0 })
+
+    scan.beginAppend()
+    scan.push(Buffer.from(revised + appended))
+    scan.commitAppend()
+    const current = scan.snapshot().index!.select({ query: 'queue', messageAnchor: 'next' })
+    expect(decode).toHaveBeenCalledTimes(4)
+    expect(current.totalMatches).toBe(turns + 1)
+    expect(current.match).toEqual({ entryId: 'next', occurrence: 0 })
+  }
+})

@@ -260,6 +260,7 @@ export async function readOpenCodeTranscriptPageViaWorker(
     sessionId: string
     limit: number
     beforeMessageRowId?: number
+    findPaging?: true
     agent?: 'zcode'
   },
   signal?: AbortSignal

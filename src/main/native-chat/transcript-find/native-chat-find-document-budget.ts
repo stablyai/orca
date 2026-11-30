@@ -4,9 +4,18 @@ export class NativeChatFindDocumentBudget {
   private bytes = 0
 
   retain(entryId: string): void {
-    this.bytes += 160 + entryId.length * 2
-    if (this.bytes > DOCUMENT_BYTE_LIMIT) {
+    const bytes = this.bytes + documentBytes(entryId)
+    if (bytes > DOCUMENT_BYTE_LIMIT) {
       throw new Error('Chat find exceeds its read budget')
     }
+    this.bytes = bytes
   }
+
+  release(entryId: string): void {
+    this.bytes -= documentBytes(entryId)
+  }
+}
+
+function documentBytes(entryId: string): number {
+  return 160 + entryId.length * 2
 }

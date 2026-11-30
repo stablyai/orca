@@ -120,7 +120,11 @@ export async function handleOpenCodeSqliteRequest(
 }
 
 async function readOpenCodeNativeChatPage(request: OpenCodeNativeChatReadRequest) {
-  const page = readOpenCodeTranscriptPage({ ...request, limit: request.limit ?? 50 })
+  const page = readOpenCodeTranscriptPage({
+    ...request,
+    limit: request.limit ?? 50,
+    findPaging: request.findPaging === true || request.find !== undefined
+  })
   const find = request.find
   if (!page || !find) {
     return page
