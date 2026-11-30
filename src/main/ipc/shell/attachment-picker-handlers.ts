@@ -12,49 +12,61 @@ type AttachmentPickerArgs = { defaultPath?: string }
  * reliability issues; defaultPath opens each in the caller's workspace, not the OS's last-used folder.
  */
 export function registerAttachmentPickerHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
-  ipc.handle('shell:pickAttachment', async (event, args?: AttachmentPickerArgs): Promise<string | null> => {
-    const result = await showSingleFlightOpenDialog(
-      {
-        defaultPath: attachmentDialogDefaultPath(args?.defaultPath),
-        properties: ['openFile']
-      },
-      BrowserWindow.fromWebContents(event.sender)
-    )
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
+  ipc.handle(
+    'shell:pickAttachment',
+    async (event, args?: AttachmentPickerArgs): Promise<string | null> => {
+      const defaultPath = await attachmentDialogDefaultPath(args?.defaultPath)
+      const result = await showSingleFlightOpenDialog(
+        {
+          defaultPath,
+          properties: ['openFile']
+        },
+        BrowserWindow.fromWebContents(event.sender)
+      )
+      if (result.canceled || result.filePaths.length === 0) {
+        return null
+      }
+      return result.filePaths[0]
     }
-    return result.filePaths[0]
-  })
+  )
 
   // Keep single-file callers, including interpreter selection, on pickAttachment.
-  ipc.handle('shell:pickAttachments', async (event, args?: AttachmentPickerArgs): Promise<string[]> => {
-    const result = await showSingleFlightOpenDialog(
-      {
-        defaultPath: attachmentDialogDefaultPath(args?.defaultPath),
-        properties: ['openFile', 'multiSelections']
-      },
-      BrowserWindow.fromWebContents(event.sender)
-    )
-    return result.canceled ? [] : result.filePaths
-  })
-
-  ipc.handle('shell:pickImage', async (event, args?: AttachmentPickerArgs): Promise<string | null> => {
-    const result = await showSingleFlightOpenDialog(
-      {
-        defaultPath: attachmentDialogDefaultPath(args?.defaultPath),
-        properties: ['openFile'],
-        filters: [
-          {
-            name: translateMain('native.dialog.images', 'Images'),
-            extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico']
-          }
-        ]
-      },
-      BrowserWindow.fromWebContents(event.sender)
-    )
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
+  ipc.handle(
+    'shell:pickAttachments',
+    async (event, args?: AttachmentPickerArgs): Promise<string[]> => {
+      const defaultPath = await attachmentDialogDefaultPath(args?.defaultPath)
+      const result = await showSingleFlightOpenDialog(
+        {
+          defaultPath,
+          properties: ['openFile', 'multiSelections']
+        },
+        BrowserWindow.fromWebContents(event.sender)
+      )
+      return result.canceled ? [] : result.filePaths
     }
-    return result.filePaths[0]
-  })
+  )
+
+  ipc.handle(
+    'shell:pickImage',
+    async (event, args?: AttachmentPickerArgs): Promise<string | null> => {
+      const defaultPath = await attachmentDialogDefaultPath(args?.defaultPath)
+      const result = await showSingleFlightOpenDialog(
+        {
+          defaultPath,
+          properties: ['openFile'],
+          filters: [
+            {
+              name: translateMain('native.dialog.images', 'Images'),
+              extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico']
+            }
+          ]
+        },
+        BrowserWindow.fromWebContents(event.sender)
+      )
+      if (result.canceled || result.filePaths.length === 0) {
+        return null
+      }
+      return result.filePaths[0]
+    }
+  )
 }
