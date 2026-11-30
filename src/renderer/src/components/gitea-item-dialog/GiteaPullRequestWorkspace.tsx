@@ -69,6 +69,8 @@ function GiteaPullRequestWorkspaceContent({
     setComments,
     reviewComments,
     setReviewComments,
+    failedReads,
+    retryRead,
     loading
   } = useGiteaPrResources(selection)
   // Overlapping refreshes after back-to-back comments: only the newest read may replace a list.
@@ -355,6 +357,8 @@ function GiteaPullRequestWorkspaceContent({
                 onToggleSideBySide={() => setSideBySide((value) => !value)}
                 reviewComments={reviewComments}
                 onAddReviewComment={handleAddReviewComment}
+                failedReads={failedReads}
+                onRetryRead={retryRead}
               />
             </div>
 
