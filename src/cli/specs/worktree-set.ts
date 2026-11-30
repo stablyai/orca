@@ -33,7 +33,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
     "--parent-worktree is looked up in the worktree's own environment; add --parent-environment <local|environment-id> for a parent in another environment. No other environment is searched.",
     'Pass --pr null, --gitlab-issue null, or --gitlab-mr null to clear only the matching link.',
     'Each link flag updates its own field and leaves unrelated links unchanged. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.',
-    '--hide takes the worktree out of the sidebar without touching its checkout, branch or terminals; it stays in search and the jump palette, and --unhide (or Show under Hidden workspaces) lists it again.',
+    '--hide takes the worktree out of the sidebar without touching its checkout, branch or terminals; the jump palette still finds it when you type its name, and --unhide (or Show under Hidden workspaces) lists it again.',
     'On a folder workspace (folder:<id>, or a path:/name: selector that matches one), only --display-name, --comment, --workspace-status and --unread/--read apply. Parent, link and --hide/--unhide flags are refused; link it with orca reference add.'
   ],
   examples: [

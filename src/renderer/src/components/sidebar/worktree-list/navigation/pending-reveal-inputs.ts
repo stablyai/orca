@@ -31,7 +31,7 @@ import {
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
 import { useAppStore } from '@/store'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { isWorktreeHidden } from '../../../../../../shared/worktree/visibility/hidden-worktrees'
+import { isRevealTargetHidden } from './reveal-target-hidden'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -151,30 +151,6 @@ export function resolvePendingSidebarReveal(args: {
   return args.targetWorktreeStillExists ? 'keep-pending' : 'clear'
 }
 
-// A hidden workspace's or project's rows never render, so waiting for one would hold the request until unhide.
-function isRevealTargetHidden(
-  worktrees: readonly Worktree[],
-  defaultHostId: ExecutionHostId,
-  request: PendingSidebarWorktreeReveal
-): boolean {
-  const target = worktrees.find(
-    (worktree) =>
-      worktree.id === request.worktreeId &&
-      (!request.executionHostId || !worktree.hostId || worktree.hostId === request.executionHostId)
-  )
-  if (target === undefined) {
-    return false
-  }
-  if (isWorktreeHidden(target)) {
-    return true
-  }
-  // The sidebar's own default host, so the reveal and the rows agree on unstamped rows.
-  return indexHiddenProjects(useAppStore.getState().repos, defaultHostId).isRowHidden({
-    repoId: target.repoId,
-    hostId: target.hostId ?? request.executionHostId
-  })
-}
-
 export function resolvePendingWorktreeRevealTarget(
   args: Pick<
     PendingSidebarRevealArgs,
@@ -221,7 +197,13 @@ export function resolvePendingWorktreeRevealTarget(
             args.worktrees,
             selectFolderWorkspaces(args),
             request.executionHostId
-          ) && !isRevealTargetHidden(args.worktrees, args.defaultHostId, request)
+          ) &&
+          !isRevealTargetHidden(
+            args.worktrees,
+            // The sidebar's own default host, so the reveal and the rows agree on unstamped rows.
+            indexHiddenProjects(useAppStore.getState().repos, args.defaultHostId),
+            request
+          )
       })
   return { targetIndex, outcome }
 }
