@@ -22,6 +22,8 @@ export type WorkspaceAdmission = {
 }
 
 type WorkspaceHolder = {
+  /** 0: a worker this Orca started; 1: one a paired Orca attached here (legacy federation). */
+  source: number
   dispatchId: string
   state: WorkerDispatchState
   terminalHandle: string | null
@@ -34,7 +36,7 @@ const SETTLED_SQL = WORKER_SETTLED_STATES.map((state) => `'${state}'`).join(', '
 // A worker holds its workspace from acceptance until it settles and Orca has released the terminal it
 // still owns; a restart-cut start stays open (start_unknown) until someone settles it. A worker a paired
 // Orca attached here (legacy federation) holds it the same way. Oldest first.
-export const WORKSPACE_HOLDERS_SQL = `SELECT dispatchId, state, terminalHandle, releaseState, exclusive FROM (
+export const WORKSPACE_HOLDERS_SQL = `SELECT source, dispatchId, state, terminalHandle, releaseState, exclusive FROM (
   SELECT 0 AS source, h.seq AS seq, h.dispatch_id AS dispatchId, h.state AS state,
       r.terminal_handle AS terminalHandle, r.release_state AS releaseState, h.exclusive AS exclusive
     FROM (SELECT rowid AS seq, dispatch_id, state,
@@ -165,9 +167,12 @@ function workspaceReservedError(worktreeId: string, holder: WorkspaceHolder): Or
     holder.exclusive === 1
       ? `Dispatch ${dispatchId} was started with --exclusive-workspace and keeps workspace ${worktreeId} to itself`
       : `This start is exclusive and needs workspace ${worktreeId} to itself, but Dispatch ${dispatchId} still holds it`
-  const next = WORKER_SETTLED_STATES.includes(holder.state)
-    ? `Its worker is ${holder.state} but its terminal is not released yet (${holder.releaseState ?? 'unknown'}). Release it with \`orchestration worker-release --dispatch ${dispatchId}\` (a terminal the user kept open is released only once they allow it), then start again.`
-    : `Its worker is ${holder.state}. Wait for it to settle, or stop it with \`orchestration worker-stop --dispatch ${dispatchId}\`, release it, then start again.`
+  const next =
+    holder.source === 1
+      ? attachedHolderNext(holder)
+      : WORKER_SETTLED_STATES.includes(holder.state)
+        ? `Its worker is ${holder.state} but its terminal is not released yet (${holder.releaseState ?? 'unknown'}). Release it with \`orchestration worker-release --dispatch ${dispatchId}\` (a terminal the user kept open is released only once they allow it), then start again.`
+        : `Its worker is ${holder.state}. Wait for it to settle, or stop it with \`orchestration worker-stop --dispatch ${dispatchId}\`, release it, then start again.`
   return new OrchestrationError('workspace_reserved', `${why}. ${next} No effects were applied.`, {
     effectsApplied: false,
     worktreeId,
@@ -175,4 +180,17 @@ function workspaceReservedError(worktreeId: string, holder: WorkspaceHolder): Or
     holderState: holder.state,
     holderExclusive: holder.exclusive === 1
   })
+}
+
+// What a paired Orca can still do about a worker it attached here, by the states its stop and release accept.
+function attachedHolderNext(holder: WorkspaceHolder): string {
+  if (WORKER_SETTLED_STATES.includes(holder.state)) {
+    return `A paired Orca attached that worker here; it is ${holder.state} but its terminal is not released yet. Release it from that Orca, then start again.`
+  }
+  if (holder.state === 'ready' || holder.state === 'start_unknown') {
+    return `A paired Orca attached that worker here (${holder.state}); stop it from that Orca, release it, then start again.`
+  }
+  return holder.state === 'starting'
+    ? 'A paired Orca is still starting that worker here, and it holds the workspace until that start settles.'
+    : `A paired Orca is stopping that worker here (${holder.state}), and it holds the workspace until that stop settles.`
 }

@@ -54,7 +54,8 @@ export function createLocalWorkerStartDispatch(
     exclusive: params.exclusiveWorkspace === true,
     reusedTerminalHandle: params.terminal
   }
-  // Refused before a Run is bound; the accepting transaction checks again.
+  // Refused before a Run is bound. No await from here to the accepting transaction, which checks
+  // again on the runtime's one writer connection, so nothing can commit a holder in between.
   assertWorkspaceAdmits(db, {
     ...workspaceAdmission,
     continuing: followUp?.of,
