@@ -2348,7 +2348,8 @@
       "editorLabel": "{{title}} editor"
     },
     "filePreviewActions": {
-      "openInSession": "Open in session"
+      "openInSession": "Open in session",
+      "saveFirst": "Save your changes first"
     },
     "filePreviewScreen": {
       "fileActions": "More file actions",

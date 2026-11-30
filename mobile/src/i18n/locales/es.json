@@ -2486,7 +2486,8 @@
       "unsavedFrom": "Cambios sin guardar ({{time}})"
     },
     "filePreviewActions": {
-      "openInSession": "Abrir en sesión"
+      "openInSession": "Abrir en sesión",
+      "saveFirst": "Guarda primero los cambios"
     }
   },
   "home": {

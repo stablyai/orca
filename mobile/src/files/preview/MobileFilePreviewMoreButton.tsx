@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { useFocusEffect } from 'expo-router'
 import type { HostInstance } from 'react-native'
 import { Copy, FileText, Link, MoreHorizontal, Share } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -28,6 +29,8 @@ type Props = {
   preview: MobileFilePreviewResult
   /** While editing, Copy takes the draft. */
   draft: string | null
+  /** Edits not saved yet: the session would open the file without them. */
+  unsaved: boolean
   showToast: (message: string) => void
 }
 
@@ -78,15 +81,17 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
   const onPairedHost = useWorkspaceOnPairedHost()
   const { worktreeId, path, name, text, truncated, showToast, client } = options
   const sharing = useMobileFileExplorerShare(path, worktreeId ?? '', showToast)
-  const openingRef = useRef(false)
-  // A reply that lands after the reader left must not navigate.
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
+  // The open in flight. Leaving or covering the preview (the stack keeps it mounted under a pushed
+  // file) drops it, so a late reply neither switches the session's tab nor navigates.
+  const attemptRef = useRef<object | null>(null)
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        attemptRef.current = null
+      },
+      []
+    )
+  )
 
   // Copy is silent; only a failure buzzes.
   const copy = (value: string, copied: string) => {
@@ -100,10 +105,12 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
   }
 
   const openInSession = async () => {
-    if (!client || !worktreeId || openingRef.current) {
+    if (!client || !worktreeId || attemptRef.current) {
       return
     }
-    openingRef.current = true
+    const attempt = {}
+    attemptRef.current = attempt
+    const isCurrent = () => attemptRef.current === attempt
     triggerSelection()
     const fallback = t('session.useDiffReviewInteractions.openFailed', 'Unable to open in session')
     try {
@@ -112,7 +119,6 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
         relativePath: path
       })
       interpretOrThrowRefusalMessage(() => sourceFileOpenRun.interpret(response), fallback)
-      const isCurrent = () => mountedRef.current
       // Best effort: the session still opens on its previous tab if picking the new one fails.
       await selectOpenedSessionFileTab(
         client,
@@ -129,13 +135,15 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
         )
       }
     } catch (error) {
-      if (!mountedRef.current) {
+      if (!isCurrent()) {
         return
       }
       triggerError()
       showToast(error instanceof Error && error.message ? error.message : fallback)
     } finally {
-      openingRef.current = false
+      if (isCurrent()) {
+        attemptRef.current = null
+      }
     }
   }
 
@@ -175,6 +183,11 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
             id: 'openInSession',
             label: t('files.filePreviewActions.openInSession', 'Open in session'),
             icon: FileText,
+            // The session opens what's on disk, so unsaved edits would be left behind.
+            disabled: options.unsaved,
+            hint: options.unsaved
+              ? t('files.filePreviewActions.saveFirst', 'Save your changes first')
+              : undefined,
             onPress: () => void openInSession()
           }
         ]

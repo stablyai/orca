@@ -2486,7 +2486,8 @@
       "unsavedFrom": "Modifications non enregistrées de {{time}}"
     },
     "filePreviewActions": {
-      "openInSession": "Ouvrir dans une session"
+      "openInSession": "Ouvrir dans une session",
+      "saveFirst": "Enregistrez d'abord vos modifications"
     }
   },
   "home": {

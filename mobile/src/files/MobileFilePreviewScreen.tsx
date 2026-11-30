@@ -342,6 +342,7 @@ function MobileFilePreviewDocument({ route }: Props) {
                   name={title}
                   preview={preview}
                   draft={editing ? draftContent : null}
+                  unsaved={hasUnsavedDraft}
                   showToast={showToast}
                 />
               ) : null}

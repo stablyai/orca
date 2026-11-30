@@ -2422,7 +2422,8 @@
       "unsavedFrom": "Kaydedilmemiş düzenlemeler ({{time}})"
     },
     "filePreviewActions": {
-      "openInSession": "Oturumda Aç"
+      "openInSession": "Oturumda Aç",
+      "saveFirst": "Önce değişikliklerinizi kaydedin"
     }
   },
   "home": {
