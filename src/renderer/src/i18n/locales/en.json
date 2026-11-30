@@ -31387,10 +31387,8 @@
     },
     "people": {
       "tab": "People",
-      "heading": "People with access",
-      "share": "Share with teammates",
       "search": "Search people",
-      "yourTabs": "Your tabs",
+      "youOwner": "You · owner",
       "viewTabs": "View tabs",
       "removeAccess": "Remove access…",
       "noMatch": "No one matches.",

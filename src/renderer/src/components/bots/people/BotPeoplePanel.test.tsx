@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { Bot } from '../../../../../shared/bot-types'
+import { BotSharesSchema } from '../../../../../shared/bots/bot-team-shares'
+import { BotConnectorPageRow } from '../BotConnectorPageRow'
+import { removeBotTeamShare } from '../team-share/bot-team-share-rpc'
+import BotPeoplePanel from './BotPeoplePanel'
+
+vi.mock('../BotConnectorPageRow', async (importOriginal) => {
+  const actual: { BotConnectorPageRow: typeof BotConnectorPageRow } = await importOriginal()
+  return { BotConnectorPageRow: vi.fn(actual.BotConnectorPageRow) }
+})
+vi.mock('../team-share/bot-team-share-rpc', () => ({
+  addBotTeamShare: vi.fn(async () => ({})),
+  removeBotTeamShare: vi.fn(async () => ({})),
+  resendBotTeamShare: vi.fn(async () => ({ emailed: true }))
+}))
+vi.mock('@/lib/bot-host-orca-account', () => ({
+  useBotHostOrcaAccount: () => ({ state: 'signed-in', email: 'jo@acme.co', displayName: 'Jo Kim' }),
+  useBotHostOnOwnAccount: () => true
+}))
+vi.mock('../team-share/use-bot-panel-sharing', () => ({
+  useBotPanelSharing: () => ({ sharing: null, setSharing: () => {}, sharingOffered: true })
+}))
+vi.mock('../use-bot-chat-tree', () => ({ useBotOwnChatTree: () => ({ chats: [] }) }))
+vi.mock('@/runtime/teammate-view/teammate-tab-changes', () => ({
+  useTeammateTabChanges: () => ({ changedAt: new Map(), fresh: new Set() })
+}))
+const viewTeammateWorkspace = vi.fn()
+vi.mock('@/runtime/teammate-view/teammate-view-owner', () => ({
+  useCanViewTeammates: () => true,
+  endTeammateView: () => {},
+  viewTeammateWorkspace: (...args: unknown[]) => viewTeammateWorkspace(...args)
+}))
+
+const shares = BotSharesSchema.parse([
+  {
+    kind: 'account',
+    shareId: 's-alice',
+    accountId: 'a1',
+    email: 'alice@acme.co',
+    name: 'Alice Chen',
+    addedAt: 1,
+    acceptedAt: 2
+  },
+  {
+    kind: 'account',
+    shareId: 's-eli',
+    accountId: 'a3',
+    email: 'eli@acme.co',
+    name: 'Eli Ross',
+    addedAt: 1,
+    declinedAt: 2
+  },
+  { kind: 'invite', shareId: 's-dana', email: 'dana@acme.co', addedAt: 1 }
+])
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the panel reads only these fields.
+const agent = {
+  id: 'ivy',
+  name: 'Ivy',
+  hostId: 'local',
+  folderWorkspaceId: 'f1',
+  avatar: null,
+  shares
+} as unknown as Bot
+vi.mock('../bot-workspace', () => ({ useBotForWorkspace: () => agent }))
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+async function mount(): Promise<void> {
+  await act(async () => {
+    render(
+      <ConfirmationDialogProvider>
+        <TooltipProvider>
+          <BotPeoplePanel />
+        </TooltipProvider>
+      </ConfirmationDialogProvider>
+    )
+  })
+}
+
+describe('BotPeoplePanel', () => {
+  it('draws each person on the connector row, owner first, then teammates, then who was asked', async () => {
+    await mount()
+    const rows = vi.mocked(BotConnectorPageRow).mock.calls.map(([props]) => ({
+      name: props.name,
+      description: props.description,
+      status: props.status?.label ?? null,
+      opens: typeof props.onOpen === 'function'
+    }))
+    expect(rows.slice(-4)).toEqual([
+      { name: 'Jo Kim', description: 'You · owner', status: null, opens: true },
+      { name: 'Alice Chen', description: 'alice@acme.co', status: null, opens: true },
+      { name: 'Eli Ross', description: null, status: 'Declined', opens: false },
+      { name: 'dana@acme.co', description: null, status: 'Invited', opens: false }
+    ])
+    expect(screen.getByRole('heading', { name: 'People' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Alice Chen' }))
+    expect(viewTeammateWorkspace).toHaveBeenCalledWith(agent, 'a1', 'people-row')
+  })
+
+  it('right-click offers View tabs and Remove access, which asks before removing', async () => {
+    await mount()
+    await act(async () => {
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Alice Chen' }))
+    })
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: 'View tabs' })).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Remove access…' }))
+    })
+    expect(removeBotTeamShare).not.toHaveBeenCalled()
+    expect(await screen.findByText('Remove Alice Chen’s access?')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Remove access' }))
+    })
+    expect(removeBotTeamShare).toHaveBeenCalledWith(agent, 's-alice')
+  })
+})
