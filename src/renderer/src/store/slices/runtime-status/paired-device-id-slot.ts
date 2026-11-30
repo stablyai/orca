@@ -57,7 +57,9 @@ export function stagePairedDeviceIds(
       continue
     }
     const environment = next.runtimeEnvironments.find((row) => row.id === environmentId)
-    const deviceId = environment ? (fromStatus ?? environment.pairedDeviceId) || undefined : undefined
+    const deviceId = environment
+      ? (fromStatus ?? environment.pairedDeviceId) || undefined
+      : undefined
     if (known === deviceId) {
       continue
     }

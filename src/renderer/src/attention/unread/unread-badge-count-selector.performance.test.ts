@@ -17,6 +17,7 @@ import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
 const ROWS_PER_REPO = 10
 
 let flagReads = 0
+let checkedAt = 0
 
 function counted<T extends object>(row: T, isUnread: boolean): T {
   Object.defineProperty(row, 'isUnread', {
@@ -65,9 +66,11 @@ function storeOfSize(size: number): Store {
   }
   const store = createTestStore()
   const hostCount = Math.max(1, size / 10)
-  store.getState().setRuntimeEnvironments(
-    Array.from({ length: hostCount }, (_, index) => environment(`env-${index}`, `dev-${index}`))
-  )
+  store
+    .getState()
+    .setRuntimeEnvironments(
+      Array.from({ length: hostCount }, (_, index) => environment(`env-${index}`, `dev-${index}`))
+    )
   store.setState({
     worktreesByRepo,
     folderWorkspaces: Array.from({ length: size }, (_, index) => folder(index)),
@@ -79,7 +82,7 @@ function storeOfSize(size: number): Store {
 function setHostReachable(store: Store, reachable: boolean, deviceId = 'dev-0'): void {
   store.getState().setRuntimeEnvironmentStatus('env-0', {
     status: reachable ? { ...status('env-0'), pairedDeviceId: deviceId } : null,
-    checkedAt: Date.now()
+    checkedAt: (checkedAt += 1)
   })
 }
 
@@ -92,24 +95,30 @@ function flagReadsAfter(store: Store, write: () => void): number {
   return flagReads
 }
 
-it.each([100, 1_000])('a worktree activity stamp keeps its bucket and reads no rows at %i', (size) => {
-  const store = storeOfSize(size)
-  const before = store.getState()
-  expect(flagReadsAfter(store, () => before.bumpWorktreeActivity('repo-0::/wt-1'))).toBe(0)
-  const after = store.getState()
-  expect(after.worktreesByRepo).toBe(before.worktreesByRepo)
-  expect(after.workspaceActivityAtByKey['repo-0::/wt-1']).toBeGreaterThan(0)
-})
+it.each([100, 1_000])(
+  'a worktree activity stamp keeps its bucket and reads no rows at %i',
+  (size) => {
+    const store = storeOfSize(size)
+    const before = store.getState()
+    expect(flagReadsAfter(store, () => before.bumpWorktreeActivity('repo-0::/wt-1'))).toBe(0)
+    const after = store.getState()
+    expect(after.worktreesByRepo).toBe(before.worktreesByRepo)
+    expect(after.workspaceActivityAtByKey['repo-0::/wt-1']).toBeGreaterThan(0)
+  }
+)
 
-it.each([100, 1_000])('a folder activity stamp keeps the folder list and reads no rows at %i', (size) => {
-  const store = storeOfSize(size)
-  const before = store.getState()
-  const key = folderWorkspaceKey('folder-1')
-  expect(flagReadsAfter(store, () => before.bumpWorktreeActivity(key))).toBe(0)
-  const after = store.getState()
-  expect(after.folderWorkspaces).toBe(before.folderWorkspaces)
-  expect(after.workspaceActivityAtByKey[key]).toBeGreaterThan(0)
-})
+it.each([100, 1_000])(
+  'a folder activity stamp keeps the folder list and reads no rows at %i',
+  (size) => {
+    const store = storeOfSize(size)
+    const before = store.getState()
+    const key = folderWorkspaceKey('folder-1')
+    expect(flagReadsAfter(store, () => before.bumpWorktreeActivity(key))).toBe(0)
+    const after = store.getState()
+    expect(after.folderWorkspaces).toBe(before.folderWorkspaces)
+    expect(after.workspaceActivityAtByKey[key]).toBeGreaterThan(0)
+  }
+)
 
 it.each([100, 1_000])('a same-pairing host status write keeps the pairing slot at %i', (size) => {
   const store = storeOfSize(size)
@@ -126,8 +135,10 @@ it('a pairing change replaces the slot with the new device id', () => {
   setHostReachable(store, true, 'dev-moved')
   expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-0')).toBe('dev-moved')
   expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-1')).toBe('dev-1')
-  store.getState().setRuntimeEnvironments([environment('env-1', 'dev-1')])
-  expect([...store.getState().pairedDeviceIdByEnvironmentId]).toEqual([['env-1', 'dev-1']])
+  const environments = store.getState().runtimeEnvironments
+  store.getState().setRuntimeEnvironments([...environments, environment('env-new', 'dev-new')])
+  expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-new')).toBe('dev-new')
+  expect(store.getState().pairedDeviceIdByEnvironmentId.size).toBe(environments.length + 1)
 })
 
 it.each([100, 1_000])('an unread flip in one repo reads only that repo at %i', (size) => {

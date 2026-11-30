@@ -76,9 +76,7 @@ export function createUnreadBadgeCountSelector(): (state: UnreadBadgeCountState)
       ? state.pairedDeviceIdByEnvironmentId
       : null
     const scopeStale =
-      previous === undefined ||
-      pairings !== statePairings ||
-      !sameHostScope(previous, state)
+      previous === undefined || pairings !== statePairings || !sameHostScope(previous, state)
     const reposStale = previous === undefined || scopeStale || previous.repos !== state.repos
     const worktreesStale =
       previous === undefined ||
