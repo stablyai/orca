@@ -94,6 +94,7 @@ async function launchRelayedPi(
     keep: piRelayKeep(JSON.stringify(note)),
     passWhileHeld: (line) => holding && isJsonlRpcReplyInScope(idScope, line),
     maxLineChars: PI_RPC_PEER_OPTIONS.maxLineBytes,
+    uncertainSpawnFails: true,
     ...(spawns ? {} : { only: 'reattach' as const })
   }
   const relayed = await launchRelayedProviderProcess(input.launch, relay).catch(

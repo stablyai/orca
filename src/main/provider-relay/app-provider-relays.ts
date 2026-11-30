@@ -323,6 +323,9 @@ async function launchRelayed(
     spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
   } catch {
     // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
+    if (relay.uncertainSpawnFails) {
+      throw new KeptProviderRelayUnreachableError(relay.chatKey)
+    }
     return null
   }
   if (!('relayId' in spawned)) {

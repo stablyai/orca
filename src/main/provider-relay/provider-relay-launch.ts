@@ -14,6 +14,9 @@ export type ProviderRelayLaunch = {
   only?: 'spawn' | 'reattach'
   /** Session state the daemon keeps for the next attach; only a daemon that can keep it relays. */
   keep?: ProviderRelayKeepSpec
+  /** An unanswered spawn fails the launch rather than leave the caller to start a second agent
+   *  beside one the daemon may have started (on the same session file). */
+  uncertainSpawnFails?: true
   /** The agent's reader drops longer lines, so the app never joins one whole. */
   maxLineChars?: number
   /** An agent serving several chats: acks wait on all of theirs, not on one chat's journal. */
