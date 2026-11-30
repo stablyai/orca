@@ -1,4 +1,3 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { SqlAgentSessionJournal } from './journal-sql-store'
 import {
   copyJournalCurrentWorkAuthority,
@@ -48,10 +47,8 @@ export async function readJournalSqlWorkAnswer<K extends JournalWorkRead['kind']
 ): Promise<JournalWorkAnswer<K>> {
   for (;;) {
     signal?.throwIfAborted()
-    const answer = await waitForPromiseWithSignal(
-      readJournalSqlWorkAnswerOnce(journal, capture, operation),
-      signal
-    )
+    const answer = await readJournalSqlWorkAnswerOnce(journal, capture, operation, undefined, signal)
+    signal?.throwIfAborted()
     if (answer) {
       return answer
     }
@@ -65,7 +62,8 @@ export async function readJournalSqlWorkAnswerOnce<K extends JournalWorkRead['ki
   journal: WorkAnswerJournal,
   capture: () => JournalCurrentWorkAuthority,
   operation: Extract<JournalWorkRead, { kind: K }>,
-  at?: JournalCurrentWorkAuthority
+  at?: JournalCurrentWorkAuthority,
+  signal?: AbortSignal
 ): Promise<JournalWorkAnswer<K> | null> {
   if (journal.isClosed) {
     throw new AgentSessionJournalError(
@@ -84,13 +82,13 @@ export async function readJournalSqlWorkAnswerOnce<K extends JournalWorkRead['ki
       now: requested.now,
       facts: requested.facts,
       resolved: requested.resolved
-    })
+    }, signal)
     if (queue.kind !== 'eligible-input-card' || !queue.work) {
       throw new Error('journal queue reader omitted its resolved work answer')
     }
     answer = queue.work
   } else {
-    answer = await journal.reads.work({ authority, operation: requested })
+    answer = await journal.reads.work({ authority, operation: requested }, signal)
   }
   if (!journalSqlWorkAnswerIsCurrent(journal, capture, authority, answer)) {
     return null

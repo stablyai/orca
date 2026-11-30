@@ -100,12 +100,12 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   }>
   generation(input?: JournalGenerationRead): Promise<JournalGenerationResult>
   observer(input: JournalObserverRead): Promise<JournalObserverResult>
-  work(input: JournalSqlWorkRead): Promise<JournalSqlWorkResult>
+  work(input: JournalSqlWorkRead, signal?: AbortSignal): Promise<JournalSqlWorkResult>
   /** The saved latest Stop, without the host's settlement overlay. */
   latestStop(): Promise<JournalLatestStop | null>
   latestAcceptedSendUnopened(): Promise<boolean>
   turnWasRemoved(turnId: string): Promise<boolean>
-  queue(operation: JournalSqlQueueRead): Promise<JournalSqlQueueReadResult>
+  queue(operation: JournalSqlQueueRead, signal?: AbortSignal): Promise<JournalSqlQueueReadResult>
 }
 
 const VISIT_PAGE = 256
@@ -125,9 +125,10 @@ export function journalSqlReads(
   sessionId: string
 ): JournalSqlReads {
   const read = async <K extends PointKind>(
-    operation: JournalSqlPointRead['operation'] & { kind: K }
+    operation: JournalSqlPointRead['operation'] & { kind: K },
+    signal?: AbortSignal
   ): Promise<Extract<JournalSqlPointReadResult, { kind: K }>> => {
-    const result = await readers.point({ sessionId, operation })
+    const result = await readers.point({ sessionId, operation }, signal)
     if (!answered(result, operation.kind)) {
       throw new Error(`journal reader answered ${result.kind} for ${operation.kind}`)
     }
@@ -217,13 +218,13 @@ export function journalSqlReads(
     projectedStopNotes: async (afterOrdinal = -1, limit = 128) =>
       read({ kind: 'projected-stop-notes', afterOrdinal, limit }),
     generation: async (input = {}) => (await read({ kind: 'generation', input })).generation,
-    work: async (input) => (await read({ kind: 'work', input })).answer,
+    work: async (input, signal) => (await read({ kind: 'work', input }, signal)).answer,
     observer: async (input) => (await read({ kind: 'observer', input })).observation,
     latestStop: async () => (await read({ kind: 'latest-stop' })).stop,
     latestAcceptedSendUnopened: async () =>
       (await read({ kind: 'accepted-send-unopened' })).unopened,
     turnWasRemoved: async (turnId) => (await read({ kind: 'turn-removed', turnId })).removed,
-    queue: async (operation) => (await read({ kind: 'queue', operation })).result,
+    queue: async (operation, signal) => (await read({ kind: 'queue', operation }, signal)).result,
     statusIndicators: async (input) =>
       (await read({ kind: 'status-indicators', input })).indicators,
     statusState: async (currentFence) =>
