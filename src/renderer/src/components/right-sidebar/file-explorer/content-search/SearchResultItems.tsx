@@ -85,10 +85,9 @@ export function FileResultRow({
           <ContextMenu>
             <ContextMenuTrigger asChild>
               <TooltipTrigger asChild>
-                <Button
+                <button
                   type="button"
-                  variant="ghost"
-                  className="h-auto w-full justify-start gap-1 rounded-none px-2 py-0.5 text-left group"
+                  className="group h-auto w-full justify-start gap-1 px-2 py-0.5 text-left has-[>svg]:px-3 inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium text-sm outline-none transition-[color,background-color,opacity] hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
                   aria-expanded={!collapsed}
                   onClick={onToggleCollapse}
                 >
@@ -114,7 +113,7 @@ export function FileResultRow({
                   <span className="text-[10px] text-muted-foreground flex-shrink-0 bg-muted/80 rounded-full px-1.5">
                     {matchCount}
                   </span>
-                </Button>
+                </button>
               </TooltipTrigger>
             </ContextMenuTrigger>
             <ContextMenuContent>
@@ -162,10 +161,9 @@ export function MatchResultRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <Button
+        <button
           type="button"
-          variant="ghost"
-          className="min-h-[18px] h-auto w-full justify-start gap-1 rounded-none py-px pr-2 pl-7 text-left"
+          className="min-h-[18px] h-auto w-full justify-start gap-1 py-px pr-2 pl-7 text-left inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium text-sm outline-none transition-[color,background-color,opacity] hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-accent/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           onMouseDown={(event) => {
             // Prevent sidebar focus so the browser cannot restore it after the editor opens.
             if (event.button === 0) {
@@ -186,7 +184,7 @@ export function MatchResultRow({
             )}
             <span className="text-muted-foreground min-w-0 truncate">{parts.after}</span>
           </span>
-        </Button>
+        </button>
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem
