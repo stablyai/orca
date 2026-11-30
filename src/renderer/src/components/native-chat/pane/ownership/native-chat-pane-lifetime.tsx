@@ -77,6 +77,12 @@ class PaneLifetime {
 }
 
 const Lifetime = createContext<PaneLifetime | null>(null)
+const PaneVisible = createContext(true)
+
+/** Whether the enclosing chat pane is currently visible (false while hidden under Activity). */
+export function useNativeChatPaneVisible(): boolean {
+  return useContext(PaneVisible)
+}
 
 /** Own only conversation lifetimes here; subscriptions and DOM effects stay inside Activity. */
 export function NativeChatPaneLifetime({
@@ -105,7 +111,11 @@ export function NativeChatPaneLifetime({
   useEffect(() => {
     queueMicrotask(owner.prune)
   }, [isVisible, owner])
-  return <Lifetime value={owner}>{children}</Lifetime>
+  return (
+    <Lifetime value={owner}>
+      <PaneVisible value={isVisible}>{children}</PaneVisible>
+    </Lifetime>
+  )
 }
 
 export function useNativeChatPaneLifetimeEffect(setup: EffectCallback) {
