@@ -84,27 +84,47 @@ export async function withPlaceRefs(
   saved: BotPlaces = {}
 ): Promise<BotPlaces> {
   const savedRules = (saved.on ?? []).flatMap((rule) => (isConnectorTrigger(rule) ? [rule] : []))
+  const placeKey = (
+    source: AutomationConnectorEventTrigger['source'],
+    role: ConnectorRefRole,
+    value: string
+  ) => `${source}\0${role}\0${value}`
   const kept = new Set(
     savedRules.flatMap((rule) => [
-      ...(rule.in ?? []),
-      ...(rule.project ?? []),
-      ...(rule.subject ? [rule.subject] : [])
+      ...(rule.in ?? []).map((value) => placeKey(rule.source, 'place', value)),
+      ...(rule.project ?? []).map((value) => placeKey(rule.source, 'project', value)),
+      ...(rule.subject ? [placeKey(rule.source, 'subject', rule.subject)] : [])
     ])
   )
-  const savedNames: Record<string, string> = Object.assign(
-    {},
-    ...savedRules.map((rule) => rule.names)
+  const savedNames = new Map<string, string>(
+    savedRules.flatMap((rule) => {
+      const names = rule.names
+      if (!names) {
+        return []
+      }
+      const entries: [ConnectorRefRole, string][] = [
+        ...(rule.in ?? []).map((value): [ConnectorRefRole, string] => ['place', value]),
+        ...(rule.project ?? []).map((value): [ConnectorRefRole, string] => ['project', value])
+      ]
+      if (rule.subject) {
+        entries.push(['subject', rule.subject])
+      }
+      return entries.flatMap(([role, value]) =>
+        names[value] ? [[placeKey(rule.source, role, value), names[value]] as const] : []
+      )
+    })
   )
   const ruleRef = async (
     rule: AutomationConnectorEventTrigger,
     role: ConnectorRefRole,
     value: string
   ): Promise<{ ref: string; label?: string }> => {
+    const key = placeKey(rule.source, role, value)
     if (needsWorkflows(rule)) {
       if (isRefOf(rule.source, value)) {
         assertWorkflowRepoRef(value)
       }
-      if (!kept.has(value) || !isRefOf(rule.source, value)) {
+      if (!kept.has(key) || !isRefOf(rule.source, value)) {
         const found = await asRef(
           resolve,
           { botId, source: rule.source, role, value },
@@ -115,9 +135,10 @@ export async function withPlaceRefs(
         return found
       }
     }
-    if (kept.has(value)) {
-      if (savedNames[value] || !resolve || !isRefOf(rule.source, value)) {
-        return { ref: value, label: savedNames[value] }
+    if (kept.has(key)) {
+      const savedName = savedNames.get(key)
+      if (savedName || !resolve || !isRefOf(rule.source, value)) {
+        return { ref: value, label: savedName }
       }
       const found = await resolve(botId, rule.source, role, value).catch(() => null)
       return { ref: value, label: found?.label }

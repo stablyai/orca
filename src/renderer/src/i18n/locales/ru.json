@@ -28377,6 +28377,8 @@
         "linearTeam_other": "{{count}} командах Linear",
         "linearProject_one": "проект Linear",
         "linearProject_other": "проекты Linear: {{count}}",
+        "linearProject_few": "проекты Linear: {{count}}",
+        "linearProject_many": "проекты Linear: {{count}}",
         "githubSubject": "задачам или пул-реквестам",
         "linearSubject": "задаче Linear",
         "people_one": "{{count}} человека",

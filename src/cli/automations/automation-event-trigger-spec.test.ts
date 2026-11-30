@@ -142,7 +142,9 @@ describe('--on trigger specs', () => {
     expect(scoped).toMatchObject({ project: ['Billing', 'Web App'] })
     expect(scoped.id).not.toBe(plain.id)
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(scoped))).toEqual(scoped)
-    expect(plain.id).toBe(parseAutomationEventTrigger('linear.issue_created in=ENG').id)
+    // Hardcoded pre-project= digest so rules saved before project= stay byte-identical.
+    expect(plain.id).toBe('on-b7c2b857bf23246a')
+    expect(plain).not.toHaveProperty('project')
     expect(() => parseAutomationEventTrigger('github.issue_opened project=Web')).toThrow(
       'project= is for Linear events only'
     )

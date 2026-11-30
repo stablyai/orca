@@ -27961,6 +27961,7 @@
         "linearTeam_other": "{{count}} equipos de Linear",
         "linearProject_one": "un proyecto de Linear",
         "linearProject_other": "{{count}} proyectos de Linear",
+        "linearProject_many": "{{count}} proyectos de Linear",
         "linearTeam_many": "{{count}} equipos de Linear",
         "githubSubject": "un issue o pull request",
         "linearSubject": "un issue de Linear",
