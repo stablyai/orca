@@ -90,9 +90,9 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
   db.close()
 })
 
-// Review: the restart fence's lookup ran on every quiet round of every stalled chat worker, over
-// the Run's message history. It now runs once per unchanged watch and journal head.
-it('looks up the restart fence once per quiet watch, however many rounds it stays quiet', async () => {
+// Review: every quiet round of every stalled chat worker read the journal again, and a restart
+// fence scanned the Run's mail. A told quiet now reads nothing more, and the fence is the mail id.
+it('reads the journal head once per quiet stretch, however many rounds it stays quiet', async () => {
   for (const rounds of [10, 100]) {
     const db = new OrchestrationDb(':memory:')
     const run = db.createRun({
@@ -105,16 +105,14 @@ it('looks up the restart fence once per quiet watch, however many rounds it stay
       db.createTask({ spec: 'work', runId: run.id }).id,
       formatOrcaSessionAddress(SESSION)
     )
-    let lookups = 0
-    const prepare = db.db.prepare.bind(db.db)
-    db.db.prepare = (sql: string) => {
-      lookups += sql.includes('$.journalHead') ? 1 : 0
-      return prepare(sql)
-    }
+    let headReads = 0
     const journal: ChatModelWaitJournal = {
       observe: () => () => {},
       item: async () => null,
-      head: async () => ({ epoch: 'epoch-1', sequence: 7 }),
+      head: async () => {
+        headReads += 1
+        return { epoch: 'epoch-1', sequence: 7 }
+      },
       latestTurn: async () => null
     }
     const watch = new ChatWorkerModelWait(
@@ -126,7 +124,7 @@ it('looks up the restart fence once per quiet watch, however many rounds it stay
       await vi.advanceTimersByTimeAsync(10 * MINUTE)
     }
     expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
-    expect(lookups).toBe(1)
+    expect(headReads).toBe(1)
     watch.dispose()
     db.close()
   }

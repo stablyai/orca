@@ -88,10 +88,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
     /** Where the journal stands: any write moves it. */
-    journalCursor: async (sessionId: string) => {
-      const journal = await journalOf(sessionId)
-      return journal.readInOrder(journal.reads.cursor)
-    },
+    // Not in order with its commands: an observer's read never holds the chat's write lane.
+    journalCursor: async (sessionId: string) => (await journalOf(sessionId)).reads.cursor(),
     /** The session agent's latest turn, which a long turn began before any row on a page. */
     latestTurn: async (sessionId: string) =>
       (

@@ -26,8 +26,6 @@ export type WorkerModelWaitNotice = {
   afterTool?: boolean
   /** When that tool call returned, when known. */
   toolReturnedAt?: number
-  /** A chat's journal head at the notice: a watch begun over the same head after a restart is not told again. */
-  journalHead?: string
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
@@ -67,8 +65,7 @@ export function reportWorkerModelWait(
     ...(notice.lastSeen ? { lastSeen: modelWaitLastSeenLine(notice.lastSeen) } : {}),
     ...(notice.toolReturnedAt !== undefined
       ? { toolReturnedAt: new Date(notice.toolReturnedAt).toISOString() }
-      : {}),
-    ...(notice.journalHead ? { journalHead: notice.journalHead } : {})
+      : {})
   }
   const notify = deps.notify
   try {
