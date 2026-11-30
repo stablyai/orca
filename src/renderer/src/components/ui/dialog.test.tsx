@@ -62,7 +62,9 @@ describe('DialogHeader close-button spacing', () => {
     )
 
     const getHeader = () =>
-      screen.getByRole('heading', { name: 'Unified confirm' }).closest('[data-slot="dialog-header"]')
+      screen
+        .getByRole('heading', { name: 'Unified confirm' })
+        .closest('[data-slot="dialog-header"]')
 
     expect(getHeader()?.className).not.toContain(TITLE_CLOSE_SPACE_CLASS)
 
