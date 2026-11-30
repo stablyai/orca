@@ -277,6 +277,11 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     return isTuiAgent(agent) ? agent : null
   }
 
+  protected abstract hasUnexpectedLaunchComposerText(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean
+
   protected deliveryRecheckTimersByPtyId = new Map<string, ReturnType<typeof setTimeout>>()
 
   // Sequence authoritative graph statements to distinguish absent surfaces from unpublished ones.
@@ -341,6 +346,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
       this.readCaughtUpComposerTypedText(ptyId) === '' && !this.isPtyAwaitingUserInput(ptyId),
+    hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
+      this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
     readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId)
   }
 
