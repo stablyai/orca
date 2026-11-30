@@ -313,6 +313,42 @@ it('ends only a keyboard hold of ⌫ that leaves the bar, so an assistive click 
   expect(sent).toEqual(['\x7f'])
 })
 
+it('keeps an ↑ hold through a rerender while ⌫ sits in ⋯', () => {
+  let holding = false
+  const { controller } = fakeController({
+    stopAccessoryRepeat: () => {
+      holding = false
+    },
+    cancelAccessoryRepeat: () => {
+      holding = false
+    },
+    prepareAccessoryPress: () => ({
+      tap: async () => true,
+      hold: () => {
+        holding = true
+      }
+    })
+  })
+  const root = render(controller, 'phoneBar')
+  layOut(root, 320)
+  act(() => {
+    byLabel(root, 'Arrow Up').props.onPressIn({ type: 'touchstart', nativeEvent: {} })
+    byLabel(root, 'Arrow Up').props.onLongPress()
+  })
+  expect(holding).toBe(true)
+  // The dock rerenders on terminal output; ⌫'s leaving was handled once, when it left.
+  act(() => {
+    tree!.update(
+      createElement(MobileSessionAccessoryKeys, {
+        controller,
+        variant: 'phoneBar',
+        onMoreKeys: () => {}
+      })
+    )
+  })
+  expect(holding).toBe(true)
+})
+
 it('keeps ⌫ in ⋯ when a large text size would cut Enter short beside it', () => {
   const root = render(fakeController().controller, 'phoneBar')
   // Enter at twice the text size.

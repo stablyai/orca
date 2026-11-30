@@ -34,6 +34,11 @@ function pinOn(chatKey: string, daemonInstance: string): Pin {
   return pin
 }
 
+/** Whether the chat's current launch was given a daemon start's front (read only). */
+export function providerRelayFrontPinned(chatKey: string): boolean {
+  return pins.has(chatKey)
+}
+
 /** Set (or, with null, clear) at each launch's tool resolution; grants staged for it stay. */
 export function pinProviderRelayFront(chatKey: string, daemonInstance: string | null): void {
   if (daemonInstance === null) {

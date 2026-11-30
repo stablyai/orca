@@ -52,6 +52,11 @@ export function powerShellCommand(
   return compressed
 }
 
+// Orca decodes stdout as UTF-8; unpinned, PowerShell 5.1 and 7 write the OEM code page over sshd, garbling non-ASCII paths (#52750). Without a console the assignment throws.
+const UTF8_OUTPUT_PREAMBLE =
+  'try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}; '
+
 function encodedPowerShellCommand(script: string, executable: WindowsPowerShellExecutable): string {
-  return `${executable} -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(script)}`
+  const command = `${UTF8_OUTPUT_PREAMBLE}${script}`
+  return `${executable} -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(command)}`
 }
