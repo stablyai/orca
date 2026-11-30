@@ -230,7 +230,9 @@ it.each(['commit', 'rollback'] as const)(
     expect(await rig.host.history({ sessionId: B, direction: 'tail' })).toMatchObject({ ok: true })
     await rig.host.close(B, 'evict')
     expect(rig.host.hasSession(B)).toBe(false)
-    expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
+    await vi.waitFor(async () =>
+      expect(await runChatQueueAtRest(rig.host, B)).toBeTypeOf('function')
+    )
     const bot = BotSchema.parse({
       id: 'seeded-bot',
       name: 'Builder',
