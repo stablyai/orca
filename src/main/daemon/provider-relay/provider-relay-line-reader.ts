@@ -86,7 +86,9 @@ export class ProviderRelayLineReader {
     } else {
       this.partial = []
       this.partialBytes = 0
-      this.deliver(piece.standIn)
+      if (piece.standIn) {
+        this.deliver(piece.standIn)
+      }
     }
   }
 
@@ -219,7 +221,9 @@ export class ProviderRelayLineReader {
         }
         if (!Buffer.isBuffer(chunk)) {
           await this.dropLine()
-          this.deliver(chunk.standIn)
+          if (chunk.standIn) {
+            this.deliver(chunk.standIn)
+          }
           continue
         }
         if (!this.spilled) {

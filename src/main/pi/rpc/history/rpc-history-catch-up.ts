@@ -18,6 +18,7 @@ import {
 } from './rpc-history-journal-view'
 import type { PiRpcConnection } from '../rpc-session'
 import { readPiSessionLastEntryId } from './rpc-session-file-tail'
+import { resumablePiRun } from './rpc-history-interrupted-run'
 
 export const PI_HISTORY_CATCH_UP_TIMEOUT_MS = 30_000
 
@@ -68,7 +69,11 @@ export async function catchUpPiSession(input: {
     assertCurrent: input.assertCurrent,
     timeoutMs: input.timeoutMs ?? PI_HISTORY_CATCH_UP_TIMEOUT_MS,
     logger: input.logger,
-    readView: (history) => readPiHistoryJournalView(history, input.lineage),
+    readView: (history) =>
+      readPiHistoryJournalView(history, input.lineage, {
+        chatSessionId: input.sessionId,
+        after: input.claim?.sequence ?? 0
+      }),
     prepare: async ({ view: readView, history, signal, deadline, check, warn }) => {
       const view = await readView()
       const read = async (since: string | null) => {
@@ -83,7 +88,9 @@ export async function catchUpPiSession(input: {
       const claim = usablePiHistoryClaim(input.claim, view)
       // Own work after a claim, or known history without a claim, makes the import boundary ambiguous.
       const known = view.ownWorkSequence > 0 || view.accounted.size > 0
-      if (claim ? view.ownWorkSequence > claim.sequence : known) {
+      // Unless it is the one run a quit, crash or ended agent cut off, which Pi finished on its own.
+      const run = resumablePiRun(view.run, claim, view.accounted.size)
+      if (!run && (claim ? view.ownWorkSequence > claim.sequence : known)) {
         leaf = { entry: await currentLeaf(input.sessionFile, read) }
         return null
       }
@@ -111,7 +118,8 @@ export async function catchUpPiSession(input: {
         path: branch.path.filter((entry) => !view.accounted.has(entry.id)),
         rewound: branch.rewound,
         divider: view.hasRows,
-        check
+        check,
+        ...(run ? { run } : {})
       })
     }
   })

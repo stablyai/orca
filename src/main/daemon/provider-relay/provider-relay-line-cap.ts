@@ -7,8 +7,9 @@ const CUT_LINE_HEAD_BYTES = 64 * 1024
 const CUT_LINE_FIELD = 'orcaRelayOversized'
 const LEADING_TYPE = /^\s*\{"type":"([a-z_]+)"(?=[,}])/
 
-/** A line past the agent's own reader limit, replaced by a stand-in line in its place. */
-export type ProviderRelayCutLine = { standIn: Buffer }
+/** A line past the agent's own reader limit: what the reader holds of it goes as it crosses
+ *  (`standIn` null), and a stand-in line takes its place once it ends. */
+export type ProviderRelayCutLine = { standIn: Buffer | null }
 
 /** What the app's reader makes of a stand-in: the dropped line's size and head, as its framer
  *  reports a line it drops itself. Null for any other record. */
@@ -48,10 +49,11 @@ export class ProviderRelayLineCap {
       if (!this.skipping) {
         this.keepHead(chunk.subarray(at, end))
         if (this.bytes + end - at > this.max) {
-          // The reader has this line's start; the stand-in tells it to let that go.
+          // The reader has this line's start: it lets that go now, not when the line ends.
           if (at > from) {
             out.push(chunk.subarray(from, at))
           }
+          out.push({ standIn: null })
           this.skipping = true
         }
       }
