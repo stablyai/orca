@@ -59,7 +59,3 @@ export function assertHostRootIsRecorded(
     throw differentCheckoutAtPathError(targetPath)
   }
 }
-
-export function sameHostRootBirthtime(a: HostRootStats, b: HostRootStats): boolean {
-  return birthtimesMatch(birthtimeOf(a), birthtimeOf(b))
-}

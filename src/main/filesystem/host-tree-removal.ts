@@ -14,7 +14,6 @@ import { removeTree } from '../../shared/file-write/windows-transient-lock-remov
 import { describeRemovalFailure } from './host-tree-removal-failure'
 import {
   assertHostRootIsRecorded,
-  sameHostRootBirthtime,
   type HostRootStats,
   type RecordedCheckoutRoot
 } from './checkout-root-identity'
@@ -90,10 +89,7 @@ async function inspectHostDirectoryRoot(
       : expected?.ino !== undefined
         ? `${expected.dev}:${expected.ino}`
         : undefined
-  const rootMismatch =
-    `${entry.dev}:${entry.ino}` !== expectedKey ||
-    (typeof expected === 'object' && !sameHostRootBirthtime(entry, expected))
-  if (expectedKey && entry.ino !== undefined && rootMismatch) {
+  if (expectedKey && entry.ino !== undefined && `${entry.dev}:${entry.ino}` !== expectedKey) {
     throw differentCheckoutAtPathError(targetPath)
   }
   return entry
