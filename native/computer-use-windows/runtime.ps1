@@ -180,6 +180,13 @@ public static class OrcaDesktopWin32 {
         return DwmGetWindowAttribute(hwnd, 14, out cloaked, sizeof(int)) == 0 && cloaked != 0;
     }
 
+    // One batch, so the key is never left held if this process is interrupted.
+    public static void PressAltKey() {
+        const byte alt = 0x12;
+        var inputs = new[] { KeyboardInput(1, alt, 0), KeyboardInput(1, alt, 0x0002) };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+    }
+
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint dwFlags, uint dx, uint dy, int dwData, UIntPtr dwExtraInfo);
 
@@ -871,13 +878,16 @@ function Restore-OrcaWindow([IntPtr]$Handle, $RootElement) {
         [void][OrcaDesktopWin32]::ShowWindow($Handle, 9)
     }
     if (Test-OrcaWindowFocused $Handle) { return $null }
-    # Why: Windows often refuses a background process's raise; after one refusal try the UIA route, then one more raise.
+    # Why: Windows refuses a background process's raise until Alt is pressed (LockSetForegroundWindow); try the plain and UIA routes first, which send no key.
     [void][OrcaDesktopWin32]::SetForegroundWindow($Handle)
     if (Wait-OrcaWindowFocused $Handle 250) { return $null }
     Invoke-OrcaWindowPatternActivation $RootElement
     if (Wait-OrcaWindowFocused $Handle 250) { return $null }
+    [OrcaDesktopWin32]::PressAltKey()
     [void][OrcaDesktopWin32]::SetForegroundWindow($Handle)
     if (Wait-OrcaWindowFocused $Handle 250) { return $null }
+    # Why: that Alt press put a front app with a menu bar into menu mode; a second one takes it back out.
+    [OrcaDesktopWin32]::PressAltKey()
     "Windows refused to bring it to the front"
 }
 
