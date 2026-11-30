@@ -1527,8 +1527,7 @@
         "add": "このリポジトリにサーバーを追加",
         "files": "このリポジトリのファイルから",
         "open": "{{file}} を開く"
-      },
-      "unreadable": "保存されたサインインまたはキーをこのコンピューターで開けません"
+      }
     }
   },
   "menu": {
@@ -17284,6 +17283,11 @@
           "docLinkAmbiguous": "ドキュメントのリンク先を一意に特定できません",
           "docLinkNotFound": "ドキュメントが見つかりません"
         },
+        "MarkdownImageCarousel": {
+          "label": "画像カルーセル",
+          "roledescription": "カルーセル",
+          "unavailable": "画像を表示できません"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "見出しなし",
           "bbe8369097": "目次を閉じる",
@@ -20973,6 +20977,8 @@
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
         "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+        "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+        "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",
         "copyError": "エラーをコピー",
@@ -21547,22 +21553,12 @@
         "statusCanContinueAtAuto": "{{time}} に続行できます。Orca は {{autoTime}} にこのチャットを続けます。",
         "statusCanContinueAtNoAuto": "{{time}} に続行できます。Orca はこのチャットを自動では続行しません。",
         "statusCanContinueAt": "{{time}} に続行できます。",
-        "resetUnknown": "リセット時刻は不明",
-        "continuesAt": "{{time}} に続行",
-        "autoContinuesAt": "{{time}} に自動続行",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} は {{time}} までクォータ切れです",
         "statusAccountOutOfQuota": "{{account}} は {{time}} までクォータ切れです。",
         "unnamedAccountOutOfQuota": "そのアカウントは {{time}} までクォータ切れです",
         "statusUnnamedAccountOutOfQuota": "そのアカウントは {{time}} までクォータ切れです。",
-        "canContinueAt": "{{time}} に続行可能",
-        "titleWeeklyReached": "{{agent}} の週間上限に達しました",
-        "titleExtraUsageReached": "{{agent}} の追加使用量の上限に達しました",
-        "titleUsageReached": "{{agent}} の使用量の上限に達しました",
-        "statusHasUsageAuto": "{{agent}} の使用量が回復しました。Orca は {{time}} にこのチャットを続けます。",
         "statusHasUsage": "{{agent}} の使用量が回復しました。",
-        "titleHasUsage": "{{agent}} の使用量が回復しました",
-        "statusCanContinueNowAuto": "{{agent}} は今すぐ続行できます。Orca は {{time}} にこのチャットを続けます。",
         "statusCanContinueNow": "{{agent}} は今すぐ続行できます。",
         "titleCanContinueNow": "{{agent}} は今すぐ続行できます",
         "turnOnAutoContinue": "リセット時に自動続行"
@@ -22158,7 +22154,6 @@
         "close": "閉じる",
         "loading": "読み込み中…",
         "notRunning": "次のメッセージ送信時に接続",
-        "unsupported": "ここで管理するには、このチャットのホストの Orca を更新",
         "readFailed": "読み込みに失敗",
         "retry": "再試行",
         "empty": "このチャットには未設定",
@@ -23224,6 +23219,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "太字を明るい色で描画",
         "boldBrightDescription": "太字のテキストを、8 つの基本 ANSI カラーの明るいバリエーションで描画します。オフにすると通常の色のままになります。"
+      },
+      "terminalThemes": {
+        "serverDescription": "スマートフォンやヘッドレス端末で {{host}} が使用するターミナルテーマ。",
+        "serverLoadFailed": "{{host}} からターミナルテーマを読み込めませんでした。",
+        "retry": "再試行"
       }
     },
     "agentChildRow": {
@@ -28050,7 +28050,9 @@
       "updateHost": "アプリにサインインするには {{host}} の Orca を更新してください",
       "updateServer": "アプリにサインインするにはサーバーの Orca を更新してください",
       "updateHostShort": "{{host}} の Orca を更新",
-      "updateServerShort": "サーバーの Orca を更新"
+      "updateServerShort": "サーバーの Orca を更新",
+      "keyMissing": "保存されたキーがありません",
+      "enterKey": "キーを入力"
     },
     "handToBot": {
       "cantMove": "{{name}} はここから {{bot}} の下に移動できません。",
@@ -29070,6 +29072,7 @@
         "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
         "slackUnavailable": "Slack から応答がありませんでした。もう一度お試しください。",
         "slackRefused": "Slack がアプリのセットアップを拒否しました。",
+        "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",

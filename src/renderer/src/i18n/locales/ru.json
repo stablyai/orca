@@ -2372,8 +2372,7 @@
         "add": "Добавить сервер для этого репозитория",
         "files": "Из файлов этого репозитория",
         "open": "Открыть {{file}}"
-      },
-      "unreadable": "Сохранённый вход или ключ нельзя открыть на этом компьютере"
+      }
     }
   },
   "menu": {
@@ -18721,6 +18720,11 @@
           "docLinkAmbiguous": "Неоднозначная ссылка на документ",
           "docLinkNotFound": "Документ не найден"
         },
+        "MarkdownImageCarousel": {
+          "label": "Карусель изображений",
+          "roledescription": "карусель",
+          "unavailable": "Изображение недоступно"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Нет заголовков",
           "bbe8369097": "Закрыть содержание",
@@ -22182,6 +22186,8 @@
         "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
         "continuedOutside": "Разговор продолжен вне этого чата.",
         "continuedOutsideRewound": "Разговор продолжен вне этого чата. Предыдущие ответы выше больше не входят в его историю.",
+        "antigravityOutdated": "Версия Antigravity CLI старше 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
+        "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "stoppedBeforeStart": "Остановлено вручную",
         "dismiss": "Скрыть",
         "copyError": "Копировать ошибку",
@@ -23868,22 +23874,12 @@
         "statusCanContinueAtAuto": "Вы можете продолжить в {{time}}. Orca продолжит этот чат в {{autoTime}}.",
         "statusCanContinueAtNoAuto": "Вы можете продолжить в {{time}}. Orca не будет продолжать этот чат автоматически.",
         "statusCanContinueAt": "Вы можете продолжить в {{time}}.",
-        "resetUnknown": "Время сброса неизвестно",
-        "continuesAt": "Продолжится в {{time}}",
-        "autoContinuesAt": "Автопродолжение в {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "Квота {{account}} исчерпана до {{time}}",
         "statusAccountOutOfQuota": "Квота {{account}} исчерпана до {{time}}.",
         "unnamedAccountOutOfQuota": "Квота этой учётной записи исчерпана до {{time}}",
         "statusUnnamedAccountOutOfQuota": "Квота этой учётной записи исчерпана до {{time}}.",
-        "canContinueAt": "Можно продолжить в {{time}}",
-        "titleWeeklyReached": "{{agent}} достиг недельного лимита",
-        "titleExtraUsageReached": "{{agent}} достиг лимита дополнительного использования",
-        "titleUsageReached": "{{agent}} достиг лимита использования",
-        "statusHasUsageAuto": "Использование {{agent}} снова доступно. Orca продолжит этот чат в {{time}}.",
         "statusHasUsage": "Использование {{agent}} снова доступно.",
-        "titleHasUsage": "Использование {{agent}} снова доступно",
-        "statusCanContinueNowAuto": "{{agent}} может продолжить работу сейчас. Orca продолжит этот чат в {{time}}.",
         "statusCanContinueNow": "{{agent}} может продолжить работу сейчас.",
         "titleCanContinueNow": "{{agent}} может продолжить работу сейчас",
         "turnOnAutoContinue": "Автопродолжение после сброса"
@@ -23935,7 +23931,6 @@
         "close": "Закрыть",
         "loading": "Загрузка…",
         "notRunning": "Подключатся при отправке следующего сообщения",
-        "unsupported": "Обновите Orca на хосте этого чата, чтобы управлять ими здесь",
         "readFailed": "Не удалось загрузить",
         "retry": "Повторить",
         "empty": "Для этого чата ничего не настроено",
@@ -25093,6 +25088,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Жирный текст яркими цветами",
         "boldBrightDescription": "Отображать жирный текст яркими вариантами восьми базовых цветов ANSI. Отключите, чтобы сохранить их обычные цвета."
+      },
+      "terminalThemes": {
+        "serverDescription": "Темы терминала, которые {{host}} использует для телефонов и headless-терминалов.",
+        "serverLoadFailed": "Не удалось загрузить темы терминала с {{host}}.",
+        "retry": "Повторить"
       }
     },
     "agentChildRow": {
@@ -30148,6 +30148,7 @@
         "rateLimited": "Слишком много попыток. Подождите минуту и повторите.",
         "slackUnavailable": "Slack не ответил. Повторите попытку.",
         "slackRefused": "Slack отказался настраивать приложение.",
+        "slackRefusedReason": "Slack отказался настраивать приложение: {{reason}}",
         "unknownBot": "Orca Cloud ещё не знает этого бота. Повторите попытку через минуту.",
         "wrongWorkspace": "Приложение Slack этого бота находится в другом рабочем пространстве. Сначала удалите его из Slack.",
         "notInstalled": "Сначала добавьте этого бота в Slack.",
@@ -31523,7 +31524,9 @@
       "updateHost": "Обновите Orca на {{host}}, чтобы входить в приложения",
       "updateServer": "Обновите Orca на сервере, чтобы входить в приложения",
       "updateHostShort": "Обновите Orca на {{host}}",
-      "updateServerShort": "Обновите Orca на сервере"
+      "updateServerShort": "Обновите Orca на сервере",
+      "keyMissing": "Сохранённый ключ отсутствует",
+      "enterKey": "Ввести ключ"
     },
     "handToBot": {
       "cantMove": "{{name}} нельзя отсюда переместить под {{bot}}.",

@@ -24,7 +24,7 @@ function containsCursorPositionSequence(data: string): boolean {
 const CURSOR_VISIBILITY_PREFIX = CURSOR_SHOW_SEQUENCE.slice(0, -1)
 
 // One pass finds either ?25h or ?25l, since both share the prefix.
-function scanCursorVisibilityToggle(data: string): boolean {
+export function containsCursorVisibilityToggle(data: string): boolean {
   let index = data.indexOf(CURSOR_VISIBILITY_PREFIX)
   while (index !== -1) {
     const final = data[index + CURSOR_VISIBILITY_PREFIX.length]
@@ -34,15 +34,6 @@ function scanCursorVisibilityToggle(data: string): boolean {
     index = data.indexOf(CURSOR_VISIBILITY_PREFIX, index + CURSOR_VISIBILITY_PREFIX.length)
   }
   return false
-}
-
-/** `carriedTail` is the previous chunk's trailing bytes, so a toggle split across the boundary still counts. */
-export function containsCursorVisibilityToggle(data: string, carriedTail = ''): boolean {
-  return (
-    scanCursorVisibilityToggle(data) ||
-    (carriedTail !== '' &&
-      scanCursorVisibilityToggle(`${carriedTail}${data.slice(0, CURSOR_VISIBILITY_PREFIX.length)}`))
-  )
 }
 
 export function containsCursorRestore(data: string): boolean {

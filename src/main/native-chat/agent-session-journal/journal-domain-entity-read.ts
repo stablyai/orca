@@ -13,6 +13,7 @@ import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { providerTimelineKeyPart } from '../agent-session-timeline/provider-timeline-identity'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
+import { readJournalDomainWaitingCardCount } from './journal-domain-queue-revision'
 
 export type JournalDomainEntityRead = Extract<
   JournalSqlPointRead['operation'],
@@ -130,6 +131,7 @@ export function readJournalDomainEntity(
         oldestSequence: Number(head.retained_sequence),
         highestFence: Number(head.highest_fence),
         queueRevision: `${scope.epoch}:${Number(head.queue_revision)}`,
+        queueWaitingCount: readJournalDomainWaitingCardCount(db, scope.sessionId, scope.epoch),
         lastActivityAt: Number(head.last_activity_at),
         historyOrigin
       }

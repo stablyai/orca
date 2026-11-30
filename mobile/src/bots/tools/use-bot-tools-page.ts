@@ -112,9 +112,11 @@ export function useBotToolsPage(
   const runCheck = useCallback(
     (own: readonly PhoneOwnTool[]) => {
       stopCheck()
-      // Only URL servers Orca doesn't sign in to are checked: Orca's own sign-in has its own state.
+      // Only URL servers whose state isn't already known (sign-in or missing key) are checked.
       const checked =
-        scope === 'all' ? own : own.filter((tool) => isBotAppTool(tool) && !tool.signIn)
+        scope === 'all'
+          ? own
+          : own.filter((tool) => isBotAppTool(tool) && !tool.signIn && !tool.keyMissing)
       if (!client || checked.length === 0) {
         setProblems({})
         shareTools(hostKey, botId, { problems: {} })
@@ -132,10 +134,10 @@ export function useBotToolsPage(
         )
         .then((response) => botToolProblemsRead.interpret(response).problems)
         .catch(() =>
-          // Orca's own sign-ins aren't checked, so they never read as unconfirmed.
+          // Orca's own sign-ins and missing keys aren't checked, so they never read as unconfirmed.
           Object.fromEntries(
             checked
-              .filter((tool) => !tool.signIn)
+              .filter((tool) => !tool.signIn && !tool.keyMissing)
               .map((tool) => [
                 tool.name,
                 {
