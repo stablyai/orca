@@ -30,7 +30,8 @@ import {
 
 import {
   agentMessageHasLocalImages,
-  fitAgentMessageImages
+  fitAgentMessageImages,
+  type PrepareAgentMessageImages
 } from '../../agent-images/agent-image-fit-client'
 
 /** One input operation runs provider work outside ordering and commits its result inside it. */
@@ -71,7 +72,7 @@ export async function beginSubmissionHandover(
   let carried: StoppedHistoryDelivery | null = null
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
   let imageHolds: (() => void)[] | undefined
-  const fitImages = async (body: AgentJournalMessageItem, signal?: AbortSignal) => {
+  const fitImages: PrepareAgentMessageImages = async (body, signal, limits) => {
     if (!agentMessageHasLocalImages(body)) {
       return body
     }
@@ -79,6 +80,7 @@ export async function beginSubmissionHandover(
       signal,
       provider: ctx.record()?.provider,
       sessionId: ctx.sessionId,
+      limits,
       hold: (release) => (imageHolds ??= []).push(release)
     })
   }

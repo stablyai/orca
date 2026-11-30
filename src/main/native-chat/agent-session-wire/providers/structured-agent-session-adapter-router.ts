@@ -49,6 +49,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   open: Adapter['open'] = (input) => this.owner(input.sessionId).open(input)
 
+  imagePreparation: NonNullable<Adapter['imagePreparation']> = (sessionId) =>
+    this.liveOwnerOrNull(sessionId)?.imagePreparation?.(sessionId)
+
   dispatch: Adapter['dispatch'] = (input) => this.owner(input.sessionId).dispatch(input)
 
   permissionModeRequiresAcquisition = (
@@ -77,10 +80,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
     const owner = this.capabilityOwner(sessionId, agent)
-    if (!owner?.definition.capabilities.rewind) {
-      return { supported: false, reason: 'unsupported' }
-    }
-    return owner.adapter.rewindSupport?.(sessionId) ?? { supported: true }
+    return owner?.definition.capabilities.rewind
+      ? (owner.adapter.rewindSupport?.(sessionId) ?? { supported: true })
+      : { supported: false, reason: 'unsupported' }
   }
 
   prepareRewind: NonNullable<Adapter['prepareRewind']> = (input) =>

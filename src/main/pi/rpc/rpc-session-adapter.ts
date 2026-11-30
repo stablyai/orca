@@ -30,6 +30,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
+  imagePreparation = () => 'host' as const
+
   private readonly sessions = new Map<string, PiRpcSession>()
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()

@@ -10,6 +10,9 @@ import { setAgentSessionAttachmentStore } from './agent-session-attachment-store
 
 vi.mock('../../worker-threads/worker-thread-request-queue', () => ({
   WorkerThreadRequestQueue: class {
+    canAccept() {
+      return true
+    }
     async retired() {}
     async dispatch(build: (id: number) => { id: number }) {
       return { id: build(1).id, ok: true, bytes: new Uint8Array([1, 2, 3]) }

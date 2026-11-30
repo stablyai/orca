@@ -31,6 +31,7 @@ type NodeFileReadOptions = {
   regularFileOnly?: boolean
   signal?: AbortSignal
   window?: { offset: number; length?: number }
+  onBytesRead?: (bytesRead: number) => void
 }
 
 function validateSize(size: number, maxBytes: number): void {
@@ -99,6 +100,7 @@ export async function readNodeFileHandleWithinLimit(
     while (read < length) {
       options.signal?.throwIfAborted()
       const { bytesRead } = await handle.read(buffer, read, length - read, offset + read)
+      options.onBytesRead?.(bytesRead)
       options.signal?.throwIfAborted()
       if (bytesRead === 0) {
         throw new Error('File is smaller than the requested window')
@@ -116,6 +118,7 @@ export async function readNodeFileHandleWithinLimit(
     options.signal?.throwIfAborted()
     while (offset < buffer.length) {
       const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset)
+      options.onBytesRead?.(bytesRead)
       options.signal?.throwIfAborted()
       if (bytesRead === 0) {
         return { buffer: buffer.subarray(0, offset), stats }
@@ -125,6 +128,7 @@ export async function readNodeFileHandleWithinLimit(
 
     const probe = Buffer.allocUnsafe(1)
     const { bytesRead } = await handle.read(probe, 0, 1, offset)
+    options.onBytesRead?.(bytesRead)
     options.signal?.throwIfAborted()
     if (bytesRead === 0) {
       return { buffer: buffer.subarray(0, offset), stats }

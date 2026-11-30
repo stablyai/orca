@@ -21,6 +21,7 @@ import {
   readNodeFileWithinLimit
 } from '../../../shared/file-content/node-bounded-file-reader'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import type { PrepareAgentMessageImages } from '../../native-chat/agent-images/agent-image-fit-client'
 import { ACP_MAX_LINE_BYTES } from '../transport/acp-peer-limits'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -123,10 +124,11 @@ async function imageBlock(
 
 /** `mentionRoot` links each `@path` there, for agents that read only linked files. */
 export async function acpPromptBlocks(
-  body: AgentJournalMessageItem,
+  originalBody: AgentJournalMessageItem,
   acceptsImages: boolean,
   mentionRoot?: string,
-  originalBody = body
+  prepareImages?: PrepareAgentMessageImages,
+  preparationSignal?: AbortSignal
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = originalBody.blocks.map((block) => {
@@ -137,7 +139,9 @@ export async function acpPromptBlocks(
     return { type: 'text', text: path ? formatNativeChatFileReference(path) : '' }
   })
   if (mentionRoot !== undefined) {
-    const texts = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    const texts = originalBody.blocks.flatMap((block) =>
+      block.type === 'text' ? [block.text] : []
+    )
     blocks.push(
       ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
     )
@@ -145,6 +149,29 @@ export async function acpPromptBlocks(
   const blockBytes = (block: ContentBlock): number => Buffer.byteLength(JSON.stringify(block))
   let encodedBytes =
     2 + Math.max(0, blocks.length - 1) + blocks.reduce((n, b) => n + blockBytes(b), 0)
+  let body = originalBody
+  if (acceptsImages && prepareImages) {
+    const images = originalBody.blocks.filter((block) => block.type === 'image-ref')
+    const maxTotalBytes = Math.min(
+      ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES,
+      3 * Math.floor((ACP_PROMPT_LINE_BUDGET - encodedBytes) / 4)
+    )
+    if (
+      maxTotalBytes > 0 &&
+      images.length > 0 &&
+      images.length <= MAX_IMAGE_COUNT &&
+      images.every((block) => {
+        const path = hostImagePath(block)
+        return !block.path || (path !== null && agentInlineImageMimeType(path) !== null)
+      })
+    ) {
+      body = await prepareImages(originalBody, preparationSignal, {
+        maxCount: MAX_IMAGE_COUNT,
+        maxTotalBytes,
+        maxBytesPerFile: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES
+      })
+    }
+  }
   const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
   let imageCount = 0
   let imageBytes = 0
@@ -209,10 +236,7 @@ export async function acpDispatchPrompt(
     connection: Pick<AcpStructuredConnection, 'initialize'>
     cwd: string
   },
-  prepareImages?: (
-    body: AgentJournalMessageItem,
-    signal?: AbortSignal
-  ) => Promise<AgentJournalMessageItem>,
+  prepareImages?: PrepareAgentMessageImages,
   signal?: AbortSignal
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
   if (isWithheldCommand(body, session.spec.dialect.withheldCommands ?? [])) {
@@ -224,10 +248,11 @@ export async function acpDispatchPrompt(
   try {
     const acceptsImages = await acpSessionAcceptsImages(session)
     return await acpPromptBlocks(
-      acceptsImages && prepareImages ? await prepareImages(body, signal) : body,
+      body,
       acceptsImages,
       session.spec.dialect.linksFileMentions ? session.cwd : undefined,
-      body
+      prepareImages,
+      signal
     )
   } catch (error) {
     if (error instanceof AcpPromptContentError) {

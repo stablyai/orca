@@ -47,6 +47,8 @@ import { admitStructuredAgentSessionInput } from '../../native-chat/agent-sessio
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
+  imagePreparation = () => 'adapter' as const
+
   readonly atRestCommands: AcpStructuredSessionAdapterDeps['atRestCommands']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies

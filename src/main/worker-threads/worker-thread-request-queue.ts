@@ -10,6 +10,7 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   idleTeardownMs: number
   /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
   maxConsecutiveDeaths: number
+  countSpawnFailures?: boolean
   /** Omit for an unbounded queue. */
   queueCap?: { maxQueuedCalls: number; describeFull: (request: TRequest) => string }
   /** Progress messages restart the active call deadline without settling it. */
@@ -141,6 +142,10 @@ export class WorkerThreadRequestQueue<
     return this.host.isRetiring
   }
 
+  canAccept(owner: WorkerThreadRequestOwner): boolean {
+    return !this.disposed && !this.host.isRetiring && !this.ownerFailures.get(owner)?.refused
+  }
+
   private pump(): void {
     if (this.disposed || this.active || this.queue.length === 0) {
       return
@@ -269,11 +274,20 @@ export class WorkerThreadRequestQueue<
   }
 
   private failQueuedAsUnavailable(): void {
-    const pending = this.queue
-    this.queue = []
+    const owner = this.queue[0]?.owner
     const failure = this.host.spawnFailure
     const paused =
       failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
+    if (this.options.countSpawnFailures && owner && !this.host.isRetiring && !paused) {
+      const failures = this.failuresFor(owner)
+      if (++failures.consecutiveDeaths >= this.options.maxConsecutiveDeaths) {
+        const error = failure instanceof Error ? failure : new Error(String(failure))
+        this.drainQueueAfterCrashLoop(error, owner)
+        return
+      }
+    }
+    const pending = this.queue
+    this.queue = []
     const reason = this.host.isRetiring
       ? 'previous worker still exiting'
       : paused

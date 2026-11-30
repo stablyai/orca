@@ -43,6 +43,9 @@ vi.mock('../../../paste-files/native-chat-paste-files', () => ({
 }))
 vi.mock('../../../../worker-threads/worker-thread-request-queue', () => ({
   WorkerThreadRequestQueue: class {
+    canAccept() {
+      return true
+    }
     async retired() {}
     async dispatch(build: (id: number) => AgentImageFitRequest) {
       const request = build(1)

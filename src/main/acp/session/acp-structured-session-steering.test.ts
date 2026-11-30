@@ -2,12 +2,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import * as imageFitting from '../../native-chat/agent-images/agent-image-fit-client'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
@@ -30,16 +40,25 @@ const STEERING = { steering: { supported: true } }
 const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const dispose of disposals.splice(0)) {
     await dispose()
   }
 })
 
-async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
+async function openChat(
+  meta: unknown,
+  provider: 'omp' | 'cursor' = 'omp',
+  images?: { supported: boolean; optIn?: false }
+) {
   const spec = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
   const agent = new AcpScriptedAgent()
   agent.on('initialize', (request) =>
-    agent.reply(request, { protocolVersion: 1, ...(meta === undefined ? {} : { _meta: meta }) })
+    agent.reply(request, {
+      protocolVersion: 1,
+      ...(meta === undefined ? {} : { _meta: meta }),
+      ...(images ? { agentCapabilities: { promptCapabilities: { image: images.supported } } } : {})
+    })
   )
   agent.on('session/new', (request) => agent.reply(request, { sessionId: SESSION }))
   const launch = async () => ({
@@ -65,8 +84,12 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
     onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
+  const registered: StructuredAgentSessionAdapter = adapter
+  if (images?.optIn === false) {
+    registered.imagePreparation = undefined
+  }
   const agents = new StructuredAgentRegistry([
-    { definition: acpStructuredAgentDefinition(spec), adapter }
+    { definition: acpStructuredAgentDefinition(spec), adapter: registered }
   ])
   const router = new StructuredAgentSessionAdapterRouter(agents, () => adapter.closeAll())
   const rig = await createQueuedMessageTestRig({
@@ -137,6 +160,41 @@ async function openChat(meta: unknown, provider: 'omp' | 'cursor' = 'omp') {
       .filter((method) => method === PROMPT || method === CANCEL || method === EXTENSION)
   return { rig, agent, adapter, request, finish, mail, submissions, methods }
 }
+
+it.each([
+  { supported: false, fitted: 0 },
+  { supported: true, optIn: false as const, fitted: 0 },
+  { supported: true, fitted: 1 }
+])('keeps the original ACP file reference through the registry (%o)', async (images) => {
+  const chat = await openChat(undefined, 'omp', images)
+  await chat.finish()
+  const source = join(chat.rig.root, 'original.png')
+  const fit = vi.spyOn(imageFitting, 'fitAgentMessageImages').mockImplementation(async (body) => ({
+    ...body,
+    blocks: [{ type: 'image-ref', path: join(chat.rig.root, 'missing-fitted-copy.png') }]
+  }))
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'image-ref', path: source }]
+  }
+  const fields = { body }
+  const id = hostTestOperationId()
+  expect(
+    await chat.rig.host.send(QUEUED_RIG_CALLER, {
+      ...fields,
+      userSend: true,
+      envelope: chat.rig.envelope(fields, 'agentSession.send', id)
+    })
+  ).toMatchObject({ ok: true })
+  const prompt = await chat.request(PROMPT, 1)
+  expect(prompt.params).toEqual({
+    sessionId: SESSION,
+    prompt: [{ type: 'text', text: formatNativeChatFileReference(source) }]
+  })
+  expect(fit).toHaveBeenCalledTimes(images.fitted)
+  chat.agent.reply(prompt, { stopReason: 'end_turn' })
+})
 
 describe('ACP orchestration mail steering', () => {
   it('settles an injected card once and places its original message in the running turn', async () => {

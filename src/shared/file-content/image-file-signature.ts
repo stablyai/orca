@@ -41,6 +41,41 @@ export function detectImageFileSignature(buffer: Uint8Array): ImageFileSignature
   return null
 }
 
+/** Animated sources keep their original bytes when the decoder would flatten them. */
+export function preserveAnimatedImage(
+  bytes: Uint8Array,
+  extension: ImageFileSignature['extension'],
+  maxPngChunks = Infinity
+): boolean {
+  if (extension === 'gif') {
+    return true
+  }
+  if (extension === 'webp') {
+    return startsWithAscii(bytes, 'VP8X', 12) && ((bytes[20] ?? 0) & 0x02) !== 0
+  }
+  if (extension !== 'png') {
+    return false
+  }
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  // Valid APNG declares animation before its first image data chunk.
+  for (let offset = 8, chunks = 0; offset + 8 <= bytes.length; chunks++) {
+    if (chunks === maxPngChunks) {
+      return true
+    }
+    const type = data.getUint32(offset + 4)
+    if (type === 0x6163544c) {
+      // acTL
+      return true
+    }
+    if (type === 0x49444154 || type === 0x49454e44 || type === 0) {
+      // IDAT or IEND
+      return false
+    }
+    offset += 12 + data.getUint32(offset)
+  }
+  return false
+}
+
 export type ImageFileExtension =
   | ImageFileSignature['extension']
   | 'heic'

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { crc32 } from 'node:zlib'
+import { readFile } from 'node:fs/promises'
 import { PNG } from 'pngjs'
 import { fitAgentImageBytes } from './agent-image-fit'
 
@@ -36,4 +37,12 @@ it('keeps small images and leaves sources beyond the safe decode budget to the p
   oversized.writeUInt32BE(100_000, 20)
   oversized.writeUInt32BE(crc32(oversized.subarray(12, 29)), 29)
   expect(await fitAgentImageBytes(oversized)).toBeNull()
+})
+
+it('preserves the original instead of fitting a GIF to its first frame', async () => {
+  const gif = await readFile(
+    new URL('../../../../resources/onboarding/feature-wall/tile-07.gif', import.meta.url)
+  )
+  const oversized = Buffer.concat([gif, Buffer.alloc(4 * 1024 * 1024)])
+  await expect(fitAgentImageBytes(oversized)).resolves.toBeNull()
 })

@@ -36,7 +36,23 @@ it('keeps the original path when the fitted file cannot be inlined', async () =>
     ...original,
     blocks: [{ type: 'image-ref', path: join(cwd, 'orca-missing-fitted.png') }]
   }
-  expect(await acpPromptBlocks(fitted, true, undefined, original)).toEqual([
+  expect(await acpPromptBlocks(original, true, undefined, async () => fitted)).toEqual([
     { type: 'text', text: formatNativeChatFileReference(source) }
   ])
+})
+
+it.each([21, 210])('skips fitting when %i blocks exceed ACP’s inline count', async (count) => {
+  const body: AgentJournalMessageItem = {
+    ...original,
+    blocks: Array.from({ length: count }, () => ({ type: 'image-ref', path: source }))
+  }
+  const fit = vi.fn(async (message: AgentJournalMessageItem) => message)
+  const blocks = await acpPromptBlocks(body, true, undefined, fit)
+  expect(blocks).toEqual(
+    Array.from({ length: count }, () => ({
+      type: 'text',
+      text: formatNativeChatFileReference(source)
+    }))
+  )
+  expect(fit).not.toHaveBeenCalled()
 })

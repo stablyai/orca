@@ -2,6 +2,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareNativeChatLocalImage } from './native-chat-local-image-preparation'
 import { attachNativeChatLocalAttachmentPaths } from './native-chat-local-attachment-drop'
+import { fitNativeChatAgentImage } from './native-chat-agent-image-fit'
+
+vi.mock('./native-chat-agent-image-fit', () => ({ fitNativeChatAgentImage: vi.fn() }))
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -69,3 +72,59 @@ it.each([10, 100])('issues one metadata read at a time for a drop of %i files', 
   expect(readFileChunk).not.toHaveBeenCalled()
   expect(attachResolvedPaths.mock.lastCall?.[0]).toEqual(reserved.map(({ path }) => path))
 })
+
+it.each([10, 100])(
+  'attaches %i trusted files and a later drop while one optional encode is held',
+  async (count) => {
+    const encoded = Promise.withResolvers<Blob>()
+    const started = Promise.withResolvers<void>()
+    vi.mocked(fitNativeChatAgentImage)
+      .mockReset()
+      .mockImplementation(() => {
+        started.resolve()
+        return encoded.promise
+      })
+    const digest = vi.fn()
+    vi.stubGlobal('crypto', { subtle: { digest } })
+    vi.stubGlobal('api', { fs: { stat: async () => ({ size: 4 * 1024 * 1024 }) } })
+    const file = new File([new Uint8Array(4 * 1024 * 1024)], 'retina.png')
+    const read = vi.spyOn(file, 'arrayBuffer')
+    const attached = new Map<string, string>()
+    const drop = (paths: string[]) =>
+      attachNativeChatLocalAttachmentPaths({
+        reserved: paths.map((path) => ({ path, chipId: path })),
+        owner: { kind: 'local', structuredSessionId: 'draft-drop', preparesImages: true },
+        chips: {
+          begin: () => null,
+          resolve: (id, path) => {
+            attached.set(id, path)
+            return true
+          },
+          drop: () => true,
+          attachReferences: () => true
+        },
+        filesByPath: new Map(paths.map((path) => [path, file])),
+        isAttachmentCurrent: (id, path) => attached.get(id) === path,
+        claimedPaths: new Set(),
+        isAbandoned: () => false,
+        ownerStillCurrent: () => true,
+        attachResolvedPaths: (_paths, _connection, options) => options?.operation?.apply(null),
+        setNotice: () => {}
+      })
+    const paths = Array.from({ length: count }, (_, index) => `/shot-${index}.png`)
+    try {
+      await drop(paths)
+      expect([...attached.values()]).toEqual(paths)
+      await started.promise
+      await drop(['/second-drop.png'])
+      await vi.dynamicImportSettled()
+      expect(attached.get('/second-drop.png')).toBe('/second-drop.png')
+      attached.delete(paths[0]!)
+    } finally {
+      encoded.resolve(new Blob(['late fitted copy'], { type: 'image/png' }))
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(digest).not.toHaveBeenCalled()
+  }
+)

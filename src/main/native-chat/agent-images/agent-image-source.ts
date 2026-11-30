@@ -1,20 +1,59 @@
-import { stat } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, stat } from 'node:fs/promises'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import {
   AGENT_IMAGE_MAX_BYTES,
   agentImageNeedsFitting
 } from '../../../shared/clipboard/clipboard-image'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import {
+  readNodeFileWithinLimit,
+  type BoundedNodeFileRead
+} from '../../../shared/file-content/node-bounded-file-reader'
 import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
 
 const sourceReads = new PrioritySemaphore(4)
 const HEADER_PROBE_BYTES = 64 * 1024
 const MAX_HEADER_BYTES = 1024 * 1024
 
+export type AgentImageReadBudget = { remaining: number }
+
+export function agentImageFileVersion({ dev, ino, size, mtimeMs, ctimeMs }: Stats): string {
+  return `${dev}:${ino}:${size}:${mtimeMs}:${ctimeMs}`
+}
+
+function chargeRead(budget?: AgentImageReadBudget): ((bytes: number) => void) | undefined {
+  return budget
+    ? (bytes) => {
+        budget.remaining -= bytes
+      }
+    : undefined
+}
+
+export async function statOwnedAgentImage(
+  path: string,
+  signal?: AbortSignal,
+  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
+): Promise<string | null> {
+  const release = sourceReads.tryAcquire()
+  if (!release) {
+    return null
+  }
+  try {
+    signal?.throwIfAborted()
+    const info = await lstat(path).catch(() => null)
+    signal?.throwIfAborted()
+    return info?.isFile() && info.size <= maxBytes ? agentImageFileVersion(info) : null
+  } finally {
+    release()
+  }
+}
+
 export async function agentImageSourceNeedsFitting(
   path: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  budget?: AgentImageReadBudget,
+  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
 ): Promise<boolean> {
   signal?.throwIfAborted()
   const release = sourceReads.tryAcquire()
@@ -24,17 +63,22 @@ export async function agentImageSourceNeedsFitting(
   try {
     const info = await stat(path).catch(() => null)
     signal?.throwIfAborted()
-    if (!info?.isFile() || info.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+    if (!info?.isFile() || info.size > maxBytes) {
       return false
     }
     if (info.size > AGENT_IMAGE_MAX_BYTES) {
       return true
     }
     const readHeader = async (length: number) => {
+      const windowLength = Math.min(info.size, length)
+      if (windowLength > (budget?.remaining ?? Infinity)) {
+        return null
+      }
       const { buffer } = await readNodeFileWithinLimit(path, length, {
         regularFileOnly: true,
         signal,
-        window: { offset: 0, length: Math.min(info.size, length) }
+        window: { offset: 0, length: windowLength },
+        onBytesRead: chargeRead(budget)
       })
       return readRasterImageDimensions(buffer)
     }
@@ -51,23 +95,25 @@ export async function agentImageSourceNeedsFitting(
 export async function readAgentImageSource(
   path: string,
   signal?: AbortSignal,
-  remaining = AGENT_SESSION_ATTACHMENT_MAX_BYTES
-): Promise<Buffer | null> {
+  budget?: AgentImageReadBudget,
+  maxBytes = AGENT_SESSION_ATTACHMENT_MAX_BYTES
+): Promise<BoundedNodeFileRead | null> {
   signal?.throwIfAborted()
+  // The bounded reader may read one extra byte to detect file growth.
+  const limit = budget ? Math.min(budget.remaining - 1, maxBytes) : maxBytes
+  if (limit <= 0) {
+    return null
+  }
   const release = sourceReads.tryAcquire()
   if (!release) {
     return null
   }
   try {
-    const { buffer } = await readNodeFileWithinLimit(
-      path,
-      Math.min(remaining, AGENT_SESSION_ATTACHMENT_MAX_BYTES),
-      {
-        regularFileOnly: true,
-        signal
-      }
-    )
-    return buffer
+    return await readNodeFileWithinLimit(path, limit, {
+      regularFileOnly: true,
+      signal,
+      onBytesRead: chargeRead(budget)
+    })
   } finally {
     release()
   }

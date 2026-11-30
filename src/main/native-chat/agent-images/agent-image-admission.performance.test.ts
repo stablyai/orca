@@ -1,11 +1,14 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
+import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
 import { fitAgentImagePath, fitAgentMessageImages } from './agent-image-fit-client'
 
 const reader = vi.hoisted(() => ({
-  consumed: vi.fn<(path: string, limit: number) => Promise<void>>(),
+  consumed:
+    vi.fn<(path: string, limit: number, onBytesRead?: (bytes: number) => void) => Promise<void>>(),
   stat: vi.fn(),
-  decode: vi.fn<(signal: AbortSignal | undefined) => Promise<void>>()
+  spawn: vi.fn<WorkerThreadFactory>()
 }))
 vi.mock('node:fs/promises', () => ({
   access: async () => {
@@ -17,14 +20,19 @@ vi.mock('node:fs/promises', () => ({
   }))
 }))
 vi.mock('../../../shared/file-content/node-bounded-file-reader', () => ({
-  readNodeFileWithinLimit: async (path: string, limit: number) => {
-    await reader.consumed(path, limit)
+  readNodeFileWithinLimit: async (
+    path: string,
+    limit: number,
+    options: { onBytesRead?: (bytes: number) => void }
+  ) => {
+    await reader.consumed(path, limit, options.onBytesRead)
     const buffer = Buffer.alloc(24)
     buffer.set([137, 80, 78, 71, 13, 10, 26, 10])
     buffer.writeUInt32BE(13, 8)
     buffer.write('IHDR', 12)
     buffer.writeUInt32BE(2, 16)
     buffer.writeUInt32BE(2, 20)
+    options.onBytesRead?.(buffer.length)
     return { buffer }
   }
 }))
@@ -43,15 +51,22 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', () => ({
     throw new Error('Stopped WSL')
   }
 }))
-vi.mock('../../worker-threads/worker-thread-request-queue', () => ({
-  WorkerThreadRequestQueue: class {
-    async retired() {}
-    async dispatch(build: (id: number) => { id: number }, _timeout: number, signal?: AbortSignal) {
-      await reader.decode(signal)
-      return { id: build(1).id, ok: true, bytes: new Uint8Array([1, 2, 3]) }
-    }
-  }
+vi.mock('../../worker-threads/worker-thread-spawn', () => ({ spawnWorkerThread: reader.spawn }))
+vi.mock('../../worker-threads/worker-thread-entry-path', () => ({
+  currentWorkerEntryLayout: () => null,
+  resolveWorkerThreadEntryPath: () => '/worker.js'
 }))
+
+const worker = inProcessWorker((request: { id: number }) => ({
+  id: request.id,
+  ok: true,
+  bytes: new Uint8Array([1, 2, 3])
+}))
+let transport: ReturnType<WorkerThreadFactory>
+reader.spawn.mockImplementation(() => {
+  transport = worker.factory()
+  return transport
+})
 
 it.each([100, 1000])('a draft uses one slot while %i other sends can fit', async (count) => {
   const stalledRead = Promise.withResolvers<void>()
@@ -114,38 +129,44 @@ it.each([100, 1000])(
       await Promise.all(blocked)
     }
     await expect(fitAgentImagePath('/small.png')).resolves.toBe('/small.png')
-    expect(reader.consumed.mock.lastCall).toEqual(['/small.png', 65536])
+    expect(reader.consumed.mock.lastCall?.slice(0, 2)).toEqual(['/small.png', 65536])
   }
 )
 
-it.each([10, 100])('cancels %i decodes and lets the successor prepare', async (count) => {
-  reader.decode.mockReset()
-  reader.consumed.mockReset()
-  try {
-    for (let index = 0; index < count; index++) {
-      const started = Promise.withResolvers<AbortSignal | undefined>()
-      reader.decode.mockImplementationOnce((signal) => {
-        started.resolve(signal)
-        return new Promise<void>((resolve) => {
-          if (!signal) {
-            resolve()
-            return
-          }
-          signal.addEventListener('abort', () => resolve(), { once: true })
-        })
-      })
-      const controller = new AbortController()
-      const result = fitAgentImagePath('/cancelled.png', controller.signal)
-      const signal = await started.promise
+it.each([10, 100])(
+  'cancels a decode and skips source reads for %i sends during exit',
+  async (count) => {
+    reader.consumed.mockReset()
+    const started = Promise.withResolvers<void>()
+    const exiting = Promise.withResolvers<void>()
+    worker.controls.hangsOn = () => {
+      started.resolve()
+      return true
+    }
+    const controller = new AbortController()
+    const result = fitAgentImagePath('/cancelled.png', controller.signal)
+    await started.promise
+    const terminate = transport.terminate.bind(transport)
+    const heldExit = vi.spyOn(transport, 'terminate').mockImplementation(async () => {
+      await exiting.promise
+      return terminate()
+    })
+    try {
       controller.abort()
       await expect(result).rejects.toBe(controller.signal.reason)
-      expect(signal).toBe(controller.signal)
+      for (let index = 0; index < count; index++) {
+        const path = `/while-exiting-${index}.png`
+        await expect(fitAgentImagePath(path)).resolves.toBe(path)
+      }
+      expect(reader.consumed).toHaveBeenCalledTimes(1)
+    } finally {
+      worker.controls.hangsOn = () => false
+      exiting.resolve()
+      await heldExit.mock.results[0]?.value
     }
     await expect(fitAgentImagePath('/successor.png')).resolves.not.toBe('/successor.png')
-  } finally {
-    reader.decode.mockReset()
   }
-})
+)
 
 it.each([100, 1000])(
   'does no file I/O for %i prepared sends on a stopped distro',
@@ -160,18 +181,56 @@ it.each([100, 1000])(
 )
 
 it.each([10, 100])(
-  'does not read more sources after the message budget across %i candidates',
+  'charges headers and failed partial reads to the budget across %i candidates',
   async (count) => {
-    reader.consumed.mockReset()
-    reader.decode.mockReset()
-    const budget = { remaining: 48 }
+    reader.consumed.mockReset().mockImplementationOnce(async (_path, _limit, charge) => {
+      charge?.(63)
+      throw new Error('read failed after a partial result')
+    })
+    const budget = { remaining: 64 + 24 }
+    await expect(fitAgentImagePath('/partial.png', undefined, undefined, budget)).resolves.toBe(
+      '/partial.png'
+    )
+    // Report a 24-byte header so it fits in the 25 bytes left.
+    reader.stat.mockResolvedValueOnce({ isFile: () => true, size: 24 })
+    await expect(fitAgentImagePath('/small.png', undefined, undefined, budget)).resolves.toBe(
+      '/small.png'
+    )
     for (let index = 0; index < count; index++) {
       await fitAgentImagePath(`/candidate-${index}.png`, undefined, undefined, budget)
     }
-    expect(reader.consumed.mock.calls).toEqual([
-      ['/candidate-0.png', 48],
-      ['/candidate-1.png', 24]
+    expect(reader.consumed.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ['/partial.png', 87],
+      ['/small.png', 65536]
     ])
-    expect(budget.remaining).toBe(0)
+    expect(budget.remaining).toBe(1)
   }
 )
+
+it('stops spawning and reading after repeated synchronous worker failures', async () => {
+  const started = Promise.withResolvers<void>()
+  worker.controls.hangsOn = () => {
+    started.resolve()
+    return true
+  }
+  const controller = new AbortController()
+  const pending = fitAgentImagePath('/before-spawn-failures.png', controller.signal)
+  await started.promise
+  const terminate = vi.spyOn(transport, 'terminate')
+  controller.abort()
+  await expect(pending).rejects.toBe(controller.signal.reason)
+  await terminate.mock.results[0]?.value
+  worker.controls.hangsOn = () => false
+  reader.spawn.mockClear().mockImplementation(() => {
+    throw new Error('worker constructor failed')
+  })
+  reader.consumed.mockClear()
+  for (const count of [100, 1000]) {
+    for (let index = 0; index < count; index++) {
+      const path = `/unavailable-${index}.png`
+      await expect(fitAgentImagePath(path)).resolves.toBe(path)
+    }
+    expect(reader.spawn).toHaveBeenCalledTimes(3)
+    expect(reader.consumed).toHaveBeenCalledTimes(3)
+  }
+})

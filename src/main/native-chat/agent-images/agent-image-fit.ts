@@ -6,13 +6,20 @@ import {
   agentImageNeedsFitting,
   encodeAgentImageWithinLimit
 } from '../../../shared/clipboard/clipboard-image'
-import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
+import {
+  detectImageFileSignature,
+  preserveAnimatedImage
+} from '../../../shared/file-content/image-file-signature'
 
 /** Worker-only: keep decoding, scaling and compression off the host event loop. */
 export async function fitAgentImageBytes(buffer: Uint8Array): Promise<Uint8Array | null> {
   const signature = detectImageFileSignature(buffer)
   const dimensions = readRasterImageDimensions(buffer)
-  if (!signature || (dimensions && !agentImageNeedsFitting(buffer.byteLength, dimensions))) {
+  if (
+    !signature ||
+    preserveAnimatedImage(buffer, signature.extension) ||
+    (dimensions && !agentImageNeedsFitting(buffer.byteLength, dimensions))
+  ) {
     return null
   }
   const jpeg = signature.extension === 'jpg'
@@ -20,7 +27,7 @@ export async function fitAgentImageBytes(buffer: Uint8Array): Promise<Uint8Array
   let image: Image | undefined
   try {
     image =
-      signature.extension === 'gif' || signature.extension === 'webp'
+      signature.extension === 'webp'
         ? (await Animation.decode(buffer, { ...options, onlyFirstFrame: true })).frames[0]
         : await Image.decode(buffer, options)
   } catch {

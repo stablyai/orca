@@ -1,4 +1,6 @@
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -209,6 +211,14 @@ export function useNativeChatExternalAttachments({
           options,
           claimedPaths,
           filesByPath,
+          isAttachmentCurrent: draftScopeKey
+            ? (chipId, path) =>
+                !abandoned() &&
+                ownerStillCurrent() &&
+                readNativeChatComposerDraft(
+                  nativeChatPendingAttachmentScope(draftScopeKey, chipId)
+                ).images.some((image) => image.id === chipId && image.path === path)
+            : undefined,
           isAbandoned: abandoned,
           ownerStillCurrent,
           attachResolvedPaths,

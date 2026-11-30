@@ -4,7 +4,10 @@ import {
   agentImageNeedsFitting,
   encodeAgentImageWithinLimit
 } from '../../../../../../shared/clipboard/clipboard-image'
-import { detectImageFileSignature } from '../../../../../../shared/file-content/image-file-signature'
+import {
+  detectImageFileSignature,
+  preserveAnimatedImage
+} from '../../../../../../shared/file-content/image-file-signature'
 import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
 
 /** Fit only images that need it, retaining alpha for formats that can have it. */
@@ -15,6 +18,7 @@ export async function fitNativeChatAgentImage(
   const dimensions = readRasterImageDimensions(source)
   if (
     !signature ||
+    preserveAnimatedImage(source, signature.extension, 4096) ||
     !dimensions ||
     dimensions.width * dimensions.height > CLIPBOARD_IMAGE_MAX_PIXELS ||
     !agentImageNeedsFitting(source.byteLength, dimensions)

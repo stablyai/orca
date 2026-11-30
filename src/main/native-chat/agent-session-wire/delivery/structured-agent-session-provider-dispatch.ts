@@ -2,6 +2,7 @@ import type { AgentSessionHandoverContext } from '../host/structured-agent-sessi
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type { PrepareAgentMessageImages } from '../../agent-images/agent-image-fit-client'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
@@ -21,22 +22,18 @@ export async function dispatchSafely(
   queued: boolean,
   isCurrent: () => boolean,
   prepare: (fence: number) => Promise<AgentJournalMessageItem>,
-  fitImages: (
-    body: AgentJournalMessageItem,
-    signal?: AbortSignal
-  ) => Promise<AgentJournalMessageItem>,
+  fitImages: PrepareAgentMessageImages,
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
   try {
-    const provider = ctx.record()?.provider
-    const delegateImagePreparation = provider === 'acp'
-    const fitInHost = provider !== 'codex' && !delegateImagePreparation
+    const imagePreparation = ctx.adapter.imagePreparation?.(ctx.sessionId)
+    const fitInHost = imagePreparation === 'host'
     return await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
       body: fitInHost ? await fitImages(body, signal) : body,
-      ...(delegateImagePreparation ? { prepareImages: fitImages } : {}),
+      ...(imagePreparation === 'adapter' ? { prepareImages: fitImages } : {}),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput

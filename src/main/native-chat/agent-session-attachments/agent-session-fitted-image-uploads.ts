@@ -10,6 +10,9 @@ export type PreparedImage = { path: string; sha256: string }
 /** Private copies have no saved-message claims. A provider read and a sweep cannot overlap. */
 export class AgentSessionFittedImageUploads {
   private readonly prepared = new BoundedMap<string, PreparedImage>({ maxEntries: 512 })
+  private readonly verified = new BoundedMap<string, { path: string; version: string }>({
+    maxEntries: 512
+  })
   private readonly readers = new Map<string, number>()
   private readonly sweeping = new Set<string>()
 
@@ -21,6 +24,14 @@ export class AgentSessionFittedImageUploads {
 
   find(sessionId: string, source: string): PreparedImage | undefined {
     return this.prepared.get(`${sessionId}\0${source}`)
+  }
+
+  findVerified(source: string): { path: string; version: string } | undefined {
+    return this.verified.get(source)
+  }
+
+  rememberVerified(source: string, path: string, version: string): void {
+    this.verified.set(source, { path, version })
   }
 
   hasReaders(id: string): boolean {
