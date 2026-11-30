@@ -46,20 +46,32 @@ export function useStickyFilterScroll(
     const spacerNode = spacer.current
     if (!active || !headerNode || !spacerNode || !scroller) {
       lastStickTop.current = null
+      lastScrollTop.current = 0
       return
     }
-    const wasStuck = lastStickTop.current !== null && lastScrollTop.current >= lastStickTop.current
+    const previousScrollTop = lastScrollTop.current
+    const wasStuck = lastStickTop.current !== null && previousScrollTop >= lastStickTop.current
+    const beforeFit = scroller.scrollTop
+    // A shrinking list can clamp the position before the spacer grows to make room again.
+    const wasClamped =
+      beforeFit < previousScrollTop &&
+      Math.abs(scroller.scrollHeight - scroller.clientHeight - beforeFit) < 1
     const stickTop = fitSpacer(headerNode, spacerNode, scroller)
-    if (
-      filterChanged &&
-      stickTop !== null &&
-      (wasStuck || scroller.scrollTop > stickTop) &&
-      scroller.scrollTop !== stickTop
-    ) {
-      scroller.scrollTo({ top: stickTop })
+    let scrollTop = scroller.scrollTop
+    if (stickTop !== null) {
+      let target = scrollTop
+      if (filterChanged && (wasStuck || scrollTop > stickTop)) {
+        target = stickTop
+      } else if (wasClamped && scrollTop < stickTop) {
+        target = Math.min(previousScrollTop, stickTop)
+      }
+      if (target !== scrollTop) {
+        scroller.scrollTo({ top: target })
+        scrollTop = scroller.scrollTop
+      }
     }
     lastStickTop.current = stickTop
-    lastScrollTop.current = scroller.scrollTop
+    lastScrollTop.current = scrollTop
   })
 
   useLayoutEffect(() => {

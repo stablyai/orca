@@ -12,6 +12,27 @@ export type SourceControlFileFilterProps = {
   onFilterExpandedChange: (expanded: boolean) => void
 }
 
+export function useSourceControlFilterToggleFocus() {
+  const toggle = useRef<HTMLButtonElement | null>(null)
+  const restoreOnMount = useRef(false)
+  const toggleRef = useCallback((node: HTMLButtonElement | null) => {
+    toggle.current = node
+    if (node && restoreOnMount.current) {
+      restoreOnMount.current = false
+      node.focus({ preventScroll: true })
+    }
+  }, [])
+  const onCollapsed = useCallback(() => {
+    // The folder card keeps its toggle mounted; the other headers remount theirs.
+    if (toggle.current) {
+      toggle.current.focus({ preventScroll: true })
+    } else {
+      restoreOnMount.current = true
+    }
+  }, [])
+  return { toggleRef, onCollapsed }
+}
+
 export function SourceControlFilterToggle({
   filterQuery,
   filterExpanded,
