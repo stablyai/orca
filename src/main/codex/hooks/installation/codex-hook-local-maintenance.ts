@@ -6,17 +6,22 @@ import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
 import { removeRealHomeCodexHookForOptOut } from '../reconciliation/codex-real-home-hook-install'
-import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
+import type { CodexHookAnswer, CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 export async function refreshCodexRuntimeUserHooksExclusively(
   runtimeHomePath: string,
   getStatus: (runtimeHomePath: string) => AgentHookInstallStatus,
   onComplete?: () => void,
-  configPreparation?: CodexLaunchConfigPreparation
+  configPreparation?: CodexLaunchConfigPreparation,
+  statusAnswer?: CodexHookAnswer | null
 ): Promise<AgentHookInstallStatus> {
   const effects = await runCodexHookPassEffectsOffMain(
-    { mode: 'refresh', runtimeHomePath },
+    {
+      mode: 'refresh',
+      runtimeHomePath,
+      ...(statusAnswer !== undefined ? { statusAnswer } : {})
+    },
     configPreparation
   )
   return finishCodexHookPass(runtimeHomePath, effects, getStatus, onComplete)

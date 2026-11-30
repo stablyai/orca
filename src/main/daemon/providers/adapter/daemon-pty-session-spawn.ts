@@ -24,7 +24,10 @@ import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { probeRecoveredStartupCwdDirectory } from '../../../ipc/pty/host-env/startup-cwd-directory-exists'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
+import {
+  resolveUnixShellPath,
+  resolveUnixShellPathAsync
+} from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
@@ -222,7 +225,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let restoreSkippedForLiveSession = false
     const historyProbe = opts.attachOnly
       ? undefined
-      : this.historyReader?.probeRestorableHistory(sessionId)
+      : await this.historyReader?.probeRestorableHistoryAsync(sessionId)
     if (historyProbe && historyProbe.status !== 'none') {
       if ((await this.getAppliedSize(sessionId)) !== null) {
         restoreSkippedForLiveSession = true
@@ -240,7 +243,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
 
     const effectiveShellPath =
       process.platform !== 'win32' && opts.command
-        ? resolveUnixShellPath(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
+        ? await resolveUnixShellPathAsync(opts.shellOverride || resolvePtyShellPath(opts.env ?? {}))
         : ''
     const shellReadySupported = shellPathSupportsPtyStartupBarrier(effectiveShellPath)
     const immediateMarker = shellReadyMarkerComesFromLineEditor(effectiveShellPath)

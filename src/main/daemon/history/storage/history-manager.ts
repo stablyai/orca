@@ -169,6 +169,42 @@ export class HistoryManager {
     )
   }
 
+  async registerWriterAsync(
+    sessionId: string,
+    recoveryFreeze?: HistoryRecoveryFreeze
+  ): Promise<void> {
+    if (this.writers.has(sessionId)) {
+      return
+    }
+    if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
+      this.abandonRecoveryFreeze(recoveryFreeze)
+      return void this.disabledSessions.add(sessionId)
+    }
+    if (recoveryFreeze) {
+      try {
+        const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
+        if (
+          (await fingerprintTerminalHistorySessionAsync(this.basePath, sessionId)) !==
+          activeFreeze.fingerprint
+        ) {
+          throw new Error('terminal_history_recovery_generation_changed')
+        }
+        this.recoveryFreezes.release(sessionId)
+      } catch (err) {
+        this.abandonRecoveryFreeze(recoveryFreeze)
+        this.handleWriteError(sessionId, err)
+        return
+      }
+    } else if (this.recoveryFreezes.has(sessionId)) {
+      return
+    }
+    const dir = this.sessionDir(sessionId)
+    this.writers.set(
+      sessionId,
+      new TerminalHistorySessionWriter(dir, false, this.checkpointMaxBytes)
+    )
+  }
+
   // Wake preserves the sleep checkpoint and clears the clean-end marker for future recovery.
   reopenSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
     this.disabledSessions.delete(sessionId)

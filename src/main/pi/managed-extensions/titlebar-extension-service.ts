@@ -1,5 +1,6 @@
 import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/omp-fresh-config'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -60,6 +61,25 @@ export function withOrcaManagedExtensionMarker(source: string): string {
 }
 
 export class PiTitlebarExtensionService {
+  private readonly warmedSourceDirExists = new Map<string, boolean>()
+
+  async warmDefaultAgentDirsAsync(configDirName?: string): Promise<void> {
+    const dirs = [
+      getDefaultPiAgentDir('pi'),
+      getDefaultPiAgentDir('omp', configDirName),
+      getDefaultPiAgentDir('prime-agent')
+    ]
+    await Promise.all(
+      dirs.map(async (dir) => {
+        const exists = await access(dir).then(
+          () => true,
+          () => false
+        )
+        this.warmedSourceDirExists.set(dir, exists)
+      })
+    )
+  }
+
   private getOverlayRoot(kind: LegacyOverlayAgentKind): string {
     return join(getAppEnvironment().getPath('userData'), OVERLAY_ROOT_DIR_NAME[kind])
   }
@@ -171,17 +191,17 @@ export class PiTitlebarExtensionService {
     const freshConfigEnv = kind === 'omp' ? this.buildFreshOmpEnv() : {}
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
     if (kind !== 'prime-agent') {
-      try {
-        this.safeRemoveOverlay(this.getPtyOverlayDir(ptyId, kind), kind)
-        this.safeRemoveOverlay(this.getLegacyOverlayDir(ptyId, kind), kind)
-      } catch {
-        // Locked legacy overlays must not prevent terminal startup.
-      }
+      const root = this.getOverlayRoot(kind)
+      void safeRemoveOverlayAsync(this.getPtyOverlayDir(ptyId, kind), root).catch(() => {})
+      void safeRemoveOverlayAsync(this.getLegacyOverlayDir(ptyId, kind), root).catch(() => {})
     }
 
     // Bare shells must not recreate deleted agent homes (#10196) or write into one whose CLI is gone (#43445).
     const materializeDefaultHome = options?.materializeDefaultHome !== false
-    if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
+    const sourceDirExists = this.warmedSourceDirExists.has(sourceAgentDir)
+      ? this.warmedSourceDirExists.get(sourceAgentDir) === true
+      : existsSync(sourceAgentDir)
+    if (!materializeDefaultHome && (options?.cliOnPath === false || !sourceDirExists)) {
       if (kind === 'omp') {
         const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
         const statusExtensionPath = this.writeOmpFallbackStatusExtension(statusSource)

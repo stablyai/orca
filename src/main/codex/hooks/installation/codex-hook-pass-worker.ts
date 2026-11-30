@@ -9,9 +9,15 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { getCodexSettingsBaselinePath } from '../../configuration/settings/config-settings-baseline'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
-import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
+import type { CodexHookAnswer, CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { getProvenancePath } from '../../trust/hooks/hook-trust-promotion'
-import { getConfigPath } from '../definitions/codex-hook-definition'
+import { getConfigPath, getManagedScriptPath } from '../definitions/codex-hook-definition'
+import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
+import {
+  getManagedCodexHookHome,
+  readStopgapOrcaHashes
+} from '../../trust/hooks/codex-hook-orca-approvals'
+import { readCodexHookHomeStatus } from '../reconciliation/codex-hook-status'
 import {
   writeCodexHookInstallEffects,
   type CodexHookPassEffects
@@ -19,12 +25,16 @@ import {
 import { writeCodexRuntimeUserHookRefreshEffects } from './codex-hook-refresh-effects'
 import { writeCodexOffStripEffects } from './codex-hook-off-strip'
 
-export type CodexHookPassRequest =
-  | { mode: 'install'; runtimeHomePath: string; hashes: CodexHookHashes }
+export type CodexHookPassRequest = (
+  | { mode: 'install'; runtimeHomePath: string; hashes?: CodexHookHashes }
   | { mode: 'refresh'; runtimeHomePath: string }
   | { mode: 'strip'; runtimeHomePath: string; codexHashes: CodexHookHashes[] }
   /** Recovery after a worker death: only the owed config mirror; the hook pass is never replayed. */
   | { mode: 'mirror'; runtimeHomePath: string }
+) & {
+  /** When supplied, the worker computes post-pass status off the main thread. */
+  statusAnswer?: CodexHookAnswer | null
+}
 
 export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
   /** The launch's owed config mirror, run first as the main thread used to. */
@@ -79,7 +89,17 @@ function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult
     }
   }
   try {
-    return { config, effects: writeEffects(request) }
+    const effects = writeEffects(request)
+    if (effects.kind === 'written' && request.statusAnswer !== undefined) {
+      return {
+        config,
+        effects: {
+          ...effects,
+          status: readCodexHookHomeStatus(request.runtimeHomePath, request.statusAnswer)
+        }
+      }
+    }
+    return { config, effects }
   } catch (error) {
     return { config, effectsError: toTransportedError(error) }
   }
@@ -87,8 +107,15 @@ function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult
 
 function writeEffects(request: CodexHookPassWorkerRequest): CodexHookPassEffects {
   switch (request.mode) {
-    case 'install':
-      return writeCodexHookInstallEffects(request.runtimeHomePath, request.hashes)
+    case 'install': {
+      const hashes =
+        request.hashes ??
+        readStopgapOrcaHashes(
+          getManagedCodexHookHome(request.runtimeHomePath),
+          getManagedCommand(getManagedScriptPath())
+        )
+      return writeCodexHookInstallEffects(request.runtimeHomePath, hashes)
+    }
     case 'refresh':
       return writeCodexRuntimeUserHookRefreshEffects(request.runtimeHomePath)
     case 'strip':

@@ -1,4 +1,5 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
+import { loadBundledMobileWebBundle } from './rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import * as botGroups from '../bots/bot-group-runtime'
@@ -195,6 +196,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithRelayHostNotices>) {
     super(...args)
+    void loadBundledMobileWebBundle().catch(() => {})
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))

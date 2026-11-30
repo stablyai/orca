@@ -1,4 +1,5 @@
 import { mkdirSync, rmSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import SyncDatabase from './sync-database'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
@@ -38,21 +39,32 @@ export function prepareVersionedCacheDirectory(path: string, directoryMode?: num
   preparedCacheDirs.add(dir)
 }
 
+export function prepareVersionedCacheDirectoryAsync(path: string, directoryMode?: number): void {
+  if (path === ':memory:') {
+    return
+  }
+  const dir = dirname(path)
+  if (preparedCacheDirs.has(dir)) {
+    return
+  }
+  void mkdir(dir, { recursive: true, mode: directoryMode })
+    .then(() => {
+      preparedCacheDirs.add(dir)
+    })
+    .catch(() => {})
+}
+
 /** Rebuild unreadable/stale cache schemas: source files remain authoritative, so replacement costs only a rescan instead of stranding the feature. */
 export function openVersionedCacheDatabase(
   path: string,
   schema: VersionedCacheDatabaseSchema
 ): SyncDatabase {
-  // Create the directory first; SQLite CANTOPEN is correctly not classified as corruption.
-  if (path !== ':memory:') {
-    const dir = dirname(path)
-    if (!preparedCacheDirs.has(dir)) {
-      mkdirSync(dir, { recursive: true, mode: schema.directoryMode })
-      preparedCacheDirs.add(dir)
-    }
-  }
   try {
-    return openExisting(path, schema)
+    const db = openExisting(path, schema)
+    if (path !== ':memory:') {
+      preparedCacheDirs.add(dirname(path))
+    }
+    return db
   } catch (error) {
     if (
       path !== ':memory:' &&

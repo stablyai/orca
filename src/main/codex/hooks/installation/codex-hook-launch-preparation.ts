@@ -1,13 +1,7 @@
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
-import { getManagedScriptPath } from '../definitions/codex-hook-definition'
-import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import { installCodexHooksExclusively } from './codex-hook-local-install'
-import {
-  getManagedCodexHookHome,
-  readStopgapOrcaHashes
-} from '../../trust/hooks/codex-hook-orca-approvals'
 import { refreshCodexRuntimeUserHooksExclusively } from './codex-hook-local-maintenance'
 import { readCodexHookHomeStatus } from '../reconciliation/codex-hook-status'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
@@ -115,23 +109,19 @@ export class CodexHookLaunchPreparation {
             runtimeHomePath,
             getStatus,
             onComplete,
-            configPreparation
+            configPreparation,
+            answer
           )
         }
-        // Pending answers still consult the complete stopgap memo/ledger on every preparation.
-        const hashes =
-          answer.kind === 'hashes'
-            ? answer.hashes
-            : readStopgapOrcaHashes(
-                getManagedCodexHookHome(runtimeHomePath),
-                getManagedCommand(getManagedScriptPath())
-              )
+        // Pending answers consult the stopgap memo/ledger on the trust worker instead of main.
+        const hashes = answer.kind === 'hashes' ? answer.hashes : undefined
         const status = await installCodexHooksExclusively(
           runtimeHomePath,
           hashes,
           getStatus,
           onComplete,
-          configPreparation
+          configPreparation,
+          answer
         )
         if (isHooksEnabled()) {
           return status
@@ -142,7 +132,8 @@ export class CodexHookLaunchPreparation {
           await runCodexHookPassEffectsOffMain({
             mode: 'strip',
             runtimeHomePath,
-            codexHashes: readEveryKnownCodexHookHashes()
+            codexHashes: readEveryKnownCodexHookHashes(),
+            statusAnswer: answer
           }),
           getStatus
         )

@@ -231,6 +231,16 @@ export function fingerprintCodex(codexPath: string): string | null {
   }
 }
 
+export async function fingerprintCodexAsync(codexPath: string): Promise<string | null> {
+  try {
+    const realPath = await realpath(codexPath)
+    const info = await stat(realPath)
+    return `${realPath}:${info.size}:${info.mtimeMs}:${info.ino}`
+  } catch {
+    return null
+  }
+}
+
 export async function probeCodexVersion(codexCommand: string): Promise<string | null> {
   // Even --version creates tmp/arg0 in CODEX_HOME; isolate it from real homes.
   const scratchHome = await mkdtemp(join(tmpdir(), SCRATCH_PREFIXES[1]))

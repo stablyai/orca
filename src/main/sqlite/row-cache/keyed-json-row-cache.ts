@@ -10,7 +10,7 @@ export {
 import SyncDatabase from '../sync-database'
 import {
   openVersionedCacheDatabase,
-  prepareVersionedCacheDirectory,
+  prepareVersionedCacheDirectoryAsync,
   removeVersionedCacheDatabase
 } from '../versioned-cache-database'
 import { hardenSqliteDatabaseFilesAsync } from '../harden-database-files'
@@ -48,7 +48,7 @@ export class KeyedJsonRowCache {
   ) {
     this.busyTimeoutMs = options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS
     this.walCheckpoints = options.walCheckpoints ?? rowCacheWalCheckpoints
-    prepareVersionedCacheDirectory(this.path, 0o700)
+    prepareVersionedCacheDirectoryAsync(this.path, 0o700)
   }
 
   /**

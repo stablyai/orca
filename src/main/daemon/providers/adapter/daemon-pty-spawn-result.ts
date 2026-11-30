@@ -207,7 +207,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
             this.lastFullCheckpointAt.delete(sessionId)
           }
         } else if (canReanchorHistory) {
-          this.historyManager.registerWriter(sessionId, recoveryFreeze)
+          await this.historyManager.registerWriterAsync(sessionId, recoveryFreeze)
           this.sessionsNeedingFullCheckpoint.add(sessionId)
           // The new generation has no checkpoint; discard any cooldown inherited from before the crash.
           this.lastFullCheckpointAt.delete(sessionId)
@@ -259,7 +259,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       )
     } else if (this.historyManager && !historyRecovery.identityChanged) {
       // Register a writer without deleting the still-authoritative checkpoint on warm reattach.
-      this.historyManager.registerWriter(
+      await this.historyManager.registerWriterAsync(
         sessionId,
         takeHistoryRecoveryFreeze(historyRecovery, sessionId)
       )

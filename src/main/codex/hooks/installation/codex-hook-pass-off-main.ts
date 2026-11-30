@@ -46,7 +46,11 @@ export async function runCodexHookPassEffectsOffMain(
     }
   }
   return effects.kind === 'written'
-    ? { kind: 'written', complete: effects.complete && configComplete }
+    ? {
+        kind: 'written',
+        complete: effects.complete && configComplete,
+        ...(effects.status ? { status: effects.status } : {})
+      }
     : effects
 }
 
@@ -120,7 +124,7 @@ export async function finishCodexHookPass(
     return effects.status
   }
   const cleaned = await cleanupLegacyManagedHookRepresentations()
-  const status = getStatus(runtimeHomePath)
+  const status = effects.status ?? getStatus(runtimeHomePath)
   if (effects.complete && cleaned && status.state !== 'error') {
     onComplete?.()
   }

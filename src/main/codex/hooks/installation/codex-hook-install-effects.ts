@@ -37,7 +37,7 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 
 export type CodexHookPassEffects =
   | { kind: 'status'; status: AgentHookInstallStatus; cleanupFirst?: boolean }
-  | { kind: 'written'; complete: boolean }
+  | { kind: 'written'; complete: boolean; status?: AgentHookInstallStatus }
 
 /** An install pass's file effects, up to legacy cleanup; synchronous so it runs on the Codex trust worker. */
 export function writeCodexHookInstallEffects(

@@ -6,16 +6,18 @@ import { buildCodexHookCommand as getManagedCommand } from '../../hooks/definiti
 import {
   deriveCodexHookHashes,
   fingerprintCodex,
+  fingerprintCodexAsync,
   probeCodexVersion,
   sweepStaleCodexScratchHomes,
   type CodexHookAnswer,
   type CodexHookHashes
 } from './codex-hook-trust-derivation'
 import {
-  memoizeCodexHookAnswer,
+  memoizeCodexHookAnswerAsync,
   readEveryMemoizedCodexHookHashes,
   readMemoizedCodexHookAnswer,
-  readMemoizedVersionAnswer
+  readMemoizedCodexHookAnswerAsync,
+  readMemoizedVersionAnswerAsync
 } from './codex-hook-trust-memo'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
 
@@ -47,14 +49,14 @@ export function startCodexHookHashLookup(
 }
 
 /** Reuse known answers or query Codex in app main, deduplicated per binary. */
-export function lookupCodexHookAnswer(
+export async function lookupCodexHookAnswer(
   codexPath: string,
   command: string
 ): Promise<CodexHookAnswer> {
-  const fingerprint = fingerprintCodex(codexPath)
+  const fingerprint = await fingerprintCodexAsync(codexPath)
   if (fingerprint === null) {
     // Do not cache absence: PATH hydration or an install may make the binary available.
-    return Promise.resolve(codexNotFound(codexPath))
+    return codexNotFound(codexPath)
   }
   const known = answers.get(codexBinaryKey(codexPath))
   if (
@@ -62,11 +64,11 @@ export function lookupCodexHookAnswer(
     known.command === command &&
     (known.retryAt ?? Infinity) > Date.now()
   ) {
-    return Promise.resolve(known.answer)
+    return known.answer
   }
   if (!appPathReady) {
-    return Promise.resolve(
-      readMemoizedCodexHookAnswer(codexPath, command, fingerprint) ?? {
+    return (
+      (await readMemoizedCodexHookAnswerAsync(codexPath, command, fingerprint)) ?? {
         kind: 'pending',
         failure: 'Orca has not asked Codex yet'
       }
@@ -87,7 +89,7 @@ async function askCodexForHookHashes(
     // Shim bytes can stay unchanged when the underlying Codex updates.
     const codexVersion = await probeCodexVersion(codexPath)
     answer = codexVersion
-      ? (readMemoizedVersionAnswer(codexVersion, command) ??
+      ? ((await readMemoizedVersionAnswerAsync(codexVersion, command)) ??
         (await deriveCodexHookHashes(codexPath, command, codexVersion)))
       : { kind: 'pending', failure: `${codexPath} did not report its version` }
   } catch (error) {
@@ -102,7 +104,7 @@ async function askCodexForHookHashes(
       retryAt: Date.now() + PENDING_RETRY_MS
     })
   }
-  memoizeCodexHookAnswer(codexPath, fingerprint, command, answer)
+  await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
   return remember(codexPath, { fingerprint, command, answer })
 }
 
@@ -122,7 +124,7 @@ export async function resolveCodexHookAnswer(codexPath?: string): Promise<CodexH
   // Resolve the same hydrated PATH that panes use.
   await appPathReady
   return lookupCodexHookAnswer(
-    codexPath ?? resolveCodexCommand(),
+    codexPath ?? (await resolveCodexCommandForSpawn()),
     getManagedCommand(getManagedScriptPath())
   )
 }

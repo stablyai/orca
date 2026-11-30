@@ -68,6 +68,20 @@ export class HistoryReader {
     return { status: 'restorable', sessionId }
   }
 
+  async probeRestorableHistoryAsync(sessionId: string): Promise<RestorableHistoryProbe> {
+    if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
+      return { status: 'unreadable', sessionId }
+    }
+    const metaRead = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
+    if (metaRead.status === 'unreadable') {
+      return { status: 'unreadable', sessionId }
+    }
+    if (metaRead.status === 'missing' || metaRead.meta.endedAt !== null) {
+      return { status: 'none' }
+    }
+    return { status: 'restorable', sessionId }
+  }
+
   hasRestorableHistory(sessionId: string): boolean {
     return this.probeRestorableHistory(sessionId).status !== 'none'
   }
