@@ -62,10 +62,10 @@ export function watchAccountUsage(hostId: string, snapshot: AccountsSnapshot): W
           provider: limits.provider,
           window: watchWindowLabel(section, windowMinutes),
           usedPercent,
-          updatedAt: limits.updatedAt,
+          updatedAt: Math.trunc(limits.updatedAt),
           windowMinutes,
-          samples,
-          ...(resetsAt !== null ? { resetsAt } : {})
+          samples: samples.map((sample) => ({ ...sample, at: Math.trunc(sample.at) })),
+          ...(resetsAt !== null ? { resetsAt: Math.trunc(resetsAt) } : {})
         })
       }
     }

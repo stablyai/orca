@@ -40,6 +40,8 @@ export type WatchGatewayHandlers = {
   now: () => number
   hosts: () => ReadonlyArray<WatchHost>
   sources: () => WatchGatewaySources
+  /** False while this host has not finished a session read. Omitted means the caller already settled. */
+  hostLoaded?: (hostId: string) => boolean
   respond: (
     hostId: string,
     input: { promptId: string; optionId: string; clientOperationId: string }
@@ -236,6 +238,9 @@ export function createWatchGatewayController(handlers: WatchGatewayHandlers) {
       return blocked
     }
     if (!live) {
+      if (handlers.hostLoaded && !handlers.hostLoaded(parsed.hostId)) {
+        return failure(command.id, 'phone_unavailable')
+      }
       return failure(
         command.id,
         'not_found',

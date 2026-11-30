@@ -67,12 +67,12 @@ export type WatchWorktreeRow = {
   agents: Array<z.infer<typeof agentRowSchema>>
 }
 
-export async function readWatchWorktrees(client: RpcClient): Promise<WatchWorktreeRow[]> {
+export async function readWatchWorktrees(client: RpcClient): Promise<WatchWorktreeRow[] | null> {
   try {
     const reply = await worktreeCatalogRead.request(client, { limit: WORKTREE_PS_FULL_LIMIT })
     const catalog = worktreeCatalogRead.interpret(reply)
     if (!catalog.accepted || !Array.isArray(catalog.value.worktrees)) {
-      return []
+      return null
     }
     const rows: WatchWorktreeRow[] = []
     for (const raw of catalog.value.worktrees) {
@@ -95,19 +95,19 @@ export async function readWatchWorktrees(client: RpcClient): Promise<WatchWorktr
     }
     return rows
   } catch {
-    return []
+    return null
   }
 }
 
 export async function readWatchPrompts(
   client: RpcClient,
   hostId: string
-): Promise<WatchStoredPrompt[]> {
+): Promise<WatchStoredPrompt[] | null> {
   try {
     const response = await agentPromptListPending.request(client, {})
     const parsed = agentPromptListPending.interpret(response)
     if (!parsed) {
-      return []
+      return null
     }
     return parsed.prompts.map((prompt) => {
       const targetKind = prompt.target.type === 'chat' ? 'chat' : 'term'
@@ -129,7 +129,7 @@ export async function readWatchPrompts(
       }
     })
   } catch {
-    return []
+    return null
   }
 }
 

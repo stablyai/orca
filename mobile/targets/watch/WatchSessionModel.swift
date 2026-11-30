@@ -58,6 +58,13 @@ final class WatchSessionModel: ObservableObject {
       self.now = Date(timeIntervalSince1970: Double(generatedAt + 180_000) / 1000)
     } else {
       self.now = Date()
+      Task { [weak self] in
+        while let self, !Task.isCancelled {
+          try? await Task.sleep(nanoseconds: 30_000_000_000)
+          if Task.isCancelled { return }
+          self.now = Date()
+        }
+      }
     }
     if let snapshot {
       persist(snapshot)

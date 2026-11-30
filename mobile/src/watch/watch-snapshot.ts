@@ -188,7 +188,9 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
       ...(latest ? { latest } : {}),
       ...(toolName ? { toolName } : {}),
       updatedAt: terminal.updatedAt,
-      canSend: connection.get(terminal.hostId) === 'connected',
+      canSend:
+        terminal.terminalHandle !== terminal.paneKey &&
+        connection.get(terminal.hostId) === 'connected',
       ...(status === 'working' && isNativeChatSupportedAgent(terminal.agent)
         ? { canStop: true }
         : {}),
@@ -302,6 +304,8 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
   trim(visiblePrompts)
   trim(hosts)
   const sessionKeys = new Set(sessions.map((row) => row.key))
+  const keptPrompts = visiblePrompts.filter((prompt) => sessionKeys.has(prompt.sessionKey))
+  visiblePrompts.splice(0, visiblePrompts.length, ...keptPrompts)
   for (const need of needsYou ?? []) {
     if (need.sessionKey && !sessionKeys.has(need.sessionKey)) {
       delete need.sessionKey

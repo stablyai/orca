@@ -15,12 +15,10 @@ import { agentPromptRespond } from './watch-agent-prompt-operations'
 import { createWatchGatewayController, type WatchGatewayHandlers } from './watch-gateway'
 import {
   assembleWatchSources,
-  readWatchPrompts,
-  readWatchWorktrees,
-  watchFeedItemFromNotification,
   type WatchStoredPrompt,
   type WatchWorktreeRow
 } from './watch-host-snapshot-read'
+import { commitWatchHostRefresh, pushWatchFeed } from './watch-host-refresh'
 import {
   preserveWatchChatAliases,
   rememberWatchChatSession,
@@ -33,8 +31,6 @@ import { sendWatchItemReply } from './watch-item-reply'
 import { controlWatchAgent } from './watch-agent-control'
 
 export type WatchLiveHost = WatchHost & { client: RpcClient }
-
-const FEED_MEMORY = 40
 
 export function startWatchGateway(options: {
   now?: () => number
@@ -53,6 +49,8 @@ export function startWatchGateway(options: {
   const activity = new Map<string, WatchHostActivity>()
   const usage = new Map<string, WatchUsage[]>()
   const stops = new Map<string, () => void>()
+  const watchGeneration = new Map<string, number>()
+  const answeredPrompts = new Set<string>()
   let controller: ReturnType<typeof createWatchGatewayController>
 
   function sources() {
@@ -76,6 +74,7 @@ export function startWatchGateway(options: {
     now,
     hosts: () => [...hosts.values()].map(({ client: _client, ...host }) => host),
     sources,
+    hostLoaded: (hostId) => rows.has(hostId),
     schedule: (delayMs, run) => {
       const timer = setTimeout(run, delayMs)
       return () => clearTimeout(timer)
@@ -123,6 +122,7 @@ export function startWatchGateway(options: {
         const result = agentPromptRespond.interpret(response)
         const cached = prompts.get(hostId)
         if (result?.ok && cached && hosts.get(hostId)?.client === client) {
+          answeredPrompts.add(`${hostId}\0${input.promptId}`)
           prompts.set(
             hostId,
             cached.filter((prompt) => prompt.promptId !== input.promptId)
@@ -164,42 +164,30 @@ export function startWatchGateway(options: {
     }
   })
 
-  function rememberFeed(hostId: string, data: unknown) {
-    const item = watchFeedItemFromNotification(hostId, data, now())
-    if (!item) {
-      return
-    }
-    feed.push(item)
-    if (feed.length > FEED_MEMORY) {
-      feed.splice(0, feed.length - FEED_MEMORY)
-    }
-    controller.publish()
-  }
-
-  async function refreshHost(host: WatchLiveHost) {
-    const [nextRows, nextPrompts] = await Promise.all([
-      readWatchWorktrees(host.client),
-      readWatchPrompts(host.client, host.hostId)
-    ])
-    if (hosts.get(host.hostId)?.client !== host.client) {
-      return
-    }
-    rows.set(host.hostId, nextRows)
-    prompts.set(host.hostId, nextPrompts)
-    controller.publish()
-  }
-
   function watchHost(host: WatchLiveHost): () => void {
     let stopped = false
     let refreshQueued = false
     let refreshing = false
+    const generation = (watchGeneration.get(host.hostId) ?? 0) + 1
+    watchGeneration.set(host.hostId, generation)
+    const currentWatch = () => watchGeneration.get(host.hostId) === generation
     const pump = () => {
       if (stopped || refreshing) {
         refreshQueued = !stopped
         return
       }
       refreshing = true
-      void refreshHost(host).finally(() => {
+      void commitWatchHostRefresh({
+        hostId: host.hostId,
+        client: host.client,
+        generation,
+        generations: watchGeneration,
+        currentClient: () => hosts.get(host.hostId)?.client,
+        rows,
+        prompts,
+        answered: answeredPrompts,
+        publish: () => controller.publish()
+      }).finally(() => {
         refreshing = false
         if (refreshQueued && !stopped) {
           refreshQueued = false
@@ -222,7 +210,9 @@ export function startWatchGateway(options: {
         if (stopped) {
           return
         }
-        rememberFeed(host.hostId, data)
+        if (pushWatchFeed(feed, host.hostId, data, now())) {
+          controller.publish()
+        }
         pump()
       }
     )
@@ -232,11 +222,17 @@ export function startWatchGateway(options: {
       hostId: host.hostId,
       now,
       onActivity: (next) => {
+        if (!currentWatch()) {
+          return
+        }
         next.chats = preserveWatchChatAliases(next.chats, activity.get(host.hostId)?.chats)
         activity.set(host.hostId, next)
         controller.publish()
       },
       onUsage: (next) => {
+        if (!currentWatch()) {
+          return
+        }
         usage.set(host.hostId, next)
         controller.publish()
       }
@@ -276,6 +272,7 @@ export function startWatchGateway(options: {
           rows.delete(host.hostId)
           prompts.delete(host.hostId)
           usage.delete(host.hostId)
+          activity.delete(host.hostId)
           stops.set(host.hostId, watchHost(host))
         }
       }
@@ -288,6 +285,7 @@ export function startWatchGateway(options: {
           prompts.delete(hostId)
           activity.delete(hostId)
           usage.delete(hostId)
+          watchGeneration.delete(hostId)
           feed = feed.filter((item) => item.hostId !== hostId)
         }
       }
