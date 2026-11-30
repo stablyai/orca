@@ -2,8 +2,16 @@ import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import type { GiteaComment } from '../../../../shared/gitea/gitea-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { GiteaReadFailed } from './gitea-read-failed'
 
-export function GiteaIssueComments({ comments }: { comments: GiteaComment[] }): React.JSX.Element {
+export function GiteaIssueComments({
+  comments,
+  onRetryFailedRead
+}: {
+  comments: GiteaComment[]
+  /** Set when the comments read failed: shows a Retry in place of "No comments yet." */
+  onRetryFailedRead?: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   return (
@@ -14,7 +22,12 @@ export function GiteaIssueComments({ comments }: { comments: GiteaComment[] }): 
           <span className="ml-2 text-[12px] text-muted-foreground">{comments.length}</span>
         ) : null}
       </div>
-      {comments.length === 0 ? (
+      {onRetryFailedRead ? (
+        <GiteaReadFailed
+          message={t('gitea.readFailed.comments', "Couldn't load comments.")}
+          onRetry={onRetryFailedRead}
+        />
+      ) : comments.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t('auto.components.gitea.issue.comments.ea3f6f14a1', 'No comments yet.')}
         </p>
