@@ -224,12 +224,10 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     owner: symbol
   ): Promise<void> {
     const owns = () => this.armed.get(dispatchId)?.owner === owner
-    // Whatever this attempt did, the others that gave up keep their probe.
     const done = () => {
       if (owns()) {
         this.armed.delete(dispatchId)
       }
-      this.keepProbing()
     }
     // Still owed (a full disk, a locked database): back off for about an hour, then the hourly probe.
     const retryLater = () => {
@@ -304,6 +302,9 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     } catch (error) {
       console.warn('[orchestration] reporting a usage-limit stall failed', dispatchId, error)
       retryLater()
+    } finally {
+      // However this attempt ended, the others still owed keep their probe.
+      this.keepProbing()
     }
   }
 
