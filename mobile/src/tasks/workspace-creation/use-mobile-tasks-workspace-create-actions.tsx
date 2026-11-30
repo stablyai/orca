@@ -1,3 +1,4 @@
+import { resolveMobileLinkedWorkItemPromptTemplate } from '../linked-work-item-prompt-template'
 import {
   createdWorkspaceWarning,
   hostNewWorktreeSessionRoute,
@@ -140,6 +141,14 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         const trimmedWorkspaceName = workspaceNameOverride?.trim() ?? ''
         const nameIsAutoManaged =
           !trimmedWorkspaceName || trimmedWorkspaceName === workspaceLastAutoName
+        const linkedWorkItemPromptTemplate =
+          selectedAgent !== 'blank'
+            ? await resolveMobileLinkedWorkItemPromptTemplate(
+                client,
+                targetRepo,
+                latestRuntimeTaskSettings
+              )
+            : undefined
         let params: WorkspaceCreateParams
         let hostedStartPoint = approved?.hostedStartPoint
         if (item.provider === 'github') {
@@ -181,7 +190,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             branchNameOverride,
             sparseCheckout: sparseCheckoutOverride,
             hostedStartPoint,
-            nameIsAutoManaged
+            nameIsAutoManaged,
+            linkedWorkItemPromptTemplate
           })
         } else if (item.provider === 'gitlab') {
           const source = item.source
@@ -222,7 +232,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             branchNameOverride,
             sparseCheckout: sparseCheckoutOverride,
             hostedStartPoint,
-            nameIsAutoManaged
+            nameIsAutoManaged,
+            linkedWorkItemPromptTemplate
           })
         } else {
           params = buildTaskWorkspaceCreateParams({
@@ -240,7 +251,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
                 ? getUsableLinearBranchName(item.source.branchName)
                 : undefined),
             sparseCheckout: sparseCheckoutOverride,
-            nameIsAutoManaged
+            nameIsAutoManaged,
+            linkedWorkItemPromptTemplate
           })
         }
         let approvedSetup = approved?.setup

@@ -3,6 +3,7 @@ import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { normalizeLinkedWorkItemPromptTemplate } from '../../../shared/linked-work-item-prompt-settings'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   normalizeAgentDefaultSurface,
@@ -30,11 +31,7 @@ import { normalizePRBotAuthorOverrides } from '../../../shared/source-control/re
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import { normalizeWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import {
-  addMobilePairingCustomAddress,
-  normalizeMobilePairingCustomAddress,
-  normalizeMobilePairingCustomAddresses
-} from '../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+import * as pairingAddresses from '../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '../../../shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
 import { normalizeSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
@@ -63,6 +60,12 @@ export function updateSettings(
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
   Object.assign(sanitizedUpdates, chatHistoryDeletionUpdates(operations.state.settings, updates))
+  const template = updates.linkedWorkItemPromptTemplate
+  if (template !== undefined && typeof template !== 'string') {
+    delete sanitizedUpdates.linkedWorkItemPromptTemplate
+  } else if ('linkedWorkItemPromptTemplate' in updates) {
+    sanitizedUpdates.linkedWorkItemPromptTemplate = normalizeLinkedWorkItemPromptTemplate(template)
+  }
   const linkBehavior = updates.terminalLinkClickBehavior
   if (linkBehavior === 'actions' || linkBehavior === 'open' || linkBehavior === 'none') {
     // Loaded defaults are ambiguous; synchronize the legacy switch only on an explicit write.
@@ -230,14 +233,12 @@ export function updateSettings(
     sanitizedUpdates.machineName = normalizeMachineName(updates.machineName)
   }
   if ('mobilePairingCustomAddress' in updates) {
-    sanitizedUpdates.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
-      updates.mobilePairingCustomAddress
-    )
+    sanitizedUpdates.mobilePairingCustomAddress =
+      pairingAddresses.normalizeMobilePairingCustomAddress(updates.mobilePairingCustomAddress)
   }
   if ('mobilePairingCustomAddresses' in updates) {
-    sanitizedUpdates.mobilePairingCustomAddresses = normalizeMobilePairingCustomAddresses(
-      updates.mobilePairingCustomAddresses
-    )
+    sanitizedUpdates.mobilePairingCustomAddresses =
+      pairingAddresses.normalizeMobilePairingCustomAddresses(updates.mobilePairingCustomAddresses)
   }
   if (
     'mobilePairingCustomAddress' in sanitizedUpdates ||
@@ -248,12 +249,13 @@ export function updateSettings(
         ? sanitizedUpdates.mobilePairingCustomAddress
         : operations.state.settings.mobilePairingCustomAddress
     if (mobilePairingCustomAddress) {
-      sanitizedUpdates.mobilePairingCustomAddresses = addMobilePairingCustomAddress(
-        sanitizedUpdates.mobilePairingCustomAddresses ??
-          operations.state.settings.mobilePairingCustomAddresses ??
-          [],
-        mobilePairingCustomAddress
-      )
+      sanitizedUpdates.mobilePairingCustomAddresses =
+        pairingAddresses.addMobilePairingCustomAddress(
+          sanitizedUpdates.mobilePairingCustomAddresses ??
+            operations.state.settings.mobilePairingCustomAddresses ??
+            [],
+          mobilePairingCustomAddress
+        )
     }
   }
   const historyWithPreviousLayout = buildWorkspaceDirHistoryForUpdate(
