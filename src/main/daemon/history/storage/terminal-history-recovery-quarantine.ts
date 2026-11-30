@@ -117,9 +117,12 @@ export async function fingerprintTerminalHistorySessionAsync(
   const entries = (await readdir(sessionDir)).sort()
   for (const name of ['.', ...entries]) {
     const stats = await lstat(name === '.' ? sessionDir : join(sessionDir, name))
+    fingerprint.update(name)
+    fingerprint.update('\0')
     fingerprint.update(
-      `${name}:${stats.isDirectory() ? 'd' : stats.isSymbolicLink() ? 'l' : 'f'}:${stats.size}:${stats.mtimeMs}\n`
+      [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeMs, stats.ctimeMs].join(':')
     )
+    fingerprint.update('\0')
   }
   return fingerprint.digest('hex')
 }

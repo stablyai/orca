@@ -9,6 +9,7 @@ import {
   forgetCodexPaneAccount,
   forgetCodexPaneAccountAsync,
   getCodexPaneAccount,
+  getCodexPaneAccountAsync,
   recordCodexPaneAccount,
   recordCodexPaneAccountAsync
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
@@ -264,6 +265,19 @@ export function snapshotCodexPaneHomeRoutes(
       continue
     }
     routes.set(ptyId, getCodexPaneAccount(ptyId)?.homeRoute ?? null)
+  }
+  return routes
+}
+
+export async function snapshotCodexPaneHomeRoutesAsync(
+  ptyIds: readonly (string | null | undefined)[]
+): Promise<ReadonlyMap<string, CodexPaneHomeRoute | null>> {
+  const routes = new Map<string, CodexPaneHomeRoute | null>()
+  for (const ptyId of ptyIds) {
+    if (!ptyId || routes.has(ptyId)) {
+      continue
+    }
+    routes.set(ptyId, (await getCodexPaneAccountAsync(ptyId))?.homeRoute ?? null)
   }
   return routes
 }

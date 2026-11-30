@@ -1,8 +1,9 @@
 import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { totalmem } from 'node:os'
+import { join } from 'node:path'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -24,7 +25,8 @@ import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-s
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
-import { getAiVaultServiceEntryPath } from './session-scanner-service-entry-path'
+import { AI_VAULT_SERVICE_ENTRY_FILENAME } from './session-scanner-service-entry-path'
+import { getForkedChildEntryPathAsync } from '../../worker-threads/forked-child-entry-path'
 import { lowerAiVaultServicePriority } from './session-scanner-service-priority'
 import type {
   AiVaultServiceResultValue,
@@ -55,11 +57,24 @@ function aiVaultServiceHeapMb(afterOutOfMemory: boolean): number {
   )
 }
 
+let cachedAiVaultServiceEntryPath: string | null = null
+let cachedAiVaultServiceEntryExists = false
+
+void (async () => {
+  const resolved = await getForkedChildEntryPathAsync(AI_VAULT_SERVICE_ENTRY_FILENAME)
+  cachedAiVaultServiceEntryPath = resolved
+  cachedAiVaultServiceEntryExists = await access(resolved).then(
+    () => true,
+    () => false
+  )
+})()
+
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
-  const entryPath = getAiVaultServiceEntryPath()
-  if (!existsSync(entryPath)) {
+  const entryPath =
+    cachedAiVaultServiceEntryPath ?? join(__dirname, AI_VAULT_SERVICE_ENTRY_FILENAME)
+  if (cachedAiVaultServiceEntryPath !== null && !cachedAiVaultServiceEntryExists) {
     throw new Error(`AI Vault service entry not found: ${entryPath}`)
   }
   const child = fork(entryPath, [], {

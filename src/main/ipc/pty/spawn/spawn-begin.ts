@@ -5,7 +5,10 @@ import {
   resolveEarlyPaneSpawnReservationKey
 } from '../pane/spawn-pane-coordinates'
 import { consumeExitedPaneOperation } from '../pane/adopt-stable'
-import { codexReattachedHomeRouteField, snapshotCodexPaneHomeRoutes } from '../host-env/codex-home'
+import {
+  codexReattachedHomeRouteField,
+  snapshotCodexPaneHomeRoutesAsync
+} from '../host-env/codex-home'
 import { allocatePtyLifecycleSequence } from '../host-env/types'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { getAppPtyId } from '../provider/registry'
@@ -35,7 +38,7 @@ export async function beginPtySpawn(
   )
   ctx.reattachedCodexHomeRoutes = !args.connectionId
     ? new Map(
-        snapshotCodexPaneHomeRoutes([
+        await snapshotCodexPaneHomeRoutesAsync([
           ctx.preAdoptedStablePane?.result.id,
           owner?.ptyId,
           args.sessionId ? getAppPtyId(args.connectionId, args.sessionId) : undefined

@@ -1,5 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   pickAllowedEnv,
@@ -41,9 +42,43 @@ export function resolveWslTranscriptFsProcessEntryPath(
   return join(process.cwd(), 'out', 'main', PROCESS_ENTRY_FILENAME)
 }
 
+let cachedWslTranscriptEntryPath: string | null = null
+let cachedWslTranscriptEntryExists = false
+
+function getWslTranscriptFsCandidates(
+  moduleDir: string,
+  resourcesPath: string | undefined = process.resourcesPath
+): string[] {
+  const toUnpackedDir = (dir: string): string =>
+    dir.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked')
+  const candidates = [moduleDir, join(moduleDir, '..')]
+    .map(toUnpackedDir)
+    .map((dir) => join(dir, PROCESS_ENTRY_FILENAME))
+  if (resourcesPath) {
+    candidates.push(join(resourcesPath, 'app.asar.unpacked', 'out', 'main', PROCESS_ENTRY_FILENAME))
+  }
+  candidates.push(join(process.cwd(), 'out', 'main', PROCESS_ENTRY_FILENAME))
+  return candidates
+}
+
+void (async () => {
+  for (const candidate of getWslTranscriptFsCandidates(__dirname)) {
+    const ok = await access(candidate).then(
+      () => true,
+      () => false
+    )
+    if (ok) {
+      cachedWslTranscriptEntryPath = candidate
+      cachedWslTranscriptEntryExists = true
+      return
+    }
+  }
+})()
+
 export function forkWslTranscriptFsProcess(): ChildProcess {
-  const entryPath = resolveWslTranscriptFsProcessEntryPath(__dirname)
-  if (!existsSync(entryPath)) {
+  const entryPath =
+    cachedWslTranscriptEntryPath ?? getWslTranscriptFsCandidates(__dirname)[0]
+  if (cachedWslTranscriptEntryPath !== null && !cachedWslTranscriptEntryExists) {
     throw new Error(`WSL transcript filesystem process entry not found: ${entryPath}`)
   }
   return fork(entryPath, [], {

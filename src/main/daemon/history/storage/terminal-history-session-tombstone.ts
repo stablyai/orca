@@ -113,7 +113,11 @@ async function removeSessionOwnedTree(basePath: string, dir: string): Promise<vo
 
 export function schedulePendingSessionTreeRemovals(basePath: string): void {
   const pendingRoot = getPendingDeleteRoot(basePath)
-  void readdir(pendingRoot)
+  const scanKey = `scan:${pendingRoot}`
+  if (pendingSessionTreeRemovals.has(scanKey)) {
+    return
+  }
+  const scan = readdir(pendingRoot)
     .then((entries) => {
       for (const entry of entries) {
         scheduleSessionTreeRemoval(join(pendingRoot, entry))
@@ -122,6 +126,12 @@ export function schedulePendingSessionTreeRemovals(basePath: string): void {
     .catch(() => {
       // A later construction can rescan an unreadable queue.
     })
+    .finally(() => {
+      if (pendingSessionTreeRemovals.get(scanKey) === scan) {
+        pendingSessionTreeRemovals.delete(scanKey)
+      }
+    })
+  pendingSessionTreeRemovals.set(scanKey, scan)
 }
 
 /** Tests only: prevent retry timers from reviving removals after fixture teardown. */

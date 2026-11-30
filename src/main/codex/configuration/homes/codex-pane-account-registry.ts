@@ -270,6 +270,13 @@ export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | nul
   return readRegistry().panes[ptyId] ?? null
 }
 
+export async function getCodexPaneAccountAsync(
+  ptyId: string
+): Promise<CodexPaneAccountRecord | null> {
+  const registry = (await readRegistryOrNullAsync()) ?? { version: 2, panes: {} }
+  return registry.panes[ptyId] ?? null
+}
+
 export function isCodexPaneHomeRouteProvenAwayFromSharedHome(
   route: CodexPaneHomeRoute | undefined
 ): boolean {
