@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 /** Main-owned record of rate-limit reset (重置卡) redemptions whose outcome may still be unknown.
