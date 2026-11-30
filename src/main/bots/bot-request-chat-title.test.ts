@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { botRequestChatTitle, botRequestSenderName } from './bot-request-view'
-import { resolveAgentMessageSenderName } from '../../shared/agent-session/view/messages/agent-message-presentation'
+import {
+  agentMessageSenderIsSelfNamed,
+  resolveAgentMessageSenderName
+} from '../../shared/agent-session/view/messages/agent-message-presentation'
 
 const FROM = 'orca_session_id:8fb529d4-a014-4a87-aa26-5a119c07a2c1'
 
@@ -88,5 +91,23 @@ describe('paired senders saved before one field named them', () => {
       '8fb529d4 on Box'
     )
     expect(botRequestSenderName({ fromBotName: 'Docs' }, 'qa-gate')).toBe('Docs')
+  })
+
+  it('marks a sender that named itself, never an Orca agent, with a command icon', () => {
+    const marked = (address: string) =>
+      agentMessageSenderIsSelfNamed({
+        party: { address, terminalHandle: null, orcaSessionId: null }
+      })
+    expect(marked('qa-gate')).toBe(true)
+    expect(marked('qa-gate on Build Box')).toBe(true)
+    for (const address of [
+      FROM,
+      'term_9f3c',
+      'dispatch:ctx_8ab6b261b459',
+      'run:run_1',
+      'unknown'
+    ]) {
+      expect(marked(address)).toBe(false)
+    }
   })
 })

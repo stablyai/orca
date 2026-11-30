@@ -5,7 +5,10 @@ import type {
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
-import { senderAddressName } from '../../../orchestration/mailbox/sender-address-name'
+import {
+  selfNamedSenderName,
+  senderAddressName
+} from '../../../orchestration/mailbox/sender-address-name'
 
 export function agentMessageIsCompact(
   message: Pick<NativeChatMessage, 'agentStart' | 'from'>
@@ -82,6 +85,14 @@ export function agentMessageSavedName(
   sender: Pick<AgentMessageSender, 'name'> | undefined
 ): string | null {
   return nonBlank(sender?.name)
+}
+
+/** A sender that named itself with `--from` (a script, a CLI tool), not one of Orca's agents: it
+ *  has no agent mark, so it draws a command mark instead of an unknown one. */
+export function agentMessageSenderIsSelfNamed(
+  sender: Pick<AgentMessageSender, 'party'> | undefined
+): boolean {
+  return sender ? selfNamedSenderName(sender.party.address) !== null : false
 }
 
 /** The card's saved name for a sender, else what its mail address calls it. */
