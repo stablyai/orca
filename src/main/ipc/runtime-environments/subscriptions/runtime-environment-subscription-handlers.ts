@@ -5,10 +5,8 @@ import {
   type RuntimeEnvironmentSubscribeArgs,
   type RuntimeEnvironmentSubscriptionHandlerDependencies
 } from './runtime-environment-subscription-setup'
-import {
-  isHostWindowDocument,
-  openTeammateViewSubscription
-} from '../teammate-view/teammate-view-channel'
+import { isHostWindowDocument } from '../teammate-view/teammate-view-channel'
+import { openTeammateViewSubscription } from '../teammate-view/teammate-view-window-subscription'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { subscribeRuntimeEnvironmentForDocument } from './runtime-environment-document-subscription'
 import { electronDocumentEndpoint } from '../../../backend-desktop/electron-document-endpoint'

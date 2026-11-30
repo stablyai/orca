@@ -19,7 +19,15 @@ import { pairedRuntimeConnectionIdentity } from '../pairing/paired-runtime-conne
  * For such a host nothing opens a socket of its own; the one-shot, request and per-stream openers
  * hand their work to the host's control connection instead (design: one link per host).
  */
-const links = new Map<string, () => RemoteRuntimeSharedControlConnection>()
+/** What callers use of a host's link: its calls, streams, and the socket a call went out on. */
+export type RemoteRuntimeOneLink = Pick<
+  RemoteRuntimeSharedControlConnection,
+  'request' | 'subscribe'
+> & {
+  socketGeneration: Pick<RemoteRuntimeSharedControlConnection['socketGeneration'], 'peek'>
+}
+
+const links = new Map<string, () => RemoteRuntimeOneLink>()
 // By owner: an environment id, or a test-switch control connection.
 const keysByEnvironment = new Map<string, string>()
 const testLinkOwnerOf = new WeakMap<RemoteRuntimeSharedControlConnection, string>()
@@ -50,7 +58,7 @@ function linkKey(connection: PairedRuntimeConnection): string {
 export function setRemoteRuntimeOneLink(
   environmentId: string,
   connection: PairedRuntimeConnection,
-  link: (() => RemoteRuntimeSharedControlConnection) | null
+  link: (() => RemoteRuntimeOneLink) | null
 ): void {
   clearRemoteRuntimeOneLink(environmentId)
   if (link) {
@@ -99,13 +107,13 @@ export function releaseControlOneLink(control: RemoteRuntimeSharedControlConnect
 
 export function remoteRuntimeOneLinkFor(
   connection: PairedRuntimeConnection
-): RemoteRuntimeSharedControlConnection | null {
+): RemoteRuntimeOneLink | null {
   return links.get(linkKey(connection))?.() ?? null
 }
 
 /** A one-shot call on the host's one link, with the status check or selection it asked for. */
 export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
-  link: RemoteRuntimeSharedControlConnection,
+  link: RemoteRuntimeOneLink,
   call: {
     method: string
     params: unknown

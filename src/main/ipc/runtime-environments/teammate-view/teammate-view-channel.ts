@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
@@ -26,10 +25,6 @@ import { mapRuntimeError } from '../../../runtime/rpc/responses/rpc-response'
 import { viewCallParamsToHome } from './teammate-view-call-fingerprint'
 import { RuntimeBinaryMessageRouter } from '../../../runtime/rpc/server/runtime-binary-message-router'
 import { fingerprintAuthenticatedPairingCredential } from '../../../runtime/rpc/server/pairing/device-principal'
-import type {
-  RetainedRemoteRuntimeSubscription,
-  RuntimeEnvironmentSubscribeArgs
-} from '../subscriptions/runtime-environment-subscription-setup'
 
 export type TeammateViewHost = {
   runtime: Pick<
@@ -42,11 +37,6 @@ export type TeammateViewHost = {
   >
   dispatcher: Pick<RpcDispatcher, 'dispatch' | 'dispatchStreamingObjects'>
 }
-
-// As a teammate's paired desktop declares them in its handshake.
-const VIEW_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities(
-  ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
-)
 
 type OpenStream = { key: PersonWorkspaceKey; deviceId: string; end: () => void }
 
@@ -98,7 +88,7 @@ function resolveView(selector: string, fromWindow: boolean): ViewCall | null {
 }
 
 /** Refused as a call naming an unknown person is today. */
-function refusal(id: string): RuntimeRpcResponse<unknown> {
+export function refusal(id: string): RuntimeRpcResponse<unknown> {
   return mapRuntimeError(
     id,
     { runtimeId: host?.runtime.getRuntimeId() ?? '' },
@@ -106,7 +96,11 @@ function refusal(id: string): RuntimeRpcResponse<unknown> {
   )
 }
 
-function deviceOptions({ caller }: ViewCall, connectionId: string): RpcDispatchStreamingOptions {
+function deviceOptions(
+  { caller }: ViewCall,
+  connectionId: string,
+  extraCapabilities: readonly string[] = []
+): RpcDispatchStreamingOptions {
   return {
     authenticatedCallerFingerprint: fingerprintAuthenticatedPairingCredential(
       `teammate-view:${caller.pairedDeviceId}`
@@ -115,7 +109,10 @@ function deviceOptions({ caller }: ViewCall, connectionId: string): RpcDispatchS
     pairedDeviceId: caller.pairedDeviceId,
     clientKind: 'runtime',
     callerScope: caller.callerScope,
-    clientCapabilities: VIEW_CLIENT_CAPABILITIES,
+    clientCapabilities: remoteRuntimeClientCapabilities([
+      ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+      ...extraCapabilities
+    ]),
     connectionId
   }
 }
@@ -164,36 +161,39 @@ export async function answerTeammateViewStatus(
   return response as RuntimeRpcResponse<RuntimeStatus>
 }
 
-/** A window's stream on a view (`isTeammateViewSelector`). Speaks the environment
- *  subscription events the preload reads, and is kept with the window's other streams so their
- *  unsubscribe and binary sends reach it. */
-export function openTeammateViewSubscription(
-  document: DocumentDeliveryEndpoint,
-  args: RuntimeEnvironmentSubscribeArgs & { subscriptionId: string },
+/** Where a view's stream sends what it hears: answers as the window keys them, binary, and its end. */
+export type TeammateViewStreamSink = {
+  response: (response: RpcResponse) => void
+  binary: (bytes: Uint8Array<ArrayBufferLike>) => void
+  /** Once, when the stream ends for any reason but its own `close`. */
+  ended: () => void
+}
+
+export type TeammateViewStream = {
+  /** Bytes for the stream's binary channel, as a device's socket sends them. */
+  sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
+  /** A call on the stream's own connection, as a device sends one on the stream's socket. */
+  sendRequest: (method: string, params: unknown) => Promise<RpcResponse>
+  close: () => void
+}
+
+/** One stream on a view: a connection of its own, as a device's socket is, its terminal and raw
+ *  bytes routed both ways. Null when the view is refused. */
+export function openTeammateViewStream(
+  selector: string,
   fromWindow: boolean,
-  retained: Map<string, RetainedRemoteRuntimeSubscription>
-): { subscriptionId: string; requestId: string } {
-  const { subscriptionId } = args
-  if (retained.has(subscriptionId)) {
-    throw new Error('Runtime environment subscription id already exists')
-  }
-  const requestId = `teammate-view:${subscriptionId}`
-  const send = (payload: Record<string, unknown>): void => {
-    if (!document.isGone()) {
-      document.send('runtimeEnvironments:subscriptionEvent', { subscriptionId, ...payload })
-    }
-  }
-  const view = resolveView(args.selector, fromWindow)
+  request: { id: string; method: string; params?: unknown; clientCapabilities?: readonly string[] },
+  sink: TeammateViewStreamSink
+): TeammateViewStream | null {
+  const view = resolveView(selector, fromWindow)
   if (!view) {
-    send({ type: 'response', response: refusal(requestId) })
-    send({ type: 'close' })
-    return { subscriptionId, requestId }
+    return null
   }
   // Its own connection, as a stream on its own binary channel is: its cleanups end it alone.
-  const connectionId = `${view.caller.pairedDeviceId}#${subscriptionId}`
+  const connectionId = `${view.caller.pairedDeviceId}#${request.id}`
+  const options = deviceOptions(view, connectionId, request.clientCapabilities)
   const router = new RuntimeBinaryMessageRouter()
   const controller = new AbortController()
-  const lifetime = document.watchRetirement()
   let closed = false
   const release = (): void => {
     if (closed) {
@@ -201,70 +201,44 @@ export function openTeammateViewSubscription(
     }
     closed = true
     controller.abort()
-    lifetime.dispose()
     openStreams.delete(stream)
-    if (retained.get(subscriptionId) === entry) {
-      retained.delete(subscriptionId)
-    }
     view.current.runtime.cleanupSubscriptionsForConnection(connectionId)
     router.deleteConnection(connectionId)
   }
-  const notifyClosed = (): void => {
+  const end = (): void => {
     const wasOpen = !closed
     release()
     if (wasOpen) {
-      send({ type: 'close' })
+      sink.ended()
     }
   }
-  const stream: OpenStream = {
-    key: view.key,
-    deviceId: view.caller.pairedDeviceId,
-    end: notifyClosed
-  }
-  const entry: RetainedRemoteRuntimeSubscription = {
-    requestId,
-    setupController: controller,
-    environmentId: args.selector,
-    ownerWebContentsId: document.hostId,
-    disposeRendererLifetime: () => lifetime.dispose(),
-    notifyClosed,
-    sendBinary: (bytes) => {
-      if (closed) {
-        return false
-      }
-      router.dispatch(connectionId, bytes)
-      return true
-    },
-    close: release
-  }
-  retained.set(subscriptionId, entry)
+  const stream: OpenStream = { key: view.key, deviceId: view.caller.pairedDeviceId, end }
   openStreams.add(stream)
-  lifetime.signal.addEventListener('abort', release, { once: true })
-  // Streaming outlives setup; an end, an error, unsubscribe, the window or the share ends it.
+  // Streaming outlives setup; an end, an error, its close, or the share ends it.
   void view.current.dispatcher.dispatchStreamingObjects(
     {
-      id: requestId,
+      id: request.id,
       authToken: '',
-      method: args.method,
-      params: viewParamsToHome(args.params, view.key)
+      method: request.method,
+      params: viewParamsToHome(request.params, view.key)
     },
     (response) => {
       if (closed) {
         return
       }
-      send({ type: 'response', response: toWindow(view, args.method, response) })
+      sink.response(toWindow(view, request.method, response))
       if (!response.ok || !response.streaming || endsStream(response.result)) {
-        notifyClosed()
+        end()
       }
     },
     {
-      ...deviceOptions(view, connectionId),
+      ...options,
       signal: controller.signal,
       sendBinary: (bytes) => {
         if (closed) {
           return false
         }
-        send({ type: 'binary', bytes })
+        sink.binary(bytes)
         return true
       },
       registerBinaryStreamHandler: (streamId, handler) =>
@@ -272,7 +246,30 @@ export function openTeammateViewSubscription(
       registerBinaryMessageHandler: (handler) => router.registerRawMessage(connectionId, handler)
     }
   )
-  return { subscriptionId, requestId }
+  return {
+    sendBinary: (bytes) => {
+      if (closed) {
+        return false
+      }
+      router.dispatch(connectionId, bytes)
+      return true
+    },
+    sendRequest: async (method, params) =>
+      toWindow(
+        view,
+        method,
+        await view.current.dispatcher.dispatch(
+          {
+            id: `teammate-view:${randomUUID()}`,
+            authToken: '',
+            method,
+            params: viewCallParamsToHome(method, params, view.key)
+          },
+          options
+        )
+      ),
+    close: release
+  }
 }
 
 /** The stream's own end; a multiplex's end of one of its terminals (`streamId`) leaves it open. */
