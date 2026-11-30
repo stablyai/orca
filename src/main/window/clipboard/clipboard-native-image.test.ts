@@ -29,23 +29,17 @@ function png(...chunks: number[][]): Uint8Array {
 }
 
 describe('capturedClipboardImagePng', () => {
-  it('leaves the clipboard read to the caller when no bytes were captured', () => {
-    expect(capturedClipboardImagePng(undefined)).toBeNull()
-  })
-
-  it('saves a decodable captured PNG without its source app metadata', () => {
-    const author = chunk('tEXt', Array.from(Buffer.from('Author')))
-    const xmp = chunk('iTXt', Array.from(Buffer.from('XML:com.adobe.xmp')))
-    const exif = chunk('eXIf', [0x4d, 0x4d])
-    const pixels = chunk('IDAT', [1, 2, 3])
+  it('re-encodes a decodable captured image as the clipboard read does', async () => {
+    const encoded = Buffer.from('re-encoded png')
     createFromBuffer.mockReturnValueOnce({
       isEmpty: () => false,
-      getSize: () => ({ width: 2, height: 3 })
+      getSize: () => ({ width: 2, height: 3 }),
+      toPNG: () => encoded
     })
-    const saved = capturedClipboardImagePng(
-      png(ihdr(2, 3), author, pixels, xmp, exif, chunk('IEND'))
-    )
-    expect(Array.from(saved ?? [])).toEqual(Array.from(png(ihdr(2, 3), pixels, chunk('IEND'))))
+    const captured = png(ihdr(2, 3), chunk('IDAT', [1, 2, 3]), chunk('IEND'))
+
+    expect(await capturedClipboardImagePng(captured)).toBe(encoded)
+    expect(createFromBuffer).toHaveBeenLastCalledWith(Buffer.from(captured))
   })
 
   it.each([
@@ -56,24 +50,24 @@ describe('capturedClipboardImagePng', () => {
       png(ihdr(10_000, 10_000), chunk('IEND')),
       'Clipboard image is too large'
     ]
-  ])('rejects %s before decoding', (_name, input, message) => {
-    expect(() => capturedClipboardImagePng(input)).toThrow(message)
+  ])('rejects %s before decoding', async (_name, input, message) => {
+    await expect(capturedClipboardImagePng(input)).rejects.toThrow(message)
   })
 
   it.each([
-    ['a type paste events never carry', new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])],
-    ['a truncated PNG header', png(ihdr(1, 1), chunk('IEND')).subarray(0, 16)],
-    ['a PNG with no IEND', png(ihdr(1, 1), chunk('IDAT', [1]))]
-  ])('leaves %s to the clipboard read without decoding it', (_name, input) => {
-    expect(capturedClipboardImagePng(input)).toBeNull()
+    ['a type nativeImage cannot decode', Buffer.from('GIF89a')],
+    ['a truncated JPEG header', new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])],
+    ['a truncated PNG header', png(ihdr(1, 1), chunk('IEND')).subarray(0, 16)]
+  ])('leaves %s to the clipboard read without decoding it', async (_name, input) => {
+    expect(await capturedClipboardImagePng(input)).toBeNull()
   })
 })
 
 describe('readPasteImagePng', () => {
-  it('saves the native clipboard image when the captured PNG is malformed', async () => {
+  it('saves the native clipboard image when the captured image does not decode', async () => {
     const clipboardPng = Buffer.from(png(ihdr(2, 3), chunk('IEND')))
     const nativePng = Buffer.from('native clipboard png')
-    createFromBuffer.mockReturnValueOnce({
+    createFromBuffer.mockReturnValueOnce({ isEmpty: () => true }).mockReturnValueOnce({
       isEmpty: () => false,
       getSize: () => ({ width: 2, height: 3 }),
       toPNG: () => nativePng
@@ -85,9 +79,9 @@ describe('readPasteImagePng', () => {
       has: async () => false,
       readHtml: async () => ''
     }
-    const missingIend = png(ihdr(2, 3), chunk('IDAT', [1, 2, 3]))
+    const undecodable = png(ihdr(2, 3), chunk('IDAT', [1, 2, 3]))
 
-    expect(await readPasteImagePng(missingIend, reader)).toBe(nativePng)
+    expect(await readPasteImagePng(undecodable, reader)).toBe(nativePng)
     expect(createFromBuffer).toHaveBeenLastCalledWith(clipboardPng)
   })
 })

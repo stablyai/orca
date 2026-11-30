@@ -6,12 +6,12 @@ import {
   assertClipboardImageDimensionsWithinLimit
 } from '../../../shared/clipboard/clipboard-image'
 import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
+import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
-import { stripPngMetadata } from '../../bots/sharing/png-metadata-strip'
 
-// Callers bound the byte length before reading or stripping the buffer.
+// Callers bound the byte length before reading the buffer.
 function decodeClipboardImageBuffer(
   buffer: Buffer,
   dimensions = readRasterImageDimensions(buffer)
@@ -27,10 +27,10 @@ function decodeClipboardImageBuffer(
 }
 
 /**
- * A paste event's PNG arrives as untrusted IPC data; only a bounded PNG reaches the decoder.
- * Null when absent or unusable, so a source app's malformed PNG still pastes from the clipboard.
+ * A paste event's image arrives as untrusted IPC data; only a bounded PNG or JPEG reaches the decoder.
+ * Null when absent or unusable, so a source app's malformed image still pastes from the clipboard.
  */
-export function capturedClipboardImagePng(bytes: unknown): Buffer | null {
+export async function capturedClipboardImagePng(bytes: unknown): Promise<Buffer | null> {
   if (bytes === undefined) {
     return null
   }
@@ -38,14 +38,13 @@ export function capturedClipboardImagePng(bytes: unknown): Buffer | null {
     throw new Error('Clipboard image must be binary data')
   }
   assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
-  // Keep only drawing chunks; skips an image-sized re-encode.
-  const png = stripPngMetadata(bytes)
-  // Unreadable dimensions could not be bounded before decoding.
-  const dimensions = png && readRasterImageDimensions(png)
-  if (!png || !dimensions || decodeClipboardImageBuffer(png, dimensions).isEmpty()) {
-    return null
-  }
-  return png
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const mimeType = detectImageFileSignature(buffer)?.mimeType
+  // nativeImage decodes only PNG and JPEG; unreadable dimensions could not be bounded before decoding.
+  const dimensions =
+    mimeType === 'image/png' || mimeType === 'image/jpeg' ? readRasterImageDimensions(buffer) : null
+  const image = dimensions ? decodeClipboardImageBuffer(buffer, dimensions) : null
+  return image && !image.isEmpty() ? encodeClipboardNativeImagePng(image) : null
 }
 
 export async function readClipboardNativeImage(
@@ -97,5 +96,5 @@ export async function readPasteImagePng(
   eventImageBytes: unknown,
   reader: ClipboardFormatReader
 ): Promise<Buffer | null> {
-  return capturedClipboardImagePng(eventImageBytes) ?? readClipboardImagePng(reader)
+  return (await capturedClipboardImagePng(eventImageBytes)) ?? readClipboardImagePng(reader)
 }

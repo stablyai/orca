@@ -61,14 +61,14 @@ async function clipboardEventImageArgs(eventImage: Blob | undefined) {
   if (isWebClientLocation()) {
     return { eventImage }
   }
-  // Electron IPC cannot clone a Blob. Other types re-read the clipboard, as does a macOS copied
-  // file gone from disk. Its size would be a sync stat, so check the bytes once read.
-  if (eventImage.type !== 'image/png') {
+  // Electron IPC cannot clone a Blob, and main decodes only PNG and JPEG. Other types re-read the
+  // clipboard, as does a macOS copied file gone from disk. Its size would be a sync stat, so check
+  // the bytes once read; oversized ones read the clipboard.
+  if (eventImage.type !== 'image/png' && eventImage.type !== 'image/jpeg') {
     return {}
   }
   const bytes = await eventImage.arrayBuffer().catch(() => null)
-  // Chromium's PNG is empty when its conversion failed; empty or oversized ones read the clipboard.
-  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
+  if (!bytes || bytes.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
     return {}
   }
   return { eventImageBytes: new Uint8Array(bytes) }
