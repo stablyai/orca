@@ -5,6 +5,7 @@ import { normalizeBotItemOwner, type BotItemOwner } from '../../shared/bots/bot-
 import type { AgentSessionQueuedMessage } from '../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { BotItemsRemote } from './bot-items-ops'
 import {
+  awaitWithAbort,
   createCoalescedBatchState,
   lruGet,
   lruSet,
@@ -42,8 +43,8 @@ export function applyQueuedItemOwners(
     if (!owner || !from || from.orchestration?.message !== 'mail-notice') {
       return card
     }
-    for (const id of from.orchestration.ids) {
-      rememberItemMailOwnerBotId(id, owner.botId)
+    for (const entry of from.orchestration.messages) {
+      rememberItemMailOwnerBotId(entry.messageId, owner.botId)
     }
     changed = true
     return {

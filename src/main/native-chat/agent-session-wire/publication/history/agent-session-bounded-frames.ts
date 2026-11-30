@@ -6,6 +6,7 @@ import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agen
 import {
   boundedFrameItem,
   boundProjectedRows,
+  optionalRowOwnerBytes,
   stripOptionalRowOwnersFromItems
 } from './agent-session-bounded-frame-item'
 import { boundedQueuePublication } from '../subscribers/agent-session-bounded-queue'
