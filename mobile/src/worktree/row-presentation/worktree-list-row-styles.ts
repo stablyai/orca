@@ -46,6 +46,9 @@ export const worktreeListRowStylesSheet = themedStyleSheet((colors) => ({
   worktreeMain: {
     flex: 1
   },
+  worktreeMainSleeping: {
+    opacity: 0.6
+  },
   worktreeNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
