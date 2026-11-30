@@ -7,6 +7,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityChatSignIn } from './antigravity-chat-account'
+import { agyOpensHostBrowser } from './antigravity-chat-credential'
 import { agyLoginFailure } from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 
@@ -23,6 +24,7 @@ type Flow = {
   ended: AbortController
   done: Promise<void>
   link?: string
+  hostOpenedBrowser?: boolean
   agy?: ChildProcessWithoutNullStreams
   answered?: boolean
 }
@@ -31,11 +33,16 @@ export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
   agy(signal: AbortSignal): Promise<{ command: string; env: Record<string, string> }>
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
-   *  added account is saved. */
-  signedIn(intent: accountTypes.AntigravityChatSignInIntent): void
+   *  added account is saved before the flow ends. */
+  signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
 }
 
 let active: Flow | null = null
+
+/** While a sign-in runs, agy's slot may hold a login Orca hasn't saved yet. */
+export function antigravitySignInHoldsNativeLogin(): boolean {
+  return active !== null
+}
 
 const settled = (phase: Phase): boolean =>
   phase !== 'starting' && phase !== 'waiting' && phase !== 'verifying'
@@ -102,7 +109,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
     const failure = await logIn(current, host)
     if (failure === null) {
       publish(current, { phase: 'signedIn' }, 'signedIn')
-      host.signedIn(current.intent)
+      await host.signedIn(current.intent)
     } else if (!current.ended.signal.aborted) {
       publish(current, { phase: 'failed', error: failure })
     }
@@ -128,6 +135,7 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
   const { signal } = current.ended
   const { command, env } = await host.agy(signal)
   signal.throwIfAborted()
+  current.hostOpenedBrowser = agyOpensHostBrowser(env)
   const agy = spawnProcess({ program: command, args: ['acp', '--login'], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
@@ -175,7 +183,11 @@ function receiveLine(current: Flow, line: string): void {
     return
   }
   current.link = link
-  publish(current, { phase: 'waiting', url: link })
+  publish(current, {
+    phase: 'waiting',
+    url: link,
+    ...(current.hostOpenedBrowser ? { hostOpenedBrowser: true } : {})
+  })
 }
 
 function ownFlow(owner: string, flowId: string): Flow {

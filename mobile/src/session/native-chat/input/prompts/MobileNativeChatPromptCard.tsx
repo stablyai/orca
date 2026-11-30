@@ -1,23 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Animated,
-  Easing,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type LayoutChangeEvent
-} from 'react-native'
+import { Animated, Easing, Platform, View, type LayoutChangeEvent } from 'react-native'
 import {
   SHEET_CURVE,
   SHEET_HEIGHT_DURATION_MS
 } from '../../../../components/motion/sheet-motion-values'
 import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
   NativeChatAnswerSource
@@ -27,6 +15,7 @@ import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
+import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
 import {
@@ -82,27 +71,10 @@ export function MobileNativeChatPromptCard({
   /** Why the last answer didn't go, shown on the card that sent it. */
   notice?: string | null
 }): React.JSX.Element | null {
-  useMobileColorScheme()
-  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   const card =
     ask && requiresTerminal ? (
-      <View style={styles.terminalCard}>
-        <Text style={styles.explanation}>
-          {t('chat.promptCard.terminalExplanation', 'Answer this OMP question in the terminal.')}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-          accessibilityState={{ disabled: !onAnswerInTerminal }}
-          disabled={!onAnswerInTerminal}
-          onPress={onAnswerInTerminal}
-          style={({ pressed }) => [styles.terminalButton, pressed && pressedStyle]}
-        >
-          <Text style={styles.terminalButtonText}>
-            {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
-          </Text>
-        </Pressable>
-      </View>
+      <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
     ) : ask ? (
       <MobileNativeChatAsk
         key={askKey ?? 'ask'}
@@ -175,6 +147,7 @@ function PromptCardSlot({
   onLayout: (event: LayoutChangeEvent) => void
   children: ReactNode
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const lower = useMobileNativeChatLowerRegion()
   const { allocationHeight } = useMobileNativeChatLowerGeometry()
   return (
@@ -246,7 +219,7 @@ function usePromptCardArrival(hasCard: boolean) {
   return { arriving: travel !== 0, onLayout, style }
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   collapsed: { display: 'none' },
   // Clips the rising card to its own slot so it never draws over the composer.
   arriving: { overflow: 'hidden' },
@@ -254,26 +227,5 @@ const styles = themedStyleSheet(() => ({
   arrivalLayer: { flexShrink: 1, minHeight: 0 },
   // Leave the conversation visible above the question, as desktop caps its card.
   shown: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  answering: { maxHeight: '100%' },
-  terminalCard: {
-    backgroundColor: colors.bgPanel,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  explanation: { color: colors.textPrimary, fontSize: typography.bodySize },
-  terminalButton: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceBright,
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.md
-  },
-  terminalButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  }
+  answering: { maxHeight: '100%' }
 }))
