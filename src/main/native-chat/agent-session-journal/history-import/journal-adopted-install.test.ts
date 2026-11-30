@@ -24,6 +24,7 @@ beforeEach(async () => {
   await writeFile(path, bytes)
   db = new Database(join(root, 'journal.db'))
   migrateJournalDomainSchema(db)
+  db.prepare(`INSERT INTO agent_session_records(session_id,record_json) VALUES('chat','{}')`).run()
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',1,1)`).run()
 })
@@ -111,13 +112,21 @@ it.each(['rewrite after witness', 'cancel during apply', 'SQL failure during app
     END`)
     const applied = await apply(input)
     if (mutation === 'rewrite after witness') {
-      expect(applied.outcomes[0]?.committed).toBe(true)
+      expect(applied.outcomes[0]).toMatchObject({ committed: true })
       expect(receiptCount()).toBe(1)
       expect(JSON.parse(String(rows()[0]?.payload_json)).body.blocks).toEqual([
         { type: 'text', text: 'proved snapshot' }
       ])
     } else {
-      expect(applied.outcomes[0]?.committed).toBe(false)
+      expect(applied.outcomes[0]).toMatchObject({
+        committed: false,
+        error: {
+          message:
+            mutation === 'cancel during apply'
+              ? 'The saved conversation import was cancelled.'
+              : 'install failed'
+        }
+      })
       expect(rows()).toEqual([])
       expect(receiptCount()).toBe(0)
     }
@@ -127,7 +136,7 @@ it.each(['rewrite after witness', 'cancel during apply', 'SQL failure during app
 it('keeps original bodies, ids and order when a founding retry targets a populated journal', async () => {
   const initial = await command()
   const pending = await command()
-  await apply(initial)
+  expect((await apply(initial)).outcomes[0]).toMatchObject({ committed: true })
   const before = rows()
   expect(before.map(({ item_id }) => item_id)).toEqual(['claude:provider-chat:stable'])
   const retry = await command()

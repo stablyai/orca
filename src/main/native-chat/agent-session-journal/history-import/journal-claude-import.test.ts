@@ -15,6 +15,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import {
+  ORCAD_BUNDLE_PLUGINS,
+  ORCAD_COMMONJS_MODULE_OPTIONS,
+  ORCAD_EXTERNAL_MODULES
+} from '../../../../../config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs'
 import { JournalSqlDatabase } from '../database/journal-sql-database'
 import { SqlAgentSessionJournal } from '../journal-sql-store'
 import {
@@ -41,6 +46,7 @@ beforeAll(async () => {
   bundle = await mkdtemp(join(tmpdir(), 'orca-claude-history-worker-'))
   const entryRoot = 'src/main/native-chat/agent-session-journal/history-import'
   await build({
+    ...ORCAD_COMMONJS_MODULE_OPTIONS,
     entryPoints: [
       resolve(entryRoot, 'journal-claude-import-worker-entry.ts'),
       resolve(entryRoot, 'journal-claude-selection-entry.ts')
@@ -49,6 +55,7 @@ beforeAll(async () => {
     bundle: true,
     platform: 'node',
     format: 'cjs',
+    external: ORCAD_EXTERNAL_MODULES,
     plugins: [
       {
         name: 'installed-sdk',
@@ -58,7 +65,8 @@ beforeAll(async () => {
             external: true
           }))
         }
-      }
+      },
+      ...ORCAD_BUNDLE_PLUGINS
     ]
   })
 })
