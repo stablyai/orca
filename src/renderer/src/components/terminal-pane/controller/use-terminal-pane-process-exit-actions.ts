@@ -120,9 +120,11 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
           handleRestartPane(pane.id, startup, { focus: false })
           return true
         },
+        // An ended host terminal has no shell left to stop; the local restart creates a new one.
         hostTerminal: (leafId) => {
           const pane = findPane(leafId)
-          const ptyId = pane ? paneTransportsRef.current.get(pane.id)?.getPtyId() : null
+          const transport = pane ? paneTransportsRef.current.get(pane.id) : undefined
+          const ptyId = transport?.isConnected() ? transport.getPtyId() : null
           const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
           return remote?.environmentId
             ? { environmentId: remote.environmentId, handle: remote.handle }
