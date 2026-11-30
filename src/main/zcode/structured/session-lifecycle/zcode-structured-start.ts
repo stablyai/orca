@@ -91,7 +91,8 @@ export async function startZcodeStructuredSession(input: {
     }
     throw error
   })
-  child.session.declareModels(probe.declaredModels)
+  // A refused push's declared ids are not selectable on this runtime; only a landed push menus them.
+  child.session.declareModels(probe.pushed ? probe.declaredModels : [])
   child.session.accountPushed = probe.pushed
   // A rejected process identity (persist failure) must not orphan the running app-server: the
   // adapter owns nothing until sessions.set, so this function closes the child like the

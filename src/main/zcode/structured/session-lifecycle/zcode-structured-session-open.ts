@@ -46,7 +46,8 @@ export async function openZcodeSession(
       session.deps.credentials
     )
     session.accountPushed = firstPush.pushed
-    session.declareModels(firstPush.declaredModels)
+    // A refused push's declared ids are not selectable on this runtime; only a landed push menus them.
+    session.declareModels(firstPush.pushed ? firstPush.declaredModels : [])
     if (firstPush.refusedStandaloneAccount) {
       session.deps.logger?.warn('zcode CLI refused the account push; its models stay unavailable', {
         scope: 'zcode-account-push',

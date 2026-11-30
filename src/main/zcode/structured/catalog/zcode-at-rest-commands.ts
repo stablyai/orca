@@ -70,7 +70,11 @@ async function scanZcodeAtRest(
     if (signal.aborted) {
       return { commands: undefined, fromAgent: false }
     }
-    const connection = await spawnZcodeAppServerConnection(
+    // Asks can land before the awaited spawn resolves, while `connection` is still unset;
+    // the reader treats the handler's throw as fatal — hold and replay them in order.
+    const asksBeforeSpawn: ZcodeAppServerServerRequest[] = []
+    let connection: Awaited<ReturnType<typeof spawnZcodeAppServerConnection>> | null = null
+    const handle = await spawnZcodeAppServerConnection(
       {
         command: launch.command,
         args: launch.args,
@@ -79,8 +83,15 @@ async function scanZcodeAtRest(
         // Desktop-inherited ZCODE_* keys leak through the spawn's process-env base.
         envToDelete: zcodeDesktopEnvKeys(environment, launch.env)
       },
-      { onServerRequest: (request) => answerProbeAsk(connection, request) }
+      {
+        onServerRequest: (request) =>
+          connection ? answerProbeAsk(connection, request) : asksBeforeSpawn.push(request)
+      }
     )
+    connection = handle
+    for (const request of asksBeforeSpawn.splice(0)) {
+      answerProbeAsk(connection, request)
+    }
     if (signal.aborted) {
       // The abort landed while the spawn was pending; close before any request goes out.
       await connection.close().catch(() => undefined)

@@ -3,7 +3,10 @@ import type { AgentSessionRewindFork } from '../../../../shared/agent-session/li
 import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { spawnZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection'
-import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
+import type {
+  ZcodeAppServerConnection,
+  ZcodeAppServerServerRequest
+} from '../../app-server/zcode-app-server-connection-types'
 import {
   pushZcodeAccountConfig,
   readZcodeBuiltinTable
@@ -51,6 +54,10 @@ async function withZcodeHeadlessConnection<T>(input: {
   const launch = await zcodeHeadlessLaunch(input.environment, {
     commandSettings: input.commandSettings
   })
+  // Asks can land before the awaited spawn resolves; `connection` is still unset then, and the
+  // reader treats the handler's throw as fatal — hold them and replay once answering can start.
+  const earlyAsks: ZcodeAppServerServerRequest[] = []
+  let answer: ((ask: ZcodeAppServerServerRequest) => void) | null = null
   const connection = await spawnZcodeAppServerConnection(
     {
       command: launch.command,
@@ -60,8 +67,12 @@ async function withZcodeHeadlessConnection<T>(input: {
       // Desktop-inherited ZCODE_* keys leak through the spawn's process-env base.
       envToDelete: zcodeDesktopEnvKeys(input.environment, launch.env)
     },
-    { onServerRequest: (ask) => answerHeadlessAsk(connection, ask, input.credentials) }
+    { onServerRequest: (ask) => (answer ? answer(ask) : earlyAsks.push(ask)) }
   )
+  answer = (ask) => answerHeadlessAsk(connection, ask, input.credentials)
+  for (const ask of earlyAsks.splice(0)) {
+    answer(ask)
+  }
   try {
     const table = readZcodeBuiltinTable(launch.env.ZCODE_BUILTIN_PROVIDER_CONFIG_FILE ?? null)
     await pushZcodeAccountConfig(connection, table, input.credentials)

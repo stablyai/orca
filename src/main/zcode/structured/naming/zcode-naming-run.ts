@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { spawnZcodeAppServerConnection } from '../../../zcode/app-server/zcode-app-server-connection'
-import type { ZcodeAppServerConnection } from '../../../zcode/app-server/zcode-app-server-connection-types'
+import type {
+  ZcodeAppServerConnection,
+  ZcodeAppServerServerRequest
+} from '../../../zcode/app-server/zcode-app-server-connection-types'
 import { zcodeHeadlessLaunch } from '../launch/zcode-headless-launch'
 import { zcodeDesktopEnvKeys } from '../launch/zcode-structured-launch-resolution'
 import {
@@ -98,7 +101,11 @@ export class ZcodeNamingRuns {
     const turnOver = new Promise<'completed' | 'failed'>((resolve) => {
       turnSettled = resolve
     })
-    const connection = await spawnZcodeAppServerConnection(
+    // Asks can land before the awaited spawn resolves, while `connection` is still unset;
+    // the reader treats the handler's throw as fatal — hold and replay them in order.
+    const asksBeforeSpawn: ZcodeAppServerServerRequest[] = []
+    let connection: Awaited<ReturnType<typeof spawnZcodeAppServerConnection>> | null = null
+    const handle = await spawnZcodeAppServerConnection(
       {
         command: launch.command,
         args: launch.args,
@@ -108,7 +115,10 @@ export class ZcodeNamingRuns {
         envToDelete: zcodeDesktopEnvKeys(environment, launch.env)
       },
       {
-        onServerRequest: (request) => this.answerAsk(connection, request, chatCredentials),
+        onServerRequest: (request) =>
+          connection
+            ? this.answerAsk(connection, request, chatCredentials)
+            : asksBeforeSpawn.push(request),
         onNotification: (method, params) => {
           if (method !== 'session/event') {
             return
@@ -130,6 +140,10 @@ export class ZcodeNamingRuns {
         }
       }
     )
+    connection = handle
+    for (const request of asksBeforeSpawn.splice(0)) {
+      this.answerAsk(connection, request, chatCredentials)
+    }
     try {
       const deadline = Date.now() + NAMING_RUN_TIMEOUT_MS
       const budget = (): { timeoutMs: number; onReply: () => void } => ({
