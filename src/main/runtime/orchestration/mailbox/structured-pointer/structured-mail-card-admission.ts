@@ -218,7 +218,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   target: StructuredPointerTarget,
   batch: readonly MessageRow[],
   senderSnapshot: SenderSnapshotResolver,
-  /** Whether a send would start a turn now; asked just before the first card, if it folds. */
+  /** Whether a send would start a turn now; asked before the first card waits or folds. */
   idle: () => Promise<boolean>,
   /** Whether the chat still owns the mailbox: a takeover leaves the rest to the next pass. */
   owned: () => boolean
@@ -236,23 +236,23 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       if (!owned()) {
         return 'next'
       }
-      // The first message's own guidance, as its own card would wait for it. Behind an FYI, the first
-      // card also waits for the guidance of what follows, as their own cards would wait for it.
+      // The first message's own guidance, as its own card would wait for it.
       await ctx.deps.reportItem?.(db, head)
-      if (first && isFyi(head) && !solo(head)) {
-        await settled(batch.slice(at + 1).filter((message) => !solo(message)))
+      // Only into a chat this card would start a turn in; a working chat never waits to fold.
+      let fold = first && !solo(head) && at + 1 < batch.length && (await idle().catch(() => false))
+      if (fold && isFyi(head)) {
+        // Behind an FYI, wait for the guidance of what follows, up to the first message that needs
+        // action: it never waits on anything after it.
+        const action = batch.findIndex((message, index) => index > at && !isFyi(message))
+        const through = action === -1 ? batch.length : action + 1
+        await settled(batch.slice(at + 1, through).filter((message) => !solo(message)))
+        fold = await idle().catch(() => false)
       }
       let end = at + 1
-      while (
-        first &&
-        end < batch.length &&
-        !solo(head) &&
-        !solo(batch[end]!) &&
-        ready(batch[end]!.id)
-      ) {
+      while (fold && end < batch.length && !solo(batch[end]!) && ready(batch[end]!.id)) {
         end++
       }
-      const card = end - at > 1 && (await idle().catch(() => false)) ? batch.slice(at, end) : [head]
+      const card = batch.slice(at, end)
       first = false
       at += card.length
       let step = await admit(card)

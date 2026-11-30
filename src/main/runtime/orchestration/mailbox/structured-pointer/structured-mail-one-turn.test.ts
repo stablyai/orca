@@ -230,6 +230,23 @@ describe('structured mail: one turn per wake', () => {
     expect(chat.handed()[0]).toEqual([question])
   })
 
+  it.each([
+    ['idle', true],
+    ['working', false]
+  ])('behind an FYI, a question never waits on a later read (%s chat)', async (_name, idle) => {
+    chat.idle = idle
+    let slow = ''
+    const delivery = lane(db, chat, async (_db, message) =>
+      message.id === slow ? new Promise(() => undefined) : null
+    )
+    const fyi = send('fyi')
+    const question = send('q', 'question')
+    slow = send('report', 'escalation')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual(idle ? [[fyi, question]] : [[fyi], [question]])
+  })
+
   it('a takeover mid-batch leaves the rest to the new owner', async () => {
     let owner = SESSION
     const other = '00000000-0000-4000-8000-000000000002'
