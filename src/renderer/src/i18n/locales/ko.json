@@ -29639,6 +29639,7 @@
       "avatarHomeUnreadable": "저장된 사진을 읽지 못했습니다. 다시 선택하세요.",
       "folderNotOwned": "이 bot의 폴더를 확인하지 못했습니다.",
       "avatarInvalid": "그 사진을 사용할 수 없습니다. PNG 또는 JPG 이미지를 선택하세요.",
+      "avatarTooBusy": "그 사진은 너무 복잡해서 보낼 수 없습니다. 더 단순한 사진을 사용해 보세요.",
       "unsavedDrafts": "봇 폴더에 저장하지 않은 편집 내용이 있습니다. 파일을 저장하거나 닫은 다음 다시 삭제하세요.",
       "purposeTooLongForHost": "{{host}}의 Orca는 용도를 200자까지만 받을 수 있습니다. 줄이거나 {{host}}의 Orca를 업데이트하세요.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."

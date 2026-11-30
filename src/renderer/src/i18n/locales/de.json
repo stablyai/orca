@@ -29053,7 +29053,8 @@
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "avatarHomeUnreadable": "Das gespeicherte Bild konnte nicht gelesen werden. Wähle es erneut aus.",
       "folderNotOwned": "Der Ordner dieses Bots konnte nicht überprüft werden.",
-      "avatarInvalid": "Dieses Bild konnte nicht verwendet werden. Wähle ein PNG- oder JPG-Bild."
+      "avatarInvalid": "Dieses Bild konnte nicht verwendet werden. Wähle ein PNG- oder JPG-Bild.",
+      "avatarTooBusy": "Dieses Bild ist zu detailreich zum Senden. Versuche es mit einem einfacheren."
     },
     "slack": {
       "setup": {

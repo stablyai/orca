@@ -29134,7 +29134,8 @@
       "generic": "Bir sorun oluştu. Tekrar deneyin.",
       "avatarHomeUnreadable": "Kaydedilen resim okunamadı. Resmi yeniden seçin.",
       "folderNotOwned": "Bu botun klasörü doğrulanamadı.",
-      "avatarInvalid": "Bu görsel kullanılamadı. PNG veya JPG bir görsel seçin."
+      "avatarInvalid": "Bu görsel kullanılamadı. PNG veya JPG bir görsel seçin.",
+      "avatarTooBusy": "Bu görsel gönderilemeyecek kadar ayrıntılı. Daha sade bir görsel deneyin."
     },
     "googleSetup": {
       "pickHostKey": "İçe aktarılacak anahtar dosyasını seçin:",
