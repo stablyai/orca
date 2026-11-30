@@ -10,7 +10,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 const announce = vi.hoisted(() => vi.fn())
 const platform = vi.hoisted(() => ({ OS: 'ios' }))
 vi.mock('react-native', () => ({
-  AccessibilityInfo: { announceForAccessibility: announce },
+  AccessibilityInfo: { announceForAccessibilityWithOptions: announce },
   Pressable: 'Pressable',
   Text: 'Text',
   View: 'View',
@@ -228,7 +228,9 @@ describe('UI-1 / UI-2: announcement and reveal', () => {
       )
     })
     expect(announce).toHaveBeenCalledTimes(1)
-    expect(announce).toHaveBeenLastCalledWith("Couldn't update. Using the last working version.")
+    expect(announce).toHaveBeenLastCalledWith("Couldn't update. Using the last working version.", {
+      queue: true
+    })
     // An unrelated render (a new callback identity) says nothing.
     act(() => {
       renderer?.update(
@@ -252,7 +254,7 @@ describe('UI-1 / UI-2: announcement and reveal', () => {
     })
     expect(seen.at(-1)?.kind).toBe('route')
     expect(announce).toHaveBeenCalledTimes(2)
-    expect(announce).toHaveBeenLastCalledWith('Update Orca on Desk')
+    expect(announce).toHaveBeenLastCalledWith('Update Orca on Desk', { queue: true })
     // A later episode of the same line is a new appearance.
     act(() => {
       renderer?.update(createElement(Probe, { noticeView: view({ id: 2, dismissed: false }) }))

@@ -63,7 +63,8 @@ export function useShellNoticeBanner(args: {
             dismiss: () => setRouteNoticeDismissedFor(slot.sessionId)
           }
   // iOS posts nothing for an inserted alert view; Android's live region already speaks, so announce on
-  // iOS only, once per appearance (kind, episode and line), never on an unrelated render.
+  // iOS only, once per appearance (kind, episode and line), never on an unrelated render. Queued, so a
+  // reveal that follows a dismiss tap's own feedback is not cut off.
   const appearance =
     slot === null || banner === null
       ? null
@@ -71,7 +72,7 @@ export function useShellNoticeBanner(args: {
   const message = banner?.message
   useEffect(() => {
     if (appearance !== null && message !== undefined && Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibility(message)
+      AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true })
     }
   }, [appearance, message])
   return banner
