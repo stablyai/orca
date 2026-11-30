@@ -88,12 +88,16 @@ afterEach(() => {
 it('stops dialing an offline host when its last screen releases it and redials at once on acquire', async () => {
   await mount(true)
   dialOfflineHost()
-  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000)
+  })
   expect(dials).toBeGreaterThan(4)
 
   await mount(false)
   const released = dials
-  await act(() => vi.advanceTimersByTimeAsync(60 * 60_000))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+  })
   expect(dials).toBe(released)
 
   await mount(true)
@@ -102,6 +106,8 @@ it('stops dialing an offline host when its last screen releases it and redials a
   await mount(false)
   await mount(true)
   expect(dials).toBe(released + 2)
-  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60_000)
+  })
   expect(dials).toBeGreaterThan(released + 5)
 })
