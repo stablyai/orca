@@ -141,7 +141,12 @@ export async function stageOrcadTarballRelease(input: {
     await mkdir(extractedDir, { recursive: true, mode: 0o700 })
     const extracted = await extract({ label: 'Orca server' }, archivePath, extractedDir)
     if (extracted.code !== 0 || extracted.timedOut) {
-      throw new Error('Could not extract the verified Orca server archive.')
+      const detail = extracted.timedOut ? 'timed out' : extracted.stderr.trim().split('\n')[0]
+      throw new Error(
+        detail
+          ? `Could not extract the verified Orca server archive: ${detail}`
+          : 'Could not extract the verified Orca server archive.'
+      )
     }
     const entries = await readdir(extractedDir)
     if (entries.length !== 1) {

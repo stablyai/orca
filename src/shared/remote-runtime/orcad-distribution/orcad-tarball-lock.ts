@@ -223,6 +223,14 @@ export async function listLiveOrcadLeasedReleases(
   const entries = await readdir(leasesDir).catch(() => [])
   const live = new Set<string>()
   for (const name of entries) {
+    const tmpMatch = /^(\d+)\.json\.[^/]+\.tmp$/u.exec(name)
+    if (tmpMatch) {
+      const tmpPid = Number(tmpMatch[1])
+      if (!Number.isSafeInteger(tmpPid) || tmpPid <= 0 || !checkAlive(tmpPid)) {
+        await rm(join(leasesDir, name), { force: true }).catch(() => undefined)
+      }
+      continue
+    }
     if (!name.endsWith('.json')) {
       continue
     }

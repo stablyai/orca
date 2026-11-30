@@ -26,8 +26,10 @@ import {
   resolveOrcadCurrentReleasePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-layout'
 import {
+  ORCAD_TARBALL_LEASES_DIR,
   ORCAD_TARBALL_LOCK_FILE,
   acquireOrcadReleaseLease,
+  listLiveOrcadLeasedReleases,
   withOrcadInstallLock
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-lock'
 import { cleanupAfterHealthyOrcadUpdate } from '../../../shared/remote-runtime/orcad-distribution/orcad-tarball-migration'
@@ -833,5 +835,16 @@ describe('OrcadRemoteUpdater', () => {
       phase: 'pending-health',
       attemptPid: 71001
     })
+
+    // 4. Stale temporary lease files from crashed writers are reclaimed while live writers' temps stay intact.
+    const leasesDir = join(root, ORCAD_TARBALL_LEASES_DIR)
+    mkdirSync(leasesDir, { recursive: true })
+    const deadTmp = join(leasesDir, '99999.json.deadbeef.tmp')
+    const liveTmp = join(leasesDir, '71001.json.cafebabe.tmp')
+    writeFileSync(deadTmp, '{"pid":99999')
+    writeFileSync(liveTmp, '{"pid":71001')
+    await listLiveOrcadLeasedReleases(root, (p) => liveContenders.has(p))
+    expect(existsSync(deadTmp)).toBe(false)
+    expect(existsSync(liveTmp)).toBe(true)
   })
 })
