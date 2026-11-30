@@ -1,6 +1,7 @@
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { MAX_LISTED_CHAT_KEYS } from '../daemon/provider-relay/provider-relay-chat-index'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { providerRelayChannel } from './provider-relay-channel'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { providerRelayRoute } from './provider-relay-route'
@@ -11,6 +12,11 @@ async function listChatRelays(
   client: DaemonClient,
   chatKeys: readonly string[]
 ): Promise<ProviderRelayInfo[] | null> {
+  // A newer Orca's daemon is connected only by a chat whose run names it; one this app never
+  // connected stays unknown, so a lookup never holds it open past its idle exit.
+  if (isNewerDaemonRelayClient(client) && !client.isConnected()) {
+    return null
+  }
   // A daemon that dropped and came back is asked again, not taken as unknown forever.
   await connectedRelayClient(client)
   const identity = client.getDaemonIdentity()
