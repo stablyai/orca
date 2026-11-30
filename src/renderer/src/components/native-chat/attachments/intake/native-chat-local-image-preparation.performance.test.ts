@@ -8,13 +8,22 @@ vi.mock('./native-chat-agent-image-fit', () => ({ fitNativeChatAgentImage: vi.fn
 
 afterEach(() => vi.unstubAllGlobals())
 
-function screenshotFile(name: string): File {
+function screenshotFile(name: string, width = 3456, height = 2234): File {
   const bytes = new Uint8Array(4 * 1024 * 1024)
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10])
   bytes.set([0, 0, 0, 13, 73, 72, 68, 82], 8)
+  new DataView(bytes.buffer).setUint32(16, width)
+  new DataView(bytes.buffer).setUint32(20, height)
   bytes.set([73, 68, 65, 84], 37)
   return new File([bytes], name)
 }
+
+it('leaves an image over the renderer pixel budget on the original path', async () => {
+  const file = screenshotFile('wide.png', 8000, 5000)
+  const read = vi.spyOn(file, 'arrayBuffer')
+  await prepareNativeChatLocalImage('/wide.png', 'draft-pixels', () => true, file)
+  expect(read).not.toHaveBeenCalled()
+})
 
 it.each([100, 1000])('does not queue %i attachments behind stalled drafts', async (count) => {
   const read = Promise.withResolvers<ArrayBuffer>()

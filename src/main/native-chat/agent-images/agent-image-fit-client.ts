@@ -265,19 +265,14 @@ export async function fitAgentMessageImages(
   }
   const reading = mapWithConcurrency(body.blocks, 1, async (block) => {
     attachmentSignal.throwIfAborted()
-    if (block.type !== 'image-ref' || !block.path || block.url) {
-      return block
-    }
-    const source = block.path
-    const cached = fitted.get(source)
-    if (cached !== undefined) {
-      return cached === source ? block : { ...block, path: cached }
+    if (block.type !== 'image-ref' || !block.path || block.url || fitted.has(block.path)) {
+      return
     }
     const prepared = sessionId
-      ? getAgentSessionAttachmentStore()?.fittedImages.find(sessionId, source)
+      ? getAgentSessionAttachmentStore()?.fittedImages.find(sessionId, block.path)
       : undefined
     const path = await fitAgentImagePath(
-      source,
+      block.path,
       attachmentSignal,
       prepared,
       budget,
@@ -285,8 +280,7 @@ export async function fitAgentMessageImages(
       limits?.maxBytesPerFile
     )
     attachmentSignal.throwIfAborted()
-    fitted.set(source, path)
-    return path === source ? block : { ...block, path }
+    fitted.set(block.path, path)
   }).finally(() => {
     // Stop withdraws delivery before a read may finish. A retry keeps the same draft limit.
     if (sessionId) {
@@ -294,15 +288,21 @@ export async function fitAgentMessageImages(
     }
   })
   try {
-    const blocks = await waitForPromiseWithSignal(reading, preparation)
-    return blocks.some((block, index) => block !== body.blocks[index]) ? { ...body, blocks } : body
+    await waitForPromiseWithSignal(reading, preparation)
   } catch (error) {
     signal?.throwIfAborted()
-    if (deadline.aborted && error === deadline.reason) {
-      return body
+    if (!deadline.aborted || error !== deadline.reason) {
+      throw error
     }
-    throw error
   } finally {
     batch.abort()
   }
+  const blocks = body.blocks.map((block) => {
+    if (block.type !== 'image-ref' || !block.path || block.url) {
+      return block
+    }
+    const path = fitted.get(block.path)
+    return path && path !== block.path ? { ...block, path } : block
+  })
+  return blocks.some((block, index) => block !== body.blocks[index]) ? { ...body, blocks } : body
 }

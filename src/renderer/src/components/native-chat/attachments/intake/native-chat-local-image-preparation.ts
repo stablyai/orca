@@ -4,6 +4,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   AGENT_IMAGE_MAX_BYTES,
+  CLIPBOARD_IMAGE_MAX_PIXELS,
   agentImageNeedsFitting
 } from '../../../../../../shared/clipboard/clipboard-image'
 import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
@@ -48,11 +49,13 @@ export async function prepareNativeChatLocalImage(
     if (!signature || preserveAnimatedImage(header, signature.extension, 4096)) {
       return
     }
-    if (size <= AGENT_IMAGE_MAX_BYTES) {
-      const dimensions = readRasterImageDimensions(header)
-      if (dimensions && !agentImageNeedsFitting(size, dimensions)) {
-        return
-      }
+    const dimensions = readRasterImageDimensions(header)
+    if (
+      dimensions &&
+      (dimensions.width * dimensions.height > CLIPBOARD_IMAGE_MAX_PIXELS ||
+        (size <= AGENT_IMAGE_MAX_BYTES && !agentImageNeedsFitting(size, dimensions)))
+    ) {
+      return
     }
     ensureCurrent()
     const bytes = new Uint8Array(await file.arrayBuffer())

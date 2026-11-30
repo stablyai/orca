@@ -218,25 +218,32 @@ it.each([10, 100])(
   }
 )
 
-it('lets the original proceed when optional fitting times out during a blocked read', async () => {
+it('keeps the copy already fitted when a sibling read times out', async () => {
   const started = Promise.withResolvers<void>()
   const resume = Promise.withResolvers<void>()
-  reader.consumed.mockImplementationOnce(async () => {
-    started.resolve()
-    await resume.promise
-  })
+  reader.consumed
+    .mockImplementationOnce(async () => {})
+    .mockImplementationOnce(async () => {
+      started.resolve()
+      await resume.promise
+    })
   const deadline = new AbortController()
   const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'image-ref', path: '/held-timeout.png' }]
+    blocks: [
+      { type: 'image-ref', path: '/ready-before-timeout.png' },
+      { type: 'image-ref', path: '/held-timeout.png' }
+    ]
   }
   const fitting = fitAgentMessageImages(body, { sessionId: 'timeout-chat' })
   try {
     await started.promise
     deadline.abort()
-    await expect(fitting).resolves.toBe(body)
+    const prepared = await fitting
+    expect(prepared.blocks[0]).toMatchObject({ path: expect.stringContaining('/copies/fitted-') })
+    expect(prepared.blocks[1]).toBe(body.blocks[1])
     await expect(fitAgentMessageImages(body, { sessionId: 'timeout-chat' })).resolves.toBe(body)
   } finally {
     resume.resolve()
