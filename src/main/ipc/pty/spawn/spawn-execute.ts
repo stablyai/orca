@@ -201,7 +201,8 @@ export async function executePtySpawn(
       ctx.resumeAdmission = null
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
     }
-    if (!ctx.result.isReattach) {
+    // Hosts that record their own shells say so; a daemon kept from an older build doesn't.
+    if (!ctx.result.isReattach && !ctx.result.releaseUsersRecorded) {
       noteTerminalRuntimeReleaseUser(
         ctx.spawnOptions.env,
         [ctx.spawnOptions.shellOverride, ...(ctx.spawnOptions.terminalShellArgs ?? [])],

@@ -166,7 +166,7 @@ export async function spawnLocalPty(
         : process.platform === 'win32'
           ? null
           : undefined
-      return activateLocalPtySession({
+      const session = await activateLocalPtySession({
         id,
         incarnationId,
         spawn: args,
@@ -177,6 +177,7 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
+      return { ...session, releaseUsersRecorded: true }
     })
   })
 }

@@ -1,7 +1,8 @@
 // Processes launched from a managed runtime release record their pid inside it, so reclaim
 // skips releases a live terminal, chat or sign-in still runs, and records die with their process.
 
-import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { readPosixProcessRow } from '../provider-process/provider-process-row-read'
 import { readWindowsProcessCreationTime } from '../windows/windows-process-table'
@@ -77,11 +78,18 @@ async function recordUsers(folders: readonly string[], pid: number): Promise<voi
   )
 }
 
+// The shapes processStartIdentity writes; anything else can't name a process.
+const START_IDENTITY =
+  /^(?:clock-tick:\d+|microsecond:\d+:\d+|creation-ms:\d+|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/
+
 /**
  * When `pid` was created, as an exact token: Linux start ticks, macOS start microseconds (whole
  * seconds when only ps answers), Windows creation time. Null when it can't be read.
  */
 export async function processStartIdentity(pid: number, like?: string): Promise<string | null> {
+  if (like !== undefined && !START_IDENTITY.test(like)) {
+    return null
+  }
   if (process.platform === 'win32') {
     const created = readWindowsProcessCreationTime(pid)
     return created === null ? null : `creation-ms:${created}`
@@ -114,7 +122,15 @@ async function recordUser(
     error.code === 'EEXIST' ? undefined : Promise.reject(error)
   )
   // The process's creation time tells a reused pid from the user; an empty record can't, so it keeps the release.
-  await writeFile(join(users, String(pid)), (await startIdentity()) ?? '')
+  // Written beside it and renamed in, so the app and the daemon recording one shell never interleave.
+  const staged = join(users, `.${pid}.${randomUUID()}`)
+  await writeFile(staged, (await startIdentity()) ?? '')
+  try {
+    await rename(staged, join(users, String(pid)))
+  } catch (error) {
+    await unlink(staged).catch(() => undefined)
+    throw error
+  }
   await pruneExitedUsers(users, pid)
 }
 

@@ -18,6 +18,7 @@ async function sameProcess(record: LiveRecord): Promise<boolean | null> {
   if (!record.identity) {
     return null
   }
+  // An unreadable or malformed identity proves nothing either way.
   const current = await processStartIdentity(record.pid, record.identity)
   if (current === null) {
     return processExists(record.pid) ? null : false
@@ -38,7 +39,8 @@ async function readUsage(folder: string, identity: boolean): Promise<ReleaseUsag
     return isDefinitiveAbsence(error) ? { records: [] } : 'unknown'
   }
   const records: LiveRecord[] = []
-  for (const name of names) {
+  // Dot names are records still being written.
+  for (const name of names.filter((entry) => !entry.startsWith('.'))) {
     const pid = Number(name)
     if (Number.isSafeInteger(pid) && pid > 0 && processExists(pid)) {
       const recorded = identity
