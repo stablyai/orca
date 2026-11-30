@@ -43,7 +43,8 @@ const runSweeps = new Map<string, Promise<void> | true>()
 const chatSweeps = new Map<string, Promise<void> | true>()
 /** Per root: a chat folder left behind while its sweep ran, so that sweep can't mark it done. */
 const resweepRoots = new Set<string>()
-/** Per root: when a chat folders' sweep that couldn't finish may run again. */
+/** Per root: when a chat folders' sweep may run again after one that couldn't finish, or after a
+ *  launch left a folder behind. */
 const chatSweepNext = new Map<string, number>()
 // Why: an earlier run's agent left running keeps a sweep from finishing; each one lists every daemon.
 const CHAT_RESWEEP_MS = 5 * 60_000
@@ -133,15 +134,14 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
     return false
   }
   const kept = new Set([...running].map(chatFolderName))
-  const removals = chats.flatMap((name) => {
+  // One removal at a time: a background sweep never floods the disk.
+  for (const name of chats) {
     if (kept.has(name) || liveLaunch(root, name)) {
-      return []
+      continue
     }
     chatFolder(join(root, name), logger).remove()
-    const removal = removingChat.get(join(root, name))
-    return removal ? [removal] : []
-  })
-  await Promise.allSettled(removals)
+    await removingChat.get(join(root, name))
+  }
   // An earlier run's agent still running may never be reattached here, so its exit leaves its
   // folder to a later launch's sweep.
   return !chats.some((name) => kept.has(name) && !liveLaunch(root, name))
@@ -162,9 +162,7 @@ function sweepChatFoldersSoon(root: string, logger?: StructuredAgentSessionLogge
         return
       }
       chatSweeps.delete(root)
-      if (!swept) {
-        chatSweepNext.set(root, Date.now() + CHAT_RESWEEP_MS)
-      }
+      chatSweepNext.set(root, Date.now() + CHAT_RESWEEP_MS)
     })
   chatSweeps.set(root, attempt)
 }
@@ -284,7 +282,12 @@ export async function acpPrivateTempConnect<
       if (left) {
         resweepRoots.add(root)
         if (chatSweeps.get(root) === true) {
+          // A finished sweep is asked for again, but no sooner than any other.
           chatSweeps.delete(root)
+          chatSweepNext.set(
+            root,
+            Math.max(chatSweepNext.get(root) ?? 0, Date.now() + CHAT_RESWEEP_MS)
+          )
         }
       }
     }

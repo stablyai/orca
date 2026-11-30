@@ -209,7 +209,7 @@ export function restorableAcpSession(
 
 /** Where agy reads its sign-in from: Orca's saved key, project and location, the shell's, and a
  *  gateway or ADC sign-in on agy's own home. */
-const AGY_SIGN_IN_ENV = /^(GEMINI_|GOOGLE_|CLOUDSDK_|AGY_LLM_GATEWAY_|AGY_ADC_AUTH$|AGY_ACCOUNT$)/
+const AGY_SIGN_IN_ENV = /^(GEMINI_|GOOGLE_|CLOUDSDK_|AGY_LLM_GATEWAY_|AGY_ADC_AUTH$|AGY_ACCOUNT$)/i
 
 /** A short digest of the sign-in a launch hands agy (its setting and the variables carrying the
  *  key and project); it says nothing of the key itself. */

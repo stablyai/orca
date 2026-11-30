@@ -40,6 +40,8 @@ export class AgyAccountSelection {
   /** Run by a terminal host, so its lists can prove it gone. */
   private readonly relayed = new WeakSet<Process>()
   private recheck: ReturnType<typeof setTimeout> | null = null
+  /** A list round is under way: it, not `spawned`, decides whether another follows. */
+  private rechecking = false
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
@@ -150,11 +152,13 @@ export class AgyAccountSelection {
       return
     }
     this.recheck = setTimeout(() => {
+      this.rechecking = true
       // Only holds from before the lists were asked for: a later one may be missing from them.
-      const asked = [...this.unproven].filter(([, process]) => this.relayed.has(process))
+      const asked = [...this.unproven]
       void providerRelayRunningChats()
         .catch(() => null)
         .then((running) => {
+          this.rechecking = false
           this.recheck = null
           for (const [chat, process] of asked) {
             if (running && !running.has(chat) && this.unproven.get(chat) === process) {
@@ -162,7 +166,7 @@ export class AgyAccountSelection {
               this.ended(process)
             }
           }
-          if ([...this.unproven.values()].some((process) => this.relayed.has(process))) {
+          if (this.unproven.size > 0) {
             this.recheckUnproven()
           }
         })
@@ -202,8 +206,8 @@ export class AgyAccountSelection {
     if (earlier && earlier !== process) {
       this.ended(earlier)
     }
-    // Nothing left to prove gone: no list round for it.
-    if (this.recheck && ![...this.unproven.values()].some((held) => this.relayed.has(held))) {
+    // Nothing left to prove gone: no list round for it (a round under way re-arms only if needed).
+    if (this.recheck && !this.rechecking && this.unproven.size === 0) {
       clearTimeout(this.recheck)
       this.recheck = null
     }
