@@ -57,7 +57,8 @@ export const SESSION_TAB_CLOSE_METHODS = [
           raw,
           context.clientKind,
           context.clientCapabilities,
-          context.runtime
+          context.runtime,
+          closeTarget.watched
         )
         assertProjectedSessionTabVisible(visible, params.tabId)
         assertAgentSessionTabDestructiveMutationSupported(

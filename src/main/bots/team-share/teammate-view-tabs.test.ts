@@ -9,6 +9,12 @@ import { NO_HOME_CHAT_ID } from '../../../shared/bots/bot-chat-tree-homes'
 import { sessionTabPaneKey } from '../../../shared/remote-runtime/session-graph/session-tab-pane-key'
 import type { TabListPerson } from './teammate-rules'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
+import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
+import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -365,5 +371,75 @@ describe('another person’s chats in a watched list', () => {
     expect(titleOfO(await r.list('mate-desk', undefined, 'owner'))).toBe(BOT_HOME_NAME)
     expect(titleOfO(await r.list('mate-desk'))).toBe(ownerHomeName(null))
     expect(titleOfO(await r.list('owner-desk', undefined, MATE))).toBe(ownerHomeName(null))
+  })
+
+  it('closes a teammate’s client-hosted browser page from the local desktop renderer', async () => {
+    const r = await rig()
+    await r.reveal('owner-desk', O)
+    getRuntimeBrowserPageRegistry(r.runtime).publishClientPage({
+      browserPageId: 'mate-page-1',
+      workspaceId: personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE }),
+      browserProfileId: 'default',
+      executionHostKey: 'native',
+      placement: {
+        kind: 'client',
+        browserHostClientId: 'mate-desk-host',
+        browserHostGeneration: 1,
+        pageHostGeneration: 1
+      },
+      pairedDeviceId: 'mate-desk',
+      url: 'https://example.com',
+      title: 'Example',
+      loading: false,
+      active: false
+    })
+    const owner = await r.ownerView()
+
+    // Local desktop IPC uses DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES (no browser.clientHost*).
+    const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    const desktopSend = (method: string, params: unknown) =>
+      dispatcher.dispatch(
+        { id: `${method}-desktop`, authToken: 'desktop-ipc', method, params },
+        {
+          clientId: 'desktop-renderer',
+          caller: DESKTOP_RPC_CALLER,
+          clientKind: 'runtime',
+          connectionId: 'desktop-renderer',
+          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+        }
+      )
+    const PageTabs = z.object({
+      tabs: z.array(z.looseObject({ id: z.string(), browserPageId: z.string().optional() }))
+    })
+    const listed = await desktopSend('session.tabs.list', {
+      worktree: `id:${r.workspace}`,
+      person: MATE
+    })
+    expect(listed, JSON.stringify(listed)).toMatchObject({ ok: true })
+    const pageTab = PageTabs.parse(listed.ok ? listed.result : null).tabs.find(
+      (tab) => tab.browserPageId === 'mate-page-1'
+    )
+    expect(pageTab).toBeDefined()
+
+    const closed = await desktopSend('session.tabs.close', {
+      worktree: `id:${r.workspace}`,
+      tabId: pageTab!.id,
+      reason: 'user',
+      person: MATE
+    })
+    expect(closed, JSON.stringify(closed)).toMatchObject({ ok: true, result: { closed: true } })
+    await chatTabCommandsSettled()
+
+    const after = await desktopSend('session.tabs.list', {
+      worktree: `id:${r.workspace}`,
+      person: MATE
+    })
+    expect(after, JSON.stringify(after)).toMatchObject({ ok: true })
+    expect(
+      PageTabs.parse(after.ok ? after.result : null).tabs.some(
+        (tab) => tab.browserPageId === 'mate-page-1'
+      )
+    ).toBe(false)
+    expect(await r.ownerView()).toBe(owner)
   })
 })
