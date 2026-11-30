@@ -36,12 +36,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     tasksSupported
   } = model
   const createWorkspaceFromProjectRow = useCallback(
-    async (row: GitHubProjectRow): Promise<void> => {
+    async (row: GitHubProjectRow, githubHost?: string): Promise<void> => {
       if (!tasksSupported) {
         return
       }
       const kind = projectRowType(row)
-      const repo = findProjectRowRepo(row)
+      const repo = findProjectRowRepo(row, githubHost)
       if (!kind || !row.content.number || !row.content.url) {
         setError('Add the project item repository to Orca before creating a workspace.')
         return
@@ -51,7 +51,8 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectRepoNotInOrca({
           owner: slug?.owner ?? 'Unknown',
           repo: slug?.repo ?? row.content.repository ?? 'repository',
-          url: row.content.url ?? null
+          url: row.content.url ?? null,
+          ...(slug ? { row, githubHost: githubHost ?? activeGitHubProjectHost } : {})
         })
         return
       }

@@ -6165,23 +6165,16 @@
           "SkillUpdateStatusSegment": {
             "runningLabel": "Updating skills",
             "runningOne": "Updating {{value0}}…",
-            "runningAria": "Skills updating. Click to open details.",
             "successLabel": "Skills updated",
-            "successAria": "Skills updated. Click to open details.",
-            "attentionAria": "Some skill updates were skipped. Click to open details.",
-            "attentionLabel": "Skills need attention",
             "attentionTooltip": "Some skill updates were skipped — click to see details",
             "runningSkills_one": "Updating {{count}} skill…",
             "runningSkills_other": "Updating {{count}} skills…"
           },
           "UpdateStatusSegment": {
-            "5cd13105a3": "Update failed. Click to expand.",
             "2201df6987": "Update failed — click to see details",
             "8533c12c3c": "Update failed",
-            "962404f68e": "Update ready to install. Click to expand.",
             "248ee5d8ef": "Orca v{{value0}} downloading… {{value1}}%",
             "57a29c3b0e": "Update ready",
-            "fd1d3b3a1d": "Update downloading, {{value0}} percent. Click to expand.",
             "9d13213a56": "Orca v{{value0}} ready to install"
           },
           "WorkspaceSpaceCompactPanel": {
@@ -6490,29 +6483,15 @@
             "server_replaced_explanation": "Orca connects to the host as a different SSH user, or its server was reinstalled. In Settings › Remote Orca Servers, open the ⋯ menu on this server and choose Forget…, then connect the SSH host to pair with its current server."
           },
           "NativeChatResumeStatusSegment": {
-            "tooltip": "Open interrupted agents available to resume",
-            "failedTooltip": "Agents Orca could not resume after the restart. Click for details.",
-            "checkTooltip": "Agents Orca couldn’t resume, or couldn’t confirm it resumed, after the restart. Click for details.",
-            "resumingTooltip": "Restoring interrupted agents and asking them to carry on…",
             "resumingProgressLabel": "Resuming agents {{value0}}/{{value1}}",
-            "resumingProgressAria": "Resuming agents, {{value0}} of {{value1}} done. Click to open details.",
-            "resumedTooltip": "Agents Orca resumed after the restart. Click to see them.",
             "chatsFailedLabel_one": "{{count}} agent failed to resume",
             "chatsFailedLabel_other": "{{count}} agents failed to resume",
-            "chatsFailedAria_one": "{{count}} agent failed to resume. Click for details.",
-            "chatsFailedAria_other": "{{count}} agents failed to resume. Click for details.",
             "resumedLabelCount_one": "{{count}} agent resumed",
             "resumedLabelCount_other": "{{count}} agents resumed",
-            "resumedAriaCount_one": "{{count}} agent resumed. Click to see it.",
-            "resumedAriaCount_other": "{{count}} agents resumed. Click to see them.",
             "checkLabelCount_one": "{{count}} agent to check",
             "checkLabelCount_other": "{{count}} agents to check",
-            "checkAriaCount_one": "{{count}} agent to check after resuming. Click for details.",
-            "checkAriaCount_other": "{{count}} agents to check after resuming. Click for details.",
             "labelCount_one": "{{count}} agent to resume",
-            "labelCount_other": "{{count}} agents to resume",
-            "ariaLabelCount_one": "{{count}} agent available to resume",
-            "ariaLabelCount_other": "{{count}} agents available to resume"
+            "labelCount_other": "{{count}} agents to resume"
           },
           "StatusBarUsageChangeNotices": {
             "compactTitle": "Usage display is now compact",
@@ -15356,10 +15335,6 @@
             "653c105ecc": "More PR actions",
             "f316a8ca2b": "No unresolved comments selected.",
             "d00ebdc402": "Resolve {{value0}} Comments With AI",
-            "5eb2163b6b": "Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads and replies to comments it cannot resolve.",
-            "f273f2271c": "Started the agent. Marked {{value0}} resolved, replied to {{value1}}, skipped {{value2}}, failed {{value3}}.{{value4}}",
-            "aa95b81a3a": "Started the agent. Marked {{value0}} resolved, replied to {{value1}}, skipped {{value2}}, failed {{value3}}.",
-            "495b2f8c4b": "Started the agent, but could not resolve or reply on the selected comments.",
             "review": {
               "auto_retry": "Orca will retry at {{time}}.",
               "open_review": "Open Review",
@@ -15369,12 +15344,16 @@
               "pending": "Syncing…",
               "branch": "Sync Branch"
             },
-            "7e4b2a19c0": "Could not resolve the GitHub PR to reply on.",
             "430f1a62d4": "Could not resolve the selected thread on the host.",
             "updateReactionFailed": "Failed to update reaction.",
             "gitlabMoreActions": "More MR actions",
             "gitlabLinkAnother": "Link another MR",
-            "reviewUpdatedAt": "{{review}} updated {{time}}"
+            "reviewUpdatedAt": "{{review}} updated {{time}}",
+            "5c1e8f0a7d": "Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads.",
+            "3b7d0e95c2": "Started the agent. Threads resolved: {{value0}}, failed: {{value1}}.{{value2}}",
+            "9e41c7a6d8": "Started the agent. Threads resolved: {{value0}}.",
+            "6f2a8d13b4": "Started the agent.",
+            "d84c2f0e61": "Started the agent, but could not resolve the selected threads."
           },
           "CreateHostedReviewComposer": {
             "741ff8a0d2": "Push & Create {{value0}}"
@@ -19891,9 +19870,13 @@
           "failed": "That automation action did not complete."
         },
         "externalScope": {
-          "uncheckedHost": "External automation managers on {{hostLabel}} could not be checked.",
-          "uncheckedHostCount_other": "External automation managers on {{count}} hosts could not be checked.",
-          "uncheckedHostCount_one": "External automation managers on {{count}} host could not be checked."
+          "uncheckedHost": "Couldn't check {{host}}",
+          "retryUncheckedHosts": "Retry",
+          "uncheckedHostActions": "Host actions",
+          "removeNamedUncheckedHost": "Remove {{host}}…",
+          "removeUncheckedHost": "Remove host…",
+          "uncheckedHostCount_one": "Couldn't check {{count}} host",
+          "uncheckedHostCount_other": "Couldn't check {{count}} hosts"
         },
         "enablement": {
           "paused": "Paused"
@@ -20607,7 +20590,9 @@
           "deleteManyDescription_other": "{{count}} artifacts will no longer be available at their public links.",
           "deleteNamedFailed": "Could not delete “{{name}}”.",
           "deleteBatchStopped_one": "Could not delete “{{name}}”. {{count}} more was not deleted.",
-          "deleteBatchStopped_other": "Could not delete “{{name}}”. {{count}} more were not deleted."
+          "deleteBatchStopped_other": "Could not delete “{{name}}”. {{count}} more were not deleted.",
+          "deleted_one": "{{count}} artifact deleted",
+          "deleted_other": "{{count}} artifacts deleted"
         },
         "copySuccess": "Artifact link copied",
         "copyFailed": "Could not copy artifact link",
@@ -23187,7 +23172,8 @@
         "staysDefault": "{{email}} stays the default"
       },
       "workerDock": {
-        "commandOutputPending": "Command output is not available yet.",
+        "commandOutputPending": "No output yet.",
+        "copyCommand": "Copy command",
         "notNow": "Not now",
         "retry": "Retry",
         "dismiss": "Dismiss",
@@ -23725,6 +23711,10 @@
       }
     },
     "settings": {
+      "TerminalRendering": {
+        "boldBrightTitle": "Bold text in bright colors",
+        "boldBrightDescription": "Draw bold text in the bright variant of the eight base ANSI colors. Turn off to keep them in their normal colors."
+      },
       "TerminalInteraction": {
         "copyTrimsGutterDescription": "Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.",
         "copyOnSelectDescription": "Automatically copy text you select in a terminal or chat to the clipboard.",
@@ -23753,7 +23743,10 @@
           "bottom": "bottom",
           "scrollback": "scrollback",
           "snap": "snap",
-          "position": "position"
+          "position": "position",
+          "bold": "bold",
+          "bright": "bright",
+          "ansi": "ansi"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.",
@@ -24282,12 +24275,8 @@
           "updateFailed": "Couldn't update the setting on {{host}}.",
           "recommended": "Recommended",
           "unsupported": "Update Orca on {{host}} to use this setting there.",
-          "confirmTitle": "Delete agent history from deleted workspaces?",
-          "confirmDescription": "Orca will delete Orca, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered.",
           "cancel": "Cancel",
           "turnOn": "Turn on",
-          "title": "Delete agent history when a workspace is deleted",
-          "description": "Orca, Claude Code and Codex chats from deleted workspaces are removed automatically to free disk space. They can't be recovered.",
           "codexHistoryBadge": "Codex history: {{size}}",
           "codexHistoryBadgeAtLeast": "Codex history: {{size}}+",
           "codexHistoryTooltip": "Space Codex uses for its own chat history on {{host}}, including chats from workspaces you still have.",
@@ -24296,7 +24285,19 @@
           "transcripts": "transcripts",
           "diskSpace": "disk space",
           "cleanup": "cleanup",
-          "chatHistory": "delete chat history"
+          "chatHistory": "delete chat history",
+          "orcaConfirmTitle": "Delete Orca chats from deleted workspaces?",
+          "orcaConfirmDescription": "Orca will delete its chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered.",
+          "cliConfirmTitle": "Delete Claude Code and Codex history from deleted workspaces?",
+          "cliConfirmDescription": "Orca will delete Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered.",
+          "cliTitle": "Delete Claude Code and Codex history when a workspace is deleted",
+          "cliDescription": "Claude Code and Codex transcripts from deleted workspaces are removed automatically to free disk space. They can't be recovered.",
+          "orcaTitle": "Delete Orca chats when a workspace is deleted",
+          "orcaDescription": "Orca chats from deleted workspaces are removed automatically to free disk space. They can't be recovered.",
+          "legacyTitle": "Delete agent history when a workspace is deleted",
+          "legacyDescription": "Orca, Claude Code and Codex chats from deleted workspaces are removed automatically to free disk space. They can't be recovered.",
+          "legacyConfirmTitle": "Delete agent history from deleted workspaces?",
+          "legacyConfirmDescription": "Orca will delete Orca, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered."
         }
       },
       "notifications": {
@@ -25773,6 +25774,15 @@
       "currentLogin": "Current agy login",
       "currentNotSaved": "Current agy login · not saved",
       "noEmailNotSaved": "agy didn't report an email · not saved",
+      "adcAuth": "AGY_ADC_AUTH is set, so agy and chats use gcloud · unset it to use a Google account",
+      "adcAuthTerminal": "AGY_ADC_AUTH is set, so agy in the terminal uses gcloud · unset it to use a Google account",
+      "adcTitle": "gcloud credentials",
+      "environment": "Environment",
+      "googleLogin": "Google login",
+      "expired": "Expired",
+      "expiredUnused": "Expired {{date}} · not saved",
+      "expiredOn": "Expired {{date}}",
+      "signInAgain": "Sign in again",
       "saveShort": "Save",
       "chatTitle": "Antigravity Chat",
       "terminalTitle": "agy in the terminal",
@@ -26343,9 +26353,7 @@
       "serverGuidance": "Stop the server from the terminal or service that started it, then retry. Connected devices will disconnect.",
       "mixedGuidance": "Close any other Orca windows and stop the server from the terminal or service that started it. Connected devices will disconnect. Then retry.",
       "instanceGuidance": "Quit other Orca instances, then retry. Your downloaded update will be kept ready.",
-      "waitingAriaLabel": "Update waiting for other Orca instances. Click to expand.",
-      "preparingLabel": "Preparing update",
-      "preparingAriaLabel": "Preparing update. Click to expand."
+      "preparingLabel": "Preparing update"
     },
     "wslMoveInstallHeld": "A project is moving to its WSL host. Install the update once the move finishes.",
     "wslMoveUndoInstallHeld": "A project is coming back from its WSL host. Install the update once that finishes.",
@@ -26803,13 +26811,15 @@
     "killFailed": "The terminal could not be ended. Last-observed sessions are retained.",
     "owner": {
       "orca": "Orca",
+      "browser": "Browser",
       "agents": "Agents",
       "otherTerminals": "Other terminals",
-      "privateBytes": "Committed by Orca, agents and terminals"
+      "privateBytes": "Committed by Orca, browser, agents and terminals"
     },
     "chatRow": {
       "tooltip": "{{agent}} chat, including the processes running under it"
     },
+    "browserProcesses": "Browser tabs",
     "sharedAgentProcesses": "Shared agent processes"
   },
   "browserExtensions": {
@@ -28095,6 +28105,7 @@
       "avatarHomeUnreadable": "Couldn't read the saved picture. Choose it again.",
       "folderNotOwned": "Couldn't verify this bot's folder.",
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
+      "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
       "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again."
     },
     "slack": {
@@ -31491,17 +31502,11 @@
     "copyCommand": "Copy",
     "manualHint": "Run in a terminal:",
     "noOutput": "The command printed nothing.",
-    "heading_one": "{{count}} CLI update available",
-    "heading_other": "{{count}} CLI updates available",
     "updateAll": "Update all",
     "thisComputer": "This computer",
     "statusUpdating": "Updating CLIs",
-    "statusUpdatingTooltip": "Agent CLI updates are running",
-    "statusFailed": "CLI update failed",
-    "statusFailedTooltip": "Open to see what went wrong",
     "statusCount_one": "{{count}} CLI update",
     "statusCount_other": "{{count}} CLI updates",
-    "statusTooltip": "Newer agent CLI versions are out",
     "failedButton": "Update failed",
     "failedChip": "update failed",
     "failedChipLabel": "Update failed: view error",
@@ -31524,7 +31529,13 @@
     "toastFailedCount_one": "{{count}} update failed",
     "toastFailedCount_other": "{{count}} updates failed",
     "toastClose": "Close",
-    "queued": "Queued"
+    "queued": "Queued",
+    "sectionHeading": "CLIs",
+    "failedStatus": "Failed",
+    "cliOnHost": "{{cli}} on {{host}}",
+    "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
+    "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
+    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",
@@ -31608,5 +31619,44 @@
     "itemNeedsYou": "Needs you",
     "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
     "toDo": "To do"
+  },
+  "orchestration": {
+    "progressNote": {
+      "earlierSuffix": "(earlier note)",
+      "fromSuffix": "(note from {{clock}})"
+    }
+  },
+  "statusBar": {
+    "attention": {
+      "agents": "Agents",
+      "updates": "Updates",
+      "resume": "Resume",
+      "resumeAll": "Resume all",
+      "retry": "Retry",
+      "open": "Open",
+      "orca": "Orca",
+      "servers": "Servers",
+      "skills": "Skills",
+      "resumingProgress": "Resuming {{done}}/{{total}}",
+      "updatesCount_one": "{{count}} update",
+      "updatesCount_other": "{{count}} updates",
+      "ariaWithMore": "{{headline}}, more waiting",
+      "popoverLabel": "Agents and updates",
+      "actionFor": "{{action}}, {{name}}",
+      "toCheck_one": "{{count}} to check",
+      "toCheck_other": "{{count}} to check",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "resumed_one": "{{count}} resumed",
+      "resumed_other": "{{count}} resumed",
+      "showAgents": "Show agents",
+      "updatesNeedAttention_one": "{{count}} update needs attention",
+      "updatesNeedAttention_other": "{{count}} updates need attention",
+      "updatesWithAttention": "{{updates}}, {{attention}}",
+      "needAttention_one": "{{count}} needs attention",
+      "needAttention_other": "{{count}} need attention",
+      "busy": "Busy",
+      "busyOn": "Busy: {{names}}"
+    }
   }
 }

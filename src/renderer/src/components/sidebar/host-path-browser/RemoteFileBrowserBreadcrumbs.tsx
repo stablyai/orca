@@ -1,7 +1,10 @@
 import React from 'react'
 import { ChevronRight, ArrowUp, Home } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { driveBreadcrumbPath, splitBrowsePath } from './remote-file-browser-drive-paths'
+import {
+  driveBreadcrumbPath,
+  splitBrowsePath
+} from '../../../../../shared/file-access/host-browse-paths'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 
 type RemoteFileBrowserBreadcrumbsProps = {

@@ -5,7 +5,7 @@ import {
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import { fetchGoogleIdentity } from './google-userinfo-identity'
-import { AntigravityRewrittenLoginIdentity } from './native-account-rewritten-login'
+import * as saved from './native-account-rewritten-login'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault,
@@ -40,8 +40,9 @@ export class AntigravityAccountService {
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
   private readonly logins: AntigravityLoginReader
-  private readonly rewrittenLogins = new AntigravityRewrittenLoginIdentity(
-    () => this.lookupIdentity
+  private readonly rewrittenLogins = new saved.AntigravityRewrittenLoginIdentity(
+    () => this.lookupIdentity,
+    () => this.now()
   )
 
   constructor(
@@ -79,8 +80,8 @@ export class AntigravityAccountService {
 
   private async listKeychainLogin(fingerprint: string, persist: boolean) {
     const vault = await this.store.read()
-    const login = (await this.logins.known(vault, fingerprint, persist)) ?? 'unread'
-    return antigravityAccountState(vault, login, Boolean(this.launchRestore))
+    const login = await this.logins.listed(vault, fingerprint, persist)
+    return antigravityAccountState(vault, login, Boolean(this.launchRestore), this.now())
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -105,16 +106,20 @@ export class AntigravityAccountService {
     return this.serialize(async () => this.state(await this.reconcile()))
   }
 
-  addCurrentAccount(): Promise<AntigravityAccountState> {
+  addCurrentAccount(options?: saved.AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
       const { vault, current } = await this.reconcile()
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
-      if (vault.accounts.some((entry) => this.matches(entry, current))) {
+      const existing = vault.accounts.find((entry) => this.matches(entry, current))
+      if (existing) {
+        if (await this.logins.savedAs(vault, existing.id, options?.replacing)) {
+          await this.store.write(vault)
+        }
         return this.state({ vault, current })
       }
-      const identity = current.identity ?? (await this.lookupIdentity(current.accessToken))
+      const identity = await this.rewrittenLogins.identifyToSave(current, options)
       if (!current.identity && (await this.backend.read())?.contents !== current.contents) {
         throw new Error('The native Antigravity account changed. Save the current account again.')
       }
@@ -124,8 +129,8 @@ export class AntigravityAccountService {
         const timestamp = this.now()
         latest.accounts.push({
           id: randomUUID(),
-          email: identity.email,
-          subject: identity.subject,
+          email: identity?.email ?? null,
+          subject: identity?.subject ?? null,
           authMethod: current.authMethod,
           credentials: current.contents,
           createdAt: timestamp,
@@ -133,6 +138,8 @@ export class AntigravityAccountService {
         })
       }
       this.updateSnapshot(latest, identified)
+      const kept = latest.accounts.find((entry) => this.matches(entry, identified))
+      await this.logins.savedAs(latest, kept?.id, options?.replacing)
       await this.store.write(latest)
       return this.state({ vault: latest, current: identified })
     })
@@ -329,7 +336,7 @@ export class AntigravityAccountService {
     current: AntigravityNativeCredential | null
   }): AntigravityAccountState {
     const login = current ? this.logins.view(vault, current) : null
-    return antigravityAccountState(vault, login, Boolean(this.launchRestore))
+    return antigravityAccountState(vault, login, Boolean(this.launchRestore), this.now())
   }
 
   private serialize<T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> {

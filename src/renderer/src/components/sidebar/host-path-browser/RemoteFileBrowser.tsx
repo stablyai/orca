@@ -1,15 +1,14 @@
+import {
+  joinHostBrowsePath,
+  parentHostBrowsePath
+} from '../../../../../shared/file-access/host-browse-paths'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LoaderCircle, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import {
-  filterEntries,
-  joinPath,
-  parentPath,
-  type DirEntry
-} from './remote-file-browser-entry-actions'
+import { filterEntries, type DirEntry } from './remote-file-browser-entry-actions'
 import { RemoteFileBrowserBreadcrumbs } from './RemoteFileBrowserBreadcrumbs'
 import { RemoteFileBrowserEntryList } from './RemoteFileBrowserEntryList'
 import { initialRemoteFileBrowserHighlight } from './remote-file-browser-highlight'
@@ -167,7 +166,7 @@ export function RemoteFileBrowser({
 
   const navigateInto = useCallback(
     (name: string) => {
-      navigate(joinPath(resolvedPath, name, pathFlavor))
+      navigate(joinHostBrowsePath(resolvedPath, name, pathFlavor))
     },
     [resolvedPath, navigate, pathFlavor]
   )
@@ -176,7 +175,7 @@ export function RemoteFileBrowser({
     if (resolvedPath === '/') {
       return
     }
-    navigate(parentPath(resolvedPath, pathFlavor))
+    navigate(parentHostBrowsePath(resolvedPath, pathFlavor))
   }, [resolvedPath, navigate, pathFlavor])
 
   const filteredEntries = useMemo(() => filterEntries(entries, filter), [entries, filter])
@@ -229,7 +228,7 @@ export function RemoteFileBrowser({
       clickTimerRef.current = setTimeout(() => {
         clickTimerRef.current = null
         if (entry.isDirectory) {
-          navigate(joinPath(listParentPath, entry.name, pathFlavor))
+          navigate(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
         } else {
           triggerFileHint()
         }
@@ -247,7 +246,7 @@ export function RemoteFileBrowser({
         clearTimeout(clickTimerRef.current)
         clickTimerRef.current = null
       }
-      onSelect(joinPath(listParentPath, entry.name, pathFlavor))
+      onSelect(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
     },
     [listParentPath, onSelect, preview?.loading, pathFlavor]
   )
