@@ -26,9 +26,8 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
 type CatchUp = { clientMessageId: string; text: string | null }
 
 export async function readReplacementCatchUp(
-  journal: Pick<AgentSessionJournal, 'reads'>,
+  journal: Pick<AgentSessionJournal, 'reads' | 'stateDirectory'>,
   input: {
-    stateDirectory: string
     sessionId: string
     wslDistro: string | null
     linkId: string
@@ -52,7 +51,6 @@ export async function readReplacementCatchUp(
     context,
     journal,
     sessionId: input.sessionId,
-    stateDirectory: input.stateDirectory,
     wslDistro: input.wslDistro,
     allowExcerpt: true
   })

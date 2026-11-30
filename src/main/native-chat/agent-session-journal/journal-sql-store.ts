@@ -72,6 +72,10 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private listener: ((commit: JournalWriterCommit) => void) | undefined
   readonly epochReplacements = new JournalEpochReplacements()
 
+  get stateDirectory(): string {
+    return this.database.stateDirectory
+  }
+
   private constructor(
     private readonly database: JournalSqlDatabase,
     readonly identity: AgentSessionJournalIdentity,

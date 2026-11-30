@@ -73,6 +73,7 @@ export async function beginStructuredAgentSessionInputHandover(
     })
     return null
   }
+  const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
     {
       sessionId,
@@ -80,10 +81,9 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: await deps.failureTextContext(sessionId),
+      failureTextContext: failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
-      contextStateDirectory: deps.contextStateDirectory,
 
       admitFreshInput: async (enqueue, signal, prepare, kind = 'fresh') => {
         let admission: StructuredAgentSessionInputAdmission | undefined

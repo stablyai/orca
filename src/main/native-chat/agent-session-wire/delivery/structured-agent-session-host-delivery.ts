@@ -150,7 +150,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     conversationFence: (id) => structuredAgentSessionConversationFence(deps.store, id),
     closeWhatTheUserClosed: (sessionId) => closeWhatTheUserClosed(deps, sessions, sessionId),
     turnContext: deps.turnContext,
-    contextStateDirectory: deps.journalDatabase.stateDirectory,
     failureTextContext: async (sessionId) =>
       readStructuredAgentSessionFailureWordsContext(
         deps.store.getConversation(sessionId),

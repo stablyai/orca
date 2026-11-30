@@ -61,7 +61,6 @@ export function continuationContextReader(
       context,
       journal: session.journal,
       sessionId: input.sessionId,
-      stateDirectory: deps.journalDatabase.stateDirectory,
       wslDistro: record.location.wslDistro
     })
   }
@@ -71,17 +70,16 @@ export async function writeContinuationContext({
   context,
   journal,
   sessionId,
-  stateDirectory,
   wslDistro,
   allowExcerpt
 }: {
   context: JournalContinuationContext
-  journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads'>
+  journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads' | 'stateDirectory'>
   sessionId: string
-  stateDirectory: string
   wslDistro: string | null
   allowExcerpt?: true
 }): Promise<AgentSessionContinuationContext> {
+  const { stateDirectory } = journal
   // A large tool output or patch arrives as an excerpt; its whole text streams into the file.
   const markers = new ContinuedTranscriptMarkers()
   const items = [...context.items]

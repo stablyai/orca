@@ -347,7 +347,6 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
-  contextStateDirectory?: string
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<

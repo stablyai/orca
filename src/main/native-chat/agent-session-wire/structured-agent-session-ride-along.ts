@@ -40,9 +40,7 @@ export type StructuredAgentSessionRideAlong = {
 // Synchronous to the pending write: a yield before it lets the loop hand over a settled send again.
 export function structuredAgentSessionRideAlong(
   ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'journal' | 'turnContext'> &
-    Partial<
-      Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions' | 'contextStateDirectory'>
-    >,
+    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions'>>,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): StructuredAgentSessionRideAlong {
@@ -82,13 +80,11 @@ export function structuredAgentSessionRideAlong(
   return {
     claim: async (fence, scope) => {
       const record = ctx.record?.()
-      const stateDirectory = ctx.contextStateDirectory
       const link = replacementOwingCatchUp(record)
       let pendingCatchUp: ReturnType<typeof readReplacementCatchUp> | null = null
       if (
         record &&
         link &&
-        stateDirectory &&
         scope.kind === 'thread' &&
         agentSessionSendDeliversStoppedHistory(submission, body)
       ) {
@@ -96,7 +92,6 @@ export function structuredAgentSessionRideAlong(
           replacement = {
             linkId: link.linkId,
             pending: readReplacementCatchUp(ctx.journal, {
-              stateDirectory,
               sessionId: ctx.sessionId,
               wslDistro: record.location.wslDistro,
               linkId: link.linkId,

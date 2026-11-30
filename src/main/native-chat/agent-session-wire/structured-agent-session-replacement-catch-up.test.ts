@@ -90,7 +90,7 @@ it('carries the earlier journal once for a replacement, including after it has b
       )
       const claim = async (id: string, body: AgentJournalMessageItem, fence: number) => {
         const rideAlong = structuredAgentSessionRideAlong(
-          { sessionId, journal, contextStateDirectory: stateDirectory, record: () => record },
+          { sessionId, journal, record: () => record },
           submission(id),
           body
         )
