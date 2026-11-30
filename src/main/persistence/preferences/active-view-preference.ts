@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
 import { isTopLevelView } from '../../../shared/ui-chrome/top-level-view'
 
@@ -118,9 +119,13 @@ export class ActiveViewPreference {
       }
       this.inFlightTmpFile = tmpFile
       try {
-        await rename(tmpFile, this.file)
-        renamed = true
-        if (generation === this.writeGeneration) {
+        // Rechecked before every Windows retry: a backoff can span a sync flush that wrote a fresher view.
+        renamed = await renameFileWithWindowsRetryAsync(
+          tmpFile,
+          this.file,
+          () => generation === this.writeGeneration
+        )
+        if (renamed && generation === this.writeGeneration) {
           this.persistedActiveView = activeView
         }
       } catch (err) {
@@ -170,8 +175,16 @@ export class ActiveViewPreference {
     }
     mkdirSync(dirname(this.file), { recursive: true })
     const tmpFile = `${this.file}.${process.pid}.${this.writeGeneration}.tmp`
-    writeFileSync(tmpFile, serializeActiveView(this.activeView), 'utf-8')
-    renameSync(tmpFile, this.file)
+    try {
+      writeFileSync(tmpFile, serializeActiveView(this.activeView), 'utf-8')
+      renameSync(tmpFile, this.file)
+    } catch (error) {
+      // Why: the name carries pid and generation, so a failed publish's temp file is never reused.
+      try {
+        unlinkSync(tmpFile)
+      } catch {}
+      throw error
+    }
     this.persistedActiveView = this.activeView
   }
 
