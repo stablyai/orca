@@ -1,5 +1,4 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { translate } from '@/i18n/i18n'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store/index'
 import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
@@ -12,38 +11,8 @@ import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../..
 import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-
-/** A viewed teammate's pane shows the PTY their list names, or nothing: it never starts one. */
-function attachViewedTeammatePty(session: ConnectPanePtySession, ptyId: string | null): void {
-  if (!ptyId) {
-    session.reportError(
-      translate('bots.people.terminalNotRunning', 'This terminal is no longer running.')
-    )
-    return
-  }
-  const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
-  session.transport.attach({
-    existingPtyId: ptyId,
-    cols: session.cols,
-    rows: session.rows,
-    callbacks: outputCallbacks.callbacks
-  })
-}
 
 export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
-  // Before any spawn path: nothing starts in a viewed teammate's workspace from here.
-  if (isPersonWorkspaceKey(session.deps.worktreeId)) {
-    const restored =
-      session.deps.restoredLeafId && session.deps.restoredPtyIdByLeafId
-        ? session.deps.restoredPtyIdByLeafId[session.deps.restoredLeafId]
-        : null
-    const listed = useAppStore
-      .getState()
-      .tabsByWorktree[session.deps.worktreeId]?.find((t) => t.id === session.deps.tabId)?.ptyId
-    attachViewedTeammatePty(session, restored ?? listed ?? null)
-    return
-  }
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
   if (session.pendingReplacedPtyId) {
     session.startFreshSpawn()

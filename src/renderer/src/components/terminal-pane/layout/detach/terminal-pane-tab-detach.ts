@@ -19,8 +19,6 @@ import {
   settleHostPaneMove
 } from '@/runtime/hosted-terminals/actions/web-runtime-leaf-move'
 import { resolveHostTabDropTarget } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import { moveViewedTeammateLeafToNewTab } from '@/runtime/teammate-view/teammate-view-mutations'
 
 export type TerminalPaneTabDetachStore = Pick<
   AppState,
@@ -151,29 +149,6 @@ async function moveLeafToNewTab(
   }
 
   const livePtyId = args.livePtyId ?? persistedPtyId ?? null
-  if (isPersonWorkspaceKey(args.worktreeId) && livePtyId !== null) {
-    args.persistLayoutSnapshot()
-    const request: TerminalLeafMoveRequest = {
-      worktreeId: args.worktreeId,
-      sourceTabId: args.sourceTabId,
-      targetTabId: toWebTerminalSurfaceTabId(createBrowserUuid()),
-      leafId,
-      ptyId: livePtyId
-    }
-    const outcome = await moveViewedTeammateLeafToNewTab(
-      args.worktreeId,
-      request,
-      args.targetGroupId,
-      args.targetIndex
-    )
-    if (outcome !== 'moved') {
-      if (!args.targetTabId) {
-        reportMoveFailed()
-      }
-      return null
-    }
-    return applyMove(args, request, false, request.ptyId)
-  }
   const paneMoveHost =
     !ORCA_LAYOUT_OWNER_IS_MAIN && livePtyId !== null && isWebTerminalSurfaceTabId(args.sourceTabId)
       ? await resolvePaneMoveHost(args.worktreeId)

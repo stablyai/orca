@@ -9,6 +9,7 @@
 //        'list-gone'   the host refused or ended their list (access removed, an older host)
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
+// The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
@@ -18,14 +19,20 @@ import {
   personWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { Bot } from '../../../../shared/bot-types'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import {
   readLocalRuntimeCapabilities,
   readLocalRuntimeCapabilitiesOrUnknown,
   subscribeLocalRuntimeCapabilityObservation
 } from '../hosts/capabilities/local-runtime-capabilities'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime-compatibility-probe'
+import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
-import { settleViewedTeammateEdits } from './teammate-view-close'
 
 export type TeammateViewEntry = 'people-row' | 'row-menu'
 export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
@@ -75,27 +82,28 @@ export function viewTeammateWorkspace(
   if (state.activeWorktreeId === view) {
     return
   }
-  const show = (): void => {
-    const current = useAppStore.getState()
-    // Switching teammate A -> teammate B preserves the owner's original workspace as the return target.
-    const returnTarget =
-      current.activeWorktreeId && !isPersonWorkspaceKey(current.activeWorktreeId)
-        ? {
-            worktreeId: current.activeWorktreeId,
-            workspaceKey: current.activeWorkspaceKey,
-            executionHostId: current.activeWorkspaceExecutionHostId,
-            activeRepoId: current.activeRepoId
-          }
-        : current.teammateViewReturnTarget
-    current.setTeammateViewReturnTarget(returnTarget)
-    current.setActiveWorktree(view, LOCAL_EXECUTION_HOST_ID)
-    noteTeammateWorkspaceShown(view)
+  // Switching teammate A -> teammate B preserves the owner's original workspace as the return target.
+  const returnTarget =
+    state.activeWorktreeId && !isPersonWorkspaceKey(state.activeWorktreeId)
+      ? {
+          worktreeId: state.activeWorktreeId,
+          workspaceKey: state.activeWorkspaceKey,
+          executionHostId: state.activeWorkspaceExecutionHostId,
+          activeRepoId: state.activeRepoId
+        }
+      : state.teammateViewReturnTarget
+  state.setTeammateViewReturnTarget(returnTarget)
+  // Their workspace exists already: looking is never its first open, so nothing seeds a terminal.
+  if (!Object.hasOwn(state.tabsByWorktree, view)) {
+    const none: TerminalTab[] = []
+    useAppStore.setState((current) => ({
+      tabsByWorktree: replaceTabBuckets(current.tabsByWorktree, [[view, none]])
+    }))
   }
-  if (state.activeWorktreeId && isPersonWorkspaceKey(state.activeWorktreeId)) {
-    settleViewedTeammateEdits(state.activeWorktreeId, show)
-  } else {
-    show()
-  }
+  // The status probe a paired call makes first, made now so the view's facts are known when drawn.
+  void ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)).catch(() => null)
+  state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
+  noteTeammateWorkspaceShown(view)
 }
 
 /** Restores the owner's previous workspace (or the viewed teammate's Home fallback). */
@@ -113,37 +121,28 @@ export function endTeammateView(
   if (active !== homeOrView && activeHome !== homeOrView) {
     return
   }
-  const leave = (): void => {
-    const current = useAppStore.getState()
-    const target = current.teammateViewReturnTarget
-    const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
-    const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
-    const executionHostId =
-      useHome && target?.worktreeId !== activeHome
-        ? LOCAL_EXECUTION_HOST_ID
-        : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
-    const matchedTarget = target && target.worktreeId === worktreeId ? target : null
-    current.setTeammateViewReturnTarget(null)
-    if (!worktreeId) {
-      return
-    }
-    current.setActiveWorktree(worktreeId, executionHostId, {
-      skipActivationSpawn: true,
-      ...(matchedTarget
-        ? {
-            stateTransition: () => ({
-              activate: true,
-              patch: { activeRepoId: matchedTarget.activeRepoId }
-            })
-          }
-        : {})
-    })
-    onLeft?.()
+  const target = state.teammateViewReturnTarget
+  const useHome = (exit === 'agent-row' || exit === 'pick-self') && activeHome !== null
+  const worktreeId = useHome ? activeHome : (target?.worktreeId ?? activeHome)
+  const executionHostId =
+    useHome && target?.worktreeId !== activeHome
+      ? LOCAL_EXECUTION_HOST_ID
+      : (target?.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
+  const matchedTarget = target && target.worktreeId === worktreeId ? target : null
+  state.setTeammateViewReturnTarget(null)
+  if (!worktreeId) {
+    return
   }
-  // A list that is gone takes their open files with it; there is nothing left to save them to.
-  if (exit === 'list-gone') {
-    leave()
-  } else {
-    settleViewedTeammateEdits(active, leave)
-  }
+  state.setActiveWorktree(worktreeId, executionHostId, {
+    skipActivationSpawn: true,
+    ...(matchedTarget
+      ? {
+          stateTransition: () => ({
+            activate: true,
+            patch: { activeRepoId: matchedTarget.activeRepoId }
+          })
+        }
+      : {})
+  })
+  onLeft?.()
 }

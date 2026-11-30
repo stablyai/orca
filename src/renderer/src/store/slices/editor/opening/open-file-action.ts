@@ -15,7 +15,6 @@ import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent, EditorOpenResult } from '../types/editor-open-link-intent'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 
 export function createOpenFileAction(
   set: EditorSet,
@@ -29,16 +28,6 @@ export function createOpenFileAction(
     onShown?: (result: EditorOpenResult | null) => void
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
-    if (isPersonWorkspaceKey(editorItemWorktreeId) && file.relativePath) {
-      // A viewed teammate's workspace opens files in their host tab list so both people see the tab.
-      void import('@/runtime/teammate-view/teammate-view-mutations').then(
-        ({ openViewedTeammateFile }) =>
-          openViewedTeammateFile(editorItemWorktreeId, file, {
-            activate: options?.selection !== 'none'
-          })
-      )
-      return { fileId: file.filePath, result: null }
-    }
     const intent = editorPlacementIntent(get, editorItemWorktreeId)
     const scratch: OpenFileApplyScratch = {
       editorItemFileId: file.filePath,

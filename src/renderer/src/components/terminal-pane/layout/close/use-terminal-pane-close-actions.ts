@@ -19,8 +19,6 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-la
 import { sendUserPaneCloseToLayoutOwner } from './layout-owner-pane-close-command'
 import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/terminal-tab-close-intent'
 import type { useTerminalPaneTabDetachActions } from '../detach/use-terminal-pane-tab-detach-actions'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import { closeViewedTeammatePane } from '@/runtime/teammate-view/teammate-view-close'
 
 export function useTerminalPaneCloseActions(controller: TerminalPaneBindingController) {
   const confirmedCloseRef = useRef<(() => void) | null>(null)
@@ -109,17 +107,6 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
       if (!manager) {
         return
       }
-      if (isPersonWorkspaceKey(worktreeId)) {
-        if (reason === 'user') {
-          const leafId = manager.getLeafId(paneId)
-          if (leafId && manager.getPanes().length > 1) {
-            closeViewedTeammatePane(worktreeId, tabId, leafId)
-          } else {
-            onCloseTab(reason)
-          }
-        }
-        return
-      }
       if (manager.getPanes().length <= 1) {
         onCloseTab(reason)
         return
@@ -164,7 +151,7 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
   )
   const handleRequestClosePane = useCallback(
     (paneId: number) => {
-      if (isPersonWorkspaceKey(worktreeId) || (managerRef.current?.getPanes().length ?? 0) <= 1) {
+      if ((managerRef.current?.getPanes().length ?? 0) <= 1) {
         executeClosePane(paneId, 'user')
         return
       }

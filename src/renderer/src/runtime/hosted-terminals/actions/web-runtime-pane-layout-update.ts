@@ -13,8 +13,6 @@ import {
   isWebRuntimeSessionActive
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { updateViewedTeammatePaneLayout } from '../../teammate-view/teammate-view-mutations'
 
 // Push remote geometry to its host or the next authoritative snapshot reverts it.
 export async function updateWebRuntimePaneLayout(args: {
@@ -26,9 +24,6 @@ export async function updateWebRuntimePaneLayout(args: {
   titlesByLeafId?: Record<string, string>
   renamedLeafIds?: string[]
 }): Promise<boolean> {
-  if (isPersonWorkspaceKey(args.worktreeId)) {
-    return updateViewedTeammatePaneLayout({ ...args, worktreeId: args.worktreeId })
-  }
   // Why: a twin's edit must not reach either host on a guess; it stays local until one is chosen.
   const environmentId = runtimeEnvironmentIdUnlessTwin(
     useAppStore.getState(),

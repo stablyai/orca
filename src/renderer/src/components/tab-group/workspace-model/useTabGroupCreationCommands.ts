@@ -17,8 +17,6 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { translate } from '@/i18n/i18n'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { createViewedTeammateTerminal } from '../../../runtime/teammate-view/teammate-view-mutations'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 
 export function useTabGroupCreationCommands({
@@ -123,13 +121,6 @@ export function useTabGroupCreationCommands({
     },
     newTerminalWithShell: (shellOverride: string) => {
       void (async () => {
-        if (isPersonWorkspaceKey(worktreeId)) {
-          await createViewedTeammateTerminal(worktreeId, {
-            targetGroupId: groupId,
-            shell: shellOverride
-          })
-          return
-        }
         const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
           useAppStore.getState(),
           worktreeId

@@ -31,11 +31,6 @@ import { isBotChatTab } from '@/components/bots/bot-workspace'
 import { getActiveTabNavOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import {
-  closeViewedTeammateSurfaceTarget,
-  closeViewedTeammateTab
-} from '@/runtime/teammate-view/teammate-view-close'
 
 export type WorkspaceTabTarget =
   | { kind: 'tab'; worktreeId: string; tabId: string }
@@ -180,9 +175,6 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       if (isFloatingWorkspacePanelFocused()) {
         return false
       }
-      if (state.activeWorktreeId && isPersonWorkspaceKey(state.activeWorktreeId)) {
-        return closeViewedTeammateSurfaceTarget(state, state.activeWorktreeId, command.context)
-      }
       if (closeFocusedSplitLanding(state)) {
         return true
       }
@@ -212,13 +204,6 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       return false
     }
     if (isBotChatTab(tab)) {
-      return true
-    }
-    if (isPersonWorkspaceKey(target.worktreeId)) {
-      if ((command.bulk || command.skipEmptyCheck) && tab.isPinned) {
-        return true
-      }
-      closeViewedTeammateTab(target.worktreeId, tab)
       return true
     }
     const commands = createWorkspaceTabCloseCommands({

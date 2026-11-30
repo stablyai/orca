@@ -13,7 +13,7 @@ import { useRadixBodyPointerEventsRecovery } from './useRadixBodyPointerEventsRe
 import { useOsc52ClipboardDefaultOnNotice } from '../components/terminal-pane/clipboard/osc52-clipboard-default-on-notice'
 import { useWindowsTerminalFontWeightNotice } from '../components/terminal-pane/appearance/windows-terminal-font-weight-notice'
 import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-session-tabs-sync/use-local-structured-session-tabs-sync'
-import { useTeammateViewMirror } from '../runtime/teammate-view/teammate-view-mirror'
+import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-lifetime'
 import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { useLegacyChatRenameMigration } from '../runtime/native-chat/naming/legacy-chat-rename-migration'
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
@@ -40,7 +40,7 @@ export function useAppShellServices(): void {
   useClosedEditorTabCleanup()
   useRadixBodyPointerEventsRecovery()
   useLocalStructuredSessionTabsSync()
-  useTeammateViewMirror()
+  useTeammateViewLifetime()
   useBotHomeTabPlacement()
   useHostStructuredAgentsSync()
   useLegacyChatRenameMigration()

@@ -129,12 +129,6 @@ export abstract class RuntimeSessionTabsInventoryPublication extends OrcaRuntime
     return !!inventory && !this.knowsTerminalHostOutside(inventory.queriedHostIds)
   }
 
-  /** Refreshes and broadcasts a headless workspace's session.tabs snapshot after a layout.apply write. */
-  publishHeadlessWorkspaceTabs(worktreeId: string): void {
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
-    this.notifyMobileSessionTabsChanged(worktreeId)
-  }
-
   /** Whether a terminal could live on a known host the local census never asks. */
   knowsNonLocalTerminalHost(): boolean {
     return this.knowsTerminalHostOutside(new Set([LOCAL_EXECUTION_HOST_ID]))

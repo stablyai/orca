@@ -11,8 +11,6 @@ import {
   captureRuntimeEnvironmentCall,
   isWebRuntimeSessionActive
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { setViewedTeammateTabProps } from '../../teammate-view/teammate-view-mutations'
 
 // Push color/pin to the authoritative host for persistence; undefined means unchanged.
 export function setWebRuntimeTabProps(args: {
@@ -23,9 +21,6 @@ export function setWebRuntimeTabProps(args: {
   viewMode?: 'terminal' | 'chat'
   customTitle?: string | null
 }): boolean {
-  if (isPersonWorkspaceKey(args.worktreeId)) {
-    return setViewedTeammateTabProps({ ...args, worktreeId: args.worktreeId })
-  }
   const environmentId = runtimeEnvironmentIdUnlessTwin(
     useAppStore.getState(),
     args.worktreeId,

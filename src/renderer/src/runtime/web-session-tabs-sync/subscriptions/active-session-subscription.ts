@@ -47,6 +47,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { noteSessionTabsStreamEnded } from './session-tabs-stream-ends'
 
 type Ref<T> = { current: T }
 
@@ -219,6 +220,11 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
+  const streamEnded = (ended: () => void): void => {
+    ended()
+    noteSessionTabsStreamEnded({ environmentId, worktreeId: activeWorktreeId })
+  }
+
   const parking = installWindowVisibilitySubscriptionParking([
     {
       subscribe: (isCurrent, { ended }) =>
@@ -241,11 +247,11 @@ export function installActiveSessionTabsSubscription({
               }
               if (response.ok === false) {
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
-                ended()
+                streamEnded(ended)
                 return
               }
               if (isSessionTabsStreamEnd(response.result)) {
-                ended()
+                streamEnded(ended)
                 return
               }
               const event = response.result as SessionTabsStreamEvent
@@ -278,7 +284,7 @@ export function installActiveSessionTabsSubscription({
             },
             onClose: () => {
               if (isCurrent()) {
-                ended()
+                streamEnded(ended)
               }
             }
           }

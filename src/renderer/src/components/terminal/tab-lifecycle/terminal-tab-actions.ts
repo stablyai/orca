@@ -38,8 +38,6 @@ import {
   validatePrecomputedTerminalCloseState,
   type PrecomputedTerminalCloseState
 } from './terminal-close-target'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { closeViewedTeammateTab } from '@/runtime/teammate-view/teammate-view-close'
 
 type CloseTerminalTabOptions = {
   force?: boolean
@@ -93,18 +91,6 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
     return
   }
   const { worktreeId: owningWorktreeId, terminalTabId } = target
-  if (isPersonWorkspaceKey(owningWorktreeId)) {
-    // A viewed teammate's terminal closes only in their host tab list, never through this window's PTY teardown.
-    if (options.reason === 'user') {
-      closeViewedTeammateTab(owningWorktreeId, {
-        id: terminalTabId,
-        entityId: terminalTabId,
-        contentType: 'terminal'
-      })
-    }
-    options?.onClosed?.()
-    return
-  }
   // Unrouted closes still prune and record locally; unproven-host PTY teardown fails closed independently.
   const worktreeRoute = resolveTerminalCloseRoute(state, owningWorktreeId, terminalTabId)
 

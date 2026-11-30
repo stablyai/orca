@@ -29,10 +29,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { PreviewTerminalLinkHandler } from '../../standalone-terminal/rendering/preview-terminal-links'
 import type { ITheme, Terminal } from '@xterm/xterm'
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import {
-  TERMINAL_PREVIEW_RESYNC_RETRY_MS,
-  type TerminalPreviewDataPayload
-} from '../../../../../shared/terminal/replay/terminal-preview'
+import type { TerminalPreviewDataPayload } from '../../../../../shared/terminal/replay/terminal-preview'
 import type { DashboardPreviewLinkSource } from './links/dashboard-preview-http-actions'
 
 const PREVIEW_SCROLLBACK_ROWS = 24
@@ -40,6 +37,7 @@ const PREVIEW_SCROLLBACK_ROWS = 24
 const PREVIEW_SCROLLBACK_BUFFER_ROWS = 1000
 const FALLBACK_COLS = 80
 const FALLBACK_ROWS = 24
+const RESYNC_RETRY_DELAY_MS = 150
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -261,7 +259,7 @@ export function AgentTerminalPreview({
           retryTimer = setTimeout(() => {
             retryTimer = null
             requestRefresh()
-          }, TERMINAL_PREVIEW_RESYNC_RETRY_MS)
+          }, RESYNC_RETRY_DELAY_MS)
         })
       } else if (refreshAgain) {
         refreshAgain = false

@@ -8,8 +8,6 @@ import {
   useActiveClientHostedBrowserRowId
 } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { closeClientHostedBrowserRow } from '../../../runtime/browser/closing/client-hosted-browser-row-close'
-import { closeViewedTeammatePage } from '../../../runtime/teammate-view/teammate-view-close'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import ClientHostedBrowserTab from './ClientHostedBrowserTab'
 
 /** Append paired-client pages outside persisted tab ordering so they cannot acquire drag/pin/group ownership. */
@@ -58,11 +56,6 @@ export default function ClientHostedBrowserTabRows({
           includeTopTabBorder={includeTopTabBorder}
           onActivate={() => activate(row.browserPageId)}
           onClose={() => {
-            // A teammate's page closes in their list; this host's own row close names no list.
-            if (isPersonWorkspaceKey(worktreeId)) {
-              closeViewedTeammatePage(worktreeId, row.browserPageId)
-              return
-            }
             void closeClientHostedBrowserRow({
               worktreeId,
               browserPageId: row.browserPageId

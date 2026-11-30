@@ -20,7 +20,6 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { openTeammateLayoutStream } from '../../../../bots/team-share/teammate-layout-stream'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 let layoutSubscriptionSeq = 0
 
@@ -123,18 +122,10 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities }) => {
-      const reply = await runtime.applyLayoutCommand(
+      return runtime.applyLayoutCommand(
         params.command,
         readsGitGraph(clientCapabilities) ? undefined : { visibility: withoutGitGraph }
       )
-      if (
-        reply.ok &&
-        'workspace' in params.command &&
-        isPersonWorkspaceKey(params.command.workspace)
-      ) {
-        runtime.publishHeadlessWorkspaceTabs(params.command.workspace)
-      }
-      return reply
     }
   }),
   // Reopen held panes; main's frames, not the reply, show their start.

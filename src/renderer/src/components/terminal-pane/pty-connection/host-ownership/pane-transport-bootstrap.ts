@@ -11,8 +11,6 @@ import { createLegacyRelayBridgeTransport } from '../../pty-transport/legacy-rel
 import { legacyRelayBridgePtyIdForPane } from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { createTeammateViewPtyTransport } from '../../pty-transport/teammate-view/teammate-view-pty-transport'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 
 /** COMPAT(legacy-relay-bridge, revisit 2027-01-15): a pane an older Orca's relay still runs. */
 function withLegacyRelayBridge(session: ConnectPanePtySession, inner: PtyTransport): PtyTransport {
@@ -45,10 +43,8 @@ export function installPaneTransport(session: ConnectPanePtySession): void {
     // Register unresolved-host panes for repo-change remount so hydration cannot leave an inert blank terminal.
     recordTerminalTabParkedOnUnresolvedHost(session.deps.worktreeId, session.deps.tabId)
   }
-  // A teammate's workspace, viewed: their PTYs on this host, attached only.
-  session.transport = isPersonWorkspaceKey(session.deps.worktreeId)
-    ? createTeammateViewPtyTransport()
-    : session.terminalOwnerUnresolved || session.connectionOwnerHydrating
+  session.transport =
+    session.terminalOwnerUnresolved || session.connectionOwnerHydrating
       ? createUnresolvedOwnerPtyTransport(
           session.terminalOwnerUnresolved
             ? ambiguousWorkspaceOwnerMessage(useAppStore.getState(), session.deps.worktreeId)

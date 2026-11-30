@@ -17,8 +17,6 @@ import {
   splitServerPane,
   type SplitInMainRequest
 } from './terminal-pane-split-in-main'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import { splitViewedTeammateTerminal } from '@/runtime/teammate-view/teammate-view-mutations'
 
 type SplitArgs = {
   worktreeId: string
@@ -39,10 +37,6 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
   const ptyId =
     args.paneTransports.get(args.pane.id)?.getPtyId() ??
     readHostPublishedSplitSourcePtyId(sourcePane)
-  if (isPersonWorkspaceKey(args.worktreeId)) {
-    splitViewedTeammateTerminal(args.worktreeId, ptyId, args.direction, args.source)
-    return
-  }
   if (splitWebRuntimeTerminal(ptyId, args.direction, args.source, sourcePane)) {
     return
   }

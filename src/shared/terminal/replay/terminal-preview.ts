@@ -26,7 +26,3 @@ export type TerminalPreviewConnectResult = {
 export type TerminalPreviewDataPayload =
   | { type: 'data'; ptyId: string; data: string; bytes: number }
   | { type: 'resync'; ptyId: string }
-
-/** How long a preview waits to read again after output overflowed its capture, so a busy terminal
- *  cannot spin two serializations per event-loop turn. */
-export const TERMINAL_PREVIEW_RESYNC_RETRY_MS = 150

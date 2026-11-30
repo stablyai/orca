@@ -15,9 +15,6 @@ import { destroyWorkspaceWebviews } from '../../../store/slices/browser/cleanup/
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
 import type { TerminalCloseController } from './use-terminal-close-actions'
 import { useBulkTabCloseConfirmation } from './use-bulk-tab-close-confirmation'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { isBotChatTab } from '@/components/bots/bot-workspace'
-import { closeViewedTeammateTab } from '@/runtime/teammate-view/teammate-view-close'
 
 export function useTerminalBulkCloseActions(
   controller: Pick<
@@ -36,16 +33,6 @@ export function useTerminalBulkCloseActions(
       const tabs = state.unifiedTabsByWorktree[activeWorktreeId] ?? []
       const byId = new Map(tabs.map((tab) => [tab.id, tab]))
       const byEntity = new Map(tabs.map((tab) => [tab.entityId, tab]))
-      if (isPersonWorkspaceKey(activeWorktreeId)) {
-        for (const id of tabIds) {
-          const unifiedTab = byId.get(id) ?? byEntity.get(id)
-          if (!unifiedTab || unifiedTab.isPinned || isBotChatTab(unifiedTab)) {
-            continue
-          }
-          closeViewedTeammateTab(activeWorktreeId, unifiedTab)
-        }
-        return
-      }
       const selectedEditors = [
         ...new Set(
           tabIds.flatMap((id) => {

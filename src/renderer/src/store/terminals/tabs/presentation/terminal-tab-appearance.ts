@@ -5,7 +5,6 @@ import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 import { findRenamableUnifiedTab } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 
 export function createTerminalTabAppearanceActions(
   set: TerminalStoreSet,
@@ -81,8 +80,7 @@ export function createTerminalTabAppearanceActions(
         )
         if (
           owningWorktreeId &&
-          (isPersonWorkspaceKey(owningWorktreeId) ||
-            resolveTerminalWorktreeRoute(state, owningWorktreeId)?.runtimeEnvironmentId)
+          resolveTerminalWorktreeRoute(state, owningWorktreeId)?.runtimeEnvironmentId
         ) {
           void import('@/runtime/hosted-terminals/actions/web-runtime-tab-properties').then(
             ({ setWebRuntimeTabProps }) =>

@@ -6,7 +6,6 @@ import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layou
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { setWebRuntimeTabProps } from './web-runtime-tab-properties'
 
 // Push remote names to their owner so CLI, phones and other desktops agree (#29975).
@@ -65,7 +64,7 @@ export function renameHostTerminalTab(
     return
   }
   renameWebRuntimeTerminal(boundRemotePtyId(state, entry.tab), title)
-  if (isWebTerminalSurfaceTabId(tabId) || isPersonWorkspaceKey(entry.worktreeId)) {
+  if (isWebTerminalSurfaceTabId(tabId)) {
     setWebRuntimeTabProps({ worktreeId: entry.worktreeId, tabId, customTitle: title })
   }
 }
