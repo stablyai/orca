@@ -22,7 +22,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
-  parsePersonWorkspaceKey,
   personWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -94,12 +93,8 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const teammates = useTeammates(bot)
   const changes = useTeammateTabChanges(useMemo(() => teammates.map(({ key }) => key), [teammates]))
-  const viewed = useAppStore((s) =>
-    s.activeWorktreeId &&
-    parsePersonWorkspaceKey(s.activeWorktreeId)?.folderWorkspaceId === bot.folderWorkspaceId
-      ? s.activeWorktreeId
-      : undefined
-  )
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const viewed = teammates.find((person) => person.key === activeWorktreeId)?.key
   const account = useBotHostOrcaAccount(bot.hostId)
   const ownName =
     (account?.state === 'signed-in' ? (account.displayName ?? account.email) : null) ?? ''
@@ -198,7 +193,9 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
               <ContextMenuSeparator />
               <ContextMenuItem
                 variant="destructive"
-                onSelect={() => void removeAccess({ shareId: person.shareId, name: person.name })}
+                onSelect={() =>
+                  void removeAccess.confirmAndRemove({ shareId: person.shareId, name: person.name })
+                }
               >
                 <Trash2 />
                 {t('bots.people.removeAccess', 'Remove access…')}
