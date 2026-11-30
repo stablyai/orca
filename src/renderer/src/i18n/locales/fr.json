@@ -21786,6 +21786,7 @@
         "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",
         "continuedOutside": "Poursuivi en dehors de ce chat.",
         "continuedOutsideRewound": "Poursuivi en dehors de ce chat. Les réponses précédentes ne font plus partie de l'historique de cette conversation.",
+        "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.10 : une commande en arrière-plan terminée ne s’affiche qu’après votre prochain message. Exécutez \"agy update\", puis démarrez un nouveau chat.",
         "stoppedBeforeStart": "Arrêté manuellement",
         "dismiss": "Ignorer",
         "copyError": "Copier l'erreur",

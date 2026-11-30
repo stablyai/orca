@@ -16,9 +16,9 @@ import {
   ACP_REOPEN_FAILED,
   acpListedSessionFolder,
   acpReopenTakeover,
-  acpSessionOtherFolder,
-  acpSessionNotRestoredRow
+  acpSessionOtherFolder
 } from './acp-session-reopen-failure'
+import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { ACP_HANDLE_TRANSPORT, acpAgentName } from '../acp-structured-agent-definitions'
@@ -290,14 +290,9 @@ export async function initializeAcpStructuredSession(
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  // Include warning rows missed by earlier failed starts.
-  const lost = [
-    ...(launch.resume?.lossKeys ?? []),
-    ...(takeover?.replaces ? [takeover.replaces.key] : [])
-  ]
-  for (const key of lost) {
-    liveLane.apply(acpSessionNotRestoredRow(key, started.sessionId, agentName))
-  }
+  acpStartWarningRows(launch, takeover, initialized, started.sessionId).forEach((row) =>
+    reading.apply([row])
+  )
   assertStarting()
   child.childStops = childStops
   child.lane = liveLane

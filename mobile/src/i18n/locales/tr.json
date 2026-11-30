@@ -419,6 +419,7 @@
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
       "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+      "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.10'dan eski olduğu için biten bir arka plan komutu yalnızca bir sonraki mesajınızdan sonra görünür. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
       "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
       "historyRepaired": "Bu sohbetin geçmişinin bir bölümü yüklenemedi."
     },
