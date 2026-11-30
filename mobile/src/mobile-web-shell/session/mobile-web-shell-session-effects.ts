@@ -268,8 +268,8 @@ export async function runShellEffect(
       })
       return
     case 'read-manifest':
-      clearHostBundleRefresh(hostId)
       await readManifest(client, flow, send, (reply) => {
+        clearHostBundleRefresh(hostId)
         context.manifest.current = { flow, opened: reply }
       })
       return

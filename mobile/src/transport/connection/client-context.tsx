@@ -248,14 +248,13 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forceReconnect = useCallback(
     async (hostId: string) => {
-      // Check the host's bundle manifest on the next open or on mounted screens without deleting the offline cache.
-      requestHostBundleRefresh(hostId)
       const entry = storeRef.current.get(hostId)
       const logical = entry?.client as Partial<StableLogicalRpcClient> | undefined
       if (entry && shouldPreserveActiveRelay(entry, logical)) {
         // Keep a Relay-active host on its existing recovery state; rebuilding the
         // facade starts the unreachable direct endpoint before Relay can race it.
         entry.client.notifyForeground('app-resume')
+        requestHostBundleRefresh(hostId)
         return
       }
       // Preserve owners across close/re-pair while keeping observers from becoming owners.
@@ -277,6 +276,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       }
       // Keep Retry amber throughout reopen.
       notifyHostState(hostId, 'connecting')
+      // Notify after closing the retiring client so mounted screens wait for the replacement connection.
+      requestHostBundleRefresh(hostId)
       await openEntry(hostId, true)
     },
     [openEntry]

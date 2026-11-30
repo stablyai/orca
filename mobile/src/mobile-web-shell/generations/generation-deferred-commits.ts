@@ -35,8 +35,8 @@ export type DeferredCommits = {
   ): Promise<void>
   // A release once this page may fetch the build, or null when it already waits; a page fetching it first is waited out, so it downloads once.
   claim(hostKey: string, buildId: string): Promise<(() => void) | null>
-  // Forgets the stage waiting for this host, and returns it.
-  drop(hostKey: string): StagedGeneration | null
+  // Forgets the stage waiting for this host, and returns it; pass clearRefused only when resetting or replacing the host build.
+  drop(hostKey: string, clearRefused?: boolean): StagedGeneration | null
 }
 
 export function createDeferredCommits(): DeferredCommits {
@@ -45,8 +45,10 @@ export function createDeferredCommits(): DeferredCommits {
   const refused = new Map<string, string>()
   const waiting = new Map<string, StagedGeneration>()
   const fetching = new Map<string, Promise<void>>()
-  const drop = (hostKey: string): StagedGeneration | null => {
-    refused.delete(hostKey)
+  const drop = (hostKey: string, clearRefused = false): StagedGeneration | null => {
+    if (clearRefused) {
+      refused.delete(hostKey)
+    }
     const found = waiting.get(hostKey)
     if (found === undefined) {
       return null

@@ -78,7 +78,7 @@ describe('deferred generation swap invariants', () => {
 
     let round = 0
     const swaps: string[] = []
-    const readers: Array<{ answer: (r: number) => void }> = []
+    const readers: { answer: (r: number) => void }[] = []
     const askAgain = (): number => {
       round += 1
       const current = round
@@ -161,6 +161,29 @@ describe('deferred generation swap invariants', () => {
     hold.answer(4, true)
     expect(swaps).toBe(1)
   })
+
+  it('keeps a failed build refused across empty commitUnread flushes until reset', async () => {
+    const deferred = createDeferredCommits()
+    deferred.defer(staged('build-bad'))
+    await deferred.commitUnread(
+      HOST_KEY,
+      () => Promise.reject(new Error('disk full')),
+      async () => {}
+    )
+    // A subsequent open with no waiting stage must not clear the refusal.
+    await deferred.commitUnread(
+      HOST_KEY,
+      async () => {},
+      async () => {}
+    )
+    expect(await deferred.claim(HOST_KEY, 'build-bad')).toBeNull()
+
+    // Clearing the host cache resets the refusal.
+    deferred.drop(HOST_KEY, true)
+    const release = await deferred.claim(HOST_KEY, 'build-bad')
+    expect(release).not.toBeNull()
+    release?.()
+  })
 })
 
 describe('reconnect manifest-first recovery invariants', () => {
@@ -208,9 +231,22 @@ describe('reconnect manifest-first recovery invariants', () => {
     expect(waiting.session.state).toEqual({ kind: 'checking' })
     expect(waiting.effects).toEqual([])
 
-    const offline = reduceMobileWebShellSession(waiting.session, {
+    const retrying = reduceMobileWebShellSession(waiting.session, {
       type: 'gates-changed',
-      gates: gates({ reachability: 'unreachable' })
+      gates: gates({ reachability: 'unreachable', retrying: true })
+    })
+    const stillWaiting = reduceMobileWebShellSession(retrying.session, {
+      type: 'cache-read',
+      flow: retrying.session.flow,
+      generation: CACHED,
+      manifestFirst: true
+    })
+    expect(stillWaiting.session.state).toEqual({ kind: 'checking' })
+    expect(stillWaiting.effects).toEqual([])
+
+    const offline = reduceMobileWebShellSession(stillWaiting.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'unreachable', retrying: false })
     })
     const fallback = reduceMobileWebShellSession(offline.session, {
       type: 'cache-read',

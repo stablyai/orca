@@ -137,7 +137,12 @@ function onCacheRead(
     return step(session, { ...patch, ...(settledOffline ? { state: OFFLINE } : {}) })
   }
   // Wait out an active reconnect dial before opening stale cache; settling offline still falls back below.
-  if (manifestFirst && (verdict.kind === 'dialling' || verdict.kind === 'pending')) {
+  if (
+    manifestFirst &&
+    (verdict.kind === 'dialling' ||
+      verdict.kind === 'pending' ||
+      (verdict.kind === 'offline' && gates.retrying === true))
+  ) {
     return step(session, { cached: generation, manifestFirst: true })
   }
   // Render before the verdict: the bridge holds every desktop-bound frame until this connection's status opens it.
