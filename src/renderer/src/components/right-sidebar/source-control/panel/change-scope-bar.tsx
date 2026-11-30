@@ -18,6 +18,7 @@ import type { SourceControlPanelReadyProps } from './panel-props'
 import {
   SourceControlFilterRow,
   SourceControlFilterToggle,
+  useSourceControlFilterToggleFocus,
   type SourceControlFileFilterProps
 } from './file-filter-controls'
 import { useSourceControlScope } from './worktree-scope'
@@ -85,8 +86,7 @@ export function SourceControlChangeScopeBar({
   const placementWorkspaceId = useSourceControlScope()?.placementWorkspaceId
   const intlLocale = useIntlLocale()
   const scopeTriggerRef = useRef<HTMLButtonElement>(null)
-  // The toggle remounts when the filter row closes; focus returns to it on Escape or clear.
-  const restoreFilterToggleFocus = useRef(false)
+  const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const {
     branchEntries,
     branchLineTotal,
@@ -156,12 +156,7 @@ export function SourceControlChangeScopeBar({
       >
         {filter?.filterExpanded ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <SourceControlFilterRow
-              {...filter}
-              onCollapsed={() => {
-                restoreFilterToggleFocus.current = true
-              }}
-            />
+            <SourceControlFilterRow {...filter} onCollapsed={onCollapsed} />
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
@@ -236,12 +231,7 @@ export function SourceControlChangeScopeBar({
                   {...filter}
                   embedded={false}
                   className="size-5"
-                  ref={(node: HTMLButtonElement | null) => {
-                    if (node && restoreFilterToggleFocus.current) {
-                      restoreFilterToggleFocus.current = false
-                      node.focus()
-                    }
-                  }}
+                  ref={toggleRef}
                 />
               ) : null}
               {overflowMenu}
