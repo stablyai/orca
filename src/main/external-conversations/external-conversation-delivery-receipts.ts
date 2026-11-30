@@ -41,9 +41,31 @@ export type CarriedDelivery = { deliveryId: string; text: string }
 /** Deduplicate durable delivery IDs; interrupted writes remain unknown and refused deliveries leave no receipt. */
 export class DeliveryReceipts {
   private readonly inFlight = new Map<string, Promise<Delivery>>()
+  private preparing = 0
   private leftoversSettled = false
 
   constructor(private readonly db: () => DeliveryReceiptDb) {}
+
+  /** Preparation has no durable row, but shares the same backlog budget as the receipt it will need. */
+  reservePreparation(count: number): (() => void) | null {
+    if (
+      this.preparing + count > CONNECTOR_PENDING_RECEIPT_LIMIT ||
+      this.settledDb().countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) +
+        this.preparing +
+        count >
+        CONNECTOR_PENDING_RECEIPT_LIMIT
+    ) {
+      return null
+    }
+    this.preparing += count
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        this.preparing -= count
+      }
+    }
+  }
 
   run(
     key: ConversationKey,
@@ -146,7 +168,7 @@ export class DeliveryReceipts {
           JSON.stringify([key.externalId, deliveryId])
         )
       ) ||
-      db.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) + count <=
+      db.countPendingMutationReceipts(CONNECTOR_FINGERPRINTS) + this.preparing + count <=
         CONNECTOR_PENDING_RECEIPT_LIMIT +
           (method === 'connector.cancel' ? CONNECTOR_CANCEL_RECEIPT_RESERVE : 0)
     )

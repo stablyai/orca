@@ -6,7 +6,10 @@
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCarriedCard } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
+import type {
+  AgentJournalCarriedCard,
+  AgentJournalConnectorImage
+} from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../shared/agent-session/agent-session-attachments'
 import { connectorSentLine } from '../../shared/connector-asker-prompt'
@@ -34,6 +37,7 @@ const AVAILABILITY_FAILURES: ReadonlySet<AgentSessionFailureKind> = new Set([
 export type CarriedMessages = {
   /** Each carried message's blocks in order, its sent line first and its own images after. */
   blocks: NativeChatBlock[]
+  connectorImages: AgentJournalConnectorImage[]
   cards: AgentJournalCarriedCard[]
   /** Their reply rows on the same account, which this turn now answers. */
   deliveryIds: string[]
@@ -45,6 +49,7 @@ export type CarriedMessages = {
 
 export const NOTHING_CARRIED: CarriedMessages = {
   blocks: [],
+  connectorImages: [],
   cards: [],
   deliveryIds: [],
   askers: [],
@@ -116,6 +121,7 @@ export function carriedMessages(
               : block
           )
     }),
+    connectorImages: carried.flatMap(({ card }) => card.body.connectorImages ?? []),
     cards: carried.map(({ card }) => ({
       messageId: card.messageId,
       fingerprint: card.fingerprint
@@ -193,7 +199,7 @@ export async function readReturnedSnapshot(
     const queue = journal.queuedMessages
     const revision = queue.revision()
     const cards = await waitForPromiseWithSignal(queue.returned(signal), signal)
-    return { cards, isCurrent: () => queue.revision() === revision }
+    return { cards, isCurrent: () => !journal.isClosed && queue.revision() === revision }
   } catch (error) {
     signal?.throwIfAborted()
     console.warn('[connectors] could not read the chat’s unsent messages', error)

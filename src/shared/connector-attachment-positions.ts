@@ -55,22 +55,22 @@ function identifyImages(text: string, positions: ReadonlyMap<string, number>): s
 export function withConnectorImagePositions(
   body: AgentJournalMessageItem
 ): AgentJournalMessageItem {
-  if (body.origin !== 'connector') {
+  if (body.origin !== 'connector' || !body.connectorImages?.length) {
     return body
   }
-  let positions: Map<string, number> | undefined
+  const attachmentIds = new Map(body.connectorImages.map(({ path, fileId }) => [path, fileId]))
+  const positions = new Map<string, number>()
   let number = 0
   for (const block of body.blocks) {
     if (block.type === 'image-ref') {
       number += 1
-      if (block.connectorFileId && !positions?.has(block.connectorFileId)) {
-        positions ??= new Map()
-        positions.set(block.connectorFileId, number)
+      const fileId = block.path ? attachmentIds.get(block.path) : undefined
+      if (fileId && !positions.has(fileId)) {
+        positions.set(fileId, number)
       }
     }
   }
-  const attached = positions
-  if (!attached) {
+  if (positions.size === 0) {
     return body
   }
   return {
@@ -79,7 +79,7 @@ export function withConnectorImagePositions(
       if (block.type !== 'text') {
         return block
       }
-      const text = identifyImages(block.text, attached)
+      const text = identifyImages(block.text, positions)
       return text === block.text ? block : { ...block, text }
     })
   }

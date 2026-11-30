@@ -133,11 +133,12 @@ describe('carried connector image sizing', () => {
           path: `/store/${owner}/${index}.png`
         }))
         const repeated = reservedCarriedImages(
-          [{ type: 'image-ref', path: `/store/${owner}/0.png`, connectorFileId: 'F1' }],
+          [images[0]!],
+          [{ path: `/store/${owner}/0.png`, fileId: 'F1' }],
           signal,
           size
         )
-        const full = reservedCarriedImages(images, signal, size)
+        const full = reservedCarriedImages(images, [], signal, size)
         for (const space of [repeated, full]) {
           await stage({
             botId: 'B1',

@@ -14,6 +14,8 @@ export type AgentJournalConnectorDelivery = {
 /** A returned queued message a connector message carries, as Retry addresses it. */
 export type AgentJournalCarriedCard = { messageId: string; fingerprint: string }
 
+export type AgentJournalConnectorImage = { path: string; fileId: string }
+
 /** A continuation's claim on the requests a cut owed (Phase 1): the cut it continues (a turn's or a
  *  send's id) and the deliveries that cut answered, as their own stamps. Which rows it holds is
  *  what its admission committed (journal_connector_replies.claim_message_id), never this list. */
@@ -43,6 +45,8 @@ export type AgentJournalBotMessageFields = {
    *  a turn it opens stays that conversation's though the chat is later linked elsewhere.
    *  Host-written, never sent to the agent. */
   connectorConversation?: { source: string; externalId: string }
+  /** Host-owned attachment identities, separate from the image blocks clients can edit. */
+  connectorImages?: AgentJournalConnectorImage[]
   /** Every message this one delivered (it and the later ones of its batch) came from a person who
    *  can ask the bot in its Slack thread: only then may its turn leave the thread. Host-written,
    *  never sent to the agent. */

@@ -182,6 +182,15 @@ function sendConnectorTurn(
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
+  const connectorImages =
+    link.source === 'slack'
+      ? [
+          ...carried.connectorImages,
+          ...attachments
+            .filter(({ fileId }) => isConnectorFileId(fileId))
+            .map(({ path, fileId }) => ({ path, fileId }))
+        ]
+      : []
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   return sendAgentTurn({
     kind: 'structured-session',
@@ -198,14 +207,9 @@ function sendConnectorTurn(
         blocks: [
           ...carried.blocks,
           { type: 'text', text },
-          ...attachments.map(({ path, fileId }) => ({
-            type: 'image-ref' as const,
-            path,
-            ...(link.source === 'slack' && isConnectorFileId(fileId)
-              ? { connectorFileId: fileId }
-              : {})
-          }))
+          ...attachments.map(({ path }) => ({ type: 'image-ref' as const, path }))
         ],
+        ...(connectorImages.length > 0 ? { connectorImages } : {}),
         // An event no one asked through is the connector's too, so the turn finds its conversation;
         // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
         ...(asker || delivery.memorySource || link.bot ? { origin: 'connector' as const } : {}),
