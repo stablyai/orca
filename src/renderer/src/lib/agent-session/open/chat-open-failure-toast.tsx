@@ -191,7 +191,7 @@ export function ChatOpenFailureCard({
           ) : null}
         </div>
       ) : null}
-      <div className="mt-3 flex justify-end gap-2">
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDismiss}>
           {t('auto.lib.activateAiVaultStructuredSession.chatOpenDismiss', 'Dismiss')}
         </Button>

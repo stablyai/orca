@@ -186,10 +186,15 @@ export function NativeChatStructuredSessionStatus(props: {
   const failureFocus = useWorkerDockFailureFocusHandoff()
   const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
   const { failure } = owner
-  // Clear on a failed row's notice checks the live row, never the one the click saw.
+  // Clear on a failed row's notice clears only the failure it showed, if that is still the live one.
   const clearWorker = useLatestHandler((row: WorkerDockRowView) => {
     const live = controlledWorkerIdentities?.find((entry) => entry.id === row.id)
-    if (live && workerDockClearable(live)) {
+    if (
+      live &&
+      live.dispatchId === row.dispatchId &&
+      live.settlement === row.settlement &&
+      workerDockClearable(live)
+    ) {
       owner.action(row, 'clear')
     }
   })
