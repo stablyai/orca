@@ -45,7 +45,9 @@ export function useHostUpdateNoticeTarget(
   const server = useContext(WorkspaceServerContext)
   const namedServer = useContext(HostUpdateServerContext)
   const inNativeSheet = useContext(InsideBottomDrawerContext) && Platform.OS !== 'web'
-  const gates = useOptionalHostProtocolGates()
+  // The gates in context are the route computer's; another computer's are unknown here.
+  const routeGates = useOptionalHostProtocolGates()
+  const gates = hostIdProp === undefined || hostIdProp === routeHostId ? routeGates : null
   // A caller that already shows the computer's name passes it, so no catalog read repeats it.
   const profileName = useHostDisplay(useHostProfile(options.hostName ? '' : hostId)).title
   const computerName = options.hostName ?? profileName

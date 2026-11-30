@@ -1,5 +1,5 @@
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
-import { dropListedProviderRelay } from './provider-relay-launch-inventory'
+import { dropListedProviderRelay } from './provider-relay-chat-drop'
 import { listEveryProviderRelay } from './provider-relay-running-chats'
 
 /**

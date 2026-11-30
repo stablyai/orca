@@ -95,7 +95,8 @@ describe.skipIf(process.platform === 'win32')('check:changed slot queue recovery
     const { spawnPinnedHolder, file, runWithFreshHolder, root, queueRows } = slot
     const holder = spawnPinnedHolder('await next()', { initialAgeMs: 60_000 })
     await holder.waitFor('held')
-    const messages = []
+    const firstReport = Promise.withResolvers()
+    const log = vi.fn(firstReport.resolve)
     const exec = DatabaseSync.prototype.exec
     const busy = vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (sql) {
       if (this.location() === queueFileFor(file) && sql === 'BEGIN IMMEDIATE') {
@@ -105,15 +106,14 @@ describe.skipIf(process.platform === 'win32')('check:changed slot queue recovery
     })
     let waiter
     try {
-      waiter = observe(runWithFreshHolder({ log: (message) => messages.push(message) }))
-      expect(messages).toEqual([])
+      waiter = observe(runWithFreshHolder({ log }))
+      expect(log).not.toHaveBeenCalled()
     } finally {
       busy.mockRestore()
     }
-    await until(() => messages.length > 0, 'first wait message')
+    const message = await within(firstReport.promise, 'first wait message')
     expect(waiter.settled).toBe(false)
-    expect(messages).toHaveLength(1)
-    expect(messages[0]).toMatch(
+    expect(message).toMatch(
       new RegExp(
         `^${WAITING} Position 1 of 1\\. The queue last showed pid ${holder.pid} in ${root.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')} holding the slot, claimed \\d+s ago\\.$`
       )
