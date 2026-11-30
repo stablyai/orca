@@ -1,6 +1,9 @@
 // `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
 // they press Create bot. Creating a bot is the owner's, in Orca.
+import * as z from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
+import { BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
 import type {
@@ -60,11 +63,53 @@ async function worktreesOf(client: RuntimeClient, selectors: string[]): Promise<
   return found
 }
 
+const OfferHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
+
+function agentFlag(value: string | undefined): BotAgent | undefined {
+  if (value !== undefined && !isBotAgent(value)) {
+    throw new RuntimeClientError('invalid_argument', `--agent is one of: ${BOT_AGENTS.join(', ')}`)
+  }
+  return value
+}
+
+/** bots.createOffer; with an agent, only to a host that keeps it on the card, since an older one drops
+ *  it and the card would make the bot on the caller's own agent. */
+function createOffer(client: RuntimeClient, params: Record<string, unknown>, agent?: BotAgent) {
+  if (!agent) {
+    return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
+  }
+  return client.call<{ offered: boolean; message: string }>(
+    'bots.createOffer',
+    { ...params, agent },
+    {
+      requestSelection: {
+        paramsForStatus: (raw) => {
+          const status = OfferHostStatus.safeParse(raw)
+          if (!status.success) {
+            throw new RuntimeClientError(
+              'invalid_runtime_response',
+              'The Orca host returned an invalid status response.'
+            )
+          }
+          if (!status.data.capabilities?.includes(BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY)) {
+            throw new RuntimeClientError(
+              'incompatible_runtime',
+              'This Orca can’t put an agent on a card yet. Update Orca, or leave out --agent.'
+            )
+          }
+          return { ...params, agent }
+        }
+      }
+    }
+  )
+}
+
 async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Promise<void> {
   const callerSessionId = readInjectedAgentSessionId()
   if (!callerSessionId) {
     throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
   }
+  const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
   const templateId = getOptionalStringFlag(flags, 'template')
   const template = templateId === undefined ? null : botTemplate(templateId)
   if (templateId !== undefined && !template) {
@@ -86,19 +131,23 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')
-  const result = await callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', {
-    callerSessionId,
-    name:
-      getOptionalStringFlag(flags, 'name') ??
-      template?.name ??
-      getRequiredStringFlag(flags, 'name'),
-    purpose,
-    ...(watches ? { watches } : {}),
-    ...(does ? { does } : {}),
-    ...(reports ? { reports } : {}),
-    ...(template ? { templateId: template.id } : {}),
-    ...(worktrees.length ? { worktrees } : {})
-  })
+  const result = await createOffer(
+    client,
+    {
+      callerSessionId,
+      name:
+        getOptionalStringFlag(flags, 'name') ??
+        template?.name ??
+        getRequiredStringFlag(flags, 'name'),
+      purpose,
+      ...(watches ? { watches } : {}),
+      ...(does ? { does } : {}),
+      ...(reports ? { reports } : {}),
+      ...(template ? { templateId: template.id } : {}),
+      ...(worktrees.length ? { worktrees } : {})
+    },
+    agent
+  )
   printResult(result, json, (value) => value.message)
 }
 

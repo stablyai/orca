@@ -83,6 +83,7 @@ export function useBotAgentSetup(
   const [intent, setIntent] = useState<BotPermissionIntent | undefined>(keptPermission)
   const fallback = newBotAgent(choices, defaultAgent)
   const chatDefaultAgent = fallback ?? defaultAgent ?? 'claude'
+  const ownPick = picked === 'chat-default' || picked?.hostId === hostId
   const own =
     picked === 'chat-default'
       ? { agent: chatDefaultAgent }
@@ -90,9 +91,17 @@ export function useBotAgentSetup(
         ? picked.setup
         : { agent: initialAgent ?? chatDefaultAgent }
   const followed = choices.includes(own.agent) ? own : { agent: fallback ?? own.agent }
+  // Until the owner picks, `initialAgent` on this computer: kept, or swapped for its own as it lacks it.
+  const initial =
+    ownPick || !initialAgent || choices.length === 0
+      ? null
+      : choices.includes(initialAgent)
+        ? ('kept' as const)
+        : ('swapped' as const)
   const setup = intent === undefined ? followed : withIntent(followed, intent)
   return {
     setup,
+    initial,
     chatDefault: {
       /** Nothing chosen: the computer's default agent on the owner's chat defaults. */
       chosen:

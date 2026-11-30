@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
-import { isBotAgent } from '../../../../../../src/shared/bot-types'
 import {
+  botCreateOfferAgent,
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
   botCreateOfferView,
@@ -41,6 +41,9 @@ import {
   MobileBotCardMeta
 } from './MobileBotCardFrame'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
+import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 
 const NO_BOTS: readonly PhoneBot[] = []
 
@@ -107,6 +110,9 @@ export function MobileBotCreateOfferCard({
   const state = proposer ? botCreateOfferState(offer, proposer, bots) : null
   const created = state?.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
+  // Only an open card that asks for an agent asks the computer whether it can run it.
+  const asked = offer.proposal.agent
+  const choices = useNewBotAgentChoices(asked && state?.kind === 'open' ? client : null)
   if (!proposer || !state || !host) {
     return (
       <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
@@ -117,12 +123,32 @@ export function MobileBotCreateOfferCard({
     botTemplateText(text, t)
   )
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
-  // The new bot runs on its proposer's agent. One this build doesn't know isn't made directly; Edit picks one.
-  const agent = isBotAgent(proposer.agent) ? proposer.agent : null
+  // The agent the card asks for, never swapped for another, else its proposer's. A proposer's agent
+  // this build doesn't know isn't made directly; Edit picks one.
+  const runs = view.open
+    ? botCreateOfferAgent(
+        proposal,
+        proposer,
+        !asked || (choices && choices.agents.includes(asked))
+          ? { kind: 'ready' }
+          : choices
+            ? {
+                kind: 'unavailable',
+                reason: t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', {
+                  computer: host.hostLabel
+                })
+              }
+            : { kind: 'checking' },
+        botAgentLabel,
+        say
+      )
+    : null
+  const agent = runs?.create === 'ready' ? runs.agent : null
   const edit = () =>
     host.editOffer({
       proposal,
-      ...(agent ? { agent } : {}),
+      ...(runs ? { agent: runs.agent } : {}),
+      ...(asked ? { askedBy: proposer.name } : {}),
       fromOffer,
       origin: botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
         botTemplateText(text, t)
@@ -168,7 +194,13 @@ export function MobileBotCreateOfferCard({
       avatar={avatar}
       heading={t('chat.botCards.offer.heading', 'New bot')}
       title={view.title}
-      trailing={null}
+      trailing={
+        runs ? (
+          <View accessible accessibilityRole="image" accessibilityLabel={runs.label}>
+            <MobileAgentIcon agentId={runs.agent} size={14} />
+          </View>
+        ) : null
+      }
       meta={
         <View style={styles.metaLine}>
           {view.line.kind === 'created' ? <Check size={12} color={colors.textMuted} /> : null}
@@ -201,7 +233,17 @@ export function MobileBotCreateOfferCard({
           {view.open.note}
         </MobileBotCardMeta>
       ) : null}
-      {view.open && view.open.actions !== 'rename' && !agent ? (
+      {runs?.warning ? (
+        <View style={styles.warning}>
+          <View style={styles.warningDot} />
+          <View style={styles.warningText}>
+            <MobileBotCardMeta fontScale={fontScale} lines={3}>
+              {runs.warning}
+            </MobileBotCardMeta>
+          </View>
+        </View>
+      ) : null}
+      {view.open && view.open.actions !== 'rename' && !runs ? (
         <MobileBotCardMeta fontScale={fontScale} lines={2}>
           {t(
             'chat.botCards.offer.unknownAgent',
@@ -264,5 +306,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   detail: { color: colors.textPrimary },
   detailLabel: { color: colors.textMuted },
-  error: { color: colors.statusRed }
+  error: { color: colors.statusRed },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
+  warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
+  warningText: { flex: 1, minWidth: 0 }
 }))

@@ -6,6 +6,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../components/icons/HostKindIcon'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing } from '../theme/mobile-theme'
@@ -13,7 +14,10 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
-import { refusedForOlderHostPurposeLimit } from '../../../src/shared/bots/bot-proposal'
+import {
+  refusedForOlderHostPurposeLimit,
+  type BotProposal
+} from '../../../src/shared/bots/bot-proposal'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { MobileBotAvatar } from './MobileBotAvatar'
@@ -271,5 +275,45 @@ export function isOlderHostPurposeRefusal(error: unknown, purpose: string): bool
   return (
     error instanceof RpcRefusedError &&
     refusedForOlderHostPurposeLimit(error.code, error.message, purpose)
+  )
+}
+
+export type NewBotSeed = {
+  proposal: BotProposal
+  /** The card's asked-for agent, else the proposer's; absent when this build doesn't know it. */
+  agent?: BotAgent
+  /** The proposer, when its card asked for `agent`. */
+  askedBy?: string
+  fromOffer?: { botId: string; offerId: string }
+  /** Its first turn is the hand-over, sent once the workspace moved. */
+  takingOver?: true
+  /** "Proposed by …" under the title. */
+  origin: string
+}
+
+/** Under Agent, until the owner picks one: the agent a bot's card asked for (`askedBy`), and when
+ *  the computer `on` can't run it, so the form shows the computer's own. */
+export function NewBotAskedAgentNote(props: {
+  seed: NewBotSeed | undefined
+  picked: BotAgent | undefined
+  agents: readonly BotAgent[] | null
+  on: string | undefined
+}) {
+  const t = useMobileTranslation()
+  const { seed, agents } = props
+  if (!seed?.askedBy || !seed.agent || props.picked !== seed.agent || !agents?.length) {
+    return null
+  }
+  const values = { bot: seed.askedBy, agent: botAgentLabel(seed.agent), computer: props.on ?? '' }
+  return (
+    <SettingsNote>
+      {agents.includes(seed.agent)
+        ? t('bots.new.agentAsked', '{{bot}} asked for {{agent}}.', values)
+        : t(
+            'bots.new.agentAskedUnavailableOn',
+            '{{bot}} asked for {{agent}}, which {{computer}} can’t run.',
+            values
+          )}
+    </SettingsNote>
   )
 }

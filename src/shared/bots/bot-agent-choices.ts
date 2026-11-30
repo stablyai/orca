@@ -107,3 +107,25 @@ export function newBotAgent(
     BOT_NEW_AGENT_PRIORITY.find((agent) => choices.includes(agent))
   )
 }
+
+/** Whether New bot on this host can make a bot on `agent` (it is among `choices`), and why not as its
+ *  agent row says; checking while the menu learns the host. */
+export function botAgentAvailability(
+  agent: BotAgent,
+  model: BotAgentMenuModel,
+  choices: readonly BotAgent[]
+):
+  | { kind: 'checking' }
+  | { kind: 'ready' }
+  | { kind: 'unavailable'; reason: ChatUnavailableReason } {
+  if (model.state === 'loading') {
+    return { kind: 'checking' }
+  }
+  if (choices.includes(agent)) {
+    return { kind: 'ready' }
+  }
+  return {
+    kind: 'unavailable',
+    reason: botAgentOnHost(agent, model).unavailable ?? 'not-installed'
+  }
+}

@@ -34,6 +34,8 @@ import { groupFieldStylesSheet } from '../components/composer-input/composer-inp
 import {
   newBotComputerNote,
   NewBotAgentRow,
+  NewBotAskedAgentNote,
+  type NewBotSeed,
   NewBotAgentSheet,
   NewBotComputerSheet,
   NewBotPicture,
@@ -68,16 +70,7 @@ type NewBotSheetProps = {
   onCreated: (bot: PhoneBot, computer: NewBotComputer) => void
   /** A filled-in form, on a computer it pins: an offer card's proposal, whose bot answers that card,
    *  or Hand to bot's, whose bot takes the workspace over. */
-  seed?: {
-    proposal: BotProposal
-    /** The proposer's agent; absent when this build doesn't know it, so the owner picks one. */
-    agent?: BotAgent
-    fromOffer?: { botId: string; offerId: string }
-    /** Its first turn is the hand-over, sent once the workspace moved. */
-    takingOver?: true
-    /** "Proposed by …" under the title. */
-    origin: string
-  }
+  seed?: NewBotSeed
 }
 
 /** New bot from the Bots list: the desktop dialog's picture, name, agent and computer. Each opening
@@ -372,6 +365,7 @@ function NewBotForm(props: NewBotSheetProps) {
           {pickerRows}
         </ListGroup>
         {pickerNote}
+        <NewBotAskedAgentNote seed={seed} picked={picked} agents={choices} on={computer?.label} />
         {proposal?.value.worktrees?.length ? (
           <SettingsNote>
             {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {

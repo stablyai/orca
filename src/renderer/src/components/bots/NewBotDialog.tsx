@@ -75,6 +75,7 @@ export function NewBotDialog({
   initialName,
   initialPurpose,
   initialAgent,
+  agentAskedBy,
   takingOver,
   proposal,
   fromOffer,
@@ -95,6 +96,9 @@ export function NewBotDialog({
   initialPurpose?: string
   /** The agent picked at first, when this computer has it. */
   initialAgent?: BotAgent
+  /** The bot whose card asked for `initialAgent`: a hint under Agent says so, and says when this
+   *  computer can't run it, until the owner picks one. */
+  agentAskedBy?: string
   /** Made in Hand to bot: `onCreated` sends its first turn, once the workspace moved, even when its
    *  page could not open. */
   takingOver?: true
@@ -377,6 +381,11 @@ export function NewBotDialog({
               chatDefault={agentSetup.chatDefault}
               onAddHost={hosts ? undefined : setAddHostMode}
               showSubmitFeedback={submitted}
+              agentAsked={
+                agentAskedBy && initialAgent && agentSetup.initial
+                  ? { by: agentAskedBy, agent: initialAgent, on: agentSetup.initial }
+                  : undefined
+              }
             />
             {template ? <NewBotTakesOver worktrees={proposal?.worktrees} /> : null}
             {template ? (
