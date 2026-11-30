@@ -86,7 +86,7 @@ export async function runCancellableWslGuestNodeHelper(args: {
   await args.requireRunning()
   const child = spawnProcess({
     program: resolveWslExecutablePath(),
-    args: buildWslExecArgs(args.distro, ['/usr/bin/flock', '--nonblock', args.lockPath, '/usr/bin/env', '-u', 'NODE_OPTIONS', resolved.node, resolved.helpers.get(helper)!, ...args.helperArgs]),
+    args: buildWslExecArgs(args.distro, ['/usr/bin/flock', '--nonblock', '--conflict-exit-code', '75', args.lockPath, '/usr/bin/env', '-u', 'NODE_OPTIONS', resolved.node, resolved.helpers.get(helper)!, ...args.helperArgs]),
     cwd: resolveWslInteropSpawnCwd(),
     env: { ...process.env, WSL_UTF8: '1' }
   })
@@ -103,7 +103,7 @@ export async function runCancellableWslGuestNodeHelper(args: {
   const result = new Promise<string>((resolve, reject) => {
     channel.once('error', reject)
     channel.once('close', (code: number | null) => {
-      if (code === 0 || code === 1) resolve(code === 1 ? '' : Buffer.concat(chunks).toString('utf8').trim())
+      if (code === 0 || code === 75) resolve(code === 75 ? '' : Buffer.concat(chunks).toString('utf8').trim())
       else reject(new WslGuestRunError(`WSL ${args.distro}: ${args.helperLabel} exited ${code}`, code))
     })
   })
