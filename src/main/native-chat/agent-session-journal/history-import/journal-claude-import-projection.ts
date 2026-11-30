@@ -64,8 +64,14 @@ export function observeClaudeImport(
       positions.set(row.uuid, position)
     }
     const attachment = asRecord(row.attachment)
-    if (attachment?.type === 'queued_command' && typeof attachment.source_uuid === 'string') {
-      queuedPositions.set(attachment.source_uuid, position)
+    const queued =
+      row.type === 'system' && row.subtype === 'voice_call_talk'
+        ? asRecord(asRecord(row.fold)?.command)
+        : attachment?.type === 'queued_command'
+          ? attachment
+          : undefined
+    if (typeof queued?.source_uuid === 'string') {
+      queuedPositions.set(queued.source_uuid, position)
     }
     const blocks = asRecord(row.message)?.content
     if (

@@ -72,6 +72,7 @@ export async function prepareClaudeImport(
     }
   } catch (error) {
     await close()
+    signal?.throwIfAborted()
     throw error
   }
 
