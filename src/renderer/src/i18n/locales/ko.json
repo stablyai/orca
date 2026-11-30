@@ -29756,6 +29756,7 @@
         "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "slackUnavailable": "Slack이 응답하지 않았습니다. 다시 시도하세요.",
         "slackRefused": "Slack이 앱 설정을 거부했습니다.",
+        "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
