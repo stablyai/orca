@@ -122,3 +122,83 @@ export const classicRepoBadgePlacement = defineFixture({
     </div>
   )
 })
+
+const folderProjectRepo = {
+  ...makeRepo(),
+  id: 'repo-folder-project',
+  displayName: 'Design notes',
+  kind: 'folder' as const,
+  repoIcon: { type: 'letters' as const, text: 'DN' }
+}
+
+const folderProjectWorktree = makeWorktree('status-folder-project', 'Rework onboarding', {
+  repoId: folderProjectRepo.id,
+  branch: ''
+})
+
+export const folderProjectStatusGrouping = defineFixture({
+  width: 340,
+  store: {
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      experimentalNewWorktreeCardStyle: false
+    },
+    repos: [imageRepo, folderProjectRepo],
+    worktreesByRepo: {
+      [imageRepo.id]: [statusGroupWorktree],
+      [folderProjectRepo.id]: [folderProjectWorktree]
+    },
+    worktreeCardProperties: ['status', 'branch']
+  },
+  render: () => (
+    <div className="flex flex-col gap-2 bg-worktree-sidebar p-2 text-worktree-sidebar-foreground">
+      <div className="px-2 text-xs font-semibold text-muted-foreground">In progress</div>
+      <WorktreeCard
+        worktree={statusGroupWorktree}
+        repo={imageRepo}
+        isActive={false}
+        nativeDragEnabled={false}
+      />
+      <WorktreeCard
+        worktree={folderProjectWorktree}
+        repo={folderProjectRepo}
+        isActive={false}
+        nativeDragEnabled={false}
+      />
+    </div>
+  )
+})
+
+export const folderProjectStatusGroupingCompact = defineFixture({
+  width: 340,
+  store: {
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      experimentalNewWorktreeCardStyle: false,
+      compactWorktreeCards: true
+    },
+    repos: [imageRepo, folderProjectRepo],
+    worktreesByRepo: {
+      [imageRepo.id]: [statusGroupWorktree],
+      [folderProjectRepo.id]: [folderProjectWorktree]
+    },
+    worktreeCardProperties: ['status', 'branch']
+  },
+  render: () => (
+    <div className="flex flex-col gap-2 bg-worktree-sidebar p-2 text-worktree-sidebar-foreground">
+      <div className="px-2 text-xs font-semibold text-muted-foreground">In progress</div>
+      <WorktreeCard
+        worktree={statusGroupWorktree}
+        repo={imageRepo}
+        isActive={false}
+        nativeDragEnabled={false}
+      />
+      <WorktreeCard
+        worktree={folderProjectWorktree}
+        repo={folderProjectRepo}
+        isActive={false}
+        nativeDragEnabled={false}
+      />
+    </div>
+  )
+})

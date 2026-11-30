@@ -68,6 +68,30 @@ const allShown = Object.fromEntries(
 )
 
 describe('default workspace card', () => {
+  // A folder-kind project is a project, not a folder workspace: its rows must keep the project chip in
+  // the Status grouping, where a folder workspace (no repo at all) must still not draw one.
+  it('draws the project chip for a folder-kind project but not for a folder workspace', () => {
+    const chipCount = (ws: object, repo: object | null, style: string, compactLine = false) => {
+      const facts = {
+        ws: { title: 'row', name: 'row', branch: '', identity: null, ...ws },
+        repo,
+        options: { style, show: allShown, detailsRow: true },
+        links: { count: 0 },
+        ports: { count: 0 },
+        place: { compactLine, hideRepoBadge: false },
+        host: { kind: 'local' }
+      }
+      const drawn = flatten(compiled.render(facts, null).content)
+      return drawn.filter(({ node }) => node.el === 'RepoChip').length
+    }
+    for (const style of ['classic', 'compact']) {
+      expect(chipCount({ kind: 'folder' }, { id: 'r', kind: 'folder' }, style), style).toBe(1)
+    }
+    expect(chipCount({ kind: 'folder' }, { id: 'r', kind: 'folder' }, 'compact', true)).toBe(1)
+    expect(chipCount({ kind: 'folder' }, null, 'classic')).toBe(0)
+    expect(chipCount({ kind: 'folder' }, null, 'compact', true)).toBe(0)
+  })
+
   // The auto-name error lives in the row's hover card, so its mark must sit inside that card's trigger,
   // and a row has one hover card, never two sharing one open state.
   it('puts a failed auto-name inside the one row hover card for every style', () => {
