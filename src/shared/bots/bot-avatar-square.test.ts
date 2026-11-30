@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { BOT_AVATAR_TOO_BUSY, fitBotAvatarPng } from './bot-avatar-square'
 
 const made: HTMLCanvasElement[] = []
@@ -10,15 +10,21 @@ beforeEach(() => {
   square.width = square.height = 512
   made.length = 0
   const createElement = document.createElement.bind(document)
-  vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
-    const element = createElement(tag)
-    if (element instanceof HTMLCanvasElement) {
-      made.push(element)
+  // An own property shadows Document.prototype.createElement; deleting it restores the original.
+  Object.defineProperty(document, 'createElement', {
+    configurable: true,
+    value: (tag: string) => {
+      const element = createElement(tag)
+      if (element instanceof HTMLCanvasElement) {
+        made.push(element)
+      }
+      return element
     }
-    return element
   })
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  Reflect.deleteProperty(document, 'createElement')
+})
 
 it('softens a picture over the limit until it fits, then releases its canvases', async () => {
   const fitted = await fitBotAvatarPng(square, (c) => (c === square ? 'A'.repeat(11) : 'B'), 10)
