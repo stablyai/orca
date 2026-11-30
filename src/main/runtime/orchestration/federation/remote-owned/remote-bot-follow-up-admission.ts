@@ -39,6 +39,28 @@ import {
 
 const RECONCILE_TIMEOUT_MS = 5_000
 
+const inFlightHoldShrinks = new Map<string, Promise<void>>()
+
+async function ensureHoldPeerAllowanceShrunk(
+  runtime: RemoteOwnedRuntime,
+  holdId: string,
+  botId: string,
+  excludeEnvironmentId: string
+): Promise<void> {
+  let pending = inFlightHoldShrinks.get(holdId)
+  if (!pending) {
+    pending = shrinkOtherPeerAllowancesBeforeStart(runtime, botId, {
+      excludeEnvironmentId
+    }).finally(() => {
+      if (inFlightHoldShrinks.get(holdId) === pending) {
+        inFlightHoldShrinks.delete(holdId)
+      }
+    })
+    inFlightHoldShrinks.set(holdId, pending)
+  }
+  await pending
+}
+
 type RemoteRequestProbe = {
   state: 'completed' | 'pending' | 'absent'
   receipt?: unknown
@@ -182,7 +204,8 @@ export async function withRemoteFollowUpSlotHold<T>(
   if (!record || isRemoteDispatchActive(record)) {
     return await run({ requestKey, confirmInTx: () => undefined })
   }
-  const policy = resolveRemoteDispatchBotPolicy(runtime, db, record)
+  const resolvePolicy = () => resolveRemoteDispatchBotPolicy(runtime, db, record)
+  let policy = resolvePolicy()
   if (!policy) {
     return await run({ requestKey, confirmInTx: () => undefined })
   }
@@ -191,21 +214,22 @@ export async function withRemoteFollowUpSlotHold<T>(
   // timed-out hold can be probed and released if a limit is configured later.
   const effectiveRequestKey =
     requestKey ?? remoteForwardRequestId('follow-up-internal', randomUUID())
-  const reserve = () =>
+  const reserve = (activePolicy: NonNullable<typeof policy>) =>
     reserveRemoteFollowUpHold(db, {
       conversationId: link.conversation_id,
       runId: link.run_id,
       environmentId: link.environment_id,
       targetDispatchId: dispatchId,
-      botId: policy.botId,
+      botId: activePolicy.botId,
       requestKey: effectiveRequestKey ?? null,
+      resolveLegacyBotId: activePolicy.resolveLegacyBotId,
       assertCapacity: ({ excludeRemoteDispatchId }) =>
-        assertBotWorkerConcurrencyLimit(db, policy, { excludeRemoteDispatchId })
+        assertBotWorkerConcurrencyLimit(db, activePolicy, { excludeRemoteDispatchId })
     })
 
   let reservation: ReturnType<typeof reserve>
   try {
-    reservation = reserve()
+    reservation = reserve(policy)
   } catch (error) {
     if (!isBotWorkerLimitError(error)) {
       throw error
@@ -220,7 +244,12 @@ export async function withRemoteFollowUpSlotHold<T>(
     if (resolved === 0) {
       throw error
     }
-    reservation = reserve()
+    const refreshedPolicy = resolvePolicy()
+    if (!refreshedPolicy) {
+      return await run({ requestKey: effectiveRequestKey, confirmInTx: () => undefined })
+    }
+    policy = refreshedPolicy
+    reservation = reserve(policy)
   }
 
   if (reservation.kind === 'replay') {
@@ -232,11 +261,9 @@ export async function withRemoteFollowUpSlotHold<T>(
   let outcome: 'confirmed' | 'definite_no_effect' | 'ambiguous' = 'ambiguous'
   beginRemoteFollowUpHoldAttempt(holdId)
   try {
-    if (reservation.kind === 'reserved' && !reservation.reusesRetainedSlot) {
+    if (!reservation.reusesRetainedSlot) {
       try {
-        await shrinkOtherPeerAllowancesBeforeStart(runtime, policy.botId, {
-          excludeEnvironmentId: link.environment_id
-        })
+        await ensureHoldPeerAllowanceShrunk(runtime, holdId, policy.botId, link.environment_id)
       } catch (shrinkError) {
         outcome = 'definite_no_effect'
         throw shrinkError

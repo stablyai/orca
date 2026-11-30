@@ -224,26 +224,26 @@ export async function shrinkOtherPeerAllowancesBeforeStart(
     const effectiveOccupied = persistedOccupied + getPendingLocalBotSlots(db, freshPolicy.botId)
     let unrevokedExtra = 0
     let hasUnknownAllowance = false
-    for (const { link, outcome } of results) {
-      if (outcome.ok) {
-        continue
+    const anyFailed = results.some(({ outcome }) => !outcome.ok)
+    if (anyFailed) {
+      for (const link of links) {
+        const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
+        const occupiedOutside = countOccupiedBotWorkerSlots(db, {
+          botId: freshPolicy.botId,
+          excludeEnvironmentId: link.environment_id,
+          resolveLegacyBotId: freshPolicy.resolveLegacyBotId
+        })
+        const occupiedOnPeer = Math.max(0, persistedOccupied - occupiedOutside)
+        if (!granted.known || granted.limit === null) {
+          // Peer has an open link whose prior allowance is unlimited or unknown (e.g. post-restart)
+          // and did not confirm the shrink: assume it may hold up to the Bot's full limit and fail
+          // closed until confirmed.
+          hasUnknownAllowance = !granted.known
+          unrevokedExtra = freshPolicy.limit
+          break
+        }
+        unrevokedExtra += Math.max(0, granted.limit - occupiedOnPeer)
       }
-      const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
-      const occupiedOutside = countOccupiedBotWorkerSlots(db, {
-        botId: freshPolicy.botId,
-        excludeEnvironmentId: link.environment_id,
-        resolveLegacyBotId: freshPolicy.resolveLegacyBotId
-      })
-      const occupiedOnPeer = Math.max(0, persistedOccupied - occupiedOutside)
-      if (!granted.known || granted.limit === null) {
-        // Peer has an open link whose prior allowance is unlimited or unknown (e.g. post-restart)
-        // and did not confirm the shrink: assume it may hold up to the Bot's full limit and fail
-        // closed until confirmed.
-        hasUnknownAllowance = !granted.known
-        unrevokedExtra = freshPolicy.limit
-        break
-      }
-      unrevokedExtra += Math.max(0, granted.limit - occupiedOnPeer)
     }
     if (
       hasUnknownAllowance ||

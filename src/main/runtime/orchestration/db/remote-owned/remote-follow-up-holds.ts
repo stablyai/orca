@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import type { LegacyBotDispatchCandidate } from '../worker-dispatch/bot-worker-concurrency'
 import { getRemoteDispatch, isRemoteDispatchActive } from './remote-dispatch-records'
 
 export type RemoteFollowUpHoldRow = {
@@ -20,7 +21,7 @@ export type RemoteFollowUpHoldRow = {
 
 export type ReserveRemoteFollowUpHoldResult =
   | { kind: 'reserved'; hold: RemoteFollowUpHoldRow; reusesRetainedSlot: boolean }
-  | { kind: 'reused'; hold: RemoteFollowUpHoldRow; reusesRetainedSlot: false }
+  | { kind: 'reused'; hold: RemoteFollowUpHoldRow; reusesRetainedSlot: boolean }
   | { kind: 'replay'; hold: RemoteFollowUpHoldRow; reusesRetainedSlot: false }
 
 type InFlightHoldTracker = {
@@ -82,20 +83,52 @@ export function getRemoteFollowUpHoldByRequest(
     .get(conversationId, requestKey) as RemoteFollowUpHoldRow | undefined
 }
 
-function isTransferableRetainedRemoteDispatch(
+function isRetainedRemoteDispatchForBot(
   db: OrchestrationDb,
-  params: { conversationId: string; targetDispatchId: string; botId: string }
-): boolean {
+  params: {
+    conversationId: string
+    targetDispatchId: string
+    botId: string
+    resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
+  }
+): { matched: boolean; legacyUntagged: boolean } {
   const record = getRemoteDispatch(db, params.targetDispatchId)
   if (
     !record ||
     record.conversation_id !== params.conversationId ||
     record.task_settled_here === 2 ||
     isRemoteDispatchActive(record) ||
-    record.terminal_retained !== 1 ||
-    record.bot_id !== params.botId
+    record.terminal_retained !== 1
   ) {
-    return false
+    return { matched: false, legacyUntagged: false }
+  }
+  if (record.bot_id === params.botId) {
+    return { matched: true, legacyUntagged: false }
+  }
+  if (
+    record.bot_id === null &&
+    params.resolveLegacyBotId?.({
+      runId: record.run_id,
+      creatorOrcaSessionId: record.creator_orca_session_id
+    }) === params.botId
+  ) {
+    return { matched: true, legacyUntagged: true }
+  }
+  return { matched: false, legacyUntagged: false }
+}
+
+function isTransferableRetainedRemoteDispatch(
+  db: OrchestrationDb,
+  params: {
+    conversationId: string
+    targetDispatchId: string
+    botId: string
+    resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
+  }
+): { transferable: boolean; legacyUntagged: boolean } {
+  const retained = isRetainedRemoteDispatchForBot(db, params)
+  if (!retained.matched) {
+    return { transferable: false, legacyUntagged: false }
   }
   const existingHold = db.db
     .prepare(
@@ -104,7 +137,7 @@ function isTransferableRetainedRemoteDispatch(
        LIMIT 1`
     )
     .get(params.conversationId, params.targetDispatchId)
-  return existingHold === undefined
+  return { transferable: existingHold === undefined, legacyUntagged: retained.legacyUntagged }
 }
 
 /**
@@ -123,6 +156,7 @@ export function reserveRemoteFollowUpHold(
     targetDispatchId: string
     botId: string
     requestKey: string | null
+    resolveLegacyBotId?: (candidate: LegacyBotDispatchCandidate) => string | null
     assertCapacity: (options: { excludeRemoteDispatchId?: string }) => void
   }
 ): ReserveRemoteFollowUpHoldResult {
@@ -146,14 +180,30 @@ export function reserveRemoteFollowUpHold(
         const refreshed = db.db
           .prepare('SELECT * FROM remote_follow_up_holds WHERE hold_id = ?')
           .get(existing.hold_id) as RemoteFollowUpHoldRow
-        return { kind: 'reused', hold: refreshed, reusesRetainedSlot: false }
+        const retained = isRetainedRemoteDispatchForBot(db, {
+          conversationId: params.conversationId,
+          targetDispatchId: params.targetDispatchId,
+          botId: params.botId,
+          resolveLegacyBotId: params.resolveLegacyBotId
+        })
+        return { kind: 'reused', hold: refreshed, reusesRetainedSlot: retained.matched }
       }
     }
-    const reusesRetainedSlot = isTransferableRetainedRemoteDispatch(db, {
+    const transfer = isTransferableRetainedRemoteDispatch(db, {
       conversationId: params.conversationId,
       targetDispatchId: params.targetDispatchId,
-      botId: params.botId
+      botId: params.botId,
+      resolveLegacyBotId: params.resolveLegacyBotId
     })
+    const reusesRetainedSlot = transfer.transferable
+    if (reusesRetainedSlot && transfer.legacyUntagged) {
+      // Back-tag the verified legacy retained remote dispatch inside the transaction so the SQL
+      // retained-slot transfer predicate (`h.bot_id = rd.bot_id`) avoids double-counting it while
+      // the reserved hold is active; rolled back automatically if assertCapacity rejects.
+      db.db
+        .prepare('UPDATE remote_dispatches SET bot_id = ? WHERE dispatch_id = ? AND bot_id IS NULL')
+        .run(params.botId, params.targetDispatchId)
+    }
     params.assertCapacity({
       excludeRemoteDispatchId: reusesRetainedSlot ? params.targetDispatchId : undefined
     })

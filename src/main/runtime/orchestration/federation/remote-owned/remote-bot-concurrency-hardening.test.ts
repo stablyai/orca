@@ -127,8 +127,9 @@ function seedRemoteDispatch(
     taskId: string
     requestKey: string
     dispatchId: string
-    botId: string
+    botId: string | null
     settled: boolean
+    terminalRetained?: boolean
   }
 ) {
   const link = openRemoteRunLink(db, args.runId, args.server, () => {})
@@ -138,7 +139,9 @@ function seedRemoteDispatch(
     requestKey: args.requestKey,
     creator: { kind: 'session', orcaSessionId: BOT_CHAT_SESSION },
     create: { spec: `spec ${args.taskId}` },
-    botConcurrency: { botId: args.botId, botLabel: 'Alpha Bot', limit: 10 }
+    ...(args.botId
+      ? { botConcurrency: { botId: args.botId, botLabel: 'Alpha Bot', limit: 10 } }
+      : {})
   })
   recordRemoteStart(db, {
     conversationId: link.conversation_id,
@@ -152,7 +155,8 @@ function seedRemoteDispatch(
       status: 'completed',
       worker_state: 'succeeded',
       last_failure: null,
-      agent: 'codex'
+      agent: 'codex',
+      ...(args.terminalRetained ? { terminal_retained: 1 } : {})
     })
   }
   return link
@@ -864,5 +868,223 @@ describe('remote Bot concurrency hardening', () => {
     await expect(reconcilePromise).resolves.toBe(0)
     // Stale 'absent' probe did NOT delete the hold reused by the newer retry!
     expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(1)
+  })
+
+  it('counts unshrunk peers when another peer shrink fails (fail-closed across all open peers)', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'multi-peer partial shrink failure',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const serverC = makeServer('env-c', 'Server C')
+    const bot = makeBot({ id: 'bot-alpha', maxConcurrentWorkers: 3 })
+    // Open links to both peers with 0 occupied slots (B gets 2, C gets 1).
+    openRemoteRunLink(db, run.id, serverB, () => undefined)
+    openRemoteRunLink(db, run.id, serverC, () => undefined)
+    // Seed a settled dispatch on each so listOpenRemoteRunLinksByEnvironmentForBot includes both peers.
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_part_b',
+      requestKey: 'req_part_b',
+      dispatchId: 'ctx_part_b',
+      botId: 'bot-alpha',
+      settled: true
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverC,
+      taskId: 'task_part_c',
+      requestKey: 'req_part_c',
+      dispatchId: 'ctx_part_c',
+      botId: 'bot-alpha',
+      settled: true
+    })
+
+    let failEnvB = false
+    const callServer = vi.fn<CallServerFn>().mockImplementation(async (envId) => {
+      if (failEnvB && envId === 'env-b') {
+        throw new Error('env-b offline')
+      }
+      return { workers: [] }
+    })
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB, 'env-c': serverC }, callServer)
+
+    // Initial sync grants env-b=2 and env-c=1.
+    await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
+
+    // Local start acquires 1 pending slot: desired becomes env-b=1, env-c=1 (so env-c is NOT in
+    // toShrink). When env-b fails to shrink, total capacity is 1 (local) + 2 (env-b) + 1 (env-c) = 4 > 3.
+    failEnvB = true
+    const releasePending = acquirePendingLocalBotSlot(db, 'bot-alpha')
+    try {
+      await expect(
+        shrinkOtherPeerAllowancesBeforeStart(runtime, 'bot-alpha')
+      ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+    } finally {
+      releasePending()
+    }
+  })
+
+  it('blocks a same-key reused follow-up from forwarding before the original peer shrink completes', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'reused follow-up waits on peer shrink',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverA = makeServer('env-a', 'Server A')
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({ id: 'bot-alpha', maxConcurrentWorkers: 1 })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverA,
+      taskId: 'task_sh_a',
+      requestKey: 'req_sh_a',
+      dispatchId: 'ctx_sh_a',
+      botId: 'bot-alpha',
+      settled: true
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_sh_b',
+      requestKey: 'req_sh_b',
+      dispatchId: 'ctx_sh_b',
+      botId: 'bot-alpha',
+      settled: true
+    })
+
+    const events: string[] = []
+    let releaseShrink!: () => void
+    let markShrinkStarted!: () => void
+    const shrinkStarted = new Promise<void>((resolve) => {
+      markShrinkStarted = resolve
+    })
+    let blockShrink = false
+    const callServer = vi.fn<CallServerFn>().mockImplementation(async (envId, method) => {
+      if (method === 'orchestration.workerList') {
+        if (blockShrink && envId === 'env-a') {
+          events.push('shrink-start')
+          markShrinkStarted()
+          await new Promise<void>((resolve) => {
+            releaseShrink = resolve
+          })
+          events.push('shrink-done')
+        }
+        return { workers: [] }
+      }
+      events.push(`send:${envId}`)
+      return {
+        status: 'sent',
+        taskId: 'task_sh_b_next',
+        dispatchId: 'ctx_sh_b_next',
+        worktreeId: 'wt_b',
+        workerState: 'running'
+      }
+    })
+    const runtime = makeRuntime(db, [bot], { 'env-a': serverA, 'env-b': serverB }, callServer)
+
+    // Initial sync grants env-a=1 (index 0 in environment_id ASC order) and env-b=0.
+    await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
+    blockShrink = true
+
+    const attempt1 = routeSend(
+      runtime,
+      'req-sh-1',
+      { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_sh_b', message: 'follow up' },
+      'shared-shrink-key'
+    )
+    await shrinkStarted
+
+    // Concurrent same-key retry reuses the hold while env-a shrink is still in flight.
+    const attempt2 = routeSend(
+      runtime,
+      'req-sh-2',
+      { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_sh_b', message: 'follow up' },
+      'shared-shrink-key'
+    )
+    await Promise.resolve()
+    // Neither attempt may forward orchestration.send before shrink finishes.
+    expect(events).toEqual(['shrink-start'])
+
+    releaseShrink()
+    await Promise.all([attempt1, attempt2])
+    const shrinkDoneIdx = events.indexOf('shrink-done')
+    const firstSendIdx = events.indexOf('send:env-b')
+    expect(shrinkDoneIdx).toBeGreaterThanOrEqual(0)
+    expect(firstSendIdx).toBeGreaterThan(shrinkDoneIdx)
+  })
+
+  it('transfers a legacy untagged kept-open remote worker slot to its follow-up at limit 1', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'legacy retained remote follow-up',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({
+      id: 'bot-alpha',
+      chatSessionId: BOT_CHAT_SESSION,
+      maxConcurrentWorkers: 1
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_leg_1',
+      requestKey: 'req_leg_1',
+      dispatchId: 'ctx_leg_1',
+      botId: null,
+      settled: true,
+      terminalRetained: true
+    })
+
+    const policy = resolveBotConcurrencyPolicyById(
+      makeRuntime(db, [bot], { 'env-b': serverB }, vi.fn<CallServerFn>()),
+      db,
+      'bot-alpha'
+    )
+    expect(
+      countOccupiedBotWorkerSlots(db, {
+        botId: 'bot-alpha',
+        resolveLegacyBotId: policy?.resolveLegacyBotId
+      })
+    ).toBe(1)
+
+    const callServer = vi.fn<CallServerFn>().mockResolvedValue({
+      status: 'sent',
+      taskId: 'task_leg_2',
+      dispatchId: 'ctx_leg_2',
+      worktreeId: 'wt_b',
+      workerState: 'running'
+    })
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+
+    await expect(
+      routeSend(
+        runtime,
+        'req-leg-follow',
+        { from: BOT_CHAT_SESSION, to: 'dispatch:ctx_leg_1', message: 'follow up' },
+        'legacy-follow-key'
+      )
+    ).resolves.toMatchObject({
+      handled: true,
+      result: { status: 'sent', dispatchId: 'ctx_leg_2' }
+    })
+
+    expect(getRemoteDispatch(db, 'ctx_leg_1')?.bot_id).toBe('bot-alpha')
+    expect(getRemoteDispatch(db, 'ctx_leg_1')?.terminal_retained).toBe(0)
+    expect(
+      countOccupiedBotWorkerSlots(db, {
+        botId: 'bot-alpha',
+        resolveLegacyBotId: policy?.resolveLegacyBotId
+      })
+    ).toBe(1)
   })
 })

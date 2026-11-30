@@ -147,7 +147,7 @@ export const REMOTE_ACTIVE_BY_DISPATCH_OUTSIDE_ENV_SQL = remoteActiveSql(
 )
 export const REMOTE_ACTIVE_ALL_TAGGED_SQL = remoteActiveSql('rd.bot_id', 'rd.bot_id IS NOT NULL')
 export const REMOTE_ACTIVE_LEGACY_SQL = remoteActiveSql(
-  'rd.bot_id, rd.run_id, rd.creator_orca_session_id, rd.environment_id',
+  'rd.dispatch_id, rd.bot_id, rd.run_id, rd.creator_orca_session_id, rd.environment_id',
   'rd.bot_id IS NULL'
 )
 export const REMOTE_FOLLOW_UP_HOLD_COUNT_BY_BOT_SQL = remoteFollowUpHoldSql(

@@ -98,6 +98,7 @@ type LocalOccupyingRow = {
 }
 
 type RemoteOccupyingRow = {
+  dispatch_id?: string
   bot_id: string | null
   run_id: string
   creator_orca_session_id: string | null
@@ -120,7 +121,8 @@ function forEachLegacyOccupyingBot(
   excludeDispatchId: string | undefined,
   resolveLegacyBotId: (candidate: LegacyBotDispatchCandidate) => string | null,
   onBotId: (botId: string) => void,
-  excludeEnvironmentId?: string
+  excludeEnvironmentId?: string,
+  excludeRemoteDispatchId?: string
 ): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQL projection matches LocalOccupyingRow columns.
   const localLegacy = db.db.prepare(LOCAL_OCCUPYING_LEGACY_SQL).all() as LocalOccupyingRow[]
@@ -138,6 +140,9 @@ function forEachLegacyOccupyingBot(
     const rows = db.db.prepare(sql).all() as RemoteOccupyingRow[]
     for (const row of rows) {
       if (excludeEnvironmentId && row.environment_id === excludeEnvironmentId) {
+        continue
+      }
+      if (excludeRemoteDispatchId && row.dispatch_id === excludeRemoteDispatchId) {
         continue
       }
       const resolved = resolveLegacyBotId({
@@ -268,7 +273,8 @@ export function countOccupiedBotWorkerSlots(
           count += 1
         }
       },
-      args.excludeEnvironmentId
+      args.excludeEnvironmentId,
+      args.excludeRemoteDispatchId
     )
   }
 

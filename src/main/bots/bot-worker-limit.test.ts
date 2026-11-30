@@ -374,10 +374,10 @@ describe('Bot maxConcurrentWorkers persistence and attribution', () => {
     expect(zeroPolicy?.limit).toBe(0)
     // An unversioned Bot allowance limit must NOT overwrite a newer versioned allowance (revision 11).
     db.admitPeerRun({
-      peerFingerprint: 'fp-home',
+      peerFingerprint: 'fp-home-desktop',
       peerRun: {
-        runId: 'run-home-1',
-        conversationId: 'conv-home-1',
+        runId: 'run-home-2',
+        conversationId: 'peerconv_22222222-2222-4222-8222-222222222222',
         label: 'Home Desktop',
         botConcurrency: { botId: 'bot-alpha', botLabel: 'Unversioned Stale', limit: 9 }
       }
