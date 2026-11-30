@@ -13,6 +13,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
+import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
 import { listSettledWorkerTerminalsStillOwned } from './worker-terminal-still-owned-listing'
 
 export function requestWorkerTerminalRelease(
@@ -25,6 +26,8 @@ export function requestWorkerTerminalRelease(
       disposition: 'retained'
       resource: WorkerTerminalResourceRow | null
       reason: WorkerTerminalRetainedReason
+      /** Only on a stopped or abandoned worker's own row: the keep-open revision its exit proof speaks for. */
+      attempt?: number
     } {
   this.db.exec('BEGIN IMMEDIATE')
   try {
@@ -64,8 +67,9 @@ export function requestWorkerTerminalRelease(
       return { disposition: 'already_released', resource }
     }
     if (worker.state === 'stopped' || worker.state === 'abandoned') {
+      const attempt = readWorkerTerminalReleaseAttempt(this, resource.id)
       this.db.exec('COMMIT')
-      return { disposition: 'retained', resource, reason: 'identity_unproven' }
+      return { disposition: 'retained', resource, reason: 'identity_unproven', attempt }
     }
     if (decision.action === 'retained') {
       this.db.exec('COMMIT')
@@ -117,7 +121,10 @@ type ProvenExitedWorkerTerminalRelease = DeadWorkerTerminalRelease & {
   expected: Pick<
     WorkerTerminalResourceRow,
     'owner_dispatch_id' | 'host_scope' | 'release_state' | 'retained_reason'
-  >
+  > & {
+    /** The keep-open revision seen with that row; a keep-open since then rewrites the same fields. */
+    releaseAttempt?: number
+  }
   /** Called only when the owner itself settles and has no archive yet. */
   output: (resource: WorkerTerminalResourceRow) => DeadWorkerTerminalOutput
 }
@@ -237,7 +244,9 @@ export function releaseDeadWorkerTerminalInTransaction(
     (resource.owner_dispatch_id === expected.owner_dispatch_id &&
       resource.host_scope === expected.host_scope &&
       resource.release_state === expected.release_state &&
-      resource.retained_reason === expected.retained_reason)
+      resource.retained_reason === expected.retained_reason &&
+      (expected.releaseAttempt === undefined ||
+        readWorkerTerminalReleaseAttempt(database, resource.id) === expected.releaseAttempt))
   if (
     !priorOwners ||
     !requesterRelated ||
