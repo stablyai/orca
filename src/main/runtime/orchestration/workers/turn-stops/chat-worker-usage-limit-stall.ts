@@ -24,7 +24,7 @@ export const USAGE_LIMIT_STALL_STARTUP_DEFER_MS = 10 * 60_000
 const MAX_PROMISES = 8
 /** How soon a startup deferral, or a reminder that could not be stored, is tried again. */
 const STARTUP_RECHECK_MS = 60_000
-const MAX_RETRY_MS = 60 * 60_000
+const MAX_SAVE_RETRIES = 6
 // setTimeout's ceiling; a later deadline re-arms when it fires.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -140,7 +140,7 @@ export function readUsageLimitStall(
 /** One timer per held chat worker, to the deadline its usage-limit escalation set; what is true when
  *  it fires decides. Armed when the escalation goes out and again after a restart. */
 export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
-  private readonly armed = new Map<string, { report: string; cancel: () => void }>()
+  private readonly armed = new Map<string, { report: string; cancel: () => void; owner: object }>()
 
   constructor(private readonly deps: UsageLimitStallDeps) {}
 
@@ -206,17 +206,28 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
     })
   }
 
+  /** One timer per worker: a new one replaces, and cancels, the last. Its entry stays while it
+   *  fires, so an arm meanwhile coalesces and a release stops what it would do next. */
   private schedule(dispatchId: string, report: string, at: number, failures = 0): void {
+    this.armed.get(dispatchId)?.cancel()
+    const owner = {}
     const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - this.deps.now()))
-    const timer = this.deps.setTimer(() => this.fire(dispatchId, report, failures), delay)
-    this.armed.set(dispatchId, { report, cancel: timer.cancel })
+    const timer = this.deps.setTimer(() => this.fire(dispatchId, report, failures, owner), delay)
+    this.armed.set(dispatchId, { report, cancel: timer.cancel, owner })
   }
 
-  private async fire(dispatchId: string, report: string, failures: number): Promise<void> {
-    this.armed.delete(dispatchId)
+  private async fire(
+    dispatchId: string,
+    report: string,
+    failures: number,
+    owner: object
+  ): Promise<void> {
+    const owns = () => this.armed.get(dispatchId)?.owner === owner
+    const done = () => owns() && this.armed.delete(dispatchId)
     try {
-      const before = this.read(dispatchId, report)
+      const before = owns() ? this.read(dispatchId, report) : null
       if (!before) {
+        done()
         return
       }
       const now = this.deps.now()
@@ -227,10 +238,11 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
       const current = before.turn
         ? await readChatWorkerUsageLimit(before.turn.sessionId, before.turn.turnItemId)
         : null
-      // The read awaited: the worker may have moved on meanwhile.
-      const stall = this.read(dispatchId, report)
+      // The read awaited: the worker may have moved on, or been released, meanwhile.
+      const stall = owns() ? this.read(dispatchId, report) : null
       const db = this.deps.getDb()
       if (!stall || !db) {
+        done()
         return
       }
       // A repeat limit replaced the held turn meanwhile: its schedule is the one to read.
@@ -259,16 +271,22 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
           : undefined
       const outlook = { later, remindAt, cancelled: current?.cancelled, unconfirmed }
       if (!sendUsageLimitStall(db, stall, outlook, this.deps)) {
-        // Not stored (a full disk, a busy database): still owed, so try again, backing off.
-        const backoff = Math.min(MAX_RETRY_MS, STARTUP_RECHECK_MS * 2 ** failures)
-        this.schedule(dispatchId, report, now + backoff, failures + 1)
+        // Not stored (a full disk, a busy database): still owed, so try again, backing off for
+        // about an hour in all; after that the next start's sweep owes it again.
+        if (failures < MAX_SAVE_RETRIES) {
+          this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS * 2 ** failures, failures + 1)
+        } else {
+          done()
+        }
         return
       }
+      done()
       // A reminder that set its next reminder is itself a promise: its deadline is armed now.
       if (remindAt !== undefined) {
         this.arm(dispatchId)
       }
     } catch (error) {
+      done()
       console.warn('[orchestration] reporting a usage-limit stall failed', dispatchId, error)
     }
   }
