@@ -4,6 +4,7 @@ import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-o
 
 const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'get',
+  'getStatus',
   'byNumber',
   'links',
   'events',

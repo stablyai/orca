@@ -147,7 +147,7 @@ function askItemUid(ask: Ask): string | null {
 /** Refuses a status from the asked chat while the recipient's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
-  store: Pick<BotItemsRemote, 'get'>,
+  store: Pick<BotItemsRemote, 'getStatus'>,
   asker: { id: string; name: string; sessionId: string | null },
   askedBotId: string,
   sessionId: string,
@@ -165,8 +165,8 @@ export async function assertNoWaitingAsk(
         continue
       }
       // A deleted item is as closed as a done one.
-      const item = await store.get(uid)
-      if (!item || !isOpenBotItemStatus(item.status)) {
+      const status = await store.getStatus(uid)
+      if (status === null || !isOpenBotItemStatus(status)) {
         closedItems.add(uid)
         continue
       }
