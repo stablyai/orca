@@ -28,7 +28,7 @@ import {
   scopeHostSectionCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-section-visibility'
+import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions

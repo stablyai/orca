@@ -1,7 +1,7 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Row } from '../row-types'
 import type { HostSectionRow } from './host-section-rows'
-import { PINNED_GROUP_KEY, getProjectGroupHeaderKey } from '../sections/group-keys'
+import { PINNED_GROUP_KEY, isProjectGroupHeaderKey } from '../sections/group-keys'
 
 export function isHostLaneSectionKey(key: string): boolean {
   return (
@@ -16,54 +16,40 @@ export function getHostSectionCollapseKey(key: string, hostId: ExecutionHostId):
   return hostId === 'local' || !isHostLaneSectionKey(key) ? key : `${key}:host:${hostId}`
 }
 
-function isProjectGroupSectionKey(key: string): boolean {
-  return key.startsWith('project-group:')
-}
-
-/** With several host sections, a project group still collapses as one but only after sectioning:
- * its rows place each copy of its header and count toward host badges as when expanded (#53131).
- * `deferProjectGroups`: mayDrawHostSections for the view, so one-host views collapse at plan time. */
+/** Host-lane and (if sections may draw) project-group collapse wait so each header copy places. */
 export function deferHostSectionCollapse(
   collapsedGroups: Set<string>,
   deferProjectGroups: boolean
 ): Set<string> {
   const isDeferred = (key: string): boolean =>
-    isHostLaneSectionKey(key) || (deferProjectGroups && isProjectGroupSectionKey(key))
+    isHostLaneSectionKey(key) || (deferProjectGroups && isProjectGroupHeaderKey(key))
   if (![...collapsedGroups].some(isDeferred)) {
     return collapsedGroups
   }
   return new Set([...collapsedGroups].filter((key) => !isDeferred(key)))
 }
 
-/** Group header keys with a collapsed ancestor group, by real parentage over the planned rows:
- * a group with no rows sits outside host sections, and a collapsed host section drops its parent's
- * header, so the sectioned rows cannot tell. A parent the plan did not list ends the chain. */
+/** Group header keys under a collapsed ancestor; planned rows keep the parentage sections drop. */
 function getGroupsUnderCollapsedGroup(
   plannedRows: readonly Row[],
   collapsedGroups: ReadonlySet<string>
 ): ReadonlySet<string> {
   const hidden = new Set<string>()
-  if (![...collapsedGroups].some(isProjectGroupSectionKey)) {
+  if (![...collapsedGroups].some(isProjectGroupHeaderKey)) {
     return hidden
   }
   // Planned rows list a group's header before its child groups', so each parent is seen first.
   const hidesChildrenByGroupId = new Map<string, boolean>()
   for (const row of plannedRows) {
-    if (
-      row.type !== 'header' ||
-      row.repo ||
-      !row.projectGroup ||
-      !('parentGroupId' in row.projectGroup)
-    ) {
+    if (row.type !== 'header' || !row.projectGroup || !('parentGroupId' in row.projectGroup)) {
       continue
     }
     const { id, parentGroupId } = row.projectGroup
     const underCollapsed = !!parentGroupId && hidesChildrenByGroupId.get(parentGroupId) === true
-    const key = getProjectGroupHeaderKey(id)
     if (underCollapsed) {
-      hidden.add(key)
+      hidden.add(row.key)
     }
-    hidesChildrenByGroupId.set(id, underCollapsed || collapsedGroups.has(key))
+    hidesChildrenByGroupId.set(id, underCollapsed || collapsedGroups.has(row.key))
   }
   return hidden
 }
@@ -79,8 +65,7 @@ export function scopeHostSectionCollapse(args: {
     args.collapsedGroups
   )
   let sectionCollapsed = false
-  // Inside a host section, a collapsed project group hides every row until a header at its own
-  // depth or shallower; the path drawn before each run of rows keeps that nesting exact.
+  // A collapsed project group hides its host section's rows until a header at its depth or above.
   let collapsedGroupDepth: number | null = null
   return args.rows.flatMap((row): HostSectionRow[] => {
     if (row.type === 'host-header') {
@@ -89,7 +74,7 @@ export function scopeHostSectionCollapse(args: {
     }
     if (row.type === 'header') {
       const depth = row.projectGroupDepth ?? 0
-      if (isProjectGroupSectionKey(row.key)) {
+      if (isProjectGroupHeaderKey(row.key)) {
         if (groupsUnderCollapsedGroup.has(row.key)) {
           return []
         }

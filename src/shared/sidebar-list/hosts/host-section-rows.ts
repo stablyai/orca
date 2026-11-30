@@ -16,8 +16,8 @@ import type { RuntimeHostBlockedReason } from '../../remote-runtime/host-status/
 import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
+import { getVisibleSidebarHostIds } from './host-filtering'
 import { countWorkspaceRows } from './host-section-workspace-count'
-import { getVisibleSectionHostIds } from './host-section-visibility'
 import { localizeProjectHeader, localizeRowsToHost } from './project-header-localization'
 
 export type HostHeaderRow = {
@@ -133,7 +133,10 @@ export function addHostSectionRows(args: {
   // Projects remain primary in the default view; explicit host filters retain operational host headers.
   preferProjectGrouping?: boolean
 }): HostSectionRow[] {
-  const visibleHostIds = getVisibleSectionHostIds(args)
+  const visibleHostIds = getVisibleSidebarHostIds(
+    args.visibleWorkspaceHostIds,
+    args.workspaceHostScope
+  )
   if (
     args.preferProjectGrouping &&
     args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE &&
@@ -303,28 +306,25 @@ export function addHostSectionRows(args: {
       count: countWorkspaceRows(hostRows)
     })
     if (!collapsed) {
-      // Why a loop: a host's rows can exceed V8's argument limit for push(...rows).
-      for (const row of hostRows) {
-        // A header names its section's host, so repeated copies stay distinct and act on that host.
-        if (row.type === 'header') {
-          const repeated = drawnHeaderKeys.has(row.key)
-          drawnHeaderKeys.add(row.key)
-          result.push(
-            row.hostId && !repeated
-              ? row
-              : { ...row, hostId: row.hostId ?? hostId, ...(repeated ? { repeated: true } : {}) }
-          )
-          continue
-        }
-        // The enclosing host header already names the owner, unless a nested child runs elsewhere.
-        result.push(
-          'hostContextLabel' in row &&
+      result.push(
+        ...hostRows.map((row): Row => {
+          // A header names its section's host, so repeated copies stay distinct and act on that host.
+          if (row.type === 'header') {
+            const repeated = drawnHeaderKeys.has(row.key)
+            drawnHeaderKeys.add(row.key)
+            if (row.hostId && !repeated) {
+              return row
+            }
+            return { ...row, hostId: row.hostId ?? hostId, ...(repeated ? { repeated: true } : {}) }
+          }
+          // The enclosing host header already names the owner, unless a nested child runs elsewhere.
+          return 'hostContextLabel' in row &&
             row.hostContextLabel &&
             getRowHostId(row, args.defaultHostId) === hostId
             ? { ...row, hostContextLabel: undefined }
             : row
-        )
-      }
+        })
+      )
     }
   }
 

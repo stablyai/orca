@@ -34,10 +34,10 @@ import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   filterReposForVisibleHosts,
-  getVisibleSidebarHostIdSet
+  getVisibleSidebarHostIdSet,
+  mayDrawHostSections
 } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
-import { mayDrawHostSections } from '../hosts/host-section-visibility'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import {
   addHostSectionRows,
