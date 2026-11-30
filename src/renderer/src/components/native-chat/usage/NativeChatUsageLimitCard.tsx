@@ -141,32 +141,19 @@ export function NativeChatUsageLimitCard({
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
   const manualToday = manualAt === undefined ? true : isUsageLimitResetToday(manualAt)
-  const autoTime = scheduled
-    ? formatCardClock(
-        scheduled.resetsAt,
-        autoToday
-          ? 'components.native-chat.usageLimitActions.autoAt'
-          : 'components.native-chat.usageLimitActions.autoOn',
-        true
-      )
+  const autoCopyKey = autoToday
+    ? 'components.native-chat.usageLimitActions.autoAt'
+    : 'components.native-chat.usageLimitActions.autoOn'
+  const manualCopyKey = manualToday
+    ? 'components.native-chat.usageLimitActions.backAt'
+    : 'components.native-chat.usageLimitActions.backOn'
+  const autoTime = scheduled ? formatCardClock(scheduled.resetsAt, autoCopyKey, true) : null
+  const autoTooltipTime = scheduled ? formatCardClock(scheduled.resetsAt, autoCopyKey) : null
+  const cancelAutoTime = scheduled
+    ? formatCardClock(scheduled.resetsAt, 'components.native-chat.usageLimitActions.cancelAt')
     : null
-  const autoFullTime = scheduled
-    ? formatCardClock(scheduled.resetsAt, 'components.native-chat.usageLimitAutoContinue.scheduled')
-    : null
-  const manualTime =
-    manualAt === undefined
-      ? null
-      : formatCardClock(
-          manualAt,
-          manualToday
-            ? 'components.native-chat.usageLimitActions.backAt'
-            : 'components.native-chat.usageLimitActions.backOn',
-          true
-        )
-  const manualFullTime =
-    manualAt === undefined
-      ? null
-      : formatCardClock(manualAt, 'components.native-chat.usageLimitActions.statusCanContinueAt')
+  const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
+  const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
   const words = usageLimitRowWords(
     {
@@ -183,10 +170,15 @@ export function NativeChatUsageLimitCard({
       auto,
       manualTime,
       manualToday,
-      manualFullTime,
+      manualFullTime: manualTooltipTime,
+      formatManualFullTime:
+        manualAt === undefined ? undefined : (copyKey) => formatCardClock(manualAt, copyKey),
       autoTime,
       autoToday,
-      autoFullTime,
+      autoFullTime: autoTooltipTime,
+      formatAutoFullTime: scheduled
+        ? (copyKey) => formatCardClock(scheduled.resetsAt, copyKey)
+        : undefined,
       sameTime,
       ...(view.usageLimitLimitedAccount !== undefined
         ? { limitedAccount: view.usageLimitLimitedAccount }
@@ -266,7 +258,7 @@ export function NativeChatUsageLimitCard({
             label: t(
               'components.native-chat.usageLimitActions.cancelAt',
               "Don't continue at {{time}}",
-              { time: autoTime }
+              { time: cancelAutoTime }
             ),
             disabled: !actionable || scheduled.cancelDisabled,
             onSelect: scheduled.cancel
@@ -309,7 +301,13 @@ export function NativeChatUsageLimitCard({
             words.sublineTooltip ? (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="min-w-0 text-chat-foreground-faint tabular-nums">
+                  <span
+                    className={
+                      view.usageLimitLimitedAccount === undefined
+                        ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
+                        : 'min-w-0 text-chat-foreground-faint tabular-nums'
+                    }
+                  >
                     {words.subline}
                   </span>
                 </TooltipTrigger>
@@ -318,7 +316,13 @@ export function NativeChatUsageLimitCard({
                 </TooltipContent>
               </Tooltip>
             ) : (
-              <span className="min-w-0 text-chat-foreground-faint tabular-nums">
+              <span
+                className={
+                  view.usageLimitLimitedAccount === undefined
+                    ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
+                    : 'min-w-0 text-chat-foreground-faint tabular-nums'
+                }
+              >
                 {words.subline}
               </span>
             )
@@ -333,7 +337,7 @@ export function NativeChatUsageLimitCard({
                   // Locally, a host still loading or yet to publish offers the setting as "off".
                   <UsageLimitAutoContinueTool
                     auto={shownClockAuto}
-                    autoTime={autoFullTime ?? autoTime}
+                    autoTime={cancelAutoTime ?? autoTime}
                     disabled={!actionable}
                   />
                 ) : null}

@@ -122,7 +122,7 @@ export function NativeChatUsageLimitActionsProvider({
   } | null>(null)
   const request = prepared?.key === intentKey ? prepared.request : null
   const canHandOff =
-    active &&
+    hasUsageLimitStop &&
     pane.isVisible &&
     recovery.epoch &&
     directory &&
@@ -199,7 +199,7 @@ export function NativeChatUsageLimitActionsProvider({
     stillSwitchable
   ])
   const openHandOff = useCallback(async (): Promise<void> => {
-    if (!canHandOff || !directory || !recovery.epoch || !isTuiAgent(pane.agent)) {
+    if (!active || !canHandOff || !directory || !recovery.epoch || !isTuiAgent(pane.agent)) {
       return
     }
     const current = intent.current
@@ -250,6 +250,7 @@ export function NativeChatUsageLimitActionsProvider({
       current.pending = false
     }
   }, [
+    active,
     canHandOff,
     directory,
     pane.agent,

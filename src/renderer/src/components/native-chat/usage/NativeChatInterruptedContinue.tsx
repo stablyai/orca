@@ -96,7 +96,8 @@ export function useNativeChatInterruptedContinuation(input: {
     () => latestNativeChatUsageLimitCut(structureRows, input.submissions),
     [structureRows, input.submissions]
   )
-  // Retains the dock card (with controls disabled) across unconfirmed pending/held submissions.
+  // Retains the dock card (with controls disabled) and its schedule/account metadata across
+  // unconfirmed pending/held submissions until an accepted send or newer turn supersedes it.
   const unresolvedUsageLimitCut = useMemo(
     () => latestUnresolvedNativeChatUsageLimitCut(structureRows, input.submissions),
     [structureRows, input.submissions]
@@ -106,7 +107,7 @@ export function useNativeChatInterruptedContinuation(input: {
     unavailable: usageLimitAutoContinueUnavailable,
     continueAt: usageLimitContinueAt,
     limitedAccount: usageLimitLimitedAccount
-  } = useNativeChatUsageLimitAutoContinue(target, sessionId, usageLimitCut)
+  } = useNativeChatUsageLimitAutoContinue(target, sessionId, unresolvedUsageLimitCut)
   // Kept with the chat tab: a view released while Continue is being asked returns without offering it again.
   const [attempt, setAttempt] = useNativeChatViewGuard(
     'interrupted-continue',

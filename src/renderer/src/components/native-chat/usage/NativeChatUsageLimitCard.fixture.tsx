@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { RealComposer } from '../tools/tasks/dock/worker-dock-stack-fixture'
+import { NativeChatAntigravityAuthContext } from '../antigravity-auth/native-chat-antigravity-auth'
 import { MessageRow } from '../messages/rows/NativeChatMessageRow'
 import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
 import { useUsageLimitDockFocusRecovery } from './native-chat-usage-limit-dock-focus'
@@ -256,6 +257,24 @@ export const focusRecoveryTwoPanes = defineFixture({
   )
 })
 
+const ANTIGRAVITY_FIXTURE_AUTH = {
+  host: { kind: 'local' as const },
+  ownLogin: false,
+  keyAndAdc: true,
+  switching: null,
+  switchTo: () => {},
+  signInWithGoogle: () => {},
+  openSettings: () => {},
+  refresh: () => {},
+  detection: {
+    method: 'oauth-personal' as const,
+    googleSignIn: { personal: true, business: false },
+    apiKey: { available: true, source: 'saved' as const },
+    adc: { available: false, project: null },
+    liveChats: 0
+  }
+}
+
 /** Mixed-block system message vs pure historical usage-limit row vs Antigravity auth recovery. */
 export const mixedAndHistoricalRows = defineFixture({
   width: 480,
@@ -300,18 +319,20 @@ export const mixedAndHistoricalRows = defineFixture({
           />
         </div>
         <div data-row="antigravity-historical">
-          <MessageRow
-            message={{
-              id: 'ag-1',
-              role: 'system',
-              blocks: [antigravityBlock],
-              timestamp: null,
-              source: 'transcript'
-            }}
-            agentName="Antigravity"
-            expandSignal={false}
-            onScrollMessageToTop={() => {}}
-          />
+          <NativeChatAntigravityAuthContext.Provider value={ANTIGRAVITY_FIXTURE_AUTH}>
+            <MessageRow
+              message={{
+                id: 'ag-1',
+                role: 'system',
+                blocks: [antigravityBlock],
+                timestamp: null,
+                source: 'transcript'
+              }}
+              agentName="Antigravity"
+              expandSignal={false}
+              onScrollMessageToTop={() => {}}
+            />
+          </NativeChatAntigravityAuthContext.Provider>
         </div>
       </div>
     )

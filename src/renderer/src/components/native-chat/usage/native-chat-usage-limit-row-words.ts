@@ -18,14 +18,18 @@ export type UsageLimitRowWordsInput = {
   manualTime: string | null
   /** True when `manualTime` falls on today's local calendar day (uses "at" in English). */
   manualToday?: boolean
-  /** Full date+time for `manualTime` (used for tooltip and screen-reader status). */
+  /** Full date+time for `manualTime` (used for tooltip and fallback when `formatManualFullTime` is absent). */
   manualFullTime?: string | null
+  /** Formats `manualAt` using the exact SR copy key's resolved locale so fallback copy matches its timestamp locale. */
+  formatManualFullTime?: (copyKey: string) => string | null
   /** Short visible time for when Orca continues automatically. */
   autoTime: string | null
   /** True when `autoTime` falls on today's local calendar day (uses "at" in English). */
   autoToday?: boolean
-  /** Full date+time for `autoTime` (used for tooltip and screen-reader status). */
+  /** Full date+time for `autoTime` (used for tooltip and fallback when `formatAutoFullTime` is absent). */
   autoFullTime?: string | null
+  /** Formats `scheduled.resetsAt` using the exact SR copy key's resolved locale. */
+  formatAutoFullTime?: (copyKey: string) => string | null
   /** The schedule is exactly when Continue applies. */
   sameTime: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
@@ -44,15 +48,22 @@ export type UsageLimitRowWords = {
 
 function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string {
   const { phase, agent, auto, sameTime } = input
-  const manualTime = input.manualFullTime ?? input.manualTime
-  const autoTime = input.autoFullTime ?? input.autoTime
+  const manualTimeFor = (key: string): string | null =>
+    input.formatManualFullTime
+      ? input.formatManualFullTime(key)
+      : (input.manualFullTime ?? input.manualTime)
+  const autoTimeFor = (key: string): string | null =>
+    input.formatAutoFullTime
+      ? input.formatAutoFullTime(key)
+      : (input.autoFullTime ?? input.autoTime)
+  const hasManual = (input.manualFullTime ?? input.manualTime) !== null
+  const hasAuto = (input.autoFullTime ?? input.autoTime) !== null
   if (phase === 'unknown') {
-    return autoTime
-      ? t(
-          'components.native-chat.usageLimitActions.statusUnknownAuto',
-          'Reset time unknown. Orca will continue this chat at {{time}}.',
-          { time: autoTime }
-        )
+    const key = 'components.native-chat.usageLimitActions.statusUnknownAuto'
+    return hasAuto
+      ? t(key, 'Reset time unknown. Orca will continue this chat at {{time}}.', {
+          time: autoTimeFor(key)
+        })
       : t('components.native-chat.usageLimitActions.statusUnknown', 'Reset time unknown.')
   }
   // In ready, never assert an inaccurate clock time; still announce when auto-continue is scheduled.
@@ -80,57 +91,52 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
           { agent }
         )
   }
-  if (input.limitedAccount !== undefined && manualTime) {
-    if (autoTime) {
-      return input.limitedAccount
-        ? t(
-            'components.native-chat.usageLimitActions.statusAccountOutOfQuotaAuto',
-            '{{account}} is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.',
-            { account: input.limitedAccount, time: manualTime, autoTime }
-          )
-        : t(
-            'components.native-chat.usageLimitActions.statusUnnamedAccountOutOfQuotaAuto',
-            'That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.',
-            { time: manualTime, autoTime }
-          )
+  if (input.limitedAccount !== undefined && hasManual) {
+    if (hasAuto) {
+      if (input.limitedAccount) {
+        const key = 'components.native-chat.usageLimitActions.statusAccountOutOfQuotaAuto'
+        return t(
+          key,
+          '{{account}} is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.',
+          { account: input.limitedAccount, time: manualTimeFor(key), autoTime: autoTimeFor(key) }
+        )
+      }
+      const key = 'components.native-chat.usageLimitActions.statusUnnamedAccountOutOfQuotaAuto'
+      return t(
+        key,
+        'That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.',
+        { time: manualTimeFor(key), autoTime: autoTimeFor(key) }
+      )
     }
-    return input.limitedAccount
-      ? t(
-          'components.native-chat.usageLimitActions.statusAccountOutOfQuota',
-          '{{account}} is out of quota until {{time}}.',
-          { account: input.limitedAccount, time: manualTime }
-        )
-      : t(
-          'components.native-chat.usageLimitActions.statusUnnamedAccountOutOfQuota',
-          'That account is out of quota until {{time}}.',
-          { time: manualTime }
-        )
+    if (input.limitedAccount) {
+      const key = 'components.native-chat.usageLimitActions.statusAccountOutOfQuota'
+      return t(key, '{{account}} is out of quota until {{time}}.', {
+        account: input.limitedAccount,
+        time: manualTimeFor(key)
+      })
+    }
+    const key = 'components.native-chat.usageLimitActions.statusUnnamedAccountOutOfQuota'
+    return t(key, 'That account is out of quota until {{time}}.', { time: manualTimeFor(key) })
   }
-  if (autoTime && sameTime) {
-    return t(
-      'components.native-chat.usageLimitAutoContinue.scheduled',
-      'Orca will continue this chat at {{time}}.',
-      { time: autoTime }
-    )
+  if (hasAuto && sameTime) {
+    const key = 'components.native-chat.usageLimitAutoContinue.scheduled'
+    return t(key, 'Orca will continue this chat at {{time}}.', { time: autoTimeFor(key) })
   }
-  if (autoTime) {
-    return t(
-      'components.native-chat.usageLimitActions.statusCanContinueAtAuto',
-      'You can continue at {{time}}. Orca will continue this chat at {{autoTime}}.',
-      { time: manualTime, autoTime }
-    )
+  if (hasAuto) {
+    const key = 'components.native-chat.usageLimitActions.statusCanContinueAtAuto'
+    return t(key, 'You can continue at {{time}}. Orca will continue this chat at {{autoTime}}.', {
+      time: manualTimeFor(key),
+      autoTime: autoTimeFor(key)
+    })
   }
-  return auto?.kind === 'cancelled'
-    ? t(
-        'components.native-chat.usageLimitActions.statusCanContinueAtNoAuto',
-        "You can continue at {{time}}. Orca won't continue this chat automatically.",
-        { time: manualTime }
-      )
-    : t(
-        'components.native-chat.usageLimitActions.statusCanContinueAt',
-        'You can continue at {{time}}.',
-        { time: manualTime }
-      )
+  if (auto?.kind === 'cancelled') {
+    const key = 'components.native-chat.usageLimitActions.statusCanContinueAtNoAuto'
+    return t(key, "You can continue at {{time}}. Orca won't continue this chat automatically.", {
+      time: manualTimeFor(key)
+    })
+  }
+  const key = 'components.native-chat.usageLimitActions.statusCanContinueAt'
+  return t(key, 'You can continue at {{time}}.', { time: manualTimeFor(key) })
 }
 
 /** A clock time that wraps as one piece, so "6:04" and "PM" never land on separate lines. */
