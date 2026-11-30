@@ -34,7 +34,8 @@ import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   filterReposForVisibleHosts,
-  getVisibleSidebarHostIdSet
+  getVisibleSidebarHostIdSet,
+  mayDrawHostSections
 } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
@@ -179,10 +180,7 @@ export function planSidebarFeedRows(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   )
-  const visibleRepos = filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
-  // Empty project headers have only a repo id; resolve twins within the selected hosts.
-  const visibleRepoMap =
-    visibleRepos === repos ? repoMap : new Map(visibleRepos.map((repo) => [repo.id, repo]))
+  const hostRepos = filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
   const hostVisibleFolderWorkspaces = filterFolderWorkspacesForVisibleHosts(
     withoutBotListedFolderWorkspaces(folderWorkspaces, extras.botListedWorktreeIdentities),
     projectGroups,
@@ -209,7 +207,7 @@ export function planSidebarFeedRows(
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = getEmptyProjectPlaceholderRepoIds({
     groupBy,
-    repos: visibleRepos,
+    repos: hostRepos,
     worktreesByRepo,
     visibleWorktrees,
     filterRepoIds: view.filters.filterRepoIds,
@@ -219,7 +217,8 @@ export function planSidebarFeedRows(
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
-    repoMap: visibleRepoMap,
+    // Empty project headers have only a repo ID. Resolve it within the selected hosts.
+    repoMap: hostRepos === repos ? repoMap : new Map(hostRepos.map((repo) => [repo.id, repo])),
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>
       prGroupOfReviewFact(domains.review.get(getWorktreeHostIdentity(worktree))),
@@ -263,14 +262,18 @@ export function planSidebarFeedRows(
 
 /** The planned rows under `collapsedGroups`, wrapped in host sections. */
 export function renderSidebarFeedRows(
-  planned: SidebarFeedPlan,
-  view: SidebarFeedView,
+  planned: Pick<SidebarFeedPlan, 'plan' | 'orderedHostOptions' | 'hostScoped'>,
+  view: Pick<
+    SidebarFeedView,
+    'workspaceHostScope' | 'visibleWorkspaceHostIds' | 'defaultHostId' | 'localHostLabel'
+  >,
   collapsedGroups: ReadonlySet<string>,
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
   const collapsed = new Set(collapsedGroups)
+  const sectionsMayDraw = mayDrawHostSections({ ...view, hostOptions: planned.orderedHostOptions })
   const rows = planned.plan.render(
-    planned.hostScoped ? deferHostSectionCollapse(collapsed) : collapsed
+    planned.hostScoped ? deferHostSectionCollapse(collapsed, sectionsMayDraw) : collapsed
   )
   const sectioned = addHostSectionRows({
     rows,
@@ -284,7 +287,7 @@ export function renderSidebarFeedRows(
     preferProjectGrouping: true
   })
   const sectionRows = planned.hostScoped
-    ? scopeHostSectionCollapse({ rows: sectioned, collapsedGroups: collapsed })
+    ? scopeHostSectionCollapse({ rows: sectioned, plannedRows: rows, collapsedGroups: collapsed })
     : sectioned
   return { rows, sectionRows }
 }

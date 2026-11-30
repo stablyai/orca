@@ -16,7 +16,6 @@ import {
 } from './bot-look-around-failures'
 import { BotLookAroundRunner } from './bot-look-around-runner'
 import { watchContinuedLooks } from './bot-look-around-continued'
-import { runtimeTidyUpRunner } from './bot-memory-tidy-up-runtime'
 
 const LOOK_TURNED_OFF = `Look around turned off: the last ${LOOK_FAILURES_TO_TURN_OFF} looks failed. Turn it back on in Settings.`
 import { watchBotTurnEnds } from './bot-run-turn-watch'
@@ -111,14 +110,23 @@ export function bindLookAroundToAutomations(
       .then(() => runtimeLookAroundRunner(runtime).tick())
       .catch((error: unknown) => console.warn('[bots] look-around tick failed', error))
   })
+  let tidyUpLoaded = false
+  const hasEnabledBots = (): boolean => runtime.bots.enabled() && runtime.bots.list().length > 0
   // Deferred so a failure here, even building a runner, never stops the scheduler's own tick.
   service.onTick = () => {
-    void Promise.resolve()
-      .then(() => runtimeLookAroundRunner(runtime).tick())
-      .catch((error: unknown) => console.warn('[bots] look-around tick failed', error))
-    void Promise.resolve()
-      .then(() => runtimeTidyUpRunner(runtime).tick())
-      .catch((error: unknown) => console.warn('[bots] tidy-up tick failed', error))
+    if (runners.has(runtime) || hasEnabledBots()) {
+      void Promise.resolve()
+        .then(() => runtimeLookAroundRunner(runtime).tick())
+        .catch((error: unknown) => console.warn('[bots] look-around tick failed', error))
+    }
+    if (tidyUpLoaded || hasEnabledBots()) {
+      void import('./bot-memory-tidy-up-runtime')
+        .then(({ runtimeTidyUpRunner }) => {
+          tidyUpLoaded = true
+          return runtimeTidyUpRunner(runtime).tick()
+        })
+        .catch((error: unknown) => console.warn('[bots] tidy-up tick failed', error))
+    }
     // A usage-limit wait whose reset passed with no continue scheduled ends on this minute.
     void Promise.resolve()
       .then(() => runtime.botItems.usageLimitTick(Date.now()))

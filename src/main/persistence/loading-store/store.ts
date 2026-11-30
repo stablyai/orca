@@ -14,6 +14,9 @@ import {
   type StoreDomainOperations
 } from './store-domain-composition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import {
@@ -212,6 +215,13 @@ export class Store {
     }
 
     throw new Error('Profile state exports require a SQLite profile-state authority')
+  }
+
+  peekWorktreeMetaForHost(
+    worktreeId: string,
+    executionHostId: ExecutionHostId
+  ): WorktreeMeta | undefined {
+    return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
   }
 
   writeLatestProfileStateJsonExport(): number | undefined {

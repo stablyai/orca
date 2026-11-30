@@ -14,6 +14,16 @@ export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) =>
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm
   },
+  // The update notice in the banner's place: its row, then the same dismiss.
+  createWarningNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bgPanel,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+    paddingRight: spacing.md
+  },
+  createWarningNoticeRow: { flex: 1, minWidth: 0 },
   createWarningText: {
     flex: 1,
     color: colors.textPrimary,

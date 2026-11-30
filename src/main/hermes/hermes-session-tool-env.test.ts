@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
-import { getPluginInitSource, HERMES_PLUGIN_GENERATION } from './hermes-managed-plugin-source'
+import {
+  getPluginInitSource,
+  HERMES_PLUGIN_GENERATION,
+  HERMES_SESSION_ENV_NAMES
+} from './hermes-managed-plugin-source'
 
 let home: string
 const file = () => join(home, 'orca-sessions', 'local-abc.json')
@@ -77,5 +81,12 @@ describe('publishHermesSessionToolEnv', () => {
     })
     // A chat that is not a bot's starts either way, with no identity for its tools.
     await expect(publish('chat', () => true)).resolves.toBeTypeOf('function')
+  })
+
+  it('registers only the minimal session env names so Windows bash -c never overflows', () => {
+    expect(HERMES_SESSION_ENV_NAMES).toEqual(['ORCA_AGENT_SESSION_TOOL_TOKEN', 'ORCA_CLI_COMMAND'])
+    expect(getPluginInitSource()).toContain(
+      'SESSION_ENV_NAMES = ["ORCA_AGENT_SESSION_TOOL_TOKEN","ORCA_CLI_COMMAND"]'
+    )
   })
 })
