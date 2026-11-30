@@ -68,18 +68,25 @@ export async function assertLeftoverIsRecordedCheckout(
 }
 
 // A restored copy can get the old `.git` inode back on filesystems that reuse inode numbers.
+async function isRootReplaced(
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'root'>,
+  options: LocalWorktreeFilesystemOptions
+): Promise<boolean> {
+  if (!record.root) {
+    return false
+  }
+  const root = await readCheckoutRootState(record.worktreePath, options)
+  return (
+    root.kind === 'other' ||
+    (root.kind === 'directory' && !!root.stats && !isRecordedCheckoutRoot(root.stats, record.root))
+  )
+}
+
 async function assertRootNotReplaced(
   record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'root'>,
   options: LocalWorktreeFilesystemOptions
 ): Promise<void> {
-  if (!record.root) {
-    return
-  }
-  const root = await readCheckoutRootState(record.worktreePath, options)
-  if (
-    root.kind === 'other' ||
-    (root.kind === 'directory' && root.stats && !isRecordedCheckoutRoot(root.stats, record.root))
-  ) {
+  if (await isRootReplaced(record, options)) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
 }
@@ -248,7 +255,8 @@ export async function retryFailedRemovalUnlessRegistered(
         : leftover && assertLeftoverIsRecordedCheckout(failed, localOptions))
     } catch (error) {
       // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
-      if ((failed.gitdir || failed.root) && failedWorktreeRemovals.delete(worktreeId)) {
+      const stale = failed.gitdir || (await isRootReplaced(failed, localOptions).catch(() => false))
+      if (stale && failedWorktreeRemovals.delete(worktreeId)) {
         void persistWorktreeRemovalRecords()
       }
       throw error

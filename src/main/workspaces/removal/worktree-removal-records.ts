@@ -62,7 +62,8 @@ function parseRoot(value: unknown): RecordedCheckoutRoot | undefined {
     ino: value.ino,
     ...(typeof value.birthtimeNs === 'string' && value.birthtimeNs
       ? { birthtimeNs: value.birthtimeNs }
-      : {})
+      : {}),
+    ...(value.birthtimeMayBeCtime === true ? { birthtimeMayBeCtime: true } : {})
   }
 }
 
