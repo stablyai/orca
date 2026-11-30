@@ -19,7 +19,8 @@ type StatusBarUsageFormatSettingProps = {
   onChange: (format: StatusBarUsageFormat) => void
 }
 
-/** The built-in Detailed text as a template: the field starts from it while the setting is empty. */
+/** The built-in Detailed text as a template: the field starts from it while the setting is empty.
+ *  Like any saved template, it has no mini bar and no extra-usage balance; those stay built-in only. */
 export const DEFAULT_USAGE_TEMPLATE =
   '[{5h}][ {5h.reset}][[ · ]][{7d}][ {7d.reset}][[ · ]][{fable} Fable][[ · ]][{30d}][ {30d.reset}][[ · ]][{buckets}]'
 
