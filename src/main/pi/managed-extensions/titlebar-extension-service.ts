@@ -14,7 +14,7 @@ import {
   getPiPrefillExtensionSource
 } from './prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE, getPiTitlebarExtensionSource } from './titlebar-extension-source'
-import { safeRemoveOverlay, safeRemoveOverlayAsync } from '../../pty/scrollback/overlay-mirror'
+import { safeRemoveOverlayAsync } from '../../pty/scrollback/overlay-mirror'
 import { migrateLegacyOmpOverlayState } from './legacy-omp-overlay-migration'
 import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 
@@ -65,9 +65,9 @@ export class PiTitlebarExtensionService {
 
   async warmDefaultAgentDirsAsync(configDirName?: string): Promise<void> {
     const dirs = [
-      getDefaultPiAgentDir('pi'),
+      getDefaultPiAgentDir('pi', undefined),
       getDefaultPiAgentDir('omp', configDirName),
-      getDefaultPiAgentDir('prime-agent')
+      getDefaultPiAgentDir('prime-agent', undefined)
     ]
     await Promise.all(
       dirs.map(async (dir) => {
@@ -96,10 +96,6 @@ export class PiTitlebarExtensionService {
 
   private getLegacyOverlayDir(ptyId: string, kind: LegacyOverlayAgentKind): string {
     return join(this.getOverlayRoot(kind), ptyId)
-  }
-
-  private safeRemoveOverlay(overlayDir: string, kind: LegacyOverlayAgentKind): void {
-    safeRemoveOverlay(overlayDir, this.getOverlayRoot(kind))
   }
 
   private writeManagedExtension(path: string, source: string): ManagedExtensionWriteResult {

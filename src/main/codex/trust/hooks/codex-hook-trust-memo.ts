@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -180,8 +180,11 @@ export async function memoizeCodexHookAnswerAsync(
     binaries[key] = binary
     const versions = withoutKey(memo.versions, answer.codexVersion)
     versions[answer.codexVersion] = version
+    const memoPath = getCodexHookTrustMemoPath()
+    await mkdir(dirname(memoPath), { recursive: true })
     await writeFileDurable(
-      getCodexHookTrustMemoPath(),
+      `${memoPath}.${process.pid}.tmp`,
+      memoPath,
       `${JSON.stringify({ binaries: newest(binaries), versions: newest(versions) }, null, 2)}\n`
     )
   } catch (error) {
