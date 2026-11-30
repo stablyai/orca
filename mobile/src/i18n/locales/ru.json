@@ -5860,7 +5860,14 @@
       "isolationUnavailableAndroid": "Для Orca нужен Android System WebView или Chrome версии 99 или новее. Обновите его в Play Маркете или выберите более новый в «Параметры разработчика > Реализация WebView».",
       "webViewInUse": "На этом устройстве установлен {{name}} {{version}}.",
       "downloadingLatestApp": "Скачивание последней версии",
-      "downloadProgressFromHost": "с {{host}} · {{progress}}"
+      "downloadProgressFromHost": "с {{host}} · {{progress}}",
+      "sameBuildFailed": "Ваш компьютер по-прежнему отдаёт ту же сборку приложения. Обновите Orca на компьютере или откройте диагностику.",
+      "generationUnreadableDetail": "Не удалось прочитать кэшированные файлы приложения.",
+      "pageFaultDetail": "При открытии приложения произошла ошибка.",
+      "documentLoadTimeoutDetail": "Загрузка приложения заняла слишком много времени.",
+      "pageReadyTimeoutDetail": "Приложение загрузилось, но не завершило запуск.",
+      "documentLoadFailedDetail": "Не удалось загрузить страницу.",
+      "diagnostics": "Диагностика"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Обновите Orca",

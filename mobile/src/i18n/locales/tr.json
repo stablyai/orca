@@ -5554,7 +5554,14 @@
       "isolationUnavailableAndroid": "Orca için Android System WebView veya Chrome 99 ya da daha yeni bir sürüm gerekir. Play Store’dan güncelleyin veya Geliştirici seçenekleri > WebView uygulaması bölümünden daha yeni bir sürüm seçin.",
       "webViewInUse": "Bu cihazda {{name}} {{version}} var.",
       "downloadingLatestApp": "Uygulamanın son sürümü indiriliyor",
-      "downloadProgressFromHost": "{{host}} sunucusundan · {{progress}}"
+      "downloadProgressFromHost": "{{host}} sunucusundan · {{progress}}",
+      "sameBuildFailed": "Bilgisayarınız hâlâ aynı uygulama derlemesini sunuyor. Bilgisayarınızda Orca’yı güncelleyin veya tanılamayı kontrol edin.",
+      "generationUnreadableDetail": "Önbellekteki uygulama dosyaları okunamadı.",
+      "pageFaultDetail": "Uygulama açılırken bir hatayla karşılaştı.",
+      "documentLoadTimeoutDetail": "Uygulamanın yüklenmesi çok uzun sürdü.",
+      "pageReadyTimeoutDetail": "Uygulama yüklendi ancak başlatma tamamlanamadı.",
+      "documentLoadFailedDetail": "Sayfa yüklenemedi.",
+      "diagnostics": "Tanılama"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Orca’yı güncelleyin",

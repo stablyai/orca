@@ -5542,7 +5542,14 @@
       "openingWorkspace": "ワークスペースを開いています",
       "renderProcessGone": "ワークスペースが応答しなくなりました。",
       "statusUnreadable": "このホストの状態を読み取れませんでした。前の画面に戻り、もう一度開いてください。",
-      "tryAgain": "再試行"
+      "tryAgain": "再試行",
+      "sameBuildFailed": "お使いのコンピュータは同じアプリビルドを配信し続けています。コンピュータ上の Orca をアップデートするか、診断を確認してください。",
+      "generationUnreadableDetail": "キャッシュされたアプリファイルを読み込めませんでした。",
+      "pageFaultDetail": "アプリを開く途中でエラーが発生しました。",
+      "documentLoadTimeoutDetail": "アプリの読み込みに時間がかかりすぎました。",
+      "pageReadyTimeoutDetail": "アプリは読み込まれましたが、起動が完了しませんでした。",
+      "documentLoadFailedDetail": "ページを読み込めませんでした。",
+      "diagnostics": "診断"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Orca を更新",
