@@ -37,7 +37,6 @@ export function NativeChatFindBar({
     index: number
     navigationId: number
   } | null>(null)
-  const extraNavigationRef = useRef(0)
   const host = useNativeChatHostFind({
     search: find.search,
     query,
@@ -80,8 +79,11 @@ export function NativeChatFindBar({
           : null
   const selectExtra = useCallback(
     (index: number) => {
-      extraNavigationRef.current += 1
-      setExtraSelection({ query, index, navigationId: extraNavigationRef.current })
+      setExtraSelection((previous) => ({
+        query,
+        index,
+        navigationId: (previous?.navigationId ?? 0) + 1
+      }))
     },
     [query]
   )
@@ -126,15 +128,14 @@ export function NativeChatFindBar({
     },
     [effectiveExtraIndex, extraCount, host, hostCount, page, selectExtra]
   )
-  const { matchCount, activeIndex, step } =
+  const matchCount = host.mode === 'host' ? hostCount + extraCount : page.matchCount
+  const activeIndex =
     host.mode === 'host'
-      ? {
-          matchCount: hostCount + extraCount,
-          activeIndex:
-            effectiveExtraIndex !== null ? hostCount + effectiveExtraIndex : host.activeIndex,
-          step: stepMerged
-        }
-      : page
+      ? effectiveExtraIndex !== null
+        ? hostCount + effectiveExtraIndex
+        : host.activeIndex
+      : page.activeIndex
+  const step = host.mode === 'host' ? stepMerged : page.step
   const pending = host.mode === 'host' && host.pending && extraCount === 0
 
   const opened = useRef(false)
