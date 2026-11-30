@@ -1,7 +1,6 @@
 import { AppState } from 'react-native'
 import { addNetworkStateListener } from 'expo-network'
 import { recordSocketDeadlineAppState } from '../../transport/connection/socket-deadline-clock'
-import { recordNetworkState } from '../../transport/connection/connectivity-sequence'
 
 // Resume/network handoff can kill sockets without close events and suspend retry timers; nudge recovery from OS signals (#5049).
 export function subscribeConnectionRevivalTriggers(
@@ -19,7 +18,6 @@ export function subscribeConnectionRevivalTriggers(
     }
   })
   const networkSub = addNetworkStateListener((state) => {
-    recordNetworkState(state.isConnected === true, String(state.type), state.isInternetReachable)
     if (state.isConnected !== true) {
       return
     }

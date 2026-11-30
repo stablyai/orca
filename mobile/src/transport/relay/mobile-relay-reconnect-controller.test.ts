@@ -5,7 +5,6 @@ import { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import { RelayDirectorHttpError } from './mobile-relay-resume-director'
 import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
 import { MobileEndpointNudgeRouter } from '../connection/mobile-endpoint-nudge-router'
-import { recordNetworkState } from '../connection/connectivity-sequence'
 
 const hostOffline = () => new RelayOuterError(4404)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath
@@ -71,42 +70,9 @@ describe('RelayReconnectController offline backoff', () => {
     return made
   }
 
-  it('a move onto a new network dials at once; repeated callbacks for the same one do not', async () => {
-    const { reconnect, onRetry } = backedOff()
-    let network = 'home-wifi'
-    const router = new MobileEndpointNudgeRouter({
-      logical: downLogical,
-      controller: reconnect,
-      isStopped: () => false,
-      isForeground: () => true,
-      setForeground: () => {},
-      scheduleDirectProbe: () => {},
-      readLocalNetwork: async () => network,
-      onLocalNetworkArrival: () => {}
-    })
-    await vi.advanceTimersByTimeAsync(0)
-    const before = onRetry.mock.calls.length
-    for (let i = 0; i < 5; i++) {
-      router.nudge('network-change')
-      await vi.advanceTimersByTimeAsync(0)
-    }
-    expect(onRetry.mock.calls.length - before).toBe(5)
-    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
-    network = 'office-wifi'
-    router.nudge('network-change')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(reconnect.deferral()).toBeNull()
-    expect(waitBeforeRetry(reconnect, onRetry)).toBe(10_000)
-  })
-
-  function cellularRouter(reconnect: Reconnect, state: { current: string }) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the router and controller read only getState and getActivePath
-    const logical = {
-      getState: () => state.current,
-      getActivePath: () => 'lan'
-    } as never as StableLogicalRpcClient
+  function routerFor(reconnect: Reconnect) {
     return new MobileEndpointNudgeRouter({
-      logical,
+      logical: downLogical,
       controller: reconnect,
       isStopped: () => false,
       isForeground: () => true,
@@ -116,56 +82,62 @@ describe('RelayReconnectController offline backoff', () => {
       onLocalNetworkArrival: () => {}
     })
   }
-  const settle = () => vi.advanceTimersByTimeAsync(0)
 
-  it('regaining cellular or internet reachability resets once; repeats do not', async () => {
+  // A host whose every Relay dial answers 4404, counting real dials (attempts recovery lets through).
+  function offlineHost() {
+    let dials = 0
+    let reconnect: Reconnect
+    const dial = () => {
+      if (reconnect.deferral()) {
+        return
+      }
+      dials += 1
+      reconnect.registerFailure(hostOffline())
+    }
+    reconnect = new RelayReconnectController(
+      {
+        now: Date.now,
+        randomBytes: () => new Uint8Array([0xff, 0xff]),
+        setTimer: (handler, ms) => setTimeout(handler, ms),
+        clearTimer: clearTimeout
+      },
+      dial
+    )
+    for (let i = 0; i < 5; i++) {
+      dial()
+      vi.advanceTimersByTime(60_000)
+    }
+    return { reconnect, router: routerFor(reconnect), dials: () => dials }
+  }
+
+  it('a network callback dials a backed-off host at once', () => {
+    const host = offlineHost()
+    const before = host.dials()
+    host.router.nudge('network-change')
+    expect(host.dials()).toBe(before + 1)
+  })
+
+  it('flapping network callbacks give at most one dial per host per 10 s', () => {
+    const hosts = Array.from({ length: 3 }, () => offlineHost())
+    const before = hosts.map((host) => host.dials())
+    for (let t = 0; t < 9_000; t += 300) {
+      for (const host of hosts) {
+        host.router.nudge('network-change')
+      }
+      vi.advanceTimersByTime(300)
+    }
+    expect(hosts.map((host, i) => host.dials() - before[i]!)).toEqual([1, 1, 1])
+    vi.advanceTimersByTime(1_000)
+    hosts[0]!.router.nudge('network-change')
+    expect(hosts[0]!.dials() - before[0]!).toBeGreaterThanOrEqual(2)
+  })
+
+  it('a network reset during an in-flight dial makes its failure book the short wait', () => {
     const { reconnect, onRetry } = backedOff()
-    const router = cellularRouter(reconnect, { current: 'disconnected' })
-    await settle()
-    recordNetworkState(false, 'NONE')
-    recordNetworkState(true, 'CELLULAR')
-    router.nudge('network-change')
-    await settle()
-    expect(reconnect.deferral()).toBeNull()
-    reconnect.registerFailure(hostOffline())
-    const before = onRetry.mock.calls.length
-    recordNetworkState(true, 'CELLULAR')
-    router.nudge('network-change')
-    await settle()
-    expect(onRetry.mock.calls.length - before).toBe(1)
-    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
-    recordNetworkState(true, 'CELLULAR', false)
-    recordNetworkState(true, 'CELLULAR', true)
-    router.nudge('network-change')
-    await settle()
-    expect(reconnect.deferral()).toBeNull()
-  })
-
-  it('a restoration seen mid direct dial resets the next attempt after that dial fails', async () => {
-    const { reconnect } = backedOff()
-    const state = { current: 'connecting' }
-    const router = cellularRouter(reconnect, state)
-    await settle()
-    recordNetworkState(false, 'NONE')
-    recordNetworkState(true, 'CELLULAR')
-    router.nudge('network-change')
-    await settle()
-    state.current = 'disconnected'
-    expect(reconnect.deferral()).toBeNull()
-  })
-
-  it('a resume after a background handoff owes no second reset', async () => {
-    const { reconnect } = backedOff()
-    const router = cellularRouter(reconnect, { current: 'disconnected' })
-    await settle()
-    recordNetworkState(false, 'NONE')
-    recordNetworkState(true, 'CELLULAR')
-    router.nudge('app-resume')
-    await settle()
-    reconnect.registerFailure(hostOffline())
-    router.nudge('network-change')
-    await settle()
-    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    // The dial that is in flight now; the supervisor's mutex swallows the reset's own retry.
+    onRetry.mockClear()
+    reconnect.restartBackoff()
+    expect(waitBeforeRetry(reconnect, onRetry)).toBeLessThanOrEqual(10_000)
   })
 
   it('a holder returning inside the demand throttle still gets its retry', () => {

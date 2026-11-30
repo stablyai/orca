@@ -37,8 +37,6 @@ export class RelayReconnectController {
   private nextAttemptAt = 0
   // A director Retry-After deadline; a new holder's redial never runs ahead of it.
   private retryAfterUntil = 0
-  // A regained or moved network restarts the backoff on the next real attempt, even one after a direct dial fails.
-  private resetOwed = false
   private activeSession: RetainableRelaySession | null = null
   private recoveryGate: RecoveryGate | null = null
   private readonly reprobe: RelayGateReprobe
@@ -149,7 +147,6 @@ export class RelayReconnectController {
     this.activeSession = session
     this.activeRelayConnectedAt = this.dependencies.now()
     this.nextAttemptAt = 0
-    this.resetOwed = false
     this.retryTimer.forgetPause()
     this.liftGate()
   }
@@ -229,9 +226,6 @@ export class RelayReconnectController {
 
   // Null lets recovery dial now; otherwise the pending timer retries at remainingMs (diagnostics).
   deferral(): { reason: RecoveryGate | 'cooldown' | 'unheld'; remainingMs: number } | null {
-    if (this.resetOwed) {
-      this.reset(true)
-    }
     if (this.recoveryGate) {
       // Why: the slow reprobe tick gets exactly one attempt through the gate.
       if (this.reprobe.takePass()) {
@@ -312,13 +306,14 @@ export class RelayReconnectController {
   handleDemand(logical: StableLogicalRpcClient): boolean {
     const down = this.needsRecovery(logical.getState())
     if (down) {
-      this.oweReset()
+      this.restartBackoff()
     }
     return down
   }
 
-  oweReset(): void {
-    this.resetOwed = true
+  // Restart the backoff now; a dial already in flight books the short first wait when it fails.
+  restartBackoff(): void {
+    this.reset(true)
     this.retryTimer.forgetPause()
     this.onRetry()
   }
@@ -328,7 +323,6 @@ export class RelayReconnectController {
     if (keepCredentialGate && this.recoveryGate === 'fresh-credential') {
       return
     }
-    this.resetOwed = false
     this.failureCount.reset()
     this.activeRelayConnectedAt = null
     this.nextAttemptAt = this.retryAfterUntil

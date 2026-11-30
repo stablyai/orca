@@ -1,7 +1,9 @@
 import type { RelayReconnectController } from '../relay/mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ForegroundNudgeReason } from './connection-state'
-import { readConnectivitySequence } from './connectivity-sequence'
+
+// A network callback restarts Relay backoff at most this often per host, so flapping can't storm dials.
+export const NETWORK_RESET_INTERVAL_MS = 10_000
 
 export class MobileEndpointNudgeRouter {
   // Undefined until read, so a join before the first read still counts as a change.
@@ -9,9 +11,7 @@ export class MobileEndpointNudgeRouter {
   // Reads can settle out of order; a result older than the last applied one is stale.
   private readsStarted = 0
   private lastAppliedRead = 0
-  private connectivitySeen = readConnectivitySequence()
-  // A resume already reset Relay, so the network move its read finds owes no second reset.
-  private resumeCoversMove = false
+  private lastNetworkResetAt = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly args: {
@@ -23,6 +23,7 @@ export class MobileEndpointNudgeRouter {
       scheduleDirectProbe: () => void
       readLocalNetwork: () => Promise<string | null>
       onLocalNetworkArrival: () => void
+      now?: () => number
     }
   ) {
     void args.readLocalNetwork().then(
@@ -48,27 +49,24 @@ export class MobileEndpointNudgeRouter {
       }
       args.setForeground(true)
     }
-    args.controller.handleActiveNudge(args.logical, reason)
-    // Regained connectivity (cellular back, the same Wi-Fi rejoined) owes a reset; a resume already reset.
-    const connectivity = readConnectivitySequence()
-    const regained = connectivity !== this.connectivitySeen
-    this.connectivitySeen = connectivity
-    if (reason === 'app-resume') {
-      this.resumeCoversMove = true
-    } else if (regained && reason === 'network-change') {
-      args.controller.oweReset()
+    const now = (args.now ?? Date.now)()
+    if (reason === 'network-change' && now - this.lastNetworkResetAt >= NETWORK_RESET_INTERVAL_MS) {
+      this.lastNetworkResetAt = now
+      // Before the nudge's own retry, so that attempt dials with a fresh backoff.
+      args.controller.restartBackoff()
     }
+    args.controller.handleActiveNudge(args.logical, reason)
     if (reason !== 'network-change') {
       args.scheduleDirectProbe()
     }
     // The phone usually joins home Wi-Fi in a pocket, so a resume can be the first sight of the new network.
     if (reason !== 'focus') {
-      void this.routeNetworkChange(reason)
+      void this.routeNetworkChange()
     }
   }
 
   // iOS repeats callbacks for an unchanged network; only a move onto a new Wi-Fi network is an arrival.
-  private async routeNetworkChange(reason: ForegroundNudgeReason): Promise<void> {
+  private async routeNetworkChange(): Promise<void> {
     const read = ++this.readsStarted
     let network: string | null
     try {
@@ -84,16 +82,10 @@ export class MobileEndpointNudgeRouter {
       return
     }
     this.lastAppliedRead = read
-    const moved = network !== this.lastLocalNetwork
-    this.lastLocalNetwork = network
-    // Repeated callbacks for the same network owe nothing; a second signal for one handoff only re-marks the owed reset.
-    if (moved && reason === 'network-change' && !this.resumeCoversMove) {
-      this.args.controller.oweReset()
-    }
-    this.resumeCoversMove = false
-    if (!moved) {
+    if (network === this.lastLocalNetwork) {
       return
     }
+    this.lastLocalNetwork = network
     if (network === null) {
       this.args.scheduleDirectProbe()
     } else {
