@@ -9,6 +9,7 @@ import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-statu
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import { createAgentCompletionTitleObserver } from '../../agent-completion/agent-completion-title-observer'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
+import { addMountedPanes } from '@/runtime/sync-runtime-graph/main-owned-terminal-list'
 import {
   dispatchTerminalSideEffectBatch,
   dispatchTerminalSideEffectBatches,
@@ -556,7 +557,7 @@ describe('batched side-effect title replay equivalence', () => {
     expect(store.getState().sortEpoch).toBe(7)
   })
 
-  it('tracks paneTitleAuthoritativeRevision only for syncRuntimeGraph clears and drops it on ordinary title writes', () => {
+  it('tracks paneTitleAuthoritativeRevision in store state across record clones and drops it on ordinary title writes', () => {
     const store = createTestStore()
     seedStore(store, {
       activeWorktreeId: 'wt-1',
@@ -577,32 +578,63 @@ describe('batched side-effect title replay equivalence', () => {
       runtimePaneTitlesByTabId: {}
     })
 
-    store.getState().setRuntimePaneTitle('tab-1', 1, '⠋ Claude Code', { alsoTabTitle: true })
-    expect(syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)).toEqual({
-      paneTitle: '⠋ Claude Code'
-    })
+    const readFields = (paneId: number) => {
+      const state = store.getState()
+      return syncedPaneTitleFields(
+        state.runtimePaneTitlesByTabId['tab-1'],
+        state.runtimePaneTitleAuthoritativeRevisionByTabId['tab-1'],
+        paneId
+      )
+    }
 
-    // Renderer-owned clear sets a monotonic revision.
+    store.getState().setRuntimePaneTitle('tab-1', 1, '⠋ Claude Code', { alsoTabTitle: true })
+    expect(readFields(1)).toEqual({ paneTitle: '⠋ Claude Code' })
+
+    // Renderer-owned clear sets a monotonic revision in plain store state.
     store.getState().setRuntimePaneTitle('tab-1', 1, 'Terminal 1', {
       alsoTabTitle: true,
       syncRuntimeGraph: true
     })
-    const firstClear = syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)
+    const firstClear = readFields(1)
     expect(firstClear.paneTitle).toBe('Terminal 1')
     expect(typeof firstClear.paneTitleAuthoritativeRevision).toBe('number')
 
+    // Cloning the inner pane-title record (e.g. hibernation, drafts, tab creation) between the clear
+    // and the next graph sync must keep paneTitleAuthoritativeRevision intact.
+    const prevInnerRecord = store.getState().runtimePaneTitlesByTabId['tab-1']
+    store.setState((state) => ({
+      runtimePaneTitlesByTabId: {
+        ...state.runtimePaneTitlesByTabId,
+        'tab-1': { ...state.runtimePaneTitlesByTabId['tab-1'] }
+      }
+    }))
+    expect(store.getState().runtimePaneTitlesByTabId['tab-1']).not.toBe(prevInnerRecord)
+    expect(readFields(1)).toEqual(firstClear)
+    const mountedGraph: {
+      mountedLeaves?: {
+        tabId: string
+        leafId: string
+        paneRuntimeId: number
+        paneTitle?: string | null
+        paneTitleAuthoritativeRevision?: number
+      }[]
+    } = {}
+    addMountedPanes(mountedGraph, 'tab-1', [{ id: 1, leafId: 'leaf-1' }], store.getState())
+    expect(mountedGraph.mountedLeaves?.[0]).toMatchObject({
+      paneTitle: 'Terminal 1',
+      paneTitleAuthoritativeRevision: firstClear.paneTitleAuthoritativeRevision
+    })
+
     // A subsequent ordinary OSC write drops the authoritative revision.
     store.getState().setRuntimePaneTitle('tab-1', 1, '⠙ Claude Code', { alsoTabTitle: true })
-    expect(syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)).toEqual({
-      paneTitle: '⠙ Claude Code'
-    })
+    expect(readFields(1)).toEqual({ paneTitle: '⠙ Claude Code' })
 
     // A second renderer-owned clear bumps the revision strictly higher even when the title string repeats.
     store.getState().setRuntimePaneTitle('tab-1', 1, 'Terminal 1', {
       alsoTabTitle: true,
       syncRuntimeGraph: true
     })
-    const secondClear = syncedPaneTitleFields(store.getState().runtimePaneTitlesByTabId['tab-1'], 1)
+    const secondClear = readFields(1)
     expect(secondClear.paneTitle).toBe('Terminal 1')
     expect(secondClear.paneTitleAuthoritativeRevision).toBeGreaterThan(
       firstClear.paneTitleAuthoritativeRevision!

@@ -24,7 +24,7 @@ import {
   type TitleState,
   type TitleUpdateResult
 } from './terminal-tab-title-stage'
-import { attachRendererOwnedPaneTitleRevisions } from './renderer-owned-pane-title'
+import { buildUpdatedPaneTitleAuthoritativeRevisions } from './renderer-owned-pane-title'
 
 export type RuntimePaneTitleOptions = {
   alsoTabTitle?: boolean
@@ -86,12 +86,12 @@ function finishTitleStages(
   const patch: TitlePatch = {}
   const stageEntries = [...stages]
   if (paneTitlesChanged && stagedPaneTitlesByTabId) {
-    for (const [tabId, nextRecord] of stagedPaneTitlesByTabId) {
-      attachRendererOwnedPaneTitleRevisions(
-        state.runtimePaneTitlesByTabId[tabId],
-        nextRecord,
-        paneTitleAuthoritativeWritesByTabId?.get(tabId)
-      )
+    const nextAuthoritativeRevisions = buildUpdatedPaneTitleAuthoritativeRevisions(
+      state.runtimePaneTitleAuthoritativeRevisionByTabId,
+      paneTitleAuthoritativeWritesByTabId
+    )
+    if (nextAuthoritativeRevisions) {
+      patch.runtimePaneTitleAuthoritativeRevisionByTabId = nextAuthoritativeRevisions
     }
     patch.runtimePaneTitlesByTabId = replaceRecordEntries(
       state.runtimePaneTitlesByTabId,

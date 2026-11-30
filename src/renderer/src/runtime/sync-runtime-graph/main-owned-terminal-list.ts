@@ -27,16 +27,18 @@ export function addMountedPanes(
   graph: { mountedLeaves?: RuntimeMountedLeaf[] },
   tabId: string,
   panes: readonly { id: number; leafId: string }[],
-  state: Pick<AppState, 'runtimePaneTitlesByTabId'>
+  state: Pick<AppState, 'runtimePaneTitlesByTabId'> &
+    Partial<Pick<AppState, 'runtimePaneTitleAuthoritativeRevisionByTabId'>>
 ): void {
   const paneTitles = state.runtimePaneTitlesByTabId[tabId] ?? {}
+  const paneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tabId]
   addMountedLeaves(
     graph,
     panes.map((pane) => ({
       tabId,
       leafId: pane.leafId,
       paneRuntimeId: pane.id,
-      ...syncedPaneTitleFields(paneTitles, pane.id)
+      ...syncedPaneTitleFields(paneTitles, paneTitleRevs, pane.id)
     }))
   )
 }
@@ -46,10 +48,12 @@ export function addParkedPanes(
   graph: { mountedLeaves?: RuntimeMountedLeaf[] },
   tabId: string,
   liveLeaves: readonly [leafId: string, ptyId: string][],
-  state: Pick<AppState, 'runtimePaneTitlesByTabId'>
+  state: Pick<AppState, 'runtimePaneTitlesByTabId'> &
+    Partial<Pick<AppState, 'runtimePaneTitleAuthoritativeRevisionByTabId'>>
 ): void {
   const parkedPaneIdsByPtyId = getParkedTerminalWatcherPaneIdsByPtyId(tabId)
   const paneTitles = state.runtimePaneTitlesByTabId[tabId] ?? {}
+  const paneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tabId]
   addMountedLeaves(
     graph,
     liveLeaves.map(([leafId, ptyId], index) => {
@@ -59,7 +63,7 @@ export function addParkedPanes(
         leafId,
         paneRuntimeId: parkedPaneId ?? index + 1,
         parked: true,
-        ...syncedPaneTitleFields(paneTitles, parkedPaneId)
+        ...syncedPaneTitleFields(paneTitles, paneTitleRevs, parkedPaneId)
       }
     })
   )

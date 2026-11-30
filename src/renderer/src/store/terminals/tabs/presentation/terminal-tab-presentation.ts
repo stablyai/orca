@@ -13,7 +13,7 @@ import {
   enqueueBatchedRuntimePaneTitleWrite,
   isBatchingRuntimePaneTitleWrites
 } from './runtime-pane-title-batch-scope'
-import { attachRendererOwnedPaneTitleRevisions } from './renderer-owned-pane-title'
+import { clearPaneTitleAuthoritativeRevision } from './renderer-owned-pane-title'
 import {
   adoptTerminalTabOwnerMetadataOnlyBuckets,
   getTerminalTabOwnerWorktreeId
@@ -171,13 +171,11 @@ export function createTerminalTabPresentationActions(
         const nextByPane = { ...currentByPane }
         delete nextByPane[paneId]
         const hasRemainingPanes = Object.keys(nextByPane).length > 0
-        if (hasRemainingPanes) {
-          attachRendererOwnedPaneTitleRevisions(
-            currentByPane,
-            nextByPane,
-            new Map([[paneId, false]])
-          )
-        }
+        const nextAuthoritativeRevisions = clearPaneTitleAuthoritativeRevision(
+          s.runtimePaneTitleAuthoritativeRevisionByTabId,
+          tabId,
+          paneId
+        )
         // Clearing a classified title changes smart-sort’s verdict, like setRuntimePaneTitle.
         const hadClassification = detectAgentStatusFromTitle(prevTitle ?? '') !== null
         // Click-driven teardown must not re-rank active worktrees; skip orphaned owners too.
@@ -190,6 +188,9 @@ export function createTerminalTabPresentationActions(
           runtimePaneTitlesByTabId: replaceRecordEntries(s.runtimePaneTitlesByTabId, [
             [tabId, hasRemainingPanes ? nextByPane : null]
           ]),
+          ...(nextAuthoritativeRevisions
+            ? { runtimePaneTitleAuthoritativeRevisionByTabId: nextAuthoritativeRevisions }
+            : {}),
           ...(shouldBump ? { sortEpoch: s.sortEpoch + 1 } : {})
         }
       })

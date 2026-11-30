@@ -6,6 +6,7 @@ export type TitleState = Pick<
   AppState,
   | 'activeWorktreeId'
   | 'runtimePaneTitlesByTabId'
+  | 'runtimePaneTitleAuthoritativeRevisionByTabId'
   | 'settings'
   | 'sortEpoch'
   | 'tabsByWorktree'
@@ -15,7 +16,11 @@ export type TitleState = Pick<
 export type TitlePatch = Partial<
   Pick<
     AppState,
-    'runtimePaneTitlesByTabId' | 'sortEpoch' | 'tabsByWorktree' | 'unifiedTabsByWorktree'
+    | 'runtimePaneTitlesByTabId'
+    | 'runtimePaneTitleAuthoritativeRevisionByTabId'
+    | 'sortEpoch'
+    | 'tabsByWorktree'
+    | 'unifiedTabsByWorktree'
   >
 >
 

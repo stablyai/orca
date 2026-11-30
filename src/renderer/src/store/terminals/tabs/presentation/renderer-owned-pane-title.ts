@@ -1,52 +1,71 @@
 let nextRendererOwnedPaneTitleRevision = 1
 
-const authoritativeRevisionsByPaneTitleRecord = new WeakMap<
-  Record<number, string>,
-  Readonly<Record<number, number>>
->()
+export type RuntimePaneTitleAuthoritativeRevisionByTabId = Record<string, Record<number, number>>
 
-export function getRendererOwnedPaneTitleRevision(
-  paneTitles: Record<number, string> | undefined,
-  paneId: number | undefined
-): number | undefined {
-  if (!paneTitles || paneId === undefined) {
-    return undefined
+export function buildUpdatedPaneTitleAuthoritativeRevisions(
+  currentByTabId: RuntimePaneTitleAuthoritativeRevisionByTabId | undefined,
+  authoritativeWritesByTabId: ReadonlyMap<string, ReadonlyMap<number, boolean>> | null | undefined
+): RuntimePaneTitleAuthoritativeRevisionByTabId | null {
+  if (!authoritativeWritesByTabId || authoritativeWritesByTabId.size === 0) {
+    return null
   }
-  return authoritativeRevisionsByPaneTitleRecord.get(paneTitles)?.[paneId]
+  const base = currentByTabId ?? {}
+  let nextByTabId: RuntimePaneTitleAuthoritativeRevisionByTabId | null = null
+  for (const [tabId, writes] of authoritativeWritesByTabId) {
+    const currentByPane = base[tabId]
+    let nextByPane: Record<number, number> | null = null
+    for (const [paneId, isAuthoritative] of writes) {
+      if (isAuthoritative) {
+        nextByPane ??= currentByPane ? { ...currentByPane } : {}
+        nextByPane[paneId] = nextRendererOwnedPaneTitleRevision
+        nextRendererOwnedPaneTitleRevision += 1
+      } else if (nextByPane ? paneId in nextByPane : currentByPane && paneId in currentByPane) {
+        nextByPane ??= { ...currentByPane }
+        delete nextByPane[paneId]
+      }
+    }
+    if (nextByPane === null) {
+      continue
+    }
+    nextByTabId ??= { ...base }
+    if (Object.keys(nextByPane).length > 0) {
+      nextByTabId[tabId] = nextByPane
+    } else {
+      delete nextByTabId[tabId]
+    }
+  }
+  return nextByTabId
+}
+
+export function clearPaneTitleAuthoritativeRevision(
+  currentByTabId: RuntimePaneTitleAuthoritativeRevisionByTabId | undefined,
+  tabId: string,
+  paneId: number
+): RuntimePaneTitleAuthoritativeRevisionByTabId | null {
+  const currentByPane = currentByTabId?.[tabId]
+  if (!currentByPane || !(paneId in currentByPane)) {
+    return null
+  }
+  const nextByPane = { ...currentByPane }
+  delete nextByPane[paneId]
+  const nextByTabId = { ...currentByTabId }
+  if (Object.keys(nextByPane).length > 0) {
+    nextByTabId[tabId] = nextByPane
+  } else {
+    delete nextByTabId[tabId]
+  }
+  return nextByTabId
 }
 
 export function syncedPaneTitleFields(
   paneTitles: Record<number, string> | undefined,
+  authoritativeRevisions: Record<number, number> | undefined,
   paneId: number | undefined
 ): { paneTitle: string | null; paneTitleAuthoritativeRevision?: number } {
   const paneTitle = (paneId === undefined ? null : paneTitles?.[paneId]) ?? null
-  const paneTitleAuthoritativeRevision = getRendererOwnedPaneTitleRevision(paneTitles, paneId)
+  const paneTitleAuthoritativeRevision =
+    paneId === undefined || paneTitle === null ? undefined : authoritativeRevisions?.[paneId]
   return paneTitleAuthoritativeRevision !== undefined
     ? { paneTitle, paneTitleAuthoritativeRevision }
     : { paneTitle }
-}
-
-export function attachRendererOwnedPaneTitleRevisions(
-  previousRecord: Record<number, string> | undefined,
-  nextRecord: Record<number, string>,
-  updatedPaneIds: ReadonlyMap<number, boolean> | undefined
-): void {
-  const prevRevs = previousRecord
-    ? authoritativeRevisionsByPaneTitleRecord.get(previousRecord)
-    : undefined
-  let nextRevs: Record<number, number> | null = prevRevs ? { ...prevRevs } : null
-  if (updatedPaneIds) {
-    for (const [paneId, isAuthoritative] of updatedPaneIds) {
-      if (isAuthoritative) {
-        nextRevs ??= {}
-        nextRevs[paneId] = nextRendererOwnedPaneTitleRevision
-        nextRendererOwnedPaneTitleRevision += 1
-      } else if (nextRevs && paneId in nextRevs) {
-        delete nextRevs[paneId]
-      }
-    }
-  }
-  if (nextRevs && Object.keys(nextRevs).length > 0) {
-    authoritativeRevisionsByPaneTitleRecord.set(nextRecord, nextRevs)
-  }
 }

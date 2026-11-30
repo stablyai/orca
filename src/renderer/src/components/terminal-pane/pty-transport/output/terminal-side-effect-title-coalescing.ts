@@ -9,19 +9,23 @@ import { resolvePaneTitleDecision } from '../../titles/terminal-title-evidence'
 
 export type TitleSideEffectFact = Extract<TerminalSideEffectFact, { kind: 'title' }>
 
+type PendingTitleClassification = {
+  ownerAgentType: AgentType | undefined
+  rawStatus: AgentStatus | null
+  displayStatus: AgentStatus | null
+  explicitAgent: ReturnType<typeof resolveExplicitTerminalTitleAgentType>
+}
+
 export type PendingConsumerTitle = {
   fact: TitleSideEffectFact
   replay: boolean
+  classification?: PendingTitleClassification
 }
 
 function classifyTitleForCoalescing(
   fact: TitleSideEffectFact,
   ownerAgentType: AgentType | undefined
-): {
-  rawStatus: AgentStatus | null
-  displayStatus: AgentStatus | null
-  explicitAgent: ReturnType<typeof resolveExplicitTerminalTitleAgentType>
-} {
+): PendingTitleClassification {
   const decision = resolvePaneTitleDecision({
     normalizedTitle: fact.normalizedTitle,
     rawTitle: fact.rawTitle,
@@ -31,12 +35,25 @@ function classifyTitleForCoalescing(
     hermesNativeTitleStatus(fact.rawTitle, ownerAgentType === 'hermes' ? 'hermes' : null) ??
     jcodePaneTitleStatus(fact.rawTitle, ownerAgentType)
   return {
+    ownerAgentType,
     rawStatus: providerStatus ?? detectAgentStatusFromTitle(decision.rawTitle),
     displayStatus: providerStatus ?? detectAgentStatusFromTitle(decision.displayTitle),
     explicitAgent:
       resolveExplicitTerminalTitleAgentType(decision.rawTitle) ??
       resolveExplicitTerminalTitleAgentType(decision.displayTitle)
   }
+}
+
+function getPendingTitleClassification(
+  pending: PendingConsumerTitle,
+  ownerAgentType: AgentType | undefined
+): PendingTitleClassification {
+  if (pending.classification && pending.classification.ownerAgentType === ownerAgentType) {
+    return pending.classification
+  }
+  const computed = classifyTitleForCoalescing(pending.fact, ownerAgentType)
+  pending.classification = computed
+  return computed
 }
 
 export function canCoalescePendingTitle(
@@ -51,8 +68,8 @@ export function canCoalescePendingTitle(
     return false
   }
   // Never collapse across an owner-aware classification or explicit-agent transition; completion and startup trackers rely on each edge.
-  const prevClass = classifyTitleForCoalescing(prev.fact, ownerAgentType)
-  const nextClass = classifyTitleForCoalescing(next.fact, ownerAgentType)
+  const prevClass = getPendingTitleClassification(prev, ownerAgentType)
+  const nextClass = getPendingTitleClassification(next, ownerAgentType)
   return (
     prevClass.rawStatus === nextClass.rawStatus &&
     prevClass.displayStatus === nextClass.displayStatus &&
