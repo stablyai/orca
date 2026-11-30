@@ -71,8 +71,9 @@ export function useResourceUsageStatusController() {
   )
   // Why: while Resources is visible the badge shows the snapshot its Orca row shows, so they cannot differ.
   // The web client has no local Orca processes, so it never collects.
+  const orcaMemoryShown = showStatusBarMemory && !isWebClientLocation()
   const orcaMemory = useStatusBarOrcaMemory({
-    enabled: showStatusBarMemory && !isWebClientLocation(),
+    enabled: orcaMemoryShown,
     panelOpen: resourceViewActive,
     panelSample: snapshot
       ? { bytes: orcaOwnerMemory(snapshot), collectedAt: snapshot.collectedAt }
@@ -264,7 +265,8 @@ export function useResourceUsageStatusController() {
     memorySnapshotError,
     snapshot,
     spaceScanReady,
-    orcaMemoryLabel: orcaMemory.label
+    orcaMemoryLabel: orcaMemory.label,
+    orcaMemoryShown
   })
   const actions = useResourceUsageActions({
     setCollapsedRepos,

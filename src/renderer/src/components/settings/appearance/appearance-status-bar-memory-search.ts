@@ -11,7 +11,7 @@ export const getStatusBarMemoryEntry = createLocalizedCatalog((): SettingsSearch
   ),
   description: translate(
     'auto.components.settings.appearance.search.statusBarMemory.description',
-    'Show Orca’s memory next to the Resource Manager icon. It matches Orca in Resources.'
+    'Show Orca’s memory, as in Resources, next to the Resource Manager icon.'
   ),
   keywords: [
     ...translateSearchKeyword(

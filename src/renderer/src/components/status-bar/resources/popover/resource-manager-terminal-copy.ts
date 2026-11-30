@@ -23,6 +23,14 @@ function orcaMemoryText(memory: string, t: Translate): string {
   )
 }
 
+/** Shown while the figure is turned on but has no reading under 10 minutes old. */
+function orcaMemoryUnavailableText(t: Translate): string {
+  return t(
+    'auto.components.status.bar.resource.manager.terminal.copy.orcaMemoryUnavailable',
+    'Open Resources to read Orca memory'
+  )
+}
+
 function spaceScanReadyLabel(t: Translate = translate): string {
   return t(
     'auto.components.status.bar.resource.manager.terminal.copy.spaceScanReady',
@@ -42,6 +50,8 @@ export function getResourceManagerTooltipLines(
     sessionCount: number | null
     spaceScanReady: boolean
     orcaMemoryLabel: string | null
+    /** The setting is on in a desktop window; off or on the web client, no line at all. */
+    orcaMemoryShown: boolean
   },
   t: Translate = translate
 ): ResourceManagerTooltipLine[] {
@@ -58,10 +68,13 @@ export function getResourceManagerTooltipLines(
     }
   ]
 
-  if (args.orcaMemoryLabel !== null) {
+  if (args.orcaMemoryShown) {
     lines.push({
       id: 'orca-memory',
-      text: orcaMemoryText(args.orcaMemoryLabel, t),
+      text:
+        args.orcaMemoryLabel === null
+          ? orcaMemoryUnavailableText(t)
+          : orcaMemoryText(args.orcaMemoryLabel, t),
       emphasized: false
     })
   }

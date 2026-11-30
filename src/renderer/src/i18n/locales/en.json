@@ -6543,7 +6543,8 @@
                   "ariaLabel": "Resource Manager, {{sessions}}",
                   "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}",
                   "orcaMemory": "Orca: {{memory}}",
-                  "orcaMemoryAndSessions": "Orca memory {{memory}}, {{sessions}}"
+                  "orcaMemoryAndSessions": "Orca memory {{memory}}, {{sessions}}",
+                  "orcaMemoryUnavailable": "Open Resources to read Orca memory"
                 }
               }
             }
@@ -11634,7 +11635,7 @@
             "51b0ccd6a2": "google",
             "statusBarMemory": {
               "title": "Show memory in status bar",
-              "description": "Show Orca’s memory next to the Resource Manager icon. It matches Orca in Resources."
+              "description": "Show Orca’s memory, as in Resources, next to the Resource Manager icon."
             }
           }
         },

@@ -56,7 +56,8 @@ export function useResourceUsageDerivedModel({
   memorySnapshotError,
   snapshot,
   spaceScanReady,
-  orcaMemoryLabel
+  orcaMemoryLabel,
+  orcaMemoryShown
 }: {
   open: boolean
   resourceSnapshot: MemorySnapshot | null
@@ -77,6 +78,7 @@ export function useResourceUsageDerivedModel({
   spaceScanReady: boolean
   /** The status bar's Orca figure, already formatted. */
   orcaMemoryLabel: string | null
+  orcaMemoryShown: boolean
 }) {
   const t = useTranslate()
   const repoDisplayNameById = useMemo(() => {
@@ -240,7 +242,8 @@ export function useResourceUsageDerivedModel({
     {
       sessionCount: triggerSessionCount,
       spaceScanReady,
-      orcaMemoryLabel
+      orcaMemoryLabel,
+      orcaMemoryShown
     },
     t
   )
