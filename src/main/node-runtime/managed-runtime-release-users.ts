@@ -1,7 +1,7 @@
 // Processes launched from a managed runtime release record their pid inside it, so reclaim
 // skips releases a live terminal, chat or sign-in still runs, and records die with their process.
 
-import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { readPosixProcessRow } from '../provider-process/provider-process-row-read'
 import { readWindowsProcessCreationTime } from '../windows/windows-process-table'
@@ -115,23 +115,25 @@ async function recordUser(
   )
   // The process's creation time tells a reused pid from the user; an empty record can't, so it keeps the release.
   await writeFile(join(users, String(pid)), (await startIdentity()) ?? '')
-  await pruneExitedUsers(users)
+  await pruneExitedUsers(users, pid)
 }
 
-const writesSincePrune = new Map<string, number>()
-const PRUNE_EVERY_WRITES = 256
+// Pids this process recorded, per users folder, oldest checked first.
+const recordedHere = new Map<string, number[]>()
+const CHECKS_PER_WRITE = 2
 
-// Reclaim prunes too, but only at startup and installs; many launches between them would pile up.
-async function pruneExitedUsers(users: string): Promise<void> {
-  const writes = (writesSincePrune.get(users) ?? 0) + 1
-  writesSincePrune.set(users, writes % PRUNE_EVERY_WRITES)
-  if (writes < PRUNE_EVERY_WRITES) {
-    return
-  }
-  for (const name of await readdir(users).catch((): string[] => [])) {
-    const pid = Number(name)
-    if (!(Number.isSafeInteger(pid) && pid > 0 && processExists(pid))) {
-      await unlink(join(users, name)).catch(() => undefined)
+// Reclaim prunes too, but only at startup and installs. Checking two of this process's own records
+// per write drops exited ones at least as fast as launches add them, at constant cost per launch.
+async function pruneExitedUsers(users: string, pid: number): Promise<void> {
+  const queue = recordedHere.get(users) ?? []
+  recordedHere.set(users, queue)
+  queue.push(pid)
+  for (let check = 0; check < CHECKS_PER_WRITE && queue.length > 1; check += 1) {
+    const oldest = queue.shift()!
+    if (processExists(oldest)) {
+      queue.push(oldest)
+    } else {
+      await unlink(join(users, String(oldest))).catch(() => undefined)
     }
   }
 }

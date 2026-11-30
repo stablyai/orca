@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
   processExists,
@@ -92,12 +93,30 @@ type Boot = { id: string | null; startedAt: number; uptimeMs: number }
 type Baseline = { boot: Boot; releases: string[] }
 
 async function currentBoot(): Promise<Boot> {
-  const id =
-    process.platform === 'linux'
-      ? (await readFile('/proc/sys/kernel/random/boot_id', 'utf8').catch(() => '')).trim() || null
-      : null
+  const id = await (bootId ??= readBootId())
   const uptimeMs = uptime() * 1000
   return { id, startedAt: Date.now() - uptimeMs, uptimeMs }
+}
+
+let bootId: Promise<string | null> | undefined
+
+/** A per-boot id the clock can't move: Linux boot_id, macOS boot session UUID; null on Windows. */
+async function readBootId(): Promise<string | null> {
+  if (process.platform === 'linux') {
+    return (
+      (await readFile('/proc/sys/kernel/random/boot_id', 'utf8').catch(() => '')).trim() || null
+    )
+  }
+  if (process.platform !== 'darwin') {
+    return null
+  }
+  const result = await runProcess({
+    program: '/usr/sbin/sysctl',
+    args: ['-n', 'kern.bootsessionuuid'],
+    timeoutMs: 5_000,
+    maxOutputBytes: 1024
+  }).catch(() => null)
+  return (result?.code === 0 && result.stdout.trim()) || null
 }
 
 function restartedSince(baseline: Boot, now: Boot): boolean {

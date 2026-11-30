@@ -16,8 +16,11 @@ export async function reclaimRuntimeReleases(
   root: string,
   keep: readonly string[]
 ): Promise<string[]> {
-  const names = await readdir(root).catch((error: NodeJS.ErrnoException) =>
-    error.code === 'ENOENT' ? [] : Promise.reject(error)
+  const names = await restoreRetiredReleases(
+    root,
+    await readdir(root).catch((error: NodeJS.ErrnoException) =>
+      error.code === 'ENOENT' ? [] : Promise.reject(error)
+    )
   )
   // Kept releases only shed records of processes that exited, without reading process identity.
   await runtimeReleasesUse(
@@ -60,7 +63,7 @@ export async function reclaimRuntimeReleases(
     if (spellings(name).some((path) => running.has(path))) {
       continue
     }
-    const to = `.retired-${randomUUID()}`
+    const to = `${RETIRED}${randomUUID()}.${name}`
     await rename(join(root, name), join(root, to)).then(
       () => retired.push({ name, to }),
       () => undefined
@@ -87,11 +90,38 @@ export async function reclaimRuntimeReleases(
         still !== null &&
         !both(release).some((path) => still.has(path))
       ) {
-        await rm(join(root, release.to), { recursive: true, force: true })
+        // Renamed once more so a delete cut short is never mistaken for a release to restore.
+        const doomed = join(root, `.deleting-${randomUUID()}`)
+        await rename(join(root, release.to), doomed)
+        await rm(doomed, { recursive: true, force: true })
       } else if (!(await lstat(join(root, release.name)).catch(() => null))) {
         await rename(join(root, release.to), join(root, release.name))
       }
     })
   )
   return retired.filter((_, index) => results[index]?.status === 'rejected').map(({ name }) => name)
+}
+
+const RETIRED = '.retired.'
+const RETIRED_NAME = /^\.retired\.[0-9a-f-]{36}\.(.+)$/
+
+/**
+ * Puts back releases a crash or a failed rename left retired, so a terminal whose PATH names one
+ * finds it again; this pass then judges them under their own names.
+ */
+async function restoreRetiredReleases(root: string, names: string[]): Promise<string[]> {
+  const present = new Set(names)
+  for (const name of names) {
+    const original = RETIRED_NAME.exec(name)?.[1]
+    if (original && !present.has(original)) {
+      await rename(join(root, name), join(root, original)).then(
+        () => {
+          present.delete(name)
+          present.add(original)
+        },
+        () => undefined
+      )
+    }
+  }
+  return [...present]
 }

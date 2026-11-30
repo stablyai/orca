@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -75,6 +75,24 @@ it('keeps a release a process runs from without having recorded itself', async (
   expect(existsSync(join(root, '1.0.0'))).toBe(false)
   expect(existsSync(join(root, '2.0.0'))).toBe(true)
 }, 60_000)
+
+it('puts back a release a crash left retired while a process still uses it', async () => {
+  data = await mkdtemp(join(tmpdir(), 'orca-release-users-'))
+  const root = join(data, 'agent-runtimes', 'claude')
+  await mkdir(root, { recursive: true })
+  expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
+  const retired = join(root, '.retired.0f8d2c4e-9b1a-4c3d-8e7f-6a5b4c3d2e1f.1.0.0')
+  for (const folder of [retired, join(root, '2.0.0')]) {
+    await mkdir(join(folder, 'bin'), { recursive: true })
+    await writeFile(join(folder, RUNTIME_RELEASE_RECEIPT), '{}')
+  }
+  // A live terminal's record, moved along with the folder.
+  await mkdir(join(retired, '.orca-users'), { recursive: true })
+  await writeFile(join(retired, '.orca-users', String(process.pid)), '')
+
+  expect(await reclaimRuntimeReleases(root, ['2.0.0'])).toEqual([])
+  expect((await readdir(root)).sort()).toEqual(['1.0.0', '2.0.0'])
+})
 
 it('rebuilds a baseline a failed write left empty, so later releases are still reclaimed', async () => {
   data = await mkdtemp(join(tmpdir(), 'orca-release-users-'))

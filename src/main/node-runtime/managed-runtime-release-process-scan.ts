@@ -1,9 +1,10 @@
 // Finds processes running from managed runtime releases whether or not they recorded themselves
 // (an older Orca's helpers, a record still being written), for reclaim only.
 
-import { lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises'
+import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { captureProcessTable } from '../../shared/process-observation/tables/process-table-ps-capture'
 import { readWindowsProcessTableFresh } from '../windows/windows-process-table'
 
@@ -18,16 +19,25 @@ export function scanReleaseProcesses(
   folders: readonly string[],
   names: ReadonlySet<string>
 ): Promise<Set<string> | null> {
-  // Every runtime reclaims at startup; one scan at a time keeps that from a burst of process reads.
-  const scan = scanQueue.then(() => scanNow(folders, names))
-  scanQueue = scan.then(
-    () => undefined,
-    () => undefined
-  )
-  return scan
+  // Every runtime reclaims at startup: requests made while a scan runs share the next one.
+  if (!next) {
+    const batch: Batch = { folders: new Set(), names: new Set(), scan: Promise.resolve(null) }
+    batch.scan = tail.then(() => {
+      next = next === batch ? null : next
+      return scanNow([...batch.folders], batch.names)
+    })
+    tail = batch.scan.then(() => undefined)
+    next = batch
+  }
+  const batch = next
+  folders.forEach((folder) => batch.folders.add(folder))
+  names.forEach((name) => batch.names.add(name))
+  return batch.scan
 }
 
-let scanQueue: Promise<void> = Promise.resolve()
+type Batch = { folders: Set<string>; names: Set<string>; scan: Promise<Set<string> | null> }
+let tail: Promise<void> = Promise.resolve()
+let next: Batch | null = null
 
 async function scanNow(
   folders: readonly string[],
@@ -132,46 +142,21 @@ async function scanMac(folders: readonly string[], names: ReadonlySet<string>) {
       return null
     }
   }
-  const used = new Set<string>()
-  usedFolders((await captureProcessTable(['-axww', '-o', 'command='])).split('\n'), folders, used)
-  // Every open file under the folders, including running executables and libraries; a folder
-  // renamed away is only named here so command lines still match it.
-  const present = await Promise.all(
-    folders.map((folder) =>
-      lstat(folder).then(
-        () => true,
-        () => false
-      )
-    )
-  )
-  if (!present.includes(true)) {
-    return used
-  }
+  // Every command line, then every open file (running executables, libraries, cwd). -b keeps a
+  // dead network mount from leaving stuck helpers; the releases' own disk is local (checked first).
+  const commands = await captureProcessTable(['-axww', '-o', 'command='])
   const lsof = await runProcess({
     program: '/usr/sbin/lsof',
-    args: [
-      '-nP',
-      '-F',
-      'n',
-      ...folders.flatMap((folder, index) => (present[index] ? ['+D', folder] : []))
-    ],
+    args: [...LSOF_NONBLOCKING_ARGS, '-nP', '-F', 'n'],
     timeoutMs: SCAN_TIMEOUT_MS,
-    maxOutputBytes: 1024 * 1024
+    maxOutputBytes: 64 * 1024 * 1024
   })
-  // lsof exits 1 when nothing matched; any warning means the scan may be incomplete.
-  if (
-    (lsof.code !== 0 && lsof.code !== 1) ||
-    lsof.stderr.trim() !== '' ||
-    lsof.timedOut ||
-    lsof.outputTruncated
-  ) {
+  if (lsof.code !== 0 || lsof.timedOut || lsof.outputTruncated) {
     return null
   }
-  const opened = lsof.stdout
-    .split('\n')
-    .filter((line) => line.startsWith('n'))
-    .map((line) => line.slice(1))
-  usedFolders(opened, folders, used)
+  // Searched as whole texts: one pass per folder, no per-line copies of a large listing.
+  const used = new Set<string>()
+  usedFolders([commands, lsof.stdout], folders, used)
   return used
 }
 
