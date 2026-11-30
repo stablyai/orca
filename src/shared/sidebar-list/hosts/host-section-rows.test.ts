@@ -95,7 +95,8 @@ const describeRow = (row: HostSectionRow): string => {
 }
 
 // Group "outer" holds ssh project b and group "inner": local project e, ssh project d, empty
-// project z and folder f. d1 is a lineage child of e1, so it sits in the local section with e1.
+// project z and folder f, plus the empty group "void". d1 is a lineage child of e1, so it sits in
+// the local section with e1. Empty groups ("void", root "spare") have no rows, so no host section.
 const repos = [
   repo('a'),
   repo('b', { connectionId: 'box', projectGroupId: 'outer' }),
@@ -119,7 +120,12 @@ const plan = planSidebarRows({
   lineageParentIdentities: new Map([[getWorktreeHostIdentity(d1), getWorktreeHostIdentity(e1)]]),
   worktreeMap: new Map(worktrees.map((entry) => [entry.id, entry])),
   nestLineage: true,
-  projectGroups: [group('outer', { tabOrder: 1 }), group('inner', { parentGroupId: 'outer' })],
+  projectGroups: [
+    group('spare'),
+    group('outer', { tabOrder: 1 }),
+    group('inner', { parentGroupId: 'outer' }),
+    group('void', { parentGroupId: 'outer', tabOrder: 1 })
+  ],
   placeholderRepoIds: new Set(['z']),
   importedWorktreesByRepo: new Map(),
   newExternalWorktreesInboxByRepo: new Map(),
@@ -142,27 +148,33 @@ const sectionRows = (collapsedGroups: string[]): string[] =>
     new Set(collapsedGroups)
   ).sectionRows.map(describeRow)
 
+const expanded = [
+  'project-group:spare',
+  'project-group:void',
+  'host:local#4',
+  'project-group:outer',
+  'project-group:inner',
+  'f',
+  'repo:e',
+  'e1',
+  'd1',
+  'repo:z',
+  'repo:a',
+  'a1',
+  'host:ssh:box#2',
+  'project-group:outer',
+  'repo:b',
+  'b1',
+  'repo:c',
+  'c1'
+]
+
 it('keeps a collapsed project group in each host section it spans, where it sits expanded', () => {
-  expect(sectionRows([])).toEqual([
-    'host:local#4',
-    'project-group:outer',
-    'project-group:inner',
-    'f',
-    'repo:e',
-    'e1',
-    'd1',
-    'repo:z',
-    'repo:a',
-    'a1',
-    'host:ssh:box#2',
-    'project-group:outer',
-    'repo:b',
-    'b1',
-    'repo:c',
-    'c1'
-  ])
-  // Collapsing hides only the group's contents; host badges still count them where they sit.
+  expect(sectionRows([])).toEqual(expanded)
+  // Collapsing hides only the group's own contents, empty child groups included; host badges
+  // still count its workspaces where they sit.
   expect(sectionRows(['project-group:outer'])).toEqual([
+    'project-group:spare',
     'host:local#4',
     'project-group:outer',
     'repo:a',
@@ -173,6 +185,8 @@ it('keeps a collapsed project group in each host section it spans, where it sits
     'c1'
   ])
   expect(sectionRows(['project-group:inner'])).toEqual([
+    'project-group:spare',
+    'project-group:void',
     'host:local#4',
     'project-group:outer',
     'project-group:inner',
@@ -185,4 +199,5 @@ it('keeps a collapsed project group in each host section it spans, where it sits
     'repo:c',
     'c1'
   ])
+  expect(sectionRows(['project-group:spare'])).toEqual(expanded)
 })

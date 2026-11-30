@@ -270,7 +270,9 @@ export function renderSidebarFeedRows(
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
   const collapsed = new Set(collapsedGroups)
   const rows = planned.plan.render(
-    planned.hostScoped ? deferHostSectionCollapse(collapsed) : collapsed
+    planned.hostScoped
+      ? deferHostSectionCollapse(collapsed, { ...view, hostOptions: planned.orderedHostOptions })
+      : collapsed
   )
   const sectioned = addHostSectionRows({
     rows,

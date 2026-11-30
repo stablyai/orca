@@ -23,10 +23,8 @@ import {
   type NewExternalWorktreesInboxCandidate,
   type PendingCreationRef
 } from '../../../../../../shared/sidebar-list/row-types'
-import {
-  addHostSectionRows,
-  type HostSectionRow
-} from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
@@ -77,7 +75,7 @@ export function computeRenderedSidebarRows(
   )
 
   const repoMap = getIndexedRepoMap(state.repos)
-  const rows = planSidebarRows({
+  const plan = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
@@ -112,35 +110,34 @@ export function computeRenderedSidebarRows(
     pinnedDisplayPolicy,
     filterRepoIds: state.filterRepoIds,
     hiddenProjects: indexHiddenProjects(state.repos, defaultHostId)
-  }).render(state.collapsedGroups)
+  })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const needsHostSections =
+  const hostScoped =
     state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || state.visibleWorkspaceHostIds != null
-  return needsHostSections
-    ? addHostSectionRows({
-        rows,
-        hostOptions: orderHostSectionOptions(
-          buildSidebarHostOptions({
-            repos: state.repos,
-            sshTargetLabels: state.sshTargetLabels,
-            sshConnectionStates: state.sshConnectionStates,
-            settings: state.settings,
-            runtimeEnvironments: state.runtimeEnvironments,
-            runtimeStatusByEnvironmentId: statuses,
-            hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-          }),
-          state.workspaceHostOrder
-        ),
-        workspaceHostScope: state.workspaceHostScope,
-        visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-        defaultHostId,
-        localHostLabel: getLocalExecutionHostLabel(),
-        collapsedHostKeys: state.collapsedGroups,
-        forceCollapseHosts: false,
-        preferProjectGrouping: true
-      })
-    : rows
+  const hostOptions = hostScoped
+    ? orderHostSectionOptions(
+        buildSidebarHostOptions({
+          repos: state.repos,
+          sshTargetLabels: state.sshTargetLabels,
+          sshConnectionStates: state.sshConnectionStates,
+          settings: state.settings,
+          runtimeEnvironments: state.runtimeEnvironments,
+          runtimeStatusByEnvironmentId: statuses,
+          hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
+        }),
+        state.workspaceHostOrder
+      )
+    : []
+  const planned = { plan, hostScoped, orderedHostOptions: hostOptions }
+  const view = {
+    workspaceHostScope: state.workspaceHostScope,
+    visibleWorkspaceHostIds: state.visibleWorkspaceHostIds ?? null,
+    defaultHostId,
+    localHostLabel: getLocalExecutionHostLabel()
+  }
+  // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
+  return renderSidebarFeedRows(planned, view, state.collapsedGroups).sectionRows
 }
 
 export function computeRenderedSidebarWorktreeOrder(

@@ -230,9 +230,19 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const rowCollapsedGroups = useMemo(
     () =>
       hostScopedGroups
-        ? deferHostSectionCollapse(effectiveCollapsedGroups)
+        ? deferHostSectionCollapse(effectiveCollapsedGroups, {
+            hostOptions,
+            workspaceHostScope: args.workspaceHostScope,
+            visibleWorkspaceHostIds: args.visibleWorkspaceHostIds
+          })
         : effectiveCollapsedGroups,
-    [effectiveCollapsedGroups, hostScopedGroups]
+    [
+      args.visibleWorkspaceHostIds,
+      args.workspaceHostScope,
+      effectiveCollapsedGroups,
+      hostOptions,
+      hostScopedGroups
+    ]
   )
   const rows: Row[] = useMemo(
     () => rowPlan.render(rowCollapsedGroups),
