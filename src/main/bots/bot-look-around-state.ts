@@ -275,6 +275,17 @@ export function upNextItems(state: BotLookState, now: number): Suggestion[] {
     .map(visible)
 }
 
+/** Suggestions once expired, without Up next's open-only and Look-around-on filters. */
+export function listedSuggestions(
+  state: BotLookState,
+  now: number,
+  status: SuggestionStatus | 'all'
+) {
+  return expired(state, now)
+    .suggestions.filter((entry) => status === 'all' || entry.status === status)
+    .map(({ runSessionId: _run, ...entry }) => entry)
+}
+
 export function upNextState(state: BotLookState, nextAt: number | undefined): UpNextState {
   const current = state.runs.find((run) => run.endedAt === undefined)
   const last = state.runs.toReversed().find((run) => run.endedAt !== undefined)
