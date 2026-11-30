@@ -86,21 +86,61 @@ export function countUnreadParentsKeptByChildren(
 ): number {
   const pairings = sources.hiddenOtherDevicePairings
   const shown = new Map<string, boolean>()
-  const hasShownChild = (identity: string): boolean =>
-    (childrenByParent.get(identity) ?? []).some(isShown)
-  function isShown(row: Worktree): boolean {
-    const identity = getWorktreeHostIdentity(row)
-    const known = shown.get(identity)
-    if (known !== undefined) {
-      return known
+  const markStackShown = (
+    stack: readonly { identity: string | null; children: readonly Worktree[]; nextIndex: number }[]
+  ): void => {
+    for (let index = stack.length - 1; index >= 0; index -= 1) {
+      const ancestorId = stack[index]!.identity
+      if (ancestorId !== null) {
+        shown.set(ancestorId, true)
+      }
     }
-    // Why preset: a lineage loop must not recurse forever.
-    shown.set(identity, false)
-    const result =
-      isListedOnVisibleHost(row, sources) &&
-      (!pairings || !isWorkspaceOwnedBySomeoneElse(row, pairings) || hasShownChild(identity))
-    shown.set(identity, result)
-    return result
+  }
+  // Why iterative: a deep hidden chain must not overflow the JS call stack.
+  const hasShownChild = (startIdentity: string): boolean => {
+    const startChildren = childrenByParent.get(startIdentity)
+    if (!startChildren || startChildren.length === 0) {
+      return false
+    }
+    const stack: { identity: string | null; children: readonly Worktree[]; nextIndex: number }[] = [
+      { identity: null, children: startChildren, nextIndex: 0 }
+    ]
+    while (stack.length > 0) {
+      const frame = stack.at(-1)!
+      if (frame.nextIndex >= frame.children.length) {
+        if (frame.identity !== null) {
+          shown.set(frame.identity, false)
+        }
+        stack.pop()
+        continue
+      }
+      const child = frame.children[frame.nextIndex++]!
+      const childIdentity = getWorktreeHostIdentity(child)
+      const known = shown.get(childIdentity)
+      if (known === true) {
+        markStackShown(stack)
+        return true
+      }
+      if (known === false) {
+        continue
+      }
+      if (!isListedOnVisibleHost(child, sources)) {
+        shown.set(childIdentity, false)
+        continue
+      }
+      if (!pairings || !isWorkspaceOwnedBySomeoneElse(child, pairings)) {
+        shown.set(childIdentity, true)
+        markStackShown(stack)
+        return true
+      }
+      // Why preset: a lineage loop must not revisit nodes on the active path.
+      shown.set(childIdentity, false)
+      const grandChildren = childrenByParent.get(childIdentity)
+      if (grandChildren && grandChildren.length > 0) {
+        stack.push({ identity: childIdentity, children: grandChildren, nextIndex: 0 })
+      }
+    }
+    return false
   }
   const kept = new Set<string>()
   for (const row of ownedElsewhere) {

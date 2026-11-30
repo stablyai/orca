@@ -35,7 +35,7 @@ type ActivityRow = { id: string; hostId?: ExecutionHostId; lastActivityAt: numbe
 type StampState = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'> &
   WorkspaceActivityStampSlots
 
-type StampTarget = { id: string; hostId?: ExecutionHostId }
+type StampTarget = { id: string; hostId?: ExecutionHostId } | { identity: string }
 
 /** Shared by every store's initial state; the first write gives a store its own table. */
 export const NO_ACTIVITY_STAMPS: ActivityStamps = {
@@ -158,20 +158,26 @@ export function stampWorkspaceActivity(
     : { worktreeActivityStamps: next }
 }
 
-/** Teardown patch: a target without a host retires every copy of its id, one with a host only that copy. */
+/** Teardown patch: a target without a host retires every copy of its id, one with a host or identity only that copy. */
 export function retireWorkspaceActivityStamps(
   state: WorkspaceActivityStampSlots,
   targets: readonly StampTarget[]
 ): Partial<WorkspaceActivityStampSlots> {
   const patch: Partial<WorkspaceActivityStampSlots> = {}
   for (const target of targets) {
-    const slot = isFolderKey(target.id) ? 'folderActivityStamps' : 'worktreeActivityStamps'
+    const id = 'identity' in target ? getWorktreeIdFromHostIdentity(target.identity) : target.id
+    const slot = isFolderKey(id) ? 'folderActivityStamps' : 'worktreeActivityStamps'
     const table = (patch[slot] ?? state[slot]).table
-    const keys = target.hostId
-      ? [composeWorktreeHostIdentity(target.hostId, target.id)].filter((key) =>
-          table.byKey.has(key)
-        )
-      : [...(table.keysById.get(target.id) ?? [])]
+    const keys =
+      'identity' in target
+        ? table.byKey.has(target.identity)
+          ? [target.identity]
+          : []
+        : target.hostId
+          ? [composeWorktreeHostIdentity(target.hostId, target.id)].filter((key) =>
+              table.byKey.has(key)
+            )
+          : [...(table.keysById.get(target.id) ?? [])]
     if (keys.length === 0) {
       continue
     }
@@ -221,7 +227,9 @@ export function selectWorkspaceLastActivityAt(
   return stamp !== undefined && stamp > row.lastActivityAt ? stamp : row.lastActivityAt
 }
 
-/** Rows with live stamps applied; only stamped rows reallocate, and an unstamped list keeps its identity. */
+const stampedRows = new WeakMap<ActivityRow, { lastActivityAt: number; stamped: ActivityRow }>()
+
+/** Rows with live stamps applied; memoized per (row, stamp) so unaffected rows keep their identity. */
 export function withWorkspaceActivityStamps<T extends ActivityRow>(
   rows: T[],
   slots: WorkspaceActivityStampSlots
@@ -249,7 +257,15 @@ export function withWorkspaceActivityStamps<T extends ActivityRow>(
     )
     if (lastActivityAt !== row.lastActivityAt) {
       result ??= rows.slice()
-      result[index] = { ...row, lastActivityAt }
+      const cached = stampedRows.get(row)
+      if (cached && cached.lastActivityAt === lastActivityAt) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cached.stamped was constructed as `{ ...row, lastActivityAt }` for this exact `row: T`.
+        result[index] = cached.stamped as T
+      } else {
+        const stamped = { ...row, lastActivityAt }
+        stampedRows.set(row, { lastActivityAt, stamped })
+        result[index] = stamped
+      }
     }
   }
   return result ?? rows

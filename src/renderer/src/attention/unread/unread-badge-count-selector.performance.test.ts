@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -174,11 +174,17 @@ it('removing a workspace retires its stamps', () => {
 })
 
 it('agent activity inside the throttle window after a stamp writes nothing', () => {
-  const store = storeOfSize(100)
-  store.getState().bumpWorktreeActivity('repo-0::/wt-1')
-  const after = store.getState()
-  noteWorktreeAgentActivity(after, 'repo-0::/wt-1')
-  expect(store.getState()).toBe(after)
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(1_000_000)
+    const store = storeOfSize(100)
+    store.getState().bumpWorktreeActivity('repo-0::/wt-1')
+    const after = store.getState()
+    noteWorktreeAgentActivity(after, 'repo-0::/wt-1')
+    expect(store.getState()).toBe(after)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it.each([100, 1_000])('a same-pairing host status write keeps the pairing slot at %i', (size) => {
