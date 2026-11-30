@@ -56,10 +56,7 @@ export async function codexSharedServerSpec(
   codexVersion: string | null = null
 ): Promise<CodexSharedServerSpec> {
   const generation = await launchGeneration(launch, codexVersion)
-  // A --config value may be a path Codex resolves from its folder, so such a launch keeps its own.
-  const cwd = configValues(launch.args).some((value) => !isOrcaHooksState(value))
-    ? launch.cwd
-    : sharedServerFolder(launch)
+  const cwd = codexLaunchArgsFolderSensitive(launch.args) ? launch.cwd : sharedServerFolder(launch)
   const env = { ...launch.env }
   const chatEnv: Record<string, string> = {}
   for (const key of PER_CHAT_ENV_KEYS) {
@@ -90,6 +87,11 @@ export async function codexSharedServerSpec(
     launch: { command: launch.command, args: launch.args, cwd, env, envToDelete },
     chatEnv
   }
+}
+
+/** A --config value may be a path Codex resolves from its folder, so such a launch keeps its own. */
+export function codexLaunchArgsFolderSensitive(args: readonly string[]): boolean {
+  return configValues(args).some((value) => !isOrcaHooksState(value))
 }
 
 /** Codex reads `<folder>/.codex/config.toml` as project config unless that folder is CODEX_HOME,

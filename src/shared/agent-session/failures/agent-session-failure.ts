@@ -41,6 +41,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'historyInOtherAccount',
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
+  /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
+  'codexSystemHomeMissing',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
   /** The agent refuses Full access while it runs as root. */

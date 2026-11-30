@@ -207,6 +207,12 @@ export function startFailureCopy(t: Translate) {
         'The selected Claude account could not be set up. Try again or choose another account.',
         values
       ),
+    codexSystemHomeMissing: (values) =>
+      t(
+        'session.failure.codexSystemHomeMissing',
+        AGENT_SESSION_FAILURE_COPY.codexSystemHomeMissing,
+        values
+      ),
     agentCommandNotRunnable: (values) =>
       t(
         'session.failure.agentCommandNotRunnable',
