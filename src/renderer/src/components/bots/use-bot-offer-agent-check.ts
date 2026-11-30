@@ -1,7 +1,9 @@
 // Whether the computer a bot's offer card would make its bot on can run the agent the card asks for:
 // that computer's own New bot answer (bots.agentChoices), one read shared by every card there.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
+import { useAppStore } from '@/store'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
@@ -18,12 +20,14 @@ type HostAnswer = {
   unavailable: Partial<Record<string, string>>
 } | null
 
-const reads = new Map<ExecutionHostId, { read: Promise<HostAnswer>; settledAt: number | null }>()
+// Keyed by the host and, for a paired one, the machine it is paired to now: re-pairing the same
+// host to another machine asks that machine.
+const reads = new Map<string, { read: Promise<HostAnswer>; settledAt: number | null }>()
 
-function readHostAnswer(hostId: ExecutionHostId): Promise<HostAnswer> {
+function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswer> {
   return sharedBotOfferRead(
     reads,
-    hostId,
+    key,
     () =>
       callRuntimeRpc<{ agents?: unknown; unavailable?: unknown }>(
         botHostTarget(hostId),
@@ -59,19 +63,28 @@ export function useBotOfferAgentCheck(
   hostId: ExecutionHostId,
   agent: BotAgent
 ): BotOfferAgentAvailability {
-  const [answer, setAnswer] = useState<{ hostId: ExecutionHostId; value: HostAnswer } | null>(null)
+  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const key = useMemo(() => {
+    const host = parseExecutionHostId(hostId)
+    const paired =
+      host?.kind === 'runtime'
+        ? environments?.find((environment) => environment.id === host.environmentId)
+        : undefined
+    return paired ? `${hostId}|${paired.runtimeId}|${paired.pairingRevision ?? 0}` : hostId
+  }, [hostId, environments])
+  const [answer, setAnswer] = useState<{ key: string; value: HostAnswer } | null>(null)
   useEffect(() => {
     let live = true
-    void readHostAnswer(hostId).then((value) => {
+    void readHostAnswer(hostId, key).then((value) => {
       if (live) {
-        setAnswer({ hostId, value })
+        setAnswer({ key, value })
       }
     })
     return () => {
       live = false
     }
-  }, [hostId])
-  if (!answer || answer.hostId !== hostId) {
+  }, [hostId, key])
+  if (!answer || answer.key !== key) {
     return { kind: 'checking' }
   }
   if (!answer.value) {
