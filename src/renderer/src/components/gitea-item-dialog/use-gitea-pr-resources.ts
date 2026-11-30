@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 import { translate } from '@/i18n/i18n'
@@ -12,6 +12,9 @@ import type {
 import type { GiteaWorkspaceSelection } from './GiteaIssueWorkspace'
 import { scoped } from './gitea-pr-request-scope'
 
+/** A PR list read that can fail on its own and be retried without reloading the sheet. */
+export type GiteaPrListRead = 'files' | 'comments' | 'reviewComments'
+
 export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
   const requestRef = useRef(0)
   const item = selection?.item ?? null
@@ -20,9 +23,40 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
   const [files, setFiles] = useState<GiteaPRFile[]>([])
   // null until the checks read settles, so an empty list means "none reported", not "still loading".
   const [checks, setChecks] = useState<GiteaPRCheck[] | null>(null)
-  const [comments, setComments] = useState<GiteaComment[]>([])
-  const [reviewComments, setReviewComments] = useState<GiteaPRReviewComment[]>([])
+  const [comments, setCommentList] = useState<GiteaComment[]>([])
+  const [reviewComments, setReviewCommentList] = useState<GiteaPRReviewComment[]>([])
   const [loading, setLoading] = useState(false)
+  // A failed read must not look like an empty list, so each one keeps its own failure.
+  const [failedReads, setFailedReads] = useState<ReadonlySet<GiteaPrListRead>>(() => new Set())
+
+  const markRead = useCallback((read: GiteaPrListRead, failed: boolean) => {
+    setFailedReads((current) => {
+      if (current.has(read) === failed) {
+        return current
+      }
+      const next = new Set(current)
+      if (failed) {
+        next.add(read)
+      } else {
+        next.delete(read)
+      }
+      return next
+    })
+  }, [])
+  const setComments = useCallback(
+    (value: GiteaComment[]) => {
+      setCommentList(value)
+      markRead('comments', false)
+    },
+    [markRead]
+  )
+  const setReviewComments = useCallback(
+    (value: GiteaPRReviewComment[]) => {
+      setReviewCommentList(value)
+      markRead('reviewComments', false)
+    },
+    [markRead]
+  )
 
   useEffect(() => {
     if (!selection || !item || !scope) {
@@ -33,8 +67,9 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
     setDetail(null)
     setFiles([])
     setChecks(null)
-    setComments([])
-    setReviewComments([])
+    setCommentList([])
+    setReviewCommentList([])
+    setFailedReads(new Set())
     setLoading(true)
     void Promise.allSettled([
       giteaApiFor(scope).prDetail(scoped(scope, { number: item.number })),
@@ -52,11 +87,21 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
           setFiles(filesResult.value)
         }
         if (commentsResult.status === 'fulfilled') {
-          setComments(commentsResult.value)
+          setCommentList(commentsResult.value)
         }
         if (reviewsResult.status === 'fulfilled') {
-          setReviewComments(reviewsResult.value)
+          setReviewCommentList(reviewsResult.value)
         }
+        const listReads = [
+          ['files', filesResult],
+          ['comments', commentsResult],
+          ['reviewComments', reviewsResult]
+        ] as const
+        setFailedReads(
+          new Set(
+            listReads.filter(([, result]) => result.status === 'rejected').map(([read]) => read)
+          )
+        )
         if (
           [detailResult, filesResult, commentsResult, reviewsResult].some(
             (result) => result.status === 'rejected'
@@ -100,6 +145,29 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
     }
   }, [selection, item, scope])
 
+  const retryRead = useCallback(
+    (read: GiteaPrListRead): void => {
+      if (!item || !scope) {
+        return
+      }
+      const requestId = requestRef.current
+      const isCurrent = (): boolean => requestId === requestRef.current
+      const api = giteaApiFor(scope)
+      const args = scoped(scope, { number: item.number })
+      const reload =
+        read === 'files'
+          ? api.prFiles(args).then((value) => isCurrent() && setFiles(value))
+          : read === 'comments'
+            ? api.issueComments(args).then((value) => isCurrent() && setCommentList(value))
+            : api.prReviewComments(args).then((value) => isCurrent() && setReviewCommentList(value))
+      void reload.then(
+        () => isCurrent() && markRead(read, false),
+        () => isCurrent() && markRead(read, true)
+      )
+    },
+    [item, scope, markRead]
+  )
+
   return {
     detail,
     setDetail,
@@ -109,6 +177,8 @@ export function useGiteaPrResources(selection: GiteaWorkspaceSelection | null) {
     setComments,
     reviewComments,
     setReviewComments,
+    failedReads,
+    retryRead,
     loading
   }
 }
