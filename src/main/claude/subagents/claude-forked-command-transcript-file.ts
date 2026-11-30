@@ -51,38 +51,37 @@ export async function locateClaudeForkedCommandTranscript(
     })
   }
   if (!parent && options.scan) {
-    for (const bucket of await cutBuckets(location.projectsDir, cwds)) {
-      const candidate = join(location.projectsDir, bucket, `${location.sessionId}.jsonl`)
-      if (!parent && (await lstatOrNull(candidate))?.isFile()) {
-        parent = candidate
-      }
-    }
+    parent = await findInCutBuckets(location.projectsDir, cwds, location.sessionId)
   }
   return parent
     ? join(dirname(parent), location.sessionId, 'subagents', `agent-${location.taskId}.jsonl`)
     : null
 }
 
-/** Folders named for a cwd too long for its plain bucket name; nothing else is kept. */
-async function cutBuckets(projectsDir: string, cwds: readonly string[]): Promise<string[]> {
+/** The parent transcript in a bucket named for a cwd too long for its plain bucket name. */
+async function findInCutBuckets(
+  projectsDir: string,
+  cwds: readonly string[],
+  sessionId: string
+): Promise<string | null> {
   const encoded = cwds.flatMap(encodeClaudeProjectPaths).filter((e) => e.length > BUCKET_NAME_MAX)
   if (encoded.length === 0) {
-    return []
+    return null
   }
-  const found: string[] = []
   try {
+    // Streamed: nothing but the match is kept.
     for await (const entry of await opendir(projectsDir)) {
       if (entry.isDirectory() && encoded.some((e) => isClaudeProjectOwnBucketName(entry.name, e))) {
-        found.push(entry.name)
-        if (found.length >= 4) {
-          break
+        const candidate = join(projectsDir, entry.name, `${sessionId}.jsonl`)
+        if ((await lstatOrNull(candidate))?.isFile()) {
+          return candidate
         }
       }
     }
   } catch {
     // A projects folder that can't be listed holds nothing to follow.
   }
-  return found
+  return null
 }
 
 async function lstatOrNull(path: string): Promise<Stats | null> {
@@ -127,7 +126,9 @@ export class ClaudeForkedTranscriptCursor {
   /** Null while the file is missing, or when it or a folder above it is not a plain entry. */
   static async open(path: string): Promise<ClaudeForkedTranscriptCursor | null> {
     const subagents = dirname(path)
-    for (const dir of [dirname(subagents), subagents]) {
+    const session = dirname(subagents)
+    // The bucket too: a folder swapped for a link after it was found must not be followed.
+    for (const dir of [dirname(session), session, subagents]) {
       const info = await lstatOrNull(dir)
       if (!info?.isDirectory()) {
         return null
@@ -175,7 +176,7 @@ export class ClaudeForkedTranscriptCursor {
       this.seenSize = before.size
       const start = this.offset + this.buffered.byteLength
       // Held lines are used first; new bytes are read only when they run short.
-      const wanted = this.heldLines() < maxLines ? budget : 0
+      const wanted = this.holdsLines(maxLines) ? 0 : budget
       const end = Math.min(before.size, start + wanted)
       if (end > FILE_MAX_BYTES) {
         return null
@@ -229,12 +230,16 @@ export class ClaudeForkedTranscriptCursor {
     }
   }
 
-  private heldLines(): number {
-    let count = 0
-    for (let at = this.buffered.indexOf(0x0a); at !== -1; at = this.buffered.indexOf(0x0a, at + 1)) {
-      count++
+  /** Whether `count` complete lines are already held, without scanning past them. */
+  private holdsLines(count: number): boolean {
+    let at = -1
+    for (let held = 0; held < count; held++) {
+      at = this.buffered.indexOf(0x0a, at + 1)
+      if (at === -1) {
+        return false
+      }
     }
-    return count
+    return true
   }
 
   private append(chunks: Buffer[]): void {
@@ -273,10 +278,6 @@ export class ClaudeForkedTranscriptCursor {
       }
       this.offset += newline + 1
       this.buffered = this.buffered.subarray(newline + 1)
-    }
-    // Copy once lines were taken, so a small tail does not retain the whole read buffer.
-    if (lines.length > 0 && this.buffered.byteLength > 0) {
-      this.buffered = Buffer.from(this.buffered)
     }
     return lines
   }

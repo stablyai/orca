@@ -44,15 +44,16 @@ function rowsEndWith(rows: readonly NativeChatMessage[], reply: string): boolean
   return said.length > 0 && said.startsWith(replied)
 }
 
-/** A child's verified report is its own rows: its last word carries the reply presentation. */
-function rowsEndWithReport(rows: readonly NativeChatMessage[]): boolean {
-  return (
-    rows
-      .findLast((row) => row.role === 'assistant')
-      ?.blocks.some(
+/** A child's verified report is among its own rows, marked with the reply presentation; its
+ *  host writes one only for the run whose success it read. */
+function rowsHoldReport(rows: readonly NativeChatMessage[]): boolean {
+  return rows.some(
+    (row) =>
+      row.role === 'assistant' &&
+      row.blocks.some(
         (block) =>
           block.type === 'text' && block.presentation === NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION
-      ) === true
+      )
   )
 }
 
@@ -75,7 +76,7 @@ export function nativeChatSubagentEnding({
   switch (state) {
     case 'completed': {
       const reply = handoff?.reply ?? entry?.lastMessage?.trim()
-      if (reply ? rowsEndWith(rows, reply) : rowsEndWithReport(rows)) {
+      if (reply ? rowsEndWith(rows, reply) : rowsHoldReport(rows)) {
         return null
       }
       return reply ? { kind: 'reply', text: reply } : { kind: 'aside', aside: 'no-reply' }
