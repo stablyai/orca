@@ -1,10 +1,12 @@
-// Sessions that run one program (a sign-in) instead of a shell; they keep no history.
-const programSessions = new WeakSet<object>()
+import type { Session } from './session'
 
-export function markProgramSession(session: object): void {
+// Sessions that run one program (a sign-in) instead of a shell; they keep no history.
+const programSessions = new WeakSet<Session>()
+
+export function markProgramSession(session: Session): void {
   programSessions.add(session)
 }
 
-export function isProgramSession(session: object): boolean {
+export function isProgramSession(session: Session): boolean {
   return programSessions.has(session)
 }

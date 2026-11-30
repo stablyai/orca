@@ -274,6 +274,7 @@ export async function spawnAndPublishSession(
     shellState: session.shellState,
     incarnationId: session.incarnationId,
     ...getDaemonSessionResultMetadata(session),
+    ...(opts.program ? { programSession: true as const } : {}),
     ...(isSessionInputClosed(session) ? { inputClosed: true as const } : {}),
     ...(cwdReadableByDaemon !== null ? { cwdReadableByDaemon } : {}),
     attachToken: token

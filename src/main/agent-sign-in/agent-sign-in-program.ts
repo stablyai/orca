@@ -76,4 +76,3 @@ function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   }
   return defined
 }
-

@@ -7,7 +7,6 @@ import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pt
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
-import { isProgramSession } from '../sessions/program-sessions'
 
 export type DaemonCreateOrAttachResult = {
   isNew: boolean
@@ -48,11 +47,9 @@ export function getDaemonSessionResultMetadata(session: {
   launchNote: DaemonLaunchNote | null
   historySeeded?: boolean
   wslDistro: string | null
-  programSession?: true
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
-    ...(isProgramSession(session) ? { programSession: true as const } : {}),
     launchNote: session.launchNote.current,
     ...(session.historySeeded !== undefined ? { historySeeded: session.historySeeded } : {}),
     // Null identifies native sessions; only older daemons omit the field.

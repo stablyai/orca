@@ -213,7 +213,9 @@ export function peekLoginShellEnvironment(): LoginShellEnvironmentPeek {
   const shell = resolveProfileLoadingShell()
   const fallback = resolveProfileLoadingFallbackShell()
   const env = processEnvironment()
-  const entry = shell ? environmentCache.get(environmentCacheKey(shell, fallback, env, false)) : null
+  const entry = shell
+    ? environmentCache.get(environmentCacheKey(shell, fallback, env, false))
+    : null
   return {
     shell,
     fallback,
