@@ -86,7 +86,11 @@ function journal(gone: Partial<AgentSessionRecord> = {}) {
   return db
 }
 
-function forget(db: Database.Database, location: AgentSessionRecord['location'] = LOCATION) {
+function forget(
+  db: Database.Database,
+  location: AgentSessionRecord['location'] = LOCATION,
+  tabless = false
+) {
   const result = inTransaction(db, () =>
     applyJournalWriterEffect(db, '/state', {
       kind: 'store',
@@ -98,7 +102,8 @@ function forget(db: Database.Database, location: AgentSessionRecord['location'] 
             sessionId: 'gone-chat',
             location,
             idleBefore: IDLE_BEFORE,
-            legacyTabIds: []
+            legacyTabIds: [],
+            tabless
           }
         }
       }
@@ -154,6 +159,29 @@ it('deletes an idle chat with its tab, then every journal row in background page
   expect(count(db, "agent_session_tabs WHERE session_id='kept-chat'")).toBe(1)
   expect(count(db, "journal_items WHERE session_id='kept-chat'")).toBe(1)
   expect(count(db, "journal_chat_state WHERE session_id='kept-chat'")).toBe(1)
+})
+
+it('deletes a tabless chat without loading the tab index, and never takes a tab main missed', () => {
+  const db = journal()
+  db.prepare("DELETE FROM agent_session_tabs WHERE session_id='gone-chat'").run()
+  const prepare = db.prepare.bind(db)
+  let indexLoads = 0
+  db.prepare = (sql: string) => {
+    indexLoads += sql.includes('FROM agent_session_tabs ORDER BY position') ? 1 : 0
+    return prepare(sql)
+  }
+  expect(forget(db, LOCATION, true)).toBe(true)
+  expect(indexLoads).toBe(0)
+  expect(count(db, "agent_session_records WHERE session_id='gone-chat'")).toBe(0)
+  expect(db.prepare('SELECT tab_id, session_id, position FROM agent_session_tabs').all()).toEqual([
+    { tab_id: 'tab-kept-chat', session_id: 'kept-chat', position: 1 }
+  ])
+
+  // Main's word is checked: a tab it didn't know about still goes with its chat.
+  const stale = journal()
+  expect(forget(stale, LOCATION, true)).toBe(true)
+  expect(count(stale, "agent_session_tabs WHERE session_id='gone-chat'")).toBe(0)
+  expect(count(stale, "agent_session_tabs WHERE session_id='kept-chat'")).toBe(1)
 })
 
 it('takes the revision a chat awaiting its older-Orca compare waited on, so no copy brings it back', () => {

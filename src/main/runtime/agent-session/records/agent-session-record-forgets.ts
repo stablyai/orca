@@ -74,8 +74,17 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
         this.commitStoreCommand({
           kind: 'forget-idle',
           ...forget,
-          legacyTabIds: this.transactions.legacySessionTabIds
+          legacyTabIds: this.transactions.legacySessionTabIds,
+          tabless: this.holdsNoTab(forget.sessionId)
         })
+    )
+  }
+
+  /** A cleanup deletes thousands of tabless chats: none should load the whole tab index. */
+  private holdsNoTab(sessionId: string): boolean {
+    const tabs = this.transactions.state.sessionTabs
+    return (
+      tabs !== null && tabs.tabIdFor(sessionId) === undefined && !tabs.isInBackground(sessionId)
     )
   }
 
