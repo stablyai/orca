@@ -14,6 +14,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import {
   assertLegacyRelayCliScope,
+  legacyRelayTerminalHandle,
   resolveLegacyRelayCliCaller,
   type LegacyRelayCliCall,
   type LegacyRelayCliCaller
@@ -162,7 +163,7 @@ function buildCall(
 /** Its own receipt namespace per host terminal: a host can never replay another caller's result. */
 function callerFingerprint(targetId: string, env: Record<string, string>): string {
   return createHash('sha256')
-    .update(['legacy-relay-cli-v1', targetId, env.ORCA_TERMINAL_HANDLE ?? ''].join('\0'))
+    .update(['legacy-relay-cli-v1', targetId, legacyRelayTerminalHandle(env) ?? ''].join('\0'))
     .digest('hex')
 }
 

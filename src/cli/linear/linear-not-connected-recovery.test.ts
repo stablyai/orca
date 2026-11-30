@@ -34,9 +34,9 @@ describe('linear_not_connected recovery', () => {
     )
   })
 
-  it('names an inherited ORCA_ENVIRONMENT without repeating a flag', () => {
-    const text = format([], { ORCA_ENVIRONMENT: 'build-vm' })
-    expect(text).toContain('selected by ORCA_ENVIRONMENT=build-vm')
+  it('names an inherited KAIRO_ENVIRONMENT without repeating a flag', () => {
+    const text = format([], { KAIRO_ENVIRONMENT: 'build-vm' })
+    expect(text).toContain('selected by KAIRO_ENVIRONMENT=build-vm')
     expect(text).toMatch(/\| \S+ linear connect\n/)
   })
 
@@ -56,6 +56,6 @@ describe('linear_not_connected recovery', () => {
     const expected =
       'Linear is not connected on this Orca host.\nNext step: Connect Linear on this host, then retry the search.'
     expect(format([])).toBe(expected)
-    expect(format([['environment', 'local']], { ORCA_ENVIRONMENT: 'build-vm' })).toBe(expected)
+    expect(format([['environment', 'local']], { KAIRO_ENVIRONMENT: 'build-vm' })).toBe(expected)
   })
 })

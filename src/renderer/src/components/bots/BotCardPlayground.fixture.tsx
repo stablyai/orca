@@ -133,7 +133,7 @@ const homeChat: AgentStatusEntry = {
   stateHistory: [],
   toolName: 'Bash',
   toolInput:
-    'cd ~/.kairo/bots/bot-release-manager; "${ORCA_CLI_COMMAND:-orca}" orchestration dispatch --task "Cut RC 1.4.232" --worktree new --agent claude'
+    'cd ~/.kairo/bots/bot-release-manager; "${KAIRO_CLI_COMMAND:-orca}" orchestration dispatch --task "Cut RC 1.4.232" --worktree new --agent claude'
 }
 
 function treeChat(

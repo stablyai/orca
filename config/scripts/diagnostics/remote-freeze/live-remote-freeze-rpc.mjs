@@ -13,10 +13,10 @@ export function appendOrcaRpcOutput(output, chunk, bytes, limit = MAX_ORCA_RPC_O
 }
 
 export function resolveOrcaCliCommand({ env = process.env } = {}) {
-  if (env.ORCA_CLI_COMMAND?.trim()) {
-    return env.ORCA_CLI_COMMAND.trim()
+  if (env.KAIRO_CLI_COMMAND?.trim()) {
+    return env.KAIRO_CLI_COMMAND.trim()
   }
-  if (env.ORCA_DEV_REPO_ROOT) {
+  if (env.KAIRO_DEV_REPO_ROOT) {
     return 'kairo-dev'
   }
   return 'kairo'
@@ -31,7 +31,7 @@ export function resolveOrcaCliInvocation({
   const commandName = platform === 'win32' ? path.win32.basename(command).toLowerCase() : command
   if (
     platform === 'win32' &&
-    env.ORCA_DEV_REPO_ROOT &&
+    env.KAIRO_DEV_REPO_ROOT &&
     (commandName === 'orca-dev' || commandName === 'orca-dev.cmd')
   ) {
     const defaultUserDataPath = path.win32.join(
@@ -40,7 +40,7 @@ export function resolveOrcaCliInvocation({
     )
     return {
       command: nodeExecutable,
-      prefixArgs: [path.win32.join(env.ORCA_DEV_REPO_ROOT, 'out', 'cli', 'index.js')],
+      prefixArgs: [path.win32.join(env.KAIRO_DEV_REPO_ROOT, 'out', 'cli', 'index.js')],
       env: {
         ...env,
         ORCA_USER_DATA_PATH:
@@ -49,7 +49,7 @@ export function resolveOrcaCliInvocation({
         ORCA_APP_EXECUTABLE:
           env.ORCA_APP_EXECUTABLE ??
           path.win32.join(
-            env.ORCA_DEV_REPO_ROOT,
+            env.KAIRO_DEV_REPO_ROOT,
             'node_modules',
             'electron',
             'dist',

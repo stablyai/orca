@@ -14,7 +14,7 @@ const windowsStamp = {
 
 function paneEnv(): Record<string, string | undefined> {
   return {
-    ORCA_TERMINAL_HANDLE: 'term_win',
+    KAIRO_TERMINAL_HANDLE: 'term_win',
     ORCA_RUNTIME_SOURCE_ID: windowsStamp.sourceId,
     ORCA_RUNTIME_SOURCE_INCARNATION: windowsStamp.incarnation,
     ORCA_RUNTIME_SOURCE_PROFILE_PATH: windowsStamp.profilePath
@@ -42,7 +42,7 @@ it('drops a Windows pane handle in a guest CLI so callers infer from cwd', () =>
   const env = paneEnv()
   dropForeignTerminalHandle(env, () => '/home/u/.config/orca', 'linux')
 
-  expect(env.ORCA_TERMINAL_HANDLE).toBeUndefined()
+  expect(env.KAIRO_TERMINAL_HANDLE).toBeUndefined()
   // A Codex caller must not be told its env policy removed the handle.
   vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
   expect(() => throwNoActiveSenderTerminal()).toThrow(/opened by a different Orca/)
@@ -55,12 +55,12 @@ it('keeps the handle when the profile path cannot be resolved', () => {
     throw new Error('APPDATA is not set')
   })
 
-  expect(env.ORCA_TERMINAL_HANDLE).toBe('term_win')
+  expect(env.KAIRO_TERMINAL_HANDLE).toBe('term_win')
 })
 
 it('keeps the handle for a Windows CLI on the runtime that stamped its pane', () => {
   const env = paneEnv()
   dropForeignTerminalHandle(env, () => windowsStamp.profilePath, 'win32')
 
-  expect(env.ORCA_TERMINAL_HANDLE).toBe('term_win')
+  expect(env.KAIRO_TERMINAL_HANDLE).toBe('term_win')
 })

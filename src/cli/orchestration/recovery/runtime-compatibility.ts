@@ -9,7 +9,7 @@ import {
 export function resolveCompatibilityCliCommand():
   | typeof CLI_COMMAND_NAME
   | typeof CLI_DEV_COMMAND_NAME {
-  const configured = process.env.ORCA_CLI_COMMAND
+  const configured = process.env.KAIRO_CLI_COMMAND
   if (configured === CLI_COMMAND_NAME || configured === CLI_DEV_COMMAND_NAME) {
     return configured
   }
@@ -23,7 +23,7 @@ export function resolvePackagedWindowsCompatibilityCommand():
   if (process.env.ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER !== '1') {
     return undefined
   }
-  const command = process.env.ORCA_CLI_COMMAND
+  const command = process.env.KAIRO_CLI_COMMAND
   if (command === CLI_COMMAND_NAME || command === CLI_DEV_COMMAND_NAME) {
     return command
   }
@@ -52,10 +52,10 @@ export function isDevCliInvocation(): boolean {
   )
 }
 
-// Kairo terminals advertise their launcher via ORCA_CLI_COMMAND; dev launchers are `kairo-dev`,
+// Kairo terminals advertise their launcher via KAIRO_CLI_COMMAND; dev launchers are `kairo-dev`,
 // and packaged/hosted CLIs are `kairo`.
 export function resolveInvokedCliCommand(): string {
-  const configured = process.env.ORCA_CLI_COMMAND?.trim()
+  const configured = process.env.KAIRO_CLI_COMMAND?.trim()
   if (configured) {
     return basename(configured)
   }

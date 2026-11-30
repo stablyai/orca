@@ -1,4 +1,4 @@
-# Orca Plugin Authoring
+# Kairo Plugin Authoring
 
 This discovery stub loads the version-matched guide from the Kairo executable used for this session.
 
@@ -7,7 +7,7 @@ This discovery stub loads the version-matched guide from the Kairo executable us
 ## Load the version-matched guide before running Kairo commands
 
 ```text
-ORCA skills get kairo-plugin-authoring
+KAIRO skills get kairo-plugin-authoring
 ```
 
 <!-- shared: no-guessing -->

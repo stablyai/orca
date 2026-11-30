@@ -12,7 +12,7 @@ function real_file() {
 	done
 	echo "$(cd -P "$(dirname "$source")" >/dev/null 2>&1 && pwd)/$(basename "$source")"
 }
-SESSION_CLI="${ORCA_CLI_COMMAND:-}"
+SESSION_CLI="${KAIRO_CLI_COMMAND:-}"
 if [[ $SESSION_CLI == /* ]] && [ "${ORCA_CLI_HANDOFF:-}" != "$SESSION_CLI" ] &&
 	[ -f "$SESSION_CLI" ] && [ -x "$SESSION_CLI" ] &&
 	[ "$(real_file "$SESSION_CLI")" != "$(real_file "${BASH_SOURCE[0]}")" ]; then

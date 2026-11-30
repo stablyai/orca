@@ -43,6 +43,13 @@ function bounded(value: string | undefined): string | undefined {
   return trimmed && trimmed.length <= MAX_IDENTITY_LENGTH ? trimmed : undefined
 }
 
+/** Relay-era terminals launched before the Kairo rename still export the Orca name; Kairo's own always wins. */
+export function legacyRelayTerminalHandle(
+  env: Readonly<Record<string, string | undefined>>
+): string | undefined {
+  return bounded(env.KAIRO_TERMINAL_HANDLE ?? env.ORCA_TERMINAL_HANDLE)
+}
+
 function samePane(recorded: string | null | undefined, paneKey: string): boolean {
   return recorded ? isEquivalentPaneKey(recorded, paneKey) : false
 }
@@ -55,7 +62,7 @@ export function resolveLegacyRelayCliCaller(
   /** A retry of a mutation this caller already completed, which may outlive its Dispatch. */
   replay?: { fingerprint: string; requestId: string }
 ): LegacyRelayCliCaller {
-  const handle = bounded(env.ORCA_TERMINAL_HANDLE)
+  const handle = legacyRelayTerminalHandle(env)
   const paneKey = bounded(env.ORCA_PANE_KEY)
   const pane = handle && paneKey && parsePaneKey(paneKey) ? livePane(paneKey) : null
   if (!handle || !paneKey || !pane) {

@@ -6,7 +6,7 @@ import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-p
 
 // A hook isn't a pane: an Orca started from an Orca terminal must not lend that pane's identity.
 const INHERITED_PANE_IDENTITY_KEYS = [
-  'ORCA_TERMINAL_HANDLE',
+  'KAIRO_TERMINAL_HANDLE',
   'ORCA_PANE_KEY',
   'ORCA_TAB_ID',
   'ORCA_AGENT_LAUNCH_TOKEN',
@@ -64,7 +64,7 @@ export function wslHookOrcaCliEnv(): { env: Record<string, string>; scriptPrefix
     env: {
       ...blankedIdentity,
       ORCA_WSL_CLI_DIR: toLinuxPath(managedCliDir),
-      ORCA_CLI_COMMAND: getWslCliCommandName(app.isPackaged()),
+      KAIRO_CLI_COMMAND: getWslCliCommandName(app.isPackaged()),
       ORCA_USER_DATA_PATH: toLinuxPath(userDataPath)
     },
     scriptPrefix: `${WSL_MANAGED_CLI_PATH_RESTORE}\n`

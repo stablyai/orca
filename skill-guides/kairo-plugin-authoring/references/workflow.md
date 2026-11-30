@@ -1,11 +1,11 @@
 # Plugin dev loop, shots, tests and checks
 
-Hand-written companion to the `kairo-plugin-authoring` guide. `ORCA` is the Orca executable you
+Hand-written companion to the `kairo-plugin-authoring` guide. `KAIRO` is the Kairo executable you
 resolved; pass `--json` and branch on `error.code`.
 
 ## dev watch
 
-`ORCA plugin dev watch <dir> [--check] [--shot <out-dir> [--shot-panel <id>]] [--approve <fp>] --json`
+`KAIRO plugin dev watch <dir> [--check] [--shot <out-dir> [--shot-panel <id>]] [--approve <fp>] --json`
 loads the folder (refreshing `.orca/types`) and prints one JSON object per line:
 
 - `loaded`, `unloaded`, `disconnected`, `warning`.
@@ -19,8 +19,8 @@ loads the folder (refreshing `.orca/types`) and prints one JSON object per line:
   show the user. The watch keeps running and never approves.
 - `check` (with `--check`): `kairo plugin check` after the load and each reload, with `panels`
   and `editors` (each custom editor checked without running it). `ok` is false
-  unless Orca also runs the plugin; `checkOk` is the check alone, `pluginStatus`/`pluginError`
-  what Orca reports.
+  unless Kairo also runs the plugin; `checkOk` is the check alone, `pluginStatus`/`pluginError`
+  what Kairo reports.
 - `shot` (with `--shot`): `{ path, width, height, settled, errors }` for the panel opened once at
   start (the first, or `--shot-panel <id>`). Read the PNG. `shot_skipped` means the user switched
   the sidebar away: leave it, shots resume when they show the panel again.
@@ -29,19 +29,19 @@ A first load that needs consent prints one error line and exits `3`; re-run with
 (Ctrl-C still unloads the folder the refused attempt added). Ctrl-C unloads only what this watch
 loaded; a second Ctrl-C exits at once.
 
-Off the watch: `ORCA plugin logs <plugin-key> --json` (the same lines), `ORCA plugin restart
-<plugin-key>` (reruns a worker's startup code), `ORCA plugin dev reload <dir>` (a missed save, or
-re-checks changed commands and shortcuts), `ORCA plugin dev unload <dir>`.
+Off the watch: `KAIRO plugin logs <plugin-key> --json` (the same lines), `KAIRO plugin restart
+<plugin-key>` (reruns a worker's startup code), `KAIRO plugin dev reload <dir>` (a missed save, or
+re-checks changed commands and shortcuts), `KAIRO plugin dev unload <dir>`.
 
 ## Seeing and showing the panel
 
-- `ORCA plugin shot <plugin-key> [--panel <id>] [--theme light|dark] [--width <px>] [--out <png>] --json`
+- `KAIRO plugin shot <plugin-key> [--panel <id>] [--theme light|dark] [--width <px>] [--out <png>] --json`
   waits for the panel's current code to draw and, for a components panel, for its host calls
   (`plugin.request` included) to answer and redraw (at most 3s more), then writes a PNG cropped to
   it (default `.orca/shots/<plugin-key>-<panel>.png` in the plugin folder when run inside one, else
   in `<cwd>`) and returns `{ path, width, height, theme, themeApplied, themeReason?, settled,
   errors, pendingRequests?, actions?, restored? }`. `pendingRequests` above 0 means a worker had
-  not answered, so the PNG may show the loading state. Check a narrow `--width` and both themes. `--theme` applies only while Orca's
+  not answered, so the PNG may show the loading state. Check a narrow `--width` and both themes. `--theme` applies only while Kairo's
   window is hidden or minimized; otherwise `themeApplied` is false with a `themeReason`, so
   nothing on the user's screen repaints.
 - `--act '<json>'` drives a components panel before the capture, in the test kit's verbs:
@@ -50,26 +50,26 @@ re-checks changed commands and shortcuts), `ORCA plugin dev unload <dir>`.
   queries take `text`, `label`, `testId`, `type`, `role`). Also `{"slide":Q,"value":7}`, for a
   Table `{"sort":Q,"column":"name"}`, `{"selectRows":Q,"keys":["a"]}`,
   `{"activateRow":Q,"key":"a"}`, `{"loadMore":Q}`, and for a Tree `{"expand":Q,"key":"src"}`,
-  `collapse`, `selectItem`, `activateItem` (same `key`). Each act goes through Orca's own control,
+  `collapse`, `selectItem`, `activateItem` (same `key`). Each act goes through Kairo's own control,
   then waits for the panel to redraw and its host calls to answer; `actions` has one
   `{ ok, error? }` each, the first failure skips the rest and exits 1. After the capture the
   panel's atoms are put back, persisted ones included (`restored`; false if it reloaded
   meanwhile), but not what handlers changed elsewhere: a `plugin.request` that wrote worker
-  storage stays written. It needs Orca's window hidden or minimized, so it never
+  storage stays written. It needs Kairo's window hidden or minimized, so it never
   clicks under the user, and refuses html panels. Acts are not a person's press: a Link's href
   stays closed and `shell.openExternal` / `files.saveAs` are refused.
-- `ORCA plugin shot <dir> --scenario <name> [--panel <id>] [--theme] [--width] [--out]` shoots
+- `KAIRO plugin shot <dir> --scenario <name> [--panel <id>] [--theme] [--width] [--out]` shoots
   one scenario of the panel's `<entry>.check.ts` instead of the live panel: the CLI renders it
   as `plugin check` does (the panel and the worker against a stand-in host, so the scenario's
-  data never reaches the real panel, storage, settings or worker), then Orca draws that tree in
+  data never reaches the real panel, storage, settings or worker), then Kairo draws that tree in
   a preview apart from the plugin and captures it; the sidebar is not opened or switched. It
   runs the plugin's code on this machine, unsandboxed, like `plugin check`. A key works only for
   a dev plugin, run inside its folder. The result adds `replay: true` and `scenario`, and
   `errors` has what the render reported; an unknown name fails and lists the scenarios. Limits:
   a still frame (host-owned control values start from the tree's props), images show their
-  placeholder, no `--act`, local only (no `--environment`), and Orca's window must be hidden
+  placeholder, no `--act`, local only (no `--environment`), and Kairo's window must be hidden
   or minimized. Default file `.orca/shots/<plugin-key>-<panel>.<scenario>.png`.
-- `ORCA plugin open <plugin-key> [--panel <id> | --editor <file>]` shows the panel in the right
+- `KAIRO plugin open <plugin-key> [--panel <id> | --editor <file>]` shows the panel in the right
   sidebar, or a file in the plugin's custom editor. Neither raises the window. `--editor` opens the
   file in the workspace that holds it (its real path counts: `/tmp` is `/private/tmp`), or else
   opens the file's folder as a folder workspace first.
@@ -77,7 +77,7 @@ re-checks changed commands and shortcuts), `ORCA plugin dev unload <dir>`.
 ## Seeing and driving a custom editor
 
 The editor loop: edit the editor's code (a `dev watch` reloads it), then
-`ORCA plugin shot <dir> --editor <file> [--theme light|dark] [--width <px>] [--height <px>]
+`KAIRO plugin shot <dir> --editor <file> [--theme light|dark] [--width <px>] [--height <px>]
 [--act '<json>'] --json`, then read the PNG. It opens the file like `plugin open --editor`, loads
 the editor afresh, waits for it to get its document and ask for it (`orca.document.get` or
 `onDidChange`) and paint, then captures exactly the editor with the window hidden. `--act` is real
@@ -87,30 +87,30 @@ painted before the next; it needs the window hidden or minimized. A shot never c
 `--act` runs on a copy in a temporary folder workspace that is removed afterwards (`--in-place`
 acts on the file itself and keeps its tab open), and a shot without acts closes the tab it
 opened. Edits only mark the tab dirty, as typing does: to write them to disk, end an `--in-place`
-`--act` with `{"key":"s","modifiers":["meta"]}` (`"control"` on Linux and Windows). Before each `key` Orca focuses the editor's guest, so a canvas keeps getting keys. It exits 1 and lists `errors` when the editor threw, was blocked by its
+`--act` with `{"key":"s","modifiers":["meta"]}` (`"control"` on Linux and Windows). Before each `key` Kairo focuses the editor's guest, so a canvas keeps getting keys. It exits 1 and lists `errors` when the editor threw, was blocked by its
 content policy, or never asked for its document within 5s; the PNG is written anyway. The theme
 and size are put back. Default file `.orca/shots/<plugin-key>-<editor>.png`.
 
-`ORCA plugin shot <dir> --status-bar [--theme light|dark]` captures Orca's status bar, where your
+`KAIRO plugin shot <dir> --status-bar [--theme light|dark]` captures Kairo's status bar, where your
 status bar items draw, and `--window` the whole window, both from the hidden window. Default files
 `.orca/shots/<plugin-key>-status-bar.png` and `-window.png`.
 
 - Both need the desktop app with a workspace. With none showing, a shot selects one of this
   machine's workspaces in the hidden window. A shot never changes the view: it fails with
-  `no_workspace` while Orca shows Settings or another full page. Without them, use `plugin check`.
-- From a Kairo source checkout, `ORCA` is `kairo-dev` (or `node config/scripts/orca-dev.mjs`) after
-  `pnpm run build:cli` and `pnpm run build:electron-vite`; `ORCA open` starts that checkout's dev
+  `no_workspace` while Kairo shows Settings or another full page. Without them, use `plugin check`.
+- From a Kairo source checkout, `KAIRO` is `kairo-dev` (or `node config/scripts/orca-dev.mjs`) after
+  `pnpm run build:cli` and `pnpm run build:electron-vite`; `KAIRO open` starts that checkout's dev
   app (`ORCA_BACKGROUND_LAUNCH=1` keeps its window hidden). The CLI has no quit command: stop a
   hidden dev app by ending the Electron process whose arguments name the checkout.
 
 ## Events
 
-`ORCA plugin dev emit <dir|plugin-key> <event> --data '<json>'` fires a test event under the real
+`KAIRO plugin dev emit <dir|plugin-key> <event> --data '<json>'` fires a test event under the real
 rules (approved dev plugin, the event's capability, payload checked against its schema). The
 worker hears it when it lists the event in `contributes.events`; each open panel hears it once it
 called `orca.on(event, …)`. Nothing listening is refused. Handler errors arrive as `log` lines.
 
-`ORCA plugin dev request <dir|plugin-key> <name> --data '<json>'` calls the worker's
+`KAIRO plugin dev request <dir|plugin-key> <name> --data '<json>'` calls the worker's
 `orca.panels.handle(name, …)` handler the way a panel's `plugin.request` does (approved dev plugin
 with `main`; the worker starts if needed) and prints `{ pluginKey, name, result }`. A failure is
 `plugin_request_failed` with the worker's code in `error.data.requestCode` (`unknown_method`,
@@ -118,15 +118,15 @@ with `main`; the worker starts if needed) and prints `{ pluginKey, name, result 
 
 ## test and check
 
-Both run the plugin's code on this machine, outside Orca's sandbox: only on code you trust.
+Both run the plugin's code on this machine, outside Kairo's sandbox: only on code you trust.
 
-- `ORCA plugin test [dir] --json` runs every `*.test.ts(x)` (also `.mts`, `.js(x)`, `.mjs`),
+- `KAIRO plugin test [dir] --json` runs every `*.test.ts(x)` (also `.mts`, `.js(x)`, `.mjs`),
   skipping `node_modules`, `.orca`, `dist` and dot-folders, with `node:test` or the plugin's own
   vitest. Stdout is `{ ok, result: { runner, code, node: 'system' | 'orca', files } }`; the exit
   code is the runner's (`plugin_tests_failed`).
-- `ORCA plugin check [dir] --json` validates, then renders each components panel once against a
-  stand-in host with the manifest's capabilities: what it threw (`file:line:col`), layouts Orca
-  would refuse, props it would drop, and host calls Orca would refuse (`host refused …` warnings,
+- `KAIRO plugin check [dir] --json` validates, then renders each components panel once against a
+  stand-in host with the manifest's capabilities: what it threw (`file:line:col`), layouts Kairo
+  would refuse, props it would drop, and host calls Kairo would refuse (`host refused …` warnings,
   even when the panel caught the error). With a worker (`main`), it mounts the worker on the same
   host first, so the panel's `plugin.request` reaches its `orca.panels.handle` handlers; a worker
   that fails to activate is an issue named `worker (<file>): …`. Each result carries a `summary`
@@ -134,7 +134,7 @@ Both run the plugin's code on this machine, outside Orca's sandbox: only on code
   `--json`, the whole `tree`: read them to confirm each scenario shows what it should. Exit `0`,
   `1` `plugin_check_failed`, `2` invalid.
 
-The full kit API, generated from this Orca, is in `references/testing.md`.
+The full kit API, generated from this Kairo, is in `references/testing.md`.
 
 ### Check fixtures
 
@@ -182,7 +182,7 @@ export default defineCheck({
   `capabilities`), plus `persisted` and `theme` as `mount()` takes them, and `events` delivered in
   order after the first draw. `requests` stubs a name; any other goes to the worker.
 - Add one per state worth seeing: empty, busy, an error answer (`hostError(code)` in `results`).
-- Orca itself never loads `*.check.ts`; it may import `orca/testing`.
+- Kairo itself never loads `*.check.ts`; it may import `orca/testing`.
 
 ### Panels with orca/testing
 
@@ -213,11 +213,11 @@ test('adds a task', async () => {
   once renders, host calls and persisted writes settle: `await` them, never sleep. `valueOf`,
   `tree()`, `errors`, `warnings`, `persisted` inspect.
 - `mockHost({ capabilities, results, requests, storage, settings, secrets })` (pass as `host`)
-  refuses what Orca refuses: undeclared capabilities, bad params, and `shell.openExternal` or
+  refuses what Kairo refuses: undeclared capabilities, bad params, and `shell.openExternal` or
   `files.saveAs` without a `press`. `results` may throw `hostError(code)`; `callsOf(method)` and
   `host.data()` read back calls and data. `requests` fakes the worker for `plugin.request`;
-  `panel.post(event, payload)` is a worker post, `panel.emit` an Orca event.
-- `panel.refusals` (and `host.refusals`) lists calls Orca would refuse, with their `code`, even ones
+  `panel.post(event, payload)` is a worker post, `panel.emit` a Kairo event.
+- `panel.refusals` (and `host.refusals`) lists calls Kairo would refuse, with their `code`, even ones
   the code caught: assert it is `[]`.
 - Mount the module, never call its default export. A control with `value` but no `onChange` is
   read-only, so `type`/`toggle` throw on it.
@@ -225,7 +225,7 @@ test('adds a task', async () => {
 ### Workers with orca/testing
 
 `mountWorker(main, { host, events, commands })` calls the module's default-exported
-`activate(orca)` with Orca's worker `orca` backed by `mockHost`, loading `.ts` mains as Orca does.
+`activate(orca)` with Kairo's worker `orca` backed by `mockHost`, loading `.ts` mains as Kairo does.
 
 ```ts
 import { assert, mountWorker, test } from 'orca/testing'
@@ -251,7 +251,7 @@ test('answers the panel and notifies on blocked agents', async () => {
 - `emit` delivers only events `contributes.events` lists, checks the payload and waits for every
   handler. `request(name, input, { panel })` is a panel's `plugin.request` answered by
   `orca.panels.handle`; `posts` records `orca.panels.post`; `command(id, args)` runs a registered
-  command; `logs` holds `orca.log` lines; `refusals` the host calls Orca would refuse (assert `[]`);
+  command; `logs` holds `orca.log` lines; `refusals` the host calls Kairo would refuse (assert `[]`);
   `deactivate()` runs the module's `deactivate`.
 - Seed storage, settings and secrets with `mockHost({ storage, settings, secrets })` as `{ host }`;
   a panel mounted on the same host sees the same data.

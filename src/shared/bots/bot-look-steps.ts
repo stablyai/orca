@@ -34,7 +34,7 @@ export type LookStep = { position: number } & (
 
 /** A bot's commands name Kairo's CLI through a shell default; the owner knows it as `kairo`. */
 export function withPlainOrcaCli(text: string): string {
-  return text.replaceAll(`"\${ORCA_CLI_COMMAND:-${CLI_COMMAND_NAME}}"`, CLI_COMMAND_NAME)
+  return text.replaceAll(`"\${KAIRO_CLI_COMMAND:-${CLI_COMMAND_NAME}}"`, CLI_COMMAND_NAME)
 }
 
 /** Shown while a look runs; older steps scroll off. */

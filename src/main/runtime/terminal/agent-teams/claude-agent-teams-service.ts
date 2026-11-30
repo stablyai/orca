@@ -65,8 +65,8 @@ export class ClaudeAgentTeamsService {
     if (args.baseEnv.ORCA_PAIRING_CODE) {
       env.ORCA_PAIRING_CODE = args.baseEnv.ORCA_PAIRING_CODE
     }
-    if (args.baseEnv.ORCA_ENVIRONMENT) {
-      env.ORCA_ENVIRONMENT = args.baseEnv.ORCA_ENVIRONMENT
+    if (args.baseEnv.KAIRO_ENVIRONMENT) {
+      env.KAIRO_ENVIRONMENT = args.baseEnv.KAIRO_ENVIRONMENT
     }
     Object.assign(env, teammateMcpRelayEnv(args.baseEnv))
 

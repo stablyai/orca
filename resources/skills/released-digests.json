@@ -2,36 +2,46 @@
   "schemaVersion": 1,
   "skills": {
     "kairo-cli": [
+      "2f381f32d2298028779f3554f59cf805d4eb3616eae0f1b4229681f1efb2b9b1",
       "53e2701745c26c9721d43eaf2ef692e7378949842cc19b1c5e15cbb399aebb4d",
       "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e",
       "d7adecc782d88658a385d9cf726d8226e1c3fe4d9980ecdb6a1a3de520bacbbc"
     ],
     "kairo-computer-use": [
+      "c9f3861fcb028288ada82e749ab8a476b5d10b501bec766ed18310228f3d6e78",
       "fbb7ab798cb18c78ebd09e4982bf85897b8d17b4103133f56b641e526f9ec21b"
     ],
     "kairo-emulator": [
+      "0864a747361fd5120416440db97a9e94e4273ec5870a429b03529758b5b057ef",
       "e130c480aa0210fe82a291d7744a93bf4940e54810d5394dc869614aeb5fb3b5"
     ],
     "kairo-emulator-android": [
+      "1324e76ae3d6d4964af000802a97253ddd411d9194b4d49559f43b3a53c64020",
       "2623720b66471401ff95406d54707a18fa4d6ad331f5c3a575f6264215e60b4f"
     ],
     "kairo-jira": [
+      "473f2add071f713bc5dff45227e1af4a1f59f415af3bfb6592105bbcf51551e4",
       "4cda4cd981d6c09c39ac8273c65b9918daa24b09b857b68ffbe984e76fe9f7ad"
     ],
     "kairo-jira-tickets": [
-      "de325c90d0726eae3d5c89f0bb222dd48fae7c2c6d2616145b4b2db6468f0ab1"
+      "de325c90d0726eae3d5c89f0bb222dd48fae7c2c6d2616145b4b2db6468f0ab1",
+      "f69928ec2895b57f9c402288eb05d3f6cf362414887c19b05c37e528c6961608"
     ],
     "kairo-linear": [
+      "623a7832e3e50214976420b244b687c69cf537eac9fa1cf50a45a2a03ce68fbf",
       "6dc4ac98cdede4c8854f4d65fa9e78d77ba9c4810eccc4a0f27a2807d1d619d3"
     ],
     "kairo-orchestration": [
-      "64525b3aa72832fcc36597c1b1353ef9e0f171ef815817c1e7504e10dae3e337"
+      "64525b3aa72832fcc36597c1b1353ef9e0f171ef815817c1e7504e10dae3e337",
+      "828d13577a9d802532cb758f8b38455d796e59cfee0deea34a422f9a97ec7372"
     ],
     "kairo-per-workspace-env": [
+      "9552f5401065391afe9c4e3c970b26e0875f0e2273dc1532c361988a2ba7c5d0",
       "99e7dd683d270728823765b1539a2f054a28426c4b6e4e3df5e8efd12b72fa67"
     ],
     "kairo-plugin-authoring": [
-      "d7ac4c2a842ee8ce6baf53a7c26f2d1cefccbb58ed5e9c6e4c28814550098204"
+      "d7ac4c2a842ee8ce6baf53a7c26f2d1cefccbb58ed5e9c6e4c28814550098204",
+      "fefa241699570a3e688e661a3072efc601ac911f3e531dd5bd7bb7ad14ee97fb"
     ]
   }
 }

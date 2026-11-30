@@ -7,30 +7,30 @@ description: >-
   in native apps and external browser windows (Chrome, Edge, Safari) or webviews.
   Prefer a programmatic path (shell, filesystem, git, HTTP, existing CLIs) whenever
   it can complete the task. Use only when an app window needs GUI control those
-  cannot reach. Do not use for Orca's embedded browser (`kairo-cli`).
+  cannot reach. Do not use for Kairo's embedded browser (`kairo-cli`).
 ---
 
-# Orca Computer Use
+# Kairo Computer Use
 
-Use this skill to drive an app window through `kairo computer`, in the background where the platform allows, so the user can keep working. Prefer a programmatic path (shell, filesystem, git, HTTP, existing CLIs) whenever it can complete the task; use this skill only when an app window needs GUI control those cannot reach. Do not use it for Orca's embedded browser (`kairo-cli`).
+Use this skill to drive an app window through `kairo computer`, in the background where the platform allows, so the user can keep working. Prefer a programmatic path (shell, filesystem, git, HTTP, existing CLIs) whenever it can complete the task; use this skill only when an app window needs GUI control those cannot reach. Do not use it for Kairo's embedded browser (`kairo-cli`).
 
 ## Preconditions
 
-- `ORCA` is a placeholder for the executable you resolved in the stub; substitute it before running.
+- `KAIRO` is a symbolic placeholder for the executable you resolved in the stub; substitute it before running.
 - Prefer `--json`; see Screenshots below for image output.
 - Do not push, submit forms, send messages, buy items, delete data, change account settings, or expose secrets unless the user explicitly asked for that action.
 - If an app contains sensitive content, read only what the user requested.
 
 ```text
-ORCA computer capabilities --json
+KAIRO computer capabilities --json
 ```
 
 ## Core Loop
 
 ```text
-ORCA computer list-apps --json
-ORCA computer get-app-state --app com.spotify.client --json
-ORCA computer click --app com.spotify.client --element-index 42 --json
+KAIRO computer list-apps --json
+KAIRO computer get-app-state --app com.spotify.client --json
+KAIRO computer click --app com.spotify.client --element-index 42 --json
 ```
 
 Use the fresh state returned by each action for the next element index. Element indexes are the numeric labels shown in the tree; they may be sparse when noisy sections are omitted, so never infer valid indexes from `elementCount` or "Visible elements." Element indexes are short-lived and go stale after delays, navigation, focus changes, scrolling, window changes, or app re-rendering.
@@ -44,13 +44,13 @@ Action results omit unchanged elements when their locations stay unambiguous. `r
 In a large window, look for one control with `get-app-state --query <text>`: it prints only elements whose line contains the text (case-insensitive), with their ancestors. `--max-elements <n>` caps how many elements are printed. Both only narrow the output; indexes are the same as in the full tree.
 
 ```text
-ORCA computer get-app-state --app com.apple.finder --query Downloads --json
+KAIRO computer get-app-state --app com.apple.finder --query Downloads --json
 ```
 
 A snapshot reads at most `truncation.maxNodes` elements and `maxDepth` levels. When it stops early, `truncation.truncated` is true and each cut-off place shows a `... N more not shown (snapshot limit)` line, indented like the children it stands for. To read them, pass the parent element's index (the nearest line above with less indentation) as `get-app-state --element-index <n>`: it reads only that element and its descendants, with the full limit. Elements already shown keep their indexes and hidden ones get new ones, and you can act on them. Action results show the whole window again, so read the subtree again before acting on another hidden element.
 
 ```text
-ORCA computer get-app-state --app com.apple.Safari --element-index 312 --json
+KAIRO computer get-app-state --app com.apple.Safari --element-index 312 --json
 ```
 
 ## Waiting
@@ -58,9 +58,9 @@ ORCA computer get-app-state --app com.apple.Safari --element-index 312 --json
 Never `sleep` between actions. When the UI changes on its own after an action (a save finishes, a dialog opens, a button becomes clickable), wait for the change with `wait`. It returns as soon as the condition holds and prints the matching elements or windows; it fails with `wait_timeout` if the condition does not hold in time (default 10 s, `--timeout <ms>` up to 120000).
 
 ```text
-ORCA computer wait --app <app> --text "Saved" --json
-ORCA computer wait --app <app> --enabled "Continue" --json
-ORCA computer wait --app <app> --window-title "Save As" --json
+KAIRO computer wait --app <app> --text "Saved" --json
+KAIRO computer wait --app <app> --enabled "Continue" --json
+KAIRO computer wait --app <app> --window-title "Save As" --json
 ```
 
 - `--text <text>`: an element line contains the text (case-insensitive, like `--query`).
@@ -74,9 +74,9 @@ ORCA computer wait --app <app> --window-title "Save As" --json
 Prefer bundle IDs from `list-apps`; names are acceptable when unambiguous. Use `pid:<number>` only when bundle ID or name matching is ambiguous. On macOS, apps without a Dock icon (`accessory: true`), such as menu bar apps, are listed only while they show a window.
 
 ```text
-ORCA computer get-app-state --app com.microsoft.edgemac --json
-ORCA computer get-app-state --app Spotify --json
-ORCA computer get-app-state --app pid:12345 --json
+KAIRO computer get-app-state --app com.microsoft.edgemac --json
+KAIRO computer get-app-state --app Spotify --json
+KAIRO computer get-app-state --app pid:12345 --json
 ```
 
 For apps with multiple windows or ambiguous titles, run `list-windows` first. Prefer `--window-id <id>` when the listed id is not `none`; otherwise use `--window-index <n>`. Once you choose a window, pass the same selector to `get-app-state` and later actions until the target window changes.
@@ -84,28 +84,28 @@ For apps with multiple windows or ambiguous titles, run `list-windows` first. Pr
 ## Commands
 
 ```text
-ORCA computer permissions --json
-ORCA computer capabilities --json
-ORCA computer list-apps --json
-ORCA computer launch-app <app> --json
-ORCA computer list-windows --app <app> --json
-ORCA computer get-app-state --app <app> --json
-ORCA computer wait --app <app> (--text <text> | --enabled <text> | --window-title <text>) [--timeout <ms>] --json
-ORCA computer click --app <app> --element-index <index> --json
-ORCA computer click --app <app> --x 100 --y 100 --json
-ORCA computer click --app <app> --x 100 --y 100 --modifiers CmdOrCtrl+Shift --json
-ORCA computer click --app <app> --element-index <index> --mouse-button right --json
-ORCA computer click --app <app> --element-index <index> --mouse-button middle --json
-ORCA computer perform-secondary-action --app <app> --element-index <index> --action <name> --json
-ORCA computer set-value --app <app> --element-index <index> --value "text" --json
-ORCA computer type-text --app <app> --text "text" --json
-ORCA computer type-text --app <app> --element-index <index> --text "text" --json
-ORCA computer press-key --app <app> --key Return --json
-ORCA computer hotkey --app <app> --key CmdOrCtrl+A --json
-ORCA computer paste-text --app <app> --text "text" --json
-ORCA computer scroll --app <app> (--element-index <index> | --x <x> --y <y>) --direction down --json
-ORCA computer drag --app <app> --from-element-index <index> --to-element-index <index> --json
-ORCA computer drag --app <app> --from-x 100 --from-y 100 --to-x 300 --to-y 300 --json
+KAIRO computer permissions --json
+KAIRO computer capabilities --json
+KAIRO computer list-apps --json
+KAIRO computer launch-app <app> --json
+KAIRO computer list-windows --app <app> --json
+KAIRO computer get-app-state --app <app> --json
+KAIRO computer wait --app <app> (--text <text> | --enabled <text> | --window-title <text>) [--timeout <ms>] --json
+KAIRO computer click --app <app> --element-index <index> --json
+KAIRO computer click --app <app> --x 100 --y 100 --json
+KAIRO computer click --app <app> --x 100 --y 100 --modifiers CmdOrCtrl+Shift --json
+KAIRO computer click --app <app> --element-index <index> --mouse-button right --json
+KAIRO computer click --app <app> --element-index <index> --mouse-button middle --json
+KAIRO computer perform-secondary-action --app <app> --element-index <index> --action <name> --json
+KAIRO computer set-value --app <app> --element-index <index> --value "text" --json
+KAIRO computer type-text --app <app> --text "text" --json
+KAIRO computer type-text --app <app> --element-index <index> --text "text" --json
+KAIRO computer press-key --app <app> --key Return --json
+KAIRO computer hotkey --app <app> --key CmdOrCtrl+A --json
+KAIRO computer paste-text --app <app> --text "text" --json
+KAIRO computer scroll --app <app> (--element-index <index> | --x <x> --y <y>) --direction down --json
+KAIRO computer drag --app <app> --from-element-index <index> --to-element-index <index> --json
+KAIRO computer drag --app <app> --from-x 100 --from-y 100 --to-x 300 --to-y 300 --json
 ```
 
 Use `--no-screenshot` only when pixels are not needed. Use `--text-stdin` or `--value-stdin` for sensitive text so payloads do not land in shell history. On Linux and Windows, action payloads still pass through a short-lived local operation file, so avoid sending secrets unless the user explicitly asked for them:
@@ -114,7 +114,7 @@ POSIX-shell example (use the equivalent stdin mechanism without command-history 
 PowerShell or cmd.exe):
 
 ```bash
-printf '%s' "$TEXT" | ORCA computer set-value --app <app> --element-index <index> --value-stdin --json
+printf '%s' "$TEXT" | KAIRO computer set-value --app <app> --element-index <index> --value-stdin --json
 ```
 
 ## Action Rules
@@ -162,7 +162,7 @@ On Windows, these actions go through UI Automation when the control supports the
 
 ## Starting Apps
 
-Start a closed app with `ORCA computer launch-app <app>`, not `open -a` or `Start-Process`: those bring the app to the front and take the user's keyboard. `launch-app` asks macOS and Windows to start it in the background and leaves an app that is already running alone. Some apps, such as many Electron apps, still bring their own window forward when they open, so read `delivery`: if it says `foreground`, tell the user the app came to the front. Pass `--activate` only when the user asked for the app to come forward. On Linux it fails with `unsupported_capability`, because a newly started app usually comes to the front there; ask the user before starting one another way.
+Start a closed app with `KAIRO computer launch-app <app>`, not `open -a` or `Start-Process`: those bring the app to the front and take the user's keyboard. `launch-app` asks macOS and Windows to start it in the background and leaves an app that is already running alone. Some apps, such as many Electron apps, still bring their own window forward when they open, so read `delivery`: if it says `foreground`, tell the user the app came to the front. Pass `--activate` only when the user asked for the app to come forward. On Linux it fails with `unsupported_capability`, because a newly started app usually comes to the front there; ask the user before starting one another way.
 
 ## Screenshots
 
@@ -193,9 +193,9 @@ Browsers: for Edge, Chrome, Safari, and similar browser windows, set the address
 For browser-hosted forms such as Gmail compose, verify the focused UI element after each field action. Page text fields can expose accessibility actions without moving DOM focus; if a click or `set-value` does not change the focused receiver, use `Tab` / `Shift+Tab` from a known focused field or window-local coordinates from a fresh screenshot. Prefer `paste-text` into the verified focused field for draft bodies, then inspect the returned state before continuing.
 
 ```text
-ORCA computer get-app-state --app com.microsoft.edgemac --json
-ORCA computer set-value --app com.microsoft.edgemac --element-index <addressBarIndex> --value "test123" --json
-ORCA computer press-key --app com.microsoft.edgemac --key Return --json
+KAIRO computer get-app-state --app com.microsoft.edgemac --json
+KAIRO computer set-value --app com.microsoft.edgemac --element-index <addressBarIndex> --value "test123" --json
+KAIRO computer press-key --app com.microsoft.edgemac --key Return --json
 ```
 
 Spotify: the UI often changes asynchronously after playback clicks; `wait --text` for the change instead of re-reading in a loop.
@@ -204,7 +204,7 @@ Slack: the accessibility tree may be shallow while the screenshot contains usefu
 
 ## Errors
 
-- `app_not_found`: run `list-apps` and retry with the bundle ID. If the target is a web app such as Gmail, choose the desktop browser app/window that contains it; do not retry `ORCA computer ... --app Gmail` unchanged because `kairo computer` app selectors refer to desktop apps, not website names.
+- `app_not_found`: run `list-apps` and retry with the bundle ID. If the target is a web app such as Gmail, choose the desktop browser app/window that contains it; do not retry `KAIRO computer ... --app Gmail` unchanged because `kairo computer` app selectors refer to desktop apps, not website names.
 - `app_blocked`: stop; the target is intentionally blocked from computer-use.
 - `system_shortcut_blocked`: the error message says what the shortcut would do. Reach the same goal with a semantic action, such as a button or menu item, or ask the user; retry with `--allow-system-shortcut` only when the user asked for that exact shortcut.
 - `window_not_found` / `window_stale`: run `list-windows`, choose a current selector, then rerun `get-app-state`. If the app has no usable window, ask the user to open or show one; do not add `--restore-window` to observe it.
@@ -220,7 +220,7 @@ Slack: the accessibility tree may be shallow while the screenshot contains usefu
 - `action_timeout`: inspect current state before retrying, then use a simpler semantic action or `--no-screenshot` if observation is slow.
 - `wait_timeout`: the condition did not hold in time. Run `get-app-state` to see what the app shows; wait again with a longer `--timeout` only if it is still working, otherwise match text the tree actually shows.
 - `verification_failed`: the write was read back and the element holds a different value, so the action failed. Run `get-app-state` to see which field changed. For editable text, click the intended field and confirm focus, select all (`cmd+a` on macOS, `ctrl+a` on Windows/Linux), then use `type-text` and inspect the resulting value instead of repeating `set-value`.
-- `screenshot_failed`: use `--no-screenshot` if tree state is enough; if the message names Screen Recording or screenshots permission, run `ORCA computer permissions --id screenshots --json`.
-- `accessibility_error`: run `ORCA computer capabilities --json`; if the message names Accessibility permission, run `ORCA computer permissions --id accessibility --json`.
+- `screenshot_failed`: use `--no-screenshot` if tree state is enough; if the message names Screen Recording or screenshots permission, run `KAIRO computer permissions --id screenshots --json`.
+- `accessibility_error`: run `KAIRO computer capabilities --json`; if the message names Accessibility permission, run `KAIRO computer permissions --id accessibility --json`.
 - Empty tree or no screenshot: app may have no visible window, be minimized, or need permissions.
-- Permission errors: run `ORCA computer permissions --json`, or `ORCA computer permissions --id accessibility --json` / `--id screenshots --json` when the message names one permission, use the setup UI, then retry.
+- Permission errors: run `KAIRO computer permissions --json`, or `KAIRO computer permissions --id accessibility --json` / `--id screenshots --json` when the message names one permission, use the setup UI, then retry.

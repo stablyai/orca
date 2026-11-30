@@ -1,8 +1,8 @@
 ---
 name: kairo-emulator-android
 description: >-
-  Android device and emulator control from inside Orca over adb, with the live
-  device view in Orca's emulator pane. Use when driving an adb-connected emulator
+  Android device and emulator control from inside Kairo over adb, with the live
+  device view in Kairo's emulator pane. Use when driving an adb-connected emulator
   or phone on Windows, Linux, or macOS: booting AVDs, taps, swipes, typing,
   hardware buttons, rotation, app install and launch, runtime permissions, the
   accessibility tree, and logcat. For an iOS simulator use the iOS emulator
@@ -10,9 +10,9 @@ description: >-
 license: Apache-2.0
 ---
 
-# Orca Emulator (Android)
+# Kairo Emulator (Android)
 
-`ORCA` is a placeholder for the executable you resolved in the stub; substitute it before running.
+`KAIRO` is a symbolic placeholder for the executable you resolved in the stub; substitute it before running.
 
 ## Command surface
 
@@ -20,8 +20,8 @@ The Android backend shells out to `adb`, plus the SDK `emulator` for AVDs, so it
 Windows, Linux, and macOS. Input uses
 `adb shell input`, with no extra streaming server.
 
-`ORCA emulator --help` lists the wrapped verbs. Anything else goes through
-`ORCA emulator exec --command "<adb shell command>"`, which runs
+`KAIRO emulator --help` lists the wrapped verbs. Anything else goes through
+`KAIRO emulator exec --command "<adb shell command>"`, which runs
 `adb -s <serial> shell <command>` with the string unvalidated.
 
 `install`, `launch`, `permissions`, and `logcat` are Android-only and fail against an iOS
@@ -30,7 +30,7 @@ device with `emulator_unsupported`. `tap`, `type`, `gesture`, `button`, `rotate`
 tree on Android, a serve-sim node tree on iOS.
 
 Camera and sensor injection are not wrapped; Android virtual-scene is out of scope. Commands
-drive the SDK and devices on the host that runs the Orca runtime, including a headless
+drive the SDK and devices on the host that runs the Kairo runtime, including a headless
 `kairo serve` or SSH host.
 
 ## Prerequisites
@@ -41,10 +41,10 @@ drive the SDK and devices on the host that runs the Orca runtime, including a he
 - A connected device with USB debugging, or at least one AVD (Android Studio ▸ Device
   Manager). AVDs need the SDK `emulator` package; without it only running devices are listed.
 - A booted, adb-visible device before any input or capability command. A shutdown AVD is
-  listed with `state: shutdown` and must be started first, by `ORCA emulator attach`,
+  listed with `state: shutdown` and must be started first, by `KAIRO emulator attach`,
   Android Studio, or `emulator @<avd>`.
 
-Orca returns a clear message when the SDK is missing
+Kairo returns a clear message when the SDK is missing
 (`Android SDK not found. Install Android Studio and set ANDROID_HOME.`).
 
 ## Operations
@@ -52,44 +52,44 @@ Orca returns a clear message when the SDK is missing
 Use `--json` for agent-driven calls. Unqualified commands target the worktree's active
 device.
 
-| Goal                 | Command                                                                         | Constraint                                                                                                                |
-| -------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| List devices + AVDs  | `ORCA emulator devices --json`                                                  | Every backend's devices with a platform column, booted and shutdown.                                                      |
-| Attach / make active | `ORCA emulator attach <avd-name-or-serial> --json`                              | Given an AVD name, boots it first. Makes the device active for the worktree.                                              |
-| Single tap           | `ORCA emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
-| Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | adb approximates the path by its endpoints, first point to last.                                                          |
-| Type text            | `ORCA emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
-| Hardware button      | `ORCA emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
-| Rotate               | `ORCA emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
-| Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`.                                                                                                |
-| Launch an app        | `ORCA emulator launch com.acme.app --activity .MainActivity --json`             | Omit `--activity` to launch the default LAUNCHER activity.                                                                |
-| Runtime permission   | `ORCA emulator permissions grant com.acme.app android.permission.CAMERA --json` | Positional order is `<grant\|revoke> <package> <permission>`; `reset` takes no positionals and clears all runtime grants. |
-| Accessibility tree   | `ORCA emulator ax --json`                                                       | `uiautomator dump` parsed to a node tree.                                                                                 |
-| Logcat (one-shot)    | `ORCA emulator logcat --lines 200 --json`                                       | Dumps recent lines, parsed to entries.                                                                                    |
-| Raw adb shell        | `ORCA emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
-| Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted.                                                                                                 |
-| Stop and power off   | `ORCA emulator shutdown --json`                                                 | Stops the helper and shuts the device down.                                                                               |
+| Goal                 | Command                                                                          | Constraint                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| List devices + AVDs  | `KAIRO emulator devices --json`                                                  | Every backend's devices with a platform column, booted and shutdown.                                                      |
+| Attach / make active | `KAIRO emulator attach <avd-name-or-serial> --json`                              | Given an AVD name, boots it first. Makes the device active for the worktree.                                              |
+| Single tap           | `KAIRO emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
+| Swipe / gesture      | `KAIRO emulator gesture '<json>' --json`                                         | adb approximates the path by its endpoints, first point to last.                                                          |
+| Type text            | `KAIRO emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
+| Hardware button      | `KAIRO emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
+| Rotate               | `KAIRO emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
+| Install an APK       | `KAIRO emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`.                                                                                                |
+| Launch an app        | `KAIRO emulator launch com.acme.app --activity .MainActivity --json`             | Omit `--activity` to launch the default LAUNCHER activity.                                                                |
+| Runtime permission   | `KAIRO emulator permissions grant com.acme.app android.permission.CAMERA --json` | Positional order is `<grant\|revoke> <package> <permission>`; `reset` takes no positionals and clears all runtime grants. |
+| Accessibility tree   | `KAIRO emulator ax --json`                                                       | `uiautomator dump` parsed to a node tree.                                                                                 |
+| Logcat (one-shot)    | `KAIRO emulator logcat --lines 200 --json`                                       | Dumps recent lines, parsed to entries.                                                                                    |
+| Raw adb shell        | `KAIRO emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
+| Stop the helper      | `KAIRO emulator kill --json`                                                     | Leaves the device booted.                                                                                                 |
+| Stop and power off   | `KAIRO emulator shutdown --json`                                                 | Stops the helper and shuts the device down.                                                                               |
 
 ## Targeting
 
 `attach`, or opening the emulator pane, makes one device active per worktree, and unqualified
 commands target it. Pass a selector only to override that or reach a second device.
 
-- `--device <serial>` such as `emulator-5554`, from `ORCA emulator devices`. An AVD name
+- `--device <serial>` such as `emulator-5554`, from `KAIRO emulator devices`. An AVD name
   resolves only once that AVD is booted.
 - `--emulator <id>` is an alternative spelling of `--device`: the bridge resolves both
   through the same device lookup.
 - `--worktree id:<fullWorktreeId>` or `--worktree active`. The full id is the exact
-  `<repo-id>::<path>` value returned by `ORCA worktree list --json`; a bare repo id is not
+  `<repo-id>::<path>` value returned by `KAIRO worktree list --json`; a bare repo id is not
   valid here.
 - `--worktree all` drops worktree scoping on every verb, not only on listing, so a mutating
   command passed `all` runs unscoped. Use it only for listing.
-- `ORCA emulator devices` is global and lists every backend; the other verbs route to the
+- `KAIRO emulator devices` is global and lists every backend; the other verbs route to the
   backend that owns the resolved device.
 
 ## Constraints
 
-- All coordinates are normalized 0..1 with a top-left origin, never pixels. Orca scales them
+- All coordinates are normalized 0..1 with a top-left origin, never pixels. Kairo scales them
   to the device's live resolution.
 - Prefer `tap` over `gesture` for a single tap.
 - `type` goes over the attached emulator's stream: US keyboard text is typed as keys, and any
@@ -99,22 +99,22 @@ commands target it. Pass a selector only to override that or reach a second devi
   `adb shell input text`, which takes US-ASCII on one line only.
 - `gesture` is a straight swipe between the first and last point, so it fits scrolling and
   swiping but not a true multi-touch path.
-- Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Run `kill` when you are done. A helper left running holds the device until Kairo quits.
 
 ## Examples
 
 ```text
-ORCA emulator devices --json
-ORCA emulator attach emulator-5554 --json
-ORCA emulator tap 0.5 0.85 --json
-ORCA emulator type "hello world" --json
-ORCA emulator button recents --json
-ORCA emulator install ./app-debug.apk --reinstall --json
-ORCA emulator launch com.acme.app --json
-ORCA emulator permissions grant com.acme.app android.permission.CAMERA --json
-ORCA emulator ax --json
-ORCA emulator logcat --lines 100 --json
-ORCA emulator kill --json
+KAIRO emulator devices --json
+KAIRO emulator attach emulator-5554 --json
+KAIRO emulator tap 0.5 0.85 --json
+KAIRO emulator type "hello world" --json
+KAIRO emulator button recents --json
+KAIRO emulator install ./app-debug.apk --reinstall --json
+KAIRO emulator launch com.acme.app --json
+KAIRO emulator permissions grant com.acme.app android.permission.CAMERA --json
+KAIRO emulator ax --json
+KAIRO emulator logcat --lines 100 --json
+KAIRO emulator kill --json
 ```
 
 See also: `kairo-emulator` for iOS simulators, `kairo-cli` for terminals, worktrees, and the

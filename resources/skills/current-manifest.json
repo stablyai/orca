@@ -4,160 +4,160 @@
     {
       "name": "kairo-cli",
       "sourcePath": "skills/kairo-cli",
-      "packageDigest": "45680098231b5c49ce720e8bc3dd84fe005c0579313d68940c1389b181f913f4",
+      "packageDigest": "4ec26e44114ec95dac9da42badb0b4e27bf75daceb21eaf081c0b25491dfee74",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3808,
+          "size": 3815,
           "executable": false,
           "classification": "text",
-          "exactSha256": "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e",
-          "textNormalizedSha256": "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e",
-          "identitySha256": "c27c44f1dff59cb1e34438bf6155f4b69bf70ad2cf1acfe0ac8d89ce7c8dc12e"
+          "exactSha256": "2f381f32d2298028779f3554f59cf805d4eb3616eae0f1b4229681f1efb2b9b1",
+          "textNormalizedSha256": "2f381f32d2298028779f3554f59cf805d4eb3616eae0f1b4229681f1efb2b9b1",
+          "identitySha256": "2f381f32d2298028779f3554f59cf805d4eb3616eae0f1b4229681f1efb2b9b1"
         }
       ]
     },
     {
       "name": "kairo-computer-use",
       "sourcePath": "skills/kairo-computer-use",
-      "packageDigest": "aa84cf2086761f858f9b76a77d26c810b117f0bfefa03b027777a5fa3b48f091",
+      "packageDigest": "b2b95980a12d58eb645d6f4643132eb140056b724a02b0b8e290b316fa81d244",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3503,
+          "size": 3511,
           "executable": false,
           "classification": "text",
-          "exactSha256": "fbb7ab798cb18c78ebd09e4982bf85897b8d17b4103133f56b641e526f9ec21b",
-          "textNormalizedSha256": "fbb7ab798cb18c78ebd09e4982bf85897b8d17b4103133f56b641e526f9ec21b",
-          "identitySha256": "fbb7ab798cb18c78ebd09e4982bf85897b8d17b4103133f56b641e526f9ec21b"
+          "exactSha256": "c9f3861fcb028288ada82e749ab8a476b5d10b501bec766ed18310228f3d6e78",
+          "textNormalizedSha256": "c9f3861fcb028288ada82e749ab8a476b5d10b501bec766ed18310228f3d6e78",
+          "identitySha256": "c9f3861fcb028288ada82e749ab8a476b5d10b501bec766ed18310228f3d6e78"
         }
       ]
     },
     {
       "name": "kairo-emulator",
       "sourcePath": "skills/kairo-emulator",
-      "packageDigest": "48deb07993c0c6bac83b6a446a27da8f67b616a10886bfd23671956860fd9673",
+      "packageDigest": "c5cc8126147fc3937d298d00f103e587ff9b7e4fe631372a7e3114cfe2988c58",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3508,
+          "size": 3517,
           "executable": false,
           "classification": "text",
-          "exactSha256": "e130c480aa0210fe82a291d7744a93bf4940e54810d5394dc869614aeb5fb3b5",
-          "textNormalizedSha256": "e130c480aa0210fe82a291d7744a93bf4940e54810d5394dc869614aeb5fb3b5",
-          "identitySha256": "e130c480aa0210fe82a291d7744a93bf4940e54810d5394dc869614aeb5fb3b5"
+          "exactSha256": "0864a747361fd5120416440db97a9e94e4273ec5870a429b03529758b5b057ef",
+          "textNormalizedSha256": "0864a747361fd5120416440db97a9e94e4273ec5870a429b03529758b5b057ef",
+          "identitySha256": "0864a747361fd5120416440db97a9e94e4273ec5870a429b03529758b5b057ef"
         }
       ]
     },
     {
       "name": "kairo-emulator-android",
       "sourcePath": "skills/kairo-emulator-android",
-      "packageDigest": "b665b8bb253e57fb038b551bfa2623943b3e7efb6ad801b8c84305999e304390",
+      "packageDigest": "b9e83bb144fa14d29fe76446dfb74099198e44594bc8d30ffb62b8c979853332",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3403,
+          "size": 3412,
           "executable": false,
           "classification": "text",
-          "exactSha256": "2623720b66471401ff95406d54707a18fa4d6ad331f5c3a575f6264215e60b4f",
-          "textNormalizedSha256": "2623720b66471401ff95406d54707a18fa4d6ad331f5c3a575f6264215e60b4f",
-          "identitySha256": "2623720b66471401ff95406d54707a18fa4d6ad331f5c3a575f6264215e60b4f"
+          "exactSha256": "1324e76ae3d6d4964af000802a97253ddd411d9194b4d49559f43b3a53c64020",
+          "textNormalizedSha256": "1324e76ae3d6d4964af000802a97253ddd411d9194b4d49559f43b3a53c64020",
+          "identitySha256": "1324e76ae3d6d4964af000802a97253ddd411d9194b4d49559f43b3a53c64020"
         }
       ]
     },
     {
       "name": "kairo-jira",
       "sourcePath": "skills/kairo-jira",
-      "packageDigest": "2b8a14886cb37c136b1dd0183ced75bd2261cbb145460697205baad287253511",
-      "files": [
-        {
-          "path": "SKILL.md",
-          "size": 3249,
-          "executable": false,
-          "classification": "text",
-          "exactSha256": "4cda4cd981d6c09c39ac8273c65b9918daa24b09b857b68ffbe984e76fe9f7ad",
-          "textNormalizedSha256": "4cda4cd981d6c09c39ac8273c65b9918daa24b09b857b68ffbe984e76fe9f7ad",
-          "identitySha256": "4cda4cd981d6c09c39ac8273c65b9918daa24b09b857b68ffbe984e76fe9f7ad"
-        }
-      ]
-    },
-    {
-      "name": "kairo-jira-tickets",
-      "sourcePath": "skills/kairo-jira-tickets",
-      "packageDigest": "4bd20c9ecc85b5d0bb05211e6a41e30bf3dfb19320beb3122a990f59e89702f8",
-      "files": [
-        {
-          "path": "SKILL.md",
-          "size": 3307,
-          "executable": false,
-          "classification": "text",
-          "exactSha256": "de325c90d0726eae3d5c89f0bb222dd48fae7c2c6d2616145b4b2db6468f0ab1",
-          "textNormalizedSha256": "de325c90d0726eae3d5c89f0bb222dd48fae7c2c6d2616145b4b2db6468f0ab1",
-          "identitySha256": "de325c90d0726eae3d5c89f0bb222dd48fae7c2c6d2616145b4b2db6468f0ab1"
-        }
-      ]
-    },
-    {
-      "name": "kairo-linear",
-      "sourcePath": "skills/kairo-linear",
-      "packageDigest": "52494539a72a3e7329d19fb5e7c1337d92c06f6195b9e02665ff02388b02e075",
+      "packageDigest": "4eb2127d1fedb7150bd076c980820557a32e0c7c16fb6492ed1114fceddce2c4",
       "files": [
         {
           "path": "SKILL.md",
           "size": 3257,
           "executable": false,
           "classification": "text",
-          "exactSha256": "6dc4ac98cdede4c8854f4d65fa9e78d77ba9c4810eccc4a0f27a2807d1d619d3",
-          "textNormalizedSha256": "6dc4ac98cdede4c8854f4d65fa9e78d77ba9c4810eccc4a0f27a2807d1d619d3",
-          "identitySha256": "6dc4ac98cdede4c8854f4d65fa9e78d77ba9c4810eccc4a0f27a2807d1d619d3"
+          "exactSha256": "473f2add071f713bc5dff45227e1af4a1f59f415af3bfb6592105bbcf51551e4",
+          "textNormalizedSha256": "473f2add071f713bc5dff45227e1af4a1f59f415af3bfb6592105bbcf51551e4",
+          "identitySha256": "473f2add071f713bc5dff45227e1af4a1f59f415af3bfb6592105bbcf51551e4"
+        }
+      ]
+    },
+    {
+      "name": "kairo-jira-tickets",
+      "sourcePath": "skills/kairo-jira-tickets",
+      "packageDigest": "a150bb3e88c09c74911ee9cd239d62b7c04a8ca7b8c559b53d321ee2a798cb80",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3315,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "f69928ec2895b57f9c402288eb05d3f6cf362414887c19b05c37e528c6961608",
+          "textNormalizedSha256": "f69928ec2895b57f9c402288eb05d3f6cf362414887c19b05c37e528c6961608",
+          "identitySha256": "f69928ec2895b57f9c402288eb05d3f6cf362414887c19b05c37e528c6961608"
+        }
+      ]
+    },
+    {
+      "name": "kairo-linear",
+      "sourcePath": "skills/kairo-linear",
+      "packageDigest": "1b7d9a30c217b5ea73c8c3dcf4a5c90a61010da191a12ac26163dd3b002f5967",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3265,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "623a7832e3e50214976420b244b687c69cf537eac9fa1cf50a45a2a03ce68fbf",
+          "textNormalizedSha256": "623a7832e3e50214976420b244b687c69cf537eac9fa1cf50a45a2a03ce68fbf",
+          "identitySha256": "623a7832e3e50214976420b244b687c69cf537eac9fa1cf50a45a2a03ce68fbf"
         }
       ]
     },
     {
       "name": "kairo-orchestration",
       "sourcePath": "skills/kairo-orchestration",
-      "packageDigest": "784d878a174106df5d0cb0a764cac1e54a84c5315a86e348203a380086eda60a",
+      "packageDigest": "dc76cd95d567480aba225110547705f2f94bbc4bf35cadb3f2543461d78418f4",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 4380,
+          "size": 4396,
           "executable": false,
           "classification": "text",
-          "exactSha256": "64525b3aa72832fcc36597c1b1353ef9e0f171ef815817c1e7504e10dae3e337",
-          "textNormalizedSha256": "64525b3aa72832fcc36597c1b1353ef9e0f171ef815817c1e7504e10dae3e337",
-          "identitySha256": "64525b3aa72832fcc36597c1b1353ef9e0f171ef815817c1e7504e10dae3e337"
+          "exactSha256": "828d13577a9d802532cb758f8b38455d796e59cfee0deea34a422f9a97ec7372",
+          "textNormalizedSha256": "828d13577a9d802532cb758f8b38455d796e59cfee0deea34a422f9a97ec7372",
+          "identitySha256": "828d13577a9d802532cb758f8b38455d796e59cfee0deea34a422f9a97ec7372"
         }
       ]
     },
     {
       "name": "kairo-per-workspace-env",
       "sourcePath": "skills/kairo-per-workspace-env",
-      "packageDigest": "4c0f7d8ee62f968a5372d80929cbd0c3b8c256316d6755ebaed95c9eec1d1b60",
+      "packageDigest": "de4c39126e2ac7e36cf103940990882a1d7382d292728df71610f4dd545db5f2",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3428,
+          "size": 3435,
           "executable": false,
           "classification": "text",
-          "exactSha256": "99e7dd683d270728823765b1539a2f054a28426c4b6e4e3df5e8efd12b72fa67",
-          "textNormalizedSha256": "99e7dd683d270728823765b1539a2f054a28426c4b6e4e3df5e8efd12b72fa67",
-          "identitySha256": "99e7dd683d270728823765b1539a2f054a28426c4b6e4e3df5e8efd12b72fa67"
+          "exactSha256": "9552f5401065391afe9c4e3c970b26e0875f0e2273dc1532c361988a2ba7c5d0",
+          "textNormalizedSha256": "9552f5401065391afe9c4e3c970b26e0875f0e2273dc1532c361988a2ba7c5d0",
+          "identitySha256": "9552f5401065391afe9c4e3c970b26e0875f0e2273dc1532c361988a2ba7c5d0"
         }
       ]
     },
     {
       "name": "kairo-plugin-authoring",
       "sourcePath": "skills/kairo-plugin-authoring",
-      "packageDigest": "9556ce15e8a63e7cd002496f32ac1cfc11865848939c15399c6825df6fa6ffba",
+      "packageDigest": "993752b2c4cc072850fd9d157701ad190519495a2c7b9c174d99eb62fb85513d",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3490,
+          "size": 3499,
           "executable": false,
           "classification": "text",
-          "exactSha256": "d7ac4c2a842ee8ce6baf53a7c26f2d1cefccbb58ed5e9c6e4c28814550098204",
-          "textNormalizedSha256": "d7ac4c2a842ee8ce6baf53a7c26f2d1cefccbb58ed5e9c6e4c28814550098204",
-          "identitySha256": "d7ac4c2a842ee8ce6baf53a7c26f2d1cefccbb58ed5e9c6e4c28814550098204"
+          "exactSha256": "fefa241699570a3e688e661a3072efc601ac911f3e531dd5bd7bb7ad14ee97fb",
+          "textNormalizedSha256": "fefa241699570a3e688e661a3072efc601ac911f3e531dd5bd7bb7ad14ee97fb",
+          "identitySha256": "fefa241699570a3e688e661a3072efc601ac911f3e531dd5bd7bb7ad14ee97fb"
         }
       ]
     }

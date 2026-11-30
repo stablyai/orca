@@ -8,11 +8,11 @@ export function resolveOrchestrationCliExecutable(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): string {
-  const configured = env.ORCA_CLI_COMMAND?.trim()
+  const configured = env.KAIRO_CLI_COMMAND?.trim()
   if (configured) {
     return configured
   }
-  if (env.ORCA_DEV_REPO_ROOT) {
+  if (env.KAIRO_DEV_REPO_ROOT) {
     return CLI_DEV_COMMAND_NAME
   }
   return platform === 'win32' ? WINDOWS_CLI_COMMAND_NAME : CLI_COMMAND_NAME

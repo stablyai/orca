@@ -71,7 +71,7 @@ export function getDevInstanceIdentity(
     }
   }
 
-  const repoRoot = cleanEnvValue(env.ORCA_DEV_REPO_ROOT)
+  const repoRoot = cleanEnvValue(env.KAIRO_DEV_REPO_ROOT)
   const branch = cleanEnvValue(env.ORCA_DEV_BRANCH)
   const worktreeName =
     cleanEnvValue(env.ORCA_DEV_WORKTREE_NAME) ??

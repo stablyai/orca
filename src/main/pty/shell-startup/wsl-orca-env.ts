@@ -81,11 +81,11 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     .map((name) => `${name}/u`)
   // wsl.exe imports only selected variables; publish pane identity and hook/wrapper coordinates.
   const passthroughEntries = [
-    'ORCA_TERMINAL_HANDLE/u',
+    'KAIRO_TERMINAL_HANDLE/u',
     'ORCA_USER_DATA_PATH/p',
     // Guests cannot derive the content hash; translate the resolved host wrapper root.
     'ORCA_SHELL_READY_ROOT/p',
-    'ORCA_CLI_COMMAND/u',
+    'KAIRO_CLI_COMMAND/u',
     // Managed launcher lives in host userData.
     'ORCA_WSL_CLI_DIR/p',
     'ORCA_CODEX_LAUNCH_PREFLIGHT/p',

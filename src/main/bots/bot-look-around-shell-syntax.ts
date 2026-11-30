@@ -105,7 +105,7 @@ export function unwrapShell(command: string): string {
 }
 
 /** How a bot's preamble names this session's own CLI on POSIX; Orca seals the variable. */
-export const BOT_CLI_PREFIX = `"\${ORCA_CLI_COMMAND:-${CLI_COMMAND_NAME}}" `
+export const BOT_CLI_PREFIX = `"\${KAIRO_CLI_COMMAND:-${CLI_COMMAND_NAME}}" `
 
 /** Shell syntax a look-around command may not use, named for the refusal, with the matched text or not. */
 const SHELL_SYNTAX: readonly (readonly [RegExp, string, boolean])[] = [

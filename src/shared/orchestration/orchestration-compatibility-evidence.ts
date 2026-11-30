@@ -49,7 +49,7 @@ function boundedValue(value: string | undefined): string | undefined {
 export function readOrchestrationCompatibilityEvidence(
   env: Readonly<Record<string, string | undefined>>
 ): OrchestrationCompatibilityEvidence | undefined {
-  const terminalHandle = boundedValue(env.ORCA_TERMINAL_HANDLE)
+  const terminalHandle = boundedValue(env.KAIRO_TERMINAL_HANDLE)
   const paneKey = boundedValue(env.ORCA_PANE_KEY)
   const launchToken = boundedValue(env.ORCA_AGENT_LAUNCH_TOKEN)
   const host = readHostStamp(env)

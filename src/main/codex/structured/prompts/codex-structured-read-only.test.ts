@@ -36,7 +36,7 @@ describe('a read-only Codex session', () => {
 
   it('approves a read on the allow-list without asking anyone', () => {
     const { disposition, connection } = answer(CODEX_COMMAND_APPROVAL_METHOD, {
-      command: `/bin/zsh -lc '"\${ORCA_CLI_COMMAND:-kairo}" slack read slack:T1:C1'`
+      command: `/bin/zsh -lc '"\${KAIRO_CLI_COMMAND:-kairo}" slack read slack:T1:C1'`
     })
     expect(disposition).toEqual({ kind: 'responded', method: CODEX_COMMAND_APPROVAL_METHOD })
     expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'accept' })

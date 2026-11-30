@@ -8,7 +8,7 @@ export function projectGroupSetupExample(
   const windows = platform === 'win32'
   const comment = windows ? 'REM' : '#'
   const shell = windows ? 'cmd' : 'posix'
-  const command = windows ? 'orca' : '"${ORCA_CLI_COMMAND:-orca}"'
+  const command = windows ? 'kairo' : '"${KAIRO_CLI_COMMAND:-kairo}"'
   const workspaceName = windows ? '"%ORCA_WORKSPACE_NAME%"' : '"$ORCA_WORKSPACE_NAME"'
   return [
     `${comment} Repo IDs are local to this machine; review them before sharing this script.`,

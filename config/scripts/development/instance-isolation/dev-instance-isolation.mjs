@@ -21,7 +21,7 @@ const PORT_SWEEP = 64
 
 // Values the runner derives per worktree; a dev Orca exports them to every terminal it spawns.
 const RUNNER_DERIVED_ENV_KEYS = [
-  'ORCA_DEV_REPO_ROOT',
+  'KAIRO_DEV_REPO_ROOT',
   'ORCA_DEV_INSTANCE_KEY',
   'ORCA_DEV_BRANCH',
   'ORCA_DEV_WORKTREE_NAME',
@@ -74,7 +74,7 @@ function isLinkedWorktree(repoRoot) {
 
 // Nested dev launches must derive their own worktree identity instead of inheriting the parent's.
 export function dropInheritedDevInstanceEnv(env, repoRoot) {
-  const inheritedRoot = env.ORCA_DEV_REPO_ROOT
+  const inheritedRoot = env.KAIRO_DEV_REPO_ROOT
   if (!inheritedRoot || sameFilesystemPath(inheritedRoot, repoRoot)) {
     return
   }

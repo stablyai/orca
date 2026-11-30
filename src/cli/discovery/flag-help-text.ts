@@ -20,7 +20,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--direction <dir>      Direction: up|down|left|right for scroll, horizontal|vertical for split',
   'display-name': '--display-name <name>  Override the Kairo display name',
   environment:
-    "--environment <selector> Run against a saved paired Kairo server (id or name), or `local` for this machine's own Kairo over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them",
+    "--environment <selector> Run against a saved paired Kairo server (id or name), or `local` for this machine's own Kairo over KAIRO_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them",
   'pairing-code':
     '--pairing-code <code>  Run against a remote Kairo server using an orca://pair?... code',
   'element-index': '--element-index <n>   Element index from get-app-state',
