@@ -29,6 +29,7 @@ import {
   type StructuredHistoryInvocationOwner
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
+import { readCodexSubagentAnnouncements } from '../background-work/codex-subagent-activity'
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
 export async function catchUpCodexThread(input: {
@@ -217,8 +218,16 @@ export async function catchUpCodexThread(input: {
           groupId = turn.id
           await staging.restore(turn)
         }
-        // A helper's settled turns are left as saved: only those discovery picked are restored.
-        const pages = loadCodexHistory(read, missing.pages, confirmReceipts, !!input.helper)
+        // A helper's settled turns are left as saved (only those discovery picked are restored),
+        // but the helpers they spawned still go under it.
+        const skipped = input.helper
+          ? (turn: Record<string, unknown>) => {
+              if (selectCodexHistoryTurn(turn, view)) {
+                announceSpawns(turn, input.threadId, input.onSpawn)
+              }
+            }
+          : undefined
+        const pages = loadCodexHistory(read, missing.pages, confirmReceipts, skipped)
         for await (const turn of pages) {
           check()
           while (next < supplied.length && rank(supplied[next]!) <= rank(turn)) {
@@ -251,6 +260,22 @@ export async function catchUpCodexThread(input: {
     discardHelpers?.()
   }
   return outcome !== 'skipped'
+}
+
+/** The helpers a turn spawned, without restoring it. */
+function announceSpawns(
+  turn: Record<string, unknown>,
+  threadId: string,
+  onSpawn: CodexCatchUpInput['onSpawn']
+): void {
+  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
+    const item = readCodexThreadItem(raw)
+    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
+      if (announcement.spawned) {
+        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
+      }
+    }
+  }
 }
 
 type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]
