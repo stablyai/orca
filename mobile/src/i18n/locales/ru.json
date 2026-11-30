@@ -3518,7 +3518,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "Закрыть предупреждение о создании рабочего пространства",
-      "setupNeedsNewerOrca": "Настройка одобрена. Чтобы запустить её здесь, нужна более новая версия."
+      "setupNeedsNewerOrca": "Настройка одобрена. Чтобы запустить её здесь, нужна более новая версия.",
+      "dismissSetupUpdateNotice": "Скрыть уведомление об обновлении"
     },
     "diffLineRow": {
       "addNoteLabel": "Добавить заметку к строке {{line}}",
@@ -7119,6 +7120,13 @@
         "madeNeedsYou": "добавил(а) этот элемент как «Ждёт вас»",
         "made": "добавил(а) этот элемент",
         "linked": "привязал(а) {{links}}",
+        "openChat": "Открыть чат",
+        "waitCancelled": "Ожидание {{name}} отменено",
+        "waitExpired": "Ожидание {{name}} истекло, не сработав",
+        "waitWokeAtDeadline": "Ожидание {{name}} сработало по сроку",
+        "waitWoke": "Ожидание {{name}} сработало",
+        "waitWokeOn": "Ожидание {{name}} сработало: {{event}}",
+        "setWait": "установил ожидание {{name}}",
         "onPr": "PR #{{number}}",
         "workerStarted": "Исполнитель запущен:",
         "workerFailed": "Исполнитель остановлен:",
