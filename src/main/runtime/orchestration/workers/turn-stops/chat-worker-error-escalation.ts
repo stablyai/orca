@@ -140,12 +140,17 @@ export async function escalateChatWorkerError(
         : null
     // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
     // mail would only fail the same restart again, so the Dispatch fails once and its Task can start
-    // again. Unknown liveness is no proof, and a worker of this Orca reports a rest as before.
-    const resumedHere = targets.some(
-      ({ dispatch }) => db.getWorkerDispatch(dispatch.id)?.runtime_epoch === restart?.runtimeId
-    )
+    // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
+    // (it has no worker row to say who started it), reports a rest as before.
+    const startedEarlier = (dispatchId: string): boolean => {
+      const worker = db.getWorkerDispatch(dispatchId)
+      return worker !== undefined && worker.runtime_epoch !== restart?.runtimeId
+    }
     const ended =
-      restart && kind === 'restartFailed' && !resumedHere && leaseSettled
+      restart &&
+      kind === 'restartFailed' &&
+      leaseSettled &&
+      targets.every(({ dispatch }) => startedEarlier(dispatch.id))
         ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
         : false
     for (const { dispatch, from } of targets) {
@@ -158,7 +163,7 @@ export async function escalateChatWorkerError(
       ) {
         continue
       }
-      if (ended && restart && restart.idleNow(request.sessionId)) {
+      if (ended && restart && startedEarlier(dispatch.id) && restart.idleNow(request.sessionId)) {
         observeWorkerEnd(
           db,
           restart.runtimeId,
