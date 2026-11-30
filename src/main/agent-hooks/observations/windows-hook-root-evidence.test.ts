@@ -7,9 +7,13 @@ vi.mock('../../windows/windows-process-table', () => ({
   readWindowsProcessIdentityTable: async () => [
     { pid: 100, ppid: 1, name: 'pwsh.exe', creationTimeMs: 1000 },
     { pid: 200, ppid: 100, name: 'claude.exe', creationTimeMs: 2000 },
-    { pid: 300, ppid: 200, name: 'claude.exe', creationTimeMs: 3000 }
+    { pid: 300, ppid: 200, name: 'claude.exe', creationTimeMs: 3000 },
+    { pid: 400, ppid: 100, name: 'claude.exe', creationTimeMs: 4000 }
   ],
   readWindowsProcessIdentityTableFresh: async () => []
+}))
+vi.mock('../../providers/foreground/windows/console-attached-processes', () => ({
+  readWindowsConsoleAttachedProcessIds: async () => new Set([100, 200, 300])
 }))
 
 it('binds an empty Windows owner slot to the pane child, never its nested agent or a reused PID', async () => {
@@ -40,9 +44,20 @@ it('binds an empty Windows owner slot to the pane child, never its nested agent 
       ?.agentPresence?.process
   ).toBeUndefined()
   const parent = hook(200, '2000')
+  const detached = hook(400, '4000')
+  const detachedProof = await evidence(detached)
+  expect(detachedProof?.verdict).toBe('unattached')
+  const unowned = previewHookPresence(
+    detached,
+    undefined,
+    true,
+    false,
+    detachedProof?.verdict
+  ).transitioned
+  expect(unowned?.agentPresence?.process).toBeUndefined()
   const proof = await evidence(parent)
   expect(proof).toEqual({ verdict: 'root', binding: 'pty-a' })
-  const owner = previewHookPresence(parent, undefined, true, false, proof?.verdict).transitioned!
+  const owner = previewHookPresence(parent, unowned, true, false, proof?.verdict).transitioned!
   expect(owner.agentPresence?.process).toEqual(parent.agentPresence?.process)
   expect(previewHookPresence(hook(300, '3000', true), owner, true, false, 'nested').exited).toBe(
     false

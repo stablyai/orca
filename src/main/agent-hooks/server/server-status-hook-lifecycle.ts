@@ -1,3 +1,4 @@
+import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
 import {
   drainAgentHookSpoolAsync,
   type SpoolRecord
@@ -13,6 +14,7 @@ import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plug
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
+  protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   readonly claudeAgentViews = this.createClaudeAgentViews()
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
   private statusHookInitialization: Promise<void> | null = null
@@ -107,6 +109,9 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     after: EnrichedAgentHookEventPayload | null | undefined,
     emit = true
   ): boolean {
+    if (before && before !== after) {
+      this.claudeContinuations.requests.cancel(before.paneKey)
+    }
     const committed = super.commitStatusRowMutation(before, after, emit)
     // A row moving to another pane is not its Claude ending; the mod keeps its original pane key.
     const replaced =
@@ -134,6 +139,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if (enabled === this.statusHooksEnabled) {
       return
     }
+    this.claudeContinuations.requests.clear()
     this.statusHookGeneration += 1
     if (!enabled) {
       this.claudeAgentViews.release()

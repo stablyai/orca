@@ -239,6 +239,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
 
   /** Quit retains status until chat teardown reads resumable child and background work. */
   stop(options?: { keepStatus?: boolean }): void {
+    this.claudeContinuations.requests.clear()
     this.startup.stop()
     this.claudeAgentViews.close()
     this.claudePermissionHooks.drain()

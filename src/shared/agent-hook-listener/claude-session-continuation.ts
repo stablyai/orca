@@ -1,5 +1,5 @@
 import { open, readFile, stat } from 'node:fs/promises'
-import { PrioritySemaphore } from '../concurrency/priority-semaphore'
+import { ClaudeContinuationReads } from './claude-continuation-reads'
 import path from 'node:path'
 import {
   normalizeAgentProviderSession,
@@ -9,8 +9,6 @@ import type { AgentHookEventPayload } from './listener-event'
 import { scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
 import { TRANSCRIPT_CHUNK_BYTES } from './transcript-reader'
 import { isCompletedClaudeTurn } from './providers/claude/transcripts/claude-completed-turn'
-
-const continuationReads = new PrioritySemaphore(4)
 
 const FIRST_SCAN_BYTES = 1024 * 1024
 // Why: a rescan reads only what was appended, plus enough to re-read a line split at the old end.
@@ -33,16 +31,14 @@ export class ClaudeSessionContinuationTracker {
   /** A session `/clear` started inside a job → that job's first session, which names its state dir. */
   private readonly jobSessionBySession = new Map<string, string>()
 
-  async resolve(
+  readonly requests = new ClaudeContinuationReads()
+
+  resolve(
     session: AgentProviderSessionMetadata,
-    current: () => boolean = () => true
+    current: () => boolean = () => true,
+    paneKey = session.transcriptPath ?? session.id
   ): Promise<AgentProviderSessionMetadata | null> {
-    const release = await continuationReads.acquire(0)
-    try {
-      return current() ? await this.resolveSession(session, current) : null
-    } finally {
-      release()
-    }
+    return this.requests.run(paneKey, current, (valid) => this.resolveSession(session, valid))
   }
 
   private async resolveSession(
@@ -147,7 +143,8 @@ export async function resolvePaneClaudeContinuation(
   }
   const next = await tracker.resolve(
     row.providerSession,
-    () => current() && rows.get(paneKey) === row
+    () => current() && rows.get(paneKey) === row,
+    paneKey
   )
   if (rows.get(paneKey) !== row) {
     return null

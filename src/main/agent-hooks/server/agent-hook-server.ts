@@ -8,7 +8,6 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import { cliWriterTopology, type CliWriterObservation } from './cli-writer-observation'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
-import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
 import {
   isSameAgentProcess,
   type AgentProcessVerdict
@@ -31,7 +30,6 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     AgentHookEventPayload,
     { token: string; generation: number; promise: Promise<AgentProcessVerdict | null> }
   >()
-  private readonly claudeContinuations = new ClaudeSessionContinuationTracker()
 
   /** The runtime that answers workers' Claude PermissionRequests; null passes them all. */
   setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {

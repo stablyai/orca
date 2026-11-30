@@ -34,6 +34,7 @@ type RelayHookAdmissionHost = {
   clearAssistantMessageRetry: (paneKey: string) => void
   forward: RelayHookForward
   checkAgentPresence: (paneKey: string) => Promise<void>
+  cancelPresence?: (paneKey: string) => void
 }
 
 export type RelayHookAdmissionOptions = {
@@ -151,6 +152,7 @@ export function applyRelayHookEvent(
   ) {
     return undefined
   }
+  host.cancelPresence?.(event.paneKey)
   const claudeSettledRequests = retainClaudeSettledRequests(
     host.metadata.get(event.paneKey)?.claudeSettledRequests,
     previous,

@@ -7,6 +7,10 @@ import {
   readWindowsProcessIdentityTableFresh,
   type WindowsProcessIdentityRow
 } from '../../windows/windows-process-table'
+import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground/windows/console-attached-processes'
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+
+const consoleReads = new PrioritySemaphore(4)
 
 const indexes = new WeakMap<WindowsProcessIdentityRow[], Map<number, WindowsProcessIdentityRow>>()
 
@@ -47,12 +51,26 @@ export function createWindowsHookRootEvidenceReader(
     ) {
       return unproved
     }
+    if (sender.pid !== root.pid && sender.ppid !== root.pid) {
+      return unproved
+    }
+    const release = await consoleReads.acquire(0, request.signal)
+    let attached: ReadonlySet<number> | null
+    try {
+      if (request.signal?.aborted) {
+        return unproved
+      }
+      attached = await readWindowsConsoleAttachedProcessIds(root.pid)
+    } finally {
+      release()
+    }
+    if (!attached?.has(sender.pid) || request.signal?.aborted) {
+      return unproved
+    }
     const current = await resolveRoot(request.paneKey, request.worktreeId)
     if (!current || current === 'legacy' || current.incarnation !== root.incarnation) {
       return unproved
     }
-    return sender.pid === root.pid || sender.ppid === root.pid
-      ? { verdict: 'root', binding: root.incarnation }
-      : unproved
+    return { verdict: 'root', binding: root.incarnation }
   }
 }

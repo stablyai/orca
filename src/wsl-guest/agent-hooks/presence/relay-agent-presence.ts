@@ -12,6 +12,14 @@ export class RelayAgentPresence {
 
   constructor(private readonly state: Pick<HookListenerState, 'lastStatusByPaneKey'>) {}
 
+  cancel(paneKey?: string): void {
+    if (paneKey === undefined) {
+      this.claudeContinuations.requests.clear()
+    } else {
+      this.claudeContinuations.requests.cancel(paneKey)
+    }
+  }
+
   check(
     row: AgentHookEventPayload | undefined,
     current: () => AgentHookEventPayload | undefined,
