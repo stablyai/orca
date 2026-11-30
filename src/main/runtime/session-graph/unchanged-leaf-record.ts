@@ -3,7 +3,10 @@
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
-import { verifyLeafRecordReuse } from '../terminal/surface/graph-sync-cache-oracle'
+import {
+  verifyLeafKeyCache,
+  verifyLeafRecordReuse
+} from '../terminal/surface/graph-sync-cache-oracle'
 
 /** The fields a graph sync derives for a leaf; the rest are the graph leaf's own or carried over. */
 export type DerivedLeafFields = Pick<
@@ -164,8 +167,18 @@ export class LeafRecordReuse {
     if (key === undefined) {
       key = make(leaf.tabId, leaf.leafId)
       this.keys.set(leaf, key)
+    } else if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled()
+    ) {
+      verifyLeafKeyCache(key, make(leaf.tabId, leaf.leafId))
     }
     return key
+  }
+
+  /** Whether `record` is known to have been installed from this very leaf object. */
+  builtFromLeaf(record: RuntimeLeafRecord, leaf: RuntimeSyncedLeaf): boolean {
+    return this.builtFrom.get(record) === leaf
   }
 
   /** `existing` when the sync would rebuild it field for field; null when it must build a new one. */
@@ -180,27 +193,28 @@ export class LeafRecordReuse {
       return null
     }
     // Only a pane's wait state is set on a record after install, and a rebuild drops it.
-    if (this.builtFrom.get(existing) === leaf && !('tailWaitState' in existing)) {
-      if (
-        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-        isMainLayoutCacheOracleEnabled()
-      ) {
-        verifyLeafRecordReuse(
-          existing,
-          buildLeafRecord(leaf, derived, existing, tailSource, syncedAt),
-          `${leaf.tabId}::${leaf.leafId}`
-        )
-      }
-      return existing
-    }
-    if (!sameLeafFields(existing, leaf)) {
+    const kept =
+      this.builtFrom.get(existing) === leaf
+        ? !('tailWaitState' in existing)
+        : sameLeafFields(existing, leaf)
+    if (!kept) {
       return null
     }
-    this.builtFrom.set(existing, leaf)
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled()
+    ) {
+      verifyLeafRecordReuse(
+        existing,
+        buildLeafRecord(leaf, derived, existing, tailSource, syncedAt),
+        `${leaf.tabId}::${leaf.leafId}`
+      )
+    }
     return existing
   }
 
-  /** The record installed for a leaf, after the identity source took its copy. */
+  /** The record installed for a leaf, after the identity source took its copy; only for a
+   *  record the sync still holds under its key (a later entry may replace it). */
   installed(record: RuntimeLeafRecord | undefined, leaf: RuntimeSyncedLeaf): void {
     if (record) {
       this.builtFrom.set(record, leaf)

@@ -10,3 +10,10 @@ export function verifyLeafRecordReuse(kept: unknown, fresh: unknown, leafKey: st
     failMainLayoutCacheOracle('graph-sync-leaf-record-reuse', leafKey, diffs)
   }
 }
+
+/** A leaf's kept key must be the one its tab and leaf ids make. */
+export function verifyLeafKeyCache(kept: string, fresh: string): void {
+  if (kept !== fresh) {
+    failMainLayoutCacheOracle('graph-sync-leaf-key', fresh, [`kept ${kept}, built ${fresh}`])
+  }
+}

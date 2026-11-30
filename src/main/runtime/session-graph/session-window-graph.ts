@@ -101,7 +101,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     const preserveLivePtysDuringReload = this.graphStatus === 'reloading'
     const incomingPtyIds = new Set(lifecycleLeaves.map((leaf) => leaf.ptyId).filter(Boolean))
     let owns = this.captureMainOwnership()
-    const built: [string, RuntimeSyncWindowGraph['leaves'][number]][] = []
+    // Records to tie to the leaf they were built or kept from, once the sync's map is final.
+    const tied: [string, RuntimeLeafRecord, RuntimeSyncWindowGraph['leaves'][number]][] = []
     for (const leaf of lifecycleLeaves) {
       if (leaf.ptyId) {
         if (leaf.parked) {
@@ -141,8 +142,8 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
         ? this.leafRecordReuse.reusable(existing, leaf, derived, tailSource, graphSyncedAt)
         : null
       const nextLeaf = kept ?? buildLeafRecord(leaf, derived, existing, tailSource, graphSyncedAt)
-      if (!kept) {
-        built.push([leafKey, leaf])
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && !(kept && this.leafRecordReuse.builtFromLeaf(kept, leaf))) {
+        tied.push([leafKey, nextLeaf, leaf])
       }
       nextLeaves.set(leafKey, nextLeaf)
 
@@ -219,8 +220,11 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     )
 
     this.terminalIdentity.replaceLeaves(nextLeaves)
-    for (const [leafKey, leaf] of built) {
-      this.leafRecordReuse.installed(this.leaves.get(leafKey), leaf)
+    // A later entry under the same key (a duplicate leaf, or a kept detached one) replaced this one.
+    for (const [leafKey, nextLeaf, leaf] of tied) {
+      if (nextLeaves.get(leafKey) === nextLeaf) {
+        this.leafRecordReuse.installed(this.leaves.get(leafKey), leaf)
+      }
     }
     this.pruneSleptLeafHandles()
     this.rebuildLeafPtyIndex()
