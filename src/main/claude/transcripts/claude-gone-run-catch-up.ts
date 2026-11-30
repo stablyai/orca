@@ -2,6 +2,7 @@
 // Read that file (no Claude process) before the death settlement, so a finished turn isn't cut.
 
 import { join } from 'node:path'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -47,7 +48,9 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
   ) {
     return
   }
-  const release = await CATCH_UPS.acquire(0, AbortSignal.timeout(SLOT_WAIT_MS)).catch(() => null)
+  const release = await withTimeoutSignal(SLOT_WAIT_MS, (signal) =>
+    CATCH_UPS.acquire(0, signal).catch(() => null)
+  )
   if (!release) {
     input.logger.warn("reading a gone Claude run's transcript waited too long", {
       scope: 'claude-gone-run',
@@ -116,22 +119,39 @@ async function findTranscript(
     ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
     ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
   ]
-  const signal = AbortSignal.timeout(FIND_MS)
-  for (const home of new Set(homes)) {
-    const filePath = await resolveSessionFilePath(
-      'claude',
-      providerSessionId,
-      { claudeProjectsDir: join(home, 'projects'), ...(cwd ? { cwd } : {}) },
-      signal
-    ).catch(() => null)
-    if (filePath) {
-      return { home, filePath }
+  return withTimeoutSignal(FIND_MS, async (signal) => {
+    for (const home of new Set(homes)) {
+      const filePath = await waitForPromiseWithSignal(
+        resolveSessionFilePath(
+          'claude',
+          providerSessionId,
+          { claudeProjectsDir: join(home, 'projects'), ...(cwd ? { cwd } : {}) },
+          signal
+        ).catch(() => null),
+        signal
+      ).catch(() => null)
+      if (filePath) {
+        return { home, filePath }
+      }
+      if (signal.aborted) {
+        return null
+      }
     }
-    if (signal.aborted) {
-      return null
-    }
+    return null
+  })
+}
+
+async function withTimeoutSignal<T>(
+  ms: number,
+  run: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  try {
+    return await run(controller.signal)
+  } finally {
+    clearTimeout(timer)
   }
-  return null
 }
 
 /** The chat's newest turn ended in Claude's transcript: it settles as finished, not cut. */

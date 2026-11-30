@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import * as sessionFileResolver from '../../native-chat/session-file-resolver'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -67,6 +68,8 @@ const lastPart = reply('a2', 'a1', 6, numbers(301, 600), 'end_turn')
 const roots: string[] = []
 const closers: (() => Promise<void>)[] = []
 afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const close of closers.splice(0)) {
     await close()
   }
@@ -268,4 +271,40 @@ it('a first turn with no saved reply lands its reply inside that original turn',
   })
   expect(relaunched.stopRows).toEqual([])
   expect(relaunched.offer).toBeNull()
+})
+
+it('a stalled transcript lookup aborts at its deadline, releases its permit, and lets open settle', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const finished = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  let stalled = 0
+  let releaseGate!: () => void
+  const allFourStalled = new Promise<void>((resolve) => {
+    releaseGate = resolve
+  })
+  const spy = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockImplementation(() => {
+    stalled += 1
+    if (stalled === 4) {
+      releaseGate()
+    }
+    return new Promise<string | null>(() => {})
+  })
+
+  const opens = Array.from({ length: 4 }, () => relaunchAfter(finished))
+  await allFourStalled
+  await vi.advanceTimersByTimeAsync(5_000)
+
+  const settled = await Promise.all(opens)
+  for (const result of settled) {
+    expect(result.state).toBe('interrupted')
+    expect(result.offer?.activity?.state).toBe('working')
+  }
+
+  spy.mockRestore()
+  vi.useRealTimers()
+
+  // All 4 permits were released, so a subsequent chat recovers immediately without waiting.
+  const recovered = await relaunchAfter(finished)
+  expect(recovered.warnings).toEqual([])
+  expect(recovered.state).toBe('completed')
+  expect(recovered.offer).toBeNull()
 })
