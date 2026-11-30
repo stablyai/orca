@@ -1,0 +1,64 @@
+import type { MessageRow } from '../../db/orchestration-records'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
+import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import type { StructuredMailCardAdmission } from './structured-mail-card-admission'
+
+const REPORT_ITEM_READS_AT_ONCE = 8
+/** One read's own timeout: a card never waits longer for guidance than one message's card did. */
+const REPORT_ITEM_BUDGET_MS = 2_000
+
+/** Each member's report item, a few reads at a time, within one budget for the whole card: guidance
+ *  not read by then is left off, as for an item read that fails. */
+export async function readReportItems<TWaiter extends OrchestrationMessageWaiter>(
+  ctx: StructuredMailCardAdmission<TWaiter>,
+  db: OrchestrationDb,
+  members: readonly MessageRow[]
+): Promise<(BotItemReportFact | null)[]> {
+  const read = ctx.deps.reportItem
+  const items: (BotItemReportFact | null)[] = members.map(() => null)
+  if (!read) {
+    return items
+  }
+  let next = 0
+  let open = true
+  const worker = async () => {
+    while (open && next < members.length) {
+      const at = next++
+      items[at] = await read(db, members[at]!).catch(() => null)
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all(
+      Array.from({ length: Math.min(REPORT_ITEM_READS_AT_ONCE, members.length) }, worker)
+    ),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, REPORT_ITEM_BUDGET_MS)
+      timer.unref?.()
+    })
+  ])
+  clearTimeout(timer)
+  open = false
+  return [...items]
+}
+
+/** The same admission with each message's report item read once, however its batch splits. */
+export function withItemReads<TWaiter extends OrchestrationMessageWaiter>(
+  ctx: StructuredMailCardAdmission<TWaiter>
+): StructuredMailCardAdmission<TWaiter> {
+  const read = ctx.deps.reportItem
+  if (!read) {
+    return ctx
+  }
+  const items = new Map<string, Promise<BotItemReportFact | null>>()
+  const reportItem = (db: OrchestrationDb, message: MessageRow) => {
+    let item = items.get(message.id)
+    if (!item) {
+      item = read(db, message).catch(() => null)
+      items.set(message.id, item)
+    }
+    return item
+  }
+  return { ...ctx, deps: { ...ctx.deps, reportItem } }
+}

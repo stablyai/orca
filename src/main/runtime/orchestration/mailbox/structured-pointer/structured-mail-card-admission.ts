@@ -21,68 +21,9 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import { readReportItems, withItemReads } from './structured-mail-report-items'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
-
-const REPORT_ITEM_READS_AT_ONCE = 8
-/** One read's own timeout: a card never waits longer for guidance than one message's card did. */
-const REPORT_ITEM_BUDGET_MS = 2_000
-
-/** Each member's report item, a few reads at a time, within one budget for the whole card: guidance
- *  not read by then is left off, as for an item read that fails. */
-async function readReportItems<TWaiter extends OrchestrationMessageWaiter>(
-  ctx: StructuredMailCardAdmission<TWaiter>,
-  db: OrchestrationDb,
-  members: readonly MessageRow[]
-): Promise<(BotItemReportFact | null)[]> {
-  const read = ctx.deps.reportItem
-  const items: (BotItemReportFact | null)[] = members.map(() => null)
-  if (!read) {
-    return items
-  }
-  let next = 0
-  let open = true
-  const worker = async () => {
-    while (open && next < members.length) {
-      const at = next++
-      items[at] = await read(db, members[at]!).catch(() => null)
-    }
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  await Promise.race([
-    Promise.all(
-      Array.from({ length: Math.min(REPORT_ITEM_READS_AT_ONCE, members.length) }, worker)
-    ),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, REPORT_ITEM_BUDGET_MS)
-      timer.unref?.()
-    })
-  ])
-  clearTimeout(timer)
-  open = false
-  return [...items]
-}
-
-/** The same admission with each message's report item read once, however its batch splits. */
-function withItemReads<TWaiter extends OrchestrationMessageWaiter>(
-  ctx: StructuredMailCardAdmission<TWaiter>
-): StructuredMailCardAdmission<TWaiter> {
-  const read = ctx.deps.reportItem
-  if (!read) {
-    return ctx
-  }
-  const items = new Map<string, Promise<BotItemReportFact | null>>()
-  const reportItem = (db: OrchestrationDb, message: MessageRow) => {
-    let item = items.get(message.id)
-    if (!item) {
-      item = read(db, message).catch(() => null)
-      items.set(message.id, item)
-    }
-    return item
-  }
-  return { ...ctx, deps: { ...ctx.deps, reportItem } }
-}
 
 export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWaiter> = {
   deps: StructuredPointerDeliveryDependencies<TWaiter>
@@ -230,7 +171,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       return 'park'
     case 'obsolete':
       attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
-      if (last.owed === 'stale') {
+      // A waiter or check took part of a folded card: the rest goes again on a fresh pass.
+      if (last.owed === 'stale' || members.length > 1) {
         // Custody moved during the send: its owner now, a terminal included, is told.
         queueMicrotask(() => ctx.redeliver(mailboxHandle))
       }
@@ -272,9 +214,24 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   target: StructuredPointerTarget,
   batch: readonly MessageRow[],
   senderSnapshot: SenderSnapshotResolver,
-  fold: boolean
+  /** Whether a send would start a turn now; asked after the item reads, just before sending. */
+  idle: () => Promise<boolean>
 ): Promise<StructuredMailAdmitStep> {
-  const ctx = withItemReads(base)
+  // Items first, within one budget, so the chat is asked whether it is idle as close to the send as
+  // it can be; the cards then use what was read, however the batch splits.
+  const read = await readReportItems(base, db, batch)
+  const items = new Map(batch.map((message, at) => [message.id, read[at] ?? null]))
+  const ctx = base.deps.reportItem
+    ? {
+        ...base,
+        deps: {
+          ...base.deps,
+          reportItem: async (_db: OrchestrationDb, message: MessageRow) =>
+            items.get(message.id) ?? null
+        }
+      }
+    : base
+  const fold = batch.length > 1 && (await idle().catch(() => false))
   const cards: MessageRow[][] = []
   for (const message of batch) {
     const last = cards.at(-1)

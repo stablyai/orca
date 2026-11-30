@@ -258,8 +258,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         this.parkIfStillOwned(mailboxHandle, target.sessionId, currentReservedTypes)
         return
       }
-      // Folded only into a turn it starts: a working chat takes each card in at its next step.
-      const fold = batch.length > 1 && (await this.deps.host.idle?.(selectedFor).catch(() => false))
       // A takeover or release since selection: the next pass selects it under the new owner's rules.
       target = this.deps.resolveStructuredTarget(mailboxHandle)
       if (target?.sessionId !== selectedFor) {
@@ -282,7 +280,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         target,
         fresh,
         senderSnapshot,
-        fold === true
+        // Folded only into a turn it starts: a working chat takes each card in at its next step.
+        async () => (await this.deps.host.idle?.(selectedFor)) === true
       )
       if (step === 'park') {
         // An edge during the send may have taken the entry; the refusal still waits for the next one.
