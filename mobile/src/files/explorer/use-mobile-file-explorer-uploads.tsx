@@ -8,7 +8,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
-  MOBILE_PICKED_FILE_MAX_BYTES,
   MobileFileTooLargeError,
   MobilePickedFilesBusyError
 } from '../../platform/media-picking/media-picker-contract'
@@ -64,7 +63,7 @@ export function useMobileFileExplorerUploads(args: {
                 ? t(
                     'files.fileExplorerUpload.tooLarge',
                     "Files over {{max}} MB can't be uploaded from the phone yet.",
-                    { max: Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024)) }
+                    { max: error.limitMb }
                   )
                 : error instanceof MobilePickedFilesBusyError
                   ? t(

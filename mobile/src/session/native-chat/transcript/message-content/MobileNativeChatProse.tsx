@@ -121,7 +121,8 @@ export function Prose({
       )
     }
     if (userMessage) {
-      return text ? (
+      // A message of only attachments has no text to draw; its chips follow.
+      return text.trim() ? (
         <MobileNativeChatMarkdown
           content={text}
           tone="userMessage"

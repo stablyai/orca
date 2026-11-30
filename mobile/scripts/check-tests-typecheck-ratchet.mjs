@@ -22,6 +22,10 @@ export const TESTS_OUTSIDE_PROGRAM = new Map([
   [
     'src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts',
     'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
+  ],
+  [
+    'src/files/attachments/mobile-file-upload-end-to-end.test.ts',
+    'Runs the host attachment store, whose Node timers do not typecheck in the RN program.'
   ]
 ])
 

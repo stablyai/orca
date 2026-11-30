@@ -1,4 +1,5 @@
 import { hasBinaryFileExtension } from '../../file-preview/binary-file-extensions'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
 import {
   chatAttachmentParts,
   isAbsoluteChatPath,
@@ -177,4 +178,65 @@ export function stripNativeChatAttachmentTokens(text: string): string {
 export function nativeChatAttachmentPaths(text: string): string[] {
   const parts = scanAttachmentParts(text)
   return parts ? [...new Set(parts.flatMap((part) => (part.path ? [part.path] : [])))] : []
+}
+
+const UPLOAD_ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+
+// A terminal chat writes the stored file's path as typed text: POSIX spaces escaped with a backslash, a Windows path as it is, in double quotes when it has a space.
+const REFERENCE_OR_PLAIN_UPLOAD_PATH = new RegExp(
+  [
+    /@"(?:\\"|[^"])*"|@'[^']*'|@[^\s]+/.source,
+    `"[a-z]:\\\\[^"]*?${AGENT_SESSION_ATTACHMENTS_DIR_NAME}\\\\${UPLOAD_ID}\\\\[^"\\\\]+"`,
+    `[a-z]:\\\\[^\\s"]*?${AGENT_SESSION_ATTACHMENTS_DIR_NAME}\\\\${UPLOAD_ID}\\\\[^\\s"\\\\]+`,
+    `(?:[a-z]:)?/(?:\\\\.|[^\\s\\\\])*?${AGENT_SESSION_ATTACHMENTS_DIR_NAME}/${UPLOAD_ID}/(?:\\\\.|[^\\s\\\\/])+`
+  ].join('|'),
+  'gi'
+)
+
+function uploadedFileTokenPath(token: string): string {
+  if (token.startsWith('@')) {
+    if (token[1] === '"') {
+      return token.slice(2, -1).replace(/\\"/g, '"')
+    }
+    return token[1] === "'" ? token.slice(2, -1) : token.slice(1)
+  }
+  if (token.startsWith('"')) {
+    return token.slice(1, -1)
+  }
+  return /^[a-z]:\\/i.test(token) ? token : token.replace(/\\(.)/g, '$1')
+}
+
+function uploadedFileParts(text: string): ChatAttachmentPart[] {
+  const parts: ChatAttachmentPart[] = []
+  let end = 0
+  for (const match of text.matchAll(REFERENCE_OR_PLAIN_UPLOAD_PATH)) {
+    const token = match[0]
+    const path = uploadedFileTokenPath(token)
+    if (token.length > 8192 || !isChatAttachmentStorePath(path)) {
+      continue
+    }
+    if (match.index > end) {
+      parts.push({ text: text.slice(end, match.index) })
+    }
+    parts.push({ text: token, path })
+    end = match.index + token.length
+  }
+  if (end < text.length) {
+    parts.push({ text: text.slice(end) })
+  }
+  return parts.length ? parts : [{ text }]
+}
+
+/** Every uploaded file a message references, binary or text, in first-seen order. */
+export function nativeChatUploadedFilePaths(text: string): string[] {
+  return [...new Set(uploadedFileParts(text).flatMap((part) => (part.path ? [part.path] : [])))]
+}
+
+/** The message text without its uploaded-file reference tokens, which the transcript draws as file chips. */
+export function nativeChatTextWithoutUploadedFiles(text: string): string {
+  return uploadedFileParts(text)
+    .filter((part) => part.path === undefined)
+    .map((part) => part.text)
+    .join('')
+    .trim()
 }

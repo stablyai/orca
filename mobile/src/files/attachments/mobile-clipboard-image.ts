@@ -72,7 +72,7 @@ export async function withMobileImageUploadRetry(
 }
 
 // A Wi-Fi/cellular switch drops or moves the connection under an upload; the same image goes again once it is back.
-async function canRetryUploadAfter(
+export async function canRetryUploadAfter(
   error: unknown,
   waitForReconnect: (() => Promise<boolean>) | undefined
 ): Promise<boolean> {
