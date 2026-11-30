@@ -13,7 +13,6 @@ import {
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { continueGoneChats } from './structured-agent-session-gone-chat-continuation'
 import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
@@ -95,21 +94,10 @@ export async function continueStructuredAgentSessionsAtLaunch(
           ? [{ sessionId, crashedRuntime: replaced.runtime }]
           : []
       })
-      if (cuts.length === 0) {
-        return new Set<string>()
+      if (cuts.length > 0) {
+        await deps.restartResume.adoptCrashCuts(cuts, deps.startedAt)
       }
-      await deps.restartResume.adoptCrashCuts(cuts, deps.startedAt)
-      const cut = new Set(cuts.map(({ sessionId }) => sessionId))
-      // Its agent ended after the cold batch ran (an ended agent replays first): continued here
-      // on its own, as that batch would have, when its replay left work unfinished.
-      for (const sessionId of await continueGoneChats(
-        deps,
-        [...cut],
-        STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER
-      )) {
-        cut.delete(sessionId)
-      }
-      return cut
+      return new Set(cuts.map(({ sessionId }) => sessionId))
     })
     .catch((error: unknown) => {
       console.warn('[agent-session] cutting kept chats whose agent ended failed', error)

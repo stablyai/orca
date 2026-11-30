@@ -118,11 +118,17 @@ function staleMutations(
     return byDeath.state === 'interrupted' ? byDeath : replacedVerdictFor(item)
   }
   const mutations = provenUnverifiedToolCallRevisions(items, input.deathEvidence, journal, replaced)
+  // Rows whose live background work this settles; the stop row reads them without rebuilding.
+  const lostWork = new Set<string>()
   for (const item of items) {
     // Honor existing personal Stop; only running turns need new evidence.
     const end = runningCallEnd(item.turnScope, (id) => journal.itemBody(id), verdictFor(item).state)
     const terminal = endedUnseenMessageBody(item.body) ?? terminalAgentJournalBody(item.body, end)
-    const body = lostLiveWorkJournalBody(terminal ?? item.body) ?? terminal
+    const lost = lostLiveWorkJournalBody(terminal ?? item.body)
+    if (lost) {
+      lostWork.add(item.itemId)
+    }
+    const body = lost ?? terminal
     if (body) {
       mutations.push({
         kind: 'item',
@@ -155,12 +161,12 @@ function staleMutations(
   const cutWork: { scope?: AgentJournalTurnScope } = {}
   const stopRow = staleStopRow(input, items, (item) => {
     const unverifiable = isUnverifiableTurn(item)
-    const lostWork = lostLiveWorkJournalBody(item.body) !== null
-    if (!unverifiable && !lostWork && !isInProgressStructuredAgentSessionItem(item)) {
+    const cutsWork = lostWork.has(item.itemId)
+    if (!unverifiable && !cutsWork && !isInProgressStructuredAgentSessionItem(item)) {
       return null
     }
     const cut = staleCutOf(item, unverifiable)
-    if (cut && lostWork && item.turnScope?.kind === 'turn') {
+    if (cut && cutsWork && item.turnScope?.kind === 'turn') {
       cutWork.scope = item.turnScope
     }
     return cut

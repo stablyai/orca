@@ -336,8 +336,6 @@ export function providerRelayReattached(chatKey: string): boolean {
   return child !== undefined && reattachedChildren.has(child) && child.exited === null
 }
 
-export const attachedProviderRelayChild = (chatKey: string) => attached.get(chatKey)
-
 /** True when quit should hand this chat's agent to the daemon rather than stop it. */
 export function hasAttachedProviderRelay(chatKey: string): boolean {
   const child = attached.get(chatKey)
