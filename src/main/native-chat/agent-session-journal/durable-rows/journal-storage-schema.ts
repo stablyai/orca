@@ -102,6 +102,7 @@ const orchestration = lazyZodSchema(() =>
             messageId: salvaged,
             runId: salvaged,
             from: salvaged,
+            type: salvaged,
             content: z
               .object({ subject: salvaged, body: salvaged, payload: salvaged })
               .nullable()
