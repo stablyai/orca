@@ -77,6 +77,7 @@ export function MobileNativeChatComposer({
   contextUsage = null,
   onAttachImage,
   onPasteImages,
+  fileActions,
   attachments = NO_ATTACHMENTS,
   onRemoveAttachment,
   isAttaching = false,
@@ -119,7 +120,8 @@ export function MobileNativeChatComposer({
   const onWebPaste = mobileNativeChatComposerPasteHandler({
     disabled: disabled || offline || editSession?.locked === true,
     onPasteImages,
-    onAttachPastedText: structured?.onAttachPastedText
+    onAttachPastedText: structured?.onAttachPastedText,
+    onPasteFiles: structured ? structured.onPasteFiles : onPasteImages && fileActions?.paste
   })
   // Only a structured chat's sends reach the host's mention context, as on the desktop.
   const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
@@ -340,7 +342,7 @@ export function MobileNativeChatComposer({
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
-                  onAttachFiles={structured?.onAttachFiles}
+                  onAttachFiles={structured?.onAttachFiles ?? fileActions?.attach}
                   structured={structured !== null}
                   isAttaching={isAttaching}
                   disabled={disabled || offline}
