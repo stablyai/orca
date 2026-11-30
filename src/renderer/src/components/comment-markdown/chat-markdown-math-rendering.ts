@@ -9,6 +9,10 @@ type Typeset = typeof typesetChatMath
 let loaded: Typeset | undefined
 let pending: Promise<Typeset | undefined> | undefined
 
+export function isChatMathTypesetterLoaded(): boolean {
+  return loaded !== undefined
+}
+
 export function useChatMathRendering(enabled: boolean): () => ReturnType<typeof rehypeChatMath> {
   const parsed = { complete: false }
   const [typeset, setTypeset] = useState(() => loaded)
