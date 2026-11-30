@@ -313,8 +313,7 @@ export class ProviderRelay {
     const paused = this.spoolPaused || this.readerBusy || (this.live && this.pending.full)
     if (paused !== this.readingPaused) {
       this.readingPaused = paused
-      const { stdout } = this.options.managed.child
-      void (paused ? stdout.pause() : stdout.resume())
+      this.options.managed.child.stdout[paused ? 'pause' : 'resume']()
     }
   }
 
