@@ -2,7 +2,7 @@
 // chats and for its daemon's kept agents alike, while still reaching every one of them.
 import { expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
-import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 function gauge() {
   let inFlight = 0
