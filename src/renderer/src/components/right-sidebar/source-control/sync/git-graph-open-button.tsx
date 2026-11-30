@@ -77,38 +77,32 @@ export function GitGraphOpenButton({
   }, [support, recheck])
   const label = t('auto.components.right.sidebar.SourceControl.gitGraphButton', 'Graph')
   const disabled = support !== true
-  const button = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      className="@max-[280px]/worktree-card:w-6"
-      disabled={disabled}
-      aria-label={label}
-      data-testid="source-control-git-graph-button"
-      onClick={(event) => {
-        if (onOpen) {
-          onOpen(toSourceControlRowOpenEvent(event))
-          return
-        }
-        void openGitGraph(worktreeId)
-      }}
-    >
-      <GitGraph className="size-3.5" />
-      <span className="@max-[280px]/worktree-card:hidden">{label}</span>
-    </Button>
-  )
-  // A disabled button needs a separate hover and keyboard target for its tooltip.
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {disabled ? (
-          <span className="inline-flex shrink-0" tabIndex={0}>
-            {button}
-          </span>
-        ) : (
-          button
-        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="@max-[280px]/worktree-card:w-6 aria-disabled:cursor-default aria-disabled:hover:bg-transparent aria-disabled:hover:text-inherit dark:aria-disabled:hover:bg-transparent"
+          aria-disabled={disabled || undefined}
+          aria-label={label}
+          data-testid="source-control-git-graph-button"
+          onClick={(event) => {
+            if (disabled) {
+              event.preventDefault()
+              return
+            }
+            if (onOpen) {
+              onOpen(toSourceControlRowOpenEvent(event))
+              return
+            }
+            void openGitGraph(worktreeId)
+          }}
+        >
+          <GitGraph className="size-3.5" />
+          <span className="@max-[280px]/worktree-card:hidden">{label}</span>
+        </Button>
       </TooltipTrigger>
       <TooltipContent>
         {support === false ? gitGraphUpdateMessage(worktreeId, t) : label}
