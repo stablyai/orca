@@ -49,11 +49,14 @@ export const shellApi = {
   pathExists: (path: string, options?: { wakeWslDistro?: boolean }): Promise<boolean> =>
     ipcRenderer.invoke('shell:pathExists', path, options),
 
-  pickAttachment: (): Promise<string | null> => ipcRenderer.invoke('shell:pickAttachment'),
+  pickAttachment: (args?: { defaultPath?: string }): Promise<string | null> =>
+    ipcRenderer.invoke('shell:pickAttachment', args),
 
-  pickAttachments: (): Promise<string[]> => ipcRenderer.invoke('shell:pickAttachments'),
+  pickAttachments: (args?: { defaultPath?: string }): Promise<string[]> =>
+    ipcRenderer.invoke('shell:pickAttachments', args),
 
-  pickImage: (): Promise<string | null> => ipcRenderer.invoke('shell:pickImage'),
+  pickImage: (args?: { defaultPath?: string }): Promise<string | null> =>
+    ipcRenderer.invoke('shell:pickImage', args),
 
   pickRepoIconImage: (): Promise<RepoIconPickResult> =>
     ipcRenderer.invoke('shell:pickRepoIconImage'),

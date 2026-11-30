@@ -39,6 +39,7 @@ import {
 } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
+import { registerAttachmentPickerHandlers } from './attachment-picker-handlers'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
@@ -231,49 +232,7 @@ export function registerShellHandlers(
     }
   )
 
-  // Native dialogs avoid Electron prompt/file-input reliability issues.
-  ipc.handle('shell:pickAttachment', async (event): Promise<string | null> => {
-    const result = await showSingleFlightOpenDialog(
-      {
-        properties: ['openFile']
-      },
-      BrowserWindow.fromWebContents(event.sender)
-    )
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
-    }
-    return result.filePaths[0]
-  })
-
-  // Keep single-file callers, including interpreter selection, on pickAttachment.
-  ipc.handle('shell:pickAttachments', async (event): Promise<string[]> => {
-    const result = await showSingleFlightOpenDialog(
-      {
-        properties: ['openFile', 'multiSelections']
-      },
-      BrowserWindow.fromWebContents(event.sender)
-    )
-    return result.canceled ? [] : result.filePaths
-  })
-
-  ipc.handle('shell:pickImage', async (event): Promise<string | null> => {
-    const result = await showSingleFlightOpenDialog(
-      {
-        properties: ['openFile'],
-        filters: [
-          {
-            name: translateMain('native.dialog.images', 'Images'),
-            extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico']
-          }
-        ]
-      },
-      BrowserWindow.fromWebContents(event.sender)
-    )
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
-    }
-    return result.filePaths[0]
-  })
+  registerAttachmentPickerHandlers(ipc)
 
   ipc.handle('shell:pickRepoIconImage', async (event): Promise<RepoIconPickResult> => {
     const result = await showSingleFlightOpenDialog(
