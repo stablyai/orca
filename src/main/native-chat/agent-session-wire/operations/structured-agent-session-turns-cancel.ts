@@ -202,12 +202,12 @@ async function cancelAndNote(
     const dispatchStatus = await latestJournalDispatchObservation(ctx.journal, ctx.fence)
     if (input.workerInterrupt) {
       try {
-        input.workerInterrupt.requireCurrent()
-      } catch {
+        input.workerInterrupt.beforeInterrupt()
+      } catch (error) {
         return refuseWorkerChatInterrupt(
           ctx,
           input.turnId,
-          'The worker changed before the interrupt.'
+          error instanceof Error ? error.message : 'The worker changed before the interrupt.'
         )
       }
     }

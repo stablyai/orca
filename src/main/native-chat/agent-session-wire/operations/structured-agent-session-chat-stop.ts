@@ -226,7 +226,7 @@ export function mutateWithChatStop<TValue>(
     ) {
       return { ok: true, value: { ...named, cancelled: false } }
     }
-    workerInterrupt?.requireCurrent()
+    workerInterrupt?.beforeInterrupt()
     const previouslyStopped =
       target.turnId !== null &&
       isStructuredAgentSessionCommandTurnId(target.turnId) &&

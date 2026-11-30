@@ -4,13 +4,14 @@ import { readContextStructuredAgentSessionTurn } from '../observations/structure
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { settleTakenStop } from './structured-agent-session-taken-stop-settle'
 
-const WORKER_INTERRUPT_GRACE_MS = 5_000
+export const WORKER_INTERRUPT_GRACE_MS = 5_000
 
 export type StructuredWorkerInterruptResult =
   | { state: 'settled' }
   | { state: 'restarting'; graceMs: number }
 
 export type StructuredWorkerInterrupt = {
+  beforeInterrupt: () => void
   requireCurrent: () => void
   onResult: (result: StructuredWorkerInterruptResult) => void
 }
