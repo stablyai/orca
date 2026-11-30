@@ -3,7 +3,7 @@ import Markdown from 'react-markdown'
 import { unified, type Processor } from 'unified'
 import remarkParse from 'remark-parse'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
-import { useChatMathRendering } from './chat-markdown-math-rendering'
+import { isChatMathTypesetterLoaded, useChatMathRendering } from './chat-markdown-math-rendering'
 import { rehypeWordFade } from './comment-markdown-word-fade'
 import {
   CommentMarkdownClosingFenceContext,
@@ -11,8 +11,7 @@ import {
 } from './comment-markdown-code-fence'
 import {
   MAX_CACHED_HAST_SOURCE_LENGTH,
-  renderCachedCommentMarkdown,
-  stableMarkdownOptionId
+  renderCachedCommentMarkdown
 } from './comment-markdown-hast-cache'
 import {
   splitMarkdownTopLevelBlocks,
@@ -130,15 +129,19 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
         : createClosingFenceCheck(authoredCodeFenceSource, drawn),
     [authoredCodeFenceSource, drawn]
   )
+  const mathLoaded = isChatMathTypesetterLoaded()
+  const needsUnloadedMath =
+    math && !mathLoaded && (drawn.includes('$') || drawn.includes('\\(') || drawn.includes('\\['))
   const canUseHastCache =
     cacheKeyPrefix !== undefined &&
     !block?.tree &&
     fadeFrom === undefined &&
+    !needsUnloadedMath &&
     drawn.length <= MAX_CACHED_HAST_SOURCE_LENGTH
-  const mathPluginId = math ? stableMarkdownOptionId(renderMath) : 0
+  const mathCacheFlag = math ? (mathLoaded ? 'm1' : 'm0') : 'm-'
   const markdown = canUseHastCache ? (
     renderCachedCommentMarkdown({
-      cacheKey: `${cacheKeyPrefix}:${mathPluginId}\0${drawn}`,
+      cacheKey: `${cacheKeyPrefix}:${mathCacheFlag}\0${drawn}`,
       source: drawn,
       remarkPlugins: props.remarkPlugins ?? [],
       rehypePlugins: plugins,
