@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+      "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
     },
@@ -527,6 +529,8 @@
       "canContinue": "你可以在此对话中继续",
       "crash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
       "quit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
+      "reboot": "{{machine}} 在此回复进行期间重新启动了。",
+      "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
       "remote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
       "unnamedServer": "远程服务器",
       "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动"
@@ -1612,6 +1616,11 @@
       "disableLineWrap": "关闭自动换行",
       "codeLabel": "代码"
     },
+    "markdownCarousel": {
+      "label": "图集",
+      "previous": "上一张图片",
+      "next": "下一张图片"
+    },
     "markdownCallout": {
       "note": "备注",
       "tip": "提示",
@@ -2600,7 +2609,8 @@
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
       "upToDate": "已是最新",
-      "alreadyCurrent": "Orca 已是最新版本"
+      "alreadyCurrent": "Orca 已是最新版本",
+      "updateComputerFirst": "请先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",
@@ -3293,7 +3303,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "关闭工作区创建警告",
-      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。"
+      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "关闭更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行添加注释",
@@ -5534,7 +5545,7 @@
       "downloadFailed": "无法从此主机下载最新版本的应用",
       "hostProfileUnreadable": "无法在此设备上读取此主机的信息。请重试",
       "isolationUnavailable": "此设备的 WebView 版本过旧，无法安全打开工作区",
-      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 101 及以上版本。请在 Play 商店中更新，或在“开发者选项 > WebView 实现”中选择较新的版本",
+      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 99 及以上版本。请在 Play 商店中更新，或在“开发者选项 > WebView 实现”中选择较新的版本",
       "webViewInUse": "此设备使用的是 {{name}} {{version}}",
       "openingWorkspace": "正在打开工作区",
       "renderProcessGone": "工作区已停止响应",
@@ -6926,6 +6937,14 @@
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
         "made": "添加了此事项",
         "linked": "关联了 {{links}}",
+        "openChat": "打开聊天",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "waitExpired": "等待 {{name}} 未唤醒即已过期",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
+        "waitWoke": "等待 {{name}} 已唤醒",
+        "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
+        "setWait": "设置了等待 {{name}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "工作者已启动：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -6970,7 +6989,7 @@
         "fileOutside": "{{path}} 不在此 bot 的文件夹中",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
-        "automationEnded": "已结束"
+        "watchingPr": "正在关注 PR #{{number}}"
       },
       "open": {
         "failed": "无法打开此事项",
@@ -7662,6 +7681,7 @@
         "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
         "slackUnavailable": "Slack 未响应。请重试",
         "slackRefused": "Slack 拒绝设置该应用",
+        "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
         "notInstalled": "请先将此 bot 添加到 Slack",

@@ -223,12 +223,10 @@ export async function botToolProblems(
   // Codex runs the owner's stdio server of a taken name instead, even for a tool Orca signs in to.
   const ownerStdioNames = cli.agent === 'codex' ? await codexStdioToolNames(cli) : new Set<string>()
   const taken = codexTakenToolProblems(scoped, ownerStdioNames)
-  // A tool Orca signs in to has its state from Orca's own store; checking it would start it.
-  const readOAuth = botToolCredentialsReader(cli.folder).oauth
+  const { oauth, unreadable } = botToolCredentialsReader(cli.folder)
+  const skipCred = (id: string | undefined) => Boolean(id && (oauth(id) || unreadable(id)))
   const servers = scoped.filter(
-    (server) =>
-      !Object.hasOwn(taken, server.name) &&
-      !('url' in server && server.credential && readOAuth(server.credential))
+    (s) => !Object.hasOwn(taken, s.name) && !('url' in s && skipCred(s.credential))
   )
   // Another agent has no CLI check, so its rows show no problem, as a Claude or Codex row it confirmed.
   if (servers.length === 0 || !hasBotToolsCli(cli)) {

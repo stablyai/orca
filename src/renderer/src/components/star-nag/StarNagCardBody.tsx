@@ -45,7 +45,8 @@ export function StarNagCardBody({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      // Why: menus, dialogs and the chat composer consume Escape with preventDefault but still bubble here.
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         handleClose()
       }
     }
