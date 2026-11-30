@@ -9,7 +9,11 @@ import type {
 } from '../providers/structured-agent-session-adapter-stop'
 
 import { structuredAgentSessionStopNoteIdentity } from './structured-agent-session-command-turn'
-import { readCancelTarget, type AcceptedChatStop } from './structured-agent-session-cancel-target'
+import {
+  readCancelTarget,
+  stillRunsStoppedTurn,
+  type AcceptedChatStop
+} from './structured-agent-session-cancel-target'
 import {
   answerCancelOfSettledPrompt,
   validatePendingPrompt
@@ -35,16 +39,6 @@ export async function isMainAgentWorking(
   ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'currentWork' | 'readWork'>
 ): Promise<boolean> {
   return (await readContextStructuredAgentSessionTurn(ctx)).working
-}
-
-/** Never kill a different turn; child exit reads at rest even while its cleanup waits behind Stop. */
-async function stillRunsStoppedTurn(
-  ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'currentWork' | 'readWork'>,
-  stoppedTurnId: string | null
-): Promise<boolean> {
-  const { working, activeTurnId } = await readContextStructuredAgentSessionTurn(ctx)
-  // Working without an open turn after the captured turn means a later send.
-  return working && (stoppedTurnId === null || activeTurnId === stoppedTurnId)
 }
 
 /** The row for a Stop the provider declined, in its words when it gave any. One that could not

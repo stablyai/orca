@@ -11,7 +11,6 @@ import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/st
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { ensureSessionWorkerRecords } from '../worker/observation/session-worker-observation'
-
 import { prepareTerminalInterrupt } from './terminal-worker-turn-interrupt'
 import {
   IDLE,
@@ -21,6 +20,7 @@ import {
   WorkerInterruptRefusal,
   type InterruptTurn
 } from './worker-interrupt-receipts'
+
 const INTERRUPT_AND_WAKE_TIMEOUT_MS = 20_000
 const activeInterrupts = new WeakMap<OrchestrationDb, Set<string>>()
 
@@ -204,7 +204,9 @@ async function prepareChatInterrupt(
     throw refuseWorkerInterrupt('The worker chat host is unavailable.')
   }
   const fence = host.deps.store.getConversation(sessionId)?.currentFence
-  const work = await host.reads.workerInterruptTurn(sessionId, preparationSignal).catch((error: unknown) => {
+  const work = await host.reads
+    .workerInterruptTurn(sessionId, preparationSignal)
+    .catch((error: unknown) => {
       throw refuseWorkerInterrupt(
         error instanceof Error && error.name === 'TimeoutError'
           ? `Orca could not read the current turn within ${ORDERED_WORK_READ_MS / 1_000} second.`

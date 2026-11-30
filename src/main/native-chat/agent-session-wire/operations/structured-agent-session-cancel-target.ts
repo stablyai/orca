@@ -54,3 +54,13 @@ export async function readCancelTarget(
       (await structuredAgentSessionCommandWasStopped(ctx.journal, liveTurnId)))
   return { turnScope, stoppedTurnId, namesTurnNotLive, runningCommand, stoppedBefore }
 }
+
+/** Never kill a different turn; child exit reads at rest even while its cleanup waits behind Stop. */
+export async function stillRunsStoppedTurn(
+  ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'currentWork' | 'readWork'>,
+  stoppedTurnId: string | null
+): Promise<boolean> {
+  const { working, activeTurnId } = await readContextStructuredAgentSessionTurn(ctx)
+  // Working without an open turn after the captured turn means a later send.
+  return working && (stoppedTurnId === null || activeTurnId === stoppedTurnId)
+}
