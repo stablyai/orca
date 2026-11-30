@@ -37,6 +37,7 @@ import { useSettingsHostLabel } from '@/components/settings/host-scope/use-host-
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import { useStructuredAgentSessionHostExecutionPhase } from '../session/status/structured-agent-session-status-hooks'
 import { mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
+import { NativeChatMcpTrayFailure } from './NativeChatMcpTrayFailure'
 import {
   NativeChatMcpServerRow,
   PendingLabel,
@@ -204,10 +205,7 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             className={cn('min-w-0 flex-1', props.state.result?.status !== 'failed' && 'truncate')}
           >
             <span className="font-medium text-foreground">{title}</span>
-            <div
-              className={props.state.result?.status === 'failed' ? undefined : 'inline'}
-              aria-live="polite"
-            >
+            <div className="inline" aria-live="polite">
               <McpTrayStatus {...props} />
             </div>
           </div>
@@ -310,7 +308,7 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
           : null
   if (line !== null) {
     if (state.result.status === 'failed') {
-      return <McpTrayFailure message={line} />
+      return <NativeChatMcpTrayFailure message={line} />
     }
     return (
       <>
@@ -332,40 +330,6 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
       ))}
       {checkingBadge}
     </>
-  )
-}
-
-function McpTrayFailure({ message }: { message: string }): React.JSX.Element {
-  const t = useTranslate()
-  const region = useRef<HTMLDivElement>(null)
-  const content = useRef<HTMLDivElement>(null)
-  const [overflows, setOverflows] = useState(false)
-  useEffect(() => {
-    const node = region.current
-    const text = content.current
-    if (!node || !text) {
-      return
-    }
-    const measure = (): void => setOverflows(node.scrollHeight > node.clientHeight)
-    measure()
-    if (typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    observer.observe(text)
-    return () => observer.disconnect()
-  }, [message])
-  return (
-    <div
-      ref={region}
-      role="region"
-      aria-label={t('auto.components.sidebar.AutoRenameFailedDialog.74fc00776f', 'Error details')}
-      tabIndex={overflows ? 0 : undefined}
-      className="scrollbar-sleek max-h-21 overflow-y-auto rounded-sm p-0.5 break-words text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-    >
-      <div ref={content}>{message}</div>
-    </div>
   )
 }
 

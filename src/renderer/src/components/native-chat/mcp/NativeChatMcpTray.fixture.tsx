@@ -69,20 +69,30 @@ function fixture(
     width?: number
     shortViewport?: boolean
     language?: 'en' | 'de' | 'ru'
+    focusFailure?: boolean
   } = {}
 ) {
   return defineFixture({
     width: options.width ?? 640,
-    interact: options.language
-      ? async () => {
-          const language = options.language!
-          await loadRendererUiLanguage(language)
-          useAppStore.setState(({ settings }) =>
-            settings ? { settings: { ...settings, uiLanguage: language } } : {}
-          )
-          await i18n.changeLanguage(language)
+    interact: async (frame) => {
+      const language = options.language ?? 'en'
+      await loadRendererUiLanguage(language)
+      useAppStore.setState(({ settings }) =>
+        settings ? { settings: { ...settings, uiLanguage: language } } : {}
+      )
+      await i18n.changeLanguage(language)
+      if (options.focusFailure) {
+        for (let attempt = 0; attempt < 120; attempt++) {
+          const region = frame.querySelector<HTMLElement>('[role="region"][tabindex="0"]')
+          if (region) {
+            region.focus({ focusVisible: true })
+            return
+          }
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         }
-      : undefined,
+        throw new Error('Failure region did not become focusable')
+      }
+    },
     render: () => (
       <div
         className={
@@ -197,6 +207,10 @@ export const failedVeryLong360Short = fixture(
     }
   },
   { width: 360, shortViewport: true, manageable: true, language: 'en' }
+)
+export const failedFocused360 = fixture(
+  { result: { status: 'failed', message: 'The connection to the host timed out. '.repeat(8) } },
+  { width: 360, shortViewport: true, manageable: true, focusFailure: true }
 )
 export const failedGerman360 = fixture(
   { result: { status: 'failed', message: null } },
