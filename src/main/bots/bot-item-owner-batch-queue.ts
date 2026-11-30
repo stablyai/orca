@@ -67,11 +67,13 @@ function pumpBatchQueue<TValue>(state: CoalescedBatchState<TValue>): void {
         return false
       }
       if (state.cache.has(key)) {
+        entry.cancelled = true
         if (state.inFlight.get(key) === entry) {
           state.inFlight.delete(key)
         }
-        entry.resolve(lruGet(state.cache, key))
         next.entries.delete(key)
+        next.liveEntries = Math.max(0, next.liveEntries - 1)
+        entry.resolve(lruGet(state.cache, key))
         return false
       }
       return true

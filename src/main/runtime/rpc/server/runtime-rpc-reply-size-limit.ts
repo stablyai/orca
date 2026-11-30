@@ -61,21 +61,43 @@ function stripOptionalOwnerFromItems(items: unknown): boolean {
   return changed
 }
 
-// Upper bound for one JSON-encoded BotItemOwner field (200-unit botId + 200-unit name, worst-case 6 bytes/unit escaping, plus wrapper).
-const MAX_BYTES_PER_OWNER_FIELD = 200 * 6 + 200 * 6 + 64
-
-function countMarkerOccurrences(text: string, marker: string, maxNeeded: number): number {
-  let count = 0
+/** Measure exact UTF-8 bytes of flat `marker...}` JSON objects (plus leading comma) up to `targetBytes`. */
+function measureMarkerObjectBytes(text: string, marker: string, targetBytes: number): number {
+  let saved = 0
   let pos = 0
-  while (count < maxNeeded) {
-    const idx = text.indexOf(marker, pos)
-    if (idx === -1) {
+  while (saved < targetBytes) {
+    const start = text.indexOf(marker, pos)
+    if (start === -1) {
       break
     }
-    count++
-    pos = idx + marker.length
+    let i = start + marker.length
+    let inString = false
+    let depth = 1
+    while (i < text.length && depth > 0) {
+      const ch = text.charCodeAt(i)
+      if (inString) {
+        if (ch === 92) {
+          i += 2
+          continue
+        }
+        if (ch === 34) {
+          inString = false
+        }
+      } else if (ch === 34) {
+        inString = true
+      } else if (ch === 123) {
+        depth++
+      } else if (ch === 125) {
+        depth--
+      }
+      i++
+    }
+    if (depth === 0) {
+      saved += Buffer.byteLength(text.slice(start, i), 'utf8') + 1
+    }
+    pos = i
   }
-  return count
+  return saved
 }
 
 /** Only runs when an oversize remote RPC reply (>4 MiB) could not be staged: drops display-only itemOwner/owner before retrying or refusing. */
@@ -89,14 +111,13 @@ function trimOptionalItemOwnerFromOversizeReply(
     return null
   }
   if (minBytesToSave > 0) {
-    const minMarkersNeeded = Math.ceil(minBytesToSave / MAX_BYTES_PER_OWNER_FIELD)
-    const itemMarkers = hasItemOwner
-      ? countMarkerOccurrences(response, '"itemOwner":{', minMarkersNeeded)
+    const itemBytes = hasItemOwner
+      ? measureMarkerObjectBytes(response, '"itemOwner":{', minBytesToSave)
       : 0
-    const remaining = minMarkersNeeded - itemMarkers
-    const noteMarkers =
-      remaining > 0 && hasNoteOwner ? countMarkerOccurrences(response, '"owner":{', remaining) : 0
-    if (itemMarkers + noteMarkers < minMarkersNeeded) {
+    const remaining = minBytesToSave - itemBytes
+    const noteBytes =
+      remaining > 0 && hasNoteOwner ? measureMarkerObjectBytes(response, '"owner":{', remaining) : 0
+    if (itemBytes + noteBytes < minBytesToSave) {
       return null
     }
   }
