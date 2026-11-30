@@ -199,7 +199,7 @@ export function MobileBotItemCommentBox({
     })
   const photos = useBotDraftImages({
     client,
-    draftKey: item.uid,
+    draftKey: key,
     sessionId: attachTo,
     editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
     showToast
