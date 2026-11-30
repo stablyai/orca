@@ -8,6 +8,8 @@ import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
+import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
   formatOrcaSessionAddress,
@@ -111,6 +113,13 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     const agent = provider && isBotAgent(provider) ? provider : bot.agent
     const focus = params.focus === true
     await showBotSessionTab(runtime, { ...bot, agent }, chat.sessionId, { activate: focus })
+    // The window follows a listed chat only when asked (#5435); a paired device moves only its own view.
+    if (focus && agentLaunchMovesHostWindow(context)) {
+      runtime.focusLaunchedChatInHostWindow(
+        folderWorkspaceKey(bot.folderWorkspaceId),
+        chat.sessionId
+      )
+    }
     return { bot: bot.name, chatId, sessionId: chat.sessionId, title: chat.title, focused: focus }
   }
 })
