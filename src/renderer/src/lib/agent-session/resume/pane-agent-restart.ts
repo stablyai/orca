@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '@/store/types'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -32,21 +33,28 @@ type PaneAgentRestartSource = {
   sessionlessLaunchConfig?: SleepingAgentLaunchConfig
 }
 
-/** Restarts one of a tab's panes in place; false when that pane is not mounted here. */
-type PaneAgentRestartExecutor = (leafId: string, startup: PaneAgentRestartStartup) => boolean
+/** The paired host's terminal a pane shows; that host owns its shell and so its restart. */
+type PaneHostTerminal = { environmentId: string; handle: string }
+
+type PaneAgentRestartExecutor = {
+  /** Restarts one of a tab's panes in place; false when that pane is not mounted here. */
+  run: (leafId: string, startup: PaneAgentRestartStartup) => boolean
+  hostTerminal: (leafId: string) => PaneHostTerminal | null
+}
 
 const executors = new Map<string, PaneAgentRestartExecutor>()
 // Why: an exit can drop the pane's status row, which held the session and launch recipe.
 const lastRunningByPaneKey = new Map<string, PaneAgentRestartSource>()
 const REMEMBERED_PANES_MAX = 256
+const HOST_RESTART_TIMEOUT_MS = 20_000
 
 export function registerPaneAgentRestartExecutor(
   tabId: string,
-  run: PaneAgentRestartExecutor
+  executor: PaneAgentRestartExecutor
 ): () => void {
-  executors.set(tabId, run)
+  executors.set(tabId, executor)
   return () => {
-    if (executors.get(tabId) === run) {
+    if (executors.get(tabId) === executor) {
       executors.delete(tabId)
     }
   }
@@ -173,21 +181,28 @@ export function canResumePaneAgent(request: Omit<PaneAgentRestartRequest, 'mode'
 }
 
 /** Restarts the pane's agent in its own pane, as an account switch does: resumed or fresh. */
-export function restartPaneAgent(request: PaneAgentRestartRequest): PaneAgentRestartResult {
+export async function restartPaneAgent(
+  request: PaneAgentRestartRequest
+): Promise<PaneAgentRestartResult> {
   const refuse = (reason: PaneAgentRestartRefusal): PaneAgentRestartResult => ({
     ok: false,
     reason
   })
   const pane = parsePaneKey(request.paneKey)
-  const run = pane ? executors.get(pane.tabId) : undefined
+  const executor = pane ? executors.get(pane.tabId) : undefined
   const state = useAppStore.getState()
   const tabEntry = pane
     ? Object.entries(state.tabsByWorktree)
         .map(([worktreeId, tabs]) => ({ worktreeId, tab: tabs.find((t) => t.id === pane.tabId) }))
         .find((candidate) => candidate.tab)
     : undefined
-  if (!pane || !run || !tabEntry?.tab) {
+  if (!pane || !executor || !tabEntry?.tab) {
     return refuse('pane_unavailable')
+  }
+  // Why: restarting here would only reattach to the host's live shell, never stopping it.
+  const hostTerminal = executor.hostTerminal(pane.leafId)
+  if (hostTerminal) {
+    return restartPaneAgentOnHost(hostTerminal, request)
   }
   const source = resolveRestartSource(state, request)
   if (!source) {
@@ -227,8 +242,31 @@ export function restartPaneAgent(request: PaneAgentRestartRequest): PaneAgentRes
     return refuse(request.mode === 'resume' ? 'no_resume' : 'no_launch_command')
   }
   try {
-    return run(pane.leafId, startup) ? { ok: true } : refuse('pane_unavailable')
+    return executor.run(pane.leafId, startup) ? { ok: true } : refuse('pane_unavailable')
   } catch {
     return refuse('failed')
+  }
+}
+
+async function restartPaneAgentOnHost(
+  { environmentId, handle }: PaneHostTerminal,
+  request: PaneAgentRestartRequest
+): Promise<PaneAgentRestartResult> {
+  try {
+    const { restart } = await callRuntimeRpc<{ restart: PaneAgentRestartResult }>(
+      { kind: 'environment', environmentId },
+      'terminal.restartAgent',
+      {
+        terminal: handle,
+        mode: request.mode,
+        agent: request.agent,
+        sessionId: request.sessionId,
+        transcriptPath: request.transcriptPath
+      },
+      { timeoutMs: HOST_RESTART_TIMEOUT_MS }
+    )
+    return restart
+  } catch {
+    return { ok: false, reason: 'failed' }
   }
 }

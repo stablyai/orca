@@ -16,13 +16,11 @@ export function registerPaneAgentRestartIpcBridge(unsubs: (() => void)[]): void 
   )
   unsubs.push(
     window.api.ui.onRequestPaneAgentRestart(({ requestId, ...request }) => {
-      let result: PaneAgentRestartResult = { ok: false, reason: 'failed' }
-      try {
-        result = restartPaneAgent(request)
-      } finally {
-        // Why: main holds the caller's RPC open until this reply, so a throw must still answer.
-        window.api.ui.replyPaneAgentRestart({ requestId, result })
-      }
+      // Why: main holds the caller's RPC open until this reply, so a throw must still answer.
+      const failed: PaneAgentRestartResult = { ok: false, reason: 'failed' }
+      void restartPaneAgent(request)
+        .catch(() => failed)
+        .then((result) => window.api.ui.replyPaneAgentRestart({ requestId, result }))
     })
   )
 }
