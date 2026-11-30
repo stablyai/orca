@@ -105,7 +105,9 @@ export function PRSubmitReviewPopover({
             void submit()
           }}
         >
+          {/* Why: locked while sending, so a success can't clear text typed after the review left. */}
           <Textarea
+            disabled={pending}
             value={body}
             onChange={(changeEvent) => setBody(changeEvent.target.value)}
             placeholder={t('auto.components.PullRequestPage.reviewPlaceholder', 'Leave a comment')}
@@ -113,6 +115,7 @@ export function PRSubmitReviewPopover({
             className="min-h-24"
           />
           <RadioGroup
+            disabled={pending}
             value={event}
             onValueChange={(value) => {
               if (isReviewEvent(value)) {

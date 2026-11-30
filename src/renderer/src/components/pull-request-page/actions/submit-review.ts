@@ -39,7 +39,6 @@ export async function submitPullRequestReview(args: {
   onMutated: () => void
 }): Promise<boolean> {
   args.setReviewPending(true)
-  let submitted = false
   try {
     let result: Awaited<ReturnType<typeof window.api.gh.submitPRReview>>
     if (args.reviewTarget.kind === 'environment') {
@@ -77,7 +76,6 @@ export async function submitPullRequestReview(args: {
       toast.error(codeHostErrorText(result))
       return false
     }
-    submitted = true
     toast.success(submittedMessage(args.event))
     return true
   } catch (err) {
@@ -89,8 +87,7 @@ export async function submitPullRequestReview(args: {
     return false
   } finally {
     args.setReviewPending(false)
-    if (submitted) {
-      args.onMutated()
-    }
+    // Why: a timeout doesn't prove GitHub rejected the review; reread so the page shows what landed.
+    args.onMutated()
   }
 }
