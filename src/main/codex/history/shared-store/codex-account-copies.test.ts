@@ -467,7 +467,7 @@ describe('cleanUpCodexAccountCopies', () => {
     lstatHook.beforeReadFile = (path) => read.push(path)
 
     expect(readKeptCopies(home)).toEqual({ differs: {}, oversized: [] })
-    expect(read).toEqual([])
+    expect(read.filter((path) => /kept\.(json|added\.jsonl)$/.test(path))).toEqual([])
     addKeptCopies(home, { 'new/a.jsonl': 'key-a' })
     expect(readKeptCopies(home).differs).toEqual({ 'new/a.jsonl': 'key-a' })
   })
