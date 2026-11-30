@@ -31,8 +31,11 @@ describe('ACP private temp folders', () => {
     )
     const root = dirname(temp.env.TMPDIR)
     expect(basename(temp.env.TMPDIR)).toBe(folder('new-chat'))
-    const left = new Set([...(await readdir(dataRoot)), ...(await readdir(root))])
-    expect([...left].sort()).toEqual([folder('kept-chat')])
+    // The chat folders' sweep runs beside the launch, which never waits on the daemons' lists.
+    await vi.waitFor(async () => {
+      const left = new Set([...(await readdir(dataRoot)), ...(await readdir(root))])
+      expect([...left].sort()).toEqual([folder('kept-chat')])
+    })
     expect(await readdir(join(dataRoot, folder('kept-chat')))).toEqual(['agent.sock'])
     // A fresh spawn of the chat starts in its emptied folder.
     await mkdir(temp.env.TMPDIR, { recursive: true })

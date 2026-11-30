@@ -207,9 +207,25 @@ export function restorableAcpSession(
   )
 }
 
-/** A short digest of a launch's sign-in settings; it says nothing of the key itself. */
-const acpLaunchAuthDigest = (auth: unknown): string =>
-  createHash('sha256').update(JSON.stringify(auth)).digest('hex').slice(0, 12)
+/** Where agy reads its sign-in from: Orca's saved key, project and location, and the shell's. */
+const AGY_SIGN_IN_ENV = /^(GEMINI_|GOOGLE_|CLOUDSDK_)/
+
+/** A short digest of the sign-in a launch hands agy (its setting and the variables carrying the
+ *  key and project); it says nothing of the key itself. */
+function acpLaunchAuthDigest(
+  launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'env' | 'envToDelete'>
+): string | undefined {
+  if (!launch.antigravityChatAuth) {
+    return undefined
+  }
+  const signIn = Object.entries(launch.env)
+    .filter(([key]) => AGY_SIGN_IN_ENV.test(key) && !launch.envToDelete.includes(key))
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+  return createHash('sha256')
+    .update(JSON.stringify([launch.antigravityChatAuth, signIn]))
+    .digest('hex')
+    .slice(0, 12)
+}
 
 /** A relayed ACP agent with the prompt turns its ack floor reads. */
 export type AcpRelayedProcess = RelayedProviderProcess & {
@@ -241,6 +257,8 @@ export async function launchRelayedAcpAgent(
     | 'toolsKey'
     | 'spec'
     | 'antigravityChatAuth'
+    | 'env'
+    | 'envToDelete'
     | 'preparedAccount'
   >,
   processLaunch: ProviderProcessLaunch,
@@ -257,7 +275,7 @@ export async function launchRelayedAcpAgent(
   // it, and owes a fresh agent at its next send.
   const appBound = launch.appBoundGrants === true || launch.toolFree !== undefined
   // A saved key or project changed while Orca was closed reaches only a fresh agent.
-  const auth = launch.antigravityChatAuth && acpLaunchAuthDigest(launch.antigravityChatAuth)
+  const auth = acpLaunchAuthDigest(launch)
   const refuse = async (refused: unknown): Promise<never> => {
     // Nothing of this launch ran, so its files go.
     await launch.release?.().catch(() => undefined)

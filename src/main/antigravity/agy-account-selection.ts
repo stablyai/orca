@@ -2,15 +2,17 @@
 // inside one home, so the home can't tell; the selected saved account names it. A chat that
 // launched on another account moves to the selected one at its next send.
 
+import { providerRelayRunningChats } from '../provider-relay/provider-relay-running-chats'
+
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
   accounts: readonly { id: string; email: string | null }[]
 }
-/** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
-/** How long an exit the host couldn't prove still counts its agy as running. */
-const UNPROVEN_EXIT_HOLD_MS = 5 * 60_000
+/** How often an exit the host couldn't prove is checked against the terminal hosts' lists. */
+const UNPROVEN_EXIT_RECHECK_MS = 2 * 60_000
 
+/** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
 type Process = { onExit(listener: (exit?: { outcomeLost?: true }) => void): void }
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
  *  why they differ. */
@@ -28,9 +30,11 @@ export class AgyAccountSelection {
   private readVault: (() => Promise<unknown>) | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
-  /** A chat's agy whose exit the host couldn't prove: counted until that chat's next agy spawns. */
+  /** A chat's agy whose exit the host couldn't prove: counted until that chat's next agy spawns or
+   *  every terminal host lists none running for the chat. */
   private readonly unproven = new Map<string, Process>()
   private readonly chats = new Map<Process, string>()
+  private readonly exited = new WeakSet<Process>()
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on, until one reaches it or
@@ -108,19 +112,39 @@ export class AgyAccountSelection {
       const chat = this.chats.get(process)
       this.chats.delete(process)
       // Still counted as running: no restore of the selected login is trusted over it.
+      this.exited.add(process)
       if (exit?.outcomeLost && chat !== undefined && this.processes.has(process)) {
         this.unproven.set(chat, process)
-        // Why: a chat never sent to again would otherwise block the selected login's restore forever.
-        setTimeout(() => {
-          if (this.unproven.get(chat) === process) {
-            this.unproven.delete(chat)
-            this.ended(process)
-          }
-        }, UNPROVEN_EXIT_HOLD_MS).unref?.()
+        this.recheckUnproven(chat, process)
         return
       }
       this.ended(process)
     })
+  }
+
+  // Why: a chat never sent to again would otherwise block the selected login's restore forever; a
+  // timer alone could restore it under an agy still running detached, so the hosts' lists decide.
+  private recheckUnproven(chat: string, process: Process): void {
+    const held = () => this.unproven.get(chat) === process
+    setTimeout(() => {
+      if (!held()) {
+        return
+      }
+      void providerRelayRunningChats().then(
+        (running) => {
+          if (!held()) {
+            return
+          }
+          if (running && !running.has(chat)) {
+            this.unproven.delete(chat)
+            this.ended(process)
+          } else {
+            this.recheckUnproven(chat, process)
+          }
+        },
+        () => held() && this.recheckUnproven(chat, process)
+      )
+    }, UNPROVEN_EXIT_RECHECK_MS).unref?.()
   }
 
   private ended(process: Process): void {
@@ -139,7 +163,10 @@ export class AgyAccountSelection {
     // The chat's agy again: one before it whose exit went unproven is gone now.
     const earlier = this.unproven.get(chat.sessionId)
     this.unproven.delete(chat.sessionId)
-    this.chats.set(process, chat.sessionId)
+    // One that already exited (before its attach finished) has nothing left to count.
+    if (!this.exited.has(process)) {
+      this.chats.set(process, chat.sessionId)
+    }
     // One on a login no saved account names (another home or store, a key) writes none of theirs back.
     if (chat.key === undefined) {
       this.processes.delete(process)
