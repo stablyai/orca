@@ -139,6 +139,15 @@ export function resolveRolloutFlag(name: RolloutFlagName, context: RolloutFlagCo
   return context.installId ? rolloutBucket(context.installId, name) < percent : baked
 }
 
+type RolloutConfigListener = (config: RolloutConfig) => void
+const listeners = new Set<RolloutConfigListener>()
+
+/** Each readable block as it arrives, for flags that apply mid-run; launch-time flags ignore it. */
+export function onRolloutConfigReceived(listener: RolloutConfigListener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 const CACHE_FILE = 'rollout-flags.json'
 let cachedConfig: RolloutConfig | null = null
 let cachedText: string | null = null
@@ -188,7 +197,11 @@ async function drainRolloutSaves(): Promise<void> {
     while (pending) {
       const patch = pending
       pending = null
-      await saveRolloutConfig(applyRolloutPatch(patch, lastRecorded))
+      const config = applyRolloutPatch(patch, lastRecorded)
+      for (const listener of listeners) {
+        listener(config)
+      }
+      await saveRolloutConfig(config)
     }
   } finally {
     saving = null
