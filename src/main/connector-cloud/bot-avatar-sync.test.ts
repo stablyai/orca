@@ -143,6 +143,7 @@ it('sends a drawn icon only for the look the bot has now, and the mascot id only
   const sent: unknown[] = []
   let reads = 0
   let account = 'acct-1'
+  let records = shownIn(folder)
   const start = (): BotAvatarSync =>
     new BotAvatarSync({
       bots: {
@@ -150,7 +151,7 @@ it('sends a drawn icon only for the look the bot has now, and the mascot id only
         list: () => [bot],
         readAvatarImage: async () => null,
         slackIcons: {
-          ...shownIn(folder),
+          ...records,
           read: async () => {
             const icon = await readBotSlackIcon(localBotHomeFilesystem, folder, bot)
             reads += 1
@@ -196,6 +197,8 @@ it('sends a drawn icon only for the look the bot has now, and the mascot id only
   expect(sent[2]).toMatchObject({ v: 1, kind: 'upload', png: party.toString('base64') })
 
   // Quit after a look's save, before its drawing: the restarted host still leaves the last drawing.
+  await records.shownRecords.finalSave()
+  records = shownIn(folder)
   sync = start()
   const restarted = reads
   bot = { ...bot, avatarOutfit: 'reviewer' }
@@ -414,13 +417,21 @@ it('sends only drawings of the latest look through every edit, a plain look incl
   const held: (() => void)[] = []
   let hold = true
   let reads = 0
+  const records = shownIn(folder)
+  let currentSend = Promise.resolve()
+  const confirming = records.shownRecords.confirming.bind(records.shownRecords)
+  vi.spyOn(records.shownRecords, 'confirming').mockImplementation((send) => {
+    currentSend = send
+    confirming(send)
+  })
+  let nextSend = Promise.withResolvers<void>()
   const sync = new BotAvatarSync({
     bots: {
       enabled: () => true,
       list: () => [bot],
       readAvatarImage: async () => null,
       slackIcons: {
-        ...shownIn(folder),
+        ...records,
         read: async () => {
           const icon = await readBotSlackIcon(localBotHomeFilesystem, folder, bot)
           reads += 1
@@ -437,10 +448,16 @@ it('sends only drawings of the latest look through every edit, a plain look incl
       ): Promise<ConnectorResult<z.infer<T>>> => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sync sends only avatar requests.
         sent.push(body as { kind: string; png?: string })
+        const started = nextSend
+        nextSend = Promise.withResolvers<void>()
         // Each upload stays out until the next edit lands, so every edit crosses one in flight.
         if (hold) {
-          await new Promise<void>((resolve) => held.push(resolve))
+          const release = Promise.withResolvers<void>()
+          held.push(release.resolve)
+          started.resolve()
+          await release.promise
         }
+        started.resolve()
         return { ok: true, value: schema.parse(undefined) }
       }
     })
@@ -452,9 +469,11 @@ it('sends only drawings of the latest look through every edit, a plain look incl
     return png
   }
   // Reviewer on dark, then the outfit off, the default tile, and white, each saved while the last send is out.
+  const firstSend = nextSend.promise
   await draw(512)
   sync.changed()
-  await vi.waitFor(() => expect(held).toHaveLength(1))
+  await firstSend
+  expect(held).toHaveLength(1)
   for (const [edit, size] of [
     [{ avatarOutfit: null }, 520],
     [{ avatarColor: null }, 530],
@@ -464,21 +483,27 @@ it('sends only drawings of the latest look through every edit, a plain look incl
     bot = { ...bot, ...edit }
     sync.changed()
     await draw(size)
+    const started = nextSend.promise
     held.shift()?.()
-    await vi.waitFor(() => expect(sent.length).toBeGreaterThan(before))
+    await started
+    expect(sent.length).toBeGreaterThan(before)
   }
   held.splice(0).forEach((release) => release())
-  await vi.waitFor(() => expect(sent.at(-1)?.png).toBe(squarePng(540).toString('base64')))
+  await currentSend
+  await records.shownRecords.settled()
+  expect(sent.at(-1)?.png).toBe(squarePng(540).toString('base64'))
 
   // With nothing in flight, the write goes before the window draws its look: Slack keeps the last drawing.
   hold = false
   const before = reads
   bot = { ...bot, avatarOutfit: 'reviewer' }
   sync.changed()
-  await vi.waitFor(() => expect(reads).toBeGreaterThan(before))
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await currentSend
+  expect(reads).toBeGreaterThan(before)
   await draw(550)
-  await vi.waitFor(() => expect(sent.at(-1)?.png).toBe(squarePng(550).toString('base64')))
+  await currentSend
+  await records.shownRecords.settled()
+  expect(sent.at(-1)?.png).toBe(squarePng(550).toString('base64'))
   // The mascot id would have Slack show the cloud's older art: only drawings ever go.
   expect(sent.some((body) => body.kind === 'mascot')).toBe(false)
 })
