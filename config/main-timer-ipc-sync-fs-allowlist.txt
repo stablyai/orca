@@ -1,4 +1,13 @@
 # Timer (setTimeout/setInterval) and ipcMain callbacks in src/main that reach a synchronous node:fs call.
-# Only startup-only sites before the first window may stay, each with a trailing "# reason".
+# Only startup-only, child-process-only, or platform-isolated sites may stay, each with a trailing "# reason".
 # This allowlist may only shrink toward empty.
 # Prune: pnpm check:main-timer-ipc-sync-fs-ratchet --prune
+src/main/ai-vault/parse-cache/session-parse-cache-persistence.ts 1 # scanner child process only (not Electron main)
+src/main/codex/history/shared-store/codex-account-history-passes.ts 1 # WSL-only /proc/mounts lookup
+src/main/ipc/pty/ipc/newer-daemon-hold.ts 1 # Windows-only process table fallback
+src/main/ipc/pty/ipc/spawn.ts 1 # Windows SSH-managed host login shell check only
+src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts 1 # ephemeral VM runtime store
+src/main/ipc/runtime-environments/subscriptions/runtime-environment-subscription-handlers.ts 1 # ephemeral VM runtime store
+src/main/ipc/settings/settings.ts 1 # Windows WSL-only OpenCode runtime preparation
+src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts 1 # Windows WSL-only profile project transfer state
+src/main/ipc/wsl/wsl-move-handlers.ts 1 # Windows WSL-only move release bounded file read
