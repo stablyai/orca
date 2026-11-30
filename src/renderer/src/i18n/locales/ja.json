@@ -6787,7 +6787,9 @@
           "inputLabel": "フィルターまたはパス",
           "fileHint": "ファイルはプロジェクトとして開けません",
           "invalidPathRepeatedSeparators": "無効なパス: 区切り文字が連続しています",
-          "invalidPathControlCharacters": "無効なパス: 制御文字は使用できません"
+          "invalidPathControlCharacters": "無効なパス: 制御文字は使用できません",
+          "parentFolder": "親フォルダー",
+          "homeFolder": "ホームフォルダー"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Sleep Workspace",
@@ -8418,7 +8420,8 @@
           "b4e9d3f2a1c5": "{{value1}} から {{value0}} 件の Cookie を {{value2}} にインポートしました。",
           "c5a273a809": "{{value0}} から",
           "80bffd32bf": "Cookie のインポート",
-          "bd7d68f138": "ファイルから…"
+          "bd7d68f138": "ファイルから…",
+          "removeProfile": "プロファイルを削除"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Cookie のインポートが適切でない場合、コンピュータ操作はローカルアプリを制御し、該当する場合は既存のログインブラウザセッションを使用することがあります。Orca Computer Use スキルをインストールします。 macOS ではプライバシー許可も必要です。",
@@ -14362,7 +14365,8 @@
           "BulkActionBar": {
             "selectedCount_other": "{{count}} 件選択中",
             "stageCount": "ステージ ({{count}})",
-            "unstageCount": "アンステージ ({{count}})"
+            "unstageCount": "アンステージ ({{count}})",
+            "clearSelection": "選択を解除"
           },
           "ChecksPanel": {
             "2ef90c9819": "失敗したチェックに対して AI Agent を開始しました。",
@@ -17279,6 +17283,11 @@
           "759463a221": "ディレクトリを開けません: {{value0}}",
           "docLinkAmbiguous": "ドキュメントのリンク先を一意に特定できません",
           "docLinkNotFound": "ドキュメントが見つかりません"
+        },
+        "MarkdownImageCarousel": {
+          "label": "画像カルーセル",
+          "roledescription": "カルーセル",
+          "unavailable": "画像を表示できません"
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "見出しなし",
@@ -20969,6 +20978,8 @@
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
         "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+        "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+        "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",
         "copyError": "エラーをコピー",
@@ -27138,6 +27149,7 @@
       "contains": "「{{text}}」を含む",
       "from": "{{people}} から",
       "except": "{{people}} を除く",
+      "project": "プロジェクト {{projects}} 内",
       "you": "あなた",
       "onOwnerMessage": "あなたのメッセージ",
       "slackThread": "{{channel}} のスレッド内",
@@ -27149,6 +27161,8 @@
         "slackChannel_other": "{{count}} 件の Slack チャンネル",
         "githubRepo_other": "{{count}} 個のリポジトリ",
         "linearTeam_other": "{{count}} 件の Linear チーム",
+        "linearProject_one": "Linear プロジェクト",
+        "linearProject_other": "{{count}} 件の Linear プロジェクト",
         "githubSubject": "Issue または PR",
         "linearSubject": "Linear Issue",
         "people_other": "{{count}} 人",

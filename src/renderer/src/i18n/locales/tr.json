@@ -7680,7 +7680,9 @@
           "inputLabel": "Filtre veya yol",
           "fileHint": "Dosyalar proje olarak açılamaz",
           "invalidPathRepeatedSeparators": "Geçersiz yol: yinelenen ayırıcılar",
-          "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez"
+          "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez",
+          "parentFolder": "Üst klasör",
+          "homeFolder": "Ana klasör"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Çalışma alanını uyut",
@@ -9322,7 +9324,8 @@
           "b4e9d3f2a1c5": "{{value1}} kaynağından {{value0}} çerez, {{value2}} içine aktarıldı.",
           "c5a273a809": "{{value0}} kaynağından",
           "80bffd32bf": "Çerezleri İçe Aktar",
-          "bd7d68f138": "Dosyadan…"
+          "bd7d68f138": "Dosyadan…",
+          "removeProfile": "Profili kaldır"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Çerez içe aktarma uygun değilse Computer Use, yerel uygulamaları kontrol edebilir ve uygun olduğunda mevcut oturum açılmış tarayıcı oturumlarını kullanabilir. Orca Computer Use becerisini yükleyin; macOS ayrıca gizlilik izinleri gerektirir.",
@@ -15253,7 +15256,8 @@
             "selectedCount_other": "{{count}} seçili",
             "selectedCount_one": "{{count}} seçili",
             "stageCount": "Stage ({{count}})",
-            "unstageCount": "Unstage ({{count}})"
+            "unstageCount": "Unstage ({{count}})",
+            "clearSelection": "Seçimi temizle"
           },
           "ChecksPanel": {
             "2ef90c9819": "Bozuk kontroller için bir AI ajanı başlatıldı.",
@@ -18212,6 +18216,11 @@
           "759463a221": "Klasör açılamıyor: {{value0}}",
           "docLinkAmbiguous": "Belge bağlantısı belirsiz",
           "docLinkNotFound": "Belge bulunamadı"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Görsel döngüsü",
+          "roledescription": "döngü",
+          "unavailable": "Görsel kullanılamıyor"
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Başlık yok",
@@ -21564,6 +21573,8 @@
         "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
         "continuedOutside": "Bu sohbetin dışında devam edildi.",
         "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+        "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
+        "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",
         "copyError": "Hatayı kopyala",
@@ -27422,6 +27433,7 @@
       "contains": "“{{text}}” içeren",
       "from": "{{people}} tarafından",
       "except": "{{people}} hariç",
+      "project": "{{projects}} projesinde",
       "you": "siz",
       "onOwnerMessage": "mesajlarınızda",
       "slackThread": "{{channel}} kanalındaki bir yazışmada",
@@ -27437,6 +27449,8 @@
         "githubRepo_other": "{{count}} repository",
         "linearTeam_one": "bir Linear ekibi",
         "linearTeam_other": "{{count}} Linear ekibi",
+        "linearProject_one": "bir Linear projesi",
+        "linearProject_other": "{{count}} Linear projesi",
         "githubSubject": "bir sorun veya pull request",
         "linearSubject": "bir Linear sorunu",
         "people_one": "{{count}} kişi",
