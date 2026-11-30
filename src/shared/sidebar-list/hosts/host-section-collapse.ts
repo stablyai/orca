@@ -35,7 +35,7 @@ export function deferHostSectionCollapse(
   return new Set([...collapsedGroups].filter((key) => !isDeferred(key)))
 }
 
-/** Project group ids with a collapsed ancestor group, by real parentage over the planned rows:
+/** Group header keys with a collapsed ancestor group, by real parentage over the planned rows:
  * a group with no rows sits outside host sections, and a collapsed host section drops its parent's
  * header, so the sectioned rows cannot tell. A parent the plan did not list ends the chain. */
 function getGroupsUnderCollapsedGroup(
@@ -59,13 +59,11 @@ function getGroupsUnderCollapsedGroup(
     }
     const { id, parentGroupId } = row.projectGroup
     const underCollapsed = !!parentGroupId && hidesChildrenByGroupId.get(parentGroupId) === true
+    const key = getProjectGroupHeaderKey(id)
     if (underCollapsed) {
-      hidden.add(id)
+      hidden.add(key)
     }
-    hidesChildrenByGroupId.set(
-      id,
-      underCollapsed || collapsedGroups.has(getProjectGroupHeaderKey(id))
-    )
+    hidesChildrenByGroupId.set(id, underCollapsed || collapsedGroups.has(key))
   }
   return hidden
 }
@@ -92,11 +90,7 @@ export function scopeHostSectionCollapse(args: {
     if (row.type === 'header') {
       const depth = row.projectGroupDepth ?? 0
       if (isProjectGroupSectionKey(row.key)) {
-        if (
-          row.projectGroup?.id &&
-          !row.repo &&
-          groupsUnderCollapsedGroup.has(row.projectGroup.id)
-        ) {
+        if (groupsUnderCollapsedGroup.has(row.key)) {
           return []
         }
         sectionCollapsed = false
