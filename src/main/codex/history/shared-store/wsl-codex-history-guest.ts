@@ -10,7 +10,11 @@ import {
 } from '../../../wsl/execution/wsl-guest-node-helper'
 
 export type WslHistoryStore = { distro: string; storeHome: string }
-export type WslHistoryHelperOutput = { result: string; pending: string[] }
+export type WslHistoryHelperOutput = {
+  result: string
+  pending: string[]
+  pendingIncomplete: boolean
+}
 export type WslHistoryGuestDependencies = {
   runCancellableHelper: typeof runCancellableWslGuestNodeHelper
   requireRunning: (distro: string) => Promise<void>
@@ -94,6 +98,7 @@ export function parseHistoryGuestOutput(stdout: string): WslHistoryHelperOutput 
     ) {
       return {
         result: summary.result,
+        pendingIncomplete: 'pendingIncomplete' in summary && summary.pendingIncomplete === true,
         pending: lines.slice(0, -1).filter((line) => line.startsWith('rollout-'))
       }
     }

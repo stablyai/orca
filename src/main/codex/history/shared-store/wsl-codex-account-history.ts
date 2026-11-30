@@ -158,7 +158,7 @@ export class WslCodexAccountHistoryLaunches {
       if (output?.result === (target.shared ? 'shared' : 'unshared')) {
         this.settled.set(key, target.shared)
       }
-      work.recover = !output
+      work.recover = !output || output.pendingIncomplete
       for (const name of output?.pending ?? []) {
         work.pending.add(name)
       }
@@ -206,7 +206,7 @@ export class WslCodexAccountHistoryLaunches {
       })
       .then(async (channel) => {
         const output = parseHistoryGuestOutput(await channel.result)
-        work.recover = !output
+        work.recover = !output || output.pendingIncomplete
         for (const name of output?.pending ?? []) {
           work.pending.add(name)
         }

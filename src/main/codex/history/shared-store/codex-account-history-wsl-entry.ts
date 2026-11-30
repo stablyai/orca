@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import { setImmediate as nextIoTurn, setTimeout as delay } from 'node:timers/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import {
   listCodexIndexPendingRollouts,
   shareCodexAccountHistory,
@@ -22,6 +23,7 @@ const PUBLICATION_WAIT_MS = 2_000
 // Concurrent account transitions share the launch helper's existing ten-minute budget.
 const FOREGROUND_WAIT_MS = 9 * 60_000
 const FOREGROUND_LOCK_WAIT_MS = 100
+const WATCH_LIMIT_ERRORS = new Set(['ENOSPC', 'EMFILE', 'ENFILE'])
 
 async function runPriorityPublication<T>(
   publication: CodexHistoryGuestLock,
@@ -67,6 +69,25 @@ async function clearMarkers(names: readonly unknown[]): Promise<void> {
   }
 }
 
+function watchHealPreemption(signal: AbortSignal, preempt: () => void) {
+  try {
+    const watcher = watch(FOREGROUND_DB, { signal }, preempt)
+    watcher.on('error', (error) => {
+      if (!WATCH_LIMIT_ERRORS.has(errnoCodeOrUnknown(error))) {
+        preempt()
+      }
+      watcher.close()
+    })
+    return watcher
+  } catch (error) {
+    if (!WATCH_LIMIT_ERRORS.has(errnoCodeOrUnknown(error))) {
+      throw error
+    }
+    // The batch can still release publication ownership normally without a wake signal.
+    return undefined
+  }
+}
+
 async function serveHealBatch(signal: AbortSignal): Promise<void> {
   const foreground = new CodexHistoryGuestLock(FOREGROUND_DB)
   const lines = createInterface({ input: process.stdin })
@@ -79,8 +100,7 @@ async function serveHealBatch(signal: AbortSignal): Promise<void> {
         process.stdout.write('preempt\n')
       }
     }
-    const watcher = watch(FOREGROUND_DB, { signal }, preempt)
-    watcher.on('error', preempt)
+    const watcher = watchHealPreemption(signal, preempt)
     try {
       if ((await foreground.run(async () => true)) === null || preempted) {
         preempt()
@@ -94,7 +114,7 @@ async function serveHealBatch(signal: AbortSignal): Promise<void> {
         }
       }
     } finally {
-      watcher.close()
+      watcher?.close()
     }
   } finally {
     lines.close()
@@ -251,9 +271,10 @@ async function importSource(
         foreground.close()
       }
     })
-    await publication.run(() =>
-      printResult(copied === null || signal.aborted ? 'stopped' : 'imported')
-    )
+    const result = copied === null || signal.aborted ? 'stopped' : 'imported'
+    if ((await publication.run(() => printResult(result))) === null) {
+      process.stdout.write(`${JSON.stringify({ result, pendingIncomplete: true })}\n`)
+    }
   } finally {
     importLock.close()
   }
