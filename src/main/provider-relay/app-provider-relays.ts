@@ -1,4 +1,5 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
+import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 export { dropListedProviderRelay } from './provider-relay-chat-drop'
 export {
   keptProviderRelaySpawnToken,
@@ -291,7 +292,7 @@ async function launchRelayed(
   }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
   if (kept || relay.only === 'reattach') {
-    return kept
+    return kept ?? traceProviderRelayLaunchFallback('its tools are bound to this app')
   }
   const client = await connectedRelayClient(await installed.current().catch(() => null))
   // An agent given one daemon start's tool front never runs under another start.
@@ -306,7 +307,7 @@ async function launchRelayed(
     !spec ||
     !(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))
   ) {
-    return null
+    return traceProviderRelayLaunchFallback(client ? 'no relay spec or folder' : 'no daemon client')
   }
   const channel = providerRelayChannel(client)
   let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
@@ -314,12 +315,13 @@ async function launchRelayed(
     const { chatKey, markers, keep } = relay
     const policy = policyFor(markers)
     spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
-  } catch {
+  } catch (error) {
     // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
-    return null
+    return traceProviderRelayLaunchFallback('relay spawn failed', error)
   }
   if (!('relayId' in spawned)) {
-    return null
+    const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
+    return traceProviderRelayLaunchFallback('relay spawn refused', why)
   }
   await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
     channel.close(spawned.relayId)
