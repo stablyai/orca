@@ -108,5 +108,11 @@ describe('fleet gate store probe', () => {
     })
     expect(overBudget.result).toBe('FAIL')
     expect(overBudget.text).toContain('idle main+backend CPU %')
+
+    const exitedBackend = formatTable({
+      rows: compareRuns(makeRuns(1, Number.NaN), ['idle', 'streaming']),
+      notes: []
+    })
+    expect(exitedBackend.result).toBe('INCOMPLETE')
   })
 })

@@ -4,6 +4,7 @@ import {
   BackendRpcChannelBudget,
   BackendRpcStallWatch,
   DEFAULT_CHANNEL_BUCKET,
+  readRpcControlField,
   type BackendPortRpcOptions
 } from './backend-port-rpc-limits'
 
@@ -44,6 +45,7 @@ export class BackendPortRpc {
   private readonly lifetime = new AbortController()
   private activeStreams = 0
   private nextId = 1
+  private nextPingId = 1
   private closed = false
   private readonly detach: (() => void)[]
 
@@ -62,7 +64,12 @@ export class BackendPortRpc {
   ) {
     this.pendingBudget = new BackendRpcChannelBudget(options?.limits)
     this.admittedBudget = new BackendRpcChannelBudget(options?.limits)
-    this.stallWatch = new BackendRpcStallWatch(options?.stallTimeoutMs, options?.onStall)
+    this.stallWatch = new BackendRpcStallWatch(
+      options?.stallTimeoutMs,
+      options?.probeTimeoutMs,
+      () => this.port.postMessage({ ping: String(this.nextPingId++) }),
+      options?.onStall
+    )
     this.detach = [
       port.onMessage((message) => {
         void this.receive(message).catch(() => this.close())
@@ -185,34 +192,40 @@ export class BackendPortRpc {
     if (this.closed) {
       return
     }
-    if (this.isInFlight()) {
+    const ping = readRpcControlField(message, 'ping')
+    if (ping !== null) {
+      try {
+        this.port.postMessage({ pong: ping })
+      } catch {
+        this.close()
+        return
+      }
       this.stallWatch.reset(this.isInFlight)
+      return
     }
-    if (
-      message &&
-      typeof message === 'object' &&
-      'ack' in message &&
-      typeof message.ack === 'string'
-    ) {
-      const entry = this.admitted.get(message.ack)
+    if (readRpcControlField(message, 'pong') !== null) {
+      this.stallWatch.reset(this.isInFlight)
+      return
+    }
+    const ack = readRpcControlField(message, 'ack')
+    if (ack !== null) {
+      const entry = this.admitted.get(ack)
       if (entry?.state !== true) {
         this.close()
         return
       }
-      this.admitted.delete(message.ack)
+      this.admitted.delete(ack)
       this.admittedBudget.release(entry.bucket)
+      this.stallWatch.reset(this.isInFlight)
       return
     }
-    if (
-      message &&
-      typeof message === 'object' &&
-      'cancel' in message &&
-      typeof message.cancel === 'string'
-    ) {
-      const entry = this.admitted.get(message.cancel)
+    const cancelId = readRpcControlField(message, 'cancel')
+    if (cancelId !== null) {
+      const entry = this.admitted.get(cancelId)
       if (entry && entry.state !== true) {
         entry.state.abort()
       }
+      this.stallWatch.reset(this.isInFlight)
       return
     }
     const response = RuntimeRpcEnvelopeSchema.safeParse(message)
@@ -229,7 +242,7 @@ export class BackendPortRpc {
       this.pending.delete(reply.id)
       this.pendingBudget.release(call.bucket)
       call.release?.()
-      this.stallWatch.sync(this.isInFlight)
+      this.stallWatch.reset(this.isInFlight)
       this.port.postMessage({ ack: reply.id })
       if (call.settled) {
         return
@@ -251,6 +264,7 @@ export class BackendPortRpc {
       this.close()
       return
     }
+    this.stallWatch.reset(this.isInFlight)
     const request = parsed.data
     const cancel = new AbortController()
     this.admitted.set(request.id, { bucket, state: cancel })

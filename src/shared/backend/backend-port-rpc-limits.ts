@@ -10,14 +10,17 @@ export type BackendChannelLimits = {
 export type BackendPortRpcOptions = {
   limits?: BackendChannelLimits
   /**
-   * Fires `onStall` if no peer message arrives for this long while an RPC or stream is in flight.
-   * No timer is armed when idle.
+   * Silence window while an RPC or stream is in flight before sending one liveness probe.
+   * No timer or message is sent while idle.
    */
   stallTimeoutMs?: number
+  /** Grace window to receive a probe reply (or any peer message) before firing `onStall`. Defaults to 5_000 ms. */
+  probeTimeoutMs?: number
   onStall?: () => void
 }
 
 const DEFAULT_MAX_REQUESTS = 32
+const DEFAULT_PROBE_TIMEOUT_MS = 5_000
 export const DEFAULT_CHANNEL_BUCKET = ''
 
 export function defaultBackendRpcChannel(method: string): string {
@@ -37,6 +40,14 @@ function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
     const candidate = timer as { unref?: () => void }
     candidate.unref?.()
   }
+}
+
+export function readRpcControlField(message: unknown, field: string): string | null {
+  if (!message || typeof message !== 'object' || !(field in message)) {
+    return null
+  }
+  const value = (message as Record<string, unknown>)[field]
+  return typeof value === 'string' ? value : null
 }
 
 /** Per-channel concurrency pools so one saturated channel can never starve another. */
@@ -94,17 +105,33 @@ export class BackendRpcChannelBudget {
   }
 }
 
-/** One-shot in-flight stall detector: arms only when work is active, zero timers when idle. */
+/**
+ * Two-phase in-flight stall detector: arms only when work is active (zero timers when idle).
+ * After `timeoutMs` of silence, sends one lightweight probe so healthy long-running operations
+ * stay alive while a wedged peer that fails to reply within `probeTimeoutMs` triggers `onStall`.
+ */
 export class BackendRpcStallWatch {
   private readonly timeoutMs: number | undefined
+  private readonly probeTimeoutMs: number
+  private readonly sendProbe: (() => void) | undefined
   private readonly onStall: (() => void) | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(timeoutMs?: number, onStall?: () => void) {
+  constructor(
+    timeoutMs?: number,
+    probeTimeoutMs?: number,
+    sendProbe?: () => void,
+    onStall?: () => void
+  ) {
     if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
       throw new RangeError('BackendPortRpc stallTimeoutMs must be a positive number.')
     }
+    if (probeTimeoutMs !== undefined && (!Number.isFinite(probeTimeoutMs) || probeTimeoutMs <= 0)) {
+      throw new RangeError('BackendPortRpc probeTimeoutMs must be a positive number.')
+    }
     this.timeoutMs = timeoutMs
+    this.probeTimeoutMs = probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS
+    this.sendProbe = sendProbe
     this.onStall = onStall
   }
 
@@ -117,9 +144,30 @@ export class BackendRpcStallWatch {
         return
       }
       this.timer = undefined
-      if (isInFlight()) {
-        this.onStall?.()
+      if (!isInFlight()) {
+        return
       }
+      if (!this.sendProbe) {
+        this.onStall?.()
+        return
+      }
+      try {
+        this.sendProbe()
+      } catch {
+        this.onStall?.()
+        return
+      }
+      const probeTimer = setTimeout(() => {
+        if (this.timer !== probeTimer) {
+          return
+        }
+        this.timer = undefined
+        if (isInFlight()) {
+          this.onStall?.()
+        }
+      }, this.probeTimeoutMs)
+      unrefTimer(probeTimer)
+      this.timer = probeTimer
     }, this.timeoutMs)
     unrefTimer(timer)
     this.timer = timer

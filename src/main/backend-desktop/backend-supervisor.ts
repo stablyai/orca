@@ -33,6 +33,7 @@ export const BACKEND_RPC_STALL_TIMEOUT_MS = 30_000
 export type BackendSupervisorOptions = {
   rpcLimits?: BackendChannelLimits
   stallTimeoutMs?: number
+  probeTimeoutMs?: number
 }
 
 export class BackendSupervisor {
@@ -48,8 +49,6 @@ export class BackendSupervisor {
   private readonly documents: BackendDocumentPortBroker
   private readonly idleStop = new BackendIdleStopTimer()
   private readonly idleRetired = new WeakSet<ReturnType<typeof utilityProcess.fork>>()
-  private readonly rpcLimits: BackendChannelLimits | undefined
-  private readonly stallTimeoutMs: number
   private activeControlCalls = 0
   private stopping?: Promise<void>
 
@@ -58,13 +57,11 @@ export class BackendSupervisor {
 
   constructor(
     private readonly store: UsageWorktreeSource,
-    options?: BackendSupervisorOptions
+    private readonly options?: BackendSupervisorOptions
   ) {
     if (!capturedBootstrap) {
       throw new Error('Backend paths were not captured during preflight.')
     }
-    this.rpcLimits = options?.rpcLimits
-    this.stallTimeoutMs = options?.stallTimeoutMs ?? BACKEND_RPC_STALL_TIMEOUT_MS
     this.documents = new BackendDocumentPortBroker({
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
@@ -218,8 +215,9 @@ export class BackendSupervisor {
       undefined,
       undefined,
       {
-        limits: this.rpcLimits,
-        stallTimeoutMs: this.stallTimeoutMs,
+        limits: this.options?.rpcLimits,
+        stallTimeoutMs: this.options?.stallTimeoutMs ?? BACKEND_RPC_STALL_TIMEOUT_MS,
+        probeTimeoutMs: this.options?.probeTimeoutMs,
         onStall: () => {
           if (this.child === child && this.desiredRunning) {
             terminateBackendChild(child, this.control)

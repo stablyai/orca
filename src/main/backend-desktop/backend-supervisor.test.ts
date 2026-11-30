@@ -180,10 +180,10 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
     await supervisor.stop()
   })
 
-  it('kills a wedged backend when an in-flight control RPC exceeds stallTimeoutMs', async () => {
+  it('kills a wedged backend when an in-flight control RPC fails the liveness probe', async () => {
     const supervisor = new BackendSupervisor(
       { getRepos: () => [], getWorktrees: () => [] } as never,
-      { stallTimeoutMs: 5_000 }
+      { stallTimeoutMs: 5_000, probeTimeoutMs: 1_000 }
     )
 
     const hangingCall = supervisor.callControl('claudeUsage:getSummary', {})
@@ -196,7 +196,7 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
     })
     await Promise.resolve()
 
-    await vi.advanceTimersByTimeAsync(4_999)
+    await vi.advanceTimersByTimeAsync(5_999)
     expect(child.kill).not.toHaveBeenCalled()
 
     const rejection = expect(hangingCall).rejects.toThrow(/disconnected/i)

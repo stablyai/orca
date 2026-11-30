@@ -320,4 +320,63 @@ describe('per-document MessagePort lifecycle', () => {
     expect(broker.size).toBe(0)
     expect(retiredIds).toHaveLength(1)
   })
+
+  it('retires a throwing frame during notifyConnectionChanged and still notifies remaining windows', async () => {
+    const retiredIds: string[] = []
+    const child = { postMessage: vi.fn() }
+    const first = createFakeContents(10, 'frame-10')
+    const second = createFakeContents(11, 'frame-11')
+
+    const broker = new BackendDocumentPortBroker({
+      isDesiredRunning: () => true,
+      onActivity: () => {},
+      onDocumentRetired: (id) => retiredIds.push(id),
+      acquireReady: () => ({ ready: Promise.resolve(), child: child as never }),
+      getCurrentChild: () => child as never,
+      getIncarnation: () => 'inc-notify',
+      admitRequest: (event, token, purpose) => ({
+        sender: event.sender,
+        senderFrame: event.senderFrame!,
+        role: 'main',
+        token: String(token),
+        purpose: purpose === 'recovery' ? 'recovery' : 'demand'
+      }),
+      createMessageChannel: () => {
+        const pair = createMockPortPair()
+        return {
+          port1: pair.backendSide,
+          port2: pair.rendererSide as unknown as MessagePortMain
+        }
+      }
+    })
+
+    await broker.handlePortRequest(
+      { sender: first.contents, senderFrame: first.frame },
+      '00000000-0000-4000-8000-000000000010',
+      'demand'
+    )
+    await broker.handlePortRequest(
+      { sender: second.contents, senderFrame: second.frame },
+      '00000000-0000-4000-8000-000000000011',
+      'demand'
+    )
+
+    first.frame.postMessage = () => {
+      throw new Error('Render frame was disposed')
+    }
+    second.frameMessages.length = 0
+
+    expect(() => broker.notifyConnectionChanged(false, false)).not.toThrow()
+    expect(broker.size).toBe(1)
+    expect(broker.has(10)).toBe(false)
+    expect(broker.has(11)).toBe(true)
+    expect(retiredIds).toHaveLength(1)
+    expect(second.frameMessages).toEqual([
+      {
+        channel: 'backend:connectionChanged',
+        data: { connected: false, unavailable: false },
+        ports: []
+      }
+    ])
+  })
 })

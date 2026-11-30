@@ -113,17 +113,17 @@ describe('BackendPortRpc', () => {
     server.close()
   })
 
-  it('arms stall detection only while an RPC or stream is in flight and never polls while idle', async () => {
+  it('probes in-flight silence without killing healthy slow calls, catches wedged peers, and never polls while idle', async () => {
     vi.useFakeTimers()
     try {
       const [clientPort, serverPort] = createLinkedPorts()
-      let releaseHanging: (() => void) | undefined
+      let releaseSlow: (() => void) | undefined
       const onStall = vi.fn()
 
       const server = new BackendPortRpc(serverPort, 'inc-1', async (method) => {
-        if (method === 'usage:hang') {
+        if (method === 'usage:slowScan') {
           await new Promise<void>((resolve) => {
-            releaseHanging = resolve
+            releaseSlow = resolve
           })
         }
         return 'ok'
@@ -135,17 +135,19 @@ describe('BackendPortRpc', () => {
         async () => null,
         undefined,
         'inc-1',
-        { stallTimeoutMs: 5_000, onStall }
+        { stallTimeoutMs: 5_000, probeTimeoutMs: 1_000, onStall }
       )
 
-      // Idle: hours pass with zero stall triggers.
+      // Idle: hours pass with zero stall triggers or probes.
       await vi.advanceTimersByTimeAsync(60 * 60_000)
       expect(onStall).not.toHaveBeenCalled()
 
-      // In-flight RPC resets deadline when peer replies to another call, then disarms when idle.
-      const fast = client.call('usage:fast')
-      await vi.advanceTimersByTimeAsync(1_000)
-      await expect(fast).resolves.toBe('ok')
+      // Healthy slow scan (> stallTimeoutMs): server answers { ping } with { pong } so it is never killed.
+      const slow = client.call('usage:slowScan')
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(onStall).not.toHaveBeenCalled()
+      releaseSlow?.()
+      await expect(slow).resolves.toBe('ok')
       await vi.advanceTimersByTimeAsync(60_000)
       expect(onStall).not.toHaveBeenCalled()
 
@@ -159,15 +161,31 @@ describe('BackendPortRpc', () => {
       await vi.advanceTimersByTimeAsync(60_000)
       expect(onStall).not.toHaveBeenCalled()
 
-      // Hung RPC triggers onStall once stallTimeoutMs elapses without peer activity.
-      const hung = client.call('usage:hang')
-      await vi.advanceTimersByTimeAsync(4_999)
-      expect(onStall).not.toHaveBeenCalled()
+      // Wedged peer (ignores requests and probes): triggers onStall at stallTimeoutMs + probeTimeoutMs.
+      const wedgedOnStall = vi.fn()
+      const wedgedPort: BackendPort = {
+        postMessage() {},
+        onMessage: () => () => {},
+        onClose: () => () => {},
+        close() {}
+      }
+      const wedgedClient = new BackendPortRpc(
+        wedgedPort,
+        'renderer',
+        async () => null,
+        undefined,
+        'inc-1',
+        { stallTimeoutMs: 5_000, probeTimeoutMs: 1_000, onStall: wedgedOnStall }
+      )
+      const hung = wedgedClient.call('usage:hang')
+      const hungRejection = expect(hung).rejects.toThrow(/disconnected/i)
+      await vi.advanceTimersByTimeAsync(5_999)
+      expect(wedgedOnStall).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
-      expect(onStall).toHaveBeenCalledTimes(1)
+      expect(wedgedOnStall).toHaveBeenCalledTimes(1)
+      wedgedClient.close()
+      await hungRejection
 
-      releaseHanging?.()
-      await expect(hung).resolves.toBe('ok')
       client.close()
       server.close()
     } finally {

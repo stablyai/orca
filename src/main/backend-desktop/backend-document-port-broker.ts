@@ -90,9 +90,15 @@ export class BackendDocumentPortBroker {
   }
 
   notifyConnectionChanged(connected: boolean, unavailable = false): void {
-    for (const document of this.documents.values()) {
-      if (document.isCurrent()) {
+    for (const document of Array.from(this.documents.values())) {
+      if (!document.isCurrent()) {
+        document.retire()
+        continue
+      }
+      try {
         document.frame.postMessage(BACKEND_CONNECTION_CHANGED, { connected, unavailable })
+      } catch {
+        document.retire()
       }
     }
   }
@@ -127,6 +133,9 @@ export class BackendDocumentPortBroker {
       !incarnation ||
       !document.isCurrent()
     ) {
+      if (this.documents.get(sender.id) === document && !document.isCurrent()) {
+        document.retire()
+      }
       throw new Error('The document was replaced before Orca connected.')
     }
     this.deliverPort(child, document, incarnation)

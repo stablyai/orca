@@ -51,18 +51,19 @@ function installMainProbe({ app, ipcMain, webContents }) {
     delay: perfHooks.monitorEventLoopDelay({ resolution: 10 }),
     mainCpu: process.cpuUsage(),
     cpuStartedAtMs: performance.now(),
-    backendTicks: new Map()
+    backendBaseline: new Map()
   }
   const captureCpuBaseline = () => {
     state.mainCpu = process.cpuUsage()
     state.cpuStartedAtMs = performance.now()
-    state.backendTicks.clear()
+    state.backendBaseline.clear()
     for (const metric of app.getAppMetrics()) {
       if (isBackendMetric(metric)) {
         const sample = readLinuxProcCpu(metric.pid)
-        if (sample) {
-          state.backendTicks.set(metric.pid, sample)
-        }
+        state.backendBaseline.set(metric.pid, {
+          ticks: sample?.ticks ?? null,
+          start: sample?.start ?? null
+        })
       }
     }
   }
@@ -197,16 +198,31 @@ function installMainProbe({ app, ipcMain, webContents }) {
       const mainUsage = process.cpuUsage(state.mainCpu)
       const mainCpuPct = ((mainUsage.user + mainUsage.system) / 1_000 / elapsedMs) * 100
       let backendCpuPct = 0
+      let backendExitedMidWindow = false
+      const seenBaselinePids = new Set()
       for (const metric of app.getAppMetrics()) {
         if (!isBackendMetric(metric)) {
           continue
         }
-        const before = state.backendTicks.get(metric.pid)
+        const before = state.backendBaseline.get(metric.pid)
         const after = readLinuxProcCpu(metric.pid)
-        backendCpuPct +=
-          before && after && before.start === after.start
-            ? (Math.max(0, after.ticks - before.ticks) * 1_000) / elapsedMs
-            : Math.max(0, metric.cpu?.percentCPUUsage ?? 0)
+        if (before) {
+          if (before.start !== null && after && before.start !== after.start) {
+            backendExitedMidWindow = true
+          } else {
+            seenBaselinePids.add(metric.pid)
+          }
+        }
+        if (after && before && before.ticks !== null && before.start === after.start) {
+          backendCpuPct += (Math.max(0, after.ticks - before.ticks) * 1_000) / elapsedMs
+        } else if (after && !before) {
+          backendCpuPct += (Math.max(0, after.ticks) * 1_000) / elapsedMs
+        } else {
+          backendCpuPct += Math.max(0, metric.cpu?.percentCPUUsage ?? 0)
+        }
+      }
+      if (seenBaselinePids.size < state.backendBaseline.size) {
+        backendExitedMidWindow = true
       }
       return {
         invokeCounted,
@@ -225,7 +241,8 @@ function installMainProbe({ app, ipcMain, webContents }) {
         heapUsedMb: Math.round(process.memoryUsage().heapUsed / 1048576),
         mainCpuPct,
         backendCpuPct,
-        mainBackendCpuPct: mainCpuPct + backendCpuPct
+        backendExitedMidWindow,
+        mainBackendCpuPct: backendExitedMidWindow ? Number.NaN : mainCpuPct + backendCpuPct
       }
     }
   }
