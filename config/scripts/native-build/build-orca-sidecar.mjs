@@ -24,10 +24,16 @@ const TARGETS = {
   linux: { x64: 'x86_64-unknown-linux-gnu', arm64: 'aarch64-unknown-linux-gnu' }
 }
 
+const LINUX_MUSL_TARGETS = {
+  x64: 'x86_64-unknown-linux-musl',
+  arm64: 'aarch64-unknown-linux-musl'
+}
+
 const FINGERPRINT_FILES = [
   'native/orca-sidecar/Cargo.toml',
   'native/orca-sidecar/Cargo.lock',
   'native/orca-sidecar/.cargo/config.toml',
+  'native/orca-sidecar/src/canary.rs',
   'native/orca-sidecar/src/main.rs',
   'native/orca-sidecar/src/protocol.rs',
   'native/orca-sidecar/src/filter.rs',
@@ -35,6 +41,27 @@ const FINGERPRINT_FILES = [
   'native/orca-sidecar/src/watcher.rs',
   'config/scripts/native-build/build-orca-sidecar.mjs'
 ]
+
+function resolveLinuxMuslTarget(arch) {
+  const muslTarget = LINUX_MUSL_TARGETS[arch]
+  if (!muslTarget) {
+    return null
+  }
+  const installed = spawnSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
+  if (installed.status !== 0) {
+    return null
+  }
+  if (
+    installed.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .includes(muslTarget)
+  ) {
+    return muslTarget
+  }
+  const add = spawnSync('rustup', ['target', 'add', muslTarget], { stdio: 'inherit' })
+  return add.status === 0 ? muslTarget : null
+}
 
 export function orcaSidecarFingerprint(root, platform, arch) {
   const hash = createHash('sha256').update(`${platform}:${arch}`)
@@ -71,12 +98,22 @@ export function buildOrcaSidecar(
     throw new Error('cargo is required to build native/orca-sidecar')
   }
 
-  const target = arch === process.arch ? null : (TARGETS[platform]?.[arch] ?? null)
+  // Prefer static musl on Linux so the standalone binary has zero glibc floor dependency.
+  const muslTarget =
+    platform === 'linux' && arch === process.arch ? resolveLinuxMuslTarget(arch) : null
+  const target = muslTarget ?? (arch === process.arch ? null : (TARGETS[platform]?.[arch] ?? null))
   const manifestPath = join(crateRoot, 'Cargo.toml')
   const targetDir = join(crateRoot, 'target')
   const env = {
     ...process.env,
-    ...(platform === 'darwin' ? { MACOSX_DEPLOYMENT_TARGET: MACOS_DEPLOYMENT_TARGET } : {})
+    ...(platform === 'darwin' ? { MACOSX_DEPLOYMENT_TARGET: MACOS_DEPLOYMENT_TARGET } : {}),
+    ...(muslTarget
+      ? {
+          RUSTFLAGS: [process.env.RUSTFLAGS, '-C target-feature=+crt-static']
+            .filter(Boolean)
+            .join(' ')
+        }
+      : {})
   }
   const args = [
     'build',

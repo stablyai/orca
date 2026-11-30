@@ -5293,6 +5293,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "Não exibido",
+            "notShown": "Não exibido, conforme as orientações do Google",
+            "why": "Para seguir as orientações do Google, o Orca não lê a cota em tempo real do Antigravity. Você ainda verá um aviso quando ela acabar."
           }
         }
       },
@@ -9514,7 +9519,8 @@
           "b4e9d3f2a1c5": "{{value0}} cookies importados de {{value1}} para {{value2}}.",
           "c5a273a809": "De {{value0}}",
           "80bffd32bf": "Importar Cookies",
-          "bd7d68f138": "De um Arquivo…"
+          "bd7d68f138": "De um Arquivo…",
+          "removeProfile": "Remover perfil"
         },
         "GhosttyImportModal": {
           "f96688b6bc": "Cancelar",
@@ -13079,7 +13085,8 @@
             "selectedCount_other": "{{count}} selecionados",
             "selectedCount_many": "{{count}} selecionados",
             "stageCount": "Adicionar ao stage ({{count}})",
-            "unstageCount": "Remover do stage ({{count}})"
+            "unstageCount": "Remover do stage ({{count}})",
+            "clearSelection": "Limpar seleção"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" será excluída. Depois de excluída, ela também não poderá mais ser retomada pela própria linha de comando de {{value1}}.",
@@ -14291,7 +14298,9 @@
           "inputLabel": "Filtro ou caminho",
           "fileHint": "Arquivos não podem ser abertos como projeto",
           "invalidPathRepeatedSeparators": "Caminho inválido: separadores repetidos",
-          "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos"
+          "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos",
+          "parentFolder": "Pasta pai",
+          "homeFolder": "Pasta pessoal"
         },
         "SetupScriptPromptCard": {
           "ff1e819a11": "Adicionar um script de configuração",
@@ -15090,6 +15099,11 @@
           "759463a221": "Não é possível abrir o diretório: {{value0}}",
           "docLinkAmbiguous": "O link do documento é ambíguo",
           "docLinkNotFound": "Documento não encontrado"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Carrossel de imagens",
+          "roledescription": "carrossel",
+          "unavailable": "Imagem indisponível"
         },
         "EditorPanelHeader": {
           "fb8331694e": "Abrir Pré-visualização ao Lado",
@@ -20527,6 +20541,7 @@
         "9abc59f814": "Atualização Disponível",
         "aad383aecc": "Notas da versão",
         "b1d867f4fb": "Suas sessões de terminal não serão interrompidas durante a atualização.",
+        "2d6c3703a9": "Suas sessões de terminal e a maioria dos chats não serão interrompidas durante a atualização.",
         "09a55c39b5": "Instalando...",
         "ea2a41adbe": "Você está na versão mais recente.",
         "ba5ffc949c": "Verificando atualizações...",
@@ -22193,7 +22208,15 @@
         "ownershipUnknownShort": "Ainda não está pronto para retomar.",
         "notAttachedShort": "Não reconectou.",
         "dispatchRejectedShort": "O agente se recusou a continuar.",
-        "unsupportedShort": "O Orca não pode retomar este agente."
+        "unsupportedShort": "O Orca não pode retomar este agente.",
+        "mayStillRunShort": "O agente pode ainda estar em execução.",
+        "notSignedInShort": "Sem sessão iniciada.",
+        "notInstalledShort": "O agente não está instalado.",
+        "conversationGoneShort": "A conversa salva não existe mais.",
+        "otherAccountShort": "A conversa está em outra conta.",
+        "folderGoneShort": "A pasta não existe mais.",
+        "startFailedShort": "O agente não iniciou.",
+        "commandNotRunnableShort": "O comando nas Configurações não iniciou o agente."
       }
     },
     "startup": {
@@ -22384,12 +22407,16 @@
         "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
         "continuedOutside": "Continuou fora deste chat.",
         "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
+        "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
+        "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
         "stoppedBeforeStart": "Interrompido manualmente",
         "dismiss": "Dispensar",
         "copyError": "Copiar erro",
         "orcaStopUpdate": "O Orca em {{machine}} reiniciou para uma atualização enquanto esta resposta estava em andamento.",
         "orcaStopQuit": "O Orca em {{machine}} foi fechado enquanto esta resposta estava em andamento.",
         "orcaStopCrash": "O Orca em {{machine}} parou inesperadamente enquanto esta resposta estava em andamento.",
+        "orcaStopReboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
+        "orcaStopRebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
         "orcaStopRemote": "O Orca em {{machine}} parou enquanto esta resposta estava em andamento.",
         "orcaStopCanContinue": "Você pode continuar nesta conversa.",
         "orcaStopUnnamedServer": "o servidor remoto",
@@ -25419,6 +25446,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Texto em negrito com cores brilhantes",
         "boldBrightDescription": "Desenha o texto em negrito com a variante brilhante das oito cores ANSI básicas. Desative para manter as cores normais."
+      },
+      "terminalThemes": {
+        "serverDescription": "Temas de terminal usados por {{host}} para celulares e terminais sem interface.",
+        "serverLoadFailed": "Não foi possível carregar os temas de terminal de {{host}}.",
+        "retry": "Tentar novamente"
       }
     },
     "jiraIssueAssigneeField": {
@@ -27903,6 +27935,8 @@
       "subject": "em {{subject}}",
       "contains": "contendo “{{text}}”",
       "from": "de {{people}}",
+      "except": "exceto de {{people}}",
+      "project": "no projeto {{projects}}",
       "you": "você",
       "onOwnerMessage": "em suas mensagens",
       "slackThread": "em uma thread em {{channel}}",
@@ -27921,6 +27955,9 @@
         "githubRepo_many": "{{count}} repositórios",
         "linearTeam_one": "uma equipe do Linear",
         "linearTeam_other": "{{count}} equipes do Linear",
+        "linearProject_one": "um projeto do Linear",
+        "linearProject_other": "{{count}} projetos do Linear",
+        "linearProject_many": "{{count}} projetos do Linear",
         "linearTeam_many": "{{count}} equipes do Linear",
         "githubSubject": "uma issue ou pull request",
         "linearSubject": "uma issue do Linear",

@@ -44,6 +44,7 @@ export async function startAcpStructuredSession(
     // selection as the child spawns.
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
+    let launchedAccountId: string | undefined
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps: deps,
@@ -58,6 +59,10 @@ export async function startAcpStructuredSession(
             ? prepared
             : undefined
         accountKey = acpLaunchAccountKey(launch)
+        // A launch on another home or store, which no saved account names, records none.
+        const foreign =
+          launch.keptAccount === undefined && prepared !== undefined && 'foreign' in prepared
+        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -79,9 +84,11 @@ export async function startAcpStructuredSession(
         }
       },
       onConnectionLost: (session, error) => children.connectionLost(session, error),
+      poisoned: { has: children.isPoisonedSession, clear: children.clearPoisonedSession },
       onSettled: (settlement) => deps.onDispatchSettledLate?.({ sessionId, ...settlement }),
       forceClose: (id, reason) => children.stopAfterFailure(id, reason),
-      interrupt: (id, reason) => children.interrupt(id, reason)
+      interrupt: (id, reason) => children.interrupt(id, reason),
+      recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason)
     })
     if (attempt.signal.aborted) {
       session.dispose()
@@ -95,7 +102,11 @@ export async function startAcpStructuredSession(
     } else {
       children.endedBeforeAcquire.delete(sessionId)
     }
-    return accountKey === undefined ? acquisition : { ...acquisition, accountKey }
+    return {
+      ...acquisition,
+      ...(accountKey === undefined ? {} : { accountKey }),
+      ...(launchedAccountId === undefined ? {} : { launchedAccountId })
+    }
   } catch (error) {
     children.endings.retire(sessionId, generation)
     const { connection } = attempt
