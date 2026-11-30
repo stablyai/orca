@@ -75,6 +75,9 @@ function stopPluginsAndSessions(
     ),
     import('../codex/history/shared-store/codex-account-history-index').then(
       ({ stopCodexAccountHistoryWork }) => stopCodexAccountHistoryWork()
+    ),
+    import('../codex/history/shared-store/wsl-codex-account-history').then(
+      ({ stopWslCodexAccountHistoryImports }) => stopWslCodexAccountHistoryImports()
     )
   ]).then(() => {})
   // Stamp resume reasons before stopping sessions; an update restart was not a user quit.

@@ -39,9 +39,9 @@ export class LazyWslCodexAccountHistoryLaunches {
       })
   }
 
-  cancelImport(target: WslCodexHistoryImportTarget): void {
+  cancelImportForDistro(distro: string): void {
     void this.load()
-      .then((launches) => launches.cancelImport(target))
+      .then((launches) => launches.cancelImportForDistro(distro.toLowerCase()))
       .catch((error: unknown) => {
         console.warn('[codex-account-history] Loading WSL history import cancellation failed:', error)
       })

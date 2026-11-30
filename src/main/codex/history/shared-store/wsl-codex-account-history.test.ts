@@ -16,6 +16,10 @@ describe('WslCodexAccountHistoryLaunches', () => {
           pendingDir: '/home/orca/.local/share/orca/codex-index-pending'
         })
       },
+      runCancellableHelper: async ({ helperArgs: args }) => {
+        helperArgs.push(args)
+        return { close: vi.fn(), result: Promise.resolve(JSON.stringify({ result: 'imported', pendingDir: '/home/orca/.local/share/orca/codex-index-pending' })) }
+      },
       requireRunning: async () => {},
       subscribeStops: () => () => {}
     }
@@ -45,24 +49,25 @@ describe('WslCodexAccountHistoryLaunches', () => {
     await vi.waitFor(() => {
       expect(helperArgs.map((args) => args.slice(0, 3))).toEqual([
         ['share', '/home/orca/.codex-accounts/a', '/home/orca/.codex'],
-        ['pending', '/home/orca/.codex', '/home/orca/.codex'],
         ['import', '/mnt/history/.codex', '/home/orca/.codex']
       ])
     })
   })
 
-  it('asks the guest to stop an active import without starting a distro', async () => {
+  it('closes the active import channel without starting another guest command', async () => {
     const helperArgs: string[][] = []
-    let finishImport: ((value: string) => void) | undefined
+    let closeImport: (() => void) | undefined
     const dependencies: WslAccountHistoryDependencies = {
       runHelper: async ({ helperArgs: args }) => {
         helperArgs.push(args)
-        if (args[0] === 'import') {
-          return new Promise<string>((resolve) => {
-            finishImport = resolve
-          })
-        }
-        return JSON.stringify({ result: 'cancelled', pendingDir: '/home/orca/.local/share/orca' })
+        return JSON.stringify({ result: 'shared', pendingDir: '/home/orca/.local/share/orca' })
+      },
+      runCancellableHelper: async ({ helperArgs: args }) => {
+        helperArgs.push(args)
+        let finish: (value: string) => void = () => {}
+        const result = new Promise<string>((resolve) => (finish = resolve))
+        closeImport = () => finish(JSON.stringify({ result: 'stopped', pendingDir: '/home/orca/.local/share/orca' }))
+        return { close: () => closeImport?.(), result }
       },
       requireRunning: async () => {},
       subscribeStops: () => () => {}
@@ -77,18 +82,15 @@ describe('WslCodexAccountHistoryLaunches', () => {
     history.importSource(target)
     await vi.waitFor(() =>
       expect(helperArgs.map((args) => args.slice(0, 3))).toEqual([
-        ['pending', target.storeHome, target.storeHome],
         ['import', target.sourceHome, target.storeHome]
       ])
     )
-    history.cancelImport(target)
+    history.cancelImportForDistro(target.distro.toLowerCase())
     await vi.waitFor(() =>
       expect(helperArgs.map((args) => args.slice(0, 3))).toEqual([
-        ['pending', target.storeHome, target.storeHome],
-        ['import', target.sourceHome, target.storeHome],
-        ['cancel', target.storeHome, target.storeHome]
+        ['import', target.sourceHome, target.storeHome]
       ])
     )
-    finishImport?.(JSON.stringify({ result: 'stopped', pendingDir: '/home/orca/.local/share/orca' }))
+    closeImport?.()
   })
 })

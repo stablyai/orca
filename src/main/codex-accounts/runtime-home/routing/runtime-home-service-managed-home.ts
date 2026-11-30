@@ -355,7 +355,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
         storeHome: linuxPathOf(storeHome)
       })
     } else {
-      this.wslAccountHistory.cancelImports()
+      this.wslAccountHistory.cancelImportForDistro(distro)
     }
     return launch
   }

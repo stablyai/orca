@@ -1,5 +1,4 @@
-import { existsSync, watch } from 'node:fs'
-import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -8,33 +7,9 @@ import {
   unshareCodexAccountHistory
 } from './codex-account-history-links'
 import { importCodexHistory } from '../import/codex-history-import'
+import { withCodexHistoryPublicationLock } from './codex-history-guest-lock'
 
-const RUNNING_PASSES = join(homedir(), '.local', 'share', 'orca', 'codex-history-passes')
 const IMPORT_STATE_DIR = join(homedir(), '.local', 'share', 'orca', 'codex-account-history')
-const IMPORT_CANCEL_MARKER = (token: string): string => join(IMPORT_STATE_DIR, `cancel-${token}`)
-
-async function processIdentity(pid: number): Promise<string | null> {
-  const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => null)
-  return stat?.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null
-}
-
-async function isPassRunning(): Promise<boolean> {
-  for (const name of await readdir(RUNNING_PASSES).catch(() => [])) {
-    if (!/^\d+$/.test(name)) {
-      continue
-    }
-    const marker = join(RUNNING_PASSES, name)
-    const [expected, actual] = await Promise.all([
-      readFile(marker, 'utf8').catch(() => null),
-      processIdentity(Number(name))
-    ])
-    if (expected && actual && expected.trim() === actual) {
-      return true
-    }
-    await unlink(marker).catch(() => {})
-  }
-  return false
-}
 
 function printResult(result: string, pendingDir: string, pending: readonly string[] = []): void {
   process.stdout.write(pending.map((name) => `${name}\n`).join(''))
@@ -42,12 +17,11 @@ function printResult(result: string, pendingDir: string, pending: readonly strin
 }
 
 // Runs inside a WSL distro on Orca's pinned Node: `<share|unshare> <account home> <store home>`
-// `import <source home> <store home> <token>`, `cancel <store home> <store home> <token>`,
-// or `pending <store home> <store home>`.
+// `import <source home> <store home>` keeps stdin open; EOF is cancellation.
 // Prints each rollout still owed an index row, then `{"result":…,"pendingDir":…}` last.
 async function main(): Promise<void> {
-  const [mode, home = '', storeHome = '', token = ''] = process.argv.slice(2)
-  if (!['share', 'unshare', 'import', 'cancel', 'pending'].includes(mode ?? '')) {
+  const [mode, home = '', storeHome = ''] = process.argv.slice(2)
+  if (!['share', 'unshare', 'import', 'pending'].includes(mode ?? '')) {
     throw new Error(`Unknown Codex account history mode: ${mode}`)
   }
   if (!home.startsWith('/') || !storeHome.startsWith('/')) {
@@ -62,36 +36,20 @@ async function main(): Promise<void> {
     printResult('pending', pendingDir, await listCodexIndexPendingRollouts(pendingDir))
     return
   }
-  if (mode === 'cancel') {
-    if (!token) {
-      throw new Error('Codex account history cancellation needs a token')
-    }
-    await mkdir(IMPORT_STATE_DIR, { recursive: true })
-    await writeFile(IMPORT_CANCEL_MARKER(token), '')
-    printResult('cancelled', pendingDir)
-    return
-  }
   if (mode === 'import') {
-    if (!token) {
-      throw new Error('Codex account history import needs a token')
-    }
-    await importSource(home, storeHome, pendingDir, token)
+    await importSource(home, storeHome, pendingDir)
     return
   }
-  const marker = join(RUNNING_PASSES, String(process.pid))
-  await mkdir(RUNNING_PASSES, { recursive: true })
-  await writeFile(marker, (await processIdentity(process.pid)) ?? '')
-  let result: string
-  try {
+  const result = await withCodexHistoryPublicationLock(storeHome, async () => {
     if (mode === 'unshare') {
       const complete = await unshareCodexAccountHistory({
         accountHome: home,
         storeHome,
         onWarning
       })
-      result = complete ? 'unshared' : 'incomplete'
+      return complete ? 'unshared' : 'incomplete'
     } else {
-      result = await shareCodexAccountHistory({
+      return shareCodexAccountHistory({
         accountHome: home,
         storeHome,
         sqliteHome: storeHome,
@@ -100,31 +58,21 @@ async function main(): Promise<void> {
         onWarning
       })
     }
-    printResult(result, pendingDir, await listCodexIndexPendingRollouts(pendingDir))
-  } finally {
-    await unlink(marker).catch(() => {})
-  }
+  })
+  printResult(result ?? 'incomplete', pendingDir, await listCodexIndexPendingRollouts(pendingDir))
 }
 
 async function importSource(
   sourceHome: string,
   storeHome: string,
-  pendingDir: string,
-  token: string
+  pendingDir: string
 ): Promise<void> {
   await mkdir(IMPORT_STATE_DIR, { recursive: true })
-  await mkdir(RUNNING_PASSES, { recursive: true })
-  let passRunning = await isPassRunning()
-  const cancelMarker = IMPORT_CANCEL_MARKER(token)
-  let cancelled = existsSync(cancelMarker)
-  const watcher = watch(RUNNING_PASSES, { persistent: false }, () => {
-    void isPassRunning().then((running) => {
-      passRunning = running
-    })
-  })
-  const cancelWatcher = watch(IMPORT_STATE_DIR, { persistent: false }, (_event, filename) => {
-    cancelled ||= filename?.toString() === `cancel-${token}`
-  })
+  let cancelled = false
+  process.stdin.on('data', () => (cancelled = true))
+  process.stdin.on('end', () => (cancelled = true))
+  process.stdin.on('close', () => (cancelled = true))
+  process.stdin.resume()
   try {
     const copied = await importCodexHistory({
       importHome: sourceHome,
@@ -132,19 +80,16 @@ async function importSource(
       ledgerPath: join(IMPORT_STATE_DIR, 'import-ledger.json'),
       indexPendingDir: pendingDir,
       runId: `wsl${process.pid}`,
-      isCurrent: () => !passRunning && !(cancelled ||= existsSync(cancelMarker)),
+      isCurrent: () => !cancelled,
       waitForLaunches: async () => {},
-      publish: async (job) => job()
+      publish: async (job) => (await withCodexHistoryPublicationLock(storeHome, job)) ?? 'refused'
     })
     printResult(
-      copied === null || passRunning || cancelled ? 'stopped' : 'imported',
+      copied === null || cancelled ? 'stopped' : 'imported',
       pendingDir,
       await listCodexIndexPendingRollouts(pendingDir)
     )
-  } finally {
-    watcher.close()
-    cancelWatcher.close()
-  }
+  } finally {}
 }
 void main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error))

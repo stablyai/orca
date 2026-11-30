@@ -1,6 +1,5 @@
 import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
-import { randomUUID } from 'node:crypto'
-import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
+import { runCancellableWslGuestNodeHelper, runWslGuestNodeHelper, type WslGuestHelperChannel } from '../../../wsl/execution/wsl-guest-node-helper'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { onRunningWslDistrosStopped } from '../../../wsl/discovery/wsl-running-distro-cache'
@@ -26,11 +25,11 @@ export type WslCodexHistoryImportTarget = {
   /** Absolute Linux path inside the selected distro. */
   sourceHome: string
   storeHome: string
-  token?: string
 }
 
 export type WslAccountHistoryDependencies = {
   runHelper: typeof runWslGuestNodeHelper
+  runCancellableHelper: typeof runCancellableWslGuestNodeHelper
   /** Throws unless the distro runs; each step outlives the launch that started it (E9). */
   requireRunning: (distro: string) => Promise<void>
   subscribeStops: typeof onRunningWslDistrosStopped
@@ -38,6 +37,7 @@ export type WslAccountHistoryDependencies = {
 
 const defaultDependencies: WslAccountHistoryDependencies = {
   runHelper: runWslGuestNodeHelper,
+  runCancellableHelper: runCancellableWslGuestNodeHelper,
   requireRunning: (distro) => assertWslUncPathRunning('', distro),
   // Gate notes carry running-list stops and explicit ones (a relay or watcher exit) no list saw yet.
   subscribeStops: (listener) =>
@@ -53,6 +53,12 @@ const HELPER_TIMEOUT_MS = 10 * 60_000
 const HELPER_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 const CLEAR_TIMEOUT_MS = 30_000
 const IMPORT_INTERVAL_MS = 10 * 60_000
+const activeLaunches = new Set<WslCodexAccountHistoryLaunches>()
+
+/** Closes every live import pipe during desktop shutdown without starting a guest command. */
+export function stopWslCodexAccountHistoryImports(): void {
+  for (const launches of activeLaunches) launches.cancelImports()
+}
 
 type HelperOutput = { result: string; pendingDir: string; pending: string[] }
 
@@ -78,49 +84,18 @@ async function linkInGuest(
 async function importInGuest(
   target: WslCodexHistoryImportTarget,
   dependencies: WslAccountHistoryDependencies
-): Promise<HelperOutput | null> {
-  const stdout = await dependencies.runHelper({
+): Promise<{ channel: WslGuestHelperChannel; output: Promise<HelperOutput | null> }> {
+  const channel = await dependencies.runCancellableHelper({
     distro: target.distro,
     helperFilename: WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
     helperLabel: 'Codex account history',
-    helperArgs: ['import', target.sourceHome, target.storeHome, target.token ?? ''],
+    helperArgs: ['import', target.sourceHome, target.storeHome],
+    lockPath: `${target.storeHome}/.orca-history-import.lock`,
     timeoutMs: HELPER_TIMEOUT_MS,
     maxOutputBytes: HELPER_MAX_OUTPUT_BYTES,
     requireRunning: () => dependencies.requireRunning(target.distro)
   })
-  return parseHelperOutput(stdout)
-}
-
-async function cancelImportInGuest(
-  distro: string,
-  storeHome: string,
-  token: string,
-  dependencies: WslAccountHistoryDependencies
-): Promise<void> {
-  await dependencies.runHelper({
-    distro,
-    helperFilename: WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
-    helperLabel: 'Codex account history',
-    helperArgs: ['cancel', storeHome, storeHome, token],
-    timeoutMs: HELPER_TIMEOUT_MS,
-    requireRunning: () => dependencies.requireRunning(distro)
-  })
-}
-
-async function pendingImportsInGuest(
-  target: WslCodexHistoryImportTarget,
-  dependencies: WslAccountHistoryDependencies
-): Promise<HelperOutput | null> {
-  const stdout = await dependencies.runHelper({
-    distro: target.distro,
-    helperFilename: WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
-    helperLabel: 'Codex account history',
-    helperArgs: ['pending', target.storeHome, target.storeHome],
-    timeoutMs: HELPER_TIMEOUT_MS,
-    maxOutputBytes: HELPER_MAX_OUTPUT_BYTES,
-    requireRunning: () => dependencies.requireRunning(target.distro)
-  })
-  return parseHelperOutput(stdout)
+  return { channel, output: channel.result.then(parseHelperOutput) }
 }
 
 /** Marker lines precede the summary; a missing summary means the list may be clipped. */
@@ -241,10 +216,13 @@ export class WslCodexAccountHistoryLaunches {
   // The newest configured source per distro runs once its guest share work has settled.
   private readonly importRequests = new Map<string, WslCodexHistoryImportTarget>()
   private readonly imports = new Set<string>()
-  private readonly activeImports = new Map<string, WslCodexHistoryImportTarget>()
+  private readonly activeImports = new Map<string, { target: WslCodexHistoryImportTarget; channel: WslGuestHelperChannel }>()
   private readonly importedAt = new Map<string, number>()
+  private readonly importCancellationEpoch = new Map<string, number>()
 
-  constructor(private readonly dependencies: WslAccountHistoryDependencies = defaultDependencies) {}
+  constructor(private readonly dependencies: WslAccountHistoryDependencies = defaultDependencies) {
+    activeLaunches.add(this)
+  }
 
   run(
     target: WslCodexAccountHistoryTarget,
@@ -254,6 +232,7 @@ export class WslCodexAccountHistoryLaunches {
       return Promise.resolve()
     }
     const distroKey = target.distro.toLowerCase()
+    this.cancelImportForDistro(distroKey)
     const key = `${distroKey}\0${target.accountHome}`
     this.queuedPasses.set(distroKey, (this.queuedPasses.get(distroKey) ?? 0) + 1)
     // A launch's own pass goes ahead of the distro's background ones, never behind a queued one.
@@ -282,10 +261,10 @@ export class WslCodexAccountHistoryLaunches {
   /** Schedules an existing saved WSL source after an explicit launch; it never boots a distro. */
   importSource(target: WslCodexHistoryImportTarget): void {
     const distroKey = target.distro.toLowerCase()
-    const request = { ...target, token: randomUUID() }
+    const request = { ...target }
     const active = this.activeImports.get(distroKey)
-    if (active && active.sourceHome !== request.sourceHome) {
-      this.cancelImport(active)
+    if (active && active.target.sourceHome !== request.sourceHome) {
+      this.cancelImportForDistro(distroKey)
     }
     if (this.importedRecently(distroKey, request.sourceHome)) {
       return
@@ -295,28 +274,21 @@ export class WslCodexAccountHistoryLaunches {
   }
 
   /** Stops an obsolete guest import without waking a stopped distro. */
-  cancelImport(target: WslCodexHistoryImportTarget): void {
-    const distroKey = target.distro.toLowerCase()
+  cancelImportForDistro(distroKey: string): void {
     this.importRequests.delete(distroKey)
-    const active = this.activeImports.get(distroKey)
-    if (!active) {
-      return
-    }
-    void cancelImportInGuest(target.distro, target.storeHome, active.token ?? '', this.dependencies).catch(
-      (error: unknown) => {
-        console.warn('[codex-account-history] Cancelling WSL history import failed:', error)
-      }
+    this.importCancellationEpoch.set(
+      distroKey,
+      (this.importCancellationEpoch.get(distroKey) ?? 0) + 1
     )
+    const active = this.activeImports.get(distroKey)
+    active?.channel.close()
   }
 
   /** Stops every active WSL import when its saved source or sharing setting changes. */
   cancelImports(): void {
-    for (const target of this.importRequests.values()) {
-      this.cancelImport(target)
-    }
-    for (const target of this.activeImports.values()) {
-      this.cancelImport(target)
-    }
+    this.importRequests.clear()
+    this.importedAt.clear()
+    for (const distroKey of this.activeImports.keys()) this.cancelImportForDistro(distroKey)
   }
 
   private startImport(distroKey: string): void {
@@ -335,22 +307,15 @@ export class WslCodexAccountHistoryLaunches {
     }
     this.importRequests.delete(distroKey)
     this.imports.add(distroKey)
-    this.activeImports.set(distroKey, target)
+    const cancellationEpoch = this.importCancellationEpoch.get(distroKey) ?? 0
     // An import owns pending markers until its copies are complete, so delay the guest index heal.
     this.startedPasses.set(distroKey, (this.startedPasses.get(distroKey) ?? 0) + 1)
-    void pendingImportsInGuest(target, this.dependencies)
-      .then((output) => {
-        if (output && output.pending.length > 0) {
-          this.oweHeal(distroKey, {
-            target: { ...target, accountHome: '', shared: true },
-            output
-          })
-        }
+    void importInGuest(target, this.dependencies)
+      .then(({ channel, output }) => {
+        this.activeImports.set(distroKey, { target, channel })
+        if ((this.importCancellationEpoch.get(distroKey) ?? 0) !== cancellationEpoch) channel.close()
+        return output
       })
-      .catch((error: unknown) => {
-        console.warn('[codex-account-history] Reading WSL history index markers failed:', error)
-      })
-      .then(() => importInGuest(target, this.dependencies))
       .then((output) => {
         if (output?.result === 'imported') {
           this.importedAt.set(`${distroKey}\0${target.sourceHome}`, Date.now())
