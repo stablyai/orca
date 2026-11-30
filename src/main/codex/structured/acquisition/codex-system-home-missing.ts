@@ -13,7 +13,7 @@ type Candidate = { home: string; parent: string; workspace: string; userHome: st
 type RealDirectory = { path: string; dev: number; ino: number }
 
 /** A new shared server would start in System Default's ~/.codex, which was missing at this open
- *  while the chat's own folder was there; `current` re-proves the attempt and selection at commit. */
+ *  while the chat's own folder was there; `current` re-proves attempt and selection at commit. */
 export function codexSystemHomeMissingCheck(input: {
   platform: NodeJS.Platform
   codexVersion: string | null | undefined
@@ -27,7 +27,7 @@ export function codexSystemHomeMissingCheck(input: {
     return () =>
       input.current() && getSystemCodexHomePath() === candidate.home
         ? new AgentSessionPreSpawnError(
-            new Error('Codex System Default home was missing when its shared app-server would start'),
+            new Error('Codex System Default home was missing when a shared app-server would start'),
             { reason: 'codexSystemHomeMissing' }
           )
         : null
@@ -61,7 +61,10 @@ function systemHomeCandidate(
     return null
   }
   // The child's own environment, as both the app-owned and the relayed spawn resolve it.
-  const childEnv = resolveProviderChildEnv(serverLaunch, processEnvWithoutAgentSession(input.platform))
+  const childEnv = resolveProviderChildEnv(
+    serverLaunch,
+    processEnvWithoutAgentSession(input.platform)
+  )
   const userHome = childEnv.HOME
   if (childEnv.CODEX_HOME !== home || !cleanAbsolute(userHome)) {
     return null
@@ -81,8 +84,11 @@ function cleanAbsolute(path: string | undefined): path is string {
 
 /** Read-only, and seen again after the folder check, so a home created meanwhile declines. */
 async function observedMissing(candidate: Candidate): Promise<boolean> {
+  if (!(await absent(candidate.home))) {
+    return false
+  }
   const parent = await homeParent(candidate)
-  if (!parent || !(await absent(candidate.home)) || !(await searchable(candidate.workspace))) {
+  if (!parent || !(await searchable(candidate.workspace))) {
     return false
   }
   const again = await homeParent(candidate)

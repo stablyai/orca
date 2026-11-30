@@ -13,8 +13,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { codexConnectionOpener } from './codex-structured-connection-opener'
 import { chat, fakeCodex } from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
-import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import { structuredAgentSessionStartFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import {
+  providerStartupFailureFact,
+  structuredAgentSessionStartFailureFact
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { failedAcquisitionSettlement } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-failed-create-refusal'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
@@ -92,7 +94,7 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
     rmSync(root, { recursive: true, force: true })
   })
 
-  it('refuses the fresh server, spawning nothing and creating nothing, with one typed meaning', async () => {
+  it('refuses a fresh server, spawning and creating nothing, with one typed meaning', async () => {
     const error = await open().catch((caught: unknown) => caught)
     expect(codex.servers).toHaveLength(0)
     expect(existsSync(systemHome)).toBe(false)
@@ -116,22 +118,57 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
     expect(settled.outcome.message).not.toContain(root)
   })
 
-  const controller = new AbortController()
-  controller.abort()
   it.each<[string, () => Open]>([
-    ['~/.codex is a folder', () => (mkdirSync(systemHome), {})],
-    ['~/.codex is a file', () => (writeFileSync(systemHome, ''), {})],
-    ['~/.codex is a dangling link', () => (symlinkSync(join(root, 'gone'), systemHome), {})],
-    ['the chat folder is gone', () => (rmSync(workspace, { recursive: true }), {})],
+    [
+      '~/.codex is a folder',
+      () => {
+        mkdirSync(systemHome)
+        return {}
+      }
+    ],
+    [
+      '~/.codex is a file',
+      () => {
+        writeFileSync(systemHome, '')
+        return {}
+      }
+    ],
+    [
+      '~/.codex is a dangling link',
+      () => {
+        symlinkSync(join(root, 'gone'), systemHome)
+        return {}
+      }
+    ],
+    [
+      'the chat folder is gone',
+      () => {
+        rmSync(workspace, { recursive: true })
+        return {}
+      }
+    ],
+    [
+      'the home folder is read-only',
+      () => {
+        chmodSync(home, 0o500)
+        return {}
+      }
+    ],
     ['the start was cancelled', () => ({ attempt: { cancelled: true } })],
-    ['the start was stopped', () => ({ signal: controller.signal })],
+    ['the start was stopped', () => ({ signal: AbortSignal.abort() })],
     ['System Default is no longer selected', () => ({ selected: () => false })],
     ['the Codex version is unknown', () => ({ codexVersion: undefined })],
     ['an argument depends on the folder', () => ({ args: ['-c', 'a="b"', 'app-server'] })],
     ['another home is selected', () => ({ env: { CODEX_HOME: join(root, 'managed', '.codex') } })],
-    ['the child runs under another HOME', () => (mkdirSync(join(root, 'other')), { env: { HOME: join(root, 'other') } })],
-    ['the home folder is read-only', () => (chmodSync(home, 0o500), {})]
+    [
+      'the child runs under another HOME',
+      () => {
+        mkdirSync(join(root, 'other'))
+        return { env: { HOME: join(root, 'other') } }
+      }
+    ]
   ])('starts as before when %s', async (situation, arrange) => {
+    // Root can write a read-only folder, so that control proves nothing there.
     if (situation === 'the home folder is read-only' && process.getuid?.() === 0) {
       return
     }
@@ -139,12 +176,16 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
     expect(codex.servers).toHaveLength(1)
   })
 
-  it('joins a live server without inspecting, and one that starts during the check wins', async () => {
+  it('joins a live server unchecked, and one that starts during the check wins', async () => {
     mkdirSync(systemHome)
     await open()
     rmSync(systemHome, { recursive: true })
     const inspected: string[] = []
-    statHook.run = (path) => void (path === workspace && inspected.push(path))
+    statHook.run = (path) => {
+      if (path === workspace) {
+        inspected.push(path)
+      }
+    }
     await expect(open()).resolves.toBeDefined()
     expect(inspected).toEqual([])
     expect(codex.servers).toHaveLength(1)
@@ -154,18 +195,20 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
     statHook.run = async (path) => {
       if (path === workspace && !started) {
         started = true
-        await codex.pool.open(
-          { command: '/usr/local/bin/codex', args: ['app-server'], cwd: workspace, env: { CODEX_HOME: systemHome } },
-          chat().handlers,
-          { sessionId: 'arrived', skillRoots: [] }
-        )
+        const arrived = {
+          command: '/usr/local/bin/codex',
+          args: ['app-server'],
+          cwd: workspace,
+          env: { CODEX_HOME: systemHome }
+        }
+        await codex.pool.open(arrived, chat().handlers, { sessionId: 'arrived', skillRoots: [] })
       }
     }
     await expect(open()).resolves.toBeDefined()
     expect(codex.servers).toHaveLength(1)
   })
 
-  it('sees ~/.codex again after the folder check, so one made meanwhile starts as before', async () => {
+  it('sees ~/.codex again after the folder check: one made meanwhile starts', async () => {
     statHook.run = (path) => {
       if (path === workspace && !existsSync(systemHome)) {
         mkdirSync(systemHome)
