@@ -159,7 +159,10 @@ class RigRun {
 
   checkScreen(stage) {
     const fresh = newWindowsSince(this.baselineWindows)
-    const bad = suspiciousWindows(fresh, this.rig ? [this.rig.child.pid] : [])
+    const rigPids = this.rig
+      ? [this.rig.child.pid, ...sampleTree(this.rig.child.pid, []).processes.map((row) => row.pid)]
+      : []
+    const bad = suspiciousWindows(fresh, rigPids)
     if (bad.length > 0) {
       throw new Error(
         `stopping: a dialog or rig window appeared on screen at ${stage}: ${JSON.stringify(bad)}`

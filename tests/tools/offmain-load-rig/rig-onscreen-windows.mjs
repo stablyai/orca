@@ -38,9 +38,10 @@ export function newWindowsSince(baseline) {
   return onScreenWindows().filter((w) => !seen.has(`${w.owner}\t${w.name}`))
 }
 
-// macOS keychain/security agents; Windows credential and consent UI; the rig's own Electron.
+// Keychain/security/credential UI is flagged whoever owns it; an Electron window only when it is the rig's own
+// (other agents' test apps share some machines).
 const DIALOG_OWNERS =
-  /^(?:SecurityAgent|coreautha|CoreServicesUIAgent|UserNotificationCenter|Electron|electron|Keychain Access|CredentialUIBroker|consent)$/
+  /^(?:SecurityAgent|coreautha|CoreServicesUIAgent|UserNotificationCenter|Keychain Access|CredentialUIBroker|consent)$/
 
 /** New windows that are a keychain/security dialog or belong to the rig's own processes. */
 export function suspiciousWindows(fresh, rigPids) {
