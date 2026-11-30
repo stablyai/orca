@@ -157,6 +157,7 @@ export function sessionWorkerAddressedActivity(
       })
     }
   }
+  return undefined
 }
 
 /** Other chats and older hosts can supply the sender's live evidence without a Dispatch record. */

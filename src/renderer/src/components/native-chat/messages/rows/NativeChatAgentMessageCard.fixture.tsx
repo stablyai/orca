@@ -294,7 +294,7 @@ const idleStarted = projectStructuredAgentStartItem({
 })!
 const recordedWorkers = [
   sessionWorker('fixture-dispatch', 'working', 'term_sender'),
-  { ...sessionWorker('idle-dispatch', 'working', 'term_idle'), activity: 'done' },
+  { ...sessionWorker('idle-dispatch', 'working', 'term_idle'), activity: 'done' as const },
   sessionWorker('failed-dispatch', 'failed', failedUpdate.from.senders[0]!.party.address)
 ]
 export const workerStates = defineFixture({
