@@ -32,6 +32,7 @@ import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { deriveGitHubTaskPreset } from './task-page-preset-highlight'
 import { deriveGitHubPRStateChip } from './task-page-pr-chips'
+import { TaskPageGitHubGroupByMenu } from './GroupByMenu'
 
 function PresetChip({
   label,
@@ -105,7 +106,9 @@ export function TaskPageGitHubListChrome({
     handleSetDefaultTaskPreset,
     handleResetGithubTaskSearch,
     handleTaskSearchKeyDown,
-    githubTasksBusy
+    githubTasksBusy,
+    githubPRGroupBy,
+    setGitHubPRGroupBy
   } = model
   const savedPreset = normalizeGitHubTaskPreset(model.settings?.defaultTaskViewPreset)
   const savedQuery = getTaskPresetQuery(savedPreset)
@@ -303,6 +306,9 @@ export function TaskPageGitHubListChrome({
             activeCount={pills.length}
             presets={presets}
           />
+          {activeGithubTaskKind === 'prs' ? (
+            <TaskPageGitHubGroupByMenu value={githubPRGroupBy} onValueChange={setGitHubPRGroupBy} />
+          ) : null}
           <RailPageSearch
             inputRef={taskSearchInputRef}
             hasValue={taskSearchInput !== defaultQuery && Boolean(taskSearchInput)}

@@ -1,6 +1,6 @@
 import type { TaskPageLinearCreationStateModel } from '../../linear/creation/use-task-page-linear-creation-state'
 import { getGitHubTaskKind } from '../../../../../../shared/work-items/task-github-search'
-import { useMemo, useLayoutEffect, useEffect, useCallback, useRef } from 'react'
+import { useMemo, useLayoutEffect, useEffect, useCallback, useRef, useState } from 'react'
 import { parseTaskQuery } from '../../../../../../shared/work-items/task-query'
 import {
   setTaskPageGitHubMutationQueryKey,
@@ -45,24 +45,30 @@ export function useTaskPageGitHubMutationState(model: TaskPageLinearCreationStat
   useLayoutEffect(() => {
     setTaskPageGitHubMutationQueryKey(githubWorkItemMutationQueryKey)
   }, [githubWorkItemMutationQueryKey])
+  // A cold start's first probe can come back empty; PR lanes and @me soft-hides need the login.
+  const [viewerReadAttempt, setViewerReadAttempt] = useState(0)
   useEffect(() => {
     let cancelled = false
-    void window.api.gh
-      .viewer()
-      .then((viewer) => {
-        if (!cancelled) {
-          setGitHubViewerLogin(viewer?.login ?? null)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setGitHubViewerLogin(null)
-        }
-      })
+    const timer = setTimeout(() => {
+      void window.api.gh
+        .viewer()
+        .then((viewer) => viewer?.login ?? null)
+        .catch(() => null)
+        .then((login) => {
+          if (cancelled) {
+            return
+          }
+          setGitHubViewerLogin(login)
+          if (!login && viewerReadAttempt < 2) {
+            setViewerReadAttempt(viewerReadAttempt + 1)
+          }
+        })
+    }, viewerReadAttempt * 5_000)
     return () => {
       cancelled = true
+      clearTimeout(timer)
     }
-  }, [setGitHubViewerLogin])
+  }, [setGitHubViewerLogin, viewerReadAttempt])
   const scheduleQuietRevalidate = useCallback(() => {
     setQuietRefreshNonce((current) => current + 1)
   }, [setQuietRefreshNonce])
