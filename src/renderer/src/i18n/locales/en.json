@@ -23141,7 +23141,7 @@
         "notSignedIn": "{{agent}} isn't signed in",
         "finishSigningIn": "Finish signing in to {{agent}}",
         "signedIn": "{{agent}} is signed in",
-        "thenTypeSlashCommand": "Then type {{slashCommand}} in the terminal",
+        "thenTypeSlashCommand": "Run {{slashCommand}} in the terminal",
         "send": "Send",
         "sendHeldMessage": "Send held message",
         "sendRetryFailedStart": "Send — retry failed start",

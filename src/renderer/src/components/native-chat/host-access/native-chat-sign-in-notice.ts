@@ -144,7 +144,7 @@ export function nativeChatSignInNoticeView(
           ),
           slashCommandStep: t(
             'components.native-chat.signInCard.thenTypeSlashCommand',
-            'Then type {{slashCommand}} in the terminal',
+            'Run {{slashCommand}} in the terminal',
             { slashCommand }
           )
         }

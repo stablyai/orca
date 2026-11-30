@@ -22627,7 +22627,7 @@
         "notSignedIn": "{{agent}} 未登入",
         "finishSigningIn": "完成 {{agent}} 登入",
         "signedIn": "{{agent}} 已登入",
-        "thenTypeSlashCommand": "然後在終端機輸入 {{slashCommand}}",
+        "thenTypeSlashCommand": "在終端機執行 {{slashCommand}}",
         "send": "傳送",
         "sendHeldMessage": "傳送暫存訊息",
         "sendRetryFailedStart": "傳送 — 重試失敗的啟動",

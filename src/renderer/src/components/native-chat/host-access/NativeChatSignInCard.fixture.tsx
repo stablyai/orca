@@ -222,7 +222,7 @@ function SignInRealCssHarness() {
                   setSignInState('unconfirmed')
                 }
               },
-              slashCommandStep: piMode ? 'Then type /login in the terminal' : undefined,
+              slashCommandStep: piMode ? 'Run /login in the terminal' : undefined,
               sendTarget: {
                 kind: 'steerHeldCard',
                 messageId: 'q-returned-1',

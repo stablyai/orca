@@ -281,7 +281,7 @@ const signInUnconfirmedNoSend = signInDockFor('unconfirmed')
 const signInSignedIn = signInDockFor('signedIn', { send: true })
 const signInPi = signInDockFor('unconfirmed', {
   agent: 'Pi',
-  slash: 'Then type /login in the terminal',
+  slash: 'Run /login in the terminal',
   send: true
 })
 const signInDetails = signInDockFor('signedOut', { details: true })
@@ -336,5 +336,15 @@ export const zhSignInUnconfirmed361 = scene(395, {
 export const zhSignInUnconfirmed390 = scene(390, {
   usage: limitHit,
   signIn: signInDockFor('unconfirmed', { send: true, zh: true }),
+  zh: true
+})
+export const zhSignInPi320 = scene(320, {
+  usage: limitHit,
+  signIn: signInDockFor('unconfirmed', {
+    agent: 'Pi',
+    slash: '在终端运行 /login',
+    send: true,
+    zh: true
+  }),
   zh: true
 })
