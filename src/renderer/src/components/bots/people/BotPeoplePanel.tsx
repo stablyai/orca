@@ -1,22 +1,11 @@
-// A shared agent's People tab: who has access, each opening their own workspace here; your row
-// brings your own tabs back. Unshared, it offers the Share dialog.
+// A shared agent's People tab, built like Connectors: who has access, each opening their own workspace
+// here, and who was asked; your row brings your own tabs back. Unshared, it offers the Share dialog.
 import { useMemo, useState } from 'react'
-import { ArrowRight, Search, Share2, Trash2, UserPlus } from 'lucide-react'
+import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
-import { ConnectorAvatar } from '@/components/ConnectorAvatar'
-import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
@@ -29,7 +18,10 @@ import { useBotForWorkspace } from '../bot-workspace'
 import { useBotOwnChatTree } from '../use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
-import { useRemoveTeammateAccess } from '../team-share/use-remove-teammate-access'
+import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
+import { teamSharePersonName, teamSharePersonWaiting } from '../team-share/bot-team-share-people'
+import { PersonRow, WaitingPersonRow } from './BotPersonRow'
+import { BotConnectorList } from '@/components/settings/bots/BotConnectorsSection'
 import {
   useCanViewTeammates,
   endTeammateView,
@@ -44,6 +36,7 @@ type Teammate = {
   accountId: string
   shareId: string
   name: string
+  email: string
   key: PersonWorkspaceKey
   lastActiveAt: number
 }
@@ -69,11 +62,13 @@ function useTeammates(bot: Bot): Teammate[] {
       const share = bot.shares?.find(
         (entry) => entry.kind === 'account' && entry.accountId === person.accountId
       )
-      return share
+      // Only someone who accepted has tabs to open; the rest list as asked.
+      return share?.kind === 'account' && share.acceptedAt !== undefined
         ? [
             {
               ...person,
               shareId: share.shareId,
+              email: share.email,
               key: personWorkspaceKey({
                 folderWorkspaceId: bot.folderWorkspaceId,
                 botId: bot.id,
@@ -95,15 +90,17 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const changes = useTeammateTabChanges(useMemo(() => teammates.map(({ key }) => key), [teammates]))
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const viewed = teammates.find((person) => person.key === activeWorktreeId)?.key
+  const list = useBotTeamShareList(bot)
   const account = useBotHostOrcaAccount(bot.hostId)
   const ownName =
     (account?.state === 'signed-in' ? (account.displayName ?? account.email) : null) ?? ''
-  const removeAccess = useRemoveTeammateAccess(bot)
   const shareDialog =
     sharing === 'people' ? (
       <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
     ) : null
-  if (teammates.length === 0) {
+  // Asked, not in yet, or declined: the Share dialog's rows, with its actions.
+  const waiting = list.people.filter(teamSharePersonWaiting)
+  if (teammates.length === 0 && waiting.length === 0) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
         <NoPeople bot={bot} onShare={sharingOffered ? () => setSharing('people') : null} />
@@ -114,185 +111,98 @@ function BotPeople({ bot }: { bot: Bot }): React.JSX.Element {
   const showOwn = (): void =>
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
-  const searchable = teammates.length + 1 >= SEARCH_FROM
+  const searchable = teammates.length + waiting.length + 1 >= SEARCH_FROM
   const needle = searchable ? query.trim().toLowerCase() : ''
   const youLabel = t('bots.chats.filter.you', 'You')
-  const matches = (name: string): boolean => !needle || name.toLowerCase().includes(needle)
+  const matches = (...names: string[]): boolean =>
+    !needle || names.some((name) => name.toLowerCase().includes(needle))
   // Their last tab change, as their host stamps it; an older host's lists show their last chat.
   const changedAt = (person: Teammate): number =>
     changes.changedAt.get(person.key) ?? person.lastActiveAt
   const shown = teammates
-    .filter((person) => matches(person.name))
+    .filter((person) => matches(person.name, person.email))
     .sort((a, b) => changedAt(b) - changedAt(a))
-  const youShown = matches(`${youLabel} ${ownName}`)
-  return (
-    <div className="flex min-h-0 flex-1 flex-col px-2 pt-2">
-      <div className="flex h-7 items-center pr-0.5 pb-1 pl-2">
-        <h3 className="m-0 min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
-          {t('bots.people.heading', 'People with access')}
-        </h3>
-        {sharingOffered ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('bots.people.share', 'Share with teammates')}
-                onClick={() => setSharing('people')}
-              >
-                <UserPlus className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t('bots.people.share', 'Share with teammates')}</TooltipContent>
-          </Tooltip>
-        ) : null}
-      </div>
-      {searchable ? (
-        <div className="relative px-0.5 pb-2">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('bots.people.search', 'Search people')}
-            aria-label={t('bots.people.search', 'Search people')}
-            density="compact"
-            inset="leadingIcon"
-          />
-        </div>
-      ) : null}
-      <div className="scrollbar-sleek -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {youShown ? (
-          <PersonRow
-            name={youLabel}
-            avatarName={ownName || youLabel}
-            selected={viewed === undefined}
-            actionLabel={t('bots.people.yourTabs', 'Your tabs')}
-            onOpen={showOwn}
-          />
-        ) : null}
-        {shown.map((person) => (
-          <ContextMenu key={person.accountId}>
-            <ContextMenuTrigger asChild>
-              <PersonRow
-                name={person.name}
-                avatarName={person.name}
-                selected={viewed === person.key}
-                fresh={changes.fresh.has(person.key)}
-                changedAt={changedAt(person)}
-                actionLabel={t('bots.people.viewTabs', 'View tabs')}
-                onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
-              />
-            </ContextMenuTrigger>
-            <ContextMenuContent className="w-52">
-              <ContextMenuItem
-                onSelect={() => viewTeammateWorkspace(bot, person.accountId, 'row-menu')}
-              >
-                <ArrowRight />
-                {t('bots.people.viewTabs', 'View tabs')}
-              </ContextMenuItem>
-              <ContextMenuSeparator />
-              <ContextMenuItem
-                variant="destructive"
-                onSelect={() =>
-                  void removeAccess.confirmAndRemove({ shareId: person.shareId, name: person.name })
-                }
-              >
-                <Trash2 />
-                {t('bots.people.removeAccess', 'Remove access…')}
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
-        ))}
-        {!youShown && shown.length === 0 ? (
-          <p className="px-2 py-1.5 text-xs text-muted-foreground">
-            {t('bots.people.noMatch', 'No one matches.')}
-          </p>
-        ) : null}
-      </div>
-      {shareDialog}
-    </div>
+  const waitingShown = waiting.filter((person) =>
+    matches(teamSharePersonName(person), person.email)
   )
-}
-
-function PersonRow({
-  name,
-  avatarName,
-  selected,
-  fresh = false,
-  changedAt = 0,
-  actionLabel,
-  onOpen,
-  ...trigger
-}: {
-  name: string
-  avatarName: string
-  selected: boolean
-  fresh?: boolean
-  changedAt?: number
-  actionLabel: string
-  onOpen: () => void
-} & React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
-  const t = useTranslate()
+  const youShown = matches(youLabel, ownName)
+  const viewTabs = t('bots.people.viewTabs', 'View tabs')
   return (
-    <div
-      {...trigger}
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onOpen()
-        }
-      }}
-      className={cn(
-        'group/person relative flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=open]:bg-accent',
-        selected && 'bg-accent'
-      )}
-    >
-      <ConnectorAvatar avatarUrl={null} name={avatarName} className="size-5" />
-      <span
-        className={cn(
-          'min-w-0 truncate text-[13px] text-foreground',
-          fresh ? 'font-semibold' : 'font-medium'
-        )}
-      >
-        {name}
-      </span>
-      <span className="flex-1" />
-      {fresh ? (
-        <span
-          role="img"
-          aria-label={t('bots.people.newSinceLooked', 'New since you looked')}
-          className="size-1.5 shrink-0 rounded-full bg-foreground"
-        />
-      ) : null}
-      {/* The button takes the time's place on hover, flush to the same edge, so nothing moves. */}
-      <span className="relative flex h-6 min-w-6 shrink-0 items-center justify-end">
-        {changedAt > 0 ? (
-          <span className="text-2xs text-muted-foreground tabular-nums group-hover/person:invisible group-focus-within/person:invisible">
-            {formatShortTimeAgo(changedAt)}
-          </span>
-        ) : null}
-        <span className="absolute top-1/2 right-[-4px] -translate-y-1/2 opacity-0 group-hover/person:opacity-100 group-focus-within/person:opacity-100">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost-on-accent"
-                size="icon-xs"
-                aria-label={actionLabel}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onOpen()
-                }}
-              >
-                <ArrowRight className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{actionLabel}</TooltipContent>
-          </Tooltip>
-        </span>
-      </span>
+    <div className="scrollbar-sleek @container/connectors-panel flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3">
+      <section className="flex flex-col gap-0.5">
+        <BotConnectorList
+          title={t('bots.people.tab', 'People')}
+          onAdd={sharingOffered ? () => setSharing('people') : null}
+          notices={
+            searchable ? (
+              <div className="px-1 pb-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={t('bots.people.search', 'Search people')}
+                    aria-label={t('bots.people.search', 'Search people')}
+                    density="compact"
+                    inset="leadingIcon"
+                  />
+                </div>
+              </div>
+            ) : null
+          }
+        >
+          {youShown ? (
+            <PersonRow
+              rowKey="you"
+              name={ownName || t('bots.teamShare.owner', 'Owner')}
+              description={t('bots.people.youOwner', 'You · owner')}
+              selected={viewed === undefined}
+              onOpen={showOwn}
+              actions={[]}
+            />
+          ) : null}
+          {shown.map((person) => (
+            <PersonRow
+              key={person.accountId}
+              rowKey={person.accountId}
+              name={person.name}
+              description={person.name === person.email ? null : person.email}
+              selected={viewed === person.key}
+              fresh={changes.fresh.has(person.key)}
+              changedAt={changedAt(person)}
+              onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
+              actions={[
+                {
+                  key: 'view',
+                  label: viewTabs,
+                  icon: <ArrowRight />,
+                  onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
+                },
+                {
+                  key: 'remove',
+                  label: t('bots.people.removeAccess', 'Remove access…'),
+                  icon: <Trash2 />,
+                  destructive: true,
+                  onSelect: () =>
+                    void list.removal.confirmAndRemove({
+                      shareId: person.shareId,
+                      name: person.name
+                    })
+                }
+              ]}
+            />
+          ))}
+          {waitingShown.map((person) => (
+            <WaitingPersonRow key={person.key} person={person} list={list} />
+          ))}
+          {!youShown && shown.length === 0 && waitingShown.length === 0 ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              {t('bots.people.noMatch', 'No one matches.')}
+            </p>
+          ) : null}
+        </BotConnectorList>
+      </section>
+      {shareDialog}
     </div>
   )
 }

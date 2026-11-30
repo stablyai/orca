@@ -13,6 +13,7 @@ import {
   teamSharePeople,
   teamShareSuggestions,
   teamSharePersonName,
+  teamSharePersonWaiting,
   type TeamShareOwner,
   type TeamSharePerson,
   type TeamShareSuggestion
@@ -164,8 +165,13 @@ export function useBotTeamShareList(
       setStaged([])
       setQuery('')
     },
-    onRemove: (person) =>
-      void removal.confirmAndRemove({ shareId: person.key, name: teamSharePersonName(person) }),
+    // Someone who never got in loses nothing, so only access that was taken up asks first.
+    onRemove: (person) => {
+      const removable = { shareId: person.key, name: teamSharePersonName(person) }
+      void (teamSharePersonWaiting(person)
+        ? removal.remove(removable)
+        : removal.confirmAndRemove(removable))
+    },
     removal,
     onResend: (person) =>
       void resendBotTeamShare(bot, person.key)
