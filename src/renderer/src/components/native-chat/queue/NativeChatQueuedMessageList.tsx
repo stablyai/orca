@@ -18,7 +18,6 @@ import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageCo
 import { invalidateNativeChatDockFit } from '../pane/dock/native-chat-dock-fit'
 import { useNativeChatDockFitToken } from '../pane/dock/use-native-chat-dock-fit'
 import { NATIVE_CHAT_QUEUE_FULL_ROWS, useNativeChatQueueRoom } from './use-native-chat-queue-room'
-import { shownRowCount, visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 /** Keep host-held drafts outside the transcript until consumed; keep the live region mounted for the first card. */
 export function NativeChatQueuedMessageList({
@@ -69,7 +68,7 @@ export function NativeChatQueuedMessageList({
     if (
       list?.contains(active ?? null) &&
       Array.from(list.children)
-        .slice(shownRowCount(cards.length, cap))
+        .slice(cap)
         .some((row) => row.contains(active ?? null))
     ) {
       ;(moreRef.current ?? foldRef.current)?.focus({ preventScroll: true })
@@ -97,10 +96,9 @@ export function NativeChatQueuedMessageList({
   const fitFolded =
     useNativeChatDockFitToken(regionRef, 'queue') && !userOpen && !editing && !listFocused
   const listShown = expanded && !fitFolded
-  const capped = visibleWithOverflow(cards, rowCap)
-  const hiddenCount = capped.hiddenCount
+  const hiddenCount = Math.max(0, cards.length - rowCap)
   const offersMore = !editing && rowCap < NATIVE_CHAT_QUEUE_FULL_ROWS && hiddenCount > 0
-  const shownCards = offersMore && !showAll ? capped.visible : cards
+  const shownCards = offersMore && !showAll ? cards.slice(0, rowCap) : cards
   const newest = cards.at(-1)
   // Mail first in line is what the shortcut sends, so no card advertises it then.
   const steerableHead =
@@ -162,15 +160,6 @@ export function NativeChatQueuedMessageList({
     // The first row if the list is showing, else the toggle that opens it.
     ;(listShown && firstRow ? firstRow : foldRef.current)?.focus()
   })
-  // A commit that changes the shown cards can unmount the focused row (a card arriving caps the
-  // list, since "+N more" never hides one). Focus that fell to the page from the list goes to "+N more".
-  const shownKey = shownCards.map((card) => card.messageId).join('\u0000')
-  useLayoutEffect(() => {
-    const active = document.activeElement
-    if (listFocused && (!active || active === document.body)) {
-      ;(moreRef.current ?? foldRef.current)?.focus({ preventScroll: true })
-    }
-  }, [shownKey, listFocused])
   const leaveList = (event: React.FocusEvent): void => {
     const next = event.relatedTarget
     const staysInList =
