@@ -194,6 +194,7 @@ export class AgentSessionSubscribers {
         hostNow,
         ...(activity !== undefined ? { activity } : {})
       })
+      this.viewerShows.followCatchUp(subscriber)
     }
   }
 

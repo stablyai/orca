@@ -19,12 +19,12 @@ import type {
   ProviderTimelineTextItem
 } from './provider-timeline-event'
 import {
-  providerTimelineLiveText,
   providerTimelineHasLiveText,
   providerTimelineCloseSaves,
   providerTimelineTextResolution,
   type ProviderTimelineStream
 } from './provider-timeline-text-stream'
+import { ProviderTimelineWindowReads } from './provider-timeline-window-reads'
 import { splitProviderTimelineTextBlocks } from './provider-timeline-text-blocks'
 import { providerTimelineKeyPart } from './provider-timeline-identity'
 import { ProviderTimelinePlan, type ProviderTimelineSink } from './provider-timeline-plan'
@@ -37,6 +37,9 @@ export class ProviderTimelineTextStreams {
   private readonly stopped = new Map<string, string>()
   private readonly coalescer
   private readonly releaseLiveText: (() => void) | undefined
+  private readonly windowReads = new ProviderTimelineWindowReads((id) =>
+    this.coalescer.snapshot(id)
+  )
 
   constructor(
     private readonly deps: {
@@ -260,9 +263,7 @@ export class ProviderTimelineTextStreams {
   }
 
   private liveText(epoch: string, takes?: (itemId: string) => boolean) {
-    return [...this.byId.values()].flatMap((stream) =>
-      providerTimelineLiveText(stream, epoch, () => this.coalescer.snapshot(stream.id), takes)
-    )
+    return this.windowReads.read(this.byId.values(), epoch, takes)
   }
 
   private planText(
