@@ -166,7 +166,7 @@ export async function spawnLocalPty(
         : process.platform === 'win32'
           ? null
           : undefined
-      const session = await activateLocalPtySession({
+      const session = activateLocalPtySession({
         id,
         incarnationId,
         spawn: args,
