@@ -396,7 +396,13 @@ export function BotRowMoreMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label} aria-labelledby={name.labelledBy}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          aria-labelledby={name.labelledBy}
+          data-bot-row-more=""
+        >
           <MoreHorizontal className="size-3.5" />
           {name.labelNode}
         </Button>

@@ -232,7 +232,7 @@ export function BotUpcomingSection({
     }
     event.preventDefault()
     const to =
-      row.querySelector<HTMLElement>('button[aria-label="More"]:not([disabled])') ??
+      row.querySelector<HTMLElement>('button[data-bot-row-more]:not([disabled])') ??
       row.querySelector<HTMLElement>('button')
     to?.focus()
   }

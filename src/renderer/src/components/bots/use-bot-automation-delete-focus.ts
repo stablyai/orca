@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { trackKeyboardNavigation, userInputCount } from './keyboard-navigation-focus'
 import type { AutomationEnabledOverride } from './bot-automation-row-membership'
 import type {
   BotAutomationDeleteAdmission,
@@ -22,6 +23,9 @@ type FollowedDelete = {
   leftOtherwise: boolean
   foldedPending: boolean
   outcome: BotAutomationDeleteOutcome | null
+  /** The user's key/press count when the row went from the list; null while it is listed. A handoff
+   *  that lands after the user acted since then is theirs to skip. */
+  goneAt: number | null
 }
 
 const ROW_OPEN = '[data-bot-row-open]'
@@ -101,7 +105,8 @@ export function useBotAutomationDeleteFocus({
       restoreRow: false,
       leftOtherwise: false,
       foldedPending: false,
-      outcome: null
+      outcome: null,
+      goneAt: null
     }
     for (const [id, previous] of followed.current) {
       if (previous.intent.rowKey === intent.rowKey) {
@@ -166,6 +171,7 @@ export function useBotAutomationDeleteFocus({
         ownsFocus(entry, section.current, deletion) &&
         !entry.leftOtherwise &&
         !rows.has(intent.rowKey) &&
+        (entry.goneAt === null || entry.goneAt === userInputCount()) &&
         canMoveFocus(entry) &&
         ((entry.outcome === 'hidden' &&
           (deletion.hidden.has(intent.id) || membership === 'absent')) ||
@@ -199,6 +205,11 @@ export function useBotAutomationDeleteFocus({
       const stillPending = deletion.pending.get(entry.intent.id)?.opId === opId
       if (open || stillPending) {
         entry.foldedPending = !open && Boolean(button)
+      }
+      if (button) {
+        entry.goneAt = null
+      } else if (entry.goneAt === null) {
+        entry.goneAt = userInputCount()
       }
       if (button) {
         entry.order = [...rows.keys()]
