@@ -1259,7 +1259,8 @@ export class EdgeAssignments {
   // account's push replaced this one's assignment and every dial at this row's epoch is refused.
   // Undefined otherwise, and outside EDGE_DISPLACED_CHECK_WINDOW_MS unless `always` (no read at all).
   // relay_assignments has no host-id index; relay_edge_host_regions holds a row for every host
-  // moved onto the edge (and is small), as verifyOnEdge reads it, and the join is by primary key.
+  // moved onto the edge and is read through its relay_host_id index, as verifyOnEdge reads it, and
+  // the join is by primary key.
   private displacedChecks = { second: -1, used: 0 }
 
   private async displacedBy(
