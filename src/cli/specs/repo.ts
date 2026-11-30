@@ -45,7 +45,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       '--group moves the repo into a project group from `orca group list` (id:<id>, name:<name>, or a bare id or name); none moves it out of every group. It goes last in the group unless --group-order is passed.',
-      '--group-order is the sort position among the projects of the same group, lowest first; without --group it repositions the repo where it already is.',
+      '--group-order is a sort key, not a position: projects of the same group show lowest first, and it does not renumber the others, so pick a value below, above or between theirs (fractions and negatives work). Projects with the same value keep no guaranteed order between them. It applies while the sidebar orders projects manually. Without --group it repositions the repo where it already is.',
       `--icon takes one of ${REPO_LUCIDE_ICON_NAMES.join(', ')} in any case or in kebab-case; none restores the default mark. --badge-color takes a hex color such as #22c55e.`,
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',

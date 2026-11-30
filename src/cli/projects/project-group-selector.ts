@@ -36,8 +36,9 @@ export function resolveProjectGroupSelector(
       `No project group matches --${flag} ${selector}. Run \`orca group list\` to see groups.`
     )
   }
+  // Its own code: `selector_ambiguous` makes the error formatter add recovery steps for --repo.
   throw new RuntimeClientError(
-    'selector_ambiguous',
+    'project_group_ambiguous',
     `Ambiguous --${flag} ${selector}: ${named.length} groups are named that. Use the group id.`,
     {
       knownGroups: named.map((group) => ({

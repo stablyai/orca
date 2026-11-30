@@ -36,6 +36,10 @@ export function formatGroupShow(result: { group: ProjectGroup }): string {
   ].join('\n')
 }
 
+export function formatGroupCreation(result: { group: ProjectGroup; created: boolean }): string {
+  return `${formatGroupShow(result)}\ncreated: ${result.created ? 'yes' : 'no, it already existed'}`
+}
+
 export type GroupRemoval = {
   deleted: boolean
   group: { id: string; name: string }

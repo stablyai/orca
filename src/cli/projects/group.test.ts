@@ -74,8 +74,31 @@ describe('group commands', () => {
 
   it('never picks between groups that share a name', async () => {
     expect(await run(['group', 'rm', '--group', 'Twin'])).toMatchObject({
-      refusal: { code: 'selector_ambiguous' },
+      refusal: { code: 'project_group_ambiguous' },
       attempted: []
+    })
+  })
+
+  it('creates a second group of the same name unless --if-missing is passed', async () => {
+    expect(
+      await run(['group', 'create', '--name', 'acme', '--parent', 'Clients'], {
+        'projectGroup.create': { group: group('g-new', 'acme', 'g-clients') }
+      })
+    ).toEqual({
+      refusal: null,
+      attempted: [['projectGroup.create', { name: 'acme', parentGroupId: 'g-clients' }]]
+    })
+    expect(
+      await run(['group', 'create', '--name', 'acme', '--parent', 'Clients', '--if-missing'])
+    ).toEqual({ refusal: null, attempted: [] })
+    // Same name under another parent is a different group.
+    expect(
+      await run(['group', 'create', '--name', 'Acme', '--if-missing'], {
+        'projectGroup.create': { group: group('g-new', 'Acme') }
+      })
+    ).toEqual({
+      refusal: null,
+      attempted: [['projectGroup.create', { name: 'Acme', parentGroupId: null }]]
     })
   })
 

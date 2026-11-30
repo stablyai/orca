@@ -109,7 +109,7 @@ Project groups are the folders of the sidebar. Create and arrange them, then fil
 
 ```bash
 orca group list --json
-orca group create --name Clients --json
+orca group create --name Clients --if-missing --json
 orca group create --name Acme --parent name:Clients --color "#22c55e" --json
 orca group set --group name:Acme --name "Acme Corp" --order 0 --json
 orca group set --group id:<groupId> --parent none --json
@@ -120,6 +120,8 @@ orca repo set --repo id:<repoId> --display-name "Acme Web" --badge-color "#22c55
 ```
 
 A group is named by `id:<id>`, `name:<name>`, or a bare id or name. `group rm` refuses a group that still holds projects, nested groups or folder workspaces; with `--force` its projects stay in Orca and move to no group, and its nested groups and folder workspaces are removed from Orca. No files on disk are deleted. `orca repo set --help` lists the icon names.
+
+Sibling groups may share a name, so a plain `group create` run twice makes two groups; `--if-missing` returns the group already named that under the same parent, which makes setup scripts safe to run again. `--order` and `--group-order` are sort keys, not positions: lower shows first and nothing else is renumbered, so pick a value below, above or between the neighbours' (fractions work). A group's `--color` is stored and used by the New Workspace picker for folder-backed groups; the sidebar does not draw it on a group's header yet.
 
 `repo add` defaults to `--kind git`. Use `--kind folder` to open an ordinary directory, including a repo-tool root containing separate Git repositories, as a folder workspace without Git worktrees or source control. With `--environment`, use an absolute path on that Orca server.
 

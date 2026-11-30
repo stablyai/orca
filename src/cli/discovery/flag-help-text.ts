@@ -5,7 +5,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--external-worktree-visibility show|hide|inherit  Override or inherit non-Orca worktree visibility',
   group:
     '--group <group>        Project group: id:<id>, name:<name>, or a bare id or name; none where a command can clear it',
-  'group-order': "--group-order <n>      Sort position among the group's projects, lowest first",
+  'group-order':
+    "--group-order <n>      Sort key among the group's projects, lowest first; other projects are not renumbered",
   'badge-color': '--badge-color <hex>    Project color, as a hex value such as #22c55e',
   icon: '--icon <lucide-name>|none Project icon from the built-in set; none restores the default mark',
   'browser-profile':

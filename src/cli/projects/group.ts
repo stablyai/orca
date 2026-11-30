@@ -1,6 +1,7 @@
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { getProjectGroupSubtreeIds } from '../../shared/project/groups/project-groups'
+import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   getOptionalNumberFlag,
@@ -12,6 +13,7 @@ import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
+  formatGroupCreation,
   formatGroupList,
   formatGroupRemoval,
   formatGroupShow,
@@ -66,16 +68,42 @@ export const GROUP_HANDLERS: Record<string, CommandHandler> = {
     const name = getRequiredStringFlag(flags, 'name')
     const parent = getOptionalStringFlag(flags, 'parent')
     const color = getOptionalHexColorFlag(flags, 'color', { allowNone: false })
+    const ifMissing = flags.get('if-missing') === true
+    const listed =
+      parent !== undefined || ifMissing
+        ? await client.call<{ groups: ProjectGroup[] }>('projectGroup.list')
+        : null
+    const groups = listed?.result.groups ?? []
     const parentGroupId =
       parent === undefined || parent === 'none'
         ? null
-        : resolveProjectGroupSelector(await listProjectGroups(client), parent, 'parent').id
+        : resolveProjectGroupSelector(groups, parent, 'parent').id
+    // The first sibling in sidebar order, so a rerun keeps answering with the same group.
+    const existing = ifMissing
+      ? groups.find(
+          (group) =>
+            group.parentGroupId === parentGroupId &&
+            normalizeTypedName(group.name) === normalizeTypedName(name)
+        )
+      : undefined
+    if (listed && existing) {
+      printResult(
+        { ...listed, result: { group: existing, created: false } },
+        json,
+        formatGroupCreation
+      )
+      return
+    }
     const created = await client.call<{ group: ProjectGroup }>('projectGroup.create', {
       name,
       parentGroupId
     })
     if (color === undefined) {
-      printResult(created, json, formatGroupShow)
+      printResult(
+        { ...created, result: { group: created.result.group, created: true } },
+        json,
+        formatGroupCreation
+      )
       return
     }
     // projectGroup.create takes no color, so a colored group is created and then recolored.
@@ -84,9 +112,12 @@ export const GROUP_HANDLERS: Record<string, CommandHandler> = {
       updates: { color }
     })
     printResult(
-      { ...colored, result: requireGroup(colored.result, created.result.group.id) },
+      {
+        ...colored,
+        result: { ...requireGroup(colored.result, created.result.group.id), created: true }
+      },
       json,
-      formatGroupShow
+      formatGroupCreation
     )
   },
   'group set': async ({ flags, client, json }) => {
