@@ -66,10 +66,10 @@ vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
 }))
 
 const HOME = 'folder:home-1'
-const K = personWorkspaceKey({ folderWorkspaceId: 'home-1', botId: 'bot-1', accountId: 'acct-p' })
+const K = personWorkspaceKey({ folderWorkspaceId: 'home-1', botId: 'agent-1', accountId: 'acct-p' })
 const VIEW = `teammate-view:${K}`
-const BOT = {
-  id: 'bot-1',
+const AGENT = {
+  id: 'agent-1',
   hostId: LOCAL_EXECUTION_HOST_ID,
   folderWorkspaceId: 'home-1',
   shareViewer: undefined
@@ -89,7 +89,9 @@ const VIEW_STATUS = {
 }
 
 // A teammate's list as the view's stream sends it: keyed by K (main swaps the Home for it).
-function frame(tabs: unknown[] = [terminalRow('mate-t1', 'term_mate-1')], version = 1) {
+type HostTab = { id: string; parentTabId?: string }
+
+function frame(tabs: HostTab[] = [terminalRow('mate-t1', 'term_mate-1')], version = 1) {
   return {
     worktree: K,
     publicationEpoch: 'renderer:epoch-1',
@@ -105,9 +107,8 @@ function frame(tabs: unknown[] = [terminalRow('mate-t1', 'term_mate-1')], versio
   }
 }
 
-function hostTabId(tab: unknown): string {
-  const row = tab as { id: string; parentTabId?: string }
-  return row.parentTabId ?? row.id
+function hostTabId(tab: HostTab): string {
+  return tab.parentTabId ?? tab.id
 }
 
 function terminalRow(tabId: string, handle: string) {
@@ -242,7 +243,7 @@ function ownerOnHome(): void {
       makeFolderWorkspace({
         id: 'home-1',
         name: 'Helper',
-        folderPath: '/home/bot-1',
+        folderPath: '/home/agent-1',
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
     ]
@@ -303,7 +304,7 @@ afterEach(() => {
 /** Enters the view from the owner's Home with the paired sync mounted, and draws `drawn`. */
 async function enterView(host: ReturnType<typeof harness>, drawn = frame()) {
   const window = mountWindow()
-  act(() => viewTeammateWorkspace(BOT, 'acct-p', 'people-row'))
+  act(() => viewTeammateWorkspace(AGENT, 'acct-p', 'people-row'))
   await vi.waitFor(() => host.tabStream())
   host.draw(drawn)
   await vi.waitFor(() =>
@@ -336,7 +337,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     const state = useAppStore.getState()
     // The area mounts it: its row is its Home's, on the view's host.
     expect(selectKnownWorktreeById(state, K)).toMatchObject({
-      path: '/home/bot-1',
+      path: '/home/agent-1',
       hostId: teammateViewHostId(K)
     })
     // Its browser pages take the paired path from the start: its status was probed on entry.
@@ -360,10 +361,13 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     splitTerminalPaneWithInheritedCwd({
       worktreeId: K,
       tabId,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the split reads only manager.splitPane
       manager: { splitPane: vi.fn() } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the split reads only the transport's getPtyId
       paneTransports: new Map([[1, { getPtyId: () => ptyId } as never]]),
       paneCwdMap: new Map(),
-      fallbackCwd: '/home/bot-1',
+      fallbackCwd: '/home/agent-1',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the split reads only the pane's id and leafId
       pane: { id: 1, leafId: 'leaf-1', terminal: {} } as never,
       direction: 'vertical',
       source: 'keyboard'
@@ -434,7 +438,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
           makeFolderWorkspace({
             id: 'srv-1',
             name: 'Server',
-            folderPath: '/home/bot-1',
+            folderPath: '/home/agent-1',
             executionHostId: 'runtime:env-1'
           })
         ]
@@ -445,7 +449,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
         host.sent.length = 0
         host.local.length = 0
         useAppStore.getState().openFile({
-          filePath: '/home/bot-1/notes.md',
+          filePath: '/home/agent-1/notes.md',
           relativePath: 'notes.md',
           worktreeId,
           language: 'markdown',
@@ -453,14 +457,14 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
         })
         useAppStore
           .getState()
-          .openDiff(worktreeId, '/home/bot-1/notes.md', 'notes.md', 'markdown', false)
+          .openDiff(worktreeId, '/home/agent-1/notes.md', 'notes.md', 'markdown', false)
         const diff = useAppStore
           .getState()
           .openFiles.find((file) => file.worktreeId === worktreeId && file.mode === 'diff')!
         // What the diff tab's loader reads it with.
-        const context = getEditorFileReadContext(useAppStore.getState(), diff, '/home/bot-1')
+        const context = getEditorFileReadContext(useAppStore.getState(), diff, '/home/agent-1')
         await getRuntimeGitDiff(
-          { ...context, worktreeId, worktreePath: '/home/bot-1' },
+          { ...context, worktreeId, worktreePath: '/home/agent-1' },
           { filePath: 'notes.md', staged: false }
         )
         const tabs = (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? [])
@@ -514,7 +518,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     expect(useAppStore.getState().activeTabId).toBe(ownTab)
 
     host.streams.length = 0
-    act(() => viewTeammateWorkspace(BOT, 'acct-p', 'people-row'))
+    act(() => viewTeammateWorkspace(AGENT, 'acct-p', 'people-row'))
     await vi.waitFor(() => host.tabStream())
     // A share ending closes the view's streams.
     act(() => host.tabStream().onClose?.())
@@ -573,7 +577,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     const ownerTabId = useAppStore.getState().tabsByWorktree[HOME]![0]!.id
     useAppStore.getState().markWorktreeVisited(HOME, 1000, LOCAL_EXECUTION_HOST_ID)
     useAppStore.setState({
-      editorDrafts: { '/home/bot-1/notes.md': 'OWNER UNSAVED EDITS' },
+      editorDrafts: { '/home/agent-1/notes.md': 'OWNER UNSAVED EDITS' },
       sleepingAgentSessionsByPaneKey: {
         [`${ownerTabId}:leaf-0`]: {
           paneKey: `${ownerTabId}:leaf-0`,
@@ -597,7 +601,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     const window = await enterView(host, frame([terminalRow('mate-t1', 'term_mate-1'), pageRow]))
     // Act in the view: a file of theirs with an unsaved draft, a running agent's record, a visit.
     useAppStore.getState().openFile({
-      filePath: '/home/bot-1/notes.md',
+      filePath: '/home/agent-1/notes.md',
       relativePath: 'notes.md',
       worktreeId: K,
       language: 'markdown',
@@ -629,7 +633,9 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
 
     act(() => endTeammateView(HOME, 'back'))
     expect(useAppStore.getState().activeTabId).toBe(ownerTabId)
-    expect(useAppStore.getState().editorDrafts['/home/bot-1/notes.md']).toBe('OWNER UNSAVED EDITS')
+    expect(useAppStore.getState().editorDrafts['/home/agent-1/notes.md']).toBe(
+      'OWNER UNSAVED EDITS'
+    )
     expect(await windowWrites()).toEqual(before)
     window.unmount()
   })
@@ -659,13 +665,13 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     const ownerTabId = useAppStore.getState().activeTabId
     const viewB = personWorkspaceKey({
       folderWorkspaceId: 'home-1',
-      botId: 'bot-1',
+      botId: 'agent-1',
       accountId: 'acct-q'
     })
     const window = await enterView(host)
     expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(teammateViewHostId(K))
 
-    act(() => viewTeammateWorkspace(BOT, 'acct-q', 'people-row'))
+    act(() => viewTeammateWorkspace(AGENT, 'acct-q', 'people-row'))
     expect(useAppStore.getState().activeWorktreeId).toBe(viewB)
     expect(useAppStore.getState().teammateViewReturnTarget?.worktreeId).toBe(HOME)
     act(() => endTeammateView(viewB, 'back'))
