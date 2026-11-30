@@ -148,6 +148,44 @@ describe('preview grant revision stability', () => {
     expect(retried.mediaUrl.split('?')[0]).toBe(first.mediaUrl.split('?')[0])
   })
 
+  it('keeps a newer minted revision when an in-flight PDF range read from an older revision fails', async () => {
+    const sender = createSender()
+    const target = remoteTarget('docs/spec.pdf')
+    const preview = { kind: 'pdf' as const, mimeType: 'application/pdf' }
+    const first = mintPreviewUrl(sender, target, dummyStore, preview, unchanged)
+
+    let failOldRead: ((error: Error) => void) | undefined
+    remoteMocks.readRemotePreviewRange.mockImplementationOnce(
+      () =>
+        new Promise<Uint8Array>((_resolve, reject) => {
+          failOldRead = reject
+        })
+    )
+    const oldRead = readPreviewGrantRange(sender, first.mediaUrl, 0, 1024)
+    await vi.waitFor(() => {
+      expect(failOldRead).toBeDefined()
+    })
+
+    const updatedSnapshot = { ...unchanged, size: unchanged.size + 512, mtime: unchanged.mtime + 1 }
+    const newer = mintPreviewUrl(sender, target, dummyStore, preview, updatedSnapshot)
+    expect(newer.mediaUrl).not.toBe(first.mediaUrl)
+
+    failOldRead!(new Error('stale chunk failed'))
+    await expect(oldRead).rejects.toThrow('stale chunk failed')
+
+    // Unchanged reload of the newer snapshot must still reuse the newer revision.
+    const reloaded = mintPreviewUrl(sender, target, dummyStore, preview, { ...updatedSnapshot })
+    expect(reloaded.mediaUrl).toBe(newer.mediaUrl)
+
+    // A failure on the newer revision itself still clears it for recovery.
+    remoteMocks.readRemotePreviewRange.mockRejectedValueOnce(new Error('newer chunk failed'))
+    await expect(readPreviewGrantRange(sender, newer.mediaUrl, 0, 1024)).rejects.toThrow(
+      'newer chunk failed'
+    )
+    const recovered = mintPreviewUrl(sender, target, dummyStore, preview, { ...updatedSnapshot })
+    expect(recovered.mediaUrl).not.toBe(newer.mediaUrl)
+  })
+
   it('keeps the revision when a remote media request is merely aborted (e.g., player seek)', async () => {
     const sender = createSender()
     const target = remoteTarget('audio/clip.mp3')
