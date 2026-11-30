@@ -20,6 +20,10 @@ import {
   providerRelayMayKeep,
   providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
+import {
+  providerRelayAttachedByOther,
+  sharedProviderRelayPartEnded
+} from './provider-relay-shared-agents'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
@@ -102,7 +106,11 @@ async function decide(
     : null
   if (client && listing) {
     const info = listing.get(placement.relayId)
-    if (info && keptProviderRelayOutstanding(info)) {
+    if (
+      info &&
+      keptProviderRelayOutstanding(info) &&
+      !sharedProviderRelayPartEnded(record.sessionId, info)
+    ) {
       // A relay needing what this build can't serve (or an integration it lacks) stays kept for a
       // newer app; its refusal says so.
       const usable =
@@ -111,7 +119,7 @@ async function decide(
       if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
         noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
       }
-      if (usable && !info.attached && ask !== null) {
+      if (usable && !providerRelayAttachedByOther(info) && ask !== null) {
         await placeKeptProviderRelay(
           record.sessionId,
           { channel: providerRelayChannel(client), info },
@@ -155,7 +163,7 @@ async function decide(
  * placement's agent means a build that records no placement started a later run: the placement is
  * stale and names nothing.
  */
-function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
+export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
   const placement = agentSessionRunPlacement(record)
   const owner = record.lease?.ownerProcess ?? record.ownerObservation?.ownerProcess ?? null
   if (
