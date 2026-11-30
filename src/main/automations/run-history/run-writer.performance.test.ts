@@ -38,17 +38,22 @@ function run(index: number): AutomationRun {
 }
 
 async function lateCompletionWork(retained: number) {
+  const work = { mutations: 0, syncFlushes: 0, flushes: 0, announcements: 0 }
   const operations: AutomationRunOperations = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: {
       automations: [],
       automationRuns: Array.from({ length: retained }, (_, index) => run(index))
     } as unknown as PersistedState,
-    flush: () => {},
+    flush: () => {
+      work.syncFlushes++
+    },
+    recordAutomationRunsMutation: () => {
+      work.mutations++
+    },
     recordManualRun: () => {},
     getWorkspaceDisplayName: () => null
   }
-  const work = { flushes: 0, announcements: 0 }
   const writer = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run update path calls only these store methods.
     {
@@ -68,13 +73,77 @@ async function lateCompletionWork(retained: number) {
     error: AUTOMATION_RUN_CANCELLED_ERROR
   })
   const cancelled = { ...work }
+  const runsBeforeLate = operations.state.automationRuns
+  const cancelledRun = operations.state.automationRuns[0]
   await writer.updateRun({ runId: 'run-0', status: 'completed' })
   await writer.updateRun({ runId: 'run-0', status: 'dispatched' })
+  await writer.updateRun({
+    runId: 'run-0',
+    status: 'dispatch_failed',
+    error: 'Bot launch failed after cancel'
+  })
+  const identitiesPreserved =
+    operations.state.automationRuns === runsBeforeLate &&
+    operations.state.automationRuns[0] === cancelledRun
+  const late = {
+    mutations: work.mutations - cancelled.mutations,
+    syncFlushes: work.syncFlushes - cancelled.syncFlushes,
+    flushes: work.flushes - cancelled.flushes,
+    announcements: work.announcements - cancelled.announcements
+  }
+  const beforeControls = { ...work }
+  await writer.updateRun({
+    runId: 'run-0',
+    status: 'dispatch_failed',
+    terminalSessionId: 'term-1',
+    terminalPaneKey: 'pane-1',
+    terminalPtyId: 'pty-1'
+  })
+  await writer.updateRun({
+    runId: 'run-0',
+    status: 'dispatch_failed',
+    outputSnapshot: {
+      format: 'plain_text',
+      content: 'partial output',
+      capturedAt: 100,
+      truncated: false
+    }
+  })
+  await writer.updateRun({
+    runId: 'run-0',
+    status: 'dispatch_failed',
+    usage: {
+      status: 'unavailable',
+      provider: null,
+      model: null,
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+      reasoningOutputTokens: null,
+      totalTokens: null,
+      estimatedCostUsd: null,
+      estimatedCostSource: null,
+      providerSessionId: null,
+      attribution: null,
+      collectedAt: 200,
+      unavailableReason: 'run_not_finished',
+      unavailableMessage: null
+    }
+  })
+  const finalRun = operations.state.automationRuns[0]
   return {
     cancel: cancelled,
-    late: {
-      flushes: work.flushes - cancelled.flushes,
-      announcements: work.announcements - cancelled.announcements
+    late,
+    identitiesPreserved,
+    controls: {
+      mutations: work.mutations - beforeControls.mutations,
+      flushes: work.flushes - beforeControls.flushes,
+      announcements: work.announcements - beforeControls.announcements,
+      error: finalRun.error,
+      terminalSessionId: finalRun.terminalSessionId,
+      output: finalRun.outputSnapshot?.content ?? null,
+      usageStatus: finalRun.usage?.status ?? null
     }
   }
 }
@@ -82,8 +151,18 @@ async function lateCompletionWork(retained: number) {
 it('saves and announces nothing for results that arrive after a cancel, at 10,000 and 100,000 runs', async () => {
   for (const retained of [10_000, 100_000]) {
     expect(await lateCompletionWork(retained)).toEqual({
-      cancel: { flushes: 1, announcements: 1 },
-      late: { flushes: 0, announcements: 0 }
+      cancel: { mutations: 1, syncFlushes: 1, flushes: 1, announcements: 1 },
+      late: { mutations: 0, syncFlushes: 0, flushes: 0, announcements: 0 },
+      identitiesPreserved: true,
+      controls: {
+        mutations: 3,
+        flushes: 3,
+        announcements: 3,
+        error: AUTOMATION_RUN_CANCELLED_ERROR,
+        terminalSessionId: 'term-1',
+        output: 'partial output',
+        usageStatus: 'unavailable'
+      }
     })
   }
 })

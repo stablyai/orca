@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus
@@ -196,13 +197,12 @@ function resultErrorCodeFields(
   const cancelled = previous.error === AUTOMATION_RUN_CANCELLED_ERROR
   const source =
     cancelled || (!result.errorCode && result.error === previous.error) ? previous : result
-  if (!(cancelled || result.error) || !source.errorCode) {
-    return {}
-  }
-  return {
-    errorCode: source.errorCode,
-    ...(source.errorParams ? { errorParams: source.errorParams } : {})
-  }
+  return !(cancelled || result.error) || !source.errorCode
+    ? {}
+    : {
+        errorCode: source.errorCode,
+        ...(source.errorParams ? { errorParams: source.errorParams } : {})
+      }
 }
 
 export function updateAutomationRun(
@@ -278,6 +278,11 @@ export function updateAutomationRun(
           ...normalizeSetupSkippedContent(result.setupSkippedContent)
         }
       : {})
+  }
+  // A late same-status result (e.g. dispatch_failed after cancel) that changes no effective field must
+  // not replace history, touch the automation, flush, or re-announce.
+  if (isFinalAutomationRunStatus(previous.status) && isDeepStrictEqual(previous, updated)) {
+    return markAutomationRunResultIgnored(previous)
   }
   // Replace the array to invalidate identity-keyed list projections.
   operations.state.automationRuns = operations.state.automationRuns.map((run) =>

@@ -3,8 +3,9 @@
 
 /** When a mailbox is asked: once the chat host is up, then while its chat's lease reconciles. */
 export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
-/** Mailboxes offered per tick, and the gap between ticks while more are due. */
+/** Mailboxes offered per tick, max unfinished deliveries, and the gap between ticks while more are due. */
 export const RESTORED_MAIL_BATCH = 8
+export const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
 export const RESTORED_MAIL_TICK_MS = 500
 
 export type RestoredChatAgent = 'running' | 'unknown' | 'none'
@@ -42,21 +43,25 @@ class StageQueue {
 export class RestoredMailRedrive {
   private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new StageQueue())
   private readonly queued = new Set<string>()
+  private readonly inFlight = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly deps: {
       agent: (handle: string) => RestoredChatAgent
-      deliver: (handle: string) => void
+      deliver: (handle: string) => void | Promise<void>
       stopped: () => boolean
       now?: () => number
     }
   ) {}
 
   start(handles: Iterable<string>): void {
+    if (this.deps.stopped()) {
+      return
+    }
     const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
     for (const handle of handles) {
-      if (!this.queued.has(handle)) {
+      if (!this.queued.has(handle) && !this.inFlight.has(handle)) {
         this.queued.add(handle)
         this.stages[0].push({ handle, dueAt })
       }
@@ -64,12 +69,33 @@ export class RestoredMailRedrive {
     this.arm()
   }
 
+  stop(): void {
+    this.clearPending()
+  }
+
   get pending(): number {
-    return this.queued.size
+    return this.queued.size + this.inFlight.size
+  }
+
+  get active(): number {
+    return this.inFlight.size
   }
 
   private now(): number {
     return (this.deps.now ?? Date.now)()
+  }
+
+  private clearPending(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+    }
+    for (const queue of this.stages) {
+      while (queue.size > 0) {
+        queue.shift()
+      }
+    }
+    this.queued.clear()
   }
 
   /** The stage whose oldest mailbox is due first, and that mailbox. */
@@ -85,8 +111,15 @@ export class RestoredMailRedrive {
   }
 
   private arm(): void {
+    if (
+      this.timer !== undefined ||
+      this.deps.stopped() ||
+      this.inFlight.size >= RESTORED_MAIL_MAX_IN_FLIGHT
+    ) {
+      return
+    }
     const next = this.next()
-    if (this.timer !== undefined || !next) {
+    if (!next) {
       return
     }
     const wait = next.entry.dueAt - this.now()
@@ -94,19 +127,45 @@ export class RestoredMailRedrive {
     this.timer.unref?.()
   }
 
+  private launch(handle: string): void {
+    this.inFlight.add(handle)
+    let result: void | Promise<void>
+    try {
+      result = this.deps.deliver(handle)
+    } catch {
+      this.finish(handle)
+      return
+    }
+    if (result && typeof result.then === 'function') {
+      void Promise.resolve(result)
+        .catch(() => undefined)
+        .finally(() => this.finish(handle))
+      return
+    }
+    this.finish(handle)
+  }
+
+  private finish(handle: string): void {
+    this.inFlight.delete(handle)
+    if (this.deps.stopped()) {
+      this.clearPending()
+      return
+    }
+    this.arm()
+  }
+
   private tick(): void {
     this.timer = undefined
     if (this.deps.stopped()) {
-      for (const queue of this.stages) {
-        while (queue.size > 0) {
-          queue.shift()
-        }
-      }
-      this.queued.clear()
+      this.clearPending()
       return
     }
     const now = this.now()
-    for (let offered = 0; offered < RESTORED_MAIL_BATCH; offered++) {
+    for (
+      let offered = 0;
+      offered < RESTORED_MAIL_BATCH && this.inFlight.size < RESTORED_MAIL_MAX_IN_FLIGHT;
+      offered++
+    ) {
       const next = this.next()
       if (!next || next.entry.dueAt > now) {
         break
@@ -123,7 +182,7 @@ export class RestoredMailRedrive {
       }
       this.queued.delete(entry.handle)
       if (agent === 'running') {
-        this.deps.deliver(entry.handle)
+        this.launch(entry.handle)
       }
     }
     this.arm()

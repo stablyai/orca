@@ -57,7 +57,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       deps.replyFollowUp?.(db, message, sessionId) ?? completionReportFollowUp(db, message)
   }
 
-  deliverForHandle(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): boolean {
+  deliverForHandle(
+    mailboxHandle: string,
+    reservedTypes?: ReadonlySet<string>,
+    onSettled?: () => void
+  ): boolean {
     const target = this.deps.resolveStructuredTarget(mailboxHandle)
     // Earlier sends are settled even when no chat owns the mailbox now; only an owner is sent to.
     if (!target && !mailCustody.hasStructuredMailSends(this.deps.getDb(), mailboxHandle)) {
@@ -65,30 +69,27 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       if (!this.passes.has(mailboxHandle)) {
         this.settledState.forget(mailboxHandle)
       }
+      onSettled?.()
       return false
     }
-    void this.deliver(mailboxHandle, reservedTypes).catch(() => {
-      // Durable mail stays available to an explicit check or the next settle edge.
-    })
+    // Durable mail stays available to an explicit check or the next settle edge.
+    void this.deliver(mailboxHandle, reservedTypes)
+      .catch(() => undefined)
+      .finally(onSettled)
     return target !== null
   }
 
   /** The chat a pass would hand this mailbox's mail to now: it owns the mailbox, is attached, and
    *  isn't holding agent mail. Null when a pass would park it instead. */
   receiving(mailboxHandle: string): string | null {
-    const sessionId = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
-    return sessionId &&
-      this.deps.host.currentFence(sessionId) !== null &&
-      !this.deps.host.mailHeld?.(sessionId)
-      ? sessionId
-      : null
+    const id = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
+    const { host } = this.deps
+    return id && host.currentFence(id) !== null && !host.mailHeld?.(id) ? id : null
   }
 
   /** A pass is handing this mailbox's mail to its chat now: what it sends isn't in the chat's
    *  journal yet. Ends with the pass, however it ends. */
-  handingOver(mailboxHandle: string): boolean {
-    return this.passes.has(mailboxHandle)
-  }
+  handingOver = (mailboxHandle: string): boolean => this.passes.has(mailboxHandle)
 
   /** Retry mail parked on this session's settlement or reattach journal edge. */
   onJournalActivity(sessionId: string): void {
@@ -101,8 +102,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   /** Whether a status callback is news to this session's mail; see StructuredMailSettledState. */
   statusChanged(sessionId: string, status: string | null): boolean {
-    const fence = this.deps.host.currentFence(sessionId)
-    return this.settledState.statusChanged(sessionId, status, fence)
+    return this.settledState.statusChanged(
+      sessionId,
+      status,
+      this.deps.host.currentFence(sessionId)
+    )
   }
 
   /** Prune only this recorded session; settlement removes resolver identity and transient nulls also affect siblings. */
@@ -123,16 +127,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
    *  those cards so no agent is handed it. Visible cleanup only; the queue asks at handover anyway.
    *  Only the mailboxes the action touched; every one only at startup and reset. */
   withdrawStale(mailboxes?: Iterable<string>): void {
-    let scope: Iterable<string>
     try {
-      scope = mailboxes ?? this.deps.getDb()?.getStructuredMailSendMailboxes() ?? []
+      for (const handle of mailboxes ?? this.deps.getDb()?.getStructuredMailSendMailboxes() ?? []) {
+        this.settledState.invalidate(handle)
+        this.deliverForHandle(handle)
+      }
     } catch {
       // A database closing under shutdown has no cards left to settle.
-      return
-    }
-    for (const mailboxHandle of scope) {
-      this.settledState.invalidate(mailboxHandle)
-      this.deliverForHandle(mailboxHandle)
     }
   }
 
@@ -180,12 +181,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                 mailboxHandle,
                 host: this.deps.host,
                 cliCommand: this.deps.getCliCommand(),
-                owed: (sessionId, messageIds) =>
+                owed: (sid, ids) =>
                   ownerAdjustedOwed(
-                    this.authority.owedTo(sessionId, mailboxHandle, messageIds),
+                    this.authority.owedTo(sid, mailboxHandle, ids),
                     this.deps.host,
-                    sessionId,
-                    messageIds,
+                    sid,
+                    ids,
                     db
                   )
               })
@@ -288,13 +289,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       reportItem,
       conversationPlace: (from) => this.deps.conversationPlace?.(sessionId, from) ?? null
     })
+    const reused = again && !again.renew ? again.row : null
     const attempt: StructuredMailSendRow = {
       mailbox_handle: mailboxHandle,
       message_id: message.id,
       session_id: sessionId,
-      operation_id:
-        again && !again.renew ? again.row.operation_id : mintAgentSessionOperationId(Date.now()),
-      minted_at_ms: again && !again.renew ? again.row.minted_at_ms : Date.now()
+      operation_id: reused?.operation_id ?? mintAgentSessionOperationId(Date.now()),
+      minted_at_ms: reused?.minted_at_ms ?? Date.now()
     }
     // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
     // instead of sending twice. Only the pass whose reservation lands sends.
@@ -355,7 +356,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   private redeliver(mailboxHandle: string): void {
-    const redeliver = this.deps.redeliver ?? ((handle: string) => this.deliverForHandle(handle))
-    redeliver(mailboxHandle)
+    ;(this.deps.redeliver ?? ((handle: string) => this.deliverForHandle(handle)))(mailboxHandle)
   }
 }

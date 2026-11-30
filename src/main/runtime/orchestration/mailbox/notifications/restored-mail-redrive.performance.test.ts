@@ -4,6 +4,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   RESTORED_MAIL_BATCH,
+  RESTORED_MAIL_MAX_IN_FLIGHT,
   RESTORED_MAIL_TICK_MS,
   RestoredMailRedrive,
   type RestoredChatAgent
@@ -70,5 +71,84 @@ it('asks an unreconciled chat a few times, then drops it without delivering; a c
   expect(run.asked.get('dispatch:1')).toBe(4)
   expect(run.asked.get('dispatch:2')).toBe(1)
   expect(run.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('bounds unfinished deliveries while reads are stalled and drains every mailbox once released, at 100 and 1,000 mailboxes', async () => {
+  vi.useFakeTimers()
+  for (const mailboxes of [100, 1_000]) {
+    const delivered: string[] = []
+    const held: (() => void)[] = []
+    let peakInFlight = 0
+    const redrive = new RestoredMailRedrive({
+      agent: () => 'running',
+      deliver: (handle) => {
+        delivered.push(handle)
+        return new Promise<void>((resolve) => {
+          held.push(resolve)
+          peakInFlight = Math.max(peakInFlight, held.length)
+        })
+      },
+      stopped: () => false,
+      now: () => Date.now()
+    })
+    redrive.start(Array.from({ length: mailboxes }, (_, index) => `dispatch:${index}`))
+    // Advance well past the whole recovery schedule while deliveries stay unresolved.
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
+    expect(redrive.active).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+    expect(peakInFlight).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
+    expect(vi.getTimerCount()).toBe(0)
+
+    // Release stalled deliveries in waves until the full backlog finishes.
+    for (let step = 0; step < 10_000 && (held.length > 0 || vi.getTimerCount() > 0); step++) {
+      const wave = held.splice(0)
+      for (const release of wave) {
+        release()
+      }
+      await Promise.resolve()
+      await Promise.resolve()
+      if (vi.getTimerCount() > 0) {
+        await vi.advanceTimersToNextTimerAsync()
+      }
+      expect(redrive.active).toBeLessThanOrEqual(RESTORED_MAIL_MAX_IN_FLIGHT)
+    }
+    expect(delivered).toHaveLength(mailboxes)
+    expect(peakInFlight).toBeLessThanOrEqual(RESTORED_MAIL_MAX_IN_FLIGHT)
+    expect(redrive.active).toBe(0)
+    expect(redrive.pending).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  }
+})
+
+it('withdraws queued recovery work on shutdown even while in-flight deliveries later settle', async () => {
+  vi.useFakeTimers()
+  let isStopped = false
+  const delivered: string[] = []
+  const held: (() => void)[] = []
+  const redrive = new RestoredMailRedrive({
+    agent: () => 'running',
+    deliver: (handle) => {
+      delivered.push(handle)
+      return new Promise<void>((resolve) => {
+        held.push(resolve)
+      })
+    },
+    stopped: () => isStopped,
+    now: () => Date.now()
+  })
+  redrive.start(Array.from({ length: 100 }, (_, index) => `dispatch:${index}`))
+  await vi.advanceTimersToNextTimerAsync()
+  expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
+
+  isStopped = true
+  redrive.stop()
+  for (const release of held.splice(0)) {
+    release()
+  }
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
+  expect(redrive.active).toBe(0)
+  expect(redrive.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
