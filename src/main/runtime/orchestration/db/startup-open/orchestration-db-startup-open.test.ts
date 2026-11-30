@@ -23,18 +23,18 @@ process.exit(1)
 type StartedOpen = NonNullable<ReturnType<typeof startOrchestrationDbStartupOpen>>
 
 function startWith(code: string): { open: StartedOpen; state: () => number } {
-  let shared: Int32Array | null = null
+  const captured: { state?: Int32Array } = {}
   const open = startOrchestrationDbStartupOpen(
     '/unused/orchestration.db',
     (data: OrchestrationDbOpenData) => {
-      shared = data.state
+      captured.state = data.state
       return new Worker(code, { eval: true, workerData: data })
     }
   )
-  if (!open || !shared) {
+  const state = captured.state
+  if (!open || !state) {
     throw new Error('open thread did not start')
   }
-  const state = shared
   return { open, state: () => Atomics.load(state, 0) }
 }
 
