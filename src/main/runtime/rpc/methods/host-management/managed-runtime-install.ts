@@ -6,7 +6,7 @@ import {
   ManagedRuntimeCancelParams
 } from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
-import type { AcpLaunchSpec } from '../../../../acp/launch/acp-launch-contract'
+import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -109,7 +109,9 @@ function managedRuntimeUpdatePolicy(
   agent: TuiAgent,
   spec?: AcpLaunchSpec
 ) {
-  const allowsUpdates = (settings: GlobalSettings): boolean =>
+  const allowsUpdates = (
+    settings: ManagedCopySettings & Partial<Pick<GlobalSettings, 'disabledTuiAgents'>>
+  ): boolean =>
     isTuiAgentEnabled(agent, settings.disabledTuiAgents) &&
     spec?.managedRuntimeUpdatesAllowed?.(settings) !== false
   return {
