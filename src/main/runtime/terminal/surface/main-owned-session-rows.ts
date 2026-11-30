@@ -6,10 +6,12 @@ import { withMainRowFacts } from '../../session-tabs/layout/main-session-tab-row
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { TerminalSurfaceIndex } from './terminal-surface-index'
-import { sessionRowInputsMatch } from './terminal-surface-workspaces'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
-import { verifyRowInputsMatch } from './graph-sync-cache-oracle'
 import { verifyMainOwnedSessionRowsState } from './terminal-surface-oracle'
+
+function sameInputs(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return left.length === right.length && left.every((input, index) => input === right[index])
+}
 
 export class MainOwnedSessionRows {
   /** Per workspace: what its held rows were last projected from, the rows stored then, and
@@ -54,14 +56,18 @@ export class MainOwnedSessionRows {
       }
       this.checkedWorktrees = surfaces.worktreeIds
     }
-    const titles = this.index.deps.generatedTitlesEnabled()
     for (const worktreeId of targetOnly ?? surfaces.worktreeIds) {
       if (!surfaces.worktreeIds.has(worktreeId)) {
         continue
       }
       const report = this.host.viewOf(worktreeId)
       const previous = held.get(worktreeId)
-      const extras = [report?.view, report?.fromWindow, this.host.worktreeInstanceId(worktreeId)]
+      const inputs = [
+        ...(this.index.rowInputsOf(worktreeId) ?? []),
+        report?.view,
+        report?.fromWindow,
+        this.host.worktreeInstanceId(worktreeId)
+      ]
       const last = this.rowsFrom.get(worktreeId)
       // Live browser guests update title/loading outside layout writes, so never skip workspaces holding browser rows.
       if (
@@ -69,25 +75,10 @@ export class MainOwnedSessionRows {
         last &&
         !last.hasBrowserRows &&
         last.held === previous &&
-        sessionRowInputsMatch(
-          last.inputs,
-          this.index.lastOwnedProjectionOf(worktreeId),
-          titles,
-          extras
-        )
+        sameInputs(last.inputs, inputs)
       ) {
-        if (
-          (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-          isMainLayoutCacheOracleEnabled()
-        ) {
-          verifyRowInputsMatch(last.inputs, [
-            ...(this.index.rowInputsOf(worktreeId) ?? []),
-            ...extras
-          ])
-        }
         continue
       }
-      const inputs = [...(this.index.rowInputsOf(worktreeId) ?? []), ...extras]
       const unreported = !report
       // The host's own view keeps the tab it showed; a departed client's pick is not kept.
       const shown = unreported && last?.unreported ? previous : undefined
