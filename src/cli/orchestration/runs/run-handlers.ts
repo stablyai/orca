@@ -1,4 +1,6 @@
 import { abbreviateOrchestrationText } from '../../../shared/orchestration/orchestration-task-summary'
+import { ORCHESTRATION_COORDINATOR_QUOTA_FAILOVER_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
@@ -46,19 +48,44 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-use': async ({ flags, client, cwd, json }) => {
+    if (flags.has('quota-standby')) {
+      const status = await client.call<RuntimeStatus>('status.get')
+      if (
+        !status.result.capabilities?.includes(
+          ORCHESTRATION_COORDINATOR_QUOTA_FAILOVER_RUNTIME_CAPABILITY
+        )
+      ) {
+        throw new Error(
+          'This runtime does not support coordinator quota failover; no Run binding was changed.'
+        )
+      }
+    }
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const result = await callOrchestrationMutation<{
       run: { id: string; objective: string; consumer_generation: number }
+      quotaStandby?: string
     }>(client, flags, 'orchestration.runUse', {
       id: getRequiredStringFlag(flags, 'id'),
       from,
+      ...(flags.has('quota-standby')
+        ? { quotaStandby: getRequiredStringFlag(flags, 'quota-standby') }
+        : {}),
       ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
     })
     if (!flags.has('full')) {
-      printOrchestrationResult(result, json, { fields: (r) => runFields(r.run) })
+      printOrchestrationResult(result, json, {
+        fields: (r) => ({
+          ...runFields(r.run),
+          ...(r.quotaStandby ? { quota_standby: r.quotaStandby } : {})
+        })
+      })
       return
     }
-    printResult(result, json, (r) => `Using Run ${r.run.id}: ${r.run.objective}`)
+    printResult(result, json, (r) =>
+      r.quotaStandby
+        ? `Run ${r.run.id} quota standby: ${r.quotaStandby}`
+        : `Using Run ${r.run.id}: ${r.run.objective}`
+    )
   },
 
   'orchestration run-current': async ({ flags, client, cwd, json }) => {

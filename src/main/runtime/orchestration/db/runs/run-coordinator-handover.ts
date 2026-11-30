@@ -24,19 +24,41 @@ export function repointUnreadRunMail(db: OrchestrationDb, runId: string): void {
 export function handOverCoordinatorChatRuns(
   db: OrchestrationDb,
   from: OrcaSessionId,
-  to: OrcaSessionId
+  to: OrcaSessionId,
+  expected?: { runId: string; generation: number }
 ): boolean {
-  const runs = db.runsBoundToCoordinator({
-    orcaSessionId: from,
-    paneKey: null,
-    terminalHandle: null
-  })
+  const runs = db
+    .runsBoundToCoordinator({
+      orcaSessionId: from,
+      paneKey: null,
+      terminalHandle: null
+    })
+    .filter(
+      (run) =>
+        !expected ||
+        (run.id === expected.runId &&
+          run.consumer_generation === expected.generation &&
+          run.legacy === 0)
+    )
   if (runs.length === 0 || from === to) {
     return false
   }
   const changed = new Set<string>([formatOrcaSessionAddress(to)])
   db.db.exec('BEGIN IMMEDIATE')
   try {
+    if (expected) {
+      const current = db.getRun(expected.runId)
+      if (
+        !current ||
+        current.consumer_generation !== expected.generation ||
+        current.coordinator_orca_session_id !== from ||
+        current.coordinator_orca_session_id_generation !== expected.generation ||
+        current.legacy !== 0
+      ) {
+        db.db.exec('ROLLBACK')
+        return false
+      }
+    }
     for (const run of runs) {
       const mailbox = `run:${run.id}`
       db.routeAllUnreadDirectMessagesToRunMailbox(run.id, formatOrcaSessionAddress(from))

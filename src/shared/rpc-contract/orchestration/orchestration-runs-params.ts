@@ -14,7 +14,8 @@ export const RunUseParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing --id'),
     from: requiredString('Missing coordinator terminal'),
-    takeoverLegacy: OptionalBoolean
+    takeoverLegacy: OptionalBoolean,
+    quotaStandby: OptionalString
   })
 )
 

@@ -24,8 +24,15 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'run-use'],
     summary: 'Resume coordinating a Run',
     usage:
-      'orca orchestration run-use --id <run_id> [--from <handle>] [--takeover-legacy] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'takeover-legacy', 'retry-request'],
+      'orca orchestration run-use --id <run_id> [--from <handle>] [--takeover-legacy] [--quota-standby <orca_session_id:id|off>] [--retry-request <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'from',
+      'takeover-legacy',
+      'quota-standby',
+      'retry-request'
+    ],
     identityFlagRoles: { from: 'caller' },
     notes: [
       'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'

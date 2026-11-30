@@ -4,6 +4,7 @@ import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-o
 import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
 import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
 import { exposeRun } from './run-receipt'
+import { nominateQuotaStandby } from '../../../../orchestration/coordinator-quota-failover'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
@@ -104,6 +105,13 @@ export const ORCHESTRATION_RUN_METHODS = [
       }
       assertCallerHandleMatchesEvidence(runtime, params.from, orchestrationCompatibilityEvidence)
       const priorRuns = db.runsBoundToCoordinator(caller)
+      if (params.quotaStandby !== undefined) {
+        if (params.takeoverLegacy) {
+          throw new Error('Quota standby nomination cannot be combined with legacy takeover.')
+        }
+        nominateQuotaStandby(runtime, params.id, caller.orcaSessionId, params.quotaStandby)
+        return { run: exposeRun(db.getRun(params.id)!), quotaStandby: params.quotaStandby }
+      }
       const run = db.bindRun({
         runId: params.id,
         coordinatorHandle: caller.terminalHandle,
