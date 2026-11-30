@@ -2,11 +2,13 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { getHistorySessionDirName } from './history-paths'
-import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
-import { clearReplayableTerminalHistorySessionFiles } from './terminal-history-session-files'
+import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
+import { clearReplayableTerminalHistorySessionFilesAsync } from './terminal-history-session-files'
 import {
   fingerprintTerminalHistorySession,
+  fingerprintTerminalHistorySessionAsync,
   hasTerminalHistoryRecoveryProtection,
+  hasTerminalHistoryRecoveryProtectionAsync,
   quarantineTerminalHistorySession,
   type ActiveHistoryRecoveryFreeze,
   type HistoryRecoveryFreeze
@@ -19,10 +21,10 @@ import {
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
-  stampTerminalHistoryResizeModel,
   readTerminalHistoryMetaFromDir,
-  updateTerminalHistoryMeta,
-  writeTerminalHistoryMeta,
+  stampTerminalHistoryResizeModelAsync,
+  updateTerminalHistoryMetaAsync,
+  writeTerminalHistoryMetaAsync,
   type SessionMeta
 } from './terminal-history-metadata'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
@@ -67,20 +69,24 @@ export class HistoryManager {
 
       if (opts.quarantineUnreadableRecovery) {
         quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
-      } else if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
+      } else if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
         throw new Error('terminal_history_recovery_protected')
       } else if (
-        fingerprintTerminalHistorySession(this.basePath, sessionId) !== activeFreeze.fingerprint
+        (await fingerprintTerminalHistorySessionAsync(this.basePath, sessionId)) !==
+        activeFreeze.fingerprint
       ) {
         throw new Error('terminal_history_recovery_generation_changed')
       }
       this.recoveryFreezes.release(sessionId)
-      ensurePrivateDir(dir)
+      await ensurePrivateDirAsync(dir)
 
-      writeTerminalHistoryMeta(dir, newTerminalHistoryMeta(opts, this.hostingResizeModel() ?? null))
+      await writeTerminalHistoryMetaAsync(
+        dir,
+        newTerminalHistoryMeta(opts, this.hostingResizeModel() ?? null)
+      )
 
       if (!opts.quarantineUnreadableRecovery) {
-        clearReplayableTerminalHistorySessionFiles(dir)
+        await clearReplayableTerminalHistorySessionFilesAsync(dir)
       }
 
       this.writers.set(
@@ -109,7 +115,10 @@ export class HistoryManager {
     this.recoveryFreezes.hold(sessionId, activeFreeze)
     try {
       await this.mutations.wait(sessionId)
-      activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
+      activeFreeze.fingerprint = await fingerprintTerminalHistorySessionAsync(
+        this.basePath,
+        sessionId
+      )
       return handle
     } catch (err) {
       if (this.recoveryFreezes.get(sessionId) === activeFreeze) {
@@ -242,7 +251,7 @@ export class HistoryManager {
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
-        stampTerminalHistoryResizeModel(writer.dir, resizeModel)
+        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel)
       }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)
@@ -265,7 +274,10 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
     await this.mutations.wait(sessionId)
     try {
-      updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode })
+      await updateTerminalHistoryMetaAsync(writer.dir, {
+        endedAt: new Date().toISOString(),
+        exitCode
+      })
     } catch (err) {
       // Missing endedAt would falsely authorize cold restore on the next launch.
       this.handleWriteError(sessionId, err)

@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { loadHooks } from '../../../workspace-hooks/hooks'
+import { loadHooks, loadHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
@@ -48,13 +48,51 @@ export function getWorktreeSharedLinkPaths(repo: Pick<Repo, 'path' | 'symlinkPat
   )
 }
 
+export async function getConfiguredWorktreeSharedDirectoriesAsync(
+  repoPath: string
+): Promise<readonly string[]> {
+  const cached = configuredSharedDirectoriesByRepoPath.get(repoPath)
+  const now = Date.now()
+  if (cached && cached.expiresAt > now) {
+    configuredSharedDirectoriesByRepoPath.delete(repoPath)
+    configuredSharedDirectoriesByRepoPath.set(repoPath, cached)
+    return cached.directories
+  }
+  const configured = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
+  configuredSharedDirectoriesByRepoPath.set(repoPath, {
+    directories: configured,
+    expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
+  })
+  while (
+    configuredSharedDirectoriesByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES
+  ) {
+    const oldest = configuredSharedDirectoriesByRepoPath.keys().next()
+    if (oldest.done || oldest.value === repoPath) {
+      break
+    }
+    configuredSharedDirectoriesByRepoPath.delete(oldest.value)
+  }
+  return configured
+}
+
+export async function getWorktreeSharedLinkPathsAsync(
+  repo: Pick<Repo, 'path' | 'symlinkPaths'>
+): Promise<string[]> {
+  return Array.from(
+    new Set([
+      ...(repo.symlinkPaths ?? []),
+      ...(await getConfiguredWorktreeSharedDirectoriesAsync(repo.path))
+    ])
+  )
+}
+
 /** Share only existing gitignored directories; failures return [] so sharing cannot block creation. */
 export async function resolveWorktreeSharedDirectories(
   repoPath: string,
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
   try {
-    const configured = loadHooks(repoPath)?.worktree?.sharedDirectories ?? []
+    const configured = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
     if (configured.length === 0) {
       return []
     }

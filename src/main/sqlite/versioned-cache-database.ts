@@ -27,6 +27,17 @@ export type VersionedCacheDatabaseSchema = {
 
 export type CacheDatabaseRemoval = 'retry' | 'fail-fast'
 
+const preparedCacheDirs = new Set<string>()
+
+export function prepareVersionedCacheDirectory(path: string, directoryMode?: number): void {
+  if (path === ':memory:') {
+    return
+  }
+  const dir = dirname(path)
+  mkdirSync(dir, { recursive: true, mode: directoryMode })
+  preparedCacheDirs.add(dir)
+}
+
 /** Rebuild unreadable/stale cache schemas: source files remain authoritative, so replacement costs only a rescan instead of stranding the feature. */
 export function openVersionedCacheDatabase(
   path: string,
@@ -34,11 +45,28 @@ export function openVersionedCacheDatabase(
 ): SyncDatabase {
   // Create the directory first; SQLite CANTOPEN is correctly not classified as corruption.
   if (path !== ':memory:') {
-    mkdirSync(dirname(path), { recursive: true, mode: schema.directoryMode })
+    const dir = dirname(path)
+    if (!preparedCacheDirs.has(dir)) {
+      mkdirSync(dir, { recursive: true, mode: schema.directoryMode })
+      preparedCacheDirs.add(dir)
+    }
   }
   try {
     return openExisting(path, schema)
   } catch (error) {
+    if (
+      path !== ':memory:' &&
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'SQLITE_CANTOPEN'
+    ) {
+      const dir = dirname(path)
+      preparedCacheDirs.delete(dir)
+      mkdirSync(dir, { recursive: true, mode: schema.directoryMode })
+      preparedCacheDirs.add(dir)
+      return openExisting(path, schema)
+    }
     if (!isUnusableDatabaseError(error)) {
       throw error
     }

@@ -4,7 +4,10 @@ import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/ac
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
-import { PI_RPC_MINIMUM_VERSIONS, resolvePiRpcCommand } from './rpc/launch/rpc-launch-resolution'
+import {
+  PI_RPC_MINIMUM_VERSIONS,
+  resolvePiRpcCommandAsync
+} from './rpc/launch/rpc-launch-resolution'
 import { createPiModelCatalogProbe } from './rpc/options/rpc-model-catalog-probe'
 import { PI_SESSION_HISTORY } from './transcripts/pi-session-history'
 import { PI_TRANSCRIPT_IMPORT } from './transcripts/pi-transcript-import'
@@ -28,14 +31,17 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
   sessionHistory: PI_SESSION_HISTORY,
   supportsLocation: supportsSupervisedProviderChildLocation,
   launchCheck: {
-    resolveLaunch: (env, commandSettings) => ({
-      ...resolvePiRpcCommand(env, commandSettings),
+    resolveLaunch: async (env, commandSettings) => ({
+      ...(await resolvePiRpcCommandAsync(env, commandSettings)),
       env
     }),
     minimumVersions: PI_RPC_MINIMUM_VERSIONS
   },
   chatProgram: {
-    resolve: (env, commandSettings) => ({ ...resolvePiRpcCommand(env, commandSettings), env })
+    resolve: async (env, commandSettings) => ({
+      ...(await resolvePiRpcCommandAsync(env, commandSettings)),
+      env
+    })
   },
   resolveAccountHome: async ({ launchEnv }) =>
     agentSessionAccountHome(

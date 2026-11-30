@@ -2,7 +2,8 @@ import { claudeAccountUsagePreparation } from './claude-account-usage-preparatio
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -17,6 +18,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import { resolveClaudeCommand } from '../../../codex-cli/command'
 import {
   describeClaudeProfile,
@@ -153,7 +155,7 @@ export class ClaudeProfileRouter {
 
   private writePointer(): boolean {
     if (this.args.getSettings().claudeManagedAccounts.length === 0) {
-      rmSync(this.pointerPath, { force: true })
+      void rm(this.pointerPath, { force: true }).catch(() => {})
       return false
     }
     const home = this.routedProfile()?.home ?? ''
@@ -161,6 +163,20 @@ export class ClaudeProfileRouter {
     if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
       mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
       writeFileAtomically(this.pointerPath, home, { mode: 0o600 })
+    }
+    return true
+  }
+
+  private async writePointerAsync(): Promise<boolean> {
+    if (this.args.getSettings().claudeManagedAccounts.length === 0) {
+      await rm(this.pointerPath, { force: true }).catch(() => {})
+      return false
+    }
+    const home = this.routedProfile()?.home ?? ''
+    const existing = await readFile(this.pointerPath, 'utf8').catch(() => null)
+    if (existing !== home) {
+      await mkdir(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
+      await writeFileDurable(durableWriteTempPath(this.pointerPath), this.pointerPath, home, 0o600)
     }
     return true
   }
@@ -179,7 +195,7 @@ export class ClaudeProfileRouter {
       await this.envReady
     }
     // Login changes since publication can change the route.
-    this.writePointer()
+    await this.writePointerAsync()
     const profile = this.routedProfile()
     if (!profile) {
       return this.preparation()

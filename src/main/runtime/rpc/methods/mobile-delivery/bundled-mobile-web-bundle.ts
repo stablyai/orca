@@ -23,6 +23,9 @@ let probedRoot: { appPath: string; root: string } | undefined
 // Once a manifest validates for this appPath, getStatus() advertises it with zero fs calls until an async load observes it gone/invalid.
 let validatedRoot: { appPath: string; root: string } | undefined
 
+// When an async load observes no bundle for this appPath, getStatus() returns false with zero fs calls.
+let absentAppPath: string | undefined
+
 // Linux package managers replace the install under a running app, so the cache holds only while manifest.json's bytes do.
 let cached: { root: string; raw: Buffer; bundle: BundledMobileWebBundle | null } | undefined
 
@@ -60,14 +63,19 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
     const bundle = parseAndCacheBundledMobileWebBundle(root, manifestPath, raw)
     if (bundle) {
       validatedRoot = { appPath, root }
+      absentAppPath = undefined
     } else if (validatedRoot?.appPath === appPath) {
       validatedRoot = undefined
+      absentAppPath = appPath
+    } else {
+      absentAppPath = appPath
     }
     return bundle
   }
   if (validatedRoot?.appPath === appPath) {
     validatedRoot = undefined
   }
+  absentAppPath = appPath
   return null
 }
 
@@ -79,6 +87,9 @@ export function hasValidBundledMobileWebBundle(): boolean {
   const appPath = getAppEnvironment().getAppPath()
   if (validatedRoot?.appPath === appPath) {
     return true
+  }
+  if (absentAppPath === appPath) {
+    return false
   }
   for (const root of candidateBundleRoots(appPath)) {
     const manifestPath = join(root, MANIFEST_FILENAME)

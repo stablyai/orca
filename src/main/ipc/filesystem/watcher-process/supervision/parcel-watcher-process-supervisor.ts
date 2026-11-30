@@ -1,7 +1,11 @@
 import type { ChildProcess } from 'node:child_process'
 import { restartCancelledWatcherChild } from './parcel-watcher-cancellation-restart'
 import { WatcherCancellationTracker } from './parcel-watcher-cancellation-tracker'
-import { getWatcherProcessEntryPath, watcherProcessEntryExists } from '../parcel-watcher-entry-path'
+import {
+  getWatcherProcessEntryPath,
+  getWatcherProcessEntryPathAsync,
+  watcherProcessEntryExists
+} from '../parcel-watcher-entry-path'
 import { WatcherChildSlot } from '../child-lifecycle/parcel-watcher-child-slot'
 import * as termination from '../child-lifecycle/parcel-watcher-child-termination'
 import { launchWatcherChild } from '../child-lifecycle/parcel-watcher-child-launch'
@@ -56,7 +60,7 @@ export class WatcherProcessSupervisor {
 
   constructor(private readonly options: WatcherProcessSupervisorOptions = {}) {}
 
-  subscribe(
+  async subscribe(
     dir: string,
     callback: WatcherProcessCallback,
     opts: WatcherProcessSubscribeOptions,
@@ -66,6 +70,7 @@ export class WatcherProcessSupervisor {
     if (queued) {
       return queued
     }
+    const entryPath = this.options.entryPath ?? (await getWatcherProcessEntryPathAsync())
     return this.capacityWait.run(
       subscribeThroughWatcherSupervisor({
         dir,
@@ -73,7 +78,7 @@ export class WatcherProcessSupervisor {
         opts,
         hooks,
         shutdownRequested: this.shutdown.requested,
-        entryPath: this.options.entryPath ?? getWatcherProcessEntryPath(),
+        entryPath,
         useInProcessVitestFallback: this.options.useInProcessVitestFallback ?? true,
         allocateId: () => this.nextSubscriptionId++,
         records: this.records,

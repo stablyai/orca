@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { sendToWatcherChild } from '../child-lifecycle/parcel-watcher-child-messaging'
 import {
   createHostWatcherSubscription,
@@ -65,7 +65,7 @@ export function sendWatcherSubscribe(
   })
 }
 
-export function subscribeThroughWatcherSupervisor({
+export async function subscribeThroughWatcherSupervisor({
   dir,
   callback: rawCallback,
   opts,
@@ -111,13 +111,15 @@ export function subscribeThroughWatcherSupervisor({
   if (process.env.VITEST && useInProcessVitestFallback) {
     return subscribeWithInProcessWatcher(watchRoot, callback, opts, hooks)
   }
-  if (!existsSync(entryPath)) {
-    return Promise.reject(
-      new WatcherProcessFailure(
-        `watcher process entry is missing: ${entryPath}`,
-        'supervisor',
-        'entry_missing'
-      )
+  const hasEntry = await access(entryPath).then(
+    () => true,
+    () => false
+  )
+  if (!hasEntry) {
+    throw new WatcherProcessFailure(
+      `watcher process entry is missing: ${entryPath}`,
+      'supervisor',
+      'entry_missing'
     )
   }
   const record: WatcherProcessSubscriptionRecord = {

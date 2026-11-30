@@ -22,6 +22,7 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation,
   resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -87,6 +88,17 @@ export function resolvePiRpcCommand(
     { pathEnv: env.PATH ?? env.Path ?? null, ...(homePath ? { homePath } : {}) },
     resolve ? { resolve } : {}
   )
+}
+
+export function resolvePiRpcCommandAsync(
+  env: Readonly<Record<string, string>>,
+  commandSettings: StructuredAgentCommandSettings = {}
+): Promise<StructuredAgentCommand> {
+  const homePath = env.HOME ?? env.USERPROFILE
+  return resolveStructuredAgentCommandAsync('pi', commandSettings, {
+    pathEnv: env.PATH ?? env.Path ?? null,
+    ...(homePath ? { homePath } : {})
+  })
 }
 
 export function checkPiRpcVersion(

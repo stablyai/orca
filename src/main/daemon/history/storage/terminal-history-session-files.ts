@@ -1,9 +1,11 @@
 import { unlinkSync } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   PRIVATE_DIR_MODE,
   PRIVATE_FILE_MODE,
-  tightenPathMode
+  tightenPathMode,
+  tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
 
 export const TERMINAL_HISTORY_SESSION_FILE_NAMES = [
@@ -31,4 +33,19 @@ export function tightenTerminalHistorySessionDirMode(dir: string): void {
   for (const name of TERMINAL_HISTORY_SESSION_FILE_NAMES) {
     tightenPathMode(join(dir, name), PRIVATE_FILE_MODE)
   }
+}
+
+export async function clearReplayableTerminalHistorySessionFilesAsync(dir: string): Promise<void> {
+  await Promise.all(
+    REPLAYABLE_SESSION_FILE_NAMES.map((name) => unlink(join(dir, name)).catch(() => {}))
+  )
+}
+
+export async function tightenTerminalHistorySessionDirModeAsync(dir: string): Promise<void> {
+  await Promise.all([
+    tightenPathModeAsync(dir, PRIVATE_DIR_MODE),
+    ...TERMINAL_HISTORY_SESSION_FILE_NAMES.map((name) =>
+      tightenPathModeAsync(join(dir, name), PRIVATE_FILE_MODE)
+    )
+  ])
 }

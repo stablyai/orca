@@ -13,7 +13,7 @@ import {
   getPiPrefillExtensionSource
 } from './prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE, getPiTitlebarExtensionSource } from './titlebar-extension-source'
-import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
+import { safeRemoveOverlay, safeRemoveOverlayAsync } from '../../pty/scrollback/overlay-mirror'
 import { migrateLegacyOmpOverlayState } from './legacy-omp-overlay-migration'
 import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 
@@ -214,12 +214,9 @@ export class PiTitlebarExtensionService {
   clearPty(ptyId: string): void {
     // Teardown lacks agent kind; sweep both PTY roots but preserve source overlays containing user state.
     for (const kind of Object.keys(OVERLAY_ROOT_DIR_NAME) as LegacyOverlayAgentKind[]) {
-      try {
-        this.safeRemoveOverlay(this.getPtyOverlayDir(ptyId, kind), kind)
-        this.safeRemoveOverlay(this.getLegacyOverlayDir(ptyId, kind), kind)
-      } catch {
-        // Windows AV/indexer locks leave harmless stale overlays; retry on the next spawn/teardown.
-      }
+      const root = this.getOverlayRoot(kind)
+      void safeRemoveOverlayAsync(this.getPtyOverlayDir(ptyId, kind), root).catch(() => {})
+      void safeRemoveOverlayAsync(this.getLegacyOverlayDir(ptyId, kind), root).catch(() => {})
     }
   }
 }

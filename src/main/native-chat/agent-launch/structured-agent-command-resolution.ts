@@ -9,6 +9,10 @@ import {
   resolveExecutableCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
+  resolveCliCommandAsync,
+  resolveExecutableCommandAsync
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
 } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -23,7 +27,9 @@ import {
 } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   guestNativePathEnv,
-  resolveGuestNativeProgram
+  readGuestWindowsDriveMountsAsync,
+  resolveGuestNativeProgram,
+  resolveGuestNativeProgramAsync
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
 
@@ -133,6 +139,78 @@ export function resolveStructuredAgentCommand(
   }
 }
 
+async function resolveOverrideAsync(
+  agent: TuiAgent,
+  settings: CommandSettings | null | undefined,
+  options: CommandOptions
+) {
+  const plan = structuredAgentCommandPlan(
+    settings?.agentCmdOverrides?.[agent] ?? '',
+    options.platform ?? process.platform
+  )
+  const overlay = settings?.agentDefaultEnv?.[agent]
+  const mounts = await readGuestWindowsDriveMountsAsync()
+  const command = plan
+    ? await resolveExecutableCommandAsync(plan.program, {
+        ...options,
+        pathEnv: guestNativePathEnv(options.pathEnv ?? overlay?.PATH ?? overlay?.Path, mounts)
+      })
+    : null
+  return command && plan
+    ? {
+        command,
+        prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath),
+        program: plan.program
+      }
+    : null
+}
+
+/** Async counterpart to resolveStructuredAgentCommand for IPC/timer paths. */
+export async function resolveStructuredAgentCommandAsync(
+  agent: TuiAgent,
+  settings: CommandSettings,
+  options: CommandOptions = {},
+  stock: { command?: string; resolve?: typeof resolveCliCommandAsync } = {}
+): Promise<StructuredAgentCommand> {
+  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+    const command = stock.command ?? agent
+    const resolved = await resolveGuestNativeProgramAsync(command, options, stock.resolve)
+    const managed =
+      resolved === null || !isAbsolute(resolved) ? managedAgentCommandFor(agent) : null
+    if (managed) {
+      return { command: managed, prefixArgs: [] }
+    }
+    if (resolved === null) {
+      throw new AgentSessionPreSpawnError(
+        `${command} is installed only on Windows, not in WSL ${process.env.WSL_DISTRO_NAME ?? 'distro'}`,
+        { reason: 'cliMissing' }
+      )
+    }
+    return { command: resolved, prefixArgs: [] }
+  }
+  const configured = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
+  const platform = options.platform ?? process.platform
+  const invocation = await resolveOverrideAsync(agent, settings, options)
+  if (!invocation || !isSpawnableCommand(platform, invocation.command)) {
+    const refusal = new AgentSessionPreSpawnError(
+      `the ${agent} Command setting is not a runnable program`,
+      { reason: 'agentCommandNotRunnable' }
+    )
+    const plan = invocation ? null : structuredAgentCommandPlan(configured, platform)
+    throw plan
+      ? withProviderDiagnostic(
+          refusal,
+          providerDiagnostic(`'${plan.program}' isn't a program Orca can find`, 'person')
+        )
+      : refusal
+  }
+  const { program, ...resolved } = invocation
+  return {
+    ...resolved,
+    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program)
+  }
+}
+
 export type ProgramSearch<T> = {
   signal?: AbortSignal
   env: (resolved: T) => NodeJS.ProcessEnv | undefined
@@ -160,7 +238,7 @@ async function foundNothing<T extends { command: string }>(
     (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), search.signal)) ??
     process.cwd()
   assertStructuredAgentResolutionCurrent(operation)
-  const found = resolveCliCommand(resolved.command, {
+  const found = await resolveCliCommandAsync(resolved.command, {
     pathEnv: relative.map((entry) => resolvePath(from, entry)).join(delimiter),
     homePath: env?.HOME ?? env?.USERPROFILE
   })

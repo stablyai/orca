@@ -38,3 +38,10 @@ export async function ensurePrivateDirAsync(dir: string): Promise<void> {
     await chmod(dir, PRIVATE_DIR_MODE).catch(() => {})
   }
 }
+
+export async function tightenPathModeAsync(path: string, mode: number): Promise<void> {
+  if (!supportsPosixFileModes()) {
+    return
+  }
+  await chmod(path, mode).catch(() => {})
+}

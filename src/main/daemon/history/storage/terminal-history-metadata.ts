@@ -2,11 +2,15 @@ import { existsSync, promises as fsPromises, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import { getHistorySessionDirName } from './history-paths'
 import { isValidTerminalHistorySize } from '../restoration/terminal-history-dimensions'
-import { readTerminalHistoryJson } from './terminal-history-file-reader'
+import {
+  readTerminalHistoryJson,
+  readTerminalHistoryJsonAsync
+} from './terminal-history-file-reader'
 import { TERMINAL_HISTORY_META_MAX_BYTES } from './terminal-history-file-limits'
 import {
   PRIVATE_FILE_MODE,
-  tightenPathMode
+  tightenPathMode,
+  tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
 
 export type SessionMeta = {
@@ -50,6 +54,71 @@ export function readTerminalHistoryMetaFromDir(dir: string): SessionMeta | null 
   } catch {
     return null
   }
+}
+
+export async function readTerminalHistoryMetaAsync(
+  basePath: string,
+  sessionId: string
+): Promise<SessionMetaRead> {
+  const metaPath = join(basePath, getHistorySessionDirName(sessionId), 'meta.json')
+  try {
+    const meta = await readTerminalHistoryJsonAsync<unknown>(
+      metaPath,
+      TERMINAL_HISTORY_META_MAX_BYTES
+    )
+    return isSessionMeta(meta) ? { status: 'readable', meta } : { status: 'unreadable' }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { status: 'missing' }
+    }
+    return { status: 'unreadable' }
+  }
+}
+
+export async function readTerminalHistoryMetaFromDirAsync(
+  dir: string
+): Promise<SessionMeta | null> {
+  try {
+    return JSON.parse(await fsPromises.readFile(join(dir, 'meta.json'), 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
+export async function writeTerminalHistoryMetaAsync(
+  dir: string,
+  meta: SessionMeta
+): Promise<void> {
+  const metaPath = join(dir, 'meta.json')
+  await fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
+  await tightenPathModeAsync(metaPath, PRIVATE_FILE_MODE)
+  if (probedCwdQueueByDir.has(dir)) {
+    syncMetaWriteVersionByDir.set(dir, (syncMetaWriteVersionByDir.get(dir) ?? 0) + 1)
+  }
+}
+
+export async function stampTerminalHistoryResizeModelAsync(
+  dir: string,
+  resizeModel: string | null
+): Promise<void> {
+  const meta = await readTerminalHistoryMetaFromDirAsync(dir)
+  if (!meta || meta.resizeModel === (resizeModel ?? undefined)) {
+    return
+  }
+  const { resizeModel: _previous, ...rest } = meta
+  await writeTerminalHistoryMetaAsync(dir, resizeModel ? { ...rest, resizeModel } : rest)
+}
+
+export async function updateTerminalHistoryMetaAsync(
+  dir: string,
+  updates: Partial<SessionMeta>
+): Promise<void> {
+  const meta = await readTerminalHistoryMetaFromDirAsync(dir)
+  if (!meta) {
+    return
+  }
+  Object.assign(meta, updates)
+  await writeTerminalHistoryMetaAsync(dir, meta)
 }
 
 /** A new session's meta, stamped with the resize model of the daemon hosting it. */

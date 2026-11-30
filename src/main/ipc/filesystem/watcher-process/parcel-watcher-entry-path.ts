@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import {
   getForkedChildEntryPath,
+  getForkedChildEntryPathAsync,
   resolveForkedChildEntryPath,
   resolveForkedChildEntryPathWithoutApp
 } from '../../../worker-threads/forked-child-entry-path'
@@ -38,4 +39,8 @@ export function resolveWatcherProcessEntryPathWithoutApp(
 
 export function getWatcherProcessEntryPath(): string {
   return getForkedChildEntryPath(WATCHER_ENTRY_FILENAME)
+}
+
+export function getWatcherProcessEntryPathAsync(): Promise<string> {
+  return getForkedChildEntryPathAsync(WATCHER_ENTRY_FILENAME)
 }

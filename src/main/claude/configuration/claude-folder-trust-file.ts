@@ -9,6 +9,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { dirname, join, posix, resolve, win32 } from 'node:path'
 import { homedir } from 'node:os'
 import '../../filesystem/atomic-file-publication'
@@ -53,6 +54,25 @@ export function resolveClaudeGlobalConfigFile(args: {
   const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
   const legacyFile = join(legacyDir, '.config.json')
   if (args.exists(legacyFile)) {
+    return legacyFile
+  }
+  const suffix = args.env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '-custom-oauth' : ''
+  return join(args.env.CLAUDE_CONFIG_DIR || args.homeDir, `.claude${suffix}.json`)
+}
+
+export async function resolveClaudeGlobalConfigFileAsync(args: {
+  env: ClaudeConfigEnv
+  homeDir: string
+  style: ClaudeTrustPathStyle
+}): Promise<string> {
+  const { join } = pathApi(args.style)
+  const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
+  const legacyFile = join(legacyDir, '.config.json')
+  const hasLegacy = await access(legacyFile).then(
+    () => true,
+    () => false
+  )
+  if (hasLegacy) {
     return legacyFile
   }
   const suffix = args.env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '-custom-oauth' : ''

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, lstat, readdir, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   ensurePrivateDir,
@@ -77,12 +77,51 @@ export function hasTerminalHistoryRecoveryProtection(basePath: string, sessionId
   return existsSync(join(basePath, getHistorySessionDirName(sessionId), RECOVERY_PROTECTION_MARKER))
 }
 
+export async function hasTerminalHistoryRecoveryProtectionAsync(
+  basePath: string,
+  sessionId: string
+): Promise<boolean> {
+  return access(
+    join(basePath, getHistorySessionDirName(sessionId), RECOVERY_PROTECTION_MARKER)
+  ).then(
+    () => true,
+    () => false
+  )
+}
+
 export function clearTerminalHistoryRecoveryProtection(dir: string): void {
   try {
     unlinkSync(join(dir, RECOVERY_PROTECTION_MARKER))
   } catch {
     // Leave undeletable markers in place so recovery remains blocked.
   }
+}
+
+export async function clearTerminalHistoryRecoveryProtectionAsync(dir: string): Promise<void> {
+  await unlink(join(dir, RECOVERY_PROTECTION_MARKER)).catch(() => {})
+}
+
+export async function fingerprintTerminalHistorySessionAsync(
+  basePath: string,
+  sessionId: string
+): Promise<TerminalHistoryDirectoryFingerprint> {
+  const sessionDir = join(basePath, getHistorySessionDirName(sessionId))
+  const exists = await access(sessionDir).then(
+    () => true,
+    () => false
+  )
+  if (!exists) {
+    return null
+  }
+  const fingerprint = createHash('sha256')
+  const entries = (await readdir(sessionDir)).sort()
+  for (const name of ['.', ...entries]) {
+    const stats = await lstat(name === '.' ? sessionDir : join(sessionDir, name))
+    fingerprint.update(
+      `${name}:${stats.isDirectory() ? 'd' : stats.isSymbolicLink() ? 'l' : 'f'}:${stats.size}:${stats.mtimeMs}\n`
+    )
+  }
+  return fingerprint.digest('hex')
 }
 
 export function fingerprintTerminalHistorySession(

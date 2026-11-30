@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
@@ -18,11 +18,13 @@ import {
 } from './terminal-history-restorable-retention'
 import {
   hasTerminalHistoryRecoveryProtection,
+  hasTerminalHistoryRecoveryProtectionAsync,
   isTerminalHistoryQuarantineEntry
 } from '../storage/terminal-history-recovery-quarantine'
 import { isTerminalHistoryPendingDeleteEntry } from '../storage/terminal-history-session-tombstone'
 import {
   readTerminalHistoryMeta,
+  readTerminalHistoryMetaAsync,
   type SessionMeta,
   type SessionMetaRead
 } from '../storage/terminal-history-metadata'
@@ -82,10 +84,10 @@ export class HistoryReader {
     sessionId: string,
     opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
   ): Promise<ColdRestoreDetection> {
-    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
+    if (await hasTerminalHistoryRecoveryProtectionAsync(this.basePath, sessionId)) {
       return { status: 'unreadable', sessionId }
     }
-    const metaRead = this.readMetaState(sessionId)
+    const metaRead = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
     if (metaRead.status === 'missing') {
       return { status: 'none' }
     }
@@ -230,7 +232,11 @@ export class HistoryReader {
         return { restoreInfo: null, readFailed: false }
       }
     } catch {
-      return { restoreInfo: null, readFailed: existsSync(logPath) }
+      const exists = await access(logPath).then(
+        () => true,
+        () => false
+      )
+      return { restoreInfo: null, readFailed: exists }
     }
     const release = await coldRestoreReplaySemaphore.acquire(0)
     try {

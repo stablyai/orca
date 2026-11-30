@@ -10,9 +10,10 @@ export {
 import SyncDatabase from '../sync-database'
 import {
   openVersionedCacheDatabase,
+  prepareVersionedCacheDirectory,
   removeVersionedCacheDatabase
 } from '../versioned-cache-database'
-import { hardenSqliteDatabaseFiles } from '../harden-database-files'
+import { hardenSqliteDatabaseFilesAsync } from '../harden-database-files'
 import { classifyRowCacheFailure } from './row-cache-failure'
 import { readLegacyJsonSource, removeLegacyJsonSource } from './legacy-json-source'
 import { rowCacheWalCheckpoints } from './row-cache-wal-checkpoints'
@@ -47,6 +48,7 @@ export class KeyedJsonRowCache {
   ) {
     this.busyTimeoutMs = options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS
     this.walCheckpoints = options.walCheckpoints ?? rowCacheWalCheckpoints
+    prepareVersionedCacheDirectory(this.path, 0o700)
   }
 
   /**
@@ -251,7 +253,7 @@ export class KeyedJsonRowCache {
     })
     this.db = db
     this.walRegistration = this.walCheckpoints.attach(this.path, () => (this.reopen = true))
-    hardenSqliteDatabaseFiles(this.path)
+    void hardenSqliteDatabaseFilesAsync(this.path)
     // A fresh connection cannot vouch for a baseline read through an earlier one.
     this.dataVersion = undefined
     this.stored = new Map()

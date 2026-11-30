@@ -10,7 +10,7 @@ import {
   type WslMoveProgressEvent
 } from '../../../shared/wsl-move/wsl-move-driver-types'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
+import { getDaemonHistoryDirAsync } from '../../daemon/launch/daemon-launch-paths'
 import {
   countInProcessFallbackTerminals,
   listLiveDaemonSessions
@@ -192,9 +192,9 @@ export function createWslMoveDriverDeps(
       },
       livePtyIds: (workspaceIds) =>
         runtime.listWslMoveLiveTerminals(workspaceIds).map((terminal) => terminal.ptyId),
-      captureRestoreHints: (panes, distro, mappedDrives) =>
+      captureRestoreHints: async (panes, distro, mappedDrives) =>
         captureWslMoveRestoreHints(
-          new HistoryReader(getDaemonHistoryDir()),
+          new HistoryReader(await getDaemonHistoryDirAsync()),
           panes,
           distro,
           mappedDrives
@@ -215,9 +215,9 @@ export function createWslMoveDriverDeps(
       }
     },
     snapshots: store,
-    sleptScrollback: (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>
+    sleptScrollback: async (panes, distro, migrationId, workspaceIds, reported, mappedDrives) =>
       readWslMoveSleptScrollbackFromHistory(
-        new HistoryReader(getDaemonHistoryDir()),
+        new HistoryReader(await getDaemonHistoryDirAsync()),
         withSleptSessionPanes(
           panes,
           listWslMoveSleptSessionPanes(store.getWorkspaceSession(), workspaceIds, reported)

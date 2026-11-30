@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const WINDOWS_DRIVE_MOUNT_TYPES = new Set(['drvfs', '9p', 'virtiofs'])
 
@@ -163,6 +164,26 @@ export function resolveGuestNativeProgram(
     return native
   }
   return hasWindowsDriveCopy(command, options, resolve, mounts) ? null : native
+}
+
+export async function resolveGuestNativeProgramAsync(
+  command: string,
+  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>,
+  resolve: typeof resolveCliCommandAsync = resolveCliCommandAsync
+): Promise<string | null> {
+  const mounts = await readGuestWindowsDriveMountsAsync()
+  if (mounts.length === 0) {
+    return resolve(command, options)
+  }
+  const native = await resolve(command, {
+    ...options,
+    pathEnv: guestNativePathEnv(options.pathEnv, mounts)
+  })
+  if (isAbsolute(native)) {
+    return native
+  }
+  const windowsOnly = isAbsolute(await resolve(command, options))
+  return windowsOnly ? null : native
 }
 
 function hasWindowsDriveCopy(

@@ -5,7 +5,7 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 import { claudeDiffPanelMayAutoOpen } from '../../../claude/configuration/claude-diff-panel-auto-open'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { resolveClaudeCommand } from '../../../codex-cli/command'
+import { resolveCliCommandAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { ptyOwnership } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
 
@@ -38,7 +38,7 @@ export function installPtyClaudeDiffPanelNoticeIpcHandler(deps: Deps): void {
         // Restored daemon IDs are not owned by the pre-swap provider.
         await deps.getLocalPtyProviderStartupPromise()
         const [version, size] = await Promise.all([
-          probeRecentClaudeCliVersion(resolveClaudeCommand()),
+          resolveCliCommandAsync('claude').then((command) => probeRecentClaudeCliVersion(command)),
           tryGetProviderForPty(id)?.getAppliedSize?.(id) ?? null
         ])
         return await claudeDiffPanelMayAutoOpen({

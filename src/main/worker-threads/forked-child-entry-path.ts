@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
@@ -42,4 +43,45 @@ export function getForkedChildEntryPath(entryFileName: string): string {
     return resolveForkedChildEntryPath(entryFileName, app.getAppPath(), app.isPackaged())
   }
   return resolveForkedChildEntryPathWithoutApp(entryFileName, process.cwd(), process.resourcesPath)
+}
+
+async function pathExistsAsync(candidate: string): Promise<boolean> {
+  return access(candidate).then(
+    () => true,
+    () => false
+  )
+}
+
+export async function resolveForkedChildEntryPathAsync(
+  entryFileName: string,
+  appPath: string,
+  isPackaged: boolean
+): Promise<string> {
+  const usesAsarArchive = isPackaged && appPath.includes('app.asar')
+  const basePath = usesAsarArchive ? appPath.replace('app.asar', 'app.asar.unpacked') : appPath
+  const adjacentBuildEntry = join(basePath, entryFileName)
+  if (!usesAsarArchive && (await pathExistsAsync(adjacentBuildEntry))) {
+    return adjacentBuildEntry
+  }
+  return join(basePath, 'out', 'main', entryFileName)
+}
+
+export async function getForkedChildEntryPathAsync(entryFileName: string): Promise<string> {
+  if (hasAppEnvironment()) {
+    const app = getAppEnvironment()
+    return resolveForkedChildEntryPathAsync(entryFileName, app.getAppPath(), app.isPackaged())
+  }
+  if (process.resourcesPath) {
+    const packagedEntry = join(
+      process.resourcesPath,
+      'app.asar.unpacked',
+      'out',
+      'main',
+      entryFileName
+    )
+    if (await pathExistsAsync(packagedEntry)) {
+      return packagedEntry
+    }
+  }
+  return resolveForkedChildEntryPathAsync(entryFileName, process.cwd(), false)
 }
