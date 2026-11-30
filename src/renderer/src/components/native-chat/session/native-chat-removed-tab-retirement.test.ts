@@ -5,6 +5,7 @@ import {
   orchestrationSessionWorkersFeedCountForTests,
   rereadOrchestrationSessionWorkersOnNewRow
 } from '@/lib/orchestration-session-workers'
+import { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { retireRemovedNativeChatTabs } from './native-chat-removed-tab-retirement'
 import {
   getStructuredAgentSessionPendingSends,
@@ -40,7 +41,7 @@ function send(clientMessageId: string, phase: StructuredAgentSessionPendingSend[
   return {
     clientMessageId,
     sessionId: 'session-1',
-    body: {} as StructuredAgentSessionPendingSend['body'],
+    body: structuredAgentSessionSendBody('hello', []),
     previewUris: [],
     queuedAt: 0,
     phase,
