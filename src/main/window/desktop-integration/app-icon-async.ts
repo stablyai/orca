@@ -1,6 +1,6 @@
 import { app, BrowserWindow, nativeImage } from 'electron'
 import { CUSTOM_APP_ICON_ID, normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
-import { fitAppIconToPlatformShape } from './app-icon-shape'
+import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
 import {
   getCustomAppIconPath,
   getCustomAppIconRevision,
