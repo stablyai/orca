@@ -115,6 +115,11 @@ export class KeptRelayGrants {
     return this.grants.of(token)
   }
 
+  /** Removes host MCP reach from existing tokens for `owner` without minting a new token. */
+  dropHost(owner: string): void {
+    this.grants.dropHost(owner)
+  }
+
   /**
    * The request's bearer grant. One through a front waits until that front's daemon start told
    * which tokens its kept agents carry; one to the app's own port never waits.

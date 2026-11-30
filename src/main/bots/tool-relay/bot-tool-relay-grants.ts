@@ -50,6 +50,14 @@ export function relayToolPath(path: string): RelayToolPath | null {
   return { scope: match[1] === 'mcp-servers' ? 'host' : 'bot', credentialId: match[2]! }
 }
 
+const VERIFIED_HOST_FOLDERS = new WeakSet<RelayFolders>()
+
+/** Marks `folders` as verified against the current host config so `adopt` may keep its `host` reach. */
+export function verifiedRelayFolders(folders: RelayFolders): RelayFolders {
+  VERIFIED_HOST_FOLDERS.add(folders)
+  return folders
+}
+
 const resolvedFolders = (folders: RelayFolders): RelayFolders => ({
   ...(folders.bot ? { bot: resolve(folders.bot) } : {}),
   ...(folders.host ? { host: resolve(folders.host) } : {})
@@ -97,11 +105,28 @@ export class RelayGrants {
   /**
    * A kept agent's token from an earlier run of Orca, reaching `folders` as the current config names
    * them. It becomes the owner's current one when the owner has none yet, so new launches share it.
+   * Unverified bot grants drop `host` so a daemon's cache can never grant host MCP access blindly.
    */
   adopt(owner: string, token: string, folders: RelayFolders): void {
-    this.set(hashToken(token), { owner, folders: resolvedFolders(folders) })
+    const safeFolders =
+      owner !== MCP_HOST_LIST_RELAY_OWNER && !VERIFIED_HOST_FOLDERS.has(folders)
+        ? folders.bot
+          ? { bot: folders.bot }
+          : {}
+        : folders
+    this.set(hashToken(token), { owner, folders: resolvedFolders(safeFolders) })
     if (!this.tokens.has(owner)) {
       this.tokens.set(owner, token)
+    }
+  }
+
+  /** Removes host MCP list access from every token of `owner`, keeping any bot home reach. */
+  dropHost(owner: string): void {
+    for (const hash of this.hashesOf.get(owner) ?? []) {
+      const grant = this.grants.get(hash)
+      if (grant?.folders.host !== undefined) {
+        grant.folders = grant.folders.bot ? { bot: grant.folders.bot } : {}
+      }
     }
   }
 

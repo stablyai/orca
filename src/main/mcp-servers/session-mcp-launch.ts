@@ -111,9 +111,9 @@ export async function sessionMcpLaunchTools(
       : {}
   if (bot) {
     const own = await readBotLaunchServers(launchDirectory)
-    // A bot's home isn't one of the user's workspaces: it takes every server on for its agent.
+    // A bot's home isn't one of the user's workspaces: it follows the "later" workspace default.
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, 'any', deps.hostFolder)
+      ? await hostServersFor(record.provider, { key: null }, deps.hostFolder)
       : undefined
     // A list it can't read keeps the token's reach, so the bot's running chats keep theirs.
     const host = read?.host ?? botHostMcpAccess(bot.hostMcpServers === true, deps.hostFolder)

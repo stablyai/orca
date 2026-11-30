@@ -150,7 +150,7 @@ export class SessionMcpTools {
     return (
       Object.keys(this.env).length > 0 ||
       Object.keys(this.commandEnv).length > 0 ||
-      this.servers.some((server) => 'url' in server && server.headers?.authorization !== undefined)
+      this.servers.some(isRelayedServer)
     )
   }
 
@@ -164,12 +164,23 @@ export class SessionMcpTools {
     if (skipped.size === 0) {
       return { tools: this, skipped: [] }
     }
+    const nextServers = this.servers.filter((server) => !skipped.has(server.name))
+    const nextRelayed = nextServers.some(isRelayedServer)
+    const stripMcpToken = (
+      record: Readonly<Record<string, string>>
+    ): Readonly<Record<string, string>> => {
+      if (nextRelayed || !(MCP_TOKEN_ENV in record)) {
+        return record
+      }
+      const { [MCP_TOKEN_ENV]: _dropped, ...rest } = record
+      return rest
+    }
     return {
       tools: new SessionMcpTools(
-        this.servers.filter((server) => !skipped.has(server.name)),
-        this.env,
-        this.commandEnv,
-        this.relayed,
+        nextServers,
+        stripMcpToken(this.env),
+        stripMcpToken(this.commandEnv),
+        nextRelayed,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
         this.front
       ),
@@ -177,6 +188,9 @@ export class SessionMcpTools {
     }
   }
 }
+
+const isRelayedServer = (server: BotToolServer): boolean =>
+  'url' in server && server.headers?.authorization !== undefined
 
 const hasHeaders = (server: BotToolServer): boolean =>
   'url' in server && Object.keys(server.headers ?? {}).length > 0
