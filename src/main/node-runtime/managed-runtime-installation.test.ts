@@ -407,20 +407,50 @@ describe('the managed CLI, which follows its latest release', () => {
     const subject = installation(serve(), {
       runtime: runtime({ updatesToPin: undefined, refreshPin, pin: () => null })
     })
+    await subject.updateIfBehind()
     const state = await subject.status()
     expect(refreshPin).not.toHaveBeenCalled()
     // Install still offers itself; it looks the release up when it runs.
     expect(state).toMatchObject({ available: true, version: null, installedVersion: null })
   })
 
-  it('looks up the latest release once Orca has a copy installed', async () => {
+  it('reads an installed copy from disk and only asks for the latest release during an update', async () => {
+    await seedRelease(OLD)
+    let version: ManagedRuntimePin | null = null
+    const refreshPin = vi.fn(async () => {
+      version = PINNED.pin
+    })
+    const subject = installation(serve(), {
+      runtime: runtime({ updatesToPin: undefined, refreshPin, pin: () => version })
+    })
+    expect(await subject.status()).toMatchObject({
+      source: 'managed',
+      installedVersion: '1.5.0',
+      installedCurrent: true,
+      version: null
+    })
+    expect(refreshPin).not.toHaveBeenCalled()
+    await subject.updateIfBehind()
+    expect(await settled(subject)).toMatchObject({
+      installedVersion: '1.5.2',
+      operation: { phase: 'succeeded' }
+    })
+  })
+
+  it('skips a disabled installed copy until a user explicitly updates it', async () => {
     await seedRelease(OLD)
     const refreshPin = vi.fn(async () => undefined)
     const subject = installation(serve(), {
-      runtime: runtime({ updatesToPin: undefined, refreshPin })
+      runtime: runtime({ updatesToPin: undefined, refreshPin }),
+      updatesEnabled: () => false
     })
-    await subject.status()
-    expect(refreshPin).toHaveBeenCalledTimes(1)
+    await subject.updateIfBehind()
+    expect(refreshPin).not.toHaveBeenCalled()
+    subject.install()
+    expect(await settled(subject)).toMatchObject({
+      installedVersion: '1.5.2',
+      operation: { phase: 'succeeded' }
+    })
   })
 
   it('offers no Install where the host has no build', async () => {

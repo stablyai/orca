@@ -90,18 +90,11 @@ export class ManagedRuntimeInstallation {
     this.mutation = this.reclaim()
   }
 
-  /** Reread disk/PATH on fresh reads or phase changes, never byte-progress updates. */
+  /** Reread disk/PATH on fresh reads or phase changes, without a release lookup. */
   async status(fresh = true): Promise<ManagedRuntimeInstallState> {
     const { value: operation, revision } = this.state.get()
     const phase = `${operation?.id}:${operation?.phase}`
     let facts = this.facts
-    // Why: a status read must not contact the release server for an agent nobody installed;
-    // Install looks the release up itself.
-    if (fresh && this.runtime.refreshPin && (await runtimeReleaseMayBePublished(this.root))) {
-      await this.runtime.refreshPin().catch((error: unknown) => {
-        console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
-      })
-    }
     if (fresh || facts?.phase !== phase) {
       const read = this.readInstalledFacts()
       facts = { phase, read }
@@ -124,17 +117,19 @@ export class ManagedRuntimeInstallation {
   private async readInstalledFacts(): Promise<InstalledFacts> {
     const pin = this.runtime.pin()
     const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
-    if (!unreadable) {
+    // Until a pin is known, a verified local copy is usable and has no known update.
+    const installedCurrent = release !== null && (pin === null || release.current)
+    if (!unreadable || installedCurrent) {
       this.deps.onRelease?.(release?.folder ?? null)
     }
     // Unreadable is not absent; preserve clients’ last known installation state.
-    if (unreadable && !release?.current) {
+    if (unreadable && !installedCurrent) {
       throw new Error(`Couldn't read the installed ${this.runtime.label} files on this host.`)
     }
     const source = (await this.deps.findExternal()) ? 'external' : release ? 'managed' : null
     const installed = {
       installedVersion: release?.version ?? null,
-      installedCurrent: release?.current ?? false
+      installedCurrent
     }
     // A pinned update this process will still run needs no Update; otherwise it does.
     const pinPending = await this.autoUpdater.pending({ source, ...installed })
@@ -324,8 +319,9 @@ export class ManagedRuntimeInstallation {
   }
 
   private async reclaim(): Promise<void> {
-    const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, this.runtime.pin())
-    if (!unreadable) {
+    const pin = this.runtime.pin()
+    const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
+    if (!unreadable || (release && (pin === null || release.current))) {
       this.deps.onRelease?.(release?.folder ?? null)
     }
     if (unreadable) {
