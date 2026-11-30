@@ -24,6 +24,8 @@ export type NativeChatAgentPresenceObservation = {
   agentGone: boolean
   /** Fresh evidence that an agent runs in the pane now. */
   agentRunning: boolean
+  /** The pane's agent was suspended (Ctrl+Z) and has not come back; nothing since is its exit. */
+  suspended?: boolean
   exitCode?: number | null
   sessionId: string | null
   transcriptPath?: string | null
@@ -48,6 +50,10 @@ export function nextNativeChatAgentPresence(
   observation: NativeChatAgentPresenceObservation
 ): NativeChatAgentPresence {
   const exitCode = observation.exitCode ?? null
+  if (observation.suspended && !observation.agentRunning) {
+    // A shell return published before its code arrived is this suspension, not an exit.
+    return previous.exit?.exitCode === null ? { ...previous, exit: null } : previous
+  }
   // A suspended agent still holds its session; it comes back with `fg`, not a restart.
   const agentGone = observation.agentGone && !isSuspendedAgentExitCode(exitCode)
   // Fresh running evidence after the exit wins over a shell-foreground report that hasn't moved since.

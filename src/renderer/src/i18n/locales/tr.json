@@ -23245,7 +23245,8 @@
           "heldElsewhere": "Başka bir terminal bu {{agent}} oturumunu zaten çalıştırıyor.",
           "paneUnavailable": "Bu terminal bir Orca penceresinde açık değil, bu yüzden {{agent}} burada yeniden başlatılamaz.",
           "noLaunchCommand": "Orca, {{agent}} uygulamasını burada başlatacak bir komut oluşturamadı.",
-          "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip tekrar deneyin."
+          "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip tekrar deneyin.",
+          "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
         }
       }
     },

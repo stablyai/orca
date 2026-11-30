@@ -20,6 +20,12 @@ export function nativeChatAgentRestartFailureText(
         'Another terminal is already running this {{agent}} session.',
         { agent }
       )
+    case 'suspended':
+      return t(
+        'components.native-chat.agentPresence.failed.suspended',
+        '{{agent}} is suspended in this terminal. Bring it back with fg instead of resuming it again.',
+        { agent }
+      )
     case 'pane_unavailable':
       return t(
         'components.native-chat.agentPresence.failed.paneUnavailable',

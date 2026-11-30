@@ -67,7 +67,8 @@ export function useNativeChatAgentPresence(
       return {
         gone: entry?.shellForeground === true,
         agent: entry?.agent != null,
-        exitCode: entry?.exitCode ?? null
+        exitCode: entry?.exitCode ?? null,
+        suspended: entry?.suspendedAgent === true
       }
     })
   )
@@ -77,7 +78,7 @@ export function useNativeChatAgentPresence(
     return entry?.state === 'working' ? entry.updatedAt : null
   })
   const [presence, setPresence] = useState<NativeChatAgentPresence>(NATIVE_CHAT_AGENT_PRESENT)
-  const { gone, agent, exitCode } = foreground
+  const { gone, agent, exitCode, suspended } = foreground
   // Why an effect: stamping the exit reads the clock, which render must not.
   useEffect(() => {
     setPresence((current) =>
@@ -87,12 +88,13 @@ export function useNativeChatAgentPresence(
           agent ||
           (current.exit !== null && workingSince !== null && workingSince > current.exit.at),
         exitCode,
+        suspended,
         sessionId,
         transcriptPath,
         now: Date.now()
       })
     )
-  }, [gone, agent, exitCode, workingSince, sessionId, transcriptPath])
+  }, [gone, agent, exitCode, suspended, workingSince, sessionId, transcriptPath])
   const dismissRestart = useCallback(
     () =>
       setPresence((current) => (current.restartFrom ? { ...current, restartFrom: null } : current)),

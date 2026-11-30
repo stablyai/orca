@@ -47,6 +47,24 @@ describe('nextNativeChatAgentPresence', () => {
     }
   })
 
+  it('keeps a suspended agent unexited through a later command and an early code-less shell return', () => {
+    const early = nextNativeChatAgentPresence(NATIVE_CHAT_AGENT_PRESENT, {
+      agentGone: true,
+      agentRunning: false,
+      sessionId: 'a',
+      now: 10
+    })
+    const suspended = { agentGone: true, agentRunning: false, suspended: true, sessionId: 'a' }
+    expect(
+      nextNativeChatAgentPresence(early, { ...suspended, exitCode: 148, now: 20 }).exit
+    ).toBeNull()
+    // `ls` after Ctrl+Z returns 0; the agent still waits for fg.
+    expect(
+      nextNativeChatAgentPresence(NATIVE_CHAT_AGENT_PRESENT, { ...suspended, exitCode: 0, now: 30 })
+        .exit
+    ).toBeNull()
+  })
+
   it('names SIGKILL as a kill and other signal deaths by signal', () => {
     expect(nativeChatAgentExitWording(137)).toEqual({ kind: 'killed', code: 137 })
     expect(nativeChatAgentExitWording(143)).toEqual({

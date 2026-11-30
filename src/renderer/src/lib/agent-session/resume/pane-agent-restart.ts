@@ -211,6 +211,10 @@ export function restartPaneAgent(request: PaneAgentRestartRequest): PaneAgentRes
       if (isSessionHeldByAnotherPane(state, request.paneKey, providerSession.id)) {
         return refuse('held_elsewhere')
       }
+      // Phones see no exit code, so a suspended agent's resume is refused here, where the pane is known.
+      if (state.paneForegroundAgentByPaneKey[request.paneKey]?.suspendedAgent) {
+        return refuse('suspended')
+      }
       startup = buildPaneAgentResumeStartup(
         { agent, providerSession, launchConfig: source.launchConfig },
         target

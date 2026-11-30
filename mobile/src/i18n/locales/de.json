@@ -1362,7 +1362,8 @@
         "heldElsewhere": "Ein anderes Terminal führt diese {{agent}}-Sitzung bereits aus.",
         "paneUnavailable": "Dieses Terminal ist auf deinem Computer in keinem Orca-Fenster geöffnet, daher kann {{agent}} darin nicht neu gestartet werden.",
         "noLaunchCommand": "Orca konnte keinen Befehl zum Starten von {{agent}} erstellen.",
-        "didNotStart": "{{agent}} wurde nicht gestartet. Prüfe das Terminal und versuche es erneut."
+        "didNotStart": "{{agent}} wurde nicht gestartet. Prüfe das Terminal und versuche es erneut.",
+        "suspended": "{{agent}} ist in diesem Terminal angehalten. Hole es mit fg zurück, statt es erneut fortzusetzen."
       }
     }
   },

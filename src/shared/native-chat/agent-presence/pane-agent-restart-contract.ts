@@ -6,6 +6,8 @@ export type PaneAgentRestartRefusal =
   | 'no_resume'
   /** Another pane already runs that conversation. */
   | 'held_elsewhere'
+  /** The agent is suspended (Ctrl+Z) in this pane and still holds the conversation. */
+  | 'suspended'
   /** The pane is not open in a window that can restart it. */
   | 'pane_unavailable'
   /** No launch command could be built for this agent on this host. */

@@ -58,6 +58,7 @@ export const terminalAgentRunningSchema = z
 const PANE_AGENT_RESTART_REFUSALS = [
   'no_resume',
   'held_elsewhere',
+  'suspended',
   'pane_unavailable',
   'no_launch_command',
   'failed'
