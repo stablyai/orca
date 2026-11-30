@@ -17,7 +17,10 @@ export const WORKER_DONE_RECORDED_NEXT = 'Recorded. End your turn.'
 const WORKER_REPORT_WAIT_READ_DEADLINE_MS = 3_000
 // One read per Run in flight, withdrawn if still queued at its deadline, so optional hints never queue
 // up ahead of other reads; checks that arrive meanwhile share it.
-const reportWaitReads = new WeakMap<OrchestrationDb, Map<string, Promise<WorkerTerminalListRow[][]>>>()
+const reportWaitReads = new WeakMap<
+  OrchestrationDb,
+  Map<string, Promise<WorkerTerminalListRow[][]>>
+>()
 
 function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTerminalListRow[][]> {
   let reads = reportWaitReads.get(db)

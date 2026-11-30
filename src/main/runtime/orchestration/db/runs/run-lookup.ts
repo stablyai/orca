@@ -118,6 +118,7 @@ export function listRuns(
     ORCHESTRATION_RUN_PAGE_LIMIT
   )
   const cursor = params.cursor ? decodeRunListCursor(params.cursor) : undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * FROM runs is exactly the RunRow shape.
   const rows = (
     cursor
       ? this.db

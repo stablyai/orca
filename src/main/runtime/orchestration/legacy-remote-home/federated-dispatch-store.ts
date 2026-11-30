@@ -42,6 +42,7 @@ export function listActiveFederatedDispatches(
        CROSS JOIN dispatch_contexts dc ON dc.id = fd.dispatch_id`
   const order = `WHERE wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
        ORDER BY fd.rowid`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT fd.* is exactly the federated_dispatches row shape.
   return (
     runId == null
       ? this.db.prepare(`${live} ${order}`).all()
