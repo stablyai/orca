@@ -221,6 +221,14 @@ export class WatcherProcessSupervisor {
     )
   }
 
+  private readonly finishChildTermination = (exited: boolean): boolean => {
+    this.slot.terminating = null
+    if (!exited) {
+      this.shutdown.requested = true
+    }
+    return !this.shutdown.requested
+  }
+
   private terminateUnavailableChild(requestedChild: ChildProcess | null): Promise<void> {
     const currentTermination = this.terminationQueue.getCurrent()
     if (currentTermination) {
@@ -239,13 +247,7 @@ export class WatcherProcessSupervisor {
         this.pendingUnsubscribes,
         this.cancelledSubscribes,
         this.crashFuse,
-        (exited) => {
-          this.slot.terminating = null
-          if (!exited) {
-            this.shutdown.requested = true
-          }
-          return !this.shutdown.requested
-        },
+        this.finishChildTermination,
         () => this.ensureWatcherProcess(),
         sendWatcherSubscribe,
         () => this.slot.removeCanary()
@@ -302,13 +304,7 @@ export class WatcherProcessSupervisor {
         this.records,
         this.pendingUnsubscribes,
         this.cancelledSubscribes,
-        (exited) => {
-          this.slot.terminating = null
-          if (!exited) {
-            this.shutdown.requested = true
-          }
-          return !this.shutdown.requested
-        },
+        this.finishChildTermination,
         () => this.ensureWatcherProcess(),
         sendWatcherSubscribe,
         () => this.slot.removeCanary()

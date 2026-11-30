@@ -2,7 +2,11 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { getHistorySessionDirName } from './history-paths'
-import { prepareOpenedTerminalHistorySessionDir } from './terminal-history-session-open'
+import {
+  markTerminalHistoryWritersEndedAsync,
+  prepareOpenedTerminalHistorySessionDir,
+  runTerminalHistoryCheckpoint
+} from './terminal-history-session-open'
 import {
   fingerprintTerminalHistorySession,
   fingerprintTerminalHistorySessionAsync,
@@ -19,7 +23,6 @@ import {
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
   readTerminalHistoryMetaFromDir,
-  stampTerminalHistoryResizeModelAsync,
   updateTerminalHistoryMeta,
   updateTerminalHistoryMetaAsync,
   type SessionMeta
@@ -241,35 +244,24 @@ export class HistoryManager {
     return this.mutations.track(sessionId, this.checkpointUntracked(sessionId, snapshot, opts))
   }
 
-  private async checkpointUntracked(
+  private checkpointUntracked(
     sessionId: string,
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<HistoryCheckpointResult> {
-    if (this.disabledSessions.has(sessionId)) {
-      return 'unavailable'
-    }
-    const writer = this.writers.get(sessionId)
+    const writer = !this.disabledSessions.has(sessionId) ? this.writers.get(sessionId) : null
     if (!writer) {
-      return 'unavailable'
+      return Promise.resolve('unavailable')
     }
-
-    try {
-      // Write asynchronously to avoid stalling IPC; per-session serialization protects the fixed temporary path.
-      const checkpoint = await writer.checkpoint(snapshot, opts)
-      const resizeModel = this.hostingResizeModel()
-      // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
-      if (checkpoint.result === 'committed' && resizeModel !== undefined) {
-        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel)
-      }
-      if (checkpoint.result === 'retryable') {
-        this.onWriteError?.(sessionId, checkpoint.error)
-      }
-      return checkpoint.result
-    } catch (err) {
-      this.handleWriteError(sessionId, err)
-      return 'unavailable'
-    }
+    return runTerminalHistoryCheckpoint({
+      sessionId,
+      writer,
+      snapshot,
+      opts,
+      resizeModel: this.hostingResizeModel(),
+      onRetryableError: this.onWriteError,
+      onWriteError: (id, err) => this.handleWriteError(id, err)
+    })
   }
 
   async closeSession(sessionId: string, exitCode: number): Promise<void> {
@@ -327,17 +319,9 @@ export class HistoryManager {
     this.writers.clear()
     this.recoveryFreezes.releaseAll()
     await Promise.all(openWriters.map(([sessionId]) => this.mutations.wait(sessionId)))
-    // Mark orderly teardown clean so ended sessions cannot trigger cold restore.
-    for (const [sessionId, writer] of openWriters) {
-      try {
-        await updateTerminalHistoryMetaAsync(writer.dir, {
-          endedAt: new Date().toISOString(),
-          exitCode: null
-        })
-      } catch {
-        this.disabledSessions.add(sessionId)
-      }
-    }
+    await markTerminalHistoryWritersEndedAsync(openWriters, (sessionId) => {
+      this.disabledSessions.add(sessionId)
+    })
   }
 
   // Disable best-effort history on error instead of rejecting fire-and-forget callers.
