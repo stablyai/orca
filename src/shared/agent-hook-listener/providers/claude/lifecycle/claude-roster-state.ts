@@ -308,7 +308,7 @@ export function clearClaudeAnsweredQuestionWait(
           ...(lead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
         })
       : { state: 'working' as const }
-  const restored = setClaudeMainAgentTurnState(state, paneKey, { ...stash })
+  const restored = setClaudeMainAgentTurnState(state, paneKey, stash)
   const publishedMainAgent = claudeMainAgentStatusForPayload(restored)
   const previousTool = state.lastToolByPaneKey.get(paneKey)
   state.lastToolByPaneKey.set(

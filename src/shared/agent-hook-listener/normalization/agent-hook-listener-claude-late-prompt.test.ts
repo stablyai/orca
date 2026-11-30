@@ -8,7 +8,10 @@ import {
 import type { AgentHookEventPayload } from '../listener-event'
 import { makePaneKey } from '../../workspace-layout/stable-pane-id'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../agent-status/transport/agent-status-legacy-adapter'
-import { seedClaudeLeadTurnFromPersistedStatus } from '../providers/claude/lifecycle/claude-roster-state'
+import {
+  clearClaudeAnsweredQuestionWait,
+  seedClaudeLeadTurnFromPersistedStatus
+} from '../providers/claude/lifecycle/claude-roster-state'
 import { ClaudeOwedNotificationExpiryTimers } from '../providers/claude/background-tasks/claude-owed-notification-expiry-timers'
 
 function seedLegacyAgentStatusForTests(
@@ -710,6 +713,108 @@ describe('Claude prompt event arriving after its turn', () => {
         expect(published).toHaveLength(1)
         vi.advanceTimersByTime(60_000)
         expect(published).toHaveLength(2)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps a person claim when an answered plugin AskUserQuestion restores a task-wakeup stash', () => {
+      claude({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'start work' })
+      claude({
+        hook_event_name: 'PostToolUse',
+        prompt_id: FIRST,
+        tool_name: 'Bash',
+        tool_input: { command: 'sleep 1', run_in_background: true },
+        tool_response: { backgroundTaskId: SHELL.id }
+      })
+      claude({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+      claude({
+        hook_event_name: 'UserPromptSubmit',
+        prompt_id: SECOND,
+        prompt: `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`
+      })
+      claude({
+        hook_event_name: 'PreToolUse',
+        prompt_id: SECOND,
+        tool_name: 'AskUserQuestion',
+        tool_use_id: 'toolu_plugin_ask_1',
+        tool_input: { questions: [{ question: 'Proceed?' }] }
+      })
+      const restored = clearClaudeAnsweredQuestionWait(state, PANE_KEY)
+      expect(restored.mainAgent?.taskWakeup).toBeUndefined()
+      const stop = claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
+      expect(stop?.mainAgent?.taskWakeup).toBeUndefined()
+    })
+
+    it('keeps a person’s held end when the last child ends before the owed-notification wakeup starts', () => {
+      claude({
+        hook_event_name: 'PostToolUse',
+        prompt_id: FIRST,
+        tool_name: 'Bash',
+        tool_input: { command: SHELL.command, run_in_background: true },
+        tool_response: { backgroundTaskId: SHELL.id }
+      })
+      claude({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+      // The running shell finishes before the 5 s expiry, leaving only its owed notification.
+      const shellDone = claude({
+        hook_event_name: 'Stop',
+        prompt_id: FIRST,
+        background_tasks: []
+      })
+      expect(shellDone?.state).toBe('working')
+      expect(shellDone?.claudeTaskWakeupPending).toBe('notification')
+
+      // The owed-notification wakeup starts before expiry and must carry the person's unannounced end.
+      claude({
+        hook_event_name: 'UserPromptSubmit',
+        prompt_id: SECOND,
+        prompt: `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`
+      })
+      const wakeupEnd = claude({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
+      expect(wakeupEnd?.state).toBe('done')
+      expect(wakeupEnd?.mainAgent?.taskWakeup).toBeUndefined()
+    })
+
+    it('keeps a person’s held end when the 5 s expiry fires after the last child ends with an owed notification', () => {
+      vi.useFakeTimers()
+      try {
+        claude({
+          hook_event_name: 'PostToolUse',
+          prompt_id: FIRST,
+          tool_name: 'Bash',
+          tool_input: { command: SHELL.command, run_in_background: true },
+          tool_response: { backgroundTaskId: SHELL.id }
+        })
+        claude({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+        const shellDone = claude({
+          hook_event_name: 'Stop',
+          prompt_id: FIRST,
+          background_tasks: []
+        })
+        expect(shellDone?.state).toBe('working')
+        expect(shellDone?.claudeTaskWakeupPending).toBe('notification')
+        seedLegacyAgentStatusForTests(state, {
+          paneKey: PANE_KEY,
+          connectionId: null,
+          payload: shellDone!
+        })
+
+        const published: AgentHookEventPayload[] = []
+        new ClaudeOwedNotificationExpiryTimers(state).arm(PANE_KEY, (row) => published.push(row))
+        vi.advanceTimersByTime(5_000)
+
+        claude({
+          hook_event_name: 'UserPromptSubmit',
+          prompt_id: SECOND,
+          prompt: `<task-notification>\n<task-id>${SHELL.id}</task-id>\n<status>completed</status>`
+        })
+        const wakeupEnd = claude({
+          hook_event_name: 'Stop',
+          prompt_id: SECOND,
+          background_tasks: []
+        })
+        expect(wakeupEnd?.state).toBe('done')
+        expect(wakeupEnd?.mainAgent?.taskWakeup).toBeUndefined()
       } finally {
         vi.useRealTimers()
       }
