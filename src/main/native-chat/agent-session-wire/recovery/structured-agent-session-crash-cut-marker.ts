@@ -155,5 +155,5 @@ export function crashCutResumeMarker(input: {
 function markerTrigger(
   cause: AgentSessionOrcaStopCause | undefined
 ): AgentSessionResumeMarker['trigger'] {
-  return cause === undefined || isUnplannedAgentSessionOrcaStop(cause) ? 'crash' : cause
+  return cause === undefined || cause === 'crash' || cause === 'reboot' ? 'crash' : cause
 }

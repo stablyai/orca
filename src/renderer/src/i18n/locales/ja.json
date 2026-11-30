@@ -20045,13 +20045,13 @@
         "notAttachedShort": "再接続できませんでした。",
         "dispatchRejectedShort": "Agent が続行を拒否しました。",
         "unsupportedShort": "Orca はこの Agent を再開できません。",
-        "mayStillRunShort": "エージェントがまだ実行中の可能性があります。",
+        "mayStillRunShort": "Agent がまだ実行中の可能性があります。",
         "notSignedInShort": "サインインしていません。",
-        "notInstalledShort": "エージェントがインストールされていません。",
+        "notInstalledShort": "Agent がインストールされていません。",
         "conversationGoneShort": "保存された会話が見つかりません。",
         "otherAccountShort": "会話は別のアカウントにあります。",
         "folderGoneShort": "フォルダーが見つかりません。",
-        "startFailedShort": "エージェントが起動しませんでした。"
+        "startFailedShort": "Agent が起動しませんでした。"
       }
     },
     "i18n": {
