@@ -13,12 +13,14 @@ import type { RpcRequest } from '../../core'
 import { isTerminalSendRefusedBeforeWake } from '../../methods/terminal/terminal-send-pre-wake-refusal'
 import {
   attachMutationReceipt,
+  CHECKPOINT_RESUMED_METHODS,
   EFFECT_FREE_WORKER_DONE_CHECKPOINT,
   getPendingWorkerStartRecovery,
   hashCanonical,
   isResumablePendingWorkerDone,
   markReplayedPromptIncarnationReplaced,
   readPromptBasePayloadHash,
+  readPendingCheckpoint,
   readPromptBindingPayloadHash,
   replayStableCallerParams,
   shouldObserveCompletedMutation
@@ -48,20 +50,6 @@ const RESUMABLE_PENDING_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerStop',
   'orchestration.peerRunCancel'
 ])
-
-/** Mutations whose handler checkpoints before its effect; a pending row without one never reached it. */
-const CHECKPOINT_RESUMED_METHODS: ReadonlySet<string> = new Set(['agent.send'])
-
-function readPendingCheckpoint(receipt: string | null): unknown {
-  if (!receipt) {
-    return undefined
-  }
-  try {
-    return JSON.parse(receipt) ?? undefined
-  } catch {
-    return undefined
-  }
-}
 
 type InFlightMutation = {
   method: string

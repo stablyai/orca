@@ -7,7 +7,7 @@ import { AGENT_CONVERSATION_HANDLERS } from './agent-conversations'
 const ID = 'orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595'
 
 function olderHost() {
-  const call = vi.fn(async () => {
+  const call = vi.fn(async (_method: string) => {
     throw new RuntimeClientError('method_not_found', 'Unknown method: agent.send')
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call and environmentSelector

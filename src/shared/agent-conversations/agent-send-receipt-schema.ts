@@ -1,34 +1,36 @@
 import * as z from 'zod'
-import type {
-  AgentSendChatTarget,
-  AgentSendReceipt,
-  AgentSendResult
-} from './agent-conversation-contracts'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import type { AgentSendResult } from './agent-conversation-contracts'
 
-const chatTarget: z.ZodType<AgentSendChatTarget> = z.object({
-  sessionId: z.string().min(1),
-  operationId: z.string().min(1),
-  fingerprint: z.string().min(1),
-  epoch: z.string().min(1),
-  fence: z.number()
-})
+function checkpointShape() {
+  return z.object({
+    v: z.literal(1),
+    kind: z.literal('chat'),
+    orcaSessionId: z.string().min(1),
+    chat: z.object({
+      sessionId: z.string().min(1),
+      operationId: z.string().min(1),
+      fingerprint: z.string().min(1),
+      epoch: z.string().min(1),
+      fence: z.number()
+    })
+  })
+}
 
 /** What a send saves on its pending receipt before it calls the chat. */
-export const agentSendCheckpointSchema = z.object({
-  v: z.literal(1),
-  kind: z.literal('chat'),
-  orcaSessionId: z.string().min(1),
-  chat: chatTarget
-})
-export type AgentSendCheckpoint = z.infer<typeof agentSendCheckpointSchema>
-
-const receipt: z.ZodType<AgentSendReceipt> = agentSendCheckpointSchema.extend({
-  requestId: z.string().min(1),
-  delivery: z.enum(['admitted_queued', 'admitted_submitted'])
-})
+export const agentSendCheckpointSchema = lazyZodSchema(checkpointShape)
+export type AgentSendCheckpoint = z.infer<ReturnType<typeof checkpointShape>>
 
 /** A completed send's stored answer. Not strict: the executor adds its own `mutation` field. */
-export const agentSendResultSchema: z.ZodType<AgentSendResult> = z.union([
-  z.object({ status: z.literal('accepted'), receipt }),
-  z.object({ status: z.literal('refused'), code: z.string(), message: z.string() })
-])
+export const agentSendResultSchema: z.ZodType<AgentSendResult> = lazyZodSchema(() =>
+  z.union([
+    z.object({
+      status: z.literal('accepted'),
+      receipt: checkpointShape().extend({
+        requestId: z.string().min(1),
+        delivery: z.enum(['admitted_queued', 'admitted_submitted'])
+      })
+    }),
+    z.object({ status: z.literal('refused'), code: z.string(), message: z.string() })
+  ])
+)

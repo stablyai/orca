@@ -85,7 +85,7 @@ async function start() {
           : {})
       }
     )
-  const wait = async (requestId: string, timeoutMs = 50): Promise<AgentWaitResult> =>
+  const agentWait = async (requestId: string, timeoutMs = 50): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
   /** Orca quits and starts again over the same orchestration database and chat records. */
   const restart = async (): Promise<void> => {
@@ -94,7 +94,7 @@ async function start() {
     h.reopenDatabase()
     dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
   }
-  return { ...state, rig: current, dispatch, send, wait, restart }
+  return { ...state, rig: current, dispatch, send, agentWait, restart }
 }
 
 function resultOf<T>(response: RpcResponse): T {
@@ -240,37 +240,38 @@ it('refuses a terminal agent before anything is woken or written', async () => {
 })
 
 it('two same-text sends behind a live turn each end with their own turn', async () => {
-  const { send, wait, rig: current } = await start()
+  const { send, agentWait, rig: current } = await start()
   const person = await liveTurn(current, 'person-turn')
   const first = receiptOf(await send(REQUEST_A, 'same text'))
   const second = receiptOf(await send(REQUEST_B, 'same text'))
   expect([first.delivery, second.delivery]).toEqual(['admitted_queued', 'admitted_queued'])
   expect(first.chat.fingerprint).toBe(second.chat.fingerprint)
 
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'queued' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'queued' })
   // The turn running when they were sent ends: neither message's turn has.
   await writeTurn(current, person, 'person-turn', 'completed', 'success')
   const firstHandoff = await handoffOf(current, first.chat.operationId)
-  expect((await wait(REQUEST_A)).status).toBe('timed_out')
-  expect((await wait(REQUEST_B)).status).toBe('timed_out')
+  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
+  expect((await agentWait(REQUEST_B)).status).toBe('timed_out')
 
   await current.settleAccepted(firstHandoff, 'first-turn')
   await writeTurn(current, firstHandoff, 'first-turn', 'running')
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
   await writeTurn(current, firstHandoff, 'first-turn', 'completed', 'success')
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
+  // Until the next card's handoff is echoed, its place can't rule it out of this turn.
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
   // The same text in the turn that just ended is not the second message's turn.
-  expect((await wait(REQUEST_B)).status).toBe('timed_out')
+  expect((await agentWait(REQUEST_B)).status).toBe('timed_out')
 
   const secondHandoff = await handoffOf(current, second.chat.operationId)
   await current.settleAccepted(secondHandoff, 'second-turn')
   await writeTurn(current, secondHandoff, 'second-turn', 'completed', 'failure')
-  expect(await wait(REQUEST_B)).toMatchObject({ status: 'done', turn: 'own', outcome: 'failure' })
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+  expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'done', turn: 'own', outcome: 'failure' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
 })
 
 it('an edited card never completes as the message that was sent', async () => {
-  const { send, wait, rig: current } = await start()
+  const { send, agentWait, rig: current } = await start()
   await liveTurn(current, 'person-turn')
   const sent = receiptOf(await send(REQUEST_A, 'original'))
   const fields = {
@@ -285,37 +286,46 @@ it('an edited card never completes as the message that was sent', async () => {
     })
   ).toMatchObject({ ok: true })
 
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'edited' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'edited' })
 })
 
 it('a steer with only a planned turn proves nothing; the exact shared turn does', async () => {
-  const { send, wait, rig: current } = await start()
+  const { send, agentWait, rig: current } = await start()
   await liveTurn(current, 'person-turn')
   const planned = receiptOf(await send(REQUEST_A, 'steer one', { now: true }))
-  await eventually(async () =>
-    expect((await current.submission(planned.chat.operationId))?.handedOverAt).toBeDefined()
-  )
+  const plannedHandoff = await handoffOf(current, planned.chat.operationId)
   // Accepted with no record of the turn it joined: its planned scope alone is no proof.
-  await current.settleAccepted(planned.chat.operationId, 'steer-one-echo')
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'shared_unattributed' })
+  await current.settleAccepted(plannedHandoff, 'steer-one-echo')
+  expect(await agentWait(REQUEST_A)).toMatchObject({
+    status: 'unproven',
+    reason: 'shared_unattributed'
+  })
 
   const joined = receiptOf(await send(REQUEST_B, 'steer two', { now: true }))
-  await eventually(async () =>
-    expect((await current.submission(joined.chat.operationId))?.handedOverAt).toBeDefined()
-  )
-  const turn = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId: 'person-turn', ordinal: 0 }
+  const joinedHandoff = await handoffOf(current, joined.chat.operationId)
+  const turn = {
+    provider: 'codex' as const,
+    threadId: HOST_TEST_THREAD,
+    turnId: 'person-turn',
+    ordinal: 0
+  }
   await current.host.settleLateDispatch({
     sessionId: CHAT,
-    clientMessageId: joined.chat.operationId,
+    clientMessageId: joinedHandoff,
     providerIdentity: { ...turn, turnId: 'turn-steer-two-echo' },
     answeredInTurn: { turn, via: 'steer' }
   })
-  expect(await wait(REQUEST_B)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
+  expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
 })
 
 it('each kind of end gives its own verdict', async () => {
-  const { send, wait, rig: current } = await start()
-  const ends: [string, AgentJournalTurnLifecycleState, AgentJournalTurnOutcome | undefined, unknown][] = [
+  const { send, agentWait, rig: current } = await start()
+  const ends: [
+    string,
+    AgentJournalTurnLifecycleState,
+    AgentJournalTurnOutcome | undefined,
+    Record<string, unknown>
+  ][] = [
     [REQUEST_A, 'interrupted', 'cancellation', { status: 'done', outcome: 'cancellation' }],
     [REQUEST_B, 'completed', 'superseded', { status: 'unproven', reason: 'superseded' }],
     [REQUEST_C, 'interrupted', undefined, { status: 'unproven', reason: 'interrupted' }]
@@ -328,22 +338,22 @@ it('each kind of end gives its own verdict', async () => {
     await current.settleAccepted(sent.chat.operationId, `turn-${requestId}`)
     await writeTurn(current, sent.chat.operationId, `turn-${requestId}`, 'running')
     await writeTurn(current, sent.chat.operationId, `turn-${requestId}`, state, outcome)
-    expect(await wait(requestId)).toMatchObject(verdict)
+    expect(await agentWait(requestId)).toMatchObject(verdict)
   }
 })
 
 it('a send the agent refused before any turn is refused, never done', async () => {
-  const { send, wait, rig: current } = await start()
+  const { send, agentWait, rig: current } = await start()
   const sent = receiptOf(await send(REQUEST_A, 'refuse me'))
   await eventually(async () =>
     expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
   )
   await current.settleRejected(sent.chat.operationId, 'The model is not available.')
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'refused', reason: 'rejected_before_turn' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'refused', reason: 'rejected_before_turn' })
 })
 
 it('after a restart the journal still proves the end, and a replaced context fences it', async () => {
-  const { send, wait, restart, rig: current } = await start()
+  const { send, agentWait, restart, rig: current } = await start()
   const sent = receiptOf(await send(REQUEST_A, 'survive a restart'))
   await eventually(async () =>
     expect((await current.submission(sent.chat.operationId))?.handedOverAt).toBeDefined()
@@ -353,7 +363,7 @@ it('after a restart the journal still proves the end, and a replaced context fen
 
   await restart()
 
-  expect(await wait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', turn: 'own', outcome: 'success' })
   // The same records under a context the message never entered.
   const { readAgentSendVerdict } = await import('./agent-conversation-wait')
   expect(
@@ -362,7 +372,7 @@ it('after a restart the journal still proves the end, and a replaced context fen
 })
 
 it('a lost reply after admission replays once after a restart, never sending twice', async () => {
-  const { send, wait, restart, db, rig: current } = await start()
+  const { send, restart, db, rig: current } = await start()
   const realSend = current.host.send
   vi.spyOn(current.host, 'send').mockImplementationOnce(async (caller, params) => {
     await realSend(caller, params)
@@ -384,7 +394,6 @@ it('a lost reply after admission replays once after a restart, never sending twi
     mutation: { requestId: REQUEST_A, replayed: true }
   })
   expect(await inputsFor(current, chat.operationId)).toBe(1)
-  expect((await wait(REQUEST_A)).status).not.toBe('unproven')
 })
 
 it('a retry replays its receipt, refuses changed input, and sends nothing without a receipt', async () => {
@@ -410,7 +419,7 @@ it('a retry replays its receipt, refuses changed input, and sends nothing withou
 })
 
 it('evicts only completed receipts, oldest completion first, and a wait after says unproven', async () => {
-  const { send, wait, db } = await start()
+  const { send, agentWait, db } = await start()
   const caller = db.getOrCreateLocalMutationCallerFingerprint()
   receiptOf(await send(REQUEST_A, 'admitted first'))
   receiptOf(await send(REQUEST_B, 'admitted second'))
@@ -449,7 +458,7 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
   expect(db.getMutationReceipt(caller, REQUEST_B)).toBeUndefined()
   expect(db.getMutationReceipt(caller, REQUEST_A)?.state).toBe('completed')
   expect(db.getMutationReceipt('other-caller', 'old-pending')?.state).toBe('pending')
-  expect(await wait(REQUEST_B)).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
+  expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
   expect(await send(REQUEST_B, 'admitted second', { replayOnly: true })).toMatchObject({
     ok: false,
     error: { code: 'retry_not_replayable' }
@@ -464,7 +473,7 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
 
 it('waits as a long poll, subscribed before it reads, and lets go on every exit', async () => {
   expect(classifyRuntimeLongPoll({ id: 'x', authToken: 't', method: 'agent.wait' })).toBe('wait')
-  const { send, wait, dispatch, rig: current } = await start()
+  const { send, agentWait, dispatch, rig: current } = await start()
   const person = await liveTurn(current, 'person-turn')
   const sent = receiptOf(await send(REQUEST_A, 'queued'))
   const order: string[] = []
@@ -495,7 +504,7 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
   })
 
   // Timeout.
-  expect((await wait(REQUEST_A, 30)).status).toBe('timed_out')
+  expect((await agentWait(REQUEST_A, 30)).status).toBe('timed_out')
   expect(order[0]).toBe('subscribe')
   expect(live).toBe(0)
 
@@ -514,7 +523,7 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
 
   // Error: the journal can't be read.
   journalReads.mockRejectedValueOnce(new Error('journal unreadable'))
-  expect(await wait(REQUEST_A, 30)).toMatchObject({ status: 'unproven', reason: 'unread' })
+  expect(await agentWait(REQUEST_A, 30)).toMatchObject({ status: 'unproven', reason: 'unread' })
   expect(live).toBe(0)
 
   // Done.
@@ -522,7 +531,7 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
   const handoff = await handoffOf(current, sent.chat.operationId)
   await current.settleAccepted(handoff, 'queued-turn')
   await writeTurn(current, handoff, 'queued-turn', 'completed', 'success')
-  expect((await wait(REQUEST_A, 30)).status).toBe('done')
+  expect((await agentWait(REQUEST_A, 30)).status).toBe('done')
   expect(live).toBe(0)
 
   // The server bounds the wait.

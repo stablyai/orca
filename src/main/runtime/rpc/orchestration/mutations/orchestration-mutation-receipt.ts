@@ -256,3 +256,17 @@ function isWorkerDoneSend(method: string, params: unknown): boolean {
     (params as { type?: unknown }).type === 'worker_done'
   )
 }
+
+/** Mutations whose handler checkpoints before its effect; a pending row without one never reached it. */
+export const CHECKPOINT_RESUMED_METHODS: ReadonlySet<string> = new Set(['agent.send'])
+
+export function readPendingCheckpoint(receipt: string | null): unknown {
+  if (!receipt) {
+    return undefined
+  }
+  try {
+    return JSON.parse(receipt) ?? undefined
+  } catch {
+    return undefined
+  }
+}
