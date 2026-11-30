@@ -134,3 +134,18 @@ export function isBenignCheckFailure(message: string): boolean {
     normalizedMessage.includes('no published versions on github')
   )
 }
+
+export function createPrereleaseFallbackContext(primaryTag: string, fallbackTag: string) {
+  return {
+    primaryTag,
+    fallbackTag,
+    userInitiated: false,
+    suppressedPrimaryPromiseFailureKey: null,
+    suppressedPrimaryEventFailure: null,
+    suppressedFallbackPromiseFailureKey: null,
+    suppressedFallbackEventFailureKey: null,
+    fallbackResultHandled: false,
+    fallbackCheckingForUpdateSeen: false,
+    retryLaunched: false
+  }
+}

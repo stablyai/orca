@@ -8,7 +8,7 @@ const {
   rmSync
 } = require('node:fs')
 const { basename, dirname, join, resolve } = require('node:path')
-const { builtinModules, createRequire } = require('node:module')
+const { createRequire } = require('node:module')
 const {
   PE_MACHINE,
   readPeMachine
@@ -16,6 +16,13 @@ const {
 const { adoptPackagedNativeBuildEntries } = require('./packaged-native-build-entries.cjs')
 const { runtimePackageExcludeFilter } = require('./packaged-windows-only-runtime-files.cjs')
 const { missingTranscribeCppPackages } = require('./packaged-transcribe-cpp.cjs')
+const {
+  JS_MODULE_FILE_RE,
+  isPackagedExternalSpecifier,
+  packageNameFromSpecifier,
+  prunedRuntimeModuleReferences,
+  snapshotRuntimeModulePaths
+} = require('./packaged-runtime-module-references.cjs')
 const {
   missingBareImports
 } = require('./scripts/runtime-verification/packaged-main/packaged-main-bare-imports.cjs')
@@ -87,28 +94,12 @@ const PACKAGED_MAIN_SOURCE_RE = /^out\/main\/.+\.js$/
 const TYPE_DECLARATION_ARTIFACT_RE = /\.d\.(?:c|m)?ts(?:\.map)?$/
 const JS_SOURCE_MAP_ARTIFACT_RE = /\.(?:c|m)?js\.map$/
 const NATIVE_DEBUG_AND_LINK_ARTIFACT_RE = /\.(?:pdb|lib|exp|iobj|ipdb)$/i
-
-const NODE_BUILTINS = new Set([
-  ...builtinModules,
-  ...builtinModules.map((moduleName) => `node:${moduleName}`)
-])
-
-function packageNameFromSpecifier(specifier) {
-  if (specifier.startsWith('@')) {
-    const [scope, name] = specifier.split('/')
-    return scope && name ? `${scope}/${name}` : specifier
-  }
-  return specifier.split('/')[0]
-}
-
-function isPackagedExternalSpecifier(specifier) {
-  return (
-    !specifier.startsWith('.') &&
-    !specifier.startsWith('/') &&
-    specifier !== 'electron' &&
-    !NODE_BUILTINS.has(specifier)
-  )
-}
+const CLAUDE_AGENT_SDK_BROWSER_ENTRY = join('@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js')
+// Package entry points prunePackagedBuildOnlyArtifacts deletes on purpose; the import guard skips them.
+const PRUNED_UNUSED_RUNTIME_ENTRIES = [
+  CLAUDE_AGENT_SDK_BROWSER_ENTRY,
+  join('js-yaml', 'dist', 'js-yaml.mjs')
+]
 
 function findPackageRootJsonPath(packageName, startDir) {
   let dir = startDir
@@ -556,15 +547,22 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
   // koffi loads @koromix/koffi-<platform>-<arch> at runtime; its C++ sources, vendor libs, docs, and build tool are compile-only.
   const koffiDir = join(nodeModulesDir, 'koffi')
   if (existsSync(koffiDir)) {
-    for (const entry of ['doc', 'lib', 'vendor', 'cnoke.cjs', join('src', 'koffi', 'src')]) {
+    for (const entry of ['doc', 'lib', 'vendor', 'cnoke.cjs']) {
       rmSync(join(koffiDir, entry), { recursive: true, force: true })
+    }
+    // Why keep the JS: src/koffi/index.js imports its static addon loader from this C++ source dir.
+    const koffiSourceDir = join(koffiDir, 'src', 'koffi', 'src')
+    for (const entry of existsSync(koffiSourceDir) ? readdirSync(koffiSourceDir) : []) {
+      if (!JS_MODULE_FILE_RE.test(entry)) {
+        rmSync(join(koffiSourceDir, entry), { recursive: true, force: true })
+      }
     }
   }
   // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) and argparse (js-yaml CLI-only dep) are never loaded in Node.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'argparse'), { recursive: true, force: true })
-  // yaml/browser and js-yaml/dist are browser-only bundles; Node runtime resolves dist/ and lib/.
+  // yaml/browser is browser-only. js-yaml/dist holds its UMD bundles and the ESM entry, unused because electron-updater require()s js-yaml.
   rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'js-yaml', 'dist'), { recursive: true, force: true })
   // ssh2 native crypto C++ source and README are compile-only/docs.
@@ -574,9 +572,7 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
   })
   rmSync(join(nodeModulesDir, 'ssh2', 'README.md'), { force: true })
   // Browser-only SDK entry; desktop/Node runtime only imports sdk.mjs/core.mjs/bridge.mjs.
-  rmSync(join(nodeModulesDir, '@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'), {
-    force: true
-  })
+  rmSync(join(nodeModulesDir, CLAUDE_AGENT_SDK_BROWSER_ENTRY), { force: true })
   // i18next Node exports resolve to dist/cjs and dist/esm; UMD and root bundles are browser-only.
   const i18nextDir = join(nodeModulesDir, 'i18next')
   if (existsSync(i18nextDir)) {
@@ -741,6 +737,10 @@ function assertPackagedNativeVariantsInstalled(electronPlatformName, electronArc
 
 function prunePackagedRuntimeNodeModules(resourcesDir, electronPlatformName, electronArch) {
   const architecture = normalizeElectronArchitecture(electronArch)
+  const nodeModulesDir = join(resourcesDir, 'node_modules')
+  const pathsBeforePrune = existsSync(nodeModulesDir)
+    ? snapshotRuntimeModulePaths(nodeModulesDir)
+    : null
   // Before the node-pty prune, which judges build/Release.
   adoptPackagedNativeBuildEntries(resourcesDir, electronPlatformName, architecture)
   prunePackagedNodePty(resourcesDir, electronPlatformName, architecture)
@@ -749,6 +749,16 @@ function prunePackagedRuntimeNodeModules(resourcesDir, electronPlatformName, ele
   prunePackagedZodSources(resourcesDir)
   prunePackagedBuildOnlyArtifacts(resourcesDir)
   prunePackagedRuntimeTypeAndSourceMapArtifacts(resourcesDir)
+  // Why: a prune that deletes a file some entry point imports ships an app that fails only when
+  // that module first loads (#52890: koffi's static.js broke dictation).
+  const brokenReferences = pathsBeforePrune
+    ? prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, PRUNED_UNUSED_RUNTIME_ENTRIES)
+    : []
+  if (brokenReferences.length > 0) {
+    throw new Error(
+      `Pruning packaged node_modules deleted files these imports load:\n${brokenReferences.join('\n')}`
+    )
+  }
 }
 
 function pruneMatchingFiles(directory, shouldPrune) {

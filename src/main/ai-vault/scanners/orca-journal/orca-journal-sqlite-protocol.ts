@@ -1,0 +1,92 @@
+import type {
+  AiVaultAgent,
+  AiVaultScanIssue,
+  AiVaultSession
+} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { extractString } from '../../../../shared/text/trimmed-string'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import type { TranscriptMessage } from '../../transcripts/session-transcript-consumers'
+
+export type OrcaJournalDiscoveryRow = {
+  sessionId: string
+  nativeId: string | null
+  agent: AiVaultAgent
+  cwd: string | null
+  mtimeMs: number
+  lastSequence: number
+}
+
+export type OrcaJournalDiscoverValue = {
+  rows: OrcaJournalDiscoveryRow[]
+  issues: AiVaultScanIssue[]
+}
+
+export type OrcaJournalCaptureValue = {
+  session: AiVaultSession | null
+  messages: TranscriptMessage[]
+}
+
+export type OrcaJournalDiscoverRequest = {
+  id: number
+  kind: 'orcaJournalDiscover'
+  dbPath: string
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
+}
+
+export type OrcaJournalParseRequest = {
+  id: number
+  kind: 'orcaJournalParse'
+  dbPath: string
+  orcaSessionId: string
+  platform: NodeJS.Platform
+  fullFirstUserPrompt?: boolean
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
+}
+
+export type OrcaJournalCaptureRequest = {
+  id: number
+  kind: 'orcaJournalCapture'
+  dbPath: string
+  orcaSessionId: string
+  platform: NodeJS.Platform
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
+}
+
+export type OrcaJournalSqliteRequest =
+  | OrcaJournalDiscoverRequest
+  | OrcaJournalParseRequest
+  | OrcaJournalCaptureRequest
+
+export type OrcaJournalSqliteResponse =
+  | { id: number; ok: true; kind: 'orcaJournalDiscover'; value: OrcaJournalDiscoverValue }
+  | { id: number; ok: true; kind: 'orcaJournalParse'; value: AiVaultSession | null }
+  | { id: number; ok: true; kind: 'orcaJournalCapture'; value: OrcaJournalCaptureValue }
+  | { id: number; ok: false; error: string }
+
+export function isOrcaJournalSqliteRequest(request: {
+  kind: string
+}): request is OrcaJournalSqliteRequest {
+  return (
+    request.kind === 'orcaJournalDiscover' ||
+    request.kind === 'orcaJournalParse' ||
+    request.kind === 'orcaJournalCapture'
+  )
+}
+
+export function resolveOrcaJournalRecordCwd(
+  launchDirectory: string | null,
+  workspaceId: string | null,
+  workspaceKind: string | null,
+  folderWorkspacePathsById?: Readonly<Record<string, string>>
+): string | null {
+  if (launchDirectory) {
+    return launchDirectory
+  }
+  if (!workspaceId) {
+    return null
+  }
+  if (workspaceKind === 'folder') {
+    return extractString(folderWorkspacePathsById?.[workspaceId])
+  }
+  return splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? null
+}

@@ -20,7 +20,8 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 },
   useColorScheme: () => 'dark',
-  Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove() {} }) }
+  Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove() {} }) },
+  useWindowDimensions: () => ({ width: 375, height: 667, fontScale: 1, scale: 2 })
 }))
 vi.mock(
   'lucide-react-native',
@@ -57,6 +58,11 @@ type KeyRowFields = Pick<
   | 'terminals'
   | 'smartRailEnabled'
   | 'activeHandleRef'
+  | 'activeHandle'
+  | 'insets'
+  | 'isAttaching'
+  | 'terminalModes'
+  | 'visibleBuiltInAccessoryKeys'
 >
 type DockKeys = MobileSessionController['dockKeys']
 
@@ -93,16 +99,30 @@ function fakeController(
     terminals: [],
     smartRailEnabled: false,
     activeHandleRef: { current: 'term-1' },
+    activeHandle: 'term-1',
+    insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    isAttaching: false,
+    terminalModes: new Map(),
+    visibleBuiltInAccessoryKeys: [],
     ...overrides
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionAccessoryKeys reads (its destructure plus activeHandleRef); it reads no other member in any variant, and its children get only these values.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `fields` is annotated with, so type-checked against, every controller member MobileSessionAccessoryKeys and its open keys read while rendering (their destructures plus activeHandleRef); they read no other member in any variant, and the open keys' pickers and dialogs, which read more, are never pressed here.
   return { controller: fields as MobileSessionController, sent }
 }
 
-function render(controller: MobileSessionController, variant: TerminalAccessoryKeysVariant) {
+function render(
+  controller: MobileSessionController,
+  variant: TerminalAccessoryKeysVariant,
+  dockHeight: number | null = null
+) {
   act(() => {
     tree = create(
-      createElement(MobileSessionAccessoryKeys, { controller, variant, onMoreKeys: () => {} })
+      createElement(MobileSessionAccessoryKeys, {
+        controller,
+        variant,
+        onMoreKeys: () => {},
+        dockHeight
+      })
     )
   })
   return tree!.root
@@ -311,6 +331,62 @@ it('ends only a keyboard hold of ⌫ that leaves the bar, so an assistive click 
     byLabel(root, 'Backspace').props.onPress(assistiveClick)
   })
   expect(sent).toEqual(['\x7f'])
+})
+
+it('keeps an ↑ hold through a rerender while ⌫ sits in ⋯', () => {
+  let holding = false
+  const { controller } = fakeController({
+    stopAccessoryRepeat: () => {
+      holding = false
+    },
+    cancelAccessoryRepeat: () => {
+      holding = false
+    },
+    prepareAccessoryPress: () => ({
+      tap: async () => true,
+      hold: () => {
+        holding = true
+      }
+    })
+  })
+  const root = render(controller, 'phoneBar')
+  layOut(root, 320)
+  act(() => {
+    byLabel(root, 'Arrow Up').props.onPressIn({ type: 'touchstart', nativeEvent: {} })
+    byLabel(root, 'Arrow Up').props.onLongPress()
+  })
+  expect(holding).toBe(true)
+  // The dock rerenders on terminal output; ⌫'s leaving was handled once, when it left.
+  act(() => {
+    tree!.update(
+      createElement(MobileSessionAccessoryKeys, {
+        controller,
+        variant: 'phoneBar',
+        onMoreKeys: () => {}
+      })
+    )
+  })
+  expect(holding).toBe(true)
+})
+
+it('cancels a hold of ⌫ whichever way it moves, back onto the bar too', () => {
+  const { controller } = fakeController()
+  const root = render(controller, 'phoneBar')
+  layOut(root, 320)
+  vi.mocked(controller.cancelAccessoryRepeat).mockClear()
+  layOut(root, 375)
+  expect(labels(root)).toContain('Backspace')
+  expect(controller.cancelAccessoryRepeat).toHaveBeenCalledTimes(1)
+})
+
+it('shows exactly one ⌫ across the bar and its open keys, through every layout', () => {
+  const root = render(fakeController().controller, 'phoneBar', 300)
+  const backspaces = () => labels(root).filter((label) => label === 'Backspace').length
+  expect(backspaces()).toBe(1)
+  for (const width of [349, 350, 320, 375]) {
+    layOut(root, width)
+    expect(backspaces()).toBe(1)
+  }
 })
 
 it('keeps ⌫ in ⋯ when a large text size would cut Enter short beside it', () => {
