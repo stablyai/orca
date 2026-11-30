@@ -20,9 +20,9 @@ function listing(): MobileDesktopRelayListing {
 }
 
 function catalogWith(rows: MobileRelayServerWorktreeRow[]): MobileRelayHostCatalog {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only these hooks.
   const hosts = {
     list: async () => listing()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only these hooks.
   } as unknown as MobileDesktopRelayHosts
   const serverRows: ServerWorktreeRows = {
     sync: async () => {},
