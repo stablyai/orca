@@ -16,12 +16,20 @@ import { SessionSearchStore } from './session-search-store'
 const GITHUB_TOKEN = ['gh', 'p_', 'Z'.repeat(36)].join('')
 const OPENAI_KEY = ['sk', '-', 'Q'.repeat(40)].join('')
 const LISTED_WORD = 'orchid-lantern-42'
+const LONG_LISTED_WORD = 'q'.repeat(600)
+const GENERIC_VALUE = 'zebra-quartz-77'
 const KEY_BODY = 'ORCATESTKEYBODY'
+// About 19,500 characters, so the block spans three stored chunks.
 const PEM = [
   ['-----BEGIN', 'PRIVATE KEY-----'].join(' '),
-  ...Array.from({ length: 30 }, (_unused, line) => `${KEY_BODY}${String(line).padStart(49, '0')}`),
+  ...Array.from({ length: 300 }, (_unused, line) => `${KEY_BODY}${String(line).padStart(49, '0')}`),
   ['-----END', 'PRIVATE KEY-----'].join(' ')
 ].join('\n')
+const SECRETS = [GITHUB_TOKEN, OPENAI_KEY, LISTED_WORD, LONG_LISTED_WORD, GENERIC_VALUE, KEY_BODY]
+const LISTING = {
+  excludedSessionIds: [],
+  neverIndexSha256: [sha256(LISTED_WORD), sha256(LONG_LISTED_WORD)]
+}
 
 let index: SessionSearchIndexFile | null = null
 const stores: SessionSearchStore[] = []
@@ -80,39 +88,35 @@ async function storedBytes(path: string): Promise<string> {
 
 it('never stores a credential or a listed word, in messages, titles or results', async () => {
   index = await openSessionSearchIndexFile('ss-privacy-redact')
-  const store = openStore(index.path, {
-    excludedSessionIds: [],
-    neverIndexSha256: [sha256(LISTED_WORD)]
-  })
-  // Long enough that the key block straddles the boundary between two stored chunks.
-  const padded = `${'deploy '.repeat(1130)}\n${PEM}\nafter the key`
+  const store = openStore(index.path, LISTING)
+  // The 8,000-character row cut falls right after the label, so only its value starts the next row.
+  const splitLabel = `${'x'.repeat(7989)} password: ${GENERIC_VALUE} deploy`
   indexSession(
     store,
     'redacted-session',
     [
-      `deploy with ${GITHUB_TOKEN} and the password "${LISTED_WORD}", then SECRET_WORD=${LISTED_WORD}`,
-      padded
+      `deploy with ${GITHUB_TOKEN} and "${LISTED_WORD}", ${LISTED_WORD}:${LISTED_WORD}`,
+      `then SECRET_WORD=${LISTED_WORD}`,
+      `${'deploy '.repeat(1130)}\n${PEM}\nafter the key`,
+      splitLabel
     ],
-    `use ${OPENAI_KEY} to deploy`
+    `use ${OPENAI_KEY} to deploy ${LONG_LISTED_WORD}`
   )
   store.close()
 
   const bytes = await storedBytes(index.path)
-  for (const secret of [GITHUB_TOKEN, OPENAI_KEY, LISTED_WORD, KEY_BODY]) {
+  for (const secret of SECRETS) {
     expect(bytes.includes(secret)).toBe(false)
   }
 
-  const reopened = openStore(index.path, {
-    excludedSessionIds: [],
-    neverIndexSha256: [sha256(LISTED_WORD)]
-  })
+  const reopened = openStore(index.path, LISTING)
   expect(reopened.stateCounts().redactions).toBeGreaterThanOrEqual(5)
   const engine = new SessionSearchEngine(index.db)
   const result = engine.search({ query: 'deploy' })
   expect(result.hits).toHaveLength(1)
   const served = JSON.stringify(result.hits)
   expect(served).toContain('[redacted')
-  for (const secret of [GITHUB_TOKEN, OPENAI_KEY, LISTED_WORD, KEY_BODY]) {
+  for (const secret of SECRETS) {
     expect(served.includes(secret)).toBe(false)
   }
   expect(engine.search({ query: LISTED_WORD }).hits).toHaveLength(0)
@@ -123,7 +127,7 @@ it('drops an excluded session when the index opens, never stores it again, and r
   const none = { excludedSessionIds: [], neverIndexSha256: [] }
   const first = openStore(index.path, none)
   indexSession(first, 'kept-session', ['needleword in a kept session'])
-  indexSession(first, 'private-session', ['needleword in a private session'])
+  indexSession(first, 'private-session', ['needleword in a privatemarker session'])
   first.close()
 
   const excluding = {
@@ -131,6 +135,7 @@ it('drops an excluded session when the index opens, never stores it again, and r
     neverIndexSha256: []
   }
   const second = openStore(index.path, excluding)
+  expect((await storedBytes(index.path)).includes('privatemarker')).toBe(false)
   const engine = new SessionSearchEngine(index.db)
   expect(engine.search({ query: 'needleword' }).hits.map((hit) => hit.sessionId)).toEqual([
     'kept-session'
@@ -154,4 +159,19 @@ it('drops an excluded session when the index opens, never stores it again, and r
   openStore(index.path, none)
   const offsets = index.db.prepare('SELECT DISTINCT byte_offset FROM files').all()
   expect(offsets).toEqual([{ byte_offset: PARTIAL_FILE_CURSOR }])
+})
+
+it('removes text a newly listed hash names before any search can reach it', async () => {
+  index = await openSessionSearchIndexFile('ss-privacy-listed-later')
+  const first = openStore(index.path, { excludedSessionIds: [], neverIndexSha256: [] })
+  indexSession(first, 'earlier-session', [`deploy notes mention ${LISTED_WORD}`])
+  first.close()
+  expect((await storedBytes(index.path)).includes(LISTED_WORD)).toBe(true)
+
+  openStore(index.path, { excludedSessionIds: [], neverIndexSha256: [sha256(LISTED_WORD)] })
+  expect(new SessionSearchEngine(index.db).search({ query: LISTED_WORD }).hits).toHaveLength(0)
+  expect((await storedBytes(index.path)).includes(LISTED_WORD)).toBe(false)
+  expect(index.db.prepare('SELECT DISTINCT byte_offset FROM files').all()).toEqual([
+    { byte_offset: PARTIAL_FILE_CURSOR }
+  ])
 })

@@ -1,6 +1,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { identifierShadowText } from './session-search-identifier-split'
+import { redactSessionSearchText, type SessionSearchPrivacy } from './session-search-privacy'
 
 const CHUNK_TARGET_CHARS = 8000
 
@@ -39,15 +40,16 @@ function* textChunks(text: string): Generator<string> {
   }
 }
 
-/** Chunk conversation text for FTS ranking; tool output is not indexed. */
+/** Redact each whole message, then chunk it for FTS ranking; tool output is not indexed. */
 export function* searchMessageRows(
-  messages: Iterable<TranscriptMessage>
+  messages: Iterable<TranscriptMessage>,
+  privacy: SessionSearchPrivacy
 ): Generator<TranscriptMessage> {
   for (const message of messages) {
     if (message.role === 'tool') {
       continue
     }
-    for (const text of textChunks(message.text)) {
+    for (const text of textChunks(redactSessionSearchText(message.text, privacy).text)) {
       yield { ...message, text }
     }
   }

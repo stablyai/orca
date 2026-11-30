@@ -28,6 +28,7 @@ import {
 } from './session-search-message-rows'
 import { recordSessionSearchDeletedRows } from './session-search-index-compaction'
 import {
+  countSessionSearchRedactions,
   isSessionSearchExcluded,
   NO_SESSION_SEARCH_PRIVACY,
   redactSessionSearchText,
@@ -167,7 +168,7 @@ export class SessionSearchIndexWriter {
     let orphaned: number | null = null
     // Stop buffering after a fence failure rather than opening a doomed transaction per message.
     let fenced = false
-    // Redacted before buffering, so neither the spill file nor the index ever holds the original.
+    // Rows come redacted whole; the pass here is idempotent and guards anything that did not.
     let redactions = 0
 
     // A missing cursor cannot distinguish a first read from its removed source.
@@ -274,9 +275,8 @@ export class SessionSearchIndexWriter {
         return
       }
       for (const row of rows) {
-        const redacted = redactSessionSearchText(row.text, this.privacy)
-        row.text = redacted.text
-        redactions += redacted.redactions
+        row.text = redactSessionSearchText(row.text, this.privacy).text
+        redactions += countSessionSearchRedactions(row.text)
         buffer.add(row)
         if (!buffer.ready) {
           continue
@@ -294,7 +294,7 @@ export class SessionSearchIndexWriter {
     return {
       add: (message) => {
         hash = foldContentHash(hash, [message])
-        stage(searchMessageRows([message]))
+        stage(searchMessageRows([message], this.privacy))
       },
       addPrepared: (rows, preparedHash) => {
         hash = preparedHash

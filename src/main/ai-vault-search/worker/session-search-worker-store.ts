@@ -143,7 +143,7 @@ export class SessionSearchWorkerStore extends SessionSearchWorkerStoreBase {
           return
         }
         hash = foldContentHash(hash, [message])
-        for (const row of searchMessageRows([message])) {
+        for (const row of searchMessageRows([message], this.redaction)) {
           row.text = ownRetainedString(row.text)
           rows.push(row)
           const bytes = row.text.length * 2 + 256

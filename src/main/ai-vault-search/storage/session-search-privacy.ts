@@ -19,15 +19,12 @@ export const NO_SESSION_SEARCH_PRIVACY: SessionSearchPrivacy = {
 }
 
 const LISTED_TEXT_REDACTION = '[redacted:listed]'
-
 const REDACTION_MARKER = '[redacted'
-// Long messages are indexed in chunks; a key block cut by a chunk start has its END but no BEGIN.
-const PEM_TAIL = /^(?:(?!-----BEGIN [A-Z ]+-----)[\s\S])*?-----END [A-Z ]+-----/
 const WORD = /\S+/g
-// Quotes and punctuation around a word; a listed secret still matches inside "x", (x) or x.
-const WORD_EDGES = /^[\s"'`([{<,;]+|[\s"'`)\]}>,;.!?]+$/g
-// A listed word longer than this is never hashed, so one huge token cannot stall the indexer.
-const LISTED_WORD_MAX_LENGTH = 512
+// Quotes and punctuation around a word or an assigned value: "x", (x), x. and key=x all match x.
+const LEADING_EDGE = /^["'`([{<,;]+/
+const TRAILING_EDGE = /["'`)\]}>,;.!?]+$/
+const ASSIGNMENT = /([=:])/
 
 export function sessionSearchPrivacy(lists: SessionSearchPrivacyLists): SessionSearchPrivacy {
   return {
@@ -49,7 +46,8 @@ function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
-function countMarkers(text: string): number {
+/** Redactions a stored text carries, counted by their markers so a second pass never counts twice. */
+export function countSessionSearchRedactions(text: string): number {
   let count = 0
   for (
     let at = text.indexOf(REDACTION_MARKER);
@@ -61,41 +59,38 @@ function countMarkers(text: string): number {
   return count
 }
 
-/** The parts of one word a listed hash may name: the word, without its edges, and an assigned value. */
-function listedWordCandidates(word: string): string[] {
-  const bare = word.replace(WORD_EDGES, '')
-  const candidates = [word, bare]
-  const assigned = /^[^=:]+[=:](.+)$/.exec(bare)?.[1]
-  if (assigned) {
-    candidates.push(assigned.replace(WORD_EDGES, ''))
-  }
-  return candidates
+/** Replace `part` inside its edges when listed; every span is checked in place, never searched for. */
+function redactListedSpan(part: string, listed: ReadonlySet<string>): string {
+  const lead = LEADING_EDGE.exec(part)?.[0].length ?? 0
+  const trail = TRAILING_EDGE.exec(part.slice(lead))?.[0].length ?? 0
+  const bare = part.slice(lead, part.length - trail)
+  return bare && listed.has(sha256(bare))
+    ? `${part.slice(0, lead)}${LISTED_TEXT_REDACTION}${part.slice(part.length - trail)}`
+    : part
 }
 
-function redactListedWords(
-  text: string,
-  listed: ReadonlySet<string>
-): { text: string; count: number } {
+/** A listed word is replaced whole, without its edges, or as any key or value of `a=b` / `a:b`. */
+function redactListedWords(text: string, listed: ReadonlySet<string>): string {
   if (listed.size === 0) {
-    return { text, count: 0 }
+    return text
   }
-  let count = 0
-  const redacted = text.replace(WORD, (word) => {
-    if (word.length > LISTED_WORD_MAX_LENGTH) {
-      return word
+  return text.replace(WORD, (word) => {
+    if (listed.has(sha256(word))) {
+      return LISTED_TEXT_REDACTION
     }
-    for (const candidate of listedWordCandidates(word)) {
-      if (candidate && listed.has(sha256(candidate))) {
-        count++
-        return word.replace(candidate, LISTED_TEXT_REDACTION)
-      }
+    const whole = redactListedSpan(word, listed)
+    if (whole !== word) {
+      return whole
     }
     return word
+      .split(ASSIGNMENT)
+      .map((part) => (part === '=' || part === ':' ? part : redactListedSpan(part, listed)))
+      .join('')
   })
-  return { text: redacted, count }
 }
 
-/** Text as the index may store it: listed words, then known credential shapes, replaced. */
+/** Text as the index may store it: listed words, then known credential shapes, replaced. Run it
+ *  on a whole message, before it is cut into rows, so a label and its value are seen together. */
 export function redactSessionSearchText(
   text: string,
   privacy: SessionSearchPrivacy
@@ -103,15 +98,11 @@ export function redactSessionSearchText(
   if (text.length === 0) {
     return { text, redactions: 0 }
   }
-  const listed = redactListedWords(text, privacy.neverIndexSha256)
-  const before = countMarkers(listed.text)
-  const tailFree = listed.text.includes('-----END ')
-    ? listed.text.replace(PEM_TAIL, '[redacted:pem]')
-    : listed.text
-  const shaped = redactString(tailFree)
+  const before = countSessionSearchRedactions(text)
+  const redacted = redactString(redactListedWords(text, privacy.neverIndexSha256))
   return {
-    text: shaped,
-    redactions: listed.count + Math.max(0, countMarkers(shaped) - before)
+    text: redacted,
+    redactions: Math.max(0, countSessionSearchRedactions(redacted) - before)
   }
 }
 

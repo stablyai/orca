@@ -26,10 +26,29 @@ function storedList(db: SyncDatabase, key: string): string[] {
   }
 }
 
+/** Delete the chosen sessions, and every orphan a replaced generation left for later cleanup. */
+function deleteSessionRows(db: SyncDatabase, where: string, ...params: string[]): void {
+  for (const row of db.prepare(`SELECT id FROM sessions ${where}`).all(...params)) {
+    const id = Number(row.id)
+    db.prepare('UPDATE files SET session_row_id = NULL WHERE session_row_id = ?').run(id)
+    db.prepare('DELETE FROM sessions WHERE id = ?').run(id)
+  }
+  const orphaned = db
+    .prepare(
+      'SELECT DISTINCT session_row_id AS id FROM messages WHERE session_row_id NOT IN (SELECT id FROM sessions)'
+    )
+    .all()
+  for (const row of orphaned) {
+    recordSessionSearchDeletedRows(db, deleteSearchMessages(db, Number(row.id)))
+  }
+}
+
 /**
- * Bring an opened index in line with the owner's lists before any read or write: drop the rows of
- * excluded sessions now, and reread every transcript when an exclusion is lifted or the listed
- * hashes change, so no stored text predates the current lists.
+ * Bring an opened index in line with the owner's lists before any reader opens. A newly excluded
+ * session's rows are deleted; a newly listed hash deletes every row, since stored text cannot be
+ * searched for a hash. Either way the bytes go too: deleted pages are zeroed, FTS segments are
+ * merged so no posting survives, and the WAL is checkpointed. Lifting an exclusion or a hash, or
+ * listing a new one, rereads every transcript under the current lists.
  */
 export function applySessionSearchPrivacy(
   db: SyncDatabase,
@@ -37,34 +56,48 @@ export function applySessionSearchPrivacy(
 ): SessionSearchPrivacy {
   const privacy = sessionSearchPrivacy(lists)
   const sorted = sessionSearchPrivacyLists(privacy)
-  const excluded = JSON.stringify(sorted.excludedSessionIds)
-  const listed = JSON.stringify(sorted.neverIndexSha256)
-  const previousExcluded = storedList(db, EXCLUDED_KEY)
-  const listedChanged = (metaValue(db, LISTED_KEY) ?? '[]') !== listed
-  const lifted = previousExcluded.some((id) => !privacy.excludedSessionIds.has(id))
+  const before = { excluded: storedList(db, EXCLUDED_KEY), listed: storedList(db, LISTED_KEY) }
+  const newlyExcluded = sorted.excludedSessionIds.filter((id) => !before.excluded.includes(id))
+  const newlyListed = sorted.neverIndexSha256.some((hash) => !before.listed.includes(hash))
+  const lifted =
+    before.excluded.some((id) => !privacy.excludedSessionIds.has(id)) ||
+    before.listed.some((hash) => !privacy.neverIndexSha256.has(hash))
+  const purging = newlyListed || newlyExcluded.length > 0
+  if (purging) {
+    db.pragma('secure_delete = ON')
+  }
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (sorted.excludedSessionIds.length > 0) {
-      const sessions = db
-        .prepare('SELECT id FROM sessions WHERE session_id IN (SELECT value FROM json_each(?))')
-        .all(excluded)
-      for (const row of sessions) {
-        const id = Number(row.id)
-        recordSessionSearchDeletedRows(db, deleteSearchMessages(db, id))
-        db.prepare('UPDATE files SET session_row_id = NULL WHERE session_row_id = ?').run(id)
-        db.prepare('DELETE FROM sessions WHERE id = ?').run(id)
-      }
+    if (newlyListed) {
+      deleteSessionRows(db, '')
+    } else if (newlyExcluded.length > 0) {
+      deleteSessionRows(
+        db,
+        'WHERE session_id IN (SELECT value FROM json_each(?))',
+        JSON.stringify(newlyExcluded)
+      )
     }
-    if (lifted || listedChanged) {
+    if (purging) {
+      db.prepare("INSERT INTO messages_fts(messages_fts) VALUES ('optimize')").run()
+    }
+    if (newlyListed || lifted) {
       // A partial cursor forces a whole read, which replaces each session's rows.
       db.prepare('UPDATE files SET byte_offset = ?').run(PARTIAL_FILE_CURSOR)
     }
-    db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(EXCLUDED_KEY, excluded)
-    db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(LISTED_KEY, listed)
+    const save = db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)')
+    save.run(EXCLUDED_KEY, JSON.stringify(sorted.excludedSessionIds))
+    save.run(LISTED_KEY, JSON.stringify(sorted.neverIndexSha256))
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
     throw error
+  } finally {
+    if (purging) {
+      db.pragma('secure_delete = OFF')
+    }
+  }
+  if (purging) {
+    db.pragma('wal_checkpoint(TRUNCATE)')
   }
   return privacy
 }
