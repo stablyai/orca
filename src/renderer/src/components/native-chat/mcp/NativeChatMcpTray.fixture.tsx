@@ -206,6 +206,16 @@ export const failedRussian360 = fixture(
   { result: { status: 'failed', message: null } },
   { width: 360, manageable: true, language: 'ru' }
 )
+export const failedLongGerman360 = fixture(
+  {
+    result: { status: 'failed', message: 'Die Verbindung zum Host ist fehlgeschlagen. '.repeat(8) }
+  },
+  { width: 360, shortViewport: true, manageable: true, language: 'de' }
+)
+export const failedLongRussian360 = fixture(
+  { result: { status: 'failed', message: 'Не удалось подключиться к серверу. '.repeat(8) } },
+  { width: 360, shortViewport: true, manageable: true, language: 'ru' }
+)
 
 export const underGoal = fixture({ servers: SIGN_IN_SERVERS }, { underGoal: true })
 

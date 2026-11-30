@@ -200,13 +200,17 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             props.state.result?.status === 'failed' ? 'items-start py-1.5' : 'h-8 items-center'
           )}
         >
-          <p
+          <div
             className={cn('min-w-0 flex-1', props.state.result?.status !== 'failed' && 'truncate')}
-            aria-live="polite"
           >
             <span className="font-medium text-foreground">{title}</span>
-            <McpTrayStatus {...props} />
-          </p>
+            <div
+              className={props.state.result?.status === 'failed' ? undefined : 'inline'}
+              aria-live="polite"
+            >
+              <McpTrayStatus {...props} />
+            </div>
+          </div>
           {props.state.result?.status === 'failed' ? (
             <Button
               type="button"
@@ -306,16 +310,7 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
           : null
   if (line !== null) {
     if (state.result.status === 'failed') {
-      return (
-        <span
-          role="region"
-          aria-label={t('components.native-chat.mcp.readFailed', 'Couldn’t load')}
-          tabIndex={0}
-          className="scrollbar-sleek block max-h-20 overflow-y-auto break-words text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          {line}
-        </span>
-      )
+      return <McpTrayFailure message={line} />
     }
     return (
       <>
@@ -337,6 +332,40 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
       ))}
       {checkingBadge}
     </>
+  )
+}
+
+function McpTrayFailure({ message }: { message: string }): React.JSX.Element {
+  const t = useTranslate()
+  const region = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = useState(false)
+  useEffect(() => {
+    const node = region.current
+    const text = content.current
+    if (!node || !text) {
+      return
+    }
+    const measure = (): void => setOverflows(node.scrollHeight > node.clientHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    observer.observe(text)
+    return () => observer.disconnect()
+  }, [message])
+  return (
+    <div
+      ref={region}
+      role="region"
+      aria-label={t('auto.components.sidebar.AutoRenameFailedDialog.74fc00776f', 'Error details')}
+      tabIndex={overflows ? 0 : undefined}
+      className="scrollbar-sleek max-h-21 overflow-y-auto rounded-sm p-0.5 break-words text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <div ref={content}>{message}</div>
+    </div>
   )
 }
 
