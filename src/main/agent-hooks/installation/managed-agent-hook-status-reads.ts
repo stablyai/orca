@@ -8,7 +8,7 @@ import {
 } from './managed-agent-hook-registry'
 
 /**
- * The asked agents' statuses (all when omitted); one that cannot be read is left out.
+ * The asked agents' statuses (all when omitted); one whose reader throws reads as an error.
  * Agents with an async reader parse their config off main.
  */
 export async function readManagedAgentHookStatusesOffMain(
@@ -17,15 +17,21 @@ export async function readManagedAgentHookStatusesOffMain(
   const readers = agents
     ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
     : MANAGED_AGENT_HOOK_STATUS_READERS
-  const read = await Promise.all(
+  return await Promise.all(
     readers.map(async ([agent, getStatus]) => {
       try {
         const offMain = MANAGED_AGENT_HOOK_ASYNC_STATUS_READERS.find(([target]) => target === agent)
-        return [offMain ? await offMain[1]() : getStatus()]
-      } catch {
-        return []
+        return offMain ? await offMain[1]() : getStatus()
+      } catch (error) {
+        const status: AgentHookInstallStatus = {
+          agent,
+          state: 'error',
+          configPath: '',
+          managedHooksPresent: false,
+          detail: error instanceof Error ? error.message : String(error)
+        }
+        return status
       }
     })
   )
-  return read.flat()
 }
