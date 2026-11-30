@@ -40,6 +40,10 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
 import {
+  BotGroupTranscriptLoading,
+  BotGroupTranscriptLoadingStatus
+} from './BotGroupTranscriptLoading'
+import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '../native-chat/drafts/native-chat-draft-views'
@@ -272,6 +276,8 @@ export function BotGroupChat({
               />
             ))
           : null}
+        {/* Why: stays mounted across the read so the status is announced once and cleared when it lands. */}
+        <BotGroupTranscriptLoadingStatus loading={isVisible && !data && !error} />
         <NativeChatMentionNamesContext.Provider value={mentionNames}>
           <NativeChatTranscriptViewport
             scrollRef={follow.scrollRef}
@@ -295,9 +301,10 @@ export function BotGroupChat({
                   </Button>
                 ) : null}
                 {!data ? (
-                  <p className="text-sm text-chat-foreground-faint">
-                    {t('bots.groups.loadingGroup', 'Loading group…')}
-                  </p>
+                  // Why: a failed read's error shows in the composer's notice, so it replaces the bars.
+                  error ? null : (
+                    <BotGroupTranscriptLoading />
+                  )
                 ) : messages.length === 0 ? (
                   <div className="py-12 text-center">
                     <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
