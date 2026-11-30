@@ -7,6 +7,7 @@ export const WORKTREE_HANDLER_GROUPS: readonly HandlerGroup[] = [
       'worktree ps',
       'worktree list',
       'worktree show',
+      'worktree statuses',
       'worktree current',
       'worktree create',
       'worktree set',

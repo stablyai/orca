@@ -1,5 +1,9 @@
 import { defineMethod } from '../../core'
 import { WorktreeShow } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import {
+  readBoardStatusesForLabels,
+  withWorkspaceStatusLabel
+} from '../../../../../shared/workspace/status/workspace-status-listing'
 
 export const WORKTREE_SHOW_METHOD = defineMethod({
   name: 'worktree.show',
@@ -10,7 +14,10 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
       matchFolders: params.matchFolderWorkspaces === true
     })
     return {
-      worktree,
+      worktree: withWorkspaceStatusLabel(
+        worktree,
+        readBoardStatusesForLabels(() => runtime.getUIState().workspaceStatuses)
+      ),
       ...(runtime.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
         ? { botOwned: true as const }
         : {})

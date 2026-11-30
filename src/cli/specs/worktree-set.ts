@@ -24,7 +24,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
     'no-parent'
   ],
   notes: [
-    'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.',
+    'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id. `orca worktree statuses` lists every id with its column name.',
     'Pass --comment "" (or --comment=) to clear the comment.',
     'Pass --display-name "" (or --display-name=) to return a worktree\'s name to automatic, following its branch.',
     'Pass --linear-issue null to clear the Linear issue link.',

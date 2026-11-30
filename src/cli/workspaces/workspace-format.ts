@@ -3,6 +3,7 @@ import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreeRecord
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorkspaceStatusListing } from '../../shared/workspace/status/workspace-status-listing'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope
@@ -58,4 +59,10 @@ export function formatWorktreeShow(result: {
   return annotation
     ? `${fields}${formatParentLine(annotation)}${formatAddressLines(annotation)}`
     : fields
+}
+
+export function formatWorkspaceStatuses(result: { statuses: WorkspaceStatusListing[] }): string {
+  return result.statuses
+    .map((status) => `${status.id}  ${status.label}  color=${status.color ?? 'none'}`)
+    .join('\n')
 }

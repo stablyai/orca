@@ -10,7 +10,8 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
-import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
+import { formatWorkspaceStatuses, formatWorktreeList, formatWorktreeShow } from './workspace-format'
+import type { WorkspaceStatusListing } from '../../shared/workspace/status/workspace-status-listing'
 import { printResult } from '../output/command-result-output'
 import {
   annotateOmittedHostScope,
@@ -97,6 +98,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       matchFolderWorkspaces: true
     })
     printResult(await annotateShown(client, result), json, formatWorktreeShow)
+  },
+  'worktree statuses': async ({ client, json }) => {
+    const result = await client.call<{ statuses: WorkspaceStatusListing[] }>('worktree.statuses')
+    printResult(result, json, formatWorkspaceStatuses)
   },
   'worktree current': async ({ client, cwd, json }) => {
     const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
