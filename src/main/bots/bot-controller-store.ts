@@ -1,5 +1,8 @@
 import type { Bot } from '../../shared/bot-types'
+import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+
+export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 
 export type BotStore = Required<
   Pick<

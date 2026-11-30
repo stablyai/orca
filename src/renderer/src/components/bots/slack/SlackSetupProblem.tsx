@@ -114,7 +114,7 @@ function problemWords(
         }),
         next: t(
           'bots.slack.problem.reconnectingNext',
-          'Slack setup starts again by itself once {{host}} is back. You don’t need to start over or paste a token.',
+          'Orca will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
@@ -123,7 +123,7 @@ function problemWords(
         headline: t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName }),
         next: t(
           'bots.slack.problem.offlineNext',
-          'Check that Orca is running on {{host}}, then reconnect. Slack setup starts again once {{host}} is back.',
+          'Check that Orca is running on {{host}}, then reconnect to check Slack again.',
           { host: hostName }
         )
       }

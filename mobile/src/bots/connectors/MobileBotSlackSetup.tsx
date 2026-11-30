@@ -174,6 +174,37 @@ export function MobileBotSlackSetup(props: {
             title={t('bots.slack.setup.settingUp', 'Setting up your Slack app…')}
           />
         )
+      case 'prepare': {
+        const workspace =
+          props.slack.view.status === 'ready'
+            ? slackTeamState(props.slack.view.slack, step.teamId)
+            : null
+        return (
+          <>
+            <SettingsNote>
+              {t(
+                'bots.slack.setup.prepare',
+                'Continue to create or update this bot’s Slack app for {{workspace}}, then approve it in Slack.',
+                {
+                  workspace: (workspace?.state === 'installed' && workspace.teamName) || step.teamId
+                }
+              )}
+            </SettingsNote>
+            <SettingsSection>
+              <ListRow
+                title={
+                  step.update
+                    ? t('bots.slack.connection.update', 'Update in Slack')
+                    : t('bots.slack.setup.continue', 'Continue setup')
+                }
+                accent
+                disabled={!props.online}
+                onPress={() => setup.setUp(step.teamId)}
+              />
+            </SettingsSection>
+          </>
+        )
+      }
       case 'token':
         return (
           <>
@@ -194,7 +225,7 @@ export function MobileBotSlackSetup(props: {
                       )
                   : t(
                       'bots.slack.token.kept',
-                      'Orca Cloud keeps this token encrypted, so your next bots in this workspace need one click.'
+                      'Orca Cloud keeps this token encrypted so your next bots in this workspace can reuse it.'
                     )
               }
             >
