@@ -25,7 +25,8 @@ describe('WslCodexAccountHistoryLaunches', () => {
           result: Promise.resolve(JSON.stringify({ result: 'imported' }))
         }
       },
-      requireRunning: async () => {}
+      requireRunning: async () => {},
+      hasMarkers: async () => false
     }
     const history = new WslCodexAccountHistoryLaunches(dependencies)
     const sourceHome = resolveWslCodexSessionSourceHome(
@@ -80,7 +81,8 @@ describe('WslCodexAccountHistoryLaunches', () => {
           result: Promise.resolve(JSON.stringify({ result: 'imported' }))
         }
       },
-      requireRunning: async () => {}
+      requireRunning: async () => {},
+      hasMarkers: async () => false
     }
     const history = new WslCodexAccountHistoryLaunches(dependencies)
     const target = {
@@ -90,6 +92,7 @@ describe('WslCodexAccountHistoryLaunches', () => {
     }
 
     history.importSource(target)
+    await vi.waitFor(() => expect(signal).toBeDefined())
     history.cancelImports(() => false)
     expect(signal?.aborted).toBe(true)
     finishSetup()

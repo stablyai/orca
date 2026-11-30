@@ -1,4 +1,9 @@
 import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { opendir } from 'node:fs/promises'
+import { posix } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type {
   runCancellableWslGuestNodeHelper,
   runWslGuestNodeHelper
@@ -10,10 +15,34 @@ export type WslHistoryGuestDependencies = {
   runHelper: typeof runWslGuestNodeHelper
   runCancellableHelper: typeof runCancellableWslGuestNodeHelper
   requireRunning: (distro: string) => Promise<void>
+  hasMarkers: (target: WslHistoryStore) => Promise<boolean>
 }
 
 const HELPER_TIMEOUT_MS = 10 * 60_000
 const HELPER_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+
+/** Avoid starting pinned Node merely to discover an empty or absent guest marker directory. */
+export async function hasWslHistoryMarkers(target: WslHistoryStore): Promise<boolean> {
+  const path = toWindowsWslUncPath(
+    posix.join(posix.dirname(target.storeHome), '.local/share/orca/codex-index-pending'),
+    target.distro
+  )
+  await assertWslUncPathRunning(path)
+  const dir = await opendir(path).catch((error: unknown) => {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  })
+  if (!dir) {
+    return false
+  }
+  try {
+    return (await dir.read()) !== null
+  } finally {
+    await dir.close()
+  }
+}
 
 export function historyGuestArgs(
   target: WslHistoryStore,

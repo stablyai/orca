@@ -22,6 +22,8 @@ export class WslGuestRunError extends Error {
 
 // `env` exits 127 if the cached pinned Node disappears.
 const COMMAND_NOT_FOUND_EXIT_CODE = 127
+const GUEST_BUSY_EXIT_CODE = 75
+const PREPARATION_OUTPUT_BYTES = 256 * 1024
 const DIAGNOSTIC_BYTES = 8 * 1024
 
 type HelperArgs = {
@@ -34,6 +36,7 @@ type HelperArgs = {
   /** Throws once the distro stopped; `wsl -d` would boot it again. */
   requireRunning?: () => Promise<void>
   signal?: AbortSignal
+  onStdout?: (chunk: Buffer) => void
 }
 
 type GuestRuntime = { node: string; helpers: Map<string, string> }
@@ -76,22 +79,39 @@ async function runGuest(args: HelperArgs, spec: WslSpec): Promise<string> {
 }
 
 async function prepareGuest(args: HelperArgs, helper: string, key: string): Promise<GuestRuntime> {
+  const deadline = AbortSignal.timeout(180_000)
+  const signal = args.signal ? AbortSignal.any([deadline, args.signal]) : deadline
+  const run = (spec: WslSpec, timeoutMs = 15_000): Promise<string> =>
+    runGuest(
+      { ...args, signal },
+      {
+        ...spec,
+        signal,
+        timeoutMs,
+        maxOutputBytes: PREPARATION_OUTPUT_BYTES
+      }
+    )
   const node = await ensureWslPinnedRuntime(
-    (spec, timeoutMs) => runGuest(args, { ...spec, timeoutMs: timeoutMs ?? 15_000 }),
+    run,
     join(getAppEnvironment().getPath('userData'), 'orcad-artifacts'),
-    AbortSignal.timeout(180_000)
+    signal
   )
-  const guestHelper = await runGuest(args, {
+  const guestHelper = await run({
     program: 'wslpath',
     args: ['-a', '-u', helper],
-    loginPath: 'none',
-    timeoutMs: 15_000
+    loginPath: 'none'
   })
   const entry = resolvedGuests.get(key)
   const resolved = entry?.node === node ? entry : { node, helpers: new Map<string, string>() }
   resolved.helpers.set(helper, guestHelper)
   resolvedGuests.set(key, resolved)
   return resolved
+}
+
+function forgetFailedGuest(key: string, runtime: GuestRuntime, code: number | null): void {
+  if (code !== GUEST_BUSY_EXIT_CODE && resolvedGuests.get(key) === runtime) {
+    resolvedGuests.delete(key)
+  }
 }
 
 function helperArgv(runtime: GuestRuntime, helper: string, args: HelperArgs): string[] {
@@ -120,15 +140,24 @@ export async function runWslGuestNodeHelper(args: HelperArgs): Promise<string> {
     try {
       return await run(cached)
     } catch (error) {
-      if (!(error instanceof WslGuestRunError) || error.code !== COMMAND_NOT_FOUND_EXIT_CODE) {
+      if (!(error instanceof WslGuestRunError) || args.signal?.aborted) {
         throw error
       }
-      if (resolvedGuests.get(key) === cached) {
-        resolvedGuests.delete(key)
+      forgetFailedGuest(key, cached, error.code)
+      if (error.code !== COMMAND_NOT_FOUND_EXIT_CODE) {
+        throw error
       }
     }
   }
-  return run(await prepareGuest(args, helper, key))
+  const prepared = await prepareGuest(args, helper, key)
+  try {
+    return await run(prepared)
+  } catch (error) {
+    if (error instanceof WslGuestRunError && !args.signal?.aborted) {
+      forgetFailedGuest(key, prepared, error.code)
+    }
+    throw error
+  }
 }
 
 export type WslGuestHelperChannel = {
@@ -171,6 +200,7 @@ export async function runCancellableWslGuestNodeHelper(
     signalReady = resolve
   })
   channel.on('data', (chunk: Buffer) => {
+    args.onStdout?.(chunk)
     signalReady(true)
     if (bytes < max) {
       stdout.push(chunk.subarray(0, max - bytes))
@@ -186,8 +216,8 @@ export async function runCancellableWslGuestNodeHelper(
       if (code === 0) {
         resolve(Buffer.concat(stdout).toString('utf8').trim())
       } else {
-        if (code === COMMAND_NOT_FOUND_EXIT_CODE && resolvedGuests.get(key) === runtime) {
-          resolvedGuests.delete(key)
+        if (!args.signal?.aborted) {
+          forgetFailedGuest(key, runtime, code)
         }
         const detail = describeWslProcessFailure({
           code,

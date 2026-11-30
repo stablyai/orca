@@ -4,9 +4,11 @@ import {
   WslGuestRunError
 } from '../../../wsl/execution/wsl-guest-node-helper'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { CodexHistoryPassRequests } from './codex-history-pass-queue'
 import {
+  hasWslHistoryMarkers,
   historyGuestArgs,
   parseHistoryGuestOutput,
   type WslHistoryGuestDependencies,
@@ -25,7 +27,8 @@ export type WslAccountHistoryDependencies = WslHistoryGuestDependencies
 const defaultDependencies: WslAccountHistoryDependencies = {
   runHelper: runWslGuestNodeHelper,
   runCancellableHelper: runCancellableWslGuestNodeHelper,
-  requireRunning: (distro) => assertWslUncPathRunning('', distro)
+  requireRunning: (distro) => assertWslUncPathRunning('', distro),
+  hasMarkers: hasWslHistoryMarkers
 }
 
 const IMPORT_INTERVAL_MS = 10 * 60_000
@@ -95,6 +98,12 @@ export class WslCodexAccountHistoryLaunches {
     this.pump(work)
   }
 
+  visitStore(target: WslHistoryStore): void {
+    const work = this.getWork(target)
+    work.allowHeal = true
+    this.pump(work)
+  }
+
   cancelImports(isCurrent?: (target: WslCodexHistoryImportTarget) => boolean): void {
     for (const work of this.distros.values()) {
       if (work.imported && !isCurrent?.({ ...work.target, sourceHome: work.imported.sourceHome })) {
@@ -117,7 +126,7 @@ export class WslCodexAccountHistoryLaunches {
     const key = target.distro.toLowerCase()
     let work = this.distros.get(key)
     if (!work) {
-      work = { target, passes: 0, pending: new Set(), recover: false, allowHeal: false }
+      work = { target, passes: 0, pending: new Set(), recover: true, allowHeal: false }
       this.distros.set(key, work)
     }
     return work
@@ -152,6 +161,7 @@ export class WslCodexAccountHistoryLaunches {
         work.pending.add(name)
       }
     } catch (error) {
+      work.recover = true
       // A competing migration must not leave the launch in the opposite sharing mode.
       if (error instanceof WslGuestRunError && error.code === PUBLICATION_BUSY_EXIT_CODE) {
         throw new Error('Codex history is busy in this WSL distro. Try launching again.', {
@@ -166,13 +176,15 @@ export class WslCodexAccountHistoryLaunches {
     if (work.passes > 0 || work.importing || work.healing || isHostShuttingDown()) {
       return
     }
-    if (work.allowHeal && work.recover) {
-      this.startHeal(work)
-    } else if (work.requested) {
-      this.startImport(work, work.requested)
-    } else if (work.allowHeal && work.pending.size > 0) {
-      this.startHeal(work)
-    }
+    outsideWslUserAct(() => {
+      if (work.allowHeal && work.recover) {
+        this.startHeal(work)
+      } else if (work.requested) {
+        this.startImport(work, work.requested)
+      } else if (work.allowHeal && work.pending.size > 0) {
+        this.startHeal(work)
+      }
+    })
   }
 
   private startImport(work: DistroHistoryWork, target: WslCodexHistoryImportTarget): void {
@@ -229,27 +241,34 @@ export class WslCodexAccountHistoryLaunches {
 
   private async heal(work: DistroHistoryWork, controller: AbortController): Promise<void> {
     if (work.recover) {
+      const hasMarkers = await this.dependencies.hasMarkers(work.target)
+      controller.signal.throwIfAborted()
+      if (!hasMarkers) {
+        work.pending.clear()
+        work.recover = false
+        return
+      }
       const stdout = await this.dependencies.runHelper({
         ...historyGuestArgs(work.target, this.dependencies, 'pending'),
         signal: controller.signal
       })
       const found = parseHistoryGuestOutput(stdout)
+      controller.signal.throwIfAborted()
       if (!found) {
         return
       }
       work.recover = false
-      for (const name of found.pending) {
-        work.pending.add(name)
-      }
+      work.pending = new Set(found.pending)
     }
     const rollouts = [...work.pending]
     if (rollouts.length === 0) {
       return
     }
-    if (await healWslCodexHistory(work.target, rollouts, this.dependencies, controller)) {
-      for (const name of rollouts) {
-        work.pending.delete(name)
-      }
+    const healed = await healWslCodexHistory(work.target, rollouts, this.dependencies, controller)
+    if (healed) {
+      work.pending.clear()
+    } else {
+      work.recover = true
     }
   }
 }

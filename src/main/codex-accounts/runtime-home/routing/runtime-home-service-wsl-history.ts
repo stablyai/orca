@@ -41,14 +41,14 @@ export abstract class CodexRuntimeHomeWslHistory extends CodexRuntimeHomeSync {
     }
     const linuxPathOf = (home: string): string => parseWslUncPath(home)?.linuxPath ?? home
     const launched = linuxPathOf(runtimeHomePath)
+    const historyStore = { distro, storeHome: linuxPathOf(storeHome) }
     const settings = this.store.getSettings()
     const shared = isCodexHistorySharedAcrossAccounts(settings)
     const run = (accountHome: string, forLaunch: boolean): Promise<void> =>
       this.wslAccountHistory.run(
         {
-          distro,
+          ...historyStore,
           accountHome,
-          storeHome: linuxPathOf(storeHome),
           shared
         },
         { forLaunch }
@@ -69,10 +69,11 @@ export abstract class CodexRuntimeHomeWslHistory extends CodexRuntimeHomeSync {
     const source = resolveWslCodexHistorySource(settings, distro)
     if (shared && source) {
       this.wslAccountHistory.importSource({
-        distro,
-        sourceHome: source,
-        storeHome: linuxPathOf(storeHome)
+        ...historyStore,
+        sourceHome: source
       })
+    } else if (accountHomes.length === 0) {
+      this.wslAccountHistory.visitStore(historyStore)
     }
     return launch
   }

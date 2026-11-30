@@ -15,6 +15,7 @@ const ORCA_STATE = join(homedir(), '.local', 'share', 'orca')
 const IMPORT_STATE = join(ORCA_STATE, 'codex-account-history')
 const PENDING_DIR = join(ORCA_STATE, 'codex-index-pending')
 const PUBLICATION_WAIT_MS = 2_000
+const FOREGROUND_CHECK_MS = 100
 
 async function printResult(result: string): Promise<void> {
   const pending = await listCodexIndexPendingRollouts(PENDING_DIR)
@@ -27,6 +28,62 @@ async function clearMarkers(names: readonly unknown[]): Promise<void> {
     if (typeof name === 'string' && name.startsWith('rollout-') && basename(name) === name) {
       await rm(join(PENDING_DIR, name), { force: true })
     }
+  }
+}
+
+async function serveHealBatch(): Promise<void> {
+  const foreground = new CodexHistoryGuestLock(join(IMPORT_STATE, 'foreground.sqlite'))
+  const lines = createInterface({ input: process.stdin })
+  let check: ReturnType<typeof setInterval> | undefined
+  try {
+    if ((await foreground.run(async () => true)) === null) {
+      process.stdout.write('preempt\n')
+      return
+    }
+    const yieldForLaunch = async (): Promise<void> => {
+      if ((await foreground.run(async () => true)) === null) {
+        clearInterval(check)
+        process.stdout.write('preempt\n')
+      }
+    }
+    check = setInterval(() => {
+      void yieldForLaunch().catch(() => {
+        clearInterval(check)
+        process.stdout.write('preempt\n')
+      })
+    }, FOREGROUND_CHECK_MS)
+    process.stdout.write('ready\n')
+    for await (const line of lines) {
+      const names: unknown = JSON.parse(line)
+      if (Array.isArray(names)) {
+        await clearMarkers(names)
+      }
+    }
+  } finally {
+    clearInterval(check)
+    lines.close()
+    process.stdin.destroy()
+    foreground.close()
+  }
+}
+
+async function runPublicationPass(
+  publication: CodexHistoryGuestLock,
+  mode: string | undefined,
+  home: string,
+  storeHome: string
+): Promise<void | null> {
+  if (mode !== 'share' && mode !== 'unshare') {
+    return publication.run(() => runMetadataPass(mode, home, storeHome))
+  }
+  const foreground = new CodexHistoryGuestLock(
+    join(IMPORT_STATE, 'foreground.sqlite'),
+    PUBLICATION_WAIT_MS
+  )
+  try {
+    return await foreground.run(() => publication.run(() => runMetadataPass(mode, home, storeHome)))
+  } finally {
+    foreground.close()
   }
 }
 
@@ -51,7 +108,7 @@ async function main(): Promise<void> {
       if (mode === 'import' && ended) {
         await importSource(home, storeHome, publication, ended)
       } else {
-        const result = await publication.run(() => runMetadataPass(mode, home, storeHome))
+        const result = await runPublicationPass(publication, mode, home, storeHome)
         if (result === null) {
           process.exitCode = 75
         }
@@ -96,19 +153,7 @@ async function runMetadataPass(
       await printResult('pending')
       break
     case 'heal': {
-      const lines = createInterface({ input: process.stdin })
-      try {
-        process.stdout.write('ready\n')
-        for await (const line of lines) {
-          const names: unknown = JSON.parse(line)
-          if (Array.isArray(names)) {
-            await clearMarkers(names)
-          }
-        }
-      } finally {
-        lines.close()
-        process.stdin.destroy()
-      }
+      await serveHealBatch()
       break
     }
     default:

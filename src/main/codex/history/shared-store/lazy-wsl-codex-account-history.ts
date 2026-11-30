@@ -3,6 +3,7 @@ import type {
   WslCodexAccountHistoryTarget,
   WslCodexHistoryImportTarget
 } from './wsl-codex-account-history'
+import type { WslHistoryStore } from './wsl-codex-history-guest'
 
 /** Lazy wrapper so Windows/WSL Codex account history stays off startup on non-WSL hosts. */
 export class LazyWslCodexAccountHistoryLaunches {
@@ -36,6 +37,14 @@ export class LazyWslCodexAccountHistoryLaunches {
       .then((launches) => launches.importSource(target))
       .catch((error: unknown) => {
         console.warn('[codex-account-history] Loading WSL history import failed:', error)
+      })
+  }
+
+  visitStore(target: WslHistoryStore): void {
+    void this.load()
+      .then((launches) => launches.visitStore(target))
+      .catch((error: unknown) => {
+        console.warn('[codex-account-history] Loading WSL history recovery failed:', error)
       })
   }
 
