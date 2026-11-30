@@ -64,11 +64,8 @@ function restartFailed(id: string): StructuredAgentSessionRequestFailure {
   } as unknown as StructuredAgentSessionRequestFailure
 }
 
-function workerMail(database: OrchestrationDb): number {
-  const row = database.db
-    .prepare('SELECT COUNT(*) AS n FROM messages WHERE from_handle = ?')
-    .get(HANDLE) as { n: number }
-  return row.n
+function mailCount(database: OrchestrationDb): number {
+  return (database.db.prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n
 }
 
 const deps = (database: OrchestrationDb) => ({
@@ -86,7 +83,7 @@ it('fails a proven-exited worker once on repeated restart failures, so the Task 
   }
 
   expect(database.getDispatchContextById(dispatchId)?.status).toBe('failed')
-  expect(workerMail(database)).toBe(1)
+  expect(mailCount(database)).toBe(1)
   const retry = database.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
@@ -107,4 +104,5 @@ it('never settles a worker whose agent may still be running', async () => {
   await escalateChatWorkerError(restartFailed('req-1'), deps(database), restart)
 
   expect(database.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+  expect(mailCount(database)).toBe(1)
 })
