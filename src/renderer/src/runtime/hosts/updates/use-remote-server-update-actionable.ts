@@ -24,3 +24,14 @@ export function useRemoteServerUpdateActionable(): (
       !withdrawn.has(entry.environmentId)
   }, [key])
 }
+
+/** Whether a server's pairing was revoked, replaced, or retired and needs re-pairing. */
+export function useRemoteServerUpdateWithdrawn(): (
+  entry: RemoteServerUpdateEntry | undefined
+) => boolean {
+  const key = useAppStoreWithHostStatuses(selectWithdrawnKey)
+  return useMemo(() => {
+    const withdrawn = new Set(key.split('\n'))
+    return (entry) => entry !== undefined && withdrawn.has(entry.environmentId)
+  }, [key])
+}

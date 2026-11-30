@@ -4,6 +4,7 @@ import type {
   RuntimeEnvironmentStatus,
   RuntimeHostBlockedReason
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { RemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
 
@@ -89,7 +90,7 @@ const refusedEntries = [
   automatic('example-replaced', 'available')
 ]
 
-// Revoked and replaced servers keep their last facts but offer no Update or Retry.
+// Revoked and replaced servers show a muted "Re-pair needed" status and offer no Update or Retry.
 export const refusedServers = defineFixture({
   width: 640,
   store: {
@@ -98,6 +99,44 @@ export const refusedServers = defineFixture({
     runtimeStatusByEnvironmentId: new Map([
       ['example-revoked', refused('example-revoked', 'access-revoked')],
       ['example-replaced', refused('example-replaced', 'server-replaced')]
+    ]),
+    refreshRemoteServerUpdates: async () => {}
+  },
+  render: () => <RemoteServerUpdateDialog />
+})
+
+function reachable(id: string, appVersion: string): RuntimeEnvironmentStatus {
+  const { result } = createCompatibleRuntimeStatusResponse(`${id}-runtime`)
+  return { status: { ...result, appVersion }, checkedAt: 2 }
+}
+
+const retryableEntries: RemoteServerUpdateEntry[] = [
+  {
+    ...automatic('example-build', 'failed'),
+    currentVersion: '1.4.276',
+    targetVersion: '1.4.280',
+    runtimeId: 'example-build-runtime',
+    error: 'Download failed'
+  },
+  {
+    ...automatic('example-staging', 'available'),
+    currentVersion: '1.4.280',
+    targetVersion: '1.5.0-rc.1',
+    runtimeId: 'example-staging-runtime',
+    checkOptions: { includePrerelease: true, includePerfPrerelease: false }
+  }
+]
+
+// Retryable failed server after a later status refresh: preserves failed badge, reason, and Retry
+// while showing the refreshed version alongside an untouched second server.
+export const retryableFailedAfterRefresh = defineFixture({
+  width: 640,
+  store: {
+    remoteServerUpdateDialogOpen: true,
+    remoteServerUpdates: new Map(retryableEntries.map((entry) => [entry.environmentId, entry])),
+    runtimeStatusByEnvironmentId: new Map([
+      ['example-build', reachable('example-build', '1.4.276')],
+      ['example-staging', reachable('example-staging', '1.4.280')]
     ]),
     refreshRemoteServerUpdates: async () => {}
   },
