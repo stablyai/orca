@@ -68,7 +68,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       notices: chatNotices,
       workspacePending: pending = false,
       launchPrompt,
-      conversationId
+      conversationId,
+      keepsDictationAsDraft: keepsDraft
     },
     ref
   ): React.JSX.Element {
@@ -326,7 +327,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         agent,
         disabled,
         sendHeld,
-        autoSendTo: launchPrompt ? null : JSON.stringify([targetKey, conversationId ?? null]),
+        autoSendTo:
+          launchPrompt || keepsDraft ? null : JSON.stringify([targetKey, conversationId ?? null]),
         ...picker,
         structuredTransport,
         sendStructured,

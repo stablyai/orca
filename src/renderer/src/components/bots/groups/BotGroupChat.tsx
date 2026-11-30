@@ -424,6 +424,7 @@ export function BotGroupChat({
             recallSource={recallSource}
             onStop={stopAll}
             notices={notices}
+            keepsDictationAsDraft
           />
         </NativeChatDock>
       </NativeChatSurface>
