@@ -47,7 +47,8 @@ function parseCanonicalQuestionsInput(input: unknown): AskPrompt | null {
         header: 'header' in raw && typeof raw.header === 'string' ? raw.header : undefined,
         multiSelect,
         options,
-        ...(!multiSelect && askOptionsHavePreview(rawOptions) ? { hasPreviews: true } : {})
+        ...(!multiSelect && askOptionsHavePreview(rawOptions) ? { hasPreviews: true } : {}),
+        ...('required' in raw && raw.required === true ? { required: true } : {})
       })
     }
   }
@@ -81,7 +82,8 @@ function parseOptions(raw: unknown, multiSelect: boolean): AskOption[] {
             'description' in option && typeof option.description === 'string'
               ? option.description
               : undefined,
-          ...(preview ? { preview } : {})
+          ...(preview ? { preview } : {}),
+          ...('recommended' in option && option.recommended === true ? { recommended: true } : {})
         }
       }
       return null
