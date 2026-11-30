@@ -18,7 +18,8 @@ import {
   type RetainedWorkerAuthority
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
-import { assertWorkspaceAdmits, type WorkspaceAdmission } from './worker-workspace-exclusivity'
+import { admitWorkspaceStart, storedStartOptions } from './worker-workspace-exclusivity'
+import type { WorkspaceAdmission } from './worker-workspace-exclusivity'
 
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
@@ -36,8 +37,8 @@ export function createStartingWorkerDispatch(
     taskDeps?: string[]
     taskParentId?: string
     startOptions: unknown
-    /** The existing workspace this start lands in; checked against its holders before acceptance. */
-    workspaceAdmission?: Omit<WorkspaceAdmission, 'continuing'>
+    /** The workspace this start lands in; checked against its holders before acceptance. */
+    workspaceAdmission?: Omit<WorkspaceAdmission, 'continuing' | 'retryOf'>
     launchTokenHash?: string
     retryOf?: string
     runtimeEpoch?: string
@@ -163,12 +164,7 @@ export function createStartingWorkerDispatch(
         { effectsApplied: false }
       )
     }
-    if (params.workspaceAdmission) {
-      assertWorkspaceAdmits(this, {
-        ...params.workspaceAdmission,
-        continuing: [params.followUpOf, creatorDispatchId].filter((id): id is string => !!id)
-      })
-    }
+    const exclusiveWorkspace = admitWorkspaceStart(this, params)
     const accepting = params.mutationReceipt ?? params.acceptedBy
     if (accepting) {
       this.db
@@ -222,7 +218,11 @@ export function createStartingWorkerDispatch(
            dispatch_id, runtime_epoch, state, stage, start_options
          ) VALUES (?, ?, 'starting', 'accepted', ?)`
       )
-      .run(id, params.runtimeEpoch ?? null, JSON.stringify(params.startOptions))
+      .run(
+        id,
+        params.runtimeEpoch ?? null,
+        storedStartOptions(params.startOptions, exclusiveWorkspace)
+      )
     if (retained) {
       const { authority } = retained
       this.prepareStartingWorkerAuthority({

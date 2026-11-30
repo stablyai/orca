@@ -33,6 +33,7 @@ import { prepareFederatedAttachmentAuthority } from './federation-attachment-aut
 import { resolveRpcWorkspaceCreatorProvenance } from '../../rpc/callers/workspace-creator-context'
 import { claimTerminalForRemoteAttach } from '../db/worker-dispatch/worker-terminal-claim'
 import { refuseUninstalledWorkerAgent } from '../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
+import { reserveRemoteAttachmentWorkspace } from '../db/worker-dispatch/worker-workspace-exclusivity'
 
 export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
   defineOrchestrationMethod({
@@ -160,6 +161,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               `Worktree ${params.worktree} was not found on the selected worker server.`
             )
           })
+          // Before any terminal: refused while another worker keeps this workspace to itself.
+          reserveRemoteAttachmentWorkspace(db, params.dispatchId, worktree.id)
           effects.push(
             { kind: 'worktree', action: 'reused', id: worktree.id },
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }

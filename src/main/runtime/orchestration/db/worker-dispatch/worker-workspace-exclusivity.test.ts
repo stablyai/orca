@@ -8,6 +8,7 @@ import { getPendingWorkerStartRecovery } from '../../../rpc/orchestration/mutati
 import { recordWorkerResumeSession } from '../dispatch-context/worker-follow-up-lineage'
 import { claimWorkerRestartResume, rebindRestartedWorkerTerminal } from './worker-restart-resume'
 import { settleRestartCutWorkerStart } from './restart-cut-worker-start'
+import { reserveRemoteAttachmentWorkspace } from './worker-workspace-exclusivity'
 
 const A = 'repo::/work/a'
 const B = 'repo::/work/b'
@@ -40,6 +41,7 @@ type Start = {
   taskId?: string
   retryOf?: string
   requestId?: string
+  reusedTerminal?: string
 }
 
 function start(db: OrchestrationDb, request: Start) {
@@ -51,11 +53,8 @@ function start(db: OrchestrationDb, request: Start) {
     ...(request.taskId ? { taskId: request.taskId } : { taskSpec: 'edit the workspace' }),
     taskRunId: request.runId,
     retryOf: request.retryOf,
-    startOptions: {
-      resolvedWorktreeId: worktreeId,
-      ...(exclusive ? { exclusiveWorkspace: true } : {})
-    },
-    workspaceAdmission: { worktreeId, exclusive },
+    startOptions: { resolvedWorktreeId: worktreeId },
+    workspaceAdmission: { worktreeId, exclusive, reusedTerminalHandle: request.reusedTerminal },
     runtimeEpoch: 'runtime-1',
     ...(request.requestId
       ? {
@@ -141,12 +140,8 @@ describe('exclusive workspace admission', () => {
     expect(refusal(() => start(db, { runId: two }))).toMatchObject({ code: 'workspace_reserved' })
     db.settleWorkerTerminalRelease(requested.resource!.id, holder.dispatch.id)
 
-    const retry = {
-      runId: one,
-      taskId: holder.task.id,
-      retryOf: holder.dispatch.id,
-      exclusive: true
-    }
+    // Not asked again: the retry of an exclusive start stays exclusive.
+    const retry = { runId: one, taskId: holder.task.id, retryOf: holder.dispatch.id }
     const successor = start(db, { ...retry, requestId: 'retry-1' })
     // The same request finds its accepted Dispatch; any other request is refused.
     expect(refusal(() => start(db, { ...retry, requestId: 'retry-1' }))).toMatchObject({
@@ -156,10 +151,63 @@ describe('exclusive workspace admission', () => {
     expect(getPendingWorkerStartRecovery(receipt.method, receipt.receipt)).toEqual({
       dispatchId: successor.dispatch.id
     })
-    expect(refusal(() => start(db, { runId: two, exclusive: true }))).toMatchObject({
+    expect(refusal(() => start(db, { runId: two }))).toMatchObject({
       code: 'workspace_reserved',
       data: { dispatchId: successor.dispatch.id }
     })
+  })
+
+  it('keeps the reservation when the terminal of a settled exclusive worker is reused', () => {
+    const db = open()
+    const one = run(db, 'one')
+    const two = run(db, 'two')
+    const holder = start(db, { runId: one, exclusive: true })
+    placeReady(db, holder.dispatch.id)
+    const terminal = db.getWorkerTerminalResourceByOwner(holder.dispatch.id)!.terminal_handle
+    fail(db, holder.task.id, holder.dispatch.id)
+
+    const reuse = start(db, { runId: two, reusedTerminal: terminal })
+    expect(
+      db.db
+        .prepare(`SELECT json_extract(start_options, '$.exclusiveWorkspace') AS exclusive
+                    FROM worker_dispatches WHERE dispatch_id = ?`)
+        .get(reuse.dispatch.id)
+    ).toEqual({ exclusive: 1 })
+    expect(refusal(() => start(db, { runId: two }))).toMatchObject({ code: 'workspace_reserved' })
+  })
+
+  it('holds a workspace for a worker a paired Orca attached here, and refuses one beside a holder', () => {
+    const db = open()
+    const one = run(db, 'one')
+    const attach = (dispatchId: string) => {
+      db.createRemoteDispatchAttachment({
+        dispatchId,
+        taskId: `task_${dispatchId}`,
+        homePeerFingerprint: 'home',
+        protocolVersion: 1,
+        runtimeEpoch: 'runtime-1',
+        mutationReceipt: {
+          callerFingerprint: 'home',
+          requestId: dispatchId,
+          method: 'orchestration.federationAttachStart',
+          payloadHash: dispatchId
+        }
+      })
+    }
+    attach('ctx_attached')
+    reserveRemoteAttachmentWorkspace(db, 'ctx_attached', A)
+    expect(refusal(() => start(db, { runId: one, exclusive: true }))).toMatchObject({
+      code: 'workspace_reserved',
+      data: { dispatchId: 'ctx_attached' }
+    })
+
+    const holder = start(db, { runId: one, worktreeId: B, exclusive: true })
+    attach('ctx_beside')
+    expect(refusal(() => reserveRemoteAttachmentWorkspace(db, 'ctx_beside', B))).toMatchObject({
+      code: 'workspace_reserved',
+      data: { dispatchId: holder.dispatch.id }
+    })
+    expect(db.getRemoteDispatchAttachment('ctx_beside')?.worktree_id).toBeNull()
   })
 
   it('refuses an exclusive start beside a shared worker, and leaves shared starts as they are', () => {
