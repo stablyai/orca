@@ -160,7 +160,11 @@ export function addHostSectionRows(args: {
   // Each host's last emitted header path, so a sibling group repeats only what differs.
   const emittedPathByHostId = new Map<ExecutionHostId, string[]>()
   const flushUnusedPendingRows = (rows: readonly Extract<Row, { type: 'header' }>[]): void => {
-    const unused = rows.filter((row) => !usedPendingRows.has(row))
+    // An empty project group has no row to name its host, so no section can hold it (#53176).
+    const unused = rows.filter(
+      (row) =>
+        !usedPendingRows.has(row) && !(getProjectGroupHeaderDepth(row) !== null && row.count === 0)
+    )
     if (unused.length === 0) {
       return
     }
