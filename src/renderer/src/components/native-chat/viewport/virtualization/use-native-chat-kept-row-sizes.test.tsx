@@ -22,6 +22,18 @@ type FakeVirtualizer = {
   indexFromElement: (el: Element) => number
   getVirtualItems: () => VirtualItem[]
   measure: ReturnType<typeof vi.fn>
+  setVirtualItems: (next: VirtualItem[]) => void
+}
+
+function asVirtualizer(fake: FakeVirtualizer): Virtualizer<HTMLDivElement, Element> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements every Virtualizer field read by kept-row-sizes helpers
+  return fake as unknown as Virtualizer<HTMLDivElement, Element>
+}
+
+function makeResizeEntry(blockSize: number): ResizeObserverEntry {
+  const entry = { borderBoxSize: [{ blockSize, inlineSize: 800 }] }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TanStack measureElement reads only entry.borderBoxSize[0].blockSize
+  return entry as unknown as ResizeObserverEntry
 }
 
 function makeItem(index: number, key: string, size: number): VirtualItem {
@@ -40,7 +52,7 @@ function createFakeVirtualizer(initialItems: VirtualItem[]): FakeVirtualizer {
     initialItems.map((item) => [item.key, item.size])
   )
   let currentItems = initialItems.slice()
-  const virtualizer: FakeVirtualizer = {
+  return {
     itemSizeCache,
     measurementsCache: initialItems.slice(),
     options: {
@@ -52,13 +64,11 @@ function createFakeVirtualizer(initialItems: VirtualItem[]): FakeVirtualizer {
     getVirtualItems: () => currentItems,
     measure: vi.fn(() => {
       itemSizeCache.clear()
-    })
-  }
-  return Object.assign(virtualizer, {
+    }),
     setVirtualItems(next: VirtualItem[]) {
       currentItems = next
     }
-  })
+  }
 }
 
 function Harness({
@@ -77,17 +87,14 @@ function Harness({
   width?: number
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  syncVirtualizerKeptRowSizesOnSwap(
-    virtualizer as unknown as Virtualizer<HTMLDivElement, Element>,
-    transcriptKey,
-    kept
-  )
+  const handle = asVirtualizer(virtualizer)
+  syncVirtualizerKeptRowSizesOnSwap(handle, transcriptKey, kept)
   useNativeChatKeptRowSizesEffects({
     kept,
     keepRows,
     transcriptKey,
     scrollRef,
-    virtualizer: virtualizer as unknown as Virtualizer<HTMLDivElement, Element>,
+    virtualizer: handle,
     virtualItems
   })
   return (
@@ -122,26 +129,16 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     )
     expect(virtualizer.measure).not.toHaveBeenCalled()
 
-    // Measure both seeded rows via ResizeObserver before scrolling away and hiding.
     for (const row of initialRows) {
       const el = document.createElement('div')
       el.setAttribute('data-index', String(row.index))
-      measureNativeChatRowElement(
-        el,
-        {
-          borderBoxSize: [{ blockSize: row.size, inlineSize: 800 }]
-        } as unknown as ResizeObserverEntry,
-        virtualizer as unknown as Virtualizer<HTMLDivElement, Element>
-      )
+      measureNativeChatRowElement(el, makeResizeEntry(row.size), asVirtualizer(virtualizer))
     }
 
-    // User scrolled to a later range before hiding the Activity boundary.
     const scrolledRows = [makeItem(2, 'r2', 160), makeItem(3, 'r3', 180)]
     virtualizer.itemSizeCache.set('r2', 160)
     virtualizer.itemSizeCache.set('r3', 180)
-    ;(
-      virtualizer as FakeVirtualizer & { setVirtualItems: (items: VirtualItem[]) => void }
-    ).setVirtualItems(scrolledRows)
+    virtualizer.setVirtualItems(scrolledRows)
 
     rerender(
       <Activity mode="hidden">
@@ -166,7 +163,6 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       </Activity>
     )
 
-    // Revealing the same transcriptKey must not re-run the initial kept-row check or wipe sizes.
     expect(virtualizer.measure).not.toHaveBeenCalled()
     expect(virtualizer.itemSizeCache.get('r2')).toBe(160)
     expect(virtualizer.itemSizeCache.get('r3')).toBe(180)
@@ -189,11 +185,8 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     )
     expect(virtualizer.measure).not.toHaveBeenCalled()
 
-    // r0 leaves the visible range before ResizeObserver ever delivers an entry for it.
     const shiftedRows = [makeItem(1, 'r1', 140), makeItem(2, 'r2', 100)]
-    ;(
-      virtualizer as FakeVirtualizer & { setVirtualItems: (items: VirtualItem[]) => void }
-    ).setVirtualItems(shiftedRows)
+    virtualizer.setVirtualItems(shiftedRows)
     rerender(
       <Harness
         virtualizer={virtualizer}
@@ -224,19 +217,11 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
       />
     )
 
-    // Only a0 receives a real ResizeObserver measurement; a1 remains an unverified seed.
     const el0 = document.createElement('div')
     el0.setAttribute('data-index', '0')
-    measureNativeChatRowElement(
-      el0,
-      { borderBoxSize: [{ blockSize: 110, inlineSize: 800 }] } as unknown as ResizeObserverEntry,
-      virtualizer as unknown as Virtualizer<HTMLDivElement, Element>
-    )
+    measureNativeChatRowElement(el0, makeResizeEntry(110), asVirtualizer(virtualizer))
 
-    // Swap to chat-b: only verified row a0 should be persisted for chat-a.
-    ;(
-      virtualizer as FakeVirtualizer & { setVirtualItems: (items: VirtualItem[]) => void }
-    ).setVirtualItems(chatBRows)
+    virtualizer.setVirtualItems(chatBRows)
     rerender(
       <Harness
         virtualizer={virtualizer}
