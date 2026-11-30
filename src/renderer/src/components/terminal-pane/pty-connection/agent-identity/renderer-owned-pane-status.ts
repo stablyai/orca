@@ -73,10 +73,13 @@ export function installRendererOwnedPaneStatus(session: ConnectPanePtySession): 
       session.requiresFreshWorkingForAgentTaskCompleteNotification = false
     }
     const storedStatus = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
-    const notificationPayload =
-      typeof storedStatus?.stateStartedAt === 'number'
-        ? { ...statusPayload, stateStartedAt: storedStatus.stateStartedAt }
-        : statusPayload
+    const notificationPayload = {
+      ...statusPayload,
+      ...(storedStatus?.programStatus ? { programStatus: storedStatus.programStatus } : {}),
+      ...(typeof storedStatus?.stateStartedAt === 'number'
+        ? { stateStartedAt: storedStatus.stateStartedAt }
+        : {})
+    }
     // Why: hook lifecycle owns deferred side effects even when alerts are disabled.
     session.agentCompletionCoordinator.observeHookStatus(notificationPayload)
     if (payload.state === 'working' && session.pendingTerminalBellNotification) {

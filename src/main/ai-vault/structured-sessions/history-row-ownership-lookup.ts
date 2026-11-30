@@ -1,4 +1,5 @@
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import {
@@ -107,4 +108,21 @@ for (const { definition, sessionHistory } of STRUCTURED_AGENT_RUNTIME_METADATA) 
 
 export function historyRowOwners(rowAgent: string): readonly StructuredAgentId[] {
   return HISTORY_ROW_OWNERS.get(rowAgent) ?? []
+}
+
+/** Match path-derived ownership only within the request's local or WSL distro namespace. */
+export function ownershipMatchesResumePath(
+  ownership: Pick<StructuredProviderSessionOwnership, 'providerSessionId' | 'wslDistro'>,
+  filePath: string
+): boolean {
+  const requestDistro = parseWslUncPath(filePath)?.distro.toLowerCase() ?? null
+  if ((ownership.wslDistro?.toLowerCase() ?? null) !== requestDistro) {
+    return false
+  }
+  const segments = filePath.split(/[\\/]/)
+  const fileName = segments.at(-1) ?? ''
+  return (
+    fileName.includes(ownership.providerSessionId) ||
+    segments.at(-2) === ownership.providerSessionId
+  )
 }

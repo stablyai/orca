@@ -121,17 +121,24 @@ async function installMainWindowCoreServices(
       rendererCheckpoint: state.core.rendererCheckpoint ?? undefined
     },
     state.core.pluginService ?? undefined,
-    state.core.pluginMarketplaceService && state.core.pluginMarketplaceInstaller
-      ? {
-          marketplace: state.core.pluginMarketplaceService,
-          installer: state.core.pluginMarketplaceInstaller,
-          ...(state.core.pluginAutoUpdater ? { autoUpdater: state.core.pluginAutoUpdater } : {}),
-          ...(state.core.pluginInstallStatsService
-            ? { installStats: state.core.pluginInstallStatsService }
-            : {}),
-          ...(state.core.pluginUpdateReviewNotices
-            ? { reviewNotices: state.core.pluginUpdateReviewNotices }
-            : {})
+    state.core.ensurePluginMarketplaceServices
+      ? async () => {
+          const ensure = state.core.ensurePluginMarketplaceServices
+          if (!ensure) {
+            throw new Error('Plugin marketplace services are not available')
+          }
+          const { marketplace, installer } = await ensure()
+          return {
+            marketplace,
+            installer,
+            ...(state.core.pluginAutoUpdater ? { autoUpdater: state.core.pluginAutoUpdater } : {}),
+            ...(state.core.pluginInstallStatsService
+              ? { installStats: state.core.pluginInstallStatsService }
+              : {}),
+            ...(state.core.pluginUpdateReviewNotices
+              ? { reviewNotices: state.core.pluginUpdateReviewNotices }
+              : {})
+          }
         }
       : undefined
   )

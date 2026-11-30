@@ -194,6 +194,8 @@ export default function BrowserTab({
       )}
       {!isPinned && (
         <button
+          type="button"
+          aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
           className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
             isActive
               ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
