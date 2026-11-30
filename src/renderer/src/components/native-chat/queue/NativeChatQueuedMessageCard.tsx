@@ -343,7 +343,13 @@ export function NativeChatQueuedMessageCard({
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 <span className="flex items-center gap-2">
-                  <span>{failed && !sendNow.interrupts ? caption : sendNow.hint}</span>
+                  <span>
+                    {failed
+                      ? sendNow.interrupts
+                        ? `${caption} ${sendNow.hint}.`
+                        : caption
+                      : sendNow.hint}
+                  </span>
                   {showsSteerShortcut ? (
                     <ShortcutKeyCombo keys={isMac ? ['⌘', '⇧', '⏎'] : ['Ctrl', 'Shift', 'Enter']} />
                   ) : null}
