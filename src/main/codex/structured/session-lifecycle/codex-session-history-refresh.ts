@@ -33,6 +33,7 @@ export async function refreshCodexSessionHistory(
         signal: rpc.signal,
         onSkipped: input.onSkipped,
         assertCurrent: input.assertCurrent,
+        liveTurns: true,
         timeoutMs: 15_000,
         logger
       })

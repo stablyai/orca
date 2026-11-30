@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { refreshCodexSessionHistory } from '../../../../codex/structured/session-lifecycle/codex-session-history-refresh'
+import * as codexProvider from '../../../../codex/structured/session-lifecycle/codex-provider-session-rename'
 import { REST_TEST_CALLER } from './structured-agent-session-rest-test-rig.test-fixture'
 import {
   HOST_TEST_SESSION as SESSION,
@@ -10,6 +12,67 @@ import {
   adoptedHistoryChat as adoptedChat,
   historyTurn as turn
 } from './structured-agent-session-history-refresh.test-fixture'
+
+it('keeps a partially answered Codex turn running until a later refresh sees it finish', async () => {
+  const { rig, refresh } = await adoptedChat()
+  const complete = turn(1, 'final answer')
+  let current: { status: string; completedAt?: number } & Omit<
+    ReturnType<typeof turn>,
+    'status' | 'completedAt'
+  > = {
+    ...complete,
+    status: 'inProgress',
+    completedAt: undefined,
+    items: turn(1, 'partial answer').items
+  }
+  const probe = vi
+    .spyOn(codexProvider, 'runCodexProviderAppServer')
+    .mockImplementation(async (_record, _invocation, options, body) =>
+      body(
+        {
+          signal: options.signal,
+          request: async () => ({ data: [current, turn(0)], nextCursor: null }),
+          notify: () => {}
+        },
+        rig.root
+      )
+    )
+  try {
+    rig.host.deps.adapter.refreshHistory = (input) =>
+      refreshCodexSessionHistory(input, {
+        resolveWorkspacePath: async () => rig.root,
+        resolveLaunchArgs: () => [],
+        resolveCommand: async () => {
+          throw new Error('a test probe must not launch Codex')
+        }
+      })
+    const read = async () => (await readTestHostJournal(rig.host, SESSION)).items
+    const lifecycle = async () =>
+      (await read()).find(({ body }) => body.kind === 'turn' && body.turnId === 'turn-1')
+    await refresh()
+    const running = await lifecycle()
+    expect(running?.body).toMatchObject({ state: 'running' })
+    current = complete
+    await refresh()
+    expect(await lifecycle()).toMatchObject({
+      itemId: running!.itemId,
+      body: { state: 'completed', outcome: 'success' }
+    })
+    const answers = (await read()).flatMap(({ body }) =>
+      body.kind === 'message' && body.role === 'assistant'
+        ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+        : []
+    )
+    expect(answers).toEqual(['synthetic answer 0', 'final answer'])
+    const { journal } = await rig.host.conversation(SESSION)
+    const cursor = journal.physicalCursor()
+    await refresh()
+    expect(journal.physicalCursor()).toEqual(cursor)
+  } finally {
+    probe.mockRestore()
+    await rig.dispose()
+  }
+})
 
 it('returns local history before a blocked external read', async () => {
   const { rig, source, append } = await adoptedChat()
