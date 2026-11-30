@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ClipboardPaste, Image, Monitor, Paperclip, Plus } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
@@ -131,6 +131,12 @@ export function TerminalMoreKeysSheet({
   const t = useMobileTranslation()
   // Pickers and modals open after the sheet is gone so they never stack under it.
   const afterCloseRef = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    // A phone reopen interrupts the close, so its deferred action no longer belongs to this sheet.
+    if (showClose && visible) {
+      afterCloseRef.current = null
+    }
+  }, [showClose, visible])
   const closeThen = (action: () => void) => {
     if (showClose && afterCloseRef.current) {
       return

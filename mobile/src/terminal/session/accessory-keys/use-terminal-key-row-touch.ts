@@ -102,6 +102,7 @@ export function useTerminalKeyRowTouch({
 
   return {
     shown,
+    cancelPresses,
     rowTouchHandlers: {
       onTouchStart: (event: GestureResponderEvent) => {
         const { pageX, pageY } = touchPoint(event, vertical)

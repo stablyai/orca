@@ -20,7 +20,6 @@ export function usePhoneDockKeyPresses({
   touch,
   keyboardPresses,
   keyboardHold,
-  cancelAccessoryRepeat,
   ownsDelete,
   regionRef,
   moreRef
@@ -28,7 +27,6 @@ export function usePhoneDockKeyPresses({
   touch: KeyRowTouch
   keyboardPresses: ReturnType<typeof useKeyboardButtonPresses>
   keyboardHold: ReturnType<typeof useKeyboardHoldRelease>
-  cancelAccessoryRepeat: () => void
   /** ⌫ is in the open keys, not the bar. */
   ownsDelete: boolean
   regionRef: RefObject<unknown>
@@ -38,15 +36,16 @@ export function usePhoneDockKeyPresses({
   // Keyboard presses begun here, which an end must clear too, or they'd swallow the next press.
   const pressedRef = useRef(new Set<string>())
   const dropPress = keyboardHold.drop
+  const { cancelPresses } = touch
   const endPresses = useCallback(() => {
-    cancelAccessoryRepeat()
+    cancelPresses()
     for (const id of [...HELD_IDS, ...pressedRef.current]) {
       if (id !== 'backspace' || ownsDeleteRef.current) {
         dropPress(id)
       }
     }
     pressedRef.current.clear()
-  }, [cancelAccessoryRepeat, dropPress])
+  }, [cancelPresses, dropPress])
   const endPressesRef = useRef(endPresses)
   useLayoutEffect(() => {
     ownsDeleteRef.current = ownsDelete

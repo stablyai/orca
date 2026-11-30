@@ -147,7 +147,6 @@ export function MobileTerminalPhoneDockKeys({
     touch,
     keyboardPresses,
     keyboardHold,
-    cancelAccessoryRepeat,
     ownsDelete: showDelete,
     regionRef,
     moreRef

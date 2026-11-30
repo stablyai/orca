@@ -333,6 +333,37 @@ it('frees a shortcut whose Space release lands elsewhere, sending nothing there'
   expect(sent).toEqual(['\x03', '\x03'])
 })
 
+it('drops the trailing Space click after a resize and accepts the next press', () => {
+  const { sent } = renderDock()
+  const ctrlC = key('Control C', dock())
+  act(() => {
+    ctrlC.focus()
+    ctrlC.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+  })
+  expect(sent).toEqual(['\x03'])
+
+  const width = vi.spyOn(document.documentElement, 'clientWidth', 'get')
+  width.mockReturnValue(document.documentElement.clientWidth + 100)
+  try {
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(key('Control C', dock())).toBe(ctrlC)
+    act(() => {
+      ctrlC.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }))
+      ctrlC.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+    })
+    expect(sent).toEqual(['\x03'])
+    pressSpaceKey(ctrlC)
+    expect(sent).toEqual(['\x03', '\x03'])
+  } finally {
+    width.mockRestore()
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+  }
+})
+
 it('sends the other keys with their sequences: Esc, Tab, Shift Tab, Home, F12', () => {
   const { sent } = renderDock()
   for (const label of ['Escape', 'Tab', 'Shift Tab', 'Home', 'Page up', 'F12', 'Space']) {
