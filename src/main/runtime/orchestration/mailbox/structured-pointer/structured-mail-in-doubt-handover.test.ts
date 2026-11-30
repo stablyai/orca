@@ -94,6 +94,7 @@ function createHarness(
   options?: {
     unresolvedCustody?: (mailboxHandle: string) => 'elsewhere' | 'unverifiable'
     resolveOverride?: (mailboxHandle: string) => { sessionId: string; dispatchId: null } | null
+    reportItem?: () => Promise<null>
   }
 ) {
   const sends: RecordedSend[] = []
@@ -162,6 +163,7 @@ function createHarness(
       return owner ? { sessionId: owner, dispatchId: null } : null
     },
     unresolvedCustody: options?.unresolvedCustody,
+    reportItem: options?.reportItem,
     getCliCommand: () => 'orca',
     senderSnapshot: () => ({ name: 'Worker', agent: null }),
     host
@@ -277,7 +279,9 @@ async function checkRunAsSession(
     expect(typeof entry).toBe('object')
     expect(entry).not.toBeNull()
     expect(entry).not.toHaveProperty('whole_offer_operation_id')
-    if (typeof entry === 'object' && entry !== null && 'id' in entry) {
+    if (typeof entry === 'object' && entry !== null && 'id' in entry && 'body' in entry) {
+      expect(typeof entry.body).toBe('string')
+      expect(String(entry.body)).toContain('secret-whole-body-payload')
       ids.push(String(entry.id))
     }
   }
@@ -655,6 +659,28 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
 
     const db2 = openDb(dbPath)
     expect(readWholeOfferOpId(db2, message.id)).toBe(movedOpId)
+  })
+
+  it('re-reads whole_offer_operation_id after awaiting reportItem so a concurrent whole offer forces a pointer', async () => {
+    const db = openDb()
+    const { mailbox, message } = createRunAndMessage(db, SESSION_B)
+    const concurrentOp = 'op-concurrent-whole-during-report-item'
+    const h = createHarness(db, {
+      reportItem: async () => {
+        await Promise.resolve()
+        db.db
+          .prepare('UPDATE messages SET whole_offer_operation_id = ? WHERE id = ?')
+          .run(concurrentOp, message.id)
+        return null
+      }
+    })
+    h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    await h.drain(mailbox)
+
+    expect(h.sends).toHaveLength(1)
+    expect(h.sends[0]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h.sends[0]!, message.id, 'secret-whole-body-payload')
+    expect(readWholeOfferOpId(db, message.id)).toBe(concurrentOp)
   })
 
   describe('controls', () => {

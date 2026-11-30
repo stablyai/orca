@@ -111,7 +111,7 @@ class OrchestrationDbCore {
                  UPDATE messages SET whole_offer_operation_id =
                    (SELECT s.operation_id FROM structured_mail_sends s
                      WHERE s.message_id = messages.id
-                     ORDER BY (s.mailbox_handle = messages.to_handle) DESC, s.minted_at_ms ASC
+                     ORDER BY s.minted_at_ms ASC
                      LIMIT 1)
                  WHERE id IN (SELECT message_id FROM structured_mail_sends);
                  COMMIT;`
