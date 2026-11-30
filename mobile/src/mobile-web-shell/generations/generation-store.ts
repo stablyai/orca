@@ -15,6 +15,7 @@ import {
 import { createGenerationCommit } from './generation-commit'
 import { createOrphanStages } from './generation-orphan-stages'
 import { sweepStagingRoots } from './generation-sweep'
+import { deferIncomingStage } from './generation-defer'
 import { adoptLegacyRoot } from './generation-legacy-root'
 import { MANIFEST_FILE_NAME } from './generation-asset-path'
 import { keepingAssets } from './generation-kept-assets'
@@ -314,20 +315,15 @@ export function createGenerationStore(options: {
     commitGeneration: (staged) => serialize(() => commitOrClean(staged)),
     // Queued like a commit, so a waiting stage never changes while a commit holds its activation interval.
     deferCommit: (staged, current = () => true) =>
-      serialize(async () => {
-        const incoming = requireIssuedHandle(staged)
-        // A host-cache delete queued ahead may already have removed it; adopting it would later read as a
-        // failed commit. Neither case touches the stage already waiting.
-        if (!current() || !(await fs.fileExists(joinUri(incoming.directory, MANIFEST_FILE_NAME)))) {
-          await orphans.retire(incoming.hostKey, incoming.directory)
-          return false
-        }
-        const replaced = deferred.defer(incoming)
-        if (replaced !== null) {
-          await orphans.retire(replaced.hostKey, replaced.directory)
-        }
-        return true
-      }),
+      serialize(() =>
+        deferIncomingStage({
+          fs,
+          deferred,
+          orphans,
+          incoming: requireIssuedHandle(staged),
+          current
+        })
+      ),
     holdGeneration: deferred.hold,
     claimUpdate: deferred.claim,
     abortStagedGeneration: (staged) =>

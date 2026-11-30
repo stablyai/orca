@@ -213,6 +213,20 @@ describe('C2-1: deferred custody before success', () => {
   }
 })
 
+describe('C3-2: a deferral that rejects for a current check', () => {
+  it('releases the claim and reports the local save failure, never staged', async () => {
+    const release = vi.fn()
+    const { store, deferCommit } = fakeStore(async () => ({ kind: 'claimed', release }))
+    deferCommit.mockRejectedValue(new Error('simulated existence read failure'))
+    const run = context(store)
+    await runShellEffect({ kind: 'stage-update', check: 1 }, run.value)
+    expect(run.events).toEqual([
+      { type: 'download-failed', check: 1, cause: { reason: 'cache-write-failed', hostCode: null } }
+    ])
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('manifest reads', () => {
   it('T-D25a: a reply that is no longer current is not kept', async () => {
     const { store } = fakeStore(async () => ({ kind: 'refused' }))

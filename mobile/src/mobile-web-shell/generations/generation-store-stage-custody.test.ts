@@ -422,3 +422,146 @@ describe('C2-1 queued deferral currentness', () => {
     expect(tmpStages(disk)).toEqual([`${KEY}/tmp/${idOf('B')}/manifest.json`])
   })
 })
+
+describe('C3 deferral currentness around the existence read', () => {
+  const tmpStages = (disk: FakeGenerationFileSystem) =>
+    disk
+      .paths()
+      .filter((path) => path.startsWith(`${KEY}/tmp/`) && path.endsWith('manifest.json'))
+      .sort()
+  const manifestOf = (label: string) => at(`tmp/${idOf(label)}/manifest.json`)
+
+  // The incoming stage's existence read can be held open or made to reject.
+  function existenceControlledStore(disk = createFakeGenerationFileSystem()) {
+    const harness = faulty(disk)
+    const control: {
+      target: string | null
+      gate: Promise<void> | null
+      reject: boolean
+      reached: () => void
+    } = {
+      target: null,
+      gate: null,
+      reject: false,
+      reached: () => {}
+    }
+    const fs: GenerationFileSystem = {
+      ...harness.fs,
+      fileExists: async (uri) => {
+        if (uri === control.target) {
+          control.reached()
+          if (control.gate !== null) {
+            await control.gate
+          }
+          if (control.reject) {
+            throw new Error('simulated existence read failure')
+          }
+        }
+        return harness.fs.fileExists(uri)
+      }
+    }
+    return { disk, harness, control, store: createGenerationStore({ fileSystem: fs }) }
+  }
+
+  async function withWaiting(store: ReturnType<typeof createGenerationStore>) {
+    await commitActive(store, 'X')
+    await store.readShellGeneration(HOST)
+    const hold = store.holdGeneration(KEY, {
+      swap: () => {},
+      askAgain: () => 0,
+      latestRound: () => 0
+    })
+    await deferStage(store, 'W')
+    const incoming = await store.stageGeneration(KEY, build('C'))
+    return { hold, incoming }
+  }
+
+  it('C3-1: currentness lost while the existence read is in flight leaves the waiting stage and retires the incoming one', async () => {
+    const { disk, control, store } = existenceControlledStore()
+    const { hold, incoming } = await withWaiting(store)
+    let release: () => void = () => {}
+    const atRead = new Promise<void>((resolve) => (control.reached = resolve))
+    control.gate = new Promise<void>((resolve) => (release = resolve))
+    control.target = manifestOf('C')
+    let current = true
+    const deferring = store.deferCommit(incoming, () => current)
+    await atRead
+    current = false
+    release()
+    expect(await deferring).toBe(false)
+    control.target = null
+    expect(await store.claimUpdate(KEY, idOf('W'))).toEqual({ kind: 'already-staged' })
+    expect(await store.claimUpdate(KEY, idOf('C'))).toMatchObject({ kind: 'claimed' })
+    expect(tmpStages(disk)).toEqual([manifestOf('W').slice(FAKE_GENERATION_ROOT.length + 1)])
+    hold.release()
+    expect(await store.readShellGeneration(HOST)).toMatchObject({
+      active: { buildId: idOf('W') },
+      incident: null
+    })
+    expect(await failures(store)).toEqual([])
+  })
+
+  for (const deleteFails of [false, true]) {
+    it(`C3-2: a rejected existence read retires the incoming stage once and rethrows for a current caller (delete ${deleteFails ? 'fails' : 'succeeds'})`, async () => {
+      const { disk, harness, control, store } = existenceControlledStore()
+      const { hold, incoming } = await withWaiting(store)
+      control.target = manifestOf('C')
+      control.reject = true
+      if (deleteFails) {
+        harness.fail('delete', (uri) => uri === stageDir('C'))
+      }
+      const deletesBefore = harness.count('delete', stageDir('C'))
+      await expect(store.deferCommit(incoming, () => true)).rejects.toThrow(
+        'simulated existence read failure'
+      )
+      control.target = null
+      harness.fail('delete', null)
+      expect(harness.count('delete', stageDir('C')) - deletesBefore).toBe(1)
+      // The waiting stage is untouched and C never became waiting.
+      expect(await store.claimUpdate(KEY, idOf('W'))).toEqual({ kind: 'already-staged' })
+      expect(await failures(store)).toEqual([])
+      hold.release()
+      const next = await store.stageGeneration(KEY, build('N'))
+      if (deleteFails) {
+        // C is still whole on disk and remembered, so a new build waits for it.
+        await expect(store.commitGeneration(next)).rejects.toThrow(/could not be removed/)
+        // A restart finds two stages (W and C) and adopts neither: C never replays.
+        expect(tmpStages(disk)).toEqual(
+          [manifestOf('C'), manifestOf('W')]
+            .map((uri) => uri.slice(FAKE_GENERATION_ROOT.length + 1))
+            .sort()
+        )
+        const restarted = setup(disk)
+        expect(await restarted.store.readShellGeneration(HOST)).toMatchObject({
+          active: { buildId: idOf('X') },
+          incident: null
+        })
+      } else {
+        expect((await store.commitGeneration(next)).buildId).toBe(idOf('N'))
+        expect(tmpStages(disk)).toEqual([])
+        const restarted = setup(disk)
+        expect(await restarted.store.readShellGeneration(HOST)).toMatchObject({
+          active: { buildId: idOf('N') },
+          incident: null
+        })
+      }
+    })
+  }
+
+  it('C3-2: a rejected existence read for an abandoned caller resolves false instead of throwing', async () => {
+    const { control, store, disk } = existenceControlledStore()
+    const { hold, incoming } = await withWaiting(store)
+    control.target = manifestOf('C')
+    control.reject = true
+    let current = true
+    control.reached = () => {
+      current = false
+    }
+    expect(await store.deferCommit(incoming, () => current)).toBe(false)
+    control.target = null
+    expect(await store.claimUpdate(KEY, idOf('W'))).toEqual({ kind: 'already-staged' })
+    expect(tmpStages(disk)).toEqual([manifestOf('W').slice(FAKE_GENERATION_ROOT.length + 1)])
+    expect(await failures(store)).toEqual([])
+    hold.release()
+  })
+})
