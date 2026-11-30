@@ -29,11 +29,7 @@ import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../history/agent-session-hist
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
   /** Chats a client subscribed to since this host started; a window keeps those it showed loaded. */
-  private readonly everViewed = new ViewedChatHistory(
-    (sessionId) =>
-      this.subscribers.subscriberCount(sessionId) > 0 ||
-      this.deps.store.isSessionTabVisible(sessionId)
-  )
+  private readonly everViewed: ViewedChatHistory
 
   constructor(
     private readonly deps: StructuredAgentSessionHostDeps,
@@ -46,7 +42,14 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     private readonly currentWork: StructuredAgentSessionClientDelivery['readCurrentWork'],
     private readonly readChildWork: (sessionId: string) => AgentChildWorkView[] | undefined,
     private readonly childWorkIncomplete: (sessionId: string) => boolean = () => false
-  ) {}
+  ) {
+    this.everViewed = new ViewedChatHistory(
+      (sessionId) =>
+        this.subscribers.subscriberCount(sessionId) > 0 ||
+        this.deps.store.isSessionTabVisible(sessionId),
+      this.deps.store.listVisibleSessionIds()
+    )
+  }
 
   handoffStatus = (sessionId: string) => structuredAgentSessionOwnerStatus(this.deps, sessionId)
 

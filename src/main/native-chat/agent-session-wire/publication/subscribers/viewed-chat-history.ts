@@ -7,7 +7,17 @@ export class ViewedChatHistory {
   private readonly ids = new Set<string>()
   private pruneAt = MIN_PRUNE_SIZE
 
-  constructor(private readonly kept: (sessionId: string) => boolean) {}
+  /** `openAtStart` names the chats whose tabs were open when the host started: a window that outlived a host
+   *  restart may still hold them loaded, so they count as shown. */
+  constructor(
+    private readonly kept: (sessionId: string) => boolean,
+    openAtStart: Iterable<string>
+  ) {
+    for (const id of openAtStart) {
+      this.ids.add(id)
+    }
+    this.pruneAt = Math.max(MIN_PRUNE_SIZE, this.ids.size * 2)
+  }
 
   get size(): number {
     return this.ids.size
@@ -17,7 +27,8 @@ export class ViewedChatHistory {
     this.ids.add(sessionId)
     if (this.ids.size >= this.pruneAt) {
       for (const id of this.ids) {
-        if (!this.kept(id)) {
+        // The chat being subscribed isn't registered as a subscriber yet.
+        if (id !== sessionId && !this.kept(id)) {
           this.ids.delete(id)
         }
       }

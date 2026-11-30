@@ -140,6 +140,8 @@ class OrchestrationDbCore {
         ON attempt_observation_facts(dispatch_id) WHERE facet = 'liveness';
       CREATE INDEX IF NOT EXISTS idx_dispatch_creator_mailbox_work
         ON dispatch_contexts(creator_dispatch_id, status);
+      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_open_incarnation
+        ON dispatch_contexts(process_incarnation) WHERE status IN ('pending', 'dispatched');
       CREATE INDEX IF NOT EXISTS idx_runs_current_coordinator_handle ON runs(coordinator_handle);
       CREATE INDEX IF NOT EXISTS idx_runs_current_pane_exact
         ON runs(coordinator_pane_key) WHERE legacy = 0 AND coordinator_pane_key IS NOT NULL;

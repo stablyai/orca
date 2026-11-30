@@ -125,6 +125,10 @@ export function structuredWorkerAddressable(
 }
 
 /** Any pending/dispatched task on this worker incarnation keeps it working, including supervised stops in doubt and later tasks. Clear successors inherit root obligations; reclaimable workers may rest. */
+/** Seeks `idx_dispatch_contexts_open_incarnation`, so a settled worker's recheck doesn't walk every open dispatch. */
+export const OPEN_DISPATCH_FOR_WORKER_SQL = `SELECT 1 FROM dispatch_contexts
+  WHERE process_incarnation = ? AND status IN ('pending', 'dispatched') LIMIT 1`
+
 export function structuredWorkerOwesWork(
   db: OrchestrationDb | null,
   record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
@@ -133,12 +137,7 @@ export function structuredWorkerOwesWork(
   return (
     !!db &&
     !!incarnation &&
-    db.db
-      .prepare(
-        `SELECT 1 FROM dispatch_contexts
-          WHERE process_incarnation = ? AND status IN ('pending', 'dispatched') LIMIT 1`
-      )
-      .get(incarnation) !== undefined
+    db.db.prepare(OPEN_DISPATCH_FOR_WORKER_SQL).get(incarnation) !== undefined
   )
 }
 

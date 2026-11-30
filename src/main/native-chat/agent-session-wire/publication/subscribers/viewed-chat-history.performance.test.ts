@@ -1,3 +1,5 @@
+// #52427: the record of chats shown since the host started kept every chat ever opened. Guards that it follows
+// open tabs, and that its pruning stays linear, at N and 10N chats opened and closed.
 import { describe, expect, it } from 'vitest'
 import { ViewedChatHistory } from './viewed-chat-history'
 
@@ -7,7 +9,7 @@ function churn(chats: number, openTabs: number): { size: number; checks: number 
   const history = new ViewedChatHistory((id) => {
     checks += 1
     return Number(id) >= chats - openTabs
-  })
+  }, [])
   for (let id = 0; id < chats; id += 1) {
     history.note(String(id))
   }
