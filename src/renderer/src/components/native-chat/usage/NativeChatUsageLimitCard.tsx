@@ -1,16 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Check, Clock } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { toast } from 'sonner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
 import { validResetAt } from '@/components/status-bar/usage/usage-reset-caption'
 import { NativeChatDockJoinedCardFrame } from '../pane/dock/native-chat-dock-joined-card'
 import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
+import {
+  formatUsageLimitResetClock,
+  isUsageLimitResetToday
+} from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
@@ -18,7 +21,6 @@ import { NativeChatInterruptedContinueButton } from './NativeChatInterruptedCont
 import { useNativeChatUsageLimitActions } from './NativeChatUsageLimitActions'
 import {
   openUsageLimitContinueSetting,
-  turnOnUsageLimitAutoContinue,
   type NativeChatUsageLimitAutoContinueState
 } from './native-chat-usage-limit-auto-continue-setting'
 import { useUsageLimitContinueClock } from './use-usage-limit-continue-clock'
@@ -26,9 +28,9 @@ import { USAGE_LIMIT_COPY_CAP, usageLimitCopyText } from './native-chat-usage-li
 import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-limit-row-words'
 import {
   restoreUsageLimitFocus,
+  UsageLimitAutoContinueTool,
   UsageLimitFocusSlot,
   UsageLimitMoreMenu,
-  UsageLimitToolButton,
   type UsageLimitMoreItem,
   type UsageLimitPendingFocus
 } from './NativeChatUsageLimitRowControls'
@@ -80,77 +82,11 @@ async function copyUsageLimitError(
   }
 }
 
-function AutoContinueTool({
-  auto,
-  autoTime,
-  disabled = false
-}: {
-  auto: NativeChatUsageLimitAutoContinueState
-  autoTime: string | null
-  disabled?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const settingOn = useAppStore(
-    (state) => state.settings?.nativeChatAutoContinueAfterUsageLimit === true
-  )
-  if (auto.kind === 'scheduled') {
-    return (
-      <UsageLimitToolButton
-        label={t(
-          'components.native-chat.usageLimitActions.cancelAt',
-          "Don't continue at {{time}}",
-          { time: autoTime }
-        )}
-        pressed
-        disabled={disabled || auto.cancelDisabled}
-        onClick={auto.cancel}
-      >
-        <Clock className="size-3.5" />
-      </UsageLimitToolButton>
-    )
-  }
-  // Off with the setting off: the clock turns it on here, and the host schedules this chat. The
-  // host also says off for a chat it can't continue while the setting is on; that opens Settings.
-  if (auto.kind === 'off' && !settingOn) {
-    return (
-      <UsageLimitToolButton
-        label={t(
-          'components.native-chat.usageLimitActions.turnOnAutoContinue',
-          'Auto-continue on reset'
-        )}
-        pressed={false}
-        disabled={disabled}
-        onClick={turnOnUsageLimitAutoContinue}
-      >
-        <Clock className="size-3.5" />
-      </UsageLimitToolButton>
-    )
-  }
-  return (
-    <UsageLimitToolButton
-      label={
-        auto.kind === 'cancelled'
-          ? t(
-              'components.native-chat.usageLimitActions.wontContinue',
-              "Won't continue automatically"
-            )
-          : t(
-              'components.native-chat.usageLimitActions.autoContinueSettings',
-              'Auto-continue settings'
-            )
-      }
-      disabled={disabled}
-      onClick={openUsageLimitContinueSetting}
-    >
-      <Clock className="size-3.5" />
-    </UsageLimitToolButton>
-  )
-}
-
-function formatCardClock(at: number, copyKey: string): string {
+function formatCardClock(at: number, copyKey: string, short = false): string {
   const locale = getIntlLocaleForCopy(copyKey)
   return formatUsageLimitResetClock(at, undefined, locale, {
-    hour24: locale.toLowerCase().startsWith('zh')
+    hour24: locale.toLowerCase().startsWith('zh'),
+    short
   })
 }
 
@@ -164,6 +100,8 @@ export type UsageLimitCardProps = {
   actionable?: boolean
   /** True while the card is leaving; closes portalled menus cleanly without return-focus races. */
   closing?: boolean
+  /** Instance id stamped onto the card's portalled More menu for multi-pane focus ownership. */
+  portalOwnerId?: string
 }
 
 /** The usage-limit card: one row on top of the dock's last box. */
@@ -174,6 +112,7 @@ export function NativeChatUsageLimitCard({
   detail,
   actionable = true,
   closing = false,
+  portalOwnerId,
   onSummary
 }: UsageLimitCardProps & { onSummary: (summary: string) => void }): React.JSX.Element {
   const t = useTranslate()
@@ -200,13 +139,34 @@ export function NativeChatUsageLimitCard({
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
+  const manualToday = manualAt === undefined ? true : isUsageLimitResetToday(manualAt)
   const autoTime = scheduled
-    ? formatCardClock(scheduled.resetsAt, 'components.native-chat.usageLimitActions.autoAt')
+    ? formatCardClock(
+        scheduled.resetsAt,
+        autoToday
+          ? 'components.native-chat.usageLimitActions.autoAt'
+          : 'components.native-chat.usageLimitActions.autoOn',
+        true
+      )
+    : null
+  const autoFullTime = scheduled
+    ? formatCardClock(scheduled.resetsAt, 'components.native-chat.usageLimitAutoContinue.scheduled')
     : null
   const manualTime =
     manualAt === undefined
       ? null
-      : formatCardClock(manualAt, 'components.native-chat.usageLimitActions.backAt')
+      : formatCardClock(
+          manualAt,
+          manualToday
+            ? 'components.native-chat.usageLimitActions.backAt'
+            : 'components.native-chat.usageLimitActions.backOn',
+          true
+        )
+  const manualFullTime =
+    manualAt === undefined
+      ? null
+      : formatCardClock(manualAt, 'components.native-chat.usageLimitActions.statusCanContinueAt')
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
   const words = usageLimitRowWords(
     {
@@ -222,7 +182,11 @@ export function NativeChatUsageLimitCard({
       ),
       auto,
       manualTime,
+      manualToday,
+      manualFullTime,
       autoTime,
+      autoToday,
+      autoFullTime,
       sameTime,
       ...(view.usageLimitLimitedAccount !== undefined
         ? { limitedAccount: view.usageLimitLimitedAccount }
@@ -336,15 +300,28 @@ export function NativeChatUsageLimitCard({
         )}
         <div
           aria-hidden="true"
-          className="min-w-0 flex-1 truncate leading-tight @max-[300px]:whitespace-normal"
+          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight"
         >
-          <span className="font-semibold text-chat-foreground @max-[300px]:block @max-[300px]:truncate">
+          <span className="max-w-full truncate font-semibold text-chat-foreground">
             {words.title}
           </span>
           {words.subline ? (
-            <span className="ml-1.5 text-chat-foreground-faint tabular-nums @max-[300px]:ml-0 @max-[300px]:block @max-[300px]:truncate">
-              {words.subline}
-            </span>
+            words.sublineTooltip ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="min-w-0 text-chat-foreground-faint tabular-nums">
+                    {words.subline}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {words.sublineTooltip}
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <span className="min-w-0 text-chat-foreground-faint tabular-nums">
+                {words.subline}
+              </span>
+            )
           ) : null}
         </div>
         <div ref={slotRef} className="flex shrink-0 items-center gap-0.5">
@@ -354,9 +331,9 @@ export function NativeChatUsageLimitCard({
                 {actions?.account ? <span className="contents">{actions.account}</span> : null}
                 {shownClockAuto ? (
                   // Locally, a host still loading or yet to publish offers the setting as "off".
-                  <AutoContinueTool
+                  <UsageLimitAutoContinueTool
                     auto={shownClockAuto}
-                    autoTime={autoTime}
+                    autoTime={autoFullTime ?? autoTime}
                     disabled={!actionable}
                   />
                 ) : null}
@@ -372,15 +349,22 @@ export function NativeChatUsageLimitCard({
               />
             )}
           </UsageLimitFocusSlot>
-          <UsageLimitMoreMenu triggerRef={moreRef} items={moreItems} closing={closing} />
+          <UsageLimitMoreMenu
+            triggerRef={moreRef}
+            items={moreItems}
+            closing={closing}
+            portalOwnerId={portalOwnerId}
+          />
         </div>
       </div>
       {hasDetails && detailsShown ? (
-        <div className="px-1.5 pb-1.5">
+        <div className="px-2 pb-1.5">
           <ProviderFrameRow
             block={block}
             detail={detail}
+            showProvider={false}
             summary={t('components.native-chat.notices.details', 'Details')}
+            summaryClassName="px-1.5"
             bodyClassName="[overflow-wrap:anywhere]"
             open
             onOpenChange={(open, details) => {

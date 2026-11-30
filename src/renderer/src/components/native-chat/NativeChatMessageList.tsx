@@ -205,7 +205,6 @@ export function NativeChatMessageList({
   })
   const lifecycleWorking = subagentId === null && session.transcriptLifecycle?.state === 'working'
   const { measureContent, typography } = useNativeChatRowTypography(contentRef)
-  const forkOffer = useNativeChatSideChatForkOffer(latestTurnKey)
   const transcript = useNativeChatTranscriptSlots({
     typography,
     agentName: session.agent,
@@ -222,7 +221,7 @@ export function NativeChatMessageList({
     isWorking: working,
     lifecycleWorking,
     subagentHeads: scope.heads,
-    forkOffer,
+    forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
     line: {
       tailRow,
       thinking: turnStatuses.active?.thinking === true,

@@ -73,13 +73,16 @@ export function NativeChatNoticeRow({
   block,
   messageId,
   timestamp = null,
-  agentName
+  agentName,
+  suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
   messageId?: string
   timestamp?: number | null
   agentName?: string
+  /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
+  suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   useTranslation()
@@ -285,8 +288,13 @@ export function NativeChatNoticeRow({
             )
           : (agentSessionRestartNoteText(block.text, t) ?? agentSessionGoalControlWords(block.text))
   const failureDetail = agentSessionFailureDetailText(failure)
-  // The chat's current stop is the dock's card; a past one leaves only Antigravity's sign-in offer.
-  if (block.orcaStop === undefined && failure?.kind === 'usageLimitReached') {
+  // The chat's current stop is the dock's card; a pure past one leaves only Antigravity's sign-in offer.
+  // Mixed-block system messages fall through so their notice text and details stay visible.
+  if (
+    suppressUsageLimitRow &&
+    block.orcaStop === undefined &&
+    failure?.kind === 'usageLimitReached'
+  ) {
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined

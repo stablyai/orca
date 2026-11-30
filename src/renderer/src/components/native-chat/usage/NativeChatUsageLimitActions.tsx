@@ -84,6 +84,7 @@ export function NativeChatUsageLimitActionsProvider({
   const loading = !recovery.readCurrent
   const canSwitchAccount = recovery.canSwitchAccount
   const active = view.usageLimitTurnItemId !== null
+  const hasUsageLimitStop = active || view.usageLimitCut != null
   const hostId = executionHostIdForStructuredTarget(pane.target)
   const intentKey = JSON.stringify([
     hostId,
@@ -146,10 +147,13 @@ export function NativeChatUsageLimitActionsProvider({
   const account = useMemo<ReactNode>(() => {
     if (
       pane.agent === 'antigravity' &&
-      active &&
+      hasUsageLimitStop &&
       pane.isVisible &&
       recovery.canSwitchAntigravityAccount
     ) {
+      if (!active) {
+        return <ProviderAccountChatButton provider="antigravity" target={pane.target} disabled />
+      }
       return (
         <AntigravityChatSwitcherMenu
           key={hostId}
@@ -161,11 +165,14 @@ export function NativeChatUsageLimitActionsProvider({
         />
       )
     }
-    if (pane.agent === 'claude' && active && pane.isVisible) {
+    if (pane.agent === 'claude' && hasUsageLimitStop && pane.isVisible) {
       if (canSwitchAccount === undefined) {
         return <ProviderAccountChatButton provider="claude" target={pane.target} disabled busy />
       }
       if (canSwitchAccount) {
+        if (!active) {
+          return <ProviderAccountChatButton provider="claude" target={pane.target} disabled />
+        }
         return (
           <ClaudeSwitcherMenu
             key={hostId}
@@ -183,6 +190,7 @@ export function NativeChatUsageLimitActionsProvider({
   }, [
     active,
     canSwitchAccount,
+    hasUsageLimitStop,
     hostId,
     pane.agent,
     pane.isVisible,

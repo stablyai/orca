@@ -14,10 +14,18 @@ export type UsageLimitRowWordsInput = {
   /** The agent's limit sentence without a reset clause, e.g. "Codex hit its session limit." */
   sentence: string
   auto: NativeChatUsageLimitAutoContinueState | null
-  /** When Continue applies, in the reader's clock. */
+  /** Short visible time for when Continue applies (e.g. "1:13 AM" today, "Mon 1:13 AM" another day). */
   manualTime: string | null
-  /** When Orca continues by itself, when scheduled. */
+  /** True when `manualTime` falls on today's local calendar day (uses "at" in English). */
+  manualToday?: boolean
+  /** Full date+time for `manualTime` (used for tooltip and screen-reader status). */
+  manualFullTime?: string | null
+  /** Short visible time for when Orca continues automatically. */
   autoTime: string | null
+  /** True when `autoTime` falls on today's local calendar day (uses "at" in English). */
+  autoToday?: boolean
+  /** Full date+time for `autoTime` (used for tooltip and screen-reader status). */
+  autoFullTime?: string | null
   /** The schedule is exactly when Continue applies. */
   sameTime: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
@@ -28,12 +36,16 @@ export type UsageLimitRowWords = {
   title: string
   /** The wait's time only; none once Continue applies. */
   subline: string | null
+  /** Full date+time shown in a tooltip over `subline` when the short form omits the date. */
+  sublineTooltip: string | null
   /** What the dock's live region says in place of the title and subline. */
   summary: string
 }
 
 function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string {
-  const { phase, agent, auto, manualTime, autoTime, sameTime } = input
+  const { phase, agent, auto, sameTime } = input
+  const manualTime = input.manualFullTime ?? input.manualTime
+  const autoTime = input.autoFullTime ?? input.autoTime
   if (phase === 'unknown') {
     return autoTime
       ? t(
@@ -126,57 +138,83 @@ function unbroken(time: string | null): string | null {
   return time ? time.replace(/ /g, '\u00A0') : null
 }
 
-function subline(input: UsageLimitRowWordsInput, t: Translate): string | null {
+function autoSubline(time: string, today: boolean, t: Translate): string {
+  return today
+    ? t('components.native-chat.usageLimitActions.autoAt', 'Auto at {{time}}', { time })
+    : t('components.native-chat.usageLimitActions.autoOn', 'Auto {{time}}', { time })
+}
+
+function backSubline(time: string, today: boolean, t: Translate): string {
+  return today
+    ? t('components.native-chat.usageLimitActions.backAt', 'Back at {{time}}', { time })
+    : t('components.native-chat.usageLimitActions.backOn', 'Back {{time}}', { time })
+}
+
+function subline(
+  input: UsageLimitRowWordsInput,
+  t: Translate
+): { text: string | null; tooltip: string | null } {
   const { phase } = input
   const manualTime = unbroken(input.manualTime)
   const autoTime = unbroken(input.autoTime)
+  const manualToday = input.manualToday ?? true
+  const autoToday = input.autoToday ?? true
   // Ready shows no time (even if auto-continue is scheduled; cancel lives in More actions).
   if (phase === 'ready') {
-    return null
+    return { text: null, tooltip: null }
   }
   if (phase === 'unknown') {
     return autoTime
-      ? t('components.native-chat.usageLimitActions.autoAt', 'Auto at {{time}}', {
-          time: autoTime
-        })
-      : null
+      ? {
+          text: autoSubline(autoTime, autoToday, t),
+          tooltip: input.autoFullTime ?? input.autoTime
+        }
+      : { text: null, tooltip: null }
   }
   if (input.limitedAccount !== undefined && manualTime) {
     if (autoTime) {
-      return input.limitedAccount
+      return {
+        text: input.limitedAccount
+          ? t(
+              'components.native-chat.usageLimitActions.accountOutOfQuotaAuto',
+              '{{account}} is out of quota until {{time}} · Auto at {{autoTime}}',
+              { account: input.limitedAccount, time: manualTime, autoTime }
+            )
+          : t(
+              'components.native-chat.usageLimitActions.unnamedAccountOutOfQuotaAuto',
+              'That account is out of quota until {{time}} · Auto at {{autoTime}}',
+              { time: manualTime, autoTime }
+            ),
+        tooltip: input.autoFullTime ?? input.manualFullTime ?? null
+      }
+    }
+    return {
+      text: input.limitedAccount
         ? t(
-            'components.native-chat.usageLimitActions.accountOutOfQuotaAuto',
-            '{{account}} is out of quota until {{time}} · Auto at {{autoTime}}',
-            { account: input.limitedAccount, time: manualTime, autoTime }
+            'components.native-chat.usageLimitActions.accountOutOfQuota',
+            '{{account}} is out of quota until {{time}}',
+            { account: input.limitedAccount, time: manualTime }
           )
         : t(
-            'components.native-chat.usageLimitActions.unnamedAccountOutOfQuotaAuto',
-            'That account is out of quota until {{time}} · Auto at {{autoTime}}',
-            { time: manualTime, autoTime }
-          )
+            'components.native-chat.usageLimitActions.unnamedAccountOutOfQuota',
+            'That account is out of quota until {{time}}',
+            { time: manualTime }
+          ),
+      tooltip: input.manualFullTime ?? null
     }
-    return input.limitedAccount
-      ? t(
-          'components.native-chat.usageLimitActions.accountOutOfQuota',
-          '{{account}} is out of quota until {{time}}',
-          { account: input.limitedAccount, time: manualTime }
-        )
-      : t(
-          'components.native-chat.usageLimitActions.unnamedAccountOutOfQuota',
-          'That account is out of quota until {{time}}',
-          { time: manualTime }
-        )
   }
   if (autoTime) {
-    return t('components.native-chat.usageLimitActions.autoAt', 'Auto at {{time}}', {
-      time: autoTime
-    })
+    return {
+      text: autoSubline(autoTime, autoToday, t),
+      tooltip: input.autoFullTime ?? input.autoTime
+    }
   }
   return manualTime
-    ? t('components.native-chat.usageLimitActions.backAt', 'Back at {{time}}', {
-        time: manualTime
-      })
-    : null
+    ? {
+        text: backSubline(manualTime, manualToday, t),
+        tooltip: input.manualFullTime ?? input.manualTime
+      }
+    : { text: null, tooltip: null }
 }
 
 /** What a usage-limit row says: its title, the line under it, and what a screen reader hears. */
@@ -185,6 +223,7 @@ export function usageLimitRowWords(
   t: Translate
 ): UsageLimitRowWords {
   const status = accessibleStatus(input, t)
+  const shownSubline = subline(input, t)
   return {
     title:
       input.phase !== 'ready'
@@ -200,7 +239,8 @@ export function usageLimitRowWords(
               '{{agent}} can continue now',
               { agent: input.agent }
             ),
-    subline: subline(input, t),
+    subline: shownSubline.text,
+    sublineTooltip: shownSubline.tooltip,
     summary: t('components.native-chat.usageLimitActions.srSummary', '{{sentence}} {{status}}', {
       sentence: input.sentence,
       status

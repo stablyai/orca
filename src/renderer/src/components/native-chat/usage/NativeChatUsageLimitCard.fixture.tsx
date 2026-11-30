@@ -1,9 +1,12 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { RealComposer } from '../tools/tasks/dock/worker-dock-stack-fixture'
+import { MessageRow } from '../messages/rows/NativeChatMessageRow'
 import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
+import { useUsageLimitDockFocusRecovery } from './native-chat-usage-limit-dock-focus'
 import {
   UsageLimitFixtureProviders,
+  usageLimitFixtureBlock,
   usageLimitFixtureMessages,
   type UsageLimitFixtureState as State
 } from './native-chat-usage-limit-fixture-state'
@@ -176,4 +179,145 @@ export const antigravityUnnamedAccountOutOfQuota = fixture({
   resetIn: 40,
   account: 'switch',
   limitedAccount: { email: '', resetIn: 190 }
+})
+
+function FocusRecoveryPane({
+  paneId,
+  scopeKey
+}: {
+  paneId: 'a' | 'b'
+  scopeKey: string
+}): ReactNode {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const questionRef = useRef<HTMLTextAreaElement>(null)
+  const [ticks, setTicks] = useState(0)
+  const [mounted, setMounted] = useState(true)
+  const focusController = useUsageLimitDockFocusRecovery({
+    rootRef,
+    isVisible: true,
+    scopeKey,
+    composerShown: true,
+    answerablePrompt: false,
+    questionAnswerInputRef: questionRef,
+    focusComposer: () => {
+      rootRef.current
+        ?.querySelector<HTMLElement>('[data-native-chat-prompt-editor="true"]')
+        ?.focus()
+    }
+  })
+  return (
+    <div
+      ref={rootRef}
+      data-test-pane={paneId}
+      data-render-ticks={ticks}
+      className="native-chat-appearance flex w-[390px] flex-col gap-2 border border-dashed border-border bg-chat-pane p-3"
+    >
+      <div className="flex items-center gap-2 text-xs">
+        <button type="button" data-rerender={paneId} onClick={() => setTicks((n) => n + 1)}>
+          Rerender {paneId} ({ticks})
+        </button>
+        <button type="button" data-unmount={paneId} onClick={() => setMounted(false)}>
+          Unmount {paneId}
+        </button>
+      </div>
+      <UsageLimitFixtureProviders
+        state={{ agent: 'Codex', window: 'session', resetIn: 134, auto: 'off', frame: true }}
+        active
+      >
+        {(block) =>
+          mounted ? (
+            <NativeChatUsageLimitDock
+              messages={usageLimitFixtureMessages(block)}
+              agentName="Codex"
+              joinTo="composer"
+              scopeKey={scopeKey}
+              focusController={focusController}
+            >
+              <RealComposer />
+            </NativeChatUsageLimitDock>
+          ) : (
+            <RealComposer />
+          )
+        }
+      </UsageLimitFixtureProviders>
+    </div>
+  )
+}
+
+/** Two visible panes sharing one document: verifies parent rerenders keep card focus and unmounting
+ *  one pane's dock never steals focus from the other pane's focused card or portalled menu. */
+export const focusRecoveryTwoPanes = defineFixture({
+  width: 840,
+  render: () => (
+    <div className="flex gap-4 bg-background p-3">
+      <FocusRecoveryPane paneId="a" scopeKey="host:sess-a:1" />
+      <FocusRecoveryPane paneId="b" scopeKey="host:sess-b:1" />
+    </div>
+  )
+})
+
+/** Mixed-block system message vs pure historical usage-limit row vs Antigravity auth recovery. */
+export const mixedAndHistoricalRows = defineFixture({
+  width: 480,
+  render: () => {
+    const now = Date.now()
+    const codexBlock = usageLimitFixtureBlock(
+      { agent: 'Codex', window: 'session', resetIn: 134, frame: true },
+      now
+    )
+    const antigravityBlock = {
+      ...usageLimitFixtureBlock({ agent: 'Antigravity', window: 'session', resetIn: 134 }, now),
+      failure: {
+        kind: 'usageLimitReached' as const,
+        account: 'antigravity' as const,
+        usageLimit: { window: 'session' as const, resetsAt: now + 134 * 60_000 }
+      }
+    }
+    return (
+      <div className="native-chat-appearance flex flex-col gap-3 bg-chat-pane p-4">
+        <div data-row="pure-historical">
+          <MessageRow
+            message={{
+              id: 'pure-1',
+              role: 'system',
+              blocks: [codexBlock],
+              timestamp: null,
+              source: 'transcript'
+            }}
+            agentName="Codex"
+            expandSignal={false}
+            onScrollMessageToTop={() => {}}
+          />
+        </div>
+        <div data-row="mixed-usage-limit">
+          <MessageRow
+            message={{
+              id: 'mixed-1',
+              role: 'system',
+              blocks: [codexBlock, { type: 'text', text: 'Extra system note.' }],
+              timestamp: null,
+              source: 'transcript'
+            }}
+            agentName="Codex"
+            expandSignal={false}
+            onScrollMessageToTop={() => {}}
+          />
+        </div>
+        <div data-row="antigravity-historical">
+          <MessageRow
+            message={{
+              id: 'ag-1',
+              role: 'system',
+              blocks: [antigravityBlock],
+              timestamp: null,
+              source: 'transcript'
+            }}
+            agentName="Antigravity"
+            expandSignal={false}
+            onScrollMessageToTop={() => {}}
+          />
+        </div>
+      </div>
+    )
+  }
 })

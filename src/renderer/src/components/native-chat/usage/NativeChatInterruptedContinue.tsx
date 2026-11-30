@@ -25,6 +25,7 @@ import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/t
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   latestNativeChatUsageLimitCut,
+  latestUnresolvedNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
 } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
@@ -93,6 +94,11 @@ export function useNativeChatInterruptedContinuation(input: {
   // Any host: Continue past a usage limit is the person's own message, which every host takes.
   const usageLimitCut = useMemo(
     () => latestNativeChatUsageLimitCut(structureRows, input.submissions),
+    [structureRows, input.submissions]
+  )
+  // Retains the dock card (with controls disabled) across unconfirmed pending/held submissions.
+  const unresolvedUsageLimitCut = useMemo(
+    () => latestUnresolvedNativeChatUsageLimitCut(structureRows, input.submissions),
     [structureRows, input.submissions]
   )
   const {
@@ -198,7 +204,7 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offeredTurnItemId: offered,
       continueNow,
-      usageLimitCut,
+      usageLimitCut: unresolvedUsageLimitCut,
       usageLimitTurnItemId,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
@@ -216,7 +222,7 @@ export function useNativeChatInterruptedContinuation(input: {
       continueAvailable,
       offered,
       continueNow,
-      usageLimitCut,
+      unresolvedUsageLimitCut,
       usageLimitTurnItemId,
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,

@@ -94,12 +94,17 @@ export function NativeChatUsageLimitDock({
     }
   }, [shown, nextState.phase, focusController])
 
-  // If the entire dock unmounts while the card held focus (e.g. fatal read failure), recover focus.
+  // If the entire dock unmounts while this card held focus (e.g. fatal read failure), recover focus.
+  // Kept in a ref with empty deps so ordinary parent rerenders never trigger unmount recovery.
+  const focusControllerRef = useRef(focusController)
+  useLayoutEffect(() => {
+    focusControllerRef.current = focusController
+  }, [focusController])
   useLayoutEffect(() => {
     return () => {
-      focusController?.recoverFocus()
+      focusControllerRef.current?.recoverFocus()
     }
-  }, [focusController])
+  }, [])
 
   // Single polite live region: starts empty on initial mount so mount-time text is announced on commit.
   const [liveSummary, setLiveSummary] = useState('')
@@ -120,13 +125,15 @@ export function NativeChatUsageLimitDock({
     () =>
       shown ? (
         <div
+          ref={focusController?.bindCardElement}
+          data-native-chat-joined-card-instance={focusController?.instanceId}
           className={
             leaving
               ? 'animate-out fade-out-0 fill-mode-forwards duration-150 motion-reduce:duration-0'
               : undefined
           }
           inert={leaving && inertApplied ? true : undefined}
-          onFocus={leaving ? undefined : focusController?.markCardFocused}
+          onFocus={leaving ? undefined : (event) => focusController?.markCardFocused(event.target)}
           onAnimationEnd={leaving ? onAnimationEnd : undefined}
         >
           <NativeChatUsageLimitCard
@@ -136,6 +143,7 @@ export function NativeChatUsageLimitDock({
             agentName={agentName}
             actionable={nextState.actionable}
             closing={leaving}
+            portalOwnerId={focusController?.instanceId}
             onSummary={handleSummary}
           />
         </div>

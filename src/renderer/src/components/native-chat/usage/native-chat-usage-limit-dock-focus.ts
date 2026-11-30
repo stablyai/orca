@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject
+} from 'react'
 import type { NativeChatDockJoinTarget } from '../pane/dock/native-chat-dock-joined-card'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 
 type StructuredTarget = Parameters<typeof executionHostIdForStructuredTarget>[0]
 
-const CARD_OR_PORTAL_SELECTOR = '[data-native-chat-joined-card], [data-usage-limit-portal]'
 const PROMPT_SURFACE_SELECTOR =
   '[data-native-chat-question-card], [data-native-chat-approval-card], [data-native-chat-prompt-strip]'
 const FOCUSABLE_SELECTOR =
@@ -14,8 +21,9 @@ function isFocusLost(): boolean {
   return document.activeElement === null || document.activeElement === document.body
 }
 
-function isElementInsideLeavingCard(element: Element | null): boolean {
-  return element !== null && element.closest(CARD_OR_PORTAL_SELECTOR) !== null
+function isElementInPortalForInstance(element: Element, instanceId: string): boolean {
+  const portal = element.closest('[data-usage-limit-portal]')
+  return portal !== null && portal.getAttribute('data-usage-limit-portal') === instanceId
 }
 
 function isElementFocusable(element: HTMLElement): boolean {
@@ -41,12 +49,15 @@ function tryFocus(element: HTMLElement | null): boolean {
   return document.activeElement === element
 }
 
-function firstFocusableIn(container: Element | null, excludeCard = false): HTMLElement | null {
+function firstFocusableIn(
+  container: Element | null,
+  isExcluded?: (candidate: HTMLElement) => boolean
+): HTMLElement | null {
   if (!container) {
     return null
   }
   for (const candidate of container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
-    if (excludeCard && candidate.closest(CARD_OR_PORTAL_SELECTOR) !== null) {
+    if (isExcluded?.(candidate)) {
       continue
     }
     if (isElementFocusable(candidate)) {
@@ -57,12 +68,16 @@ function firstFocusableIn(container: Element | null, excludeCard = false): HTMLE
 }
 
 export type UsageLimitDockFocusController = {
+  /** Unique id stamping this pane's card and its portalled menus so panes never steal each other's focus. */
+  instanceId: string
+  /** Attaches the leaving/active card root element for instance-scoped DOM containment checks. */
+  bindCardElement: (element: HTMLDivElement | null) => void
   /** Called from bubbling React `onFocus` on the joined card wrapper (covers portalled menus/dialogs). */
-  markCardFocused: () => void
-  /** Synchronously checks whether the leaving card or its portal still holds focus. */
+  markCardFocused: (target?: EventTarget | null) => void
+  /** Synchronously checks whether this instance's card or its portal still holds focus. */
   cardHoldsFocus: () => boolean
-  /** Transfers focus to the highest-priority mounted, visible, enabled target in this pane if the
-   *  departing card owned focus. Returns true if focus is safely outside the leaving card. */
+  /** Transfers focus to the highest-priority mounted, visible, enabled target in this pane if THIS
+   *  departing card owned focus. Returns true if focus is safely outside this card. */
   recoverFocus: () => boolean
   /** Disarms pending deferred recovery (e.g. when a new stop arrives or scope/visibility changes). */
   disarm: () => void
@@ -88,7 +103,10 @@ export function useUsageLimitDockFocusRecovery({
   questionAnswerInputRef: RefObject<HTMLTextAreaElement | null>
   focusComposer: () => void
 }): UsageLimitDockFocusController {
+  const instanceId = useId()
+  const cardElementRef = useRef<HTMLDivElement | null>(null)
   const ownedRef = useRef(false)
+  const ownedElementRef = useRef<Element | null>(null)
   const armedRef = useRef(false)
   const focusEpochRef = useRef(0)
   const rafRef = useRef<number | null>(null)
@@ -101,6 +119,28 @@ export function useUsageLimitDockFocusRecovery({
   useLayoutEffect(() => {
     latestRef.current = { isVisible, composerShown, answerablePrompt, focusComposer }
   }, [isVisible, composerShown, answerablePrompt, focusComposer])
+
+  const isElementInsideThisCard = useCallback(
+    (element: Element | null): boolean => {
+      if (element === null) {
+        return false
+      }
+      if (cardElementRef.current?.contains(element) === true) {
+        return true
+      }
+      if (isElementInPortalForInstance(element, instanceId)) {
+        return true
+      }
+      // Covers third-party React portals mounted inside this card (e.g. account switcher menus)
+      // whose synthetic React `onFocus` bubbled to this card wrapper.
+      return ownedRef.current && ownedElementRef.current === element
+    },
+    [instanceId]
+  )
+
+  const bindCardElement = useCallback((element: HTMLDivElement | null) => {
+    cardElementRef.current = element
+  }, [])
 
   const cancelRaf = useCallback(() => {
     if (rafRef.current !== null) {
@@ -118,8 +158,15 @@ export function useUsageLimitDockFocusRecovery({
     const onFocusIn = (event: FocusEvent): void => {
       focusEpochRef.current += 1
       const target = event.target instanceof Element ? event.target : null
-      if (!isElementInsideLeavingCard(target)) {
+      const insideCardOrTaggedPortal =
+        target !== null &&
+        (cardElementRef.current?.contains(target) === true ||
+          isElementInPortalForInstance(target, instanceId))
+      if (!insideCardOrTaggedPortal) {
+        // If `target` is inside a React portal owned by this card (e.g. account switcher), React's
+        // bubbling `onFocus` fires right after capture `focusin` and re-establishes ownership.
         ownedRef.current = false
+        ownedElementRef.current = null
       }
     }
     document.addEventListener('focusin', onFocusIn, true)
@@ -127,7 +174,7 @@ export function useUsageLimitDockFocusRecovery({
       document.removeEventListener('focusin', onFocusIn, true)
       cancelRaf()
     }
-  }, [cancelRaf])
+  }, [cancelRaf, instanceId])
 
   // Visibility loss or scope change cancels any deferred rAF from a previous chat.
   useEffect(() => {
@@ -146,6 +193,9 @@ export function useUsageLimitDockFocusRecovery({
       answerablePrompt: hasPrompt,
       focusComposer: focusBox
     } = latestRef.current
+    const isExcluded = (candidate: HTMLElement): boolean =>
+      isElementInsideThisCard(candidate) ||
+      candidate.closest('[data-native-chat-joined-card]') !== null
     if (showComposer) {
       const editor = root.querySelector<HTMLElement>('[data-native-chat-prompt-editor="true"]')
       if (tryFocus(editor)) {
@@ -155,7 +205,7 @@ export function useUsageLimitDockFocusRecovery({
       if (
         document.activeElement instanceof HTMLElement &&
         root.contains(document.activeElement) &&
-        !isElementInsideLeavingCard(document.activeElement)
+        !isExcluded(document.activeElement)
       ) {
         return true
       }
@@ -165,12 +215,12 @@ export function useUsageLimitDockFocusRecovery({
         return true
       }
       const promptContainer = root.querySelector(PROMPT_SURFACE_SELECTOR)
-      if (tryFocus(firstFocusableIn(promptContainer, true))) {
+      if (tryFocus(firstFocusableIn(promptContainer, isExcluded))) {
         return true
       }
     }
     const dock = root.querySelector<HTMLElement>('[data-native-chat-dock]')
-    if (tryFocus(firstFocusableIn(dock, true))) {
+    if (tryFocus(firstFocusableIn(dock, isExcluded))) {
       return true
     }
     // Preserve NativeChatDock's tabIndex={0} only-while-scrolls contract: only focus dock when focusable.
@@ -178,25 +228,28 @@ export function useUsageLimitDockFocusRecovery({
       return true
     }
     return tryFocus(root)
-  }, [rootRef, questionAnswerInputRef])
+  }, [rootRef, questionAnswerInputRef, isElementInsideThisCard])
 
-  const markCardFocused = useCallback(() => {
+  const markCardFocused = useCallback((target?: EventTarget | null) => {
     ownedRef.current = true
+    ownedElementRef.current = target instanceof Element ? target : null
   }, [])
 
   const cardHoldsFocus = useCallback((): boolean => {
-    return isElementInsideLeavingCard(document.activeElement)
-  }, [])
+    return isElementInsideThisCard(document.activeElement)
+  }, [isElementInsideThisCard])
 
   const recoverFocus = useCallback((): boolean => {
-    const hadOwnership = ownedRef.current || isElementInsideLeavingCard(document.activeElement)
+    const insideThisCard = isElementInsideThisCard(document.activeElement)
+    const hadOwnership = ownedRef.current || insideThisCard
     ownedRef.current = false
+    ownedElementRef.current = null
     cancelRaf()
     if (!hadOwnership || !latestRef.current.isVisible || !document.hasFocus()) {
-      return !isElementInsideLeavingCard(document.activeElement)
+      return !insideThisCard
     }
-    // Only transfer if focus is still in the departing card/portal or already dropped to body/null.
-    if (!isFocusLost() && !isElementInsideLeavingCard(document.activeElement)) {
+    // Only transfer if focus is still in THIS departing card/portal or already dropped to body/null.
+    if (!isFocusLost() && !insideThisCard) {
       return true
     }
     armedRef.current = true
@@ -212,15 +265,25 @@ export function useUsageLimitDockFocusRecovery({
         latestRef.current.isVisible &&
         document.hasFocus() &&
         focusEpochRef.current === capturedEpoch &&
-        (isFocusLost() || isElementInsideLeavingCard(document.activeElement))
+        (isFocusLost() || isElementInsideThisCard(document.activeElement))
       ) {
         focusBestTarget()
       }
     })
-    return !isElementInsideLeavingCard(document.activeElement)
-  }, [cancelRaf, focusBestTarget])
+    return !isElementInsideThisCard(document.activeElement)
+  }, [cancelRaf, focusBestTarget, isElementInsideThisCard])
 
-  return { markCardFocused, cardHoldsFocus, recoverFocus, disarm }
+  return useMemo(
+    () => ({
+      instanceId,
+      bindCardElement,
+      markCardFocused,
+      cardHoldsFocus,
+      recoverFocus,
+      disarm
+    }),
+    [instanceId, bindCardElement, markCardFocused, cardHoldsFocus, recoverFocus, disarm]
+  )
 }
 
 /** Computes the dock join target, scope key, and parent-owned focus controller for a structured session. */
