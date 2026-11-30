@@ -5511,6 +5511,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "ターミナルを初期化できませんでした。ターミナルビューから準備完了の通知がありません。"
+    },
+    "agentExit": {
+      "exited": "{{agent}} はこのターミナルで実行されていません。",
+      "resumePreviousChat": "前回のチャットを再開"
     }
   },
   "webShell": {

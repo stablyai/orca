@@ -23350,7 +23350,9 @@
         "copyOnSelectDescription": "自動將在終端機或聊天中選取的文字複製到剪貼簿。",
         "scrollOnUserInputDescription": "向上捲動時鍵入或貼上會跳至最新輸出。關閉此項可保留目前位置。",
         "4ed43d5060": "複製時移除左側留白",
-        "4c690cdfc3": "輸入時捲動到底部"
+        "4c690cdfc3": "輸入時捲動到底部",
+        "agentExitResumeTitle": "提議繼續已停止的代理",
+        "agentExitResumeDescription": "當終端機中的代理當機、被終止或失去其終端機時，詢問是否繼續其對話。正常結束只會以一行提示。"
       },
       "terminal": {
         "clipboard": {
@@ -23373,7 +23375,11 @@
           "bottom": "底部",
           "scrollback": "回捲",
           "snap": "貼齊",
-          "position": "位置"
+          "position": "位置",
+          "resume": "繼續",
+          "crash": "當機",
+          "exit": "結束",
+          "session": "工作階段"
         },
         "claudeCodeThemeSync": {
           "description": "這台電腦上的 Claude Code 會使用你的終端機配色，並即時跟隨主題變更，包括在 Orca 之外。關閉此選項會還原你先前的 Claude Code 主題。在 Claude Code 中選擇主題會停止同步。",
@@ -25237,6 +25243,16 @@
       "decline": "不用了",
       "failed": "無法開啟 Claude Code 主題同步",
       "failedDescription": "請在「設定」中開啟。"
+    },
+    "agentExit": {
+      "resumePreviousChat": "繼續上一個聊天",
+      "terminalEndedTitle": "{{agent}} 執行時終端機已結束",
+      "terminalEndedDetail": "終端機程序以結束代碼 {{code}} 結束。其輸出已保留。",
+      "exited": "{{agent}} 已結束。",
+      "resumeBody": "繼續上一個聊天，即可在此終端機中繼續對話。",
+      "killed": "{{agent}} 被終止（結束代碼 {{code}}，通常是記憶體不足）",
+      "stoppedBySignal": "{{agent}} 被 {{signal}} 停止",
+      "exitedWithCode": "{{agent}} 以代碼 {{code}} 結束"
     }
   },
   "fileExplorer": {

@@ -23224,7 +23224,9 @@
         "copyOnSelectDescription": "Copia automáticamente al portapapeles el texto que selecciones en un terminal o un chat.",
         "scrollOnUserInputDescription": "Escribir o pegar con el panel desplazado hacia arriba salta a la salida más reciente. Desactívalo para mantener tu posición.",
         "4ed43d5060": "Recortar margen al copiar",
-        "4c690cdfc3": "Desplazar al final al escribir"
+        "4c690cdfc3": "Desplazar al final al escribir",
+        "agentExitResumeTitle": "Ofrecer reanudar un agente que se detuvo",
+        "agentExitResumeDescription": "Cuando un agente en un terminal falla, se cierra a la fuerza o pierde su terminal, preguntar si reanudar su conversación. Una salida normal solo lo ofrece en una línea."
       },
       "terminal": {
         "clipboard": {
@@ -23247,7 +23249,11 @@
           "bottom": "final",
           "scrollback": "historial",
           "snap": "ajustar",
-          "position": "posición"
+          "position": "posición",
+          "resume": "reanudar",
+          "crash": "fallo",
+          "exit": "salir",
+          "session": "sesión"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code en este equipo usa los colores de tu terminal y sigue los cambios de tema en directo, también fuera de Orca. Al desactivarlo se restaura tu tema anterior de Claude Code. Elegir un tema en Claude Code detiene la sincronización.",
@@ -25924,6 +25930,16 @@
       "gotIt": "Entendido",
       "body": "Para ocultarlo, escriba /diff en Claude Code. Claude recuerda esa elección para sesiones posteriores.",
       "title": "Claude Code puede abrir su propio panel de diferencias al lado del chat en terminales anchas. Ese panel es de Claude, no de Orca."
+    },
+    "agentExit": {
+      "resumePreviousChat": "Reanudar chat anterior",
+      "terminalEndedTitle": "El terminal terminó mientras {{agent}} se ejecutaba",
+      "terminalEndedDetail": "El proceso del terminal terminó con el código de salida {{code}}. Su salida se conserva.",
+      "exited": "{{agent}} salió.",
+      "resumeBody": "Reanuda el chat anterior para continuar la conversación en este terminal.",
+      "killed": "{{agent}} fue terminado a la fuerza (salida {{code}}, a menudo por falta de memoria)",
+      "stoppedBySignal": "{{agent}} fue detenido por {{signal}}",
+      "exitedWithCode": "{{agent}} salió con el código {{code}}"
     }
   },
   "quickOpen": {

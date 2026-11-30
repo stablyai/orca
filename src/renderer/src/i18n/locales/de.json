@@ -23681,7 +23681,9 @@
         "copyOnSelectDescription": "In einem Terminal oder Chat ausgewählten Text automatisch in die Zwischenablage kopieren.",
         "scrollOnUserInputDescription": "Tippen oder Einfügen im hochgescrollten Zustand springt zur neuesten Ausgabe. Deaktiviere dies, um deine Position zu behalten.",
         "4ed43d5060": "Linken Rand beim Kopieren entfernen",
-        "4c690cdfc3": "Bei Eingabe nach unten scrollen"
+        "4c690cdfc3": "Bei Eingabe nach unten scrollen",
+        "agentExitResumeTitle": "Anbieten, einen beendeten Agenten fortzusetzen",
+        "agentExitResumeDescription": "Wenn ein Agent in einem Terminal abstürzt, beendet wird oder sein Terminal verliert, fragen, ob seine Unterhaltung fortgesetzt werden soll. Ein normales Beenden bietet es nur in einer Zeile an."
       },
       "terminal": {
         "clipboard": {
@@ -23704,7 +23706,11 @@
           "bottom": "unten",
           "scrollback": "scrollback",
           "snap": "einrasten",
-          "position": "position"
+          "position": "position",
+          "resume": "fortsetzen",
+          "crash": "absturz",
+          "exit": "beenden",
+          "session": "sitzung"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code auf diesem Computer verwendet deine Terminalfarben und folgt Designänderungen live, auch außerhalb von Orca. Beim Ausschalten wird dein vorheriges Claude-Code-Design wiederhergestellt. Wählst du in Claude Code ein Design, endet die Synchronisierung.",
@@ -25593,6 +25599,16 @@
       "decline": "Nein danke",
       "failed": "Claude-Code-Designsynchronisierung konnte nicht aktiviert werden",
       "failedDescription": "Aktiviere sie in den Einstellungen."
+    },
+    "agentExit": {
+      "resumePreviousChat": "Vorherigen Chat fortsetzen",
+      "terminalEndedTitle": "Terminal wurde beendet, während {{agent}} lief",
+      "terminalEndedDetail": "Der Terminalprozess endete mit Exit-Code {{code}}. Seine Ausgabe bleibt erhalten.",
+      "exited": "{{agent}} wurde beendet.",
+      "resumeBody": "Setze den vorherigen Chat fort, um die Unterhaltung in diesem Terminal weiterzuführen.",
+      "killed": "{{agent}} wurde abgebrochen (Exit {{code}}, oft wegen Speichermangel)",
+      "stoppedBySignal": "{{agent}} wurde durch {{signal}} gestoppt",
+      "exitedWithCode": "{{agent}} wurde mit Code {{code}} beendet"
     }
   },
   "fileExplorer": {

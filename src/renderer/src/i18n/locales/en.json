@@ -23751,7 +23751,9 @@
         "copyOnSelectDescription": "Automatically copy text you select in a terminal or chat to the clipboard.",
         "scrollOnUserInputDescription": "Typing or pasting while scrolled up jumps to the latest output. Turn off to keep your place.",
         "4ed43d5060": "Trim gutter on copy",
-        "4c690cdfc3": "Scroll to bottom on input"
+        "4c690cdfc3": "Scroll to bottom on input",
+        "agentExitResumeTitle": "Offer to resume an agent that stopped",
+        "agentExitResumeDescription": "When an agent in a terminal crashes, is killed or loses its terminal, ask to resume its conversation. A normal exit only offers it in one line."
       },
       "terminal": {
         "clipboard": {
@@ -23774,7 +23776,11 @@
           "bottom": "bottom",
           "scrollback": "scrollback",
           "snap": "snap",
-          "position": "position"
+          "position": "position",
+          "resume": "resume",
+          "crash": "crash",
+          "exit": "exit",
+          "session": "session"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.",
@@ -25663,6 +25669,16 @@
       "decline": "No thanks",
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
+    },
+    "agentExit": {
+      "resumePreviousChat": "Resume previous chat",
+      "terminalEndedTitle": "Terminal ended while {{agent}} was running",
+      "terminalEndedDetail": "The terminal process ended with exit code {{code}}. Its output is preserved.",
+      "exited": "{{agent}} exited.",
+      "resumeBody": "Resume the previous chat to continue the conversation in this terminal.",
+      "killed": "{{agent}} was killed (exit {{code}}, often out of memory)",
+      "stoppedBySignal": "{{agent}} was stopped by {{signal}}",
+      "exitedWithCode": "{{agent}} exited with code {{code}}"
     }
   },
   "fileExplorer": {

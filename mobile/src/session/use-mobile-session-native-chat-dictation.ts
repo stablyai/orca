@@ -18,6 +18,7 @@ import { useMobileNativeChatTrackedAgent } from './native-chat/status/use-mobile
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { withMobileNativeChatAgentPresence } from './native-chat/status/mobile-native-chat-agent-exit-controller'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
+import { useHostAgentExitResumePrompt } from '../terminal/session/agent-exit/use-host-agent-exit-resume-prompt'
 
 export function useMobileSessionNativeChatDictation(
   scope: MobileSessionFeedbackCapabilitiesModel,
@@ -77,11 +78,14 @@ export function useMobileSessionNativeChatDictation(
   })
   const { toggleTabChatView, showNativeChat, showNativeChatRef } = baseNativeChatController
   const agentStatus = activeSessionTab?.type === 'terminal' ? activeSessionTab.agentStatus : null
+  const agentExitResumePrompt = useHostAgentExitResumePrompt(client, connState)
+  // The terminal view of an agent's tab watches it too, to offer it back once it exits.
+  const terminalAgentWatched = !showNativeChat && agentExitResumePrompt && agentStatus != null
   const nativeChatAgentPresence = useMobileNativeChatTrackedAgent({
     client,
-    agent: baseNativeChatController.nativeChatAgent,
+    agent: baseNativeChatController.nativeChatAgent ?? agentStatus?.agentType ?? null,
     terminal: activeSessionTab?.type === 'terminal' ? activeHandle : null,
-    active: showNativeChat && connState === 'connected',
+    active: (showNativeChat || terminalAgentWatched) && connState === 'connected',
     statusKey: `${agentStatus?.state ?? ''}:${agentStatus?.providerSession?.id ?? ''}`,
     sessionId: resolveMobileNativeChatSessionId(activeSessionTab)
   })
@@ -139,6 +143,7 @@ export function useMobileSessionNativeChatDictation(
     toggleTabChatView,
     showNativeChat,
     showNativeChatRef,
+    terminalAgentWatched,
     ...sessionDictation
   }
 }

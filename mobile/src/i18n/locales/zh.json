@@ -5523,6 +5523,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "终端未能初始化：未收到终端视图的就绪信号"
+    },
+    "agentExit": {
+      "exited": "{{agent}} 已不在此终端中运行。",
+      "resumePreviousChat": "恢复上一个聊天"
     }
   },
   "webShell": {

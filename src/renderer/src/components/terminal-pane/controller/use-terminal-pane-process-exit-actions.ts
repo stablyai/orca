@@ -89,11 +89,12 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     worktreeId
   })
 
-  const { handleRestartExitedPane, handleCloseExitedPane } = useExitedPaneActions({
-    executeClosePane,
-    setPaneProcessExitsByPaneId,
-    handleRestartPane
-  })
+  const { handleRestartExitedPane, handleRestartExitedPaneAgent, handleCloseExitedPane } =
+    useExitedPaneActions({
+      executeClosePane,
+      setPaneProcessExitsByPaneId,
+      handleRestartPane
+    })
 
   const { panePtyLayoutBindings } = useSavedPanePtyBindings({
     managerRef,
@@ -126,7 +127,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     panePtyLayoutBindings
   })
 
-  return { handleRestartExitedPane, handleCloseExitedPane }
+  return { handleRestartExitedPane, handleRestartExitedPaneAgent, handleCloseExitedPane }
 }
 
 export type TerminalPaneProcessExitController = ReturnType<typeof useTerminalPaneProcessExitActions>

@@ -22628,7 +22628,9 @@
         "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板",
         "scrollOnUserInputDescription": "向上滚动时键入或粘贴会跳至最新输出。关闭此项可保持当前位置",
         "4ed43d5060": "修剪副本上的装订线",
-        "4c690cdfc3": "输入时滚动到底部"
+        "4c690cdfc3": "输入时滚动到底部",
+        "agentExitResumeTitle": "提议恢复已停止的智能体",
+        "agentExitResumeDescription": "当终端中的智能体崩溃、被终止或失去其终端时，询问是否恢复其对话。正常退出仅以一行提示。"
       },
       "terminal": {
         "clipboard": {
@@ -22651,7 +22653,11 @@
           "bottom": "底部",
           "scrollback": "回滚",
           "snap": "吸附",
-          "position": "位置"
+          "position": "位置",
+          "resume": "恢复",
+          "crash": "崩溃",
+          "exit": "退出",
+          "session": "会话"
         },
         "claudeCodeThemeSync": {
           "description": "此计算机上的 Claude Code 会使用你的终端配色，并实时跟随主题变化（包括在 Orca 之外），关闭后将恢复你之前的 Claude Code 主题，在 Claude Code 中选择主题会停止同步",
@@ -25483,6 +25489,16 @@
       "decline": "不用了",
       "failed": "无法开启 Claude Code 主题同步",
       "failedDescription": "请在设置中开启"
+    },
+    "agentExit": {
+      "resumePreviousChat": "恢复上一个聊天",
+      "terminalEndedTitle": "{{agent}} 运行时终端已结束",
+      "terminalEndedDetail": "终端进程以退出码 {{code}} 结束。其输出已保留。",
+      "exited": "{{agent}} 已退出。",
+      "resumeBody": "恢复上一个聊天，即可在此终端中继续对话。",
+      "killed": "{{agent}} 被终止（退出码 {{code}}，通常是内存不足）",
+      "stoppedBySignal": "{{agent}} 被 {{signal}} 停止",
+      "exitedWithCode": "{{agent}} 以代码 {{code}} 退出"
     }
   },
   "fileSearch": {

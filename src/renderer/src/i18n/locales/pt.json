@@ -24829,7 +24829,9 @@
         "copyOnSelectDescription": "Copiar automaticamente o texto selecionado em um terminal ou chat para a área de transferência.",
         "scrollOnUserInputDescription": "Digitar ou colar com o painel rolado para cima leva à saída mais recente. Desative para manter sua posição.",
         "4ed43d5060": "Remover Margem ao Copiar",
-        "4c690cdfc3": "Rolar para o final ao digitar"
+        "4c690cdfc3": "Rolar para o final ao digitar",
+        "agentExitResumeTitle": "Oferecer retomar um agente que parou",
+        "agentExitResumeDescription": "Quando um agente em um terminal trava, é encerrado à força ou perde o terminal, perguntar se deve retomar a conversa. Uma saída normal só oferece isso em uma linha."
       },
       "terminal": {
         "clipboard": {
@@ -24852,7 +24854,11 @@
           "bottom": "final",
           "scrollback": "histórico",
           "snap": "encaixar",
-          "position": "posição"
+          "position": "posição",
+          "resume": "retomar",
+          "crash": "travamento",
+          "exit": "sair",
+          "session": "sessão"
         },
         "claudeCodeThemeSync": {
           "description": "O Claude Code neste computador usa as cores do seu terminal e acompanha as mudanças de tema em tempo real, inclusive fora do Orca. Desativar isso restaura seu tema anterior do Claude Code. Escolher um tema no Claude Code interrompe a sincronização.",
@@ -26022,6 +26028,16 @@
       "decline": "Não, obrigado",
       "failed": "Não foi possível ativar a sincronização de tema do Claude Code",
       "failedDescription": "Ative-a nas Configurações."
+    },
+    "agentExit": {
+      "resumePreviousChat": "Retomar chat anterior",
+      "terminalEndedTitle": "O terminal terminou enquanto {{agent}} estava em execução",
+      "terminalEndedDetail": "O processo do terminal terminou com o código de saída {{code}}. A saída foi preservada.",
+      "exited": "{{agent}} saiu.",
+      "resumeBody": "Retome o chat anterior para continuar a conversa neste terminal.",
+      "killed": "{{agent}} foi encerrado à força (saída {{code}}, geralmente por falta de memória)",
+      "stoppedBySignal": "{{agent}} foi interrompido por {{signal}}",
+      "exitedWithCode": "{{agent}} saiu com o código {{code}}"
     }
   },
   "fileExplorer": {

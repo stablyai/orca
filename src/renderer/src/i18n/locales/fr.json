@@ -23670,7 +23670,9 @@
         "copyOnSelectDescription": "Copier automatiquement vers le presse-papiers le texte sélectionné dans un terminal ou un chat.",
         "scrollOnUserInputDescription": "Taper ou coller pendant que le volet est défilé vers le haut ramène à la dernière sortie. Désactivez pour conserver votre position.",
         "4ed43d5060": "Couper la gouttière lors de la copie",
-        "4c690cdfc3": "Défiler vers le bas lors de la saisie"
+        "4c690cdfc3": "Défiler vers le bas lors de la saisie",
+        "agentExitResumeTitle": "Proposer de reprendre un agent arrêté",
+        "agentExitResumeDescription": "Quand un agent dans un terminal plante, est tué ou perd son terminal, demander s’il faut reprendre sa conversation. Une sortie normale le propose seulement sur une ligne."
       },
       "terminal": {
         "clipboard": {
@@ -23693,7 +23695,11 @@
           "bottom": "bas",
           "scrollback": "historique",
           "snap": "aligner",
-          "position": "position"
+          "position": "position",
+          "resume": "reprendre",
+          "crash": "plantage",
+          "exit": "quitter",
+          "session": "session"
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code sur cet ordinateur utilise les couleurs de votre terminal et suit les changements de thème en direct, y compris en dehors d'Orca. Désactiver cette option restaure votre ancien thème Claude Code. Choisir un thème dans Claude Code arrête la synchronisation.",
@@ -26273,6 +26279,16 @@
       "gotIt": "J'ai compris",
       "title": "Claude Code peut ouvrir son propre panneau de différences à côté du chat dans les terminaux larges. Ce panneau appartient à Claude, pas à Orca.",
       "body": "Pour le masquer, tapez /diff dans Claude Code. Claude se souvient de ce choix pour les sessions ultérieures."
+    },
+    "agentExit": {
+      "resumePreviousChat": "Reprendre le chat précédent",
+      "terminalEndedTitle": "Le terminal s’est terminé pendant que {{agent}} s’exécutait",
+      "terminalEndedDetail": "Le processus du terminal s’est terminé avec le code de sortie {{code}}. Sa sortie est conservée.",
+      "exited": "{{agent}} s’est arrêté.",
+      "resumeBody": "Reprenez le chat précédent pour poursuivre la conversation dans ce terminal.",
+      "killed": "{{agent}} a été tué (sortie {{code}}, souvent par manque de mémoire)",
+      "stoppedBySignal": "{{agent}} a été arrêté par {{signal}}",
+      "exitedWithCode": "{{agent}} s’est arrêté avec le code {{code}}"
     }
   },
   "fileSearch": {

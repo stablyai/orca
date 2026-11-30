@@ -5526,6 +5526,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "Terminal başlatılamadı - terminal görünümünden hazır sinyali alınamadı"
+    },
+    "agentExit": {
+      "exited": "{{agent}} artık bu terminalde çalışmıyor.",
+      "resumePreviousChat": "Önceki sohbeti sürdür"
     }
   },
   "webShell": {

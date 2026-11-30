@@ -5521,6 +5521,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "터미널이 초기화되지 않았습니다. 터미널 뷰에서 준비 신호를 받지 못했습니다."
+    },
+    "agentExit": {
+      "exited": "{{agent}}이(가) 이 터미널에서 더 이상 실행되지 않습니다.",
+      "resumePreviousChat": "이전 채팅 재개"
     }
   },
   "webShell": {

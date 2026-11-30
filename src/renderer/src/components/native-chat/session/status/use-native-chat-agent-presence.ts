@@ -55,8 +55,8 @@ export function useNativeChatAgentPresenceStatus(args: {
   return { exited: presence.exit !== null, notices }
 }
 
-/** Whether the pane's agent still runs, from the pane's process-grade shell-foreground evidence. */
-function useNativeChatAgentPresence(
+/** Whether the pane's agent still runs, from its process-grade shell-foreground evidence; terminals share it. */
+export function useNativeChatAgentPresence(
   paneKey: string,
   sessionId: string | null,
   transcriptPath: string | null

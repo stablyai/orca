@@ -5832,6 +5832,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "Не удалось инициализировать терминал — нет сигнала готовности от его интерфейса"
+    },
+    "agentExit": {
+      "exited": "{{agent}} больше не работает в этом терминале.",
+      "resumePreviousChat": "Возобновить предыдущий чат"
     }
   },
   "webShell": {

@@ -39,6 +39,7 @@ import { MarkdownReader } from '../files/session-documents/MobileSessionMarkdown
 import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
+import { MobileTerminalAgentExitBanner } from '../terminal/session/agent-exit/MobileTerminalAgentExitBanner'
 
 export function MobileSessionActiveContent({
   controller
@@ -76,7 +77,6 @@ export function MobileSessionActiveContent({
     handleTerminalInteraction,
     handleTerminalTap,
     browserScreencastSupported,
-    showToast,
     nativeChatSendError,
     nativeChatOverlayInputLockReason,
     nativeChatController,
@@ -139,7 +139,7 @@ export function MobileSessionActiveContent({
     client,
     onPairedHost: executionHost === undefined,
     hostName: hostTitle,
-    onSignedIn: showToast,
+    onSignedIn: controller.showToast,
     openAccounts: openNativeChatAccounts
   })
   const navigateToSender = useCallback(
@@ -243,7 +243,7 @@ export function MobileSessionActiveContent({
           hostSupport={controller.browserHostSupport}
           keyboardLift={keyboardLift}
           bottomInset={controller.insets.bottom}
-          onToast={showToast}
+          onToast={controller.showToast}
         />
         {toast}
       </View>
@@ -332,6 +332,7 @@ export function MobileSessionActiveContent({
             />
           )}
         </MountedTerminalPanes>
+        <MobileTerminalAgentExitBanner controller={controller} />
         <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
           <MobileAgentMessageProvider
             key={JSON.stringify([hostId, executionHost, worktreeId])}

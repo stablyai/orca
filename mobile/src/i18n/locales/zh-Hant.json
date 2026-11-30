@@ -5511,6 +5511,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "終端機未能初始化：未收到終端機檢視的就緒訊號"
+    },
+    "agentExit": {
+      "exited": "{{agent}} 已不在此終端機中執行。",
+      "resumePreviousChat": "繼續上一個聊天"
     }
   },
   "webShell": {

@@ -5679,6 +5679,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "La terminal no se inicializó - la vista de la terminal no indicó que estuviera lista"
+    },
+    "agentExit": {
+      "exited": "{{agent}} ya no se está ejecutando en este terminal.",
+      "resumePreviousChat": "Reanudar chat anterior"
     }
   },
   "webShell": {

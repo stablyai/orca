@@ -88,6 +88,24 @@ export function rememberRunningPaneAgents(
   }
 }
 
+/** The agent a pane runs or last ran, and its conversation, for offering it back once it has gone. */
+export function getLastPaneAgent(
+  state: AppState,
+  paneKey: string
+): { agent: TuiAgent; sessionId: string | null } | null {
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  if (entry && isTuiAgent(entry.agentType)) {
+    const session = normalizeAgentProviderSession(entry.providerSession)
+    const remembered = lastRunningByPaneKey.get(paneKey)
+    const fallback = remembered?.agent === entry.agentType ? remembered.providerSession : null
+    return { agent: entry.agentType, sessionId: (session ?? fallback)?.id ?? null }
+  }
+  const remembered = lastRunningByPaneKey.get(paneKey)
+  return remembered
+    ? { agent: remembered.agent, sessionId: remembered.providerSession?.id ?? null }
+    : null
+}
+
 function resolveRestartSource(
   state: AppState,
   request: PaneAgentRestartRequest

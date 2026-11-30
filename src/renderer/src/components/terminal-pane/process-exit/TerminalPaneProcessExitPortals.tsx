@@ -3,6 +3,12 @@ import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { TerminalPaneController } from '../controller/use-terminal-pane-controller'
 
+const TerminalAgentEndedOverlay = lazy(() =>
+  import('../agent-exit/TerminalAgentEndedOverlay').then((module) => ({
+    default: module.TerminalAgentEndedOverlay
+  }))
+)
+
 const TerminalProcessExitOverlay = lazy(() =>
   import('./TerminalProcessExitOverlay').then((module) => ({
     default: module.TerminalProcessExitOverlay
@@ -17,6 +23,7 @@ export function TerminalPaneProcessExitPortals({
   const {
     handleCloseExitedPane,
     handleRestartExitedPane,
+    handleRestartExitedPaneAgent,
     isActive,
     managedPanes,
     paneProcessExitsByPaneId
@@ -33,11 +40,20 @@ export function TerminalPaneProcessExitPortals({
         }
         return createPortal(
           <Suspense fallback={null}>
-            <TerminalProcessExitOverlay
-              processExit={processExit}
-              onRestart={() => handleRestartExitedPane(processExit)}
-              onClose={() => handleCloseExitedPane(pane.id)}
-            />
+            {processExit.endedAgent ? (
+              <TerminalAgentEndedOverlay
+                endedAgent={processExit.endedAgent}
+                exitCode={processExit.exitCode}
+                onRestartAgent={(mode) => handleRestartExitedPaneAgent(processExit, mode)}
+                onClose={() => handleCloseExitedPane(pane.id)}
+              />
+            ) : (
+              <TerminalProcessExitOverlay
+                processExit={processExit}
+                onRestart={() => handleRestartExitedPane(processExit)}
+                onClose={() => handleCloseExitedPane(pane.id)}
+              />
+            )}
           </Suspense>,
           pane.container,
           `process-exit-${pane.id}`
