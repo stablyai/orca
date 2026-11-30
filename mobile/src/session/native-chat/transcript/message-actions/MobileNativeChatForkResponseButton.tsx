@@ -1,8 +1,8 @@
 import { useContext, useSyncExternalStore } from 'react'
-import { Pressable, useWindowDimensions } from 'react-native'
+import { Pressable } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { MobileForkIcon } from '../../../../components/icons/MobileForkIcon'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -13,10 +13,8 @@ import {
 
 const BUTTON_SIZE = 24
 const NO_SUBSCRIBE = () => () => {}
-// Fork, copy, read aloud and ⋯: four 24 pt boxes 24 pt apart, inside the row's 16 pt side padding.
-const INLINE_MIN_WIDTH = 4 * BUTTON_SIZE + 3 * spacing.xl + 2 * spacing.lg
 
-/** Fork under a finished reply; on a screen too narrow for the whole row it stays only in ⋯. */
+/** Fork, first under a finished reply; the row's fixed 24 pt boxes fit any phone, and ⋯ lists it too. */
 export function MobileNativeChatForkResponseButton({
   message
 }: {
@@ -30,8 +28,7 @@ export function MobileNativeChatForkResponseButton({
     fork?.subscribe ?? NO_SUBSCRIBE,
     (): MobileNativeChatForkOffer => fork?.offerFor(message) ?? 'hidden'
   )
-  const fits = useWindowDimensions().width >= INLINE_MIN_WIDTH
-  if (!fork || !fits || (offer !== 'available' && offer !== 'disabled')) {
+  if (!fork || (offer !== 'available' && offer !== 'disabled')) {
     return null
   }
   // Disabled while the host is still asked, or while a fork from this chat opens.
