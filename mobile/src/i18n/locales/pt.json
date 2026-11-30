@@ -1587,7 +1587,6 @@
       "editFileNote": "Editar nota do arquivo",
       "stale": "Desatualizada",
       "untracked": "Não rastreado",
-      "notStaged": "Não preparado",
       "viewed": "Visualizado",
       "renamedFrom": "Renomeado de {{oldPath}}",
       "threadsWhenInSync_one": "O comentário no GitHub aparecerá aqui quando esta branch corresponder ao pull request.",
@@ -1617,7 +1616,8 @@
       "deletedLine": "Linha excluída",
       "deletedLineNumber": "Linha {{number}} excluída",
       "editNoteOnLine": "Editar nota na linha {{number}}",
-      "selectLine": "Selecionar linha {{number}}"
+      "selectLine": "Selecionar linha {{number}}",
+      "fileLine": "Linha {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Arraste para reordenar",
@@ -1645,9 +1645,7 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
-      "preview": "Pré-visualização",
       "previewRenderedHtml": "Pré-visualizar HTML renderizado",
-      "source": "Código-fonte",
       "title": "Pré-visualização de HTML",
       "viewHtmlSource": "Ver código-fonte HTML"
     },
@@ -2043,7 +2041,6 @@
       "title": "Arquivos",
       "search": "Ir para o arquivo",
       "noMatches": "Nenhum arquivo corresponde",
-      "current": "atual",
       "viewedFile": "{{path}} visualizado"
     }
   },
@@ -2401,8 +2398,6 @@
       "unconfirmed": "Não foi possível confirmar o envio. Verifique a pasta."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Copiar código-fonte Markdown carregado",
-      "copySource": "Copiar código-fonte Markdown",
       "viewPreview": "Ver pré-visualização renderizada do Markdown",
       "viewSource": "Ver código-fonte Markdown",
       "previewMode": "Pré-visualizar",
@@ -2463,11 +2458,13 @@
       "notUtf8": "Este arquivo não é texto UTF-8, por isso não pode ser salvo aqui",
       "cannotOverwrite": "O arquivo no disco não pode mais ser editado aqui",
       "tooLargeToSave": "Grande demais para salvar pelo celular",
-      "title": "Pré-visualização"
+      "title": "Pré-visualização",
+      "fileActions": "Mais ações do arquivo"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Pré-visualização do arquivo",
-      "truncatedNote": "Pré-visualização truncada. Tamanho do arquivo: {{size}}."
+      "truncatedNote": "Pré-visualização truncada. Tamanho do arquivo: {{size}}.",
+      "lineNotLoaded": "A linha {{line}} não está na parte carregada. Mostrando o final.",
+      "linePastEnd": "A linha {{line}} está depois do fim do arquivo. Mostrando o final."
     },
     "markdownPreviewImage": {
       "expandFallback": "Expandir imagem",
@@ -2488,6 +2485,10 @@
       "discard": "Descartar",
       "restore": "Restaurar",
       "unsavedFrom": "Edições não salvas de {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "Abrir na sessão",
+      "saveFirst": "Salve suas alterações primeiro"
     }
   },
   "home": {
@@ -3448,9 +3449,6 @@
       "branch": "Branch",
       "staged": "Preparado",
       "unstaged": "Não preparado",
-      "positionUncommitted": "{{position}} de {{count}} não confirmado",
-      "positionInCommit": "{{position}} de {{count}} neste commit",
-      "positionViewed": "{{position}} de {{count}} · {{viewedCount}} visualizados",
       "commitFiles_one": "{{count}} arquivo",
       "commitFiles_other": "{{count}} arquivos",
       "uncommittedFiles_one": "{{count}} não confirmado",

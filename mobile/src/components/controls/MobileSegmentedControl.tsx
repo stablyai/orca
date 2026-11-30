@@ -99,6 +99,8 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
           disabled: props.disabled === true,
           ...(props.tabs ? { selected: active } : {})
         }}
+        // The page drops accessibilityState.selected without emitting aria-selected; set both.
+        aria-selected={props.tabs ? active : undefined}
         disabled={props.disabled}
         accessibilityLabel={segment.accessibilityLabel ?? segment.label}
         testID={props.testIDPrefix ? `${props.testIDPrefix}${segment.value}` : undefined}

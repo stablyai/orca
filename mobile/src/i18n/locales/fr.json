@@ -1587,7 +1587,6 @@
       "editFileNote": "Modifier la note sur le fichier",
       "stale": "Obsolète",
       "untracked": "Non suivi",
-      "notStaged": "Non indexé",
       "viewed": "Consulté",
       "renamedFrom": "Renommé depuis {{oldPath}}",
       "threadsWhenInSync_many": "Ses {{count}} commentaires GitHub s'afficheront ici dès que cette branche correspondra à la pull request.",
@@ -1617,7 +1616,8 @@
       "deletedLine": "Ligne supprimée",
       "deletedLineNumber": "Ligne {{number}} supprimée",
       "editNoteOnLine": "Modifier la note à la ligne {{number}}",
-      "selectLine": "Sélectionner la ligne {{number}}"
+      "selectLine": "Sélectionner la ligne {{number}}",
+      "fileLine": "Ligne {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Faire glisser pour réordonner",
@@ -1645,9 +1645,7 @@
       "dismissNotice": "Masquer l'avis"
     },
     "htmlPreview": {
-      "preview": "Aperçu",
       "previewRenderedHtml": "Afficher un aperçu du rendu HTML",
-      "source": "Source",
       "title": "Aperçu HTML",
       "viewHtmlSource": "Afficher le code source HTML"
     },
@@ -1924,7 +1922,6 @@
       "title": "Fichiers",
       "search": "Aller au fichier",
       "noMatches": "Aucun fichier correspondant",
-      "current": "actuel",
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
@@ -2401,8 +2398,6 @@
       "unconfirmed": "Impossible de confirmer l'importation. Vérifiez le dossier."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Copier le code source Markdown chargé",
-      "copySource": "Copier le code source Markdown",
       "previewMode": "Aperçu",
       "sourceMode": "Source",
       "viewPreview": "Afficher l'aperçu du rendu Markdown",
@@ -2463,11 +2458,13 @@
       "notUtf8": "Ce fichier n'est pas du texte UTF-8, il ne peut donc pas être enregistré ici",
       "cannotOverwrite": "Le fichier sur le disque ne peut plus être modifié ici",
       "tooLargeToSave": "Trop volumineux pour être enregistré depuis votre téléphone",
-      "title": "Aperçu"
+      "title": "Aperçu",
+      "fileActions": "Autres actions sur le fichier"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Aperçu du fichier",
-      "truncatedNote": "Aperçu tronqué. Taille du fichier : {{size}}."
+      "truncatedNote": "Aperçu tronqué. Taille du fichier : {{size}}.",
+      "lineNotLoaded": "La ligne {{line}} ne fait pas partie de ce qui est chargé. Affichage de la fin.",
+      "linePastEnd": "La ligne {{line}} est au-delà de la fin du fichier. Affichage de la fin."
     },
     "markdownPreviewImage": {
       "expandFallback": "Développer l'image",
@@ -2488,6 +2485,10 @@
       "discard": "Abandonner",
       "restore": "Restaurer",
       "unsavedFrom": "Modifications non enregistrées de {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "Ouvrir dans une session",
+      "saveFirst": "Enregistrez d'abord vos modifications"
     }
   },
   "home": {
@@ -3448,9 +3449,6 @@
       "branch": "Branche",
       "staged": "Dans l’index",
       "unstaged": "Hors de l’index",
-      "positionUncommitted": "Non commité : {{position}} sur {{count}}",
-      "positionInCommit": "{{position}} sur {{count}} dans ce commit",
-      "positionViewed": "{{position}} sur {{count}} · consultés : {{viewedCount}}",
       "commitFiles_many": "{{count}} fichiers",
       "commitFiles_one": "{{count}} fichier",
       "commitFiles_other": "{{count}} fichiers",

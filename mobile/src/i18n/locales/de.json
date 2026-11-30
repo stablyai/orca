@@ -1539,7 +1539,6 @@
       "editFileNote": "Dateinotiz bearbeiten",
       "stale": "Veraltet",
       "untracked": "Nicht versioniert",
-      "notStaged": "Nicht vorgemerkt",
       "viewed": "Angesehen",
       "renamedFrom": "Umbenannt von {{oldPath}}",
       "threadsWhenInSync_one": "Der zugehörige GitHub-Kommentar erscheint hier, sobald dieser Branch dem Pull Request entspricht.",
@@ -1568,7 +1567,8 @@
       "deletedLine": "Gelöschte Zeile",
       "deletedLineNumber": "Gelöschte Zeile {{number}}",
       "editNoteOnLine": "Notiz zu Zeile {{number}} bearbeiten",
-      "selectLine": "Zeile {{number}} auswählen"
+      "selectLine": "Zeile {{number}} auswählen",
+      "fileLine": "Zeile {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Zum Neuordnen ziehen",
@@ -1595,9 +1595,7 @@
       "dismissNotice": "Hinweis verwerfen"
     },
     "htmlPreview": {
-      "preview": "Vorschau",
       "previewRenderedHtml": "Gerendertes HTML in der Vorschau anzeigen",
-      "source": "Quelltext",
       "title": "HTML-Vorschau",
       "viewHtmlSource": "HTML-Quelltext anzeigen"
     },
@@ -1871,7 +1869,6 @@
       "title": "Dateien",
       "search": "Zu Datei wechseln",
       "noMatches": "Keine passenden Dateien",
-      "current": "aktuell",
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
@@ -2338,8 +2335,6 @@
       "unconfirmed": "Der Upload konnte nicht bestätigt werden. Prüfe den Ordner."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Geladenen Markdown-Quelltext kopieren",
-      "copySource": "Markdown-Quelltext kopieren",
       "previewMode": "Vorschau",
       "sourceMode": "Quelltext",
       "viewPreview": "Gerenderte Markdown-Vorschau anzeigen",
@@ -2400,11 +2395,13 @@
       "notUtf8": "Diese Datei ist kein UTF-8-Text und kann daher hier nicht gespeichert werden",
       "cannotOverwrite": "Die Datei auf dem Datenträger kann hier nicht mehr bearbeitet werden",
       "tooLargeToSave": "Zu groß zum Speichern vom Smartphone aus",
-      "title": "Vorschau"
+      "title": "Vorschau",
+      "fileActions": "Weitere Dateiaktionen"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Dateivorschau",
-      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}."
+      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}.",
+      "lineNotLoaded": "Zeile {{line}} ist nicht im geladenen Teil. Das Ende wird angezeigt.",
+      "linePastEnd": "Zeile {{line}} liegt hinter dem Dateiende. Das Ende wird angezeigt."
     },
     "markdownPreviewImage": {
       "expandFallback": "Bild vergrößern",
@@ -2425,6 +2422,10 @@
       "discard": "Verwerfen",
       "restore": "Wiederherstellen",
       "unsavedFrom": "Nicht gespeicherte Änderungen von {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "In Sitzung öffnen",
+      "saveFirst": "Speichere zuerst deine Änderungen"
     }
   },
   "home": {
@@ -3336,9 +3337,6 @@
       "branch": "Branch",
       "staged": "Vorgemerkt",
       "unstaged": "Nicht vorgemerkt",
-      "positionUncommitted": "{{position}} von {{count}} · nicht committet",
-      "positionInCommit": "{{position}} von {{count}} in diesem Commit",
-      "positionViewed": "{{position}} von {{count}} · {{viewedCount}} angesehen",
       "commitFiles_one": "{{count}} Datei",
       "commitFiles_other": "{{count}} Dateien",
       "uncommittedFiles_one": "{{count}} nicht committet",

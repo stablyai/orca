@@ -1535,7 +1535,6 @@
       "editFileNote": "編輯檔案備註",
       "stale": "已過時",
       "untracked": "未追蹤",
-      "notStaged": "未暫存",
       "viewed": "已檢視",
       "renamedFrom": "由 {{oldPath}} 重新命名",
       "threadsWhenInSync_one": "此分支與 PR 一致後，這裡就會顯示其 GitHub 留言。",
@@ -1564,7 +1563,8 @@
       "deletedLine": "刪除行",
       "deletedLineNumber": "刪除的第 {{number}} 行",
       "editNoteOnLine": "編輯第 {{number}} 行的備註",
-      "selectLine": "選取第 {{number}} 行"
+      "selectLine": "選取第 {{number}} 行",
+      "fileLine": "第 {{number}} 行，{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "拖曳以調整順序",
@@ -1591,9 +1591,7 @@
       "dismissNotice": "關閉通知"
     },
     "htmlPreview": {
-      "preview": "預覽",
       "previewRenderedHtml": "預覽 HTML 呈現結果",
-      "source": "原始碼",
       "title": "HTML 預覽",
       "viewHtmlSource": "檢視 HTML 原始碼"
     },
@@ -1867,7 +1865,6 @@
       "title": "檔案",
       "search": "跳至檔案",
       "noMatches": "沒有符合的檔案",
-      "current": "目前",
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
@@ -2333,8 +2330,6 @@
       "unconfirmed": "無法確認上傳。請檢查資料夾。"
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "複製已載入的 Markdown 原始碼",
-      "copySource": "複製 Markdown 原始碼",
       "previewMode": "預覽",
       "sourceMode": "原始碼",
       "viewPreview": "檢視排版後的 Markdown 預覽",
@@ -2395,11 +2390,13 @@
       "notUtf8": "此檔案不是 UTF-8 文字，因此無法在這裡儲存",
       "cannotOverwrite": "磁碟上的檔案已無法在這裡編輯",
       "tooLargeToSave": "檔案過大，無法從手機儲存",
-      "title": "預覽"
+      "title": "預覽",
+      "fileActions": "更多檔案動作"
     },
     "filePreviewSourceText": {
-      "previewLabel": "檔案預覽",
-      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。"
+      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。",
+      "lineNotLoaded": "第 {{line}} 行不在已載入的部分。顯示結尾。",
+      "linePastEnd": "第 {{line}} 行超出檔案結尾。顯示結尾。"
     },
     "markdownPreviewImage": {
       "expandFallback": "放大圖片",
@@ -2420,6 +2417,10 @@
       "discard": "放棄",
       "restore": "還原",
       "unsavedFrom": "{{time}} 的未儲存編輯"
+    },
+    "filePreviewActions": {
+      "openInSession": "在工作階段中開啟",
+      "saveFirst": "請先儲存變更"
     }
   },
   "home": {
@@ -3324,9 +3325,6 @@
       "branch": "分支",
       "staged": "已暫存",
       "unstaged": "未暫存",
-      "positionUncommitted": "{{position}} / {{count}} · 未提交",
-      "positionInCommit": "{{position}} / {{count}} · 此提交中",
-      "positionViewed": "{{position}} / {{count}} · 已檢視 {{viewedCount}} 個",
       "commitFiles_one": "{{count}} 個檔案",
       "commitFiles_other": "{{count}} 個檔案",
       "uncommittedFiles_one": "{{count}} 個未提交",
