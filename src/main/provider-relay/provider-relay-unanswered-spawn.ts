@@ -10,8 +10,9 @@ type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 /** Past the daemon's own end for a never-attached agent (60 s), with room for its close. */
 const UNANSWERED_SPAWN_ENDED_MS = 2 * 60_000
 
-/** Chats whose spawn went unanswered and may still have an agent no app took, until when. */
-const unresolved = new Map<string, number>()
+/** Chats whose spawn went unanswered and may still have an agent no app took: until when, and
+ *  whether a listing after the loss answered (until one does, each retry asks again). */
+const unresolved = new Map<string, { until: number; listed: boolean }>()
 /** Orphans whose close is under way. */
 const closing = new Set<string>()
 
@@ -27,8 +28,9 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
   const orphan = listed?.relays.find(
     (info) => info.chatKey === chatKey && !info.attached && info.exit === null
   )
-  if (!unresolved.has(chatKey)) {
-    unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
+  const entry = unresolved.get(chatKey)
+  if (entry && listed) {
+    entry.listed = true
   }
   // One close per orphan at a time: a retry while it's slow sends no second one.
   if (orphan && channel && !closing.has(orphan.relayId)) {
@@ -42,19 +44,27 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
 }
 
 /** Before anything starts for a chat whose spawn went unanswered: refused until its window ends. */
-export function settleUnansweredSpawn(chatKey: string): void {
+export async function settleUnansweredSpawn(
+  channel: ProviderRelayChannel | null,
+  chatKey: string
+): Promise<void> {
   // Entries are in deadline order, so a launch reclaims only the expired ones at the front.
   const now = Date.now()
-  for (const [chat, until] of unresolved) {
+  for (const [chat, { until }] of unresolved) {
     if (now < until) {
       break
     }
     unresolved.delete(chat)
   }
-  // Refused without asking the daemon again: the loss already asked once, and its window decides.
-  if (unresolved.has(chatKey)) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+  const entry = unresolved.get(chatKey)
+  if (!entry) {
+    return
   }
+  // Once a listing answered, the window alone decides; until then a retry looks for a leftover.
+  if (!entry.listed) {
+    await settle(channel, chatKey)
+  }
+  throw new KeptProviderRelayUnreachableError(chatKey)
 }
 
 /** Only a reply lost on the way (a timeout, or the connection dropping after the request went
@@ -82,7 +92,7 @@ export async function spawnSettlingUnanswered(
     }
     // Moved to the back, keeping the map in deadline order.
     unresolved.delete(chatKey)
-    unresolved.set(chatKey, Date.now() + UNANSWERED_SPAWN_ENDED_MS)
+    unresolved.set(chatKey, { until: Date.now() + UNANSWERED_SPAWN_ENDED_MS, listed: false })
     // Never a direct start in its place: the daemon may still start this one.
     return await settle(channel, chatKey)
   }

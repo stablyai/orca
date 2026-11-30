@@ -308,7 +308,7 @@ async function launchRelayed(
     client?.getDaemonIdentity()?.launchNonce
   )
   // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
-  settleUnansweredSpawn(relay.chatKey)
+  await settleUnansweredSpawn(client && providerRelayChannel(client), relay.chatKey)
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
   if (
     !client ||
