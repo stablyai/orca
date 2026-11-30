@@ -62,6 +62,7 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     ...(meta.linkedItems !== undefined ? { linkedItems: meta.linkedItems } : {}),
     linkedTaskSourceContext: meta.linkedTaskSourceContext ?? null,
     isArchived: meta.isArchived ?? false,
+    ...(typeof meta.hiddenAt === 'number' ? { hiddenAt: meta.hiddenAt } : {}),
     isUnread: meta.isUnread ?? false,
     isPinned: meta.isPinned ?? false,
     sortOrder: meta.sortOrder ?? 0,
