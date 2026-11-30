@@ -1,7 +1,34 @@
 import type Database from '../../../../sqlite/sync-database'
 import type { OrchestrationDb } from '../orchestration-db'
+import type { LegacyAdoptedMailboxOwner } from './run-lookup'
 import { currentRunCoordinatorSessionAddressSql } from './run-coordinator-orca-session'
 import { orcaSessionAddressSql, orcaSessionIdOfAddressSql } from '../orca-session-address-sql'
+
+/** Keyed O(1) check for whether `terminalHandle` historically owned `runId`'s mailbox. */
+export function handleOwnsRunMailbox(
+  db: OrchestrationDb,
+  terminalHandle: string,
+  runId: string,
+  legacyAdoptedMailboxOwner?: LegacyAdoptedMailboxOwner | null
+): boolean {
+  const row = db.db
+    .prepare(
+      `SELECT 1 FROM run_coordinator_handles AS coordinator
+       JOIN runs ON runs.id = coordinator.run_id AND runs.legacy = 0
+       WHERE coordinator.terminal_handle = ? AND coordinator.run_id = ?
+         AND NOT ${workerSeatGrabSql('coordinator')}
+       LIMIT 1`
+    )
+    .get(terminalHandle, runId)
+  if (row !== undefined) {
+    return true
+  }
+  const adopted =
+    legacyAdoptedMailboxOwner === undefined
+      ? db.getLegacyAdoptedRunMailboxOwner()
+      : legacyAdoptedMailboxOwner
+  return adopted?.terminalHandle === terminalHandle && adopted.runId === runId
+}
 
 /** Mail to an active Dispatch assignee's address in the same Run is that worker's, not coordinator mail. */
 export function activeDispatchOwnsAddressSql(runIdSql: string, addressSql: string): string {

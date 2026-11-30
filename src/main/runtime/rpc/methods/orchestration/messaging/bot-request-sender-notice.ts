@@ -31,7 +31,6 @@ import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routin
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import { isLegacyAttachmentRefusal } from './legacy-attachment-recipient-refusal'
-import { orchestrationCallerIdentity } from '../runs/run-scope'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -141,17 +140,22 @@ function reachableSender(
     return 'unverified'
   }
   try {
-    const replier = orchestrationCallerIdentity(runtime, {
-      handle: request.to_handle,
-      session: undefined,
-      paneKey: runtime.getTerminalPaneKey(request.to_handle)
-    })
+    const toSessionId = parseOrcaSessionAddress(request.to_handle)
+    const toRunId = request.to_handle.startsWith('run:')
+      ? request.to_handle.slice('run:'.length)
+      : null
     return resolveReplyRecipient({
       runtime,
       db,
       originalFrom: request.from_handle,
       originalRunId: request.run_id,
-      senderCoordinates: (runId) => db.coordinatesRun(replier, runId),
+      senderCoordinates: (runId) =>
+        toRunId === runId ||
+        (toSessionId !== null &&
+          db.coordinatesRun(
+            { orcaSessionId: toSessionId, paneKey: null, terminalHandle: null },
+            runId
+          )),
       // A bot request comes from a chat or a worker, never a terminal agent.
       terminalRecipient: null
     })

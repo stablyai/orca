@@ -11,6 +11,8 @@ export function selectBareRecipientOwner(params: {
   /** A refusal for a terminal another Orca's Task holds; local owners above still take precedence. */
   legacyAttachment?: () => BareRecipientResolution | undefined
   ownerRunIds: () => string[]
+  /** Keyed O(1) membership check for `ownerRunIds()`, used to avoid enumerating history for gone-chat replies. */
+  ownsRunId?: (runId: string) => boolean
   /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
   chatRecipient: boolean
   /** Reply routing: a gone chat never parks a reply in its retired or unrelated Runs. */
@@ -62,9 +64,28 @@ export function selectBareRecipientOwner(params: {
     return legacyAttachment
   }
 
+  const senderRunId = params.senderRunId
+  // Gone-chat replies only ever consider `senderRunId`, so avoid enumerating all historical owners.
+  if (params.forReply && params.chatRecipient) {
+    const reach = getChatReach()
+    if (!reach.ok) {
+      const canFollowHandedOver =
+        senderRunId !== undefined &&
+        !params.senderCoordinates?.(senderRunId) &&
+        (params.hasOtherCoordinator?.(senderRunId) ?? false) &&
+        (params.ownsRunId
+          ? params.ownsRunId(senderRunId)
+          : params.ownerRunIds().includes(senderRunId))
+      if (canFollowHandedOver) {
+        const mismatch = runMismatch(handle, senderRunId, params.explicitRunId)
+        return mismatch ?? { ok: true, to: `run:${senderRunId}`, runId: senderRunId }
+      }
+      return reach
+    }
+  }
+
   const owners = params.ownerRunIds()
   const chatReach = owners.length > 0 && params.chatRecipient ? getChatReach() : cachedChatReach
-  const senderRunId = params.senderRunId
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =
     chatReach?.ok &&
@@ -75,14 +96,7 @@ export function selectBareRecipientOwner(params: {
       : undefined
   const ownerRunIds = chatReach?.ok
     ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
-    : params.forReply && params.chatRecipient && chatReach && !chatReach.ok
-      ? owners.filter(
-          (id) =>
-            id === senderRunId &&
-            !params.senderCoordinates?.(id) &&
-            (params.hasOtherCoordinator?.(id) ?? false)
-        )
-      : owners
+    : owners
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(

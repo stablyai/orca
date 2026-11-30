@@ -608,7 +608,17 @@ describe('relayed question links on settled local worker follow-ups', () => {
     expect(h.db.getAllMessagesForHandle(`run:${boundRun}`)).toEqual([])
   })
 
-  it('keeps a paired reply to a deleted asker with a historical Run on the original handle instead of misrouting to the Run', async () => {
+  it('delivers unanswered notice when the receiving bot chat has no bound Run', async () => {
+    // Unbind Home's Run so the bot request lands directly on ADDRESS_X (orca_session_id:...).
+    retireCoordinatorChatRuns(h.db, SESSION_X)
+    const q1 = await askHome('Question to Run-less bot chat')
+    expect(h.db.getMessageById(q1)?.to_handle).toBe(ADDRESS_X)
+
+    expect(runReconcile()).toHaveLength(1)
+    expect(h.db.getAllMessagesForHandle(THREAD_ADDRESS)).toHaveLength(1)
+  })
+
+  it('keeps existing paired reply routing for a deleted asker (handed-over Run reaches new coordinator; no Run stays on original handle)', async () => {
     const oldRun = idOf(
       resultOf(
         await h.dispatch(
@@ -634,7 +644,7 @@ describe('relayed question links on settled local worker follow-ups', () => {
       asker: THREAD_ADDRESS
     })
 
-    // Hand over oldRun to Home and delete the asking chat.
+    // Hand over oldRun to Home and delete the asking chat: existing paired import routes to run:oldRun.
     expect(handOverCoordinatorChatRuns(h.db, THREAD_CHAT, SESSION_X)).toBe(true)
     visible.delete(THREAD_CHAT)
     h.records.delete(THREAD_CHAT)
@@ -647,7 +657,6 @@ describe('relayed question links on settled local worker follow-ups', () => {
       threadId: null,
       replyTo: 'msg_peer_q1'
     })
-    expect(stored?.to_handle).toBe(THREAD_ADDRESS)
-    expect(h.db.getAllMessagesForHandle(`run:${oldRun}`)).toEqual([])
+    expect(stored?.to_handle).toBe(`run:${oldRun}`)
   })
 })

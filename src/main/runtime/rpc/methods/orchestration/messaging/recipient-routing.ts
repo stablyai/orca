@@ -4,6 +4,7 @@ import {
   runMismatch
 } from './recipient-owner-selection'
 import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
+import { handleOwnsRunMailbox } from '../../../../orchestration/db/runs/run-coordinator-mail-routing'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type {
@@ -276,6 +277,7 @@ export function resolveBareOrchestrationRecipient(params: {
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    ownsRunId: (runId) => handleOwnsRunMailbox(db, handle, runId, params.legacyAdoptedMailboxOwner),
     chatRecipient: session !== null && party.terminalHandle === null,
     hasOtherCoordinator: (runId) => runHasOtherCoordinator(db.getRunRaw(runId), session?.sessionId),
     fallback: () => {

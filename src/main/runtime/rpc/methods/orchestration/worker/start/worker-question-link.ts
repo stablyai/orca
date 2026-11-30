@@ -94,17 +94,21 @@ export function linkWorkerToQuestion(
   if (message.read === 1) {
     return unlinked(`${question} was read before Orca recorded who took it`)
   }
-  const ownDispatch = caller.terminalHandle
-    ? db.getActiveDispatchForIdentity(caller.terminalHandle, caller.paneKey ?? undefined)
-    : undefined
-  const mailboxes = new Set([
-    caller.address,
-    ...(ownDispatch ? [`dispatch:${ownDispatch.id}`] : []),
-    ...(hasRunBindingKey(caller)
-      ? db.runsBoundToCoordinator(caller).map((run) => `run:${run.id}`)
-      : [])
-  ])
-  if (!mailboxes.has(message.to_handle)) {
+  const toHandle = message.to_handle
+  const toOwnAddress = toHandle === caller.address
+  const toOwnDispatch =
+    !toOwnAddress &&
+    toHandle.startsWith('dispatch:') &&
+    caller.terminalHandle !== null &&
+    db.getActiveDispatchForIdentity(caller.terminalHandle, caller.paneKey ?? undefined)?.id ===
+      toHandle.slice('dispatch:'.length)
+  const toOwnRun =
+    !toOwnAddress &&
+    !toOwnDispatch &&
+    toHandle.startsWith('run:') &&
+    hasRunBindingKey(caller) &&
+    db.coordinatesRun(caller, toHandle.slice('run:'.length))
+  if (!toOwnAddress && !toOwnDispatch && !toOwnRun) {
     return unlinked(`${question} was not sent to you`)
   }
   // The start can come before the delivery that hands it over; the take is recorded once it starts.
