@@ -3193,8 +3193,7 @@
         "add": "Adicionar um servidor para este repositório",
         "files": "Dos arquivos deste repositório",
         "open": "Abrir {{file}}"
-      },
-      "unreadable": "O login ou a chave salvos não podem ser abertos neste computador"
+      }
     }
   },
   "auto": {
@@ -24294,7 +24293,6 @@
         "close": "Fechar",
         "loading": "Carregando…",
         "notRunning": "Conectam ao enviar sua próxima mensagem",
-        "unsupported": "Atualize o Orca no host deste chat para gerenciá-los aqui",
         "readFailed": "Erro ao carregar",
         "retry": "Recarregar",
         "empty": "Nenhum configurado para este chat",
@@ -31457,7 +31455,9 @@
       "updateHost": "Atualize o Orca em {{host}} para entrar em apps",
       "updateServer": "Atualize o Orca no servidor para entrar em apps",
       "updateHostShort": "Atualize o Orca em {{host}}",
-      "updateServerShort": "Atualize o Orca no servidor"
+      "updateServerShort": "Atualize o Orca no servidor",
+      "keyMissing": "A chave salva está faltando",
+      "enterKey": "Inserir chave"
     },
     "workspaces": {
       "showMore": "Mostrar mais {{count}}",

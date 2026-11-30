@@ -2282,8 +2282,7 @@
         "add": "Bu repo için sunucu ekle",
         "files": "Bu reponun dosyalarından",
         "open": "{{file}} dosyasını aç"
-      },
-      "unreadable": "Kayıtlı oturum açma bilgisi veya anahtar bu bilgisayarda açılamıyor"
+      }
     }
   },
   "menu": {
@@ -23186,7 +23185,6 @@
         "close": "Kapat",
         "loading": "Yükleniyor…",
         "notRunning": "Sonraki mesajınızı gönderdiğinizde bağlanır",
-        "unsupported": "Burada yönetmek için bu sohbetin ana makinesindeki Orca’yı güncelleyin",
         "readFailed": "Yüklenemedi",
         "retry": "Yeniden dene",
         "empty": "Bu sohbet için ayarlanmış sunucu yok",
@@ -30935,7 +30933,9 @@
       "updateHost": "Uygulamalarda oturum açmak için {{host}} üzerindeki Orca'yı güncelleyin",
       "updateServer": "Uygulamalarda oturum açmak için sunucudaki Orca'yı güncelleyin",
       "updateHostShort": "{{host}} üzerindeki Orca'yı güncelle",
-      "updateServerShort": "Sunucudaki Orca'yı güncelle"
+      "updateServerShort": "Sunucudaki Orca'yı güncelle",
+      "keyMissing": "Kayıtlı anahtar eksik",
+      "enterKey": "Anahtarı gir"
     },
     "handToBot": {
       "cantMove": "{{name}} buradan {{bot}} altına taşınamıyor.",

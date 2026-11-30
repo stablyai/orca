@@ -7270,6 +7270,7 @@
       "signInMissing": "{{agent}} no ha iniciado sesión",
       "signInHeld": "Gestionado por {{agent}}",
       "wontStart": "No se inicia",
+      "keyMissing": "Falta la clave guardada",
       "unconfirmed": "Sin confirmar",
       "checkAgain": "Verificar de nuevo",
       "uses": "Usa",
@@ -8493,7 +8494,6 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "En tus agentes",
     "needsSignIn": "Necesita iniciar sesión",
-    "wontStart": "No se inicia",
     "signIn": "Iniciar sesión",
     "projectsOnly": "Solo {{projects}}",
     "moreFor": "Más opciones de {{name}}",
@@ -8543,8 +8543,7 @@
     "workspacesCount": "{{count}} espacios de trabajo",
     "workspacesAllButCount": "Todos menos {{count}}",
     "headerMissing": "Rellena {{header}} para añadir este servidor.",
-    "servers": "Servidores",
-    "unreadable": "El inicio de sesión o la clave guardados no se pueden abrir. Vuelve a iniciar sesión."
+    "servers": "Servidores"
   },
   "hostFolders": {
     "chooseFolderTitle": "Elegir una carpeta",

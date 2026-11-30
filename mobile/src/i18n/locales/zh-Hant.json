@@ -7106,6 +7106,7 @@
       "signInMissing": "{{agent}} 未登入",
       "signInHeld": "由 {{agent}} 保管",
       "wontStart": "無法啟動",
+      "keyMissing": "找不到已儲存的金鑰",
       "unconfirmed": "未確認",
       "checkAgain": "再次檢查",
       "uses": "使用",
@@ -8277,7 +8278,6 @@
     "fromPlugins": "來自外掛",
     "inYourAgents": "在你的代理程式中",
     "needsSignIn": "需要登入",
-    "wontStart": "無法啟動",
     "signIn": "登入",
     "projectsOnly": "僅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8327,8 +8327,7 @@
     "workspacesCount": "{{count}} 個工作區",
     "workspacesAllButCount": "全部（排除 {{count}} 個）",
     "headerMissing": "請填寫 {{header}} 才能新增此伺服器。",
-    "servers": "伺服器",
-    "unreadable": "無法開啟已儲存的登入或金鑰。請重新登入。"
+    "servers": "伺服器"
   },
   "hostFolders": {
     "chooseFolderTitle": "選擇資料夾",

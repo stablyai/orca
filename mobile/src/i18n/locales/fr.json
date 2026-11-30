@@ -7270,6 +7270,7 @@
       "signInMissing": "{{agent}} n’est pas connecté",
       "signInHeld": "Gérée par {{agent}}",
       "wontStart": "Ne démarre pas",
+      "keyMissing": "La clé enregistrée est manquante",
       "unconfirmed": "Non confirmé",
       "checkAgain": "Revérifier",
       "uses": "Utilise",
@@ -8493,7 +8494,6 @@
     "fromPlugins": "Issus de plugins",
     "inYourAgents": "Dans vos agents",
     "needsSignIn": "Connexion requise",
-    "wontStart": "Ne démarre pas",
     "signIn": "Se connecter",
     "projectsOnly": "{{projects}} uniquement",
     "moreFor": "Plus d'actions pour {{name}}",
@@ -8543,8 +8543,7 @@
     "workspacesCount": "{{count}} espaces de travail",
     "workspacesAllButCount": "Tous sauf {{count}}",
     "headerMissing": "Renseignez {{header}} pour ajouter ce serveur.",
-    "servers": "Serveurs",
-    "unreadable": "La connexion ou la clé enregistrée ne peut pas être ouverte. Reconnectez-vous."
+    "servers": "Serveurs"
   },
   "hostFolders": {
     "chooseFolderTitle": "Choisir un dossier",

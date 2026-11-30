@@ -151,7 +151,13 @@ export const RELAY_LIST_NAMED_MAX = 1024
  * holds the agent without racing a reconnect's new hello. Older daemons omit it.
  */
 export type ProviderRelaySpawnResult =
-  | { relayId: string; pid: number; daemonInstance?: string }
+  | {
+      relayId: string
+      pid: number
+      daemonInstance?: string
+      /** The daemon recorded the agent as a user of the runtime release it runs; older daemons omit it. */
+      releaseUsersRecorded?: true
+    }
   | { spawnError: { code: string; message: string } }
   | { refused: 'stale-bundle' | 'unavailable' }
 

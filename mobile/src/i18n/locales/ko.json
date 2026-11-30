@@ -8011,6 +8011,7 @@
       "signInMissing": "{{agent}}이(가) 로그인되지 않음",
       "signInHeld": "{{agent}}이(가) 관리",
       "wontStart": "시작되지 않음",
+      "keyMissing": "저장된 키가 없습니다",
       "unconfirmed": "확인되지 않음",
       "checkAgain": "다시 확인",
       "uses": "사용",
@@ -8747,7 +8748,6 @@
     "fromPlugins": "플러그인 제공",
     "inYourAgents": "내 에이전트에 있는 서버",
     "needsSignIn": "로그인 필요",
-    "wontStart": "시작되지 않음",
     "signIn": "로그인",
     "projectsOnly": "{{projects}}에서만",
     "moreFor": "{{name}} 작업 더 보기",
@@ -8797,8 +8797,7 @@
     "workspacesCount": "워크스페이스 {{count}}개",
     "workspacesAllButCount": "{{count}}개 제외 전체",
     "headerMissing": "이 서버를 추가하려면 {{header}} 값을 입력하세요.",
-    "servers": "서버",
-    "unreadable": "저장된 로그인 또는 키를 열 수 없습니다. 다시 로그인하세요."
+    "servers": "서버"
   },
   "hostFolders": {
     "chooseFolderTitle": "폴더 선택",

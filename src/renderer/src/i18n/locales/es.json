@@ -1555,8 +1555,7 @@
         "add": "Agregar un servidor para este repositorio",
         "files": "De los archivos de este repositorio",
         "open": "Abrir {{file}}"
-      },
-      "unreadable": "El inicio de sesión o la clave guardados no se pueden abrir en este equipo"
+      }
     }
   },
   "menu": {
@@ -22667,7 +22666,6 @@
         "close": "Cerrar",
         "loading": "Cargando…",
         "notRunning": "Se conectan al enviar tu próximo mensaje",
-        "unsupported": "Actualiza Orca en el host de este chat para administrarlos aquí",
         "readFailed": "No se pudo cargar",
         "retry": "Reintentar",
         "empty": "No hay ninguno configurado para este chat",
@@ -28842,7 +28840,9 @@
       "updateHost": "Actualiza Orca en {{host}} para iniciar sesión en apps",
       "updateServer": "Actualiza Orca en el servidor para iniciar sesión en apps",
       "updateHostShort": "Actualiza Orca en {{host}}",
-      "updateServerShort": "Actualiza Orca en el servidor"
+      "updateServerShort": "Actualiza Orca en el servidor",
+      "keyMissing": "Falta la clave guardada",
+      "enterKey": "Introducir clave"
     },
     "handToBot": {
       "cantMove": "{{name}} no puede pasar a {{bot}} desde aquí.",

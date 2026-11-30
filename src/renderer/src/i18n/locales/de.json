@@ -2282,8 +2282,7 @@
         "add": "Server für dieses Repo hinzufügen",
         "files": "Aus den Dateien dieses Repos",
         "open": "{{file}} öffnen"
-      },
-      "unreadable": "Gespeicherte Anmeldung oder Schlüssel lässt sich auf diesem Computer nicht öffnen"
+      }
     }
   },
   "menu": {
@@ -23196,7 +23195,6 @@
         "close": "Schließen",
         "loading": "Wird geladen…",
         "notRunning": "Verbindung beim Senden der nächsten Nachricht",
-        "unsupported": "Orca auf dem Host dieses Chats aktualisieren, um sie hier zu verwalten",
         "readFailed": "Laden fehlgeschlagen",
         "retry": "Erneut versuchen",
         "empty": "Für diesen Chat nicht eingerichtet",
@@ -28241,7 +28239,9 @@
       "updateHost": "Aktualisiere Orca auf {{host}}, um dich bei Apps anzumelden",
       "updateServer": "Aktualisiere Orca auf dem Server, um dich bei Apps anzumelden",
       "updateHostShort": "Orca auf {{host}} aktualisieren",
-      "updateServerShort": "Orca auf dem Server aktualisieren"
+      "updateServerShort": "Orca auf dem Server aktualisieren",
+      "keyMissing": "Gespeicherter Schlüssel fehlt",
+      "enterKey": "Schlüssel eingeben"
     },
     "handToBot": {
       "cantMove": "{{name}} kann von hier aus nicht unter {{bot}} verschoben werden.",
