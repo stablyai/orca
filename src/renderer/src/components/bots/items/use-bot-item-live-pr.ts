@@ -2,7 +2,7 @@
 // read it later, so a PR merged since the host's read shows merged, not its last CI result. While the
 // item page shows, each PR's workspace counts as a visible sidebar row, so the shared PR refresh
 // queue keeps it fresh at the sidebar's cadence and stops when the page closes.
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useGitHubLinkPeekPr } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -61,11 +61,22 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
   return reads
 }
 
+/** Stamped once per host read and kept in state, so a rerender never moves it. */
+function seenNow(read: string): { read: string; at: number } {
+  return { read, at: Date.now() }
+}
+
 export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
   const read = useAppStore((state) =>
     row.type === 'pr' ? (prReads(state.prCache).get(row.url.toLowerCase()) ?? null) : null
   )
   const newer = read !== null && (row.checkedAt === null || read.at > row.checkedAt)
+  // When this window first saw the host's read: its checkedAt is the host's clock, not this one's.
+  const hostRead = `${row.state}\n${row.checkedAt}`
+  const [hostSeen, setHostSeen] = useState(() => seenNow(hostRead))
+  if (hostSeen.read !== hostRead) {
+    setHostSeen(seenNow(hostRead))
+  }
   const live = newer
     ? {
         ...row,
@@ -81,6 +92,7 @@ export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotIt
   )
   return botItemWithNewerPrState(
     live,
+    newer ? read.at : hostSeen.at,
     preview ? { state: preview.value.state, fetchedAt: preview.fetchedAt } : null
   )
 }

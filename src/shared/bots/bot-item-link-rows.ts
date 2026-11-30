@@ -65,15 +65,17 @@ export type BotItemGitHubRow = {
   showRepo: boolean
 }
 
+/** `rowSeenAt` and `fetchedAt` are both this renderer's clock: a paired host's `checkedAt` is not. */
 export function botItemWithNewerPrState(
   row: BotItemGitHubRow,
+  rowSeenAt: number,
   preview: { state: NonNullable<BotItemGitHubRow['state']>; fetchedAt: number } | null
 ): BotItemGitHubRow {
   if (
     row.type !== 'pr' ||
     !preview ||
     preview.state === row.state ||
-    (row.checkedAt !== null && preview.fetchedAt <= row.checkedAt)
+    (row.checkedAt !== null && preview.fetchedAt <= rowSeenAt)
   ) {
     return row
   }

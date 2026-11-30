@@ -39,12 +39,11 @@ import {
 import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
-import { loadBackgroundGitHubPreview } from './github-background-preview-admission'
+import { retainBackgroundPreviewRefresh } from './github-background-preview-admission'
 import type { HoverPreviewSnapshot } from './native-chat-hover-preview-cache'
 
 const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
-const MAX_PREVIEW_RETRY_MS = 15 * 60_000
 
 function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
   const t = useTranslate()
@@ -155,42 +154,20 @@ export function useGitHubLinkPeekPr(
     const snapshot = lookup?.readSnapshot()
     return snapshot?.value.type === 'pr' ? snapshot : null
   })
-  const refreshable = eager && cached?.value.state !== 'merged'
-  useEffect(() => {
-    if (!lookup || !refreshable) {
-      return
-    }
-    let timer: ReturnType<typeof setTimeout>
-    let delay = GITHUB_LINK_PREVIEW_FRESH_MS
-    let pending = false
-    const controller = new AbortController()
-    const refresh = async (): Promise<void> => {
-      if (pending || document.visibilityState !== 'visible') {
-        return
-      }
-      pending = true
-      const item = await loadBackgroundGitHubPreview(
-        () => (document.visibilityState === 'visible' ? lookup.load() : Promise.resolve(null)),
-        controller.signal
-      ).catch(() => null)
-      pending = false
-      if (!controller.signal.aborted && document.visibilityState === 'visible') {
-        delay = item ? GITHUB_LINK_PREVIEW_FRESH_MS : Math.min(delay * 2, MAX_PREVIEW_RETRY_MS)
-        timer = setTimeout(() => void refresh(), delay)
-      }
-    }
-    const resume = (): void => {
-      clearTimeout(timer)
-      void refresh()
-    }
-    void refresh()
-    document.addEventListener('visibilitychange', resume)
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', resume)
-    }
-  }, [lookup, refreshable])
+  useEffect(
+    () =>
+      lookup && eager
+        ? retainBackgroundPreviewRefresh(lookup.key, {
+            freshMs: GITHUB_LINK_PREVIEW_FRESH_MS,
+            load: lookup.load,
+            read: lookup.readSnapshot,
+            // Merged, closed and issue answers stop the loop; a hover still rereads them.
+            settled: (item) =>
+              item.type !== 'pr' || item.state === 'merged' || item.state === 'closed'
+          })
+        : undefined,
+    [lookup, eager]
+  )
   return cached
 }
 

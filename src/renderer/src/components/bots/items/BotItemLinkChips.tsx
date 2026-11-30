@@ -142,16 +142,18 @@ function LinkChips({
   )
 }
 
-/** How many chips, from the first, sit wholly inside the list's box. Read on mount and when the list or
- *  a chip changes size, never on scroll; a clipped chip has nothing to read later but its own box. */
-function useChipsThatFit(
+/** How many chips, from the first, sit wholly inside the list's box; null until measured. Read on mount
+ *  and when the list or a chip changes size, never on scroll; a clipped chip has nothing to read later
+ *  but its own box. */
+export function useChipsThatFit(
   list: React.RefObject<HTMLUListElement | null>,
   rows: readonly BotItemLinkRow[]
 ): number | null {
   const count = rows.length
   // A new set of chips is new elements to watch; a chip that only changes its text keeps its element.
   const keys = rows.map((row) => row.key).join('\n')
-  const [shown, setShown] = useState<number | null>(null)
+  // A count measured for other chips, or in a collapsed list, says nothing about these.
+  const [fit, setFit] = useState<{ keys: string; shown: number } | null>(null)
   useLayoutEffect(() => {
     const root = list.current
     if (!root) {
@@ -159,13 +161,17 @@ function useChipsThatFit(
     }
     const measure = (): void => {
       const height = root.clientHeight
+      if (height === 0) {
+        setFit(null)
+        return
+      }
       const chips = Array.from(root.children).filter(
         (chip): chip is HTMLElement => chip instanceof HTMLElement
       )
       const firstClipped = chips.findIndex(
         (chip) => chip.offsetTop + chip.offsetHeight > height + 0.5
       )
-      setShown(firstClipped === -1 ? chips.length : firstClipped)
+      setFit({ keys, shown: firstClipped === -1 ? chips.length : firstClipped })
     }
     measure()
     if (typeof ResizeObserver === 'undefined') {
@@ -178,7 +184,7 @@ function useChipsThatFit(
     }
     return () => observer.disconnect()
   }, [list, keys])
-  return shown === null ? null : Math.min(shown, count)
+  return fit?.keys === keys ? Math.min(fit.shown, count) : null
 }
 
 /** A worker, as its row in the full list offers it: open on click, its details card on hover or
