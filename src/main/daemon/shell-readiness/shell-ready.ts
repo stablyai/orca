@@ -6,7 +6,10 @@ import {
   getPowerShellOsc133Bootstrap,
   isPowerShellExecutableName
 } from '../../pty/shell-startup/powershell-osc133-bootstrap'
-import { getFishXdgDataDirsLaunchEnv } from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
+import {
+  fishArgsSkipConfig,
+  getFishXdgDataDirsLaunchEnv
+} from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
 import {
   encodeShellStartupFeatures,
   SHELL_STARTUP_FEATURE_ENV,
@@ -92,9 +95,12 @@ function appWrapperRoot(root: string | undefined): string | null {
     if (!regular) {
       return null
     }
-    return readFileSync(getShellWrapperContractPath(realRoot), 'utf8') === SHELL_WRAPPER_CONTRACT
-      ? realRoot
-      : null
+    // Size first: a wrong-sized contract is rejected without reading it.
+    const contractPath = getShellWrapperContractPath(realRoot)
+    if (lstatSync(contractPath).size !== Buffer.byteLength(SHELL_WRAPPER_CONTRACT)) {
+      return null
+    }
+    return readFileSync(contractPath, 'utf8') === SHELL_WRAPPER_CONTRACT ? realRoot : null
   } catch {
     return null
   }
@@ -255,7 +261,11 @@ export function getShellLaunchConfig(
   }
 
   // Preserve plain fish argv by delivering integrations through its environment.
-  const fishRoot = shellName === 'fish' ? resolveSpawnWrapperRoot(options?.appWrapperRoot) : null
+  // A no-config fish never loads the snippet, so skip resolving (and checking) any wrapper tree.
+  const fishRoot =
+    shellName === 'fish' && !fishArgsSkipConfig(options?.shellArgs ?? [])
+      ? resolveSpawnWrapperRoot(options?.appWrapperRoot)
+      : null
   if (fishRoot) {
     return {
       args: null,
