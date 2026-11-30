@@ -165,6 +165,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       agentsCompactMode: z.boolean().optional(),
       agentsShowSearch: z.boolean().optional(),
       agentsReadFilter: z.enum(THREAD_READ_FILTER_VALUES).optional(),
+      agentsNeedsYouOnly: z.boolean().optional(),
       agentsGroupBy: z.enum(ACTIVITY_GROUP_BY_VALUES).optional(),
       activityInboxStatusFilter: z.enum(ACTIVITY_INBOX_STATUS_FILTER_VALUES).optional(),
       workspaceHostOrder: z.array(z.string()).optional(),
