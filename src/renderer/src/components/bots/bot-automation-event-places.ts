@@ -79,23 +79,23 @@ export function placesPhrase(rule: Rule): string | null {
   })
 }
 
-/** "in project Web App", or "in a Linear project" for a rule saved before names. */
+/** "in project Web App", or "in a Linear project" for a rule saved without names. */
 export function projectPhrase(rule: Rule): string | null {
   if (!rule.project?.length) {
     return null
   }
   const names = rule.project.flatMap((project) => rule.names?.[project] ?? [])
   const unnamed = rule.project.length - names.length
-  return translate('automations.botEvents.project', 'in project {{projects}}', {
-    projects: listed(
-      names,
-      unnamed,
-      translate('automations.botEvents.unnamed.linearProject', '{{count}} Linear projects', {
-        count: unnamed,
-        defaultValue_one: 'a Linear project'
+  const unnamedWords = translate(
+    'automations.botEvents.unnamed.linearProject',
+    '{{count}} Linear projects',
+    { count: unnamed, defaultValue_one: 'a Linear project' }
+  )
+  return names.length === 0
+    ? translate('automations.botEvents.in', 'in {{places}}', { places: unnamedWords })
+    : translate('automations.botEvents.project', 'in project {{projects}}', {
+        projects: listed(names, unnamed, unnamedWords)
       })
-    )
-  })
 }
 
 /** "in a thread in #orca" for a Slack thread; "on ENG-42" or "on stablyai/orca#12" otherwise. */
