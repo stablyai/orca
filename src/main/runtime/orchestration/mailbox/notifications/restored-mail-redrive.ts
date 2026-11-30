@@ -9,10 +9,39 @@ export const RESTORED_MAIL_TICK_MS = 500
 
 export type RestoredChatAgent = 'running' | 'unknown' | 'none'
 
-type Entry = { handle: string; attempt: number; dueAt: number }
+type Entry = { handle: string; dueAt: number }
+
+/** Mailboxes waiting for one recheck stage, oldest first: one stage adds a fixed delay, so each stays in
+ *  due order and a tick reads only its heads. */
+class StageQueue {
+  private entries: Entry[] = []
+  private head = 0
+
+  push(entry: Entry): void {
+    this.entries.push(entry)
+  }
+
+  peek(): Entry | undefined {
+    return this.entries[this.head]
+  }
+
+  shift(): Entry | undefined {
+    const entry = this.entries[this.head++]
+    if (this.head === this.entries.length) {
+      this.entries = []
+      this.head = 0
+    }
+    return entry
+  }
+
+  get size(): number {
+    return this.entries.length - this.head
+  }
+}
 
 export class RestoredMailRedrive {
-  private queue: Entry[] = []
+  private readonly stages = RESTORED_MAIL_RECHECK_MS.map(() => new StageQueue())
+  private readonly queued = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
@@ -26,60 +55,77 @@ export class RestoredMailRedrive {
 
   start(handles: Iterable<string>): void {
     const dueAt = this.now() + RESTORED_MAIL_RECHECK_MS[0]
-    const queued = new Set(this.queue.map((entry) => entry.handle))
     for (const handle of handles) {
-      if (!queued.has(handle)) {
-        this.queue.push({ handle, attempt: 0, dueAt })
+      if (!this.queued.has(handle)) {
+        this.queued.add(handle)
+        this.stages[0].push({ handle, dueAt })
       }
     }
     this.arm()
   }
 
   get pending(): number {
-    return this.queue.length
+    return this.queued.size
   }
 
   private now(): number {
     return (this.deps.now ?? Date.now)()
   }
 
+  /** The stage whose oldest mailbox is due first, and that mailbox. */
+  private next(): { stage: number; entry: Entry } | null {
+    let next: { stage: number; entry: Entry } | null = null
+    for (const [stage, queue] of this.stages.entries()) {
+      const entry = queue.peek()
+      if (entry && (!next || entry.dueAt < next.entry.dueAt)) {
+        next = { stage, entry }
+      }
+    }
+    return next
+  }
+
   private arm(): void {
-    if (this.timer !== undefined || this.queue.length === 0) {
+    const next = this.next()
+    if (this.timer !== undefined || !next) {
       return
     }
-    const next = Math.min(...this.queue.map((entry) => entry.dueAt))
-    this.timer = setTimeout(() => this.tick(), Math.max(RESTORED_MAIL_TICK_MS, next - this.now()))
+    const wait = next.entry.dueAt - this.now()
+    this.timer = setTimeout(() => this.tick(), Math.max(RESTORED_MAIL_TICK_MS, wait))
     this.timer.unref?.()
   }
 
   private tick(): void {
     this.timer = undefined
     if (this.deps.stopped()) {
-      this.queue = []
+      for (const queue of this.stages) {
+        while (queue.size > 0) {
+          queue.shift()
+        }
+      }
+      this.queued.clear()
       return
     }
     const now = this.now()
-    let offered = 0
-    const later: Entry[] = []
-    for (const entry of this.queue) {
-      if (entry.dueAt > now || offered === RESTORED_MAIL_BATCH) {
-        later.push(entry)
+    for (let offered = 0; offered < RESTORED_MAIL_BATCH; offered++) {
+      const next = this.next()
+      if (!next || next.entry.dueAt > now) {
+        break
+      }
+      const { stage, entry } = next
+      this.stages[stage].shift()
+      const agent = this.deps.agent(entry.handle)
+      if (agent === 'unknown' && stage + 1 < this.stages.length) {
+        this.stages[stage + 1].push({
+          handle: entry.handle,
+          dueAt: now + RESTORED_MAIL_RECHECK_MS[stage + 1]
+        })
         continue
       }
-      offered++
-      const agent = this.deps.agent(entry.handle)
+      this.queued.delete(entry.handle)
       if (agent === 'running') {
         this.deps.deliver(entry.handle)
-      } else if (agent === 'unknown' && entry.attempt + 1 < RESTORED_MAIL_RECHECK_MS.length) {
-        const attempt = entry.attempt + 1
-        later.push({
-          handle: entry.handle,
-          attempt,
-          dueAt: now + RESTORED_MAIL_RECHECK_MS[attempt]
-        })
       }
     }
-    this.queue = later
     this.arm()
   }
 }
