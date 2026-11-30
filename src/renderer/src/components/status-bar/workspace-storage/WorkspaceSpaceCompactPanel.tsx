@@ -94,6 +94,10 @@ export function WorkspaceSpaceCompactPanel({
         <span className="shrink-0 text-2xs text-muted-foreground">
           {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
         </span>
+        {/* Why: announce only finished states (done or failed), never each progress tick. */}
+        <span role="status" aria-live="polite" className="sr-only">
+          {isScanning ? '' : shortStatus}
+        </span>
         <Tooltip>
           <TooltipTrigger asChild>
             <span
