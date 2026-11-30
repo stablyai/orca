@@ -31,16 +31,20 @@ it.each(approveForMeTemporaryRefusalCodes)(
   'keeps Ask for the process after Claude replies %s',
   async (code) => {
     let autoAttempts = 0
-    const { session, rows, writes, frame } = permissionTestSession('auto', async (mode) => {
-      if (mode === 'auto' && ++autoAttempts === 1) {
-        await refuseClaudePermission(code)
+    const { session, rows, writes, frame, admitTurn } = permissionTestSession(
+      'auto',
+      async (mode) => {
+        if (mode === 'auto' && ++autoAttempts === 1) {
+          await refuseClaudePermission(code)
+        }
       }
-    })
+    )
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
     try {
       frame('init', 'auto')
       finishPermissionCatchUp(session)
       await applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
+      admitTurn()
       expect(writes).toEqual(['auto', 'default'])
       expect(rows).toEqual([temporaryWarning])
 
@@ -76,7 +80,7 @@ it.each([
     warning: settingsWarning
   }
 ])('keeps Ask after an untagged refusal: $message', async ({ message, warning }) => {
-  const { session, rows, writes, frame } = permissionTestSession('auto', async (mode) => {
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto', async (mode) => {
     if (mode === 'auto') {
       await refuseClaudePermission(undefined, message)
     }
@@ -84,6 +88,7 @@ it.each([
   frame('init', 'auto')
   finishPermissionCatchUp(session)
   await applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
+  admitTurn()
   expect(rows).toEqual([warning])
 
   await applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
@@ -95,7 +100,7 @@ it.each([
   { code: 'internal_error', interval: 10_000 }
 ])('retains the Full access fallback retry after $code', async ({ code, interval }) => {
   let autoAttempts = 0
-  const { session, rows, writes, frame } = permissionTestSession(
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession(
     'bypassPermissions',
     async (mode) => {
       if (mode === 'auto' && ++autoAttempts === 1) {
@@ -112,10 +117,13 @@ it.each([
     finishPermissionCatchUp(session)
 
     await applyClaudeMessageOptions(session, {}, undefined)
+    admitTurn()
     frame('status', 'default')
     const firstWarning =
       "Claude's settings turn off Full access (permissions.disableBypassPermissionsMode) and Approve for me isn't available right now, so Claude uses Ask for approval instead."
-    const initialRows = code === 'internal_error' ? [] : [firstWarning]
+    const unconfirmedWarning =
+      "Full access is off, and Claude hasn't confirmed which approval mode it uses."
+    const initialRows = code === 'internal_error' ? [unconfirmedWarning] : [firstWarning]
     expect(rows).toEqual(initialRows)
     clock.mockReturnValue(1_000 + interval - 1)
     await applyClaudeMessageOptions(session, {}, undefined)
@@ -183,13 +191,16 @@ it('shows a settings warning only after the Ask acknowledgement leaves Plan', as
   const settings = Promise.withResolvers<unknown>()
   const askStarted = Promise.withResolvers<void>()
   const acknowledged = Promise.withResolvers<void>()
-  const { session, rows, writes, frame } = permissionTestSession('auto', async (mode) => {
-    if (mode === 'auto') {
-      throw new ClaudeControlRequestTimeoutError('set_permission_mode')
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession(
+    'auto',
+    async (mode) => {
+      if (mode === 'auto') {
+        throw new ClaudeControlRequestTimeoutError('set_permission_mode')
+      }
+      askStarted.resolve()
+      await acknowledged.promise
     }
-    askStarted.resolve()
-    await acknowledged.promise
-  })
+  )
   await openPermissionTestSession(session, 'auto', () => settings.promise)
   frame('status', 'plan')
   finishPermissionCatchUp(session)
@@ -203,6 +214,7 @@ it('shows a settings warning only after the Ask acknowledgement leaves Plan', as
 
   acknowledged.resolve()
   await build
+  admitTurn()
   expect(rows).toEqual([settingsWarning])
   frame('init', 'default')
   await applyClaudeMessageOptions(session, {}, undefined)
@@ -214,7 +226,7 @@ it('uses the root Ask report when an unanswered fallback acknowledgement is supe
   const settings = Promise.withResolvers<unknown>()
   const askStarted = Promise.withResolvers<void>()
   const acknowledged = Promise.withResolvers<void>()
-  const { session, rows, frame } = permissionTestSession('auto', async (mode) => {
+  const { session, rows, frame, admitTurn } = permissionTestSession('auto', async (mode) => {
     if (mode === 'auto') {
       throw new ClaudeControlRequestTimeoutError('set_permission_mode')
     }
@@ -237,6 +249,7 @@ it('uses the root Ask report when an unanswered fallback acknowledgement is supe
   expect(rows).toEqual([])
   expect(session.appliedInputOptions.has('buildPermissionMode')).toBe(false)
 
+  admitTurn()
   frame('init', 'default')
   expect(rows).toEqual([settingsWarning])
 })
@@ -250,9 +263,10 @@ it.each([
   'settles a root Ask with early settings $early and disableAutoMode $configured',
   async (scenario) => {
     const settings = Promise.withResolvers<unknown>()
-    const { session, rows, writes, frame } = permissionTestSession('auto')
+    const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto')
     await openPermissionTestSession(session, 'auto', () => settings.promise)
     finishPermissionCatchUp(session)
+    admitTurn()
 
     if (!scenario.early) {
       frame('init', 'default')
@@ -271,10 +285,11 @@ it.each([
 
 it('keeps one startup warning when late settings explain the same Ask fallback', async () => {
   const settings = Promise.withResolvers<unknown>()
-  const { session, rows, frame } = permissionTestSession('auto')
+  const { session, rows, frame, admitTurn } = permissionTestSession('auto')
   await openPermissionTestSession(session, 'auto', () => settings.promise)
   const pending = session.startupSettings
   finishPermissionCatchUp(session)
+  admitTurn()
   frame('init', 'default')
 
   session.startupSettings = undefined
@@ -286,8 +301,8 @@ it('keeps one startup warning when late settings explain the same Ask fallback',
   expect(rows).toEqual([startupWarning])
 })
 
-it('holds an idle initialize Ask warning through catch-up and a root status frame', async () => {
-  const { session, rows, writes, frame } = permissionTestSession('auto')
+it('posts no idle initialize Ask warning until a turn is admitted', async () => {
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto')
   await openPermissionTestSession(session, 'default', async () => settingsOff)
   await session.startupSettings
   frame('status')
@@ -295,17 +310,21 @@ it('holds an idle initialize Ask warning through catch-up and a root status fram
 
   finishPermissionCatchUp(session)
   frame('status')
-  expect(rows).toEqual([settingsWarning])
+  expect(rows).toEqual([])
   expect(writes).toEqual([])
+
+  admitTurn()
+  expect(rows).toEqual([settingsWarning])
 })
 
-it('holds a confirmed startup warning while Plan is active', async () => {
-  const { session, rows, writes, frame } = permissionTestSession('auto')
+it('holds a confirmed startup warning while Plan is active and posts it on Plan exit in the active turn', async () => {
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto')
   await openPermissionTestSession(session, 'auto', async () => settingsOff)
   await session.startupSettings
   frame('init', 'default')
   frame('status', 'plan')
   finishPermissionCatchUp(session)
+  admitTurn()
   expect(rows).toEqual([])
 
   leaveClaudePlanModeOnApproval(session, { toolName: 'ExitPlanMode' }, { behavior: 'allow' })
@@ -316,9 +335,10 @@ it('holds a confirmed startup warning while Plan is active', async () => {
 
 it('posts no warning from a settings reply or frame that lands after the child is cut', async () => {
   const settings = Promise.withResolvers<unknown>()
-  const { session, rows, writes, frame } = permissionTestSession('auto')
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto')
   await openPermissionTestSession(session, 'auto', () => settings.promise)
   finishPermissionCatchUp(session)
+  admitTurn()
   frame('init', 'default')
   // An admitted close holds its cut while the child ends.
   session.permissionDispatchCuts = 1

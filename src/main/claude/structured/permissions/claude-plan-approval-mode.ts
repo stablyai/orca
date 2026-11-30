@@ -11,6 +11,7 @@ import {
   recordClaudeBuildPermissionMode,
   setClaudeAllowedPermissionMode
 } from './claude-permission-mode-ladder'
+import { journalClaudeSessionPermissionNotice } from './claude-full-access-refusal-notice'
 import { claudePermissionPickHolds } from './claude-permission-picks'
 
 /** This process's requested mode, else the mode it opened in; anything else asks for each edit. */
@@ -121,6 +122,7 @@ export function leaveClaudePlanModeOnApproval(
         if (error instanceof ClaudePermissionModeUnsettled) {
           session.appliedInputOptions.set('interactionMode', 'default')
           session.appliedInputOptions.delete('buildPermissionMode')
+          journalClaudeSessionPermissionNotice(session)
         }
         logPlanExitFailure(error)
       })

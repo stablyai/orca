@@ -48,6 +48,7 @@ import { ClaudeConversationNaming } from '../conversation-naming/claude-conversa
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import * as keptPermission from '../relay/claude-kept-permission'
 import { revokeClaudePermissionDispatch } from './permissions/claude-permission-dispatch-authority'
+import { ClaudePermissionNoticeDedupe } from './permissions/claude-full-access-refusal-notice'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, ClaudeSession>()
@@ -55,6 +56,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   private readonly exits = new Map<string, ClaudeSessionExit>()
   private readonly settledExitErrors = new Map<string, Error>()
   private readonly endings = new AgentSessionStartEndings()
+  private readonly announcedPermissionNotices = new ClaudePermissionNoticeDedupe()
   private readonly exitLifecycle: ClaudeExitLifecycle
   private readonly naming: ClaudeConversationNaming | undefined
   /** Sessions a reader shows prompt suggestions for; a process for any other is paused. */
@@ -90,6 +92,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       exits: this.exits,
+      permissionNoticeDedupe: this.announcedPermissionNotices,
       ...(naming ? { naming } : {}),
       callbacks: {
         publish: start.publish,
@@ -306,6 +309,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
 
   closeAll = (): Promise<void> => {
     this.endings.clear()
+    this.announcedPermissionNotices.clear()
     this.childWork.closeAll()
     return closeAllClaudeSessions({
       sessions: this.sessions,

@@ -47,6 +47,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { journalClaudeSessionPermissionNotice } from '../permissions/claude-full-access-refusal-notice'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -197,6 +198,7 @@ export async function dispatchClaudeTurn(
           if (message.priority === 'now') {
             pending.replay.waiter.steers = true
           }
+          journalClaudeSessionPermissionNotice(session)
         })
       }
     : undefined

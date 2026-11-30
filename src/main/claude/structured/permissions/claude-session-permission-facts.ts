@@ -1,6 +1,7 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeBypassRefusal } from '../claude-structured-session-state'
 import type { ClaudeAutoUnsettled } from './claude-full-access-refusal'
+import type { ClaudePermissionNoticeDedupe } from './claude-full-access-refusal-notice'
 
 /** What this Claude process showed, accepted and refused about permission modes, and the
  *  bookkeeping that keeps a late answer from landing over a newer request. */
@@ -14,9 +15,13 @@ export type ClaudeSessionPermissionFacts = {
   bypassAccepted?: boolean
   /** Why Claude refused a bypass switch, where one told; a settings read or start says settings. */
   bypassRefusal?: ClaudeBypassRefusal
-  /** The latest permission notice, including a warning or Auto recovery from an earlier process. */
+  /** Full access is off, Ask was acknowledged, and Auto went unanswered: mode is unconfirmed. */
+  fullAccessModeUnconfirmed?: boolean
+  /** The latest permission notice id claimed for this acquisition in memory. */
   fullAccessRefusalNoticeId?: string
-  fullAccessRefusalNotices?: { process: string; count: number; after?: number }
+  fullAccessRefusalNotices?: { process: string; count: number }
+  /** Adapter-owned bounded in-memory dedupe keyed by native Claude session id. */
+  permissionNoticeDedupe?: ClaudePermissionNoticeDedupe
   /** This child ended (closed, exited): its permission writes have no owner. */
   permissionDispatchRevoked?: boolean
   /** Host cuts of this child still held (an admitted close, sleep, quit or ending Stop). */

@@ -1,157 +1,172 @@
 import { setImmediate } from 'node:timers/promises'
 import { expect, it } from 'vitest'
 import { ClaudeControlRequestTimeoutError } from '../../sdk-transport/claude-agent-sdk-control-requests'
-import type { ClaudeSession } from '../claude-structured-session-state'
-import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
 import { applyClaudeMessageOptions } from '../launch/claude-structured-message-options'
-import { readClaudeEarlierRefusalNotice } from './claude-permission-notice-history'
-import { adoptClaudeLaunchRootInit } from './claude-permission-startup'
+import {
+  ClaudePermissionNoticeDedupe,
+  MAX_ANNOUNCED_PERMISSION_NOTICES,
+  journalClaudeSessionPermissionNotice
+} from './claude-full-access-refusal-notice'
 import { acquireFullAccessPermissionTestSession } from './__tests__/claude-permission-acquisition.test-fixture'
 import {
   finishPermissionCatchUp,
   openPermissionTestSession,
-  permissionTestSession,
-  refuseClaudePermission,
-  savedNotice
+  permissionTestSession
 } from './__tests__/claude-permission.test-fixture'
 
-const intents: readonly ('auto' | 'bypassPermissions')[] = ['auto', 'bypassPermissions']
-
-function previousWarning(intent: (typeof intents)[number]) {
-  return savedNotice(intent === 'auto' ? 'auto-settings:ask' : 'settings:ask')
-}
-
-function replayWarning(session: ClaudeSession, intent: (typeof intents)[number]) {
-  return readClaudeEarlierRefusalNotice(
-    session,
-    { newestItemId: async () => previousWarning(intent) },
-    () => {}
-  )
-}
-
-function recoveryText(intent: (typeof intents)[number]): string {
-  return intent === 'auto' ? 'Claude uses Approve for me again.' : 'Claude uses Full access again.'
-}
-
-it.each(intents)('recovers %s from a root init buffered before publication', async (intent) => {
-  const { session, rows, writes } = permissionTestSession(intent)
-  adoptClaudeLaunchRootInit(session, { permissionMode: intent })
-  await openPermissionTestSession(session, 'default')
-  await replayWarning(session, intent)
-  expect(rows).toEqual([])
-
-  finishPermissionCatchUp(session)
-  expect(rows).toEqual([recoveryText(intent)])
-  expect(writes).toEqual([])
-})
-
-it.each(intents)('waits beyond initialize for the live %s root init', async (intent) => {
-  const { session, rows, writes, frame } = permissionTestSession(intent)
-  await openPermissionTestSession(session, intent)
-  await replayWarning(session, intent)
-  finishPermissionCatchUp(session)
-  expect(rows).toEqual([])
-
-  frame('init', intent)
-  frame('status', intent)
-  expect(rows).toEqual([recoveryText(intent)])
-  expect(writes).toEqual([])
-})
-
-it.each(['current', 'previous'])(
-  'replaces a %s-process Auto recovery after unanswered Auto and acknowledged Ask',
-  async (recoveryProcess) => {
-    const { session, rows, writes, frame } = permissionTestSession('auto', async (mode) => {
-      if (mode === 'auto') {
-        if (recoveryProcess === 'current') {
-          throw new ClaudeControlRequestTimeoutError('set_permission_mode')
-        }
-        await refuseClaudePermission('internal_error')
-      }
-    })
-    await openPermissionTestSession(session, 'auto')
-    const saved = recoveryProcess === 'previous'
-    await readClaudeEarlierRefusalNotice(
-      session,
-      {
-        newestItemId: async () => (saved ? savedNotice('restored:auto') : previousWarning('auto'))
-      },
-      () => {}
-    )
-    finishPermissionCatchUp(session)
-    frame('init', 'auto')
-    const initialRows = saved ? [] : ['Claude uses Approve for me again.']
-    expect(rows).toEqual(initialRows)
-
-    await applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
-    expect(rows).toEqual([
-      ...initialRows,
-      "Approve for me isn't available right now, so Claude uses Ask for approval instead."
-    ])
-    expect(session.appliedInputOptions.get('buildPermissionMode')).toBe('default')
-
-    await applyClaudeMessageOptions(session, {}, undefined)
-    expect(writes).toEqual(['auto', 'default'])
-  }
-)
-
 const UNCONFIRMED = "Full access is off, and Claude hasn't confirmed which approval mode it uses."
+const BYPASS_AUTO_WARNING =
+  "Claude's settings turn off Full access (permissions.disableBypassPermissionsMode), so Claude uses Approve for me instead."
+const AUTO_SETTINGS_WARNING =
+  "Claude's settings turn off Approve for me (disableAutoMode), so Claude uses Ask for approval instead."
+
 const unanswered = (mode: string) =>
   mode === 'auto'
     ? Promise.reject(new ClaudeControlRequestTimeoutError('set_permission_mode'))
     : Promise.resolve()
 
-const histories: {
-  history: string
-  lookup: JournalSqlReads['newestItemId']
-  warned: string[]
-}[] = [
-  {
-    history: 'a saved Full access recovery',
-    lookup: async () => savedNotice('restored:bypassPermissions'),
-    warned: [UNCONFIRMED]
-  },
-  {
-    history: 'both lookups failing',
-    lookup: async () => {
-      throw new Error('Reader exited')
-    },
-    warned: [UNCONFIRMED]
-  },
-  {
-    history: 'no saved row',
-    lookup: async () => ({ itemId: null, greatestTimedId: null }),
-    warned: []
-  }
-]
+it('posts no idle-open warning for refused Approve for me or Full access until a turn is admitted', async () => {
+  const auto = permissionTestSession('auto')
+  await openPermissionTestSession(auto.session, 'default', async () => ({
+    effective: { disableAutoMode: 'disable' }
+  }))
+  await auto.session.startupSettings
+  auto.frame('init', 'default')
+  finishPermissionCatchUp(auto.session)
+  await setImmediate()
+  expect(auto.rows).toEqual([])
 
-it.each(histories)(
-  'with $history, Ask acknowledged and Auto unanswered writes nothing more',
-  async ({ lookup, warned }) => {
-    const { session, rows, writes } = permissionTestSession('bypassPermissions', unanswered)
-    await openPermissionTestSession(session, 'default', async () => ({
-      effective: { permissions: { disableBypassPermissionsMode: 'disable' } }
-    }))
-    await session.startupSettings
-    await readClaudeEarlierRefusalNotice(session, { newestItemId: lookup }, () => {})
-    finishPermissionCatchUp(session)
+  auto.admitTurn()
+  expect(auto.rows).toEqual([AUTO_SETTINGS_WARNING])
 
-    await applyClaudeMessageOptions(session, {}, undefined)
-    expect(rows).toEqual(warned)
-    expect(writes).toEqual(['default', 'auto'])
-    // Unconfirmed: nothing is cached, so the next send asks again, as before this warning.
-    expect(session.appliedInputOptions.get('buildPermissionMode')).toBeUndefined()
-    expect(session.fullAccessRefusalNoticeId).not.toBe('history-unread')
+  const bypass = permissionTestSession('bypassPermissions')
+  await openPermissionTestSession(bypass.session, 'default', async () => ({
+    effective: { permissions: { disableBypassPermissionsMode: 'disable' } }
+  }))
+  await bypass.session.startupSettings
+  bypass.frame('init', 'default')
+  finishPermissionCatchUp(bypass.session)
+  await setImmediate()
+  expect(bypass.writes).toEqual(['default', 'auto'])
+  expect(bypass.rows).toEqual([])
+
+  bypass.admitTurn()
+  expect(bypass.rows).toEqual([BYPASS_AUTO_WARNING])
+})
+
+it('posts no restart-recovery row when a chat opens in its chosen mode', async () => {
+  const dedupe = new ClaudePermissionNoticeDedupe()
+  dedupe.record('provider-session', 'auto-settings:ask')
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto', undefined, {
+    dedupe
+  })
+  await openPermissionTestSession(session, 'auto')
+  await session.startupSettings
+  finishPermissionCatchUp(session)
+  frame('init', 'auto')
+  admitTurn()
+  frame('status', 'auto')
+
+  expect(rows).toEqual([])
+  expect(writes).toEqual([])
+  // Recovering clears the in-memory dedupe so a later refusal in the same process can warn again.
+  expect(dedupe.get('provider-session')).toBeUndefined()
+})
+
+it('dedupes the same fallback across turns and resumes in one process, and repeats after a fresh adapter restart', async () => {
+  const dedupe = new ClaudePermissionNoticeDedupe()
+  const first = permissionTestSession('auto', undefined, { dedupe })
+  await openPermissionTestSession(first.session, 'default', async () => ({
+    effective: { disableAutoMode: 'disable' }
+  }))
+  await first.session.startupSettings
+  first.frame('init', 'default')
+  finishPermissionCatchUp(first.session)
+  first.admitTurn()
+  first.admitTurn()
+  expect(first.rows).toEqual([AUTO_SETTINGS_WARNING])
+
+  // Resuming the same native session in the same adapter process does not repeat the same warning.
+  const resumed = permissionTestSession('auto', undefined, { dedupe })
+  await openPermissionTestSession(resumed.session, 'default', async () => ({
+    effective: { disableAutoMode: 'disable' }
+  }))
+  await resumed.session.startupSettings
+  resumed.frame('init', 'default')
+  finishPermissionCatchUp(resumed.session)
+  resumed.admitTurn()
+  expect(resumed.rows).toEqual([])
+
+  // A fresh adapter (process restart) has empty in-memory dedupe, so a still-blocked launch warns again.
+  const restarted = permissionTestSession('auto', undefined, {
+    dedupe: new ClaudePermissionNoticeDedupe()
+  })
+  await openPermissionTestSession(restarted.session, 'default', async () => ({
+    effective: { disableAutoMode: 'disable' }
+  }))
+  await restarted.session.startupSettings
+  restarted.frame('init', 'default')
+  finishPermissionCatchUp(restarted.session)
+  expect(restarted.rows).toEqual([])
+  restarted.admitTurn()
+  expect(restarted.rows).toEqual([AUTO_SETTINGS_WARNING])
+})
+
+it('bounds in-memory dedupe to 1,000 entries and evicts oldest first', () => {
+  const dedupe = new ClaudePermissionNoticeDedupe()
+  for (let i = 0; i < MAX_ANNOUNCED_PERMISSION_NOTICES + 5; i += 1) {
+    dedupe.record(`session-${i}`, 'auto-settings:ask')
   }
-)
+  expect(dedupe.size).toBe(MAX_ANNOUNCED_PERMISSION_NOTICES)
+  expect(dedupe.get('session-0')).toBeUndefined()
+  expect(dedupe.get('session-4')).toBeUndefined()
+  expect(dedupe.get('session-5')).toBe('auto-settings:ask')
+  expect(dedupe.get(`session-${MAX_ANNOUNCED_PERMISSION_NOTICES + 4}`)).toBe('auto-settings:ask')
+
+  dedupe.clear()
+  expect(dedupe.size).toBe(0)
+})
+
+it('posts the independent truthful Full-access unknown-mode warning when Ask answers and Auto is unanswered, then replaces it once confirmed', async () => {
+  let attempt = 0
+  const { session, rows, writes, admitTurn } = permissionTestSession(
+    'bypassPermissions',
+    async (mode) => {
+      if (mode === 'auto' && ++attempt === 1) {
+        throw new ClaudeControlRequestTimeoutError('set_permission_mode')
+      }
+    }
+  )
+  await openPermissionTestSession(session, 'default', async () => ({
+    effective: { permissions: { disableBypassPermissionsMode: 'disable' } }
+  }))
+  await session.startupSettings
+  finishPermissionCatchUp(session)
+
+  await applyClaudeMessageOptions(session, {}, undefined)
+  // Still before turn admission: no premature warning.
+  expect(rows).toEqual([])
+  expect(writes).toEqual(['default', 'auto'])
+  expect(session.appliedInputOptions.get('buildPermissionMode')).toBeUndefined()
+
+  admitTurn()
+  expect(rows).toEqual([UNCONFIRMED])
+
+  // Once a later retry confirms Auto, the confirmed warning row is posted.
+  session.autoUnsettled = { kind: 'time', retryAt: 0 }
+  await applyClaudeMessageOptions(session, {}, undefined)
+  expect(writes).toEqual(['default', 'auto', 'default', 'auto'])
+  expect(session.appliedInputOptions.get('buildPermissionMode')).toBe('auto')
+  expect(rows).toEqual([UNCONFIRMED, BYPASS_AUTO_WARNING])
+})
 
 it('preserves Full access startup decisions when initialize and root disagree', async () => {
-  const { session, rows, writes, frame } = permissionTestSession('bypassPermissions')
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('bypassPermissions')
   await openPermissionTestSession(session, 'bypassPermissions')
-  await replayWarning(session, 'bypassPermissions')
   frame('init', 'default')
   finishPermissionCatchUp(session)
   await applyClaudeMessageOptions(session, {}, undefined)
+  admitTurn()
 
   expect(session.firstRootInit?.permissionMode).toBe('bypassPermissions')
   expect(session.actualFirstRootInit?.permissionMode).toBe('default')
@@ -160,24 +175,25 @@ it('preserves Full access startup decisions when initialize and root disagree', 
 })
 
 it.each([
-  { outcome: 'open', initDuringLookup: false, sent: ['default', 'auto'], warned: [UNCONFIRMED] },
-  { outcome: 'open', initDuringLookup: true, sent: ['default', 'auto'], warned: [UNCONFIRMED] },
-  { outcome: 'plan', initDuringLookup: false, sent: ['plan'], warned: [] },
-  { outcome: 'close', initDuringLookup: false, sent: [], warned: [] }
+  { outcome: 'open', initDuringOpen: false, sent: ['default', 'auto'], warnedAfterTurn: [UNCONFIRMED] },
+  { outcome: 'open', initDuringOpen: true, sent: ['default', 'auto'], warnedAfterTurn: [UNCONFIRMED] },
+  { outcome: 'plan', initDuringOpen: false, sent: ['plan'], warnedAfterTurn: [] },
+  { outcome: 'close', initDuringOpen: false, sent: [], warnedAfterTurn: [] }
 ])(
-  'leaves a root init seen before open to open: $outcome (init during lookup $initDuringLookup)',
-  async ({ outcome, initDuringLookup, sent, warned }) => {
-    const saved = savedNotice('restored:bypassPermissions')
-    const lookup = Promise.withResolvers<typeof saved>()
+  'leaves a root init seen before open to open with zero history reads: $outcome (init during open $initDuringOpen)',
+  async ({ outcome, initDuringOpen, sent, warnedAfterTurn }) => {
+    const historyGate = Promise.withResolvers<null>()
     const { session, rows, writes, init, bind, open, cancel } =
-      await acquireFullAccessPermissionTestSession(() => lookup.promise, unanswered)
-    if (!initDuringLookup) {
+      await acquireFullAccessPermissionTestSession(unanswered, {
+        historyOrigin: () => historyGate.promise
+      })
+    if (!initDuringOpen) {
       init()
     }
     bind()
     const opened = open()
     await setImmediate()
-    if (initDuringLookup) {
+    if (initDuringOpen) {
       init()
     }
     expect(writes).toEqual([])
@@ -188,115 +204,41 @@ it.each([
     if (outcome === 'close') {
       cancel()
     }
-    lookup.resolve(saved)
+    historyGate.resolve(null)
     await opened.catch(() => {})
     await plan
     await setImmediate()
 
     expect(writes).toEqual(sent)
-    expect(rows).toEqual(warned)
-  }
-)
-
-it.each(intents)('requires a current %s write after a root init with no mode', async (intent) => {
-  const acknowledged = Promise.withResolvers<void>()
-  const started = Promise.withResolvers<void>()
-  const { session, rows, frame } = permissionTestSession(intent, () => {
-    started.resolve()
-    return acknowledged.promise
-  })
-  await openPermissionTestSession(session, intent)
-  await replayWarning(session, intent)
-  frame('init')
-  finishPermissionCatchUp(session)
-  frame('init', intent)
-  expect(rows).toEqual([])
-
-  const write = applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
-  await Promise.race([started.promise, write])
-  expect(rows).toEqual([])
-  acknowledged.resolve()
-  await write
-  expect(rows).toEqual([recoveryText(intent)])
-})
-
-it.each(intents)(
-  'drops buffered %s root proof when a Plan request supersedes it',
-  async (intent) => {
-    const planStarted = Promise.withResolvers<void>()
-    const planAcknowledged = Promise.withResolvers<void>()
-    const { session, rows, frame } = permissionTestSession(intent, () => {
-      planStarted.resolve()
-      return planAcknowledged.promise
-    })
-    await openPermissionTestSession(session, intent)
-    await replayWarning(session, intent)
-    frame('init', intent)
-
-    const plan = applyClaudeMessageOptions(session, { interactionMode: 'plan' }, undefined)
-    await Promise.race([planStarted.promise, plan])
-    finishPermissionCatchUp(session)
+    // Never emits on idle open even when Full access fallback ran and ended unconfirmed.
     expect(rows).toEqual([])
 
-    planAcknowledged.resolve()
-    await plan
-    expect(rows).toEqual([])
-  }
-)
-
-it.each(intents)(
-  'ignores a saved warning for a different mode when %s acknowledges',
-  async (intent) => {
-    const { session, rows } = permissionTestSession(intent)
-    await openPermissionTestSession(session, intent)
-    await replayWarning(session, intent === 'auto' ? 'bypassPermissions' : 'auto')
-    finishPermissionCatchUp(session)
-
-    await applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
-    expect(rows).toEqual([])
-  }
-)
-
-it.each(['before', 'after'])(
-  'drops a Build acknowledgement arriving %s a newer Plan request',
-  async (arrival) => {
-    const acknowledged = Promise.withResolvers<void>()
-    const started = Promise.withResolvers<void>()
-    const { session, rows } = permissionTestSession('auto', (mode) => {
-      if (mode === 'auto') {
-        started.resolve()
-        return acknowledged.promise
-      }
-      return Promise.resolve()
-    })
-    await openPermissionTestSession(session, 'auto')
-    await replayWarning(session, 'auto')
-    const build = applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
-    await Promise.race([started.promise, build])
-    if (arrival === 'before') {
-      acknowledged.resolve()
-      await build
+    if (outcome !== 'close') {
+      session.dispatchWaiters.push({
+        sentUuid: 'sent-1',
+        contentKey: 'turn-1',
+        clientMessageId: 'msg-1',
+        requestedAt: 1,
+        acceptsResult: false,
+        retired: false,
+        resolve: () => {}
+      })
+      journalClaudeSessionPermissionNotice(session)
     }
-
-    await applyClaudeMessageOptions(session, { interactionMode: 'plan' }, undefined)
-    finishPermissionCatchUp(session)
-    acknowledged.resolve()
-    await build
-    expect(rows).toEqual([])
-    expect(session.acknowledgedBuildPermissionMode).toBeUndefined()
+    expect(rows).toEqual(warnedAfterTurn)
   }
 )
 
-it('leaves the saved warning in place when delivery retires before acknowledgement', async () => {
+it('posts no warning when delivery retires before acknowledgement', async () => {
   const acknowledged = Promise.withResolvers<void>()
   const started = Promise.withResolvers<void>()
-  const { session, rows } = permissionTestSession('auto', () => {
+  const { session, rows, admitTurn } = permissionTestSession('auto', () => {
     started.resolve()
     return acknowledged.promise
   })
   await openPermissionTestSession(session, 'auto')
-  await replayWarning(session, 'auto')
   finishPermissionCatchUp(session)
+  admitTurn()
   const build = applyClaudeMessageOptions(session, { interactionMode: 'default' }, undefined)
   await Promise.race([started.promise, build])
   session.delivery.dispose()
@@ -304,26 +246,4 @@ it('leaves the saved warning in place when delivery retires before acknowledgeme
   acknowledged.resolve()
   await build
   expect(rows).toEqual([])
-})
-
-it('posts the accepted startup fallback at once, below a saved Full access recovery', async () => {
-  const { session, rows, writes, frame } = permissionTestSession('bypassPermissions')
-  await openPermissionTestSession(session, 'default', async () => ({
-    effective: { permissions: { disableBypassPermissionsMode: 'disable' } }
-  }))
-  await session.startupSettings
-  await readClaudeEarlierRefusalNotice(
-    session,
-    { newestItemId: async () => savedNotice('restored:bypassPermissions') },
-    () => {}
-  )
-  frame('init', 'default')
-  finishPermissionCatchUp(session)
-  await setImmediate()
-
-  // No later turn is needed for the row: Claude may sit idle after accepting the fallback.
-  expect(writes).toEqual(['default', 'auto'])
-  expect(rows).toEqual([
-    "Claude's settings turn off Full access (permissions.disableBypassPermissionsMode), so Claude uses Approve for me instead."
-  ])
 })

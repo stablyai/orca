@@ -1,9 +1,6 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeStreamJsonConnectionHandlers } from '../../../claude-stream-json-connection'
-import {
-  journalSqlReads,
-  type JournalSqlReads
-} from '../../../../native-chat/agent-session-journal/journal-sql-reads'
+import { journalSqlReads } from '../../../../native-chat/agent-session-journal/journal-sql-reads'
 import type { StructuredAgentSessionHistoryJournal } from '../../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { StructuredAgentSessionEventSink } from '../../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
@@ -14,13 +11,21 @@ import {
 import { acquireClaudeSession } from '../../lifecycle/claude-structured-session-acquisition'
 import type { ClaudeStructuredSessionEvent } from '../../lifecycle/claude-structured-session-event'
 import { openClaudeStructuredSession } from '../../startup/claude-structured-session-open'
+import type { ClaudePermissionNoticeDedupe } from '../claude-full-access-refusal-notice'
 import { permissionTestSession } from './claude-permission.test-fixture'
 
 export async function acquireFullAccessPermissionTestSession(
-  newestItemId: JournalSqlReads['newestItemId'],
-  reply: (mode: PermissionMode) => Promise<void>
+  reply: (mode: PermissionMode) => Promise<void>,
+  options?: {
+    permissionMode?: 'bypassPermissions' | 'auto'
+    dedupe?: ClaudePermissionNoticeDedupe
+    historyOrigin?: () => Promise<null>
+  }
 ) {
-  const fixture = permissionTestSession('bypassPermissions', reply)
+  const permissionMode = options?.permissionMode ?? 'bypassPermissions'
+  const fixture = permissionTestSession(permissionMode, reply, {
+    ...(options?.dedupe ? { dedupe: options.dedupe } : {})
+  })
   const { providerSessionId, connection, fence } = fixture.session
   const reads = {
     ...journalSqlReads(
@@ -31,8 +36,7 @@ export async function acquireFullAccessPermissionTestSession(
       },
       'session'
     ),
-    newestItemId,
-    historyOrigin: async () => null
+    historyOrigin: options?.historyOrigin ?? (async () => null)
   }
   const journal: StructuredAgentSessionHistoryJournal = {
     reads,
@@ -70,7 +74,7 @@ export async function acquireFullAccessPermissionTestSession(
   const deps: ClaudeStructuredSessionAdapterDeps = {
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: 'claude',
-      options: { permissionMode: 'bypassPermissions' },
+      options: { permissionMode },
       cwd: '/workspace',
       claudeConfigDir: '/claude',
       providerSessionId,
@@ -106,6 +110,7 @@ export async function acquireFullAccessPermissionTestSession(
     sessions,
     acquisitions: new ClaudeAcquisitionRegistry(),
     exits: new Map(),
+    ...(options?.dedupe ? { permissionNoticeDedupe: options.dedupe } : {}),
     callbacks: {
       publish: (session) => {
         sessions.set(sessionId, session)

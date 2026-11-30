@@ -26,6 +26,7 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import * as permission from '../permissions/claude-permission-startup'
+import type { ClaudePermissionNoticeDedupe } from '../permissions/claude-full-access-refusal-notice'
 
 export async function acquireClaudeSession({
   input,
@@ -34,11 +35,14 @@ export async function acquireClaudeSession({
   acquisitions,
   exits,
   naming,
+  permissionNoticeDedupe,
   callbacks
 }: Omit<
   Parameters<typeof resolveClaudeAcquisitionLaunch>[0],
   'previous' | 'attempt'
->): Promise<AgentSessionAcquisition> {
+> & {
+  permissionNoticeDedupe?: ClaudePermissionNoticeDedupe
+}): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
   const prompts = new ClaudePromptRegistry()
   const { previous, attempt } = acquisitions.start(sessionId, prompts)
@@ -271,6 +275,9 @@ export async function acquireClaudeSession({
     session.reportedOptions = observedOptions
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess
+    if (permissionNoticeDedupe) {
+      session.permissionNoticeDedupe = permissionNoticeDedupe
+    }
     adoptClaudeStructuredSpawnOptions(session, {
       ...launch.savedOptions,
       sdkOptions: launch.options

@@ -6,7 +6,10 @@ import {
   claudeBypassRefused,
   claudeOwesPermissionFallback
 } from './claude-full-access-refusal'
-import { journalClaudeSessionPermissionNotice } from './claude-full-access-refusal-notice'
+import {
+  clearClaudePermissionNoticeDedupe,
+  journalClaudeSessionPermissionNotice
+} from './claude-full-access-refusal-notice'
 import { claudePermissionPickHolds } from './claude-permission-picks'
 import {
   recordClaudeBuildPermissionMode,
@@ -70,8 +73,17 @@ export function adoptClaudeLaunchRootInit(
   if (!session.firstRootInit || session.firstRootInit.source === 'initialize') {
     session.firstRootInit = root
   }
+  const intent = session.launchIntent?.permissionMode
   if (
-    session.launchIntent?.permissionMode === 'auto' &&
+    (intent === 'auto' || intent === 'bypassPermissions') &&
+    root.permissionMode === intent &&
+    !claudeBypassRefused(session) &&
+    claudeAutoFallbackReason(session) === null
+  ) {
+    clearClaudePermissionNoticeDedupe(session)
+  }
+  if (
+    intent === 'auto' &&
     !session.connection.closed &&
     root.permissionMode === 'default' &&
     root.source === undefined &&
@@ -116,13 +128,12 @@ export function startClaudeStartupFallback(
     (mode) => {
       if (mode !== undefined && holds() && session.permissionModeRequests === claimed) {
         recordClaudeBuildPermissionMode(session, mode)
-        // No turn may follow to post it: the settled fallback's row replaces a saved recovery now.
-        journalClaudeSessionPermissionNotice(session)
       }
     },
     () => {
       if (holds() && session.permissionModeRequests === claimed) {
         session.appliedInputOptions.delete('buildPermissionMode')
+        journalClaudeSessionPermissionNotice(session)
       }
     }
   )

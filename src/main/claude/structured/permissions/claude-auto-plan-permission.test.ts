@@ -36,7 +36,7 @@ it('keeps Claude running on a model change after the first prompt uses Plan', as
 it('writes Ask on the next Build send after an Accept edits root init', async () => {
   const askStarted = Promise.withResolvers<void>()
   const askAcknowledged = Promise.withResolvers<void>()
-  const { session, rows, writes, frame } = permissionTestSession('auto', () => {
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto', () => {
     askStarted.resolve()
     return askAcknowledged.promise
   })
@@ -58,6 +58,8 @@ it('writes Ask on the next Build send after an Accept edits root init', async ()
   askAcknowledged.resolve()
   await build
   expect(session.appliedInputOptions.get('buildPermissionMode')).toBe('default')
+  expect(rows).toEqual([])
+  admitTurn()
   expect(rows).toEqual([startupWarning])
   frame('status', 'default')
   expect(rows).toEqual([startupWarning])
@@ -66,7 +68,7 @@ it('writes Ask on the next Build send after an Accept edits root init', async ()
 it('keeps an applied Plan after a timeout until the user approves an exit', async () => {
   const planAcknowledged = Promise.withResolvers<void>()
   const askAcknowledged = Promise.withResolvers<void>()
-  const { session, rows, writes, frame } = permissionTestSession('auto', (mode) =>
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto', (mode) =>
     mode === 'plan' ? planAcknowledged.promise : askAcknowledged.promise
   )
   await openPermissionTestSession(session, 'auto')
@@ -86,6 +88,7 @@ it('keeps an applied Plan after a timeout until the user approves an exit', asyn
   expect(rows).toEqual([])
   expect(session.appliedInputOptions.get('buildPermissionMode')).toBeUndefined()
 
+  admitTurn()
   frame('status', 'plan')
   leaveClaudePlanModeOnApproval(session, { toolName: 'ExitPlanMode' }, { behavior: 'allow' })
   // Sent on the SDK's queued call, a tick after the request.
@@ -103,7 +106,7 @@ it('waits for the Build Ask acknowledgement after Plan is rejected', async () =>
   const planAcknowledged = Promise.withResolvers<void>()
   const askStarted = Promise.withResolvers<void>()
   const askAcknowledged = Promise.withResolvers<void>()
-  const { session, rows, writes, frame } = permissionTestSession('auto', (mode) => {
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto', (mode) => {
     if (mode === 'plan') {
       return planAcknowledged.promise
     }
@@ -132,11 +135,12 @@ it('waits for the Build Ask acknowledgement after Plan is rejected', async () =>
   askAcknowledged.resolve()
   await build
   expect(session.appliedInputOptions.get('buildPermissionMode')).toBe('default')
+  admitTurn()
   expect(rows).toEqual([startupWarning])
 })
 
-it('records a root Ask and posts one startup warning without a write', async () => {
-  const { session, rows, writes, frame } = permissionTestSession('auto')
+it('records a root Ask without a write and posts one warning once a turn starts', async () => {
+  const { session, rows, writes, frame, admitTurn } = permissionTestSession('auto')
   await openPermissionTestSession(session, 'auto')
   await session.startupSettings
   finishPermissionCatchUp(session)
@@ -144,6 +148,9 @@ it('records a root Ask and posts one startup warning without a write', async () 
   frame('init', 'default')
   expect(session.appliedInputOptions.get('buildPermissionMode')).toBe('default')
   expect(session.acknowledgedBuildPermissionMode).toBeUndefined()
+  expect(rows).toEqual([])
+
+  admitTurn()
   expect(rows).toEqual([startupWarning])
   frame('status', 'default')
   expect(rows).toEqual([startupWarning])

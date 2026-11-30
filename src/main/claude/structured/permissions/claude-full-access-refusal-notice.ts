@@ -1,3 +1,6 @@
+// Turn-scoped warnings when Claude runs a Full access or Approve for me chat in another mode.
+
+import { randomUUID } from 'node:crypto'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -14,28 +17,76 @@ import {
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
 import { claudeChildPermissionCut } from './claude-permission-dispatch-authority'
-import {
-  CLAUDE_REFUSAL_NOTICE_PREFIX,
-  CLAUDE_REFUSAL_NOTICE_TIMED
-} from '../../../../shared/agent-session/journal/claude-refusal-notice-family'
+
+export const CLAUDE_REFUSAL_NOTICE_PREFIX = 'full-access-refused:claude:'
+export const MAX_ANNOUNCED_PERMISSION_NOTICES = 1_000
 
 export type ClaudeNoticeState = Pick<
   ClaudeSession,
-  'fullAccessRefusalNoticeId' | 'fullAccessRefusalNotices'
+  | 'providerSessionId'
+  | 'fullAccessRefusalNoticeId'
+  | 'fullAccessRefusalNotices'
+  | 'permissionNoticeDedupe'
 >
 
 type ClaudeNoticeFacts = Parameters<typeof claudeInPlan>[0] & Pick<ClaudeSession, 'startupSettings'>
 
 export type ClaudeFullAccessRefusalNotice = { id: string; body: AgentJournalStatusItem }
 
-export { CLAUDE_REFUSAL_NOTICE_PREFIX, CLAUDE_REFUSAL_NOTICE_TIMED }
-export const EARLIER_PROCESS_WARNING = 'earlier-process'
-export const CLAUDE_AUTO_RESTORED_NOTICE_ID = 'restored:auto'
-export const CLAUDE_FULL_ACCESS_RESTORED_NOTICE_ID = 'restored:bypassPermissions'
-const PENDING_FULL_ACCESS_UNCONFIRMED = 'pending-full-access-unconfirmed'
-/** Both reads of the saved rows failed: in memory only, never a row id or a permission fact. */
-export const CLAUDE_PERMISSION_HISTORY_UNREAD = 'history-unread'
-type ClaudeFullAccessFallback = 'unconfirmed'
+/** Bounded in-memory dedupe keyed by native Claude session id so a resumed session in the same
+ *  process does not repeat the same fallback warning, while a fresh process can warn again. */
+export class ClaudePermissionNoticeDedupe {
+  private readonly announced = new Map<string, string>()
+
+  get(nativeSessionId: string): string | undefined {
+    return this.announced.get(nativeSessionId)
+  }
+
+  record(nativeSessionId: string, noticeId: string): void {
+    this.announced.delete(nativeSessionId)
+    this.announced.set(nativeSessionId, noticeId)
+    if (this.announced.size > MAX_ANNOUNCED_PERMISSION_NOTICES) {
+      const oldest = this.announced.keys().next().value
+      if (oldest !== undefined) {
+        this.announced.delete(oldest)
+      }
+    }
+  }
+
+  clearSession(nativeSessionId: string): void {
+    this.announced.delete(nativeSessionId)
+  }
+
+  clear(): void {
+    this.announced.clear()
+  }
+
+  get size(): number {
+    return this.announced.size
+  }
+}
+
+export function claudePermissionNoticeDedupeKey(
+  session: Pick<ClaudeSession, 'providerSessionId'>
+): string {
+  return session.providerSessionId
+}
+
+export function clearClaudePermissionNoticeDedupe(
+  session: Pick<ClaudeSession, 'providerSessionId' | 'permissionNoticeDedupe'>
+): void {
+  const key = claudePermissionNoticeDedupeKey(session)
+  if (key) {
+    session.permissionNoticeDedupe?.clearSession(key)
+  }
+}
+
+/** Fallback warnings belong inside an active turn (after prompt placement), never on idle open. */
+export function claudeHasActiveTurn(
+  session: Pick<ClaudeSession, 'translator' | 'dispatchWaiters'>
+): boolean {
+  return session.translator?.currentTurnId != null || (session.dispatchWaiters?.length ?? 0) > 0
+}
 
 /** The chat's permission mode for the fallback Claude accepted. */
 function claudeFallbackChoice(applied: string): string {
@@ -74,13 +125,10 @@ function claudeFullAccessRefusalText(session: ClaudeBypassFacts, choice: string)
   return `${bypass}${auto}, so Claude uses ${running} instead.`
 }
 
-function claudePermissionNoticeRow(
-  tone: 'warning' | 'notice',
-  text: string
-): AgentJournalStatusItem {
+function claudePermissionNoticeRow(text: string): AgentJournalStatusItem {
   return {
     kind: 'status',
-    tone,
+    tone: 'warning',
     presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
     text
   }
@@ -107,92 +155,57 @@ function claudeAutoRefusalNotice(session: ClaudeNoticeFacts): ClaudeFullAccessRe
   if (applied !== 'default' && !settingsAsk) {
     return null
   }
-  const refusal =
+  const running = agentChatPermissionModeCopy('claude', 'ask').label
+  const text =
     reason === 'settings'
-      ? "Claude's settings turn off Approve for me (disableAutoMode)"
+      ? `Claude's settings turn off Approve for me (disableAutoMode), so Claude uses ${running} instead.`
       : reason === 'for-now'
-        ? "Approve for me isn't available right now"
-        : "Claude didn't start this chat in Approve for me"
-  return {
-    id: `auto-${reason}:ask`,
-    body: claudePermissionNoticeRow(
-      'warning',
-      `${refusal}, so Claude uses Ask for approval instead.`
-    )
-  }
+        ? `Approve for me isn't available right now, so Claude uses ${running} instead.`
+        : `Claude didn't start this chat in Approve for me, so Claude uses ${running} instead.`
+  return { id: `auto-${reason}:ask`, body: claudePermissionNoticeRow(text) }
 }
 
-function claimClaudePermissionRestored(
-  session: ClaudeNoticeFacts & ClaudeNoticeState
-): ClaudeFullAccessRefusalNotice | null {
-  const intent = session.launchIntent?.permissionMode
-  const restoredAtStartup =
-    (session.permissionModeRequests ?? 0) === 0 &&
-    session.actualFirstRootInit?.permissionMode === intent &&
-    !claudeInPlan(session)
-  if (
-    (intent !== 'auto' && intent !== 'bypassPermissions') ||
-    session.fullAccessRefusalNoticeId !== EARLIER_PROCESS_WARNING ||
-    session.appliedInputOptions.get('interactionMode') === 'plan' ||
-    (!restoredAtStartup && session.acknowledgedBuildPermissionMode !== intent) ||
-    claudeBypassRefused(session) ||
-    claudeAutoFallbackReason(session) !== null
-  ) {
-    return null
-  }
-  const choice = intent === 'auto' ? 'auto' : 'full-access'
-  return claimClaudePermissionNotice(session, {
-    id: intent === 'auto' ? CLAUDE_AUTO_RESTORED_NOTICE_ID : CLAUDE_FULL_ACCESS_RESTORED_NOTICE_ID,
-    body: claudePermissionNoticeRow(
-      'notice',
-      `Claude uses ${agentChatPermissionModeCopy('claude', choice).label} again.`
-    )
-  })
+function previousPermissionNoticeId(session: ClaudeNoticeState): string | undefined {
+  const key = claudePermissionNoticeDedupeKey(session)
+  return (key ? session.permissionNoticeDedupe?.get(key) : undefined) ?? session.fullAccessRefusalNoticeId
 }
 
 export function claimClaudeFullAccessRefusalNotice(
-  session: ClaudeSession,
-  fallback?: ClaudeFullAccessFallback
+  session: ClaudeSession
 ): ClaudeFullAccessRefusalNotice | null {
   // A settings reply or late frame after the child's cut speaks for no live child.
   if (claudeChildPermissionCut(session)) {
     return null
   }
-  if (!session.initialization.startup.opened() || !session.fullAccessRefusalNotices) {
-    if (fallback === 'unconfirmed' && session.fullAccessRefusalNotices) {
-      session.fullAccessRefusalNoticeId = PENDING_FULL_ACCESS_UNCONFIRMED
-    }
+  if (!session.initialization.startup.opened() || !claudeHasActiveTurn(session)) {
     return null
   }
-  const restored = claimClaudePermissionRestored(session)
-  if (restored) {
-    return restored
-  }
+  const previous = previousPermissionNoticeId(session)
   if (session.launchIntent?.permissionMode === 'auto') {
     const notice = claudeAutoRefusalNotice(session)
     // A reply after the deadline can explain the same Ask fallback already shown.
-    if (
-      notice?.id === 'auto-settings:ask' &&
-      session.fullAccessRefusalNoticeId === 'auto-started-outside:ask'
-    ) {
+    if (notice?.id === 'auto-settings:ask' && previous === 'auto-started-outside:ask') {
       return null
     }
-    return notice && claimClaudePermissionNotice(session, notice)
+    return notice && claimClaudePermissionNotice(session, notice, previous)
+  }
+  if (!claudeBypassRefused(session) || claudeInPlan(session)) {
+    return null
   }
   const applied = session.appliedInputOptions.get('buildPermissionMode')
-  if (
-    fallback === 'unconfirmed' ||
-    (applied === undefined && session.fullAccessRefusalNoticeId === PENDING_FULL_ACCESS_UNCONFIRMED)
-  ) {
-    return claimClaudePermissionNotice(session, {
-      id: 'running:unconfirmed',
-      body: claudePermissionNoticeRow(
-        'warning',
-        "Full access is off, and Claude hasn't confirmed which approval mode it uses."
-      )
-    })
+  if (applied === undefined && session.fullAccessModeUnconfirmed) {
+    return claimClaudePermissionNotice(
+      session,
+      {
+        id: 'running:unconfirmed',
+        body: claudePermissionNoticeRow(
+          "Full access is off, and Claude hasn't confirmed which approval mode it uses."
+        )
+      },
+      previous
+    )
   }
-  if (!claudeBypassRefused(session) || applied === undefined || applied === 'bypassPermissions') {
+  if (applied === undefined || applied === 'bypassPermissions') {
     return null
   }
   const choice = claudeFallbackChoice(applied)
@@ -205,30 +218,33 @@ export function claimClaudeFullAccessRefusalNotice(
           ? ':auto-for-now'
           : ''
   const id = `${claudeFullAccessRefusalReason(session)}:${choice}${auto}`
-  if (id === session.fullAccessRefusalNoticeId) {
-    return null
-  }
-  return claimClaudePermissionNotice(session, {
-    id,
-    body: claudePermissionNoticeRow('warning', claudeFullAccessRefusalText(session, choice))
-  })
+  return claimClaudePermissionNotice(
+    session,
+    {
+      id,
+      body: claudePermissionNoticeRow(claudeFullAccessRefusalText(session, choice))
+    },
+    previous
+  )
 }
 
 function claimClaudePermissionNotice(
   session: ClaudeNoticeState,
-  notice: ClaudeFullAccessRefusalNotice
+  notice: ClaudeFullAccessRefusalNotice,
+  previous: string | undefined
 ): ClaudeFullAccessRefusalNotice | null {
-  const notices = session.fullAccessRefusalNotices
-  if (!notices || notice.id === session.fullAccessRefusalNoticeId) {
+  if (notice.id === previous) {
     return null
   }
+  const notices = (session.fullAccessRefusalNotices ??= { process: randomUUID(), count: 0 })
   session.fullAccessRefusalNoticeId = notice.id
+  const key = claudePermissionNoticeDedupeKey(session)
+  if (key) {
+    session.permissionNoticeDedupe?.record(key, notice.id)
+  }
   notices.count += 1
-  const time = Math.max(Date.now(), (notices.after ?? 0) + 1)
-  notices.after = time
-  const timed = `${CLAUDE_REFUSAL_NOTICE_TIMED}${time.toString(36).padStart(10, '0')}`
   return {
-    id: `${timed}:${notices.process}:${notices.count}:${notice.id}`,
+    id: `${notices.process}:${notices.count}:${notice.id}`,
     body: notice.body
   }
 }
@@ -253,14 +269,13 @@ export function journalClaudeFullAccessRefusal(
 
 export function journalClaudeSessionPermissionNotice(
   session: ClaudeSession,
-  turnScope: AgentJournalTurnScope = session.translator?.currentTurnScope() ?? { kind: 'thread' },
-  fallback?: ClaudeFullAccessFallback
+  turnScope: AgentJournalTurnScope = session.translator?.currentTurnScope() ?? { kind: 'thread' }
 ): void {
   if (session.events && session.delivery.ready) {
     journalClaudeFullAccessRefusal(
       {
         sink: session.events,
-        fullAccessRefusalNotice: () => claimClaudeFullAccessRefusalNotice(session, fallback)
+        fullAccessRefusalNotice: () => claimClaudeFullAccessRefusalNotice(session)
       },
       () => turnScope
     )

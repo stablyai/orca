@@ -1,5 +1,4 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
-import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { ClaudeBackgroundTaskTracker } from '../../../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from '../../../child-work/claude-child-work-decoder'
 import { ClaudeSlashCommandCatalog } from '../../../command-catalog/claude-slash-command-catalog'
@@ -20,7 +19,8 @@ import { openClaudeSession } from '../../startup/claude-structured-session-start
 import { createClaudeStartupOutcome } from '../../startup/claude-structured-startup-outcome'
 import {
   claimClaudeFullAccessRefusalNotice,
-  journalClaudeSessionPermissionNotice
+  journalClaudeSessionPermissionNotice,
+  type ClaudePermissionNoticeDedupe
 } from '../claude-full-access-refusal-notice'
 import {
   observeClaudeRootInit,
@@ -31,7 +31,8 @@ import { ClaudePromptRegistry } from '../claude-prompt-registry'
 
 export function permissionTestSession(
   permissionMode: 'auto' | 'bypassPermissions',
-  reply: (mode: PermissionMode) => Promise<void> = async () => {}
+  reply: (mode: PermissionMode) => Promise<void> = async () => {},
+  options?: { dedupe?: ClaudePermissionNoticeDedupe; providerSessionId?: string }
 ) {
   const writes: PermissionMode[] = []
   const sendMode = setClaudePermissionMode({
@@ -52,6 +53,7 @@ export function permissionTestSession(
     appendTombstone: () => {},
     publish: () => {}
   }
+  const providerSessionId = options?.providerSessionId ?? 'provider-session'
   const session: ClaudeSession = {
     connection: {
       pid: undefined,
@@ -74,7 +76,7 @@ export function permissionTestSession(
       getContextUsage: unused,
       renameSession: unused
     },
-    providerSessionId: 'provider-session',
+    providerSessionId,
     leafUuid: null,
     turnEndLeafUuid: null,
     fence: 1,
@@ -90,6 +92,7 @@ export function permissionTestSession(
     appliedInputOptions: new Map(),
     launchIntent: { permissionMode, model: 'first-model' },
     fullAccessRefusalNotices: { process: 'process', count: 0 },
+    ...(options?.dedupe ? { permissionNoticeDedupe: options.dedupe } : {}),
     fastModeAtStart: false,
     capabilities: [],
     backgroundTasks: new ClaudeBackgroundTaskTracker(),
@@ -101,7 +104,7 @@ export function permissionTestSession(
     events,
     delivery: new ClaudeJournalBoundDelivery(events),
     link: claudeProviderHandleLink({
-      sessionId: 'provider-session',
+      sessionId: providerSessionId,
       leafUuid: null,
       resumed: true,
       fence: 1,
@@ -123,6 +126,7 @@ export function permissionTestSession(
     delivery: session.delivery,
     fullAccessRefusalNotice: () => claimClaudeFullAccessRefusalNotice(session)
   })
+  session.translator = translator
   const frame = (subtype: 'init' | 'status', mode?: PermissionMode) => {
     const message = {
       type: 'system',
@@ -137,15 +141,25 @@ export function permissionTestSession(
     }
     translator.handle({ type: 'message', sessionId: 'session', message })
   }
-  return { session, events, rows, writes, frame }
-}
-
-export function savedNotice(notice: string) {
-  const itemId = agentJournalItemKey({
-    provider: 'orca',
-    clientMessageId: `full-access-refused:claude:t0000000001:earlier:1:${notice}`
-  })
-  return { itemId, greatestTimedId: itemId }
+  let turnSeq = 0
+  /** Simulates host prompt admission starting an active turn. */
+  const admitTurn = () => {
+    turnSeq += 1
+    session.dispatchWaiters.push({
+      sentUuid: `sent-${turnSeq}`,
+      contentKey: `turn-${turnSeq}`,
+      clientMessageId: `msg-${turnSeq}`,
+      requestedAt: turnSeq,
+      acceptsResult: false,
+      retired: false,
+      resolve: () => {}
+    })
+    journalClaudeSessionPermissionNotice(session)
+  }
+  const endTurn = () => {
+    session.dispatchWaiters.length = 0
+  }
+  return { session, events, rows, writes, frame, admitTurn, endTurn }
 }
 
 export function openPermissionTestSession(
@@ -176,7 +190,6 @@ export function finishPermissionCatchUp(
   modeRequest = session.permissionModeRequests
 ): void {
   session.initialization.startup.open()
-  journalClaudeSessionPermissionNotice(session, { kind: 'thread' })
   startClaudeStartupFallback(session, modeRequest)
 }
 

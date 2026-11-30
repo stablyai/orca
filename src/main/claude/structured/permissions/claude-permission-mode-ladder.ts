@@ -20,9 +20,7 @@ import {
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
 import {
-  CLAUDE_AUTO_RESTORED_NOTICE_ID,
-  CLAUDE_FULL_ACCESS_RESTORED_NOTICE_ID,
-  CLAUDE_PERMISSION_HISTORY_UNREAD,
+  clearClaudePermissionNoticeDedupe,
   journalClaudeSessionPermissionNotice
 } from './claude-full-access-refusal-notice'
 
@@ -215,11 +213,15 @@ async function writeClaudePermissionMode(
         session.bypassDisabled = false
         session.bypassAccepted = true
         session.bypassRefusal = undefined
+        session.fullAccessModeUnconfirmed = false
+        clearClaudePermissionNoticeDedupe(session)
       } else if (step === 'auto') {
         session.autoDisabled = false
+        session.fullAccessModeUnconfirmed = false
         if (session.launchIntent?.permissionMode === 'auto') {
           session.autoAccepted = true
           session.autoUnansweredAskRequest = undefined
+          clearClaudePermissionNoticeDedupe(session)
         }
         session.autoUnsettled = undefined
       }
@@ -265,16 +267,14 @@ async function writeClaudePermissionMode(
   // last acceptance leaves the outcome unknown.
   if (unexpected && unexpected.index > appliedIndex) {
     // Ask answered and Auto didn't, with bypass ruled out: Full access is off, but Claude's mode
-    // stays unconfirmed until the next send asks again. Said where a saved row or an unread
-    // history could otherwise leave an older row as the chat's last word.
+    // stays unconfirmed until the next send asks again.
     if (
       applied === 'default' &&
       ladder.at(-1) === 'auto' &&
-      claudeLeftUnanswered(unexpected.error) &&
-      (session.fullAccessRefusalNoticeId === CLAUDE_FULL_ACCESS_RESTORED_NOTICE_ID ||
-        session.fullAccessRefusalNoticeId === CLAUDE_PERMISSION_HISTORY_UNREAD)
+      claudeLeftUnanswered(unexpected.error)
     ) {
-      journalClaudeSessionPermissionNotice(session, undefined, 'unconfirmed')
+      session.fullAccessModeUnconfirmed = true
+      journalClaudeSessionPermissionNotice(session)
     }
     throw applied === null
       ? unexpected.error
@@ -305,17 +305,13 @@ export function recordClaudeBuildPermissionMode(
     session.autoUnansweredAskRequest !== undefined &&
     session.autoUnansweredAskRequest === session.permissionModeRequests
   ) {
-    if (
-      mode !== 'default' ||
-      session.fullAccessRefusalNoticeId !== CLAUDE_AUTO_RESTORED_NOTICE_ID
-    ) {
-      return
-    }
-    session.autoRefusedForNow = true
+    return
   }
+  session.fullAccessModeUnconfirmed = false
   session.acknowledgedBuildPermissionMode = mode
   session.appliedInputOptions.set('buildPermissionMode', mode)
-  if (session.launchIntent?.permissionMode === 'auto' || mode === 'bypassPermissions') {
+  const intent = session.launchIntent?.permissionMode
+  if (intent === 'auto' || intent === 'bypassPermissions') {
     journalClaudeSessionPermissionNotice(session)
   }
 }
