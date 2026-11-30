@@ -98,7 +98,7 @@ export async function prewarmClaudeTerminalSideload(
         launch.env.CLAUDE_CONFIG_DIR &&
         launch.accountConfigDir &&
         deps.folderExists &&
-        !(await deps.folderExists(launch.accountConfigDir)))
+        !(await deps.folderExists(resolve(launch.cwd, launch.accountConfigDir))))
     ) {
       return { code: null, stdout: '', stderr: '', skipped: true }
     }
