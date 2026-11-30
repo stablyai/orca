@@ -19,12 +19,17 @@ export function createHoverPreviewCache<T>({
   maxEntries: number
   budget?: { maxBytes: number; sizeOf: (value: T) => number }
 }): {
+  subscribe: (key: string, listener: () => void) => () => void
   read: (key: string) => T | null
   load: (key: string, fetch: () => Promise<T | null>, accepts?: () => boolean) => Promise<T | null>
   /** The next load asks again, even past one already under way; `read` keeps the old answer. */
   expire: (key: string) => void
 } {
   const entries = new Map<string, Entry<T>>()
+  const listeners = new Map<string, Set<() => void>>()
+  const notify = (key: string): void => {
+    listeners.get(key)?.forEach((listener) => listener())
+  }
   let totalBytes = 0
   const remove = (key: string): void => {
     totalBytes -= entries.get(key)?.bytes ?? 0
@@ -37,9 +42,21 @@ export function createHoverPreviewCache<T>({
         return
       }
       remove(oldest)
+      notify(oldest)
     }
   }
   return {
+    subscribe: (key, listener) => {
+      const subscribers = listeners.get(key) ?? new Set()
+      subscribers.add(listener)
+      listeners.set(key, subscribers)
+      return () => {
+        subscribers.delete(listener)
+        if (subscribers.size === 0) {
+          listeners.delete(key)
+        }
+      }
+    },
     read: (key) => entries.get(key)?.value ?? null,
     expire: (key) => {
       const entry = entries.get(key)
@@ -97,6 +114,7 @@ export function createHoverPreviewCache<T>({
             entries.delete(key)
             entries.set(key, entry)
             evictOldest(key)
+            notify(key)
           }
           return value
         },

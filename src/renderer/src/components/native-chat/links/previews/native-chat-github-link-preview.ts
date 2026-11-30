@@ -16,8 +16,15 @@ import {
   readGitHubPreviewRouteRepo
 } from './native-chat-github-route-repo'
 
-const previews = createHoverPreviewCache<GitHubWorkItem>({ freshMs: 60_000, maxEntries: 200 })
+export const GITHUB_LINK_PREVIEW_FRESH_MS = 60_000
+const previews = createHoverPreviewCache<GitHubWorkItem>({
+  freshMs: GITHUB_LINK_PREVIEW_FRESH_MS,
+  maxEntries: 200
+})
 const RESTARTED = Symbol('restarted')
+
+export const subscribeGitHubLinkPreview = previews.subscribe
+export const readCachedGitHubLinkPreviewByKey = previews.read
 
 /** Repo ids repeat across hosts, and each host answers with its own GitHub account. */
 export function githubLinkPreviewKey(repo: Repo, link: GitHubIssueOrPRLink): string {
@@ -104,14 +111,6 @@ export function routedGitHubLinkPreviewKey(
   return repo
     ? githubLinkPreviewKey(repo, link)
     : `${routeAuthority}:unrouted:${githubRepoIdentityKey(link.slug)}#${link.number}:${link.type}`
-}
-
-export function readCachedRoutedGitHubLinkPreview(
-  routeAuthority: HostAuthorityKey,
-  link: GitHubIssueOrPRLink,
-  route?: GitHubPreviewRouteStore
-): GitHubWorkItem | null {
-  return previews.read(routedGitHubLinkPreviewKey(routeAuthority, link, route?.read()))
 }
 
 export async function loadRoutedGitHubLinkPreview(

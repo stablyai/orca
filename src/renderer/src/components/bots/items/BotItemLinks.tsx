@@ -6,20 +6,17 @@ import {
   CircleCheck,
   CircleDot,
   FileText,
-  GitMerge,
   GitPullRequest,
-  GitPullRequestClosed,
-  GitPullRequestDraft,
   Hourglass,
   Link2,
-  X,
-  type LucideIcon
+  X
 } from 'lucide-react'
 import { useContext, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { HoverScrollText } from '@/components/hover-scroll-text'
+import { getReviewStateIcon } from '@/components/github/review-state-presentation'
 import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/NativeChatLinkPeek'
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
@@ -52,13 +49,6 @@ import {
   GITHUB_RETRY_KEY,
   useGitHubLinkPeekFallback
 } from './bot-item-github-peek-content'
-
-const PR_ICONS: Record<NonNullable<BotItemGitHubRow['state']>, LucideIcon> = {
-  open: GitPullRequest,
-  draft: GitPullRequestDraft,
-  merged: GitMerge,
-  closed: GitPullRequestClosed
-}
 
 const noFolders: never[] = []
 
@@ -183,7 +173,7 @@ export function gitHubIcon(row: BotItemGitHubRow): React.JSX.Element {
       />
     )
   }
-  const Icon = PR_ICONS[row.state]
+  const Icon = getReviewStateIcon(row.state) ?? GitPullRequest
   return (
     <Icon
       className={cn('size-3.5', getTaskPageGitHubPRIconTone({ type: 'pr', state: row.state }))}
