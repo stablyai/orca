@@ -28,6 +28,7 @@ import { resolveCancelVerdictLatch } from '../../../shared/agent-hook-listener/s
 
 import { claimsPaneAfterExit } from './agent-exit-evidence'
 import { resolvedHookAgentType } from './pane-agent-turn-continuity'
+import { payloadRestatesAllButTurnCompletion } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-notification-expiry-timers'
 
 export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusRowMutation {
   protected applyNormalizedStatus(
@@ -303,7 +304,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       this.runtimeObservedStatusPaneKeys.add(enriched.paneKey)
     }
     const restarted = authorityRestartId && payload.isReplay !== true ? { authorityRestartId } : {}
-    const published = turnCompletionOnly ? { ...restarted, turnCompletionOnly } : restarted
+    // Why: a relay marks against its own last row, which coalescing can keep from ever reaching this store.
+    const stampOnly =
+      turnCompletionOnly === true &&
+      previous !== undefined &&
+      previous.stateStartedAt === enriched.stateStartedAt &&
+      payloadRestatesAllButTurnCompletion(previous.payload, enriched.payload)
+    const published = stampOnly ? { ...restarted, turnCompletionOnly } : restarted
     return this.storeAndPublishStatus(rowBefore, enriched, published) ? enriched : undefined
   }
 }

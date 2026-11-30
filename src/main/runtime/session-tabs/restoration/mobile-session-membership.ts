@@ -92,7 +92,10 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       ...snapshot,
       snapshotVersion: snapshot.snapshotVersion + 1
     })
-    if (this.mobileSessionTabListeners.size === 0) {
+    if (
+      this.mobileSessionTabListeners.size === 0 ||
+      this.selectMobileSessionTabsListeners(worktreeId).length === 0
+    ) {
       return
     }
     this.mobileSessionTabsAgentStatusHeartbeat.observeWorktreeRefresh(worktreeId)

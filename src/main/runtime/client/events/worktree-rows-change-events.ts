@@ -20,7 +20,11 @@ export class WorktreeRowsChanges {
     })
   }
 
-  changed(): void {
+  /** Rows show no completion stamp, so a stamp-only status change refetches nothing. */
+  changed(change?: { turnCompletionOnly?: true }): void {
+    if (change?.turnCompletionOnly) {
+      return
+    }
     this.coalescer.schedule(ROWS_KEY)
   }
 }

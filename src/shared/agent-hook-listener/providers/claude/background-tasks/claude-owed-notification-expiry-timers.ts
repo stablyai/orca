@@ -15,7 +15,8 @@ import {
 
 type PublishRow = (row: AgentHookEventPayload) => void
 
-function restatesAllButTurnCompletion(
+/** The payloads differ at most in the turn's completion stamp. */
+export function payloadRestatesAllButTurnCompletion(
   before: AgentHookEventPayload['payload'],
   after: AgentHookEventPayload['payload']
 ): boolean {
@@ -139,7 +140,7 @@ export class ClaudeOwedNotificationExpiryTimers {
       ...(released &&
       !owedDue &&
       claudeRunningNonAgentTask === row.claudeRunningNonAgentTask &&
-      restatesAllButTurnCompletion(row.payload, payload)
+      payloadRestatesAllButTurnCompletion(row.payload, payload)
         ? { turnCompletionOnly: true as const }
         : {})
     })

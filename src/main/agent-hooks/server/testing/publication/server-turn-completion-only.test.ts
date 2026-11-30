@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer, _internals } from '../../agent-hook-server'
 import type { EnrichedAgentHookEventPayload } from '../../server-types'
-import { PANE } from '../server.test-fixtures'
+import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
+
+vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: vi.fn() }))
 
 beforeEach(() => {
   _internals.resetCachesForTests()
@@ -61,6 +64,30 @@ describe('a relay restatement that only stamps the turn complete', () => {
     expect(enriched.at(-1)?.turnCompletionOnly).toBeUndefined()
   })
 
+  it('drops a mark made against a row this desktop never stored', () => {
+    const server = new AgentHookServer()
+    const enriched: EnrichedAgentHookEventPayload[] = []
+    server.subscribeEnrichedStatus((row) => enriched.push(row))
+
+    server.ingestRemote(relayRow({ hookEventName: 'PreToolUse' }), 'conn-1')
+    server.ingestRemote(
+      {
+        ...relayRow({ turnCompletionOnly: true }, 2_000),
+        payload: {
+          state: 'working',
+          prompt: 'watch the build',
+          agentType: 'claude',
+          mainAgent: { state: 'done', stateStartedAt: 2_000 },
+          turnCompletedAt: 2_000
+        }
+      },
+      'conn-1'
+    )
+
+    expect(enriched.at(-1)?.payload.mainAgent?.state).toBe('done')
+    expect(enriched.at(-1)?.turnCompletionOnly).toBeUndefined()
+  })
+
   it('ignores a malformed or replayed mark', () => {
     const server = new AgentHookServer()
     const enriched: EnrichedAgentHookEventPayload[] = []
@@ -72,5 +99,44 @@ describe('a relay restatement that only stamps the turn complete', () => {
 
     server.ingestRemote(relayRow({ turnCompletionOnly: true, isReplay: true }, 3_000), 'conn-1')
     expect(enriched.at(-1)?.turnCompletionOnly).toBeUndefined()
+  })
+})
+
+describe('a held turn end released on this desktop', () => {
+  let server: AgentHookServer
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    server = new AgentHookServer()
+    await server.start({ env: 'production' })
+  })
+  afterEach(() => {
+    server.stop()
+    vi.useRealTimers()
+  })
+
+  it('is marked stamp-only when its prompt event never comes', async () => {
+    const shell = { id: 'b8rs2wmxg', type: 'shell', status: 'running', command: 'sleep 15' }
+    const hook = async (payload: Record<string, unknown>) =>
+      expect((await postHookEvent(server, buildBody({ session_id: 's', ...payload }))).status).toBe(
+        204
+      )
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p1', prompt: 'watch' })
+    await hook({
+      hook_event_name: 'PostToolUse',
+      prompt_id: 'p1',
+      tool_name: 'Bash',
+      tool_input: { command: shell.command, run_in_background: true },
+      tool_response: { backgroundTaskId: shell.id }
+    })
+    await hook({ hook_event_name: 'Stop', prompt_id: 'p1', background_tasks: [shell] })
+    await hook({ hook_event_name: 'Stop', prompt_id: 'p2', background_tasks: [shell] })
+    const enriched: EnrichedAgentHookEventPayload[] = []
+    server.subscribeEnrichedStatus((row) => enriched.push(row))
+
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(enriched).toHaveLength(1)
+    expect(enriched[0].turnCompletionOnly).toBe(true)
+    expect(typeof enriched[0].payload.turnCompletedAt).toBe('number')
   })
 })
