@@ -15,6 +15,7 @@ import {
 } from './dictation-kept-recording'
 import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
 import { useDictationQueuedSend, useSendAfterDictation } from './use-dictation-queued-send'
+import { botGroupSendTarget } from '../../../../shared/bots/bot-group-send-target'
 
 afterEach(() => {
   cleanup()
@@ -184,6 +185,18 @@ it('never sends a recording to a chat that replaced its own in the commit that h
     await vi.advanceTimersByTimeAsync(1000)
     chat.switchTo('session-b')
   })
+  await chat.waitPastDeadline()
+  expect(chat.onSend).not.toHaveBeenCalled()
+})
+
+it("keeps a group post as a draft when the room's members or Replies change during the countdown", async () => {
+  const chat = await dictateInto(botGroupSendTarget('group-1', undefined, 3))
+  await chat.stop()
+  // A fresh read of the same revision is the same audience.
+  chat.switchTo(botGroupSendTarget('group-1', undefined, 3))
+  expect(chat.owner().autoSend).not.toBeNull()
+  // Another client set Replies to All, which would start a turn for every bot.
+  chat.switchTo(botGroupSendTarget('group-1', undefined, 4))
   await chat.waitPastDeadline()
   expect(chat.onSend).not.toHaveBeenCalled()
 })
