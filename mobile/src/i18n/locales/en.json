@@ -3288,7 +3288,8 @@
       "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
-      "tryAgain": "Try again."
+      "tryAgain": "Try again.",
+      "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
       "keepOpen": "Keep open",
@@ -6589,6 +6590,13 @@
         "madeNeedsYou": "added this item as Needs you",
         "made": "added this item",
         "linked": "linked {{links}}",
+        "openChat": "Open chat",
+        "waitCancelled": "Wait {{name}} was cancelled",
+        "waitExpired": "Wait {{name}} expired without waking",
+        "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
+        "waitWoke": "Wait {{name}} woke",
+        "waitWokeOn": "Wait {{name}} woke when {{event}}",
+        "setWait": "set wait {{name}}",
         "onPr": "on PR #{{number}}",
         "workerStarted": "Worker started:",
         "workerFailed": "Worker stopped:",

@@ -5209,7 +5209,6 @@
             "946d9f94d0": "キャンセル",
             "67c4ecda49": "このターミナルを強制終了します。ペイン内の保存されていない作業はすべて失われます。これを元に戻すことはできません。",
             "92924a14e3": "ワークスペースをクリーンアップ",
-            "27a74f91f0": "現在何も実行されていません",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "名前",
             "e7cf14ec78": "ターミナルセッションは利用できません。リストは古い可能性があります。",
@@ -5237,12 +5236,9 @@
             "0f9e50eb07": "その他",
             "d406915b78": "レンダラー",
             "81cd37af99": "メイン",
-            "fa6d36758d": "セッション {{value0}} を強制終了",
             "e9a5d3c2b1f0": "{{value0}} を終了しますか？",
             "8a0472ab54": "{{value0}} に接続できませんでした。リソースは不明です。",
-            "1ea066b73f": "リソースを表示するには {{value0}} を更新してください。",
-            "endOrphanTerminals_other": "孤立したターミナル {{count}} 件を終了",
-            "orphanCount_other": "孤立 {{count}} 件"
+            "1ea066b73f": "リソースを表示するには {{value0}} を更新してください。"
           },
           "SshStatusSegment": {
             "3ad70e0365": "リモートホストを管理…",
@@ -5355,7 +5351,6 @@
             "c361440dc0": "ベータ",
             "8ff597593d": "スペース",
             "0582df6d2e": "スキャン",
-            "f5e1a84d79": "更新",
             "2af2174d6d": "キャンセル",
             "5691353a21": "停止中",
             "0583c806ac": "ワークスペースのディスク使用量はスキャンされません。",
@@ -5732,6 +5727,11 @@
           "UsageDisplayToggle": {
             "showRemaining": "残りの使用量を表示",
             "showUsed": "使用済みの使用量を表示"
+          },
+          "AntigravityUsageNoticeRow": {
+            "notShownCompact": "表示しません",
+            "notShown": "Google のガイダンスに従い表示しません",
+            "why": "Google のガイダンスに従い、Orca は Antigravity のリアルタイムの割り当てを読み取りません。使い切ったときは引き続き通知が表示されます。"
           }
         }
       },
@@ -21820,7 +21820,8 @@
       "offerCard": {
         "notNow": "今はしない",
         "dismiss": "閉じる",
-        "notSent": "bot に送信できませんでした。もう一度お試しください。"
+        "notSent": "bot に送信できませんでした。もう一度お試しください。",
+        "maybeSent": "bot が受け取ったか確認できませんでしたが、すでに届いている可能性があります。"
       },
       "tidyUp": {
         "tidiedMemory": "メモリーを整理しました",
@@ -26147,8 +26148,6 @@
     "countUnavailable": "ターミナル数を取得できません",
     "openToObserve": "リソースを開いてターミナルセッションを監視します。",
     "refresh": "更新",
-    "restartLocal": "ローカルデーモンを再起動",
-    "killAllLocal": "すべてのローカルセッションを終了",
     "killFailed": "ターミナルを終了できませんでした。最後に観測されたセッションを保持しています。",
     "owner": {
       "orca": "Orca",
@@ -27127,6 +27126,7 @@
       "subject": "{{subject}} について",
       "contains": "「{{text}}」を含む",
       "from": "{{people}} から",
+      "except": "{{people}} を除く",
       "you": "あなた",
       "onOwnerMessage": "あなたのメッセージ",
       "slackThread": "{{channel}} のスレッド内",
@@ -28595,6 +28595,13 @@
         "commentLabel": "{{name}}、{{time}}",
         "replyingTo": "返信先: {{question}}。質問へ移動",
         "linked": "が {{links}} をリンクしました",
+        "setWait": "待機 {{name}} を設定しました",
+        "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
+        "waitWoke": "待機 {{name}} が起動しました",
+        "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
+        "waitExpired": "待機 {{name}} は起動せずに期限切れになりました",
+        "waitCancelled": "待機 {{name}} はキャンセルされました",
+        "openChat": "チャットを開く",
         "onPr": "PR #{{number}} の",
         "made": "がこの項目を追加しました",
         "madeNeedsYou": "がこの項目を「対応が必要」として追加しました",

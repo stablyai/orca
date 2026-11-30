@@ -50,18 +50,17 @@ export class BotItemsReads extends BotItemsTables {
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
-  /** Up to `limit` distinct items linking any of these refs, by the ref index: enough to tell
-   *  whether any item but one holds them, without reading every link. */
-  itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit: number): string[] {
+  /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
+  itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
     if (refs.length === 0) {
       return []
     }
-    return this.db
-      .prepare(
-        `SELECT DISTINCT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?)) LIMIT ?`
-      )
-      .all(kind, JSON.stringify(refs), limit)
-      .map((row) => String(row.item_uid))
+    const base = `SELECT DISTINCT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
+    const rows =
+      limit === undefined
+        ? this.db.prepare(base).all(kind, JSON.stringify(refs))
+        : this.db.prepare(`${base} LIMIT ?`).all(kind, JSON.stringify(refs), limit)
+    return rows.map((row) => String(row.item_uid))
   }
 
   /** An item and where its work started (its `made` event's `startedIn`), in one call: what a
