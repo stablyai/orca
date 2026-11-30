@@ -111,7 +111,10 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
           return {
             id: `lost_${calls}`,
             ok: false,
-            error: { code: 'runtime_unavailable', message: 'Connection dropped after send.' }
+            error: {
+              code: 'remote_runtime_unavailable',
+              message: 'Connection dropped after send.'
+            }
           } satisfies RuntimeRpcResponse<unknown>
         }
         return response
@@ -423,7 +426,7 @@ describe('worker-start --on --same-session through both Orcas RPC boundaries', (
         { task: first.taskId, retryOf: first.dispatchId, reuseRetainedSession: true },
         'req_lost_reply'
       )
-    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
+    ).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
     expect(getRemotePlacement(home.db, first.taskId)?.state).toBe('reserved')
     expect(home.db.getTask(first.taskId)?.status).toBe('dispatched')
 
