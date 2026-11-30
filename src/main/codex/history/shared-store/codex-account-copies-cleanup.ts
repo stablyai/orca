@@ -217,6 +217,8 @@ export async function cleanUpCodexAccountCopies(args: {
     }
     const compared = compareAnswer.value
     if (!compared.ok || compared.op !== 'compare') {
+      // A failed answer carries no count of what it read: the batch's whole size is charged.
+      bytesLeft = Math.max(0, bytesLeft - bytes)
       warn(compared, 'compared')
       return true
     }

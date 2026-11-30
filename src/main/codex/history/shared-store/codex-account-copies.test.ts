@@ -424,6 +424,29 @@ describe('cleanUpCodexAccountCopies', () => {
     expect(Object.keys(readKeptCopies(home).differs)).toHaveLength(2002)
   })
 
+  it('charges a failed compare its whole batch, so later homes get only what is left', async () => {
+    put(storeFile(), LINE_1)
+    put(conflictCopy(), LINE_1)
+    const second = join(root, 'codex-accounts', 'acct-2', 'home')
+    put(join(second, '.orca-managed-home'), 'acct-2\n')
+    const budgets: number[] = []
+
+    await run({
+      homes: [home, second],
+      random: () => 0,
+      fail: 'compare',
+      before: {
+        list: (request) => {
+          if (request.op === 'list') {
+            budgets.push(request.maxBytes)
+          }
+        }
+      }
+    })
+
+    expect(budgets).toEqual([4 * 1024 ** 3, 4 * 1024 ** 3 - 2 * LINE_1.length])
+  })
+
   it('offers the oversized turn to the next home when the first remembers no such pair', async () => {
     const second = join(root, 'codex-accounts', 'acct-2', 'home')
     put(join(second, '.orca-managed-home'), 'acct-2\n')
