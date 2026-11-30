@@ -8,7 +8,7 @@ export function enableBaselineCodeFlushing(env: NodeJS.ProcessEnv = process.env)
   if (env[OPT_OUT_ENV_VAR] === '0') {
     return
   }
-  // An explicit choice either way (--flush-baseline-code / --no-flush-baseline-code) wins.
+  // An explicit choice either way wins.
   if (hasRendererJsFlag('flush-baseline-code')) {
     return
   }

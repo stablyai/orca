@@ -70,7 +70,7 @@ export function enableRendererHeapHeadroom(
     return
   }
   // Respect explicit heap flags rather than append an ignored duplicate.
-  if (hasRendererJsFlag('--max-old-space-size')) {
+  if (hasRendererJsFlag('max-old-space-size')) {
     return
   }
   appendRendererJsFlag(`--max-old-space-size=${ceilingMb}`)
