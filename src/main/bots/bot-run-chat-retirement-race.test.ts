@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { BotSchema } from '../../shared/bot-types'
 import { startBotRunChatCloser } from './bot-run-chat-close-runtime'
+import { closeRunChat } from './bot-run-chat-close-publication'
 import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
 import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
@@ -267,11 +268,6 @@ it.each(['commit', 'rollback'] as const)(
       `)
       )
     }
-    const closer = startBotRunChatCloser(rig.runtime, rig.profile, () => true)
-    rig.runtime.botRunChatCloser = closer
-    const start = Date.now()
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
-    closer.arm(bot, B)
     const writerAnswered = Promise.withResolvers<void>()
     const adopt = Promise.withResolvers<void>()
     const journal = rig.host.deps.journalDatabase
@@ -295,8 +291,13 @@ it.each(['commit', 'rollback'] as const)(
         await adopt.promise
       }
     })
-    clock.mockReturnValue(start + 25 * 60 * 60 * 1000)
-    const sweep = closer.sweep()
+    const sweep = closeRunChat(
+      rig.runtime,
+      B,
+      () => true,
+      () => runChatQueueAtRest(rig.host, B),
+      () => true
+    )
     try {
       await Promise.race([
         writerAnswered.promise,
@@ -321,7 +322,7 @@ it.each(['commit', 'rollback'] as const)(
       expect(db.getMessageById(result.id)?.delivered_at).toBeNull()
       expect(provider.dispatch).not.toHaveBeenCalled()
       adopt.resolve()
-      await sweep
+      expect(await sweep).toBe(outcome === 'commit')
       if (outcome === 'commit') {
         expect(rig.store.isSessionTabRetired(B)).toBe(true)
         expect(db.getMessageById(result.id)?.delivered_at).toBeNull()
@@ -351,7 +352,6 @@ it.each(['commit', 'rollback'] as const)(
     } finally {
       adopt.resolve()
       await sweep
-      closer.clear()
     }
   }
 )
