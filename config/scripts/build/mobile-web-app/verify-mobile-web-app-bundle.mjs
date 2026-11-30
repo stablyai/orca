@@ -2,6 +2,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { brotliDecompressSync } from 'node:zlib'
 import * as esbuild from 'esbuild'
 import { buildMobileWebAppBundle } from './build-mobile-web-app-bundle.mjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
@@ -18,6 +19,7 @@ import {
 import {
   contentAssetName,
   MOBILE_WEB_BUNDLE_ENTRYPOINT,
+  mobileWebBundleBrotliPath,
   sha256Hex
 } from './mobile-web-bundle-manifest.mjs'
 
@@ -238,7 +240,13 @@ async function assertWithinIosMinimum(bundleDir, manifest, entryStaticAssets) {
   const scripts = manifest.assets.filter((asset) => asset.contentType.startsWith('text/javascript'))
   const found = []
   for (const asset of scripts) {
-    const source = await readFile(join(bundleDir, asset.path), 'utf8')
+    // Shipped builds keep only the .br copy of compressed scripts; inflate when declared.
+    const source =
+      asset.brotliByteLength !== undefined
+        ? brotliDecompressSync(
+            await readFile(join(bundleDir, mobileWebBundleBrotliPath(asset.path)))
+          ).toString('utf8')
+        : await readFile(join(bundleDir, asset.path), 'utf8')
     const floor = entry.has(asset.path) ? entryMinimum : minimum
     for (const feature of findFeaturesPastIosMinimum(source, asset.path, floor)) {
       found.push({ ...feature, path: asset.path, floor })

@@ -12,10 +12,16 @@ const CHUNK = [
   'export function exact(v){return new RegExp(`^${RegExp.escape(v)}$`,"u")}',
   'export function load(r){try{return Object.groupBy(r,(a)=>a.k)}catch(e){throw e}}',
   'export function valid(u){return URL.canParse(u)}',
+  'export function receiverChainOnly(u){return URL?.canParse(u)}',
+  'export function invertedGuard(u){if(typeof URL.canParse!=="function"){return URL.canParse(u)}}',
+  'export function strictNullGuard(u){if(URL.canParse!==null){return URL.canParse(u)}}',
   'export function compile(p){return new RegExp(p,"v")}',
+  'export function unparseableWithFlag(p){return new RegExp(`\\\\p{${p}}`,"v")}',
   'let probe;try{probe=new RegExp("(?<=1)(?<!1)")}catch{probe=null}',
   'export const clone=typeof structuredClone==="function"&&structuredClone({});',
   'export const grouped=typeof Map.groupBy!=="function"?fallback():Map.groupBy([],(a)=>a);',
+  'export const looseNullGuard=URL.canParse!=null&&URL.canParse("https://example.com");',
+  'export const negatedGuard=!URL.canParse||URL.canParse("https://example.com");',
   'export const parsed=URL.parse?.("x")??null;'
 ].join('\n')
 
@@ -34,7 +40,11 @@ describe('findFeaturesPastIosMinimum', () => {
       ['RegExp.escape', 'RegExp.escape(v)'],
       ['Object.groupBy', 'Object.groupBy(r,(a)=>a.k)'],
       ['URL.canParse', 'URL.canParse(u)'],
-      ['regex v flag', 'new RegExp(p,"v")']
+      ['URL.canParse', 'URL?.canParse(u)'],
+      ['URL.canParse', 'URL.canParse(u)'],
+      ['URL.canParse', 'URL.canParse(u)'],
+      ['regex v flag', 'new RegExp(p,"v")'],
+      ['regex v flag', 'new RegExp(`\\\\p{${p}}`,"v")']
     ])
     expect(features('16.4').map(([feature]) => feature)).toEqual([
       'regex v flag',
@@ -43,6 +53,10 @@ describe('findFeaturesPastIosMinimum', () => {
       'RegExp.escape',
       'Object.groupBy',
       'URL.canParse',
+      'URL.canParse',
+      'URL.canParse',
+      'URL.canParse',
+      'regex v flag',
       'regex v flag'
     ])
     expect(features('18.2')).toEqual([])

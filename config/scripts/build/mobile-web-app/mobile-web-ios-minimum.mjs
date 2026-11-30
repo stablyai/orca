@@ -79,10 +79,8 @@ export const IOS_FEATURE_SINCE = {
 
 // Statics whose receiver names them, so a call is unambiguous. Prototype methods (Set#union,
 // Array#at) are not: a minified receiver could be any object with a method of that name.
-// Known prototype use past iOS 16.4: react-native-gesture-handler 3's web GestureDetector calls
-// Set#union/intersection/difference (iOS 17) only when a detector's userSelect, touchAction or
-// enableContextMenu changes after mount. Every Orca detector passes constants; one that changes
-// them needs that path replaced first.
+// Array#toSorted/toReversed/toSpliced/with and Set#union/intersection/difference/... are also
+// polyfilled at startup by install-older-webview-polyfills.ts for older WebViews.
 const LOOKBEHIND_IN_TEXT = /\(\?<[=!]/
 
 const regexParser = new RegExpParser({ ecmaVersion: 2025 })
@@ -150,33 +148,163 @@ function containsThrow(node) {
   return ts.isThrowStatement(node) || (ts.forEachChild(node, containsThrow) ?? false)
 }
 
-const namesAsToken = (text, name) =>
-  new RegExp(`(?<![\\w$.])${name.replace('.', '\\s*\\.\\s*')}(?![\\w$])`).test(text)
+function unwrapParens(node) {
+  let current = node
+  while (ts.isParenthesizedExpression(current)) {
+    current = current.expression
+  }
+  return current
+}
 
-// A static behind a test that names it (`typeof X.y`, `X.y ? … : …`, `X.y && …`), or called as `X.y?.()`.
+const GLOBAL_RECEIVERS = new Set(['globalThis', 'window', 'self'])
+
+function isFeatureExpr(expr, name) {
+  const inner = unwrapParens(expr)
+  if (!name.includes('.')) {
+    return (
+      (ts.isIdentifier(inner) && inner.text === name) ||
+      (ts.isPropertyAccessExpression(inner) &&
+        ts.isIdentifier(inner.expression) &&
+        GLOBAL_RECEIVERS.has(inner.expression.text) &&
+        inner.name.text === name)
+    )
+  }
+  const [receiver, prop] = name.split('.')
+  return (
+    ts.isPropertyAccessExpression(inner) &&
+    ts.isIdentifier(inner.expression) &&
+    inner.expression.text === receiver &&
+    inner.name.text === prop
+  )
+}
+
+function isUndefinedExpr(expr) {
+  const inner = unwrapParens(expr)
+  return (ts.isIdentifier(inner) && inner.text === 'undefined') || ts.isVoidExpression(inner)
+}
+
+function isAbsentValueForOp(expr, op) {
+  if (isUndefinedExpr(expr)) {
+    return true
+  }
+  // Only loose `== null` / `!= null` checks `undefined`; strict `!== null` passes for `undefined`.
+  return (
+    unwrapParens(expr).kind === ts.SyntaxKind.NullKeyword &&
+    (op === ts.SyntaxKind.EqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken)
+  )
+}
+
+function isTypeOfFeature(expr, name) {
+  const inner = unwrapParens(expr)
+  return ts.isTypeOfExpression(inner) && isFeatureExpr(inner.expression, name)
+}
+
+function stringLiteralText(expr) {
+  const inner = unwrapParens(expr)
+  return ts.isStringLiteralLike(inner) ? inner.text : undefined
+}
+
+const EQ_OPS = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken])
+const NEQ_OPS = new Set([
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken
+])
+
+// Does `expr` evaluating to `wantTruthy` prove that `name` exists on the selected branch?
+function testProvesFeature(expr, name, wantTruthy) {
+  const inner = unwrapParens(expr)
+  if (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.ExclamationToken) {
+    return testProvesFeature(inner.operand, name, !wantTruthy)
+  }
+  if (isFeatureExpr(inner, name)) {
+    return wantTruthy
+  }
+  if (!ts.isBinaryExpression(inner)) {
+    return false
+  }
+  const op = inner.operatorToken.kind
+  if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+    return (
+      wantTruthy &&
+      (testProvesFeature(inner.left, name, true) || testProvesFeature(inner.right, name, true))
+    )
+  }
+  if (op === ts.SyntaxKind.BarBarToken) {
+    return (
+      !wantTruthy &&
+      (testProvesFeature(inner.left, name, false) || testProvesFeature(inner.right, name, false))
+    )
+  }
+  if (op === ts.SyntaxKind.InKeyword && name.includes('.')) {
+    const [receiver, prop] = name.split('.')
+    return (
+      wantTruthy &&
+      stringLiteralText(inner.left) === prop &&
+      ts.isIdentifier(unwrapParens(inner.right)) &&
+      unwrapParens(inner.right).text === receiver
+    )
+  }
+  const isEq = EQ_OPS.has(op)
+  const isNeq = NEQ_OPS.has(op)
+  if (isEq || isNeq) {
+    const pair = isTypeOfFeature(inner.left, name)
+      ? stringLiteralText(inner.right)
+      : isTypeOfFeature(inner.right, name)
+        ? stringLiteralText(inner.left)
+        : undefined
+    if (pair === 'function') {
+      return isEq ? wantTruthy : !wantTruthy
+    }
+    if (pair === 'undefined') {
+      return isNeq ? wantTruthy : !wantTruthy
+    }
+    const comparedToAbsent =
+      (isFeatureExpr(inner.left, name) && isAbsentValueForOp(inner.right, op)) ||
+      (isFeatureExpr(inner.right, name) && isAbsentValueForOp(inner.left, op))
+    if (comparedToAbsent) {
+      return isNeq ? wantTruthy : !wantTruthy
+    }
+  }
+  // esbuild minifies `typeof x !== "undefined"` to `typeof x < "u"` (or `"u" > typeof x`).
+  if (op === ts.SyntaxKind.LessThanToken || op === ts.SyntaxKind.GreaterThanToken) {
+    if (isTypeOfFeature(inner.left, name) && stringLiteralText(inner.right) === 'u') {
+      return op === ts.SyntaxKind.LessThanToken ? wantTruthy : !wantTruthy
+    }
+    if (stringLiteralText(inner.left) === 'u' && isTypeOfFeature(inner.right, name)) {
+      return op === ts.SyntaxKind.GreaterThanToken ? wantTruthy : !wantTruthy
+    }
+  }
+  return false
+}
+
+// A static behind a test whose selected branch proves it exists (`typeof X.y === "function" && …`,
+// `typeof X.y !== "function" ? … : X.y()`), or called as `X.y?.()`. Receiver-only `X?.y()` is not enough.
 function isFeatureTested(node, name) {
-  if (node.questionDotToken !== undefined || node.expression.questionDotToken !== undefined) {
+  if (node.questionDotToken !== undefined) {
     return true
   }
   for (let child = node, parent = node.parent; parent; child = parent, parent = parent.parent) {
     if (isFunctionBoundary(parent)) {
       return false
     }
-    const test =
-      ts.isIfStatement(parent) && parent.expression !== child
-        ? parent.expression
-        : ts.isConditionalExpression(parent) && parent.condition !== child
-          ? parent.condition
-          : ts.isBinaryExpression(parent) &&
-              parent.right === child &&
-              [
-                ts.SyntaxKind.AmpersandAmpersandToken,
-                ts.SyntaxKind.BarBarToken,
-                ts.SyntaxKind.QuestionQuestionToken
-              ].includes(parent.operatorToken.kind)
-            ? parent.left
-            : undefined
-    if (test !== undefined && namesAsToken(test.getText(), name)) {
+    let test
+    let wantTruthy
+    if (ts.isIfStatement(parent) && parent.expression !== child) {
+      test = parent.expression
+      wantTruthy = parent.thenStatement === child
+    } else if (ts.isConditionalExpression(parent) && parent.condition !== child) {
+      test = parent.condition
+      wantTruthy = parent.whenTrue === child
+    } else if (
+      ts.isBinaryExpression(parent) &&
+      parent.right === child &&
+      (parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        parent.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    ) {
+      test = parent.left
+      wantTruthy = parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    }
+    if (test !== undefined && testProvesFeature(test, name, wantTruthy)) {
       return true
     }
   }
@@ -248,7 +376,10 @@ export function findFeaturesPastIosMinimum(source, assetPath, minimum) {
           `${assetPath} has a regex no engine accepts: /${pattern}/${flags}: ${error.message}`
         )
       }
-      features = LOOKBEHIND_IN_TEXT.test(pattern) ? ['regex lookbehind'] : []
+      features = [
+        ...flagFeatures(flags),
+        ...(LOOKBEHIND_IN_TEXT.test(pattern) ? ['regex lookbehind'] : [])
+      ]
     }
     for (const feature of features) {
       report(feature, node)

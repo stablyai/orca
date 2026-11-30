@@ -1,5 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
-import { colors, spacing, typography } from '../../../theme/mobile-theme'
+import { getMobilePalette, spacing, typography } from '../../../theme/mobile-theme'
 
 // app.json's ios.deploymentTarget, which the page build defines; verify holds every route to it.
 const IOS_MINIMUM = String(process.env.ORCA_IOS_MINIMUM)
@@ -60,6 +60,7 @@ export function iosTooOldCopy(userAgent: string): IosTooOldCopy {
 
 // The shell's failure screen, drawn in the page: no router can load to draw it in React.
 export function renderIosTooOldPanel(container: HTMLElement, copy: IosTooOldCopy): void {
+  const colors = getMobilePalette()
   const panel = document.createElement('div')
   panel.setAttribute('role', 'alert')
   panel.style.cssText =

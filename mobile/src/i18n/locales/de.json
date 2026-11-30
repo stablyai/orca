@@ -5563,6 +5563,11 @@
       "updateMessageNoHost": "Diese Ansicht erfordert eine neuere Orca-Version.",
       "serverTitle": "Server nicht erreichbar",
       "serverMessage": "Das Smartphone kann den Server dieses Arbeitsbereichs über {{host}} nicht erreichen."
+    },
+    "iosTooOld": {
+      "update": "Orca benötigt iOS {{version}} oder neuer. Unter Einstellungen > Allgemein > Softwareupdate aktualisieren.",
+      "cannotUpdate": "Orca benötigt iOS {{version}} oder neuer, was auf diesem Gerät nicht installiert werden kann.",
+      "noUpdateOffered": "Wenn kein Update angeboten wird, kann Orca auf diesem Gerät nicht ausgeführt werden."
     }
   },
   "workspace": {
