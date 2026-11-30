@@ -1156,7 +1156,8 @@
       "textAttachment": "텍스트 첨부 파일",
       "byteSize": "{{size}}바이트",
       "saveUpdate": "저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
-      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대전화 업데이트에서 제공될 예정입니다."
+      "fullCopySaveUpdate": "이 첨부 파일의 전체 복사와 저장 기능은 휴대전화 업데이트에서 제공될 예정입니다.",
+      "hostUpdateFeature": "텍스트 첨부 파일을 사용하려면 더 최신 버전이 필요합니다."
     },
     "agentMessage": {
       "open": "{{name}} 열기",
@@ -1454,6 +1455,7 @@
     "dictationSetupSheet": {
       "description": "여기서 모델을 다운로드하거나 선택하고 페어링된 컴퓨터의 받아쓰기를 활성화할 수 있습니다.",
       "download": "다운로드",
+      "hostUpdateFeature": "음성 받아쓰기를 사용하려면 더 최신 버전이 필요합니다.",
       "downloadFailed": "다운로드 실패",
       "downloadModel": "{{model}} 다운로드",
       "enabled": "받아쓰기 활성화",
@@ -1686,6 +1688,7 @@
       "openGitHubReleases": "GitHub Releases 열기",
       "refreshRecoveryNote": "이 메시지가 계속 표시되면 이 호스트를 제거한 후 다시 페어링하세요.",
       "refreshWorkspaceBody": "이 호스트용으로 캐시된 워크스페이스가 호스트에서 요구하는 버전보다 오래되었습니다. 이 호스트에 다시 연결하여 최신 버전을 다운로드하세요.",
+      "desktopUpdateFeature": "이 휴대폰에서 사용하려면 해당 컴퓨터에 더 최신 버전의 Orca가 필요합니다. 컴퓨터에서 Orca를 열고 업데이트를 확인하세요.",
       "refreshWorkspaceTitle": "모바일 워크스페이스 새로고침",
       "updateMobileTitle": "Orca 모바일 업데이트",
       "updateRecoveryNote": "이미 업데이트하셨습니까? 호스트 화면으로 돌아가 연결을 새로고침하세요. 이 메시지가 계속 표시되면 이 호스트를 제거한 후 다시 페어링하세요.",
@@ -2178,6 +2181,7 @@
     "setup": {
       "alreadyActive": "컴퓨터나 다른 휴대폰에서 이미 받아쓰기를 사용 중입니다. 여러 기기에서 동시에 받아쓰려면 컴퓨터의 Orca를 업데이트하세요.",
       "cloudModelNeedsKey": "OpenAI 키 필요",
+      "inUseNeedsUpdate": "다른 기기에서 이미 받아쓰기를 사용 중입니다. 두 기기에서 모두 받아쓰려면 {{update}}.",
       "deleteFailed": "모델을 삭제하지 못했습니다.",
       "desktopUpdateRequired": "모바일 음성 설정을 사용하려면 페어링된 데스크톱의 Orca 앱을 업데이트하세요.",
       "downloadFailed": "다운로드를 시작하지 못했습니다.",
@@ -2596,7 +2600,14 @@
       "sshTerminal": "SSH 터미널",
       "chat": "채팅",
       "terminals_other": "터미널 {{count}}개",
-      "upToDate": "최신 상태"
+      "upToDate": "최신 상태",
+      "alreadyCurrent": "Orca가 최신 상태입니다",
+      "serverUpdateAnyway": "그래도 {{server}}을(를) 업데이트할까요?",
+      "updateAnyway": "그래도 업데이트",
+      "notNow": "나중에",
+      "updateAnywayUncounted": "Orca가 이 호스트의 터미널 수를 확인하지 못했습니다. 업데이트는 그곳에서 터미널 데몬이 실행 중이지 않을 때만 진행되며, Orca 서버가 직접 실행하는 터미널은 모두 종료됩니다.",
+      "updateAnywayCounted": "이 호스트에서 터미널이 실행 중입니다. 업데이트 중에도 계속 실행되며, Orca 서버가 다시 시작되면 창이 다시 연결됩니다.",
+      "serverUpdatedTo": "{{server}}이(가) {{version}}(으)로 업데이트됨"
     },
     "updateNotice": {
       "toast": "{{host}}에 더 최신 버전의 Orca가 필요합니다",
@@ -4314,6 +4325,7 @@
       "runsOn": "{{name}}에서 실행",
       "dictationOffFooter": "채팅과 터미널에서 타이핑 대신 말로 입력하세요.",
       "swipeToDelete": "다운로드한 모델을 삭제하려면 왼쪽으로 미세요.",
+      "hostUpdateFeature": "음성 설정을 사용하려면 더 최신 버전이 필요합니다.",
       "title": "음성",
       "toggleMode": "토글",
       "updateFailed": "업데이트하지 못했습니다."
@@ -5544,7 +5556,8 @@
       "updateMessage": "이 화면을 사용하려면 휴대폰 또는 {{host}}의 Orca를 최신 버전으로 업데이트해야 합니다.",
       "updateMessageNoHost": "이 화면을 사용하려면 Orca를 최신 버전으로 업데이트해야 합니다.",
       "serverTitle": "이 서버에 연결할 수 없음",
-      "serverMessage": "휴대폰에서 {{host}}을(를) 통해 이 워크스페이스의 서버에 연결할 수 없습니다."
+      "serverMessage": "휴대폰에서 {{host}}을(를) 통해 이 워크스페이스의 서버에 연결할 수 없습니다.",
+      "updateFeature": "이 화면을 사용하려면 더 최신 버전이 필요합니다."
     }
   },
   "workspace": {
@@ -8735,7 +8748,7 @@
     "removeMessageSavedData": "이 서버를 사용하는 세션은 즉시 접근 권한을 잃을 수 있습니다. 이 서버용으로 저장된 헤더, 환경 변수 또는 로그인 정보가 삭제될 수 있습니다. 그런 경우 접근 권한을 되찾으려면 정보를 다시 입력하거나 다시 로그인해야 할 수 있습니다.",
     "remove": "제거",
     "moveTitle": "{{name}}을(를) Orca로 이동할까요?",
-    "moveMessage": "Orca가 {{agents}} 설정에서 이 서버를 제거하고 백업을 보관합니다.",
+    "moveMessage": "Orca가 이 호스트의 MCP 서버 목록에서 새 항목이나 기존 항목을 사용합니다. 그리고 {{agents}} 설정에서 조건에 맞는 사본을 제거하려고 시도합니다. 설정 파일에서 항목을 제거하기 전에 Orca가 해당 파일을 백업합니다.",
     "move": "이동",
     "workspacesCount": "워크스페이스 {{count}}개",
     "workspacesAllButCount": "{{count}}개 제외 전체",

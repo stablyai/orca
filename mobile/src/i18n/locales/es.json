@@ -857,7 +857,8 @@
       "textAttachment": "Adjunto de texto",
       "byteSize": "{{size}} bytes",
       "saveUpdate": "Guardar estará disponible en una actualización del teléfono.",
-      "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono."
+      "fullCopySaveUpdate": "Copiar todo y Guardar para este adjunto estarán disponibles en una actualización del teléfono.",
+      "hostUpdateFeature": "Los adjuntos de texto requieren una versión más reciente."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está sin conexión · a las {{time}}",
@@ -1502,6 +1503,7 @@
     "dictationSetupSheet": {
       "description": "Descarga o elige un modelo y activa el dictado en el equipo emparejado. Todo desde aquí.",
       "download": "Descargar",
+      "hostUpdateFeature": "El dictado por voz requiere una versión más reciente.",
       "downloadFailed": "Falló la descarga",
       "downloadModel": "Descargar {{model}}",
       "enabled": "Dictado activado",
@@ -1740,6 +1742,7 @@
       "openGitHubReleases": "Abrir GitHub Releases",
       "refreshRecoveryNote": "Si este mensaje persiste, elimina este host y vuelve a emparejarlo.",
       "refreshWorkspaceBody": "La versión en caché del espacio de trabajo de este host es anterior a la que espera el host. Vuelve a conectarte a este host para descargar la versión actual.",
+      "desktopUpdateFeature": "Este teléfono necesita una versión más reciente de Orca en el equipo. Abre Orca allí y busca actualizaciones.",
       "refreshWorkspaceTitle": "Actualiza el espacio de trabajo móvil",
       "updateMobileTitle": "Actualiza Orca Mobile",
       "updateRecoveryNote": "¿Ya has actualizado? Vuelve a Hosts y actualiza la conexión. Si este mensaje persiste, elimina este host y vuelve a emparejarlo.",
@@ -2241,6 +2244,7 @@
     "setup": {
       "alreadyActive": "El dictado ya se está usando en el ordenador o en otro teléfono. Actualiza Orca en el ordenador para dictar desde varios dispositivos a la vez.",
       "cloudModelNeedsKey": "Requiere una clave de OpenAI",
+      "inUseNeedsUpdate": "El dictado ya se está usando en otro dispositivo. Para dictar desde ambos, actualiza Orca ({{update}}).",
       "deleteFailed": "No se pudo eliminar el modelo",
       "desktopUpdateRequired": "Actualiza la app de Orca en el escritorio emparejado para usar los ajustes de voz del móvil.",
       "downloadFailed": "No se pudo iniciar la descarga",
@@ -2670,7 +2674,14 @@
       "terminals_many": "{{count}} terminales",
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminales",
-      "upToDate": "Actualizado"
+      "upToDate": "Actualizado",
+      "alreadyCurrent": "Orca está actualizado",
+      "serverUpdateAnyway": "¿Actualizar {{server}} de todos modos?",
+      "updateAnyway": "Actualizar de todos modos",
+      "notNow": "Ahora no",
+      "updateAnywayUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán.",
+      "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
+      "serverUpdatedTo": "{{server}} se actualizó a {{version}}"
     },
     "updateNotice": {
       "toast": "Requiere una versión más reciente de Orca en {{host}}",
@@ -4442,6 +4453,7 @@
       "runsOn": "Se ejecuta en {{name}}",
       "dictationOffFooter": "Habla en lugar de escribir en chats y terminales.",
       "swipeToDelete": "Desliza un modelo descargado hacia la izquierda para eliminarlo.",
+      "hostUpdateFeature": "Los ajustes de voz requieren una versión más reciente.",
       "title": "Voz",
       "toggleMode": "Alternar",
       "updateFailed": "No se pudo actualizar"
@@ -5702,7 +5714,8 @@
       "updateMessage": "Esta pantalla necesita una versión más reciente de Orca en tu teléfono o en {{host}}.",
       "updateMessageNoHost": "Esta pantalla necesita una versión más reciente de Orca.",
       "serverTitle": "No se puede acceder a este servidor",
-      "serverMessage": "Tu teléfono no puede acceder al servidor de este espacio de trabajo a través de {{host}}."
+      "serverMessage": "Tu teléfono no puede acceder al servidor de este espacio de trabajo a través de {{host}}.",
+      "updateFeature": "Esta pantalla requiere una versión más reciente."
     }
   },
   "workspace": {
@@ -8517,7 +8530,7 @@
     "removeMessageSavedData": "Las sesiones que lo usan pueden perder el acceso ahora. Esto puede eliminar los encabezados, las variables de entorno o el inicio de sesión que tenga guardados. Si es así, puede que tengas que volver a introducirlos o iniciar sesión de nuevo para recuperar ese acceso.",
     "remove": "Quitar",
     "moveTitle": "¿Mover {{name}} a Orca?",
-    "moveMessage": "Orca lo quita de la configuración de {{agents}} y guarda una copia de seguridad.",
+    "moveMessage": "Orca usa una entrada nueva o existente en la lista de servidores MCP de este host. Intenta quitar de la configuración de {{agents}} las copias que cumplen los requisitos. Antes de quitar entradas de un archivo de configuración, Orca hace una copia de seguridad de ese archivo.",
     "move": "Mover",
     "workspacesCount": "{{count}} espacios de trabajo",
     "workspacesAllButCount": "Todos menos {{count}}",

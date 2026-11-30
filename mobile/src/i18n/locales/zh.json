@@ -830,7 +830,8 @@
       "textAttachment": "文本附件",
       "byteSize": "{{size}} 字节",
       "saveUpdate": "保存功能将在手机更新中提供",
-      "fullCopySaveUpdate": "完整复制和保存此附件的功能将在手机更新中提供"
+      "fullCopySaveUpdate": "完整复制和保存此附件的功能将在手机更新中提供",
+      "hostUpdateFeature": "文本附件需要较新的版本"
     },
     "agentMessage": {
       "open": "打开 {{name}}",
@@ -1454,6 +1455,7 @@
     "dictationSetupSheet": {
       "description": "在此即可下载或选择模型，并在已配对的电脑上启用听写",
       "download": "下载",
+      "hostUpdateFeature": "语音听写需要较新的版本",
       "downloadFailed": "下载失败",
       "downloadModel": "下载 {{model}}",
       "enabled": "已启用听写",
@@ -1686,6 +1688,7 @@
       "openGitHubReleases": "打开 GitHub Releases",
       "refreshRecoveryNote": "如果仍显示此消息，请移除此主机并重新配对",
       "refreshWorkspaceBody": "此主机的工作区缓存版本低于主机要求。请重新连接此主机，下载当前版本",
+      "desktopUpdateFeature": "若要在此手机上使用，那台电脑上需要有较新版本的 Orca。请在电脑上打开 Orca 并检查更新",
       "refreshWorkspaceTitle": "刷新移动端工作区",
       "updateMobileTitle": "更新 Orca Mobile",
       "updateRecoveryNote": "已经更新？请返回“主机”并刷新连接。如果仍显示此消息，请移除此主机并重新配对",
@@ -2179,6 +2182,7 @@
     "setup": {
       "alreadyActive": "电脑或另一部手机正在使用听写。请更新电脑上的 Orca，以便在多台设备上同时听写",
       "cloudModelNeedsKey": "需要 OpenAI 密钥",
+      "inUseNeedsUpdate": "另一台设备已在使用听写。若要在两台设备上都能听写，{{update}}",
       "deleteFailed": "删除模型失败",
       "desktopUpdateRequired": "请更新已配对的 Orca 桌面应用，以使用移动端语音设置",
       "downloadFailed": "启动下载失败",
@@ -2599,7 +2603,13 @@
       "terminals_one": "{{count}} 个终端",
       "terminals_other": "{{count}} 个终端",
       "upToDate": "已是最新",
-      "alreadyCurrent": "Orca 已是最新版本"
+      "alreadyCurrent": "Orca 已是最新版本",
+      "serverUpdateAnyway": "仍要更新 {{server}} 吗？",
+      "updateAnyway": "仍然更新",
+      "notNow": "暂不",
+      "updateAnywayUncounted": "Orca 无法统计此主机上的终端数量。只有在该主机上没有终端守护进程运行时才会继续更新，且由 Orca 服务器自身运行的终端都会结束",
+      "updateAnywayCounted": "此主机上有终端正在运行。更新期间它们会继续运行，Orca 服务器重启后其窗格会重新连接",
+      "serverUpdatedTo": "{{server}} 已更新到 {{version}}"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",
@@ -4316,6 +4326,7 @@
       "runsOn": "在 {{name}} 上运行",
       "dictationOffFooter": "在聊天和终端中用说话代替打字",
       "swipeToDelete": "将已下载的模型向左滑动即可删除",
+      "hostUpdateFeature": "语音设置需要较新的版本",
       "title": "语音",
       "toggleMode": "切换",
       "updateFailed": "无法更新"
@@ -5546,7 +5557,8 @@
       "updateMessage": "此页面需要手机或 {{host}} 上更新版本的 Orca",
       "updateMessageNoHost": "此页面需要更新版本的 Orca",
       "serverTitle": "无法连接此服务器",
-      "serverMessage": "你的手机无法通过 {{host}} 连接到此工作区的服务器"
+      "serverMessage": "你的手机无法通过 {{host}} 连接到此工作区的服务器",
+      "updateFeature": "此页面需要较新的版本"
     }
   },
   "workspace": {
@@ -8744,7 +8756,7 @@
     "removeMessageSavedData": "使用它的会话可能立即失去访问权限。这可能会删除为它保存的请求头、环境变量或登录信息。如果是这样，你可能需要重新输入这些信息或重新登录才能恢复访问",
     "remove": "移除",
     "moveTitle": "将 {{name}} 移至 Orca？",
-    "moveMessage": "Orca 会将它从 {{agents}} 的设置中移除，并保留备份",
+    "moveMessage": "Orca 会使用此主机 MCP 服务器列表中的新条目或现有条目，并尝试从 {{agents}} 的设置中移除符合条件的副本。从设置文件中移除条目之前，Orca 会先备份该文件",
     "move": "移动",
     "workspacesCount": "{{count}} 个工作区",
     "workspacesAllButCount": "除 {{count}} 个外的全部",
