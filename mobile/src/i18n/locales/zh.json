@@ -3293,7 +3293,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "关闭工作区创建警告",
-      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。"
+      "setupNeedsNewerOrca": "已批准设置。在此运行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "关闭更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行添加注释",
@@ -6926,6 +6927,7 @@
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
         "made": "添加了此事项",
         "linked": "关联了 {{links}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "工作者已启动：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -6970,7 +6972,7 @@
         "fileOutside": "{{path}} 不在此 bot 的文件夹中",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
-        "automationEnded": "已结束"
+        "watchingPr": "正在关注 PR #{{number}}"
       },
       "open": {
         "failed": "无法打开此事项",

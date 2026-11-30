@@ -21,7 +21,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
-import { createdSetupNeedsNewerHost } from '../new-workspace/creation/created-worktree-setup-review'
+import { ComposerUsageSheetHost } from '../composer-usage/ComposerUsageSheetHost'
 import {
   ComposerUsageClientContext,
   ComposerUsageTabAgentContext
@@ -72,7 +72,7 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
       onLayout={handleSessionContentRowLayout}
     >
       <View ref={swipeOpensSidebar} style={styles.sessionContentMain}>
-        {createWarning && createdSetupNeedsNewerHost(createWarning, t) ? (
+        {createWarning.setupUpdate ? (
           <View style={[styles.createWarningNotice, sideStripMargin(strip.main)]}>
             <View style={styles.createWarningNoticeRow}>
               <HostUpdateNotice
@@ -83,52 +83,52 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
                 )}
               />
             </View>
-            <Pressable
-              style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
-              onPress={() => setCreateWarningState(dismissMobileSessionCreateWarningState)}
-              accessibilityLabel={t(
-                'session.contentRow.dismissCreationWarning',
-                'Dismiss workspace creation warning'
-              )}
-              hitSlop={8}
-            >
-              <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-            </Pressable>
+            <CreateWarningDismiss
+              label={t('session.contentRow.dismissSetupUpdateNotice', 'Dismiss update notice')}
+              onPress={() =>
+                setCreateWarningState((current) =>
+                  dismissMobileSessionCreateWarningState(current, 'setupUpdate')
+                )
+              }
+            />
           </View>
-        ) : createWarning ? (
+        ) : null}
+        {createWarning.text ? (
           <View style={[styles.createWarningBanner, sideStripMargin(strip.main)]}>
             <AlertTriangle size={16} color={colors.statusAmber} strokeWidth={2.2} />
-            <Text style={styles.createWarningText}>{createWarning}</Text>
-            <Pressable
-              style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
-              onPress={() => setCreateWarningState(dismissMobileSessionCreateWarningState)}
-              accessibilityLabel={t(
+            <Text style={styles.createWarningText}>{createWarning.text}</Text>
+            <CreateWarningDismiss
+              label={t(
                 'session.contentRow.dismissCreationWarning',
                 'Dismiss workspace creation warning'
               )}
-              hitSlop={8}
-            >
-              <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-            </Pressable>
+              onPress={() =>
+                setCreateWarningState((current) =>
+                  dismissMobileSessionCreateWarningState(current, 'text')
+                )
+              }
+            />
           </View>
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <ComposerUsageClientContext.Provider value={connState === 'connected' ? client : null}>
             <ComposerUsageTabAgentContext.Provider value={tabAgent}>
-              <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-                <MobileSessionActiveContent
-                  controller={controller}
-                  onTerminalHeightChange={setTerminalHeight}
-                />
-              </MobileSessionDockOverlapContext.Provider>
-              <View style={sideStripMargin(strip.main)}>
+              <ComposerUsageSheetHost>
+                <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
+                  <MobileSessionActiveContent
+                    controller={controller}
+                    onTerminalHeightChange={setTerminalHeight}
+                  />
+                </MobileSessionDockOverlapContext.Provider>
                 {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-                <MobileSessionCommandDock
-                  controller={controller}
-                  terminalHeight={terminalHeight}
-                  onOverlapChange={setDockOverlap}
-                />
-              </View>
+                <View style={sideStripMargin(strip.main)}>
+                  <MobileSessionCommandDock
+                    controller={controller}
+                    terminalHeight={terminalHeight}
+                    onOverlapChange={setDockOverlap}
+                  />
+                </View>
+              </ComposerUsageSheetHost>
             </ComposerUsageTabAgentContext.Provider>
           </ComposerUsageClientContext.Provider>
         </MobileDictationLiveContext.Provider>
@@ -144,5 +144,20 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
         />
       )}
     </View>
+  )
+}
+
+function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
+      onPress={props.onPress}
+      accessibilityLabel={props.label}
+      hitSlop={8}
+    >
+      <X size={16} color={colors.textMuted} strokeWidth={2.2} />
+    </Pressable>
   )
 }

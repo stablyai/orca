@@ -31,6 +31,7 @@ const FINGERPRINT_FILES = [
   'native/orca-sidecar/src/main.rs',
   'native/orca-sidecar/src/protocol.rs',
   'native/orca-sidecar/src/filter.rs',
+  'native/orca-sidecar/src/linux_inotify.rs',
   'native/orca-sidecar/src/watcher.rs',
   'config/scripts/native-build/build-orca-sidecar.mjs'
 ]

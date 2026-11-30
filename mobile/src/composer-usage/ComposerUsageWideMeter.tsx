@@ -1,5 +1,6 @@
 import { Pressable, Text } from 'react-native'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { ComposerUsageMeterReadout } from './composer-usage-meter-readout'
@@ -19,7 +20,7 @@ export function ComposerUsageWideMeter({
   color,
   onPress
 }: {
-  layout: { width: number; label: 'full' | 'compact' }
+  layout: { width: number; resetText: 'full' | 'compact' }
   accessibilityLabel: string
   resetsIn: string
   resetsInCompact: string
@@ -30,9 +31,12 @@ export function ComposerUsageWideMeter({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
+  // Keep focus in the composer field so the idle pill does not unmount the bar mid-tap.
+  const keepsFocus = useKeyboardPersistingTaps('always')
 
   return (
     <Pressable
+      ref={keepsFocus}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
@@ -45,7 +49,7 @@ export function ComposerUsageWideMeter({
       testID="composer-usage-meter"
     >
       <Text style={[styles.text, styles.label]} numberOfLines={1}>
-        {layout.label === 'full' ? resetsIn : resetsInCompact}
+        {layout.resetText === 'full' ? resetsIn : resetsInCompact}
       </Text>
       <ComposerUsageTrack readout={readout} color={color} wide />
       <Text style={[styles.text, styles.percent]} numberOfLines={1}>

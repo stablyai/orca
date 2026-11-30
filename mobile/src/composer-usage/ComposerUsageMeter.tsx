@@ -1,8 +1,9 @@
 import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
-import { lazy, Suspense, useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -25,6 +26,7 @@ import {
   type ComposerUsageMeterReadout
 } from './composer-usage-meter-readout'
 import { useComposerUsageWindow } from './composer-usage-window-preference'
+import { useComposerUsageSheetOpener } from './ComposerUsageSheetHost'
 import { composerUsageWideMeterLayout } from './composer-usage-wide-meter'
 import { ComposerUsageTrack, TRACK_MIN_WIDTH } from './ComposerUsageTrack'
 import {
@@ -36,11 +38,6 @@ import { usageWindowPaceColor } from './usage-pace-color'
 import { useUsagePaceColorThresholds } from './usage-pace-color-preference'
 import { usageResetLabel } from './usage-reset-label'
 import { useResetCountdownNow } from './use-reset-countdown-now'
-
-// The pop-up loads on first open, so chats that never tap the meter skip its tabs, tiles and graph.
-const ComposerUsageSheet = lazy(() =>
-  import('./ComposerUsageSheet').then((module) => ({ default: module.ComposerUsageSheet }))
-)
 
 type Props = {
   agent: string | null | undefined
@@ -153,14 +150,14 @@ export function ComposerUsageMeter({
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
+
+  const keepsFocus = useKeyboardPersistingTaps('always')
   const reading = useComposerUsageReading(agent)
-  const [open, setOpen] = useState(false)
-  // Latched on first open: the lazy pop-up mounts once, then stays mounted while the meter lives.
-  const [opened, setOpened] = useState(false)
-  const showSheet = (): void => {
-    setOpened(true)
-    setOpen(true)
-  }
+  const sheet = useComposerUsageSheetOpener(
+    reading?.usage ?? null,
+    reading?.snapshot ?? null,
+    spanSideStrip
+  )
   // The labels' own widths, measured off the row, so a dropped label still reports its need.
   const [resetWidth, setResetWidth] = useState<number | null>(null)
   const [compactWidth, setCompactWidth] = useState<number | null>(null)
@@ -194,14 +191,15 @@ export function ComposerUsageMeter({
           percentLabel={reading.percentLabel}
           readout={reading.readout}
           color={reading.color}
-          onPress={showSheet}
+          onPress={sheet.open}
         />
       ) : fit.meter ? (
         <Pressable
+          ref={keepsFocus}
           accessibilityRole="button"
           accessibilityLabel={reading.accessibilityLabel}
           hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-          onPress={showSheet}
+          onPress={sheet.open}
           style={({ pressed }) => [styles.meter, pressed && composerInputStyles.pressed]}
           testID="composer-usage-meter"
         >
@@ -209,9 +207,9 @@ export function ComposerUsageMeter({
             {reading.percentLabel}
           </Text>
           <View style={styles.barLine}>
-            {fit.label ? (
+            {fit.resetText ? (
               <Text style={[styles.text, styles.window]} numberOfLines={1}>
-                {fit.label === 'full' ? reading.resetsIn : reading.resetsInCompact}
+                {fit.resetText === 'full' ? reading.resetsIn : reading.resetsInCompact}
               </Text>
             ) : null}
             <ComposerUsageTrack readout={reading.readout} color={reading.color} />
@@ -250,17 +248,7 @@ export function ComposerUsageMeter({
           onPercentWidth={setWidePercentWidth}
         />
       </View>
-      {opened ? (
-        <Suspense fallback={null}>
-          <ComposerUsageSheet
-            visible={open}
-            onClose={() => setOpen(false)}
-            usage={reading.usage}
-            snapshot={reading.snapshot}
-            spanSideStrip={spanSideStrip}
-          />
-        </Suspense>
-      ) : null}
+      {sheet.inlineSheet}
     </>
   )
 }
@@ -277,15 +265,15 @@ function composerUsageMeterFit(
   resetWidth: number | null,
   compactWidth: number | null,
   percentWidth: number | null
-): { meter: boolean; label: 'full' | 'compact' | null } {
+): { meter: boolean; resetText: 'full' | 'compact' | null } {
   if (room === null || resetWidth === null || compactWidth === null || percentWidth === null) {
-    return { meter: true, label: 'full' }
+    return { meter: true, resetText: 'full' }
   }
   const needs = (labelWidth: number): number =>
     composerUsageMeterWidth(labelWidth + LABEL_GAP + TRACK_MIN_WIDTH, percentWidth)
   return {
     meter: room >= composerUsageMeterWidth(TRACK_MIN_WIDTH, percentWidth),
-    label: room >= needs(resetWidth) ? 'full' : room >= needs(compactWidth) ? 'compact' : null
+    resetText: room >= needs(resetWidth) ? 'full' : room >= needs(compactWidth) ? 'compact' : null
   }
 }
 

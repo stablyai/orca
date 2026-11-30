@@ -3294,7 +3294,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "워크스페이스 생성 경고 닫기",
-      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다."
+      "setupNeedsNewerOrca": "설정이 승인되었습니다. 여기서 실행하려면 더 최신 버전이 필요합니다.",
+      "dismissSetupUpdateNotice": "업데이트 알림 닫기"
     },
     "diffLineRow": {
       "addNoteLabel": "{{line}}행에 메모 추가",
@@ -7407,6 +7408,7 @@
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "made": "· 이 항목을 추가함",
         "linked": "· {{links}} 연결함",
+        "onPr": "PR #{{number}}",
         "workerStarted": "워커 시작됨:",
         "workerFailed": "워커 중지됨:",
         "workerFinished": "워커 완료:",
@@ -7451,7 +7453,7 @@
         "fileOutside": "{{path}}은(는) 이 봇의 폴더에 없습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "automationEnded": "종료됨"
+        "watchingPr": "PR #{{number}} 지켜보는 중"
       },
       "open": {
         "failed": "이 항목을 열 수 없습니다.",
