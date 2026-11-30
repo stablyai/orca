@@ -82,7 +82,7 @@ it('sends once the words land even when the chat was hidden after Enter', async 
 })
 
 function Chat(props: {
-  autoSendTo: string
+  autoSendTo: string | null
   onSend: () => void
   sessionRef: RefObject<DictationSession>
   keptRef: RefObject<DictationKeptRecording | null>
@@ -98,8 +98,8 @@ function Chat(props: {
   )
 }
 
-/** A recording into the chat that sends to session-a, still listening; `stop` ends it and starts its countdown. */
-async function dictateInto() {
+/** A recording into the chat that sends to `autoSendTo`, still listening; `stop` ends it and starts its countdown. */
+async function dictateInto(autoSendTo: string | null = 'session-a') {
   vi.useFakeTimers()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   useAppStore.setState({
@@ -120,7 +120,7 @@ async function dictateInto() {
   const ownerRef: { current: ReturnType<typeof useDictationQueuedSend> | null } = { current: null }
   const rootRef: RefObject<HTMLDivElement | null> = { current: null }
   const props = { onSend: vi.fn(), sessionRef, keptRef, ownerRef, rootRef }
-  const view = render(<Chat autoSendTo="session-a" {...props} />)
+  const view = render(<Chat autoSendTo={autoSendTo} {...props} />)
   const root = rootRef.current!
   keptRef.current = {
     chunks: [],
@@ -184,6 +184,15 @@ it('never sends a recording to a chat that replaced its own in the commit that h
     await vi.advanceTimersByTimeAsync(1000)
     chat.switchTo('session-b')
   })
+  await chat.waitPastDeadline()
+  expect(chat.onSend).not.toHaveBeenCalled()
+})
+
+it("keeps a group room's dictation as a draft: a composer with nowhere to auto-send never counts down", async () => {
+  // BotGroupChat's composer passes keepsDictationAsDraft, which registers it with no destination.
+  const chat = await dictateInto(null)
+  await chat.stop()
+  expect(chat.owner().autoSend).toBeNull()
   await chat.waitPastDeadline()
   expect(chat.onSend).not.toHaveBeenCalled()
 })

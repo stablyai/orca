@@ -104,8 +104,11 @@ export type NativeChatComposerProps = {
   notices?: readonly NativeChatComposerNotice[]
   /** The conversation Up/Down recalls prompts from. */
   recallSource?: NativeChatRecallSource
-  /** What a send reaches beyond the pane: the terminal agent's session, or a group room's audience. A change ends an automatic send. */
+  /** The terminal agent's session; a new one in the same pane is a different conversation. */
   conversationId?: string | null
+  /** Dictation never sends on its own here. A group room's host resolves who a post reaches when it
+   *  sends, so a rename this window hasn't seen yet could widen the audience of an automatic send. */
+  keepsDictationAsDraft?: true
 }
 
 export type NativeChatComposerHandle = {

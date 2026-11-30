@@ -44,7 +44,6 @@ import {
   writeNativeChatDraftCache
 } from '../native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
-import { botGroupSendTarget } from '../../../../shared/bots/bot-group-send-target'
 
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
@@ -374,7 +373,7 @@ export function BotGroupChat({
           canSend={Boolean(group)}
           onStop={() => stop()}
           notices={error ? [{ key: 'bot-group-error', kind: 'error', text: error }] : []}
-          conversationId={group ? botGroupSendTarget(group.id, threadId, group, bots) : null}
+          keepsDictationAsDraft
         />
       </NativeChatSurface>
     </NativeChatPaneFileDropSurface>

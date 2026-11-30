@@ -98,7 +98,7 @@ export function remoteMemberKey(member: Pick<BotGroupRemoteMember, 'environmentI
 type RoomRoster = Pick<Room, 'members' | 'remoteMembers'>
 
 /** The room's members as mentions name them: local bots by id, remote ones by their key. */
-export function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
+function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
   return [
     ...bots.filter((bot) => group.members.some((member) => member.botId === bot.id)),
     ...(group.remoteMembers ?? []).map((member) => ({
