@@ -33,6 +33,8 @@ const WINDOW_RESTART_TIMEOUT_MS = 15_000
 export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRelayHostNotices {
   private chatAgentWatchdogInstance: ChatAgentWatchdog | null = null
   private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
+  /** Settles once the last run's records are loaded, so no read or send answers before them. */
+  private chatAgentWatchdogLoaded: Promise<void> = Promise.resolve()
 
   override registerPty(...args: Parameters<OrcaRuntimeWithRelayHostNotices['registerPty']>) {
     const registered = super.registerPty(...args)
@@ -48,6 +50,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
   override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     const status = await super.getTerminalAgentStatus(handle)
     this.kickChatAgentHeartbeat()
+    await this.chatAgentWatchdogLoaded
     const chatAgent = this.chatAgentStateForHandle(handle)
     return chatAgent ? { ...status, chatAgent } : status
   }
@@ -72,10 +75,11 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     if (chatInput !== true) {
       return undefined
     }
-    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
-    const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
     const watchdog = this.startChatAgentWatchdog()
     this.kickChatAgentHeartbeat()
+    await this.chatAgentWatchdogLoaded
+    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
+    const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
     return pane && watchdog && (await watchdog.confirmGone(pane)) ? 'agent-exited' : undefined
   }
 
@@ -119,7 +123,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       }
     })
     this.chatAgentWatchdogInstance = watchdog
-    void loadChatAgentWatchdogRecords(userDataPath).then((saved) => {
+    this.chatAgentWatchdogLoaded = loadChatAgentWatchdogRecords(userDataPath).then((saved) => {
       watchdog.restore(saved)
       this.kickChatAgentHeartbeat()
     })
@@ -167,10 +171,12 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
         }
         const rows = this.getAgentStatusRowsForPane(paneKey)
         const evidence = pty.launchEvidence
+        // After an Orca restart an exited agent left no launch or status: its saved record still names it.
         const agent =
           tab.launchAgent ??
           (evidence?.kind === 'held' ? evidence.agent : undefined) ??
-          rows.map((row) => row.agentType).find(isTuiAgent)
+          rows.map((row) => row.agentType).find(isTuiAgent) ??
+          this.chatAgentWatchdogInstance?.stateOf(paneKey)?.agent
         if (!agent || !isTuiAgent(agent)) {
           continue
         }

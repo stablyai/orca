@@ -113,16 +113,15 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (await liveElsewhere()) {
         return refuse('busy')
       }
-      const wasActive =
-        this.mobileSessionTabsByWorktree
-          .get(pty.worktreeId)
-          ?.tabs.some(
-            (tab) =>
-              tab.type === 'terminal' &&
-              tab.parentTabId === tabId &&
-              tab.leafId === pane.leafId &&
-              tab.isActive
-          ) === true
+      const shownTab = this.mobileSessionTabsByWorktree
+        .get(pty.worktreeId)
+        ?.tabs.find(
+          (tab) =>
+            tab.type === 'terminal' && tab.parentTabId === tabId && tab.leafId === pane.leafId
+        )
+      const wasActive = shownTab?.isActive === true
+      // A chat stays a chat: the new terminal keeps the pane's view.
+      const viewMode = shownTab?.type === 'terminal' ? shownTab.viewMode : undefined
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await this.sleepResumeRecords
@@ -208,6 +207,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             launchRuntime: resume.launchRuntime,
             ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
             spawnIntent: 'user-resume',
+            ...(viewMode ? { viewMode } : {}),
             // A desktop window that didn't hold the pane isn't shown or focused to the new terminal.
             presentation: 'background',
             identity: { tabId, leafId: pane.leafId },
