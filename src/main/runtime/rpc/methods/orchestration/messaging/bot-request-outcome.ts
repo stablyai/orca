@@ -176,7 +176,8 @@ export async function settleBotRequestFailure(
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
   // A send never handed to the agent never reached it: the request is still open, and Orca hands it
   // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
-  // that, and is never told to take it over.
+  // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
+  // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
   if (failure.kind === 'refused-send' && submission && agentSubmissionNeverHandedOver(submission)) {
     await tellPendingNotStarted(runtime, failure, {
       card: agentJournalSubmissionReturnedToCard(submission),
