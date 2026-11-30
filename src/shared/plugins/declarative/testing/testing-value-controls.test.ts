@@ -71,6 +71,15 @@ describe('typeInto', () => {
     )
     expect(edits.map((edit) => edit.value)).toEqual(['abc'])
   })
+
+  it('reports a read-only field even when every keystroke would pass maxLength', () => {
+    for (const type of ['CodeInput', 'Input', 'Textarea'] as const) {
+      const element = textControl(type, '', { value: 'a', maxLength: 1 })
+      expect(() => createValueControls().typeInto(element, 'b', false)).toThrow(
+        `the ${type} is read-only: it has a value and no onChange`
+      )
+    }
+  })
 })
 
 describe('edit ids', () => {

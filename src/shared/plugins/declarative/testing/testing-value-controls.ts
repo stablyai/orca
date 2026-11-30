@@ -76,11 +76,15 @@ export function createValueControls() {
     return state
   }
 
-  function edit(element: TestElement, value: ControlValue): ControlEdit {
+  function assertWritable(element: TestElement): void {
     const { value: prop, change } = control(element)
     if (element.props[prop] !== undefined && element.props[change] === undefined) {
       throw new Error(`the ${element.type} is read-only: it has a ${prop} and no ${change}`)
     }
+  }
+
+  function edit(element: TestElement, value: ControlValue): ControlEdit {
+    assertWritable(element)
     const state = current(element)
     state.sent += 1
     state.value = value
@@ -114,6 +118,8 @@ export function createValueControls() {
           `type: a ${element.type} takes no text; expected an Input, Textarea or CodeInput`
         )
       }
+      // Before the maxLength skip below, so a read-only field at its limit still says so.
+      assertWritable(element)
       const base = replace ? '' : String(current(element).value)
       // A rendered CodeInput holds its text with `\n` only, both the seed its edits build on
       // and the line breaks typed into it.
