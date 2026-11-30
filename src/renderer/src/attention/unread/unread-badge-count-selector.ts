@@ -1,3 +1,4 @@
+import type { PairedDeviceIds } from '@/store/slices/runtime-status/paired-device-id-slot'
 import { getVisibleWorkspaceHostIdSet } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import type { AppState } from '@/store/types'
@@ -65,7 +66,7 @@ type BucketCount = { bucket: readonly Worktree[]; count: number }
 /** Subscribe the Dock sync to the badge integer. Activity stamps and host health live in their own slots, so those writes leave every input here unchanged; worktrees recount only the repo buckets a write replaced. */
 export function createUnreadBadgeCountSelector(): (state: UnreadBadgeCountState) => number {
   let previousState: UnreadBadgeCountState | undefined
-  let pairings: ReadonlyMap<string, string> | null = null
+  let pairings: PairedDeviceIds | null = null
   const bucketCounts = new Map<string, BucketCount>()
   let worktreeCount = 0
   let folderCount = 0
@@ -91,7 +92,7 @@ export function createUnreadBadgeCountSelector(): (state: UnreadBadgeCountState)
           repoMap: getIndexedRepoMap(state.repos),
           visibleHostIds,
           defaultHostId,
-          hiddenOtherDevicePairings: statePairings
+          hiddenOtherDevicePairings: statePairings?.resolve() ?? null
         }
         if (reposStale) {
           bucketCounts.clear()
@@ -125,7 +126,7 @@ export function createUnreadBadgeCountSelector(): (state: UnreadBadgeCountState)
           projectGroups: state.projectGroups,
           visibleHostIds,
           defaultHostId,
-          hiddenOtherDevicePairings: statePairings
+          hiddenOtherDevicePairings: statePairings?.resolve() ?? null
         })
       }
       pairings = statePairings

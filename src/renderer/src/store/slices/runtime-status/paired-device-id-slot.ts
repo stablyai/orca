@@ -3,10 +3,27 @@ import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runt
 import { getPairedDeviceIdsByEnvironment } from '../../../../../shared/workspace-view/workspace-creator-visibility'
 import type { HostStatusReplacement } from './host-status-transaction-draft'
 
+/** Resolved on first read, so a catalog write reads no host list until something counts pairings. */
+export type PairedDeviceIds = { readonly resolve: () => ReadonlyMap<string, string> }
+
 export type PairedDeviceIdState = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
-  pairedDeviceIdByEnvironmentId: ReadonlyMap<string, string>
+  pairedDeviceIdByEnvironmentId: PairedDeviceIds
+}
+
+function resolvedPairings(map: ReadonlyMap<string, string>): PairedDeviceIds {
+  return { resolve: () => map }
+}
+
+export const NO_PAIRED_DEVICE_IDS: PairedDeviceIds = resolvedPairings(new Map())
+
+function lazyPairings(
+  environments: readonly PublicKnownRuntimeEnvironment[],
+  statuses: ReadonlyMap<string, RuntimeEnvironmentStatus>
+): PairedDeviceIds {
+  let map: ReadonlyMap<string, string> | null = null
+  return { resolve: () => (map ??= getPairedDeviceIdsByEnvironment(environments, statuses)) }
 }
 
 const environmentIndexes = new WeakMap<
@@ -26,29 +43,18 @@ function environmentsById(
   return index
 }
 
-function samePairings(previous: ReadonlyMap<string, string>, next: ReadonlyMap<string, string>) {
-  if (previous.size !== next.size) {
-    return false
-  }
-  for (const [environmentId, deviceId] of next) {
-    if (previous.get(environmentId) !== deviceId) {
-      return false
-    }
-  }
-  return true
-}
-
 /**
  * The one writer of pairedDeviceIdByEnvironmentId, run on every root write. Health and transport
- * writes keep the map's identity: a staged status costs one compare, and only catalog writes rebuild.
+ * writes keep the slot's identity: a staged status costs one compare. A catalog write installs a lazy
+ * rebuild, so the catalog is read only once a reader resolves it.
  */
 export function stagePairedDeviceIds(
   current: PairedDeviceIdState,
   next: PairedDeviceIdState,
   stagedStatuses: readonly HostStatusReplacement[] | undefined
 ): void {
-  const pairings = current.pairedDeviceIdByEnvironmentId
-  next.pairedDeviceIdByEnvironmentId = pairings
+  const slot = current.pairedDeviceIdByEnvironmentId
+  next.pairedDeviceIdByEnvironmentId = slot
   if (next.runtimeEnvironments !== current.runtimeEnvironments || !stagedStatuses) {
     if (
       next.runtimeEnvironments === current.runtimeEnvironments &&
@@ -56,15 +62,13 @@ export function stagePairedDeviceIds(
     ) {
       return
     }
-    const rebuilt = getPairedDeviceIdsByEnvironment(
+    next.pairedDeviceIdByEnvironmentId = lazyPairings(
       next.runtimeEnvironments,
       next.runtimeStatusByEnvironmentId
     )
-    if (!samePairings(pairings, rebuilt)) {
-      next.pairedDeviceIdByEnvironmentId = rebuilt
-    }
     return
   }
+  const pairings = slot.resolve()
   let changed: Map<string, string> | null = null
   for (const [environmentId] of stagedStatuses) {
     const known = pairings.get(environmentId)
@@ -88,6 +92,6 @@ export function stagePairedDeviceIds(
     }
   }
   if (changed) {
-    next.pairedDeviceIdByEnvironmentId = changed
+    next.pairedDeviceIdByEnvironmentId = resolvedPairings(changed)
   }
 }

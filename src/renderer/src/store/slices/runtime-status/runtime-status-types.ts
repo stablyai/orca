@@ -1,3 +1,4 @@
+import type { PairedDeviceIds } from './paired-device-id-slot'
 import type {
   RuntimeEnvironmentStatus,
   RuntimeHostStatusSnapshot
@@ -13,7 +14,7 @@ export type RuntimeStatusSlice = {
   runtimeEnvironmentCatalogSettled: boolean
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
   /** Effective paired device id per environment; health and transport writes keep its identity. */
-  pairedDeviceIdByEnvironmentId: ReadonlyMap<string, string>
+  pairedDeviceIdByEnvironmentId: PairedDeviceIds
   removedRuntimeEnvironmentIds: ReadonlySet<string>
   setRuntimeEnvironments: (environments: readonly PublicKnownRuntimeEnvironment[]) => void
   setRuntimeEnvironmentStatus: (

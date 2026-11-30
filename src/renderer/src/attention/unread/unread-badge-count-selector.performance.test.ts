@@ -194,12 +194,12 @@ it.each([100, 1_000])('a same-pairing host status write keeps the pairing slot a
 it('a pairing change replaces the slot with the new device id', () => {
   const store = storeOfSize(100)
   setHostReachable(store, true, 'dev-moved')
-  expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-0')).toBe('dev-moved')
-  expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-1')).toBe('dev-1')
+  expect(store.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-0')).toBe('dev-moved')
+  expect(store.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-1')).toBe('dev-1')
   const environments = store.getState().runtimeEnvironments
   store.getState().setRuntimeEnvironments([...environments, environment('env-new', 'dev-new')])
-  expect(store.getState().pairedDeviceIdByEnvironmentId.get('env-new')).toBe('dev-new')
-  expect(store.getState().pairedDeviceIdByEnvironmentId.size).toBe(environments.length + 1)
+  expect(store.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-new')).toBe('dev-new')
+  expect(store.getState().pairedDeviceIdByEnvironmentId.resolve().size).toBe(environments.length + 1)
 })
 
 it.each([100, 1_000])('an unread flip in one repo reads only that repo at %i', (size) => {
