@@ -247,28 +247,31 @@ export function AppearanceInterfaceSection({
         />
       ) : null}
 
-      <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-        description={zoomEntry?.description}
-        keywords={zoomEntry?.keywords ?? ['zoom', 'scale', 'shortcut']}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
-          // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
-          description={
-            <>
-              <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
-              <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
-              {t(
-                'auto.components.settings.AppearancePane.ef89200c1f',
-                'when not in a terminal pane.'
-              )}
-            </>
-          }
-          control={<UIZoomControl />}
-        />
-      </SearchableSetting>
+      {/* getZoomEntries is empty in paired browsers, where UI zoom is desktop-only. */}
+      {zoomEntry ? (
+        <SearchableSetting
+          title={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+          description={zoomEntry.description}
+          keywords={zoomEntry.keywords}
+          forceVisible={forceVisiblePrimary}
+        >
+          <SettingsRow
+            label={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
+            // Explain the shortcut and terminal exception; the zoom buttons already explain scaling.
+            description={
+              <>
+                <ShortcutHintList combos={zoomInKeyCombos} /> /{' '}
+                <ShortcutHintList combos={zoomOutKeyCombos} />{' '}
+                {t(
+                  'auto.components.settings.AppearancePane.ef89200c1f',
+                  'when not in a terminal pane.'
+                )}
+              </>
+            }
+            control={<UIZoomControl />}
+          />
+        </SearchableSetting>
+      ) : null}
 
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}

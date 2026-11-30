@@ -216,6 +216,13 @@ export function useEditorPanelDiffContentLoader({
               ) {
                 return prev
               }
+              const message = translate(
+                'auto.components.editor.EditorPanel.diffLoadError',
+                'Error loading diff: {{error}}',
+                {
+                  error: String(err)
+                }
+              )
               return {
                 ...prev,
                 [file.id]: {
@@ -223,13 +230,7 @@ export function useEditorPanelDiffContentLoader({
                   kind: 'text',
                   originalContent: '',
                   modifiedContent: '',
-                  loadError: translate(
-                    'auto.components.editor.EditorPanel.diffLoadError',
-                    'Error loading diff: {{error}}',
-                    {
-                      error: String(err)
-                    }
-                  ),
+                  loadError: message,
                   originalIsBinary: false,
                   modifiedIsBinary: false
                 }

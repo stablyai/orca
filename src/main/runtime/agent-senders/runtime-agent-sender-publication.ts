@@ -98,33 +98,35 @@ export class AgentSenderPublisher {
     this.publication = this.stamp(next)
     const host = this.hostFields()
     this.empty = this.stamp({ ...host, associations: [], attachments: [] })
-    const scopes = new Map<string, Content>()
-    const scopeOf = (worktreeId: string) => {
-      let scope = scopes.get(worktreeId)
-      if (!scope) {
-        scope = { ...host, associations: [], attachments: [] }
-        scopes.set(worktreeId, scope)
+    const contents = new Map<string, Content>()
+    const contentOf = (worktreeId: string) => {
+      let content = contents.get(worktreeId)
+      if (!content) {
+        content = { ...host, associations: [], attachments: [] }
+        contents.set(worktreeId, content)
       }
-      return scope
+      return content
     }
     for (const row of next.associations) {
-      scopeOf(row.worktreeId).associations.push(row)
+      contentOf(row.worktreeId).associations.push(row)
     }
     for (const row of next.attachments) {
-      scopeOf(row.worktreeId).attachments.push(row)
+      contentOf(row.worktreeId).attachments.push(row)
     }
-    this.contents = new Map(scopes)
-    for (const id of this.scoped.keys()) {
-      if (this.contents.has(id) || this.ownsScope(id)) {
-        scopeOf(id)
+    this.contents = contents
+    // Refresh only already-observed scopes; unobserved worktrees materialize lazily on scope() read.
+    for (const [id, previous] of this.scoped) {
+      const content = this.contents.get(id)
+      if (content) {
+        if (!sameAgentSenderContent(previous, content)) {
+          this.scoped.set(id, this.stamp(content))
+        }
+      } else if (this.ownsScope(id)) {
+        if (!sameAgentSenderContent(previous, this.empty)) {
+          this.scoped.set(id, this.empty)
+        }
       } else {
         this.scoped.delete(id)
-      }
-    }
-    for (const [id, scope] of scopes) {
-      const previous = this.scoped.get(id)
-      if (!previous || !sameAgentSenderContent(previous, scope)) {
-        this.scoped.set(id, this.stamp(scope))
       }
     }
     for (const id of this.framed.keys()) {

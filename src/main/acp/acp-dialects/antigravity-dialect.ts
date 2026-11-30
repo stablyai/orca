@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { AcpRpcError, acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError, AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import {
   ACP_FORM_ELICITATION_METHOD,
@@ -12,7 +12,12 @@ import type { ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.genera
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { pendingAcpResolution, type AcpDialect, type AcpRequestPresentation } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
-import { antigravityExecutorErrorWords } from './antigravity-executor-error'
+import {
+  ANTIGRAVITY_POISONED_MODEL_MESSAGE,
+  antigravityExecutorErrorWords,
+  isAntigravityPlaceholderModel,
+  isAntigravityUnknownPlaceholderModelError
+} from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
 import {
   ANTIGRAVITY_EFFORT_LEVELS,
@@ -146,7 +151,15 @@ const cloudCodeErrorSchema = lazyZodSchema(() =>
   })
 )
 
+const isPoisonedModelError = (error: Error): boolean =>
+  isAntigravityUnknownPlaceholderModelError(error.message) ||
+  (error instanceof AcpAgentError &&
+    isAntigravityUnknownPlaceholderModelError(acpErrorDataWords(error.data)))
+
 function promptErrorDetail(error: AcpAgentError): string | undefined {
+  if (isPoisonedModelError(error)) {
+    return ANTIGRAVITY_POISONED_MODEL_MESSAGE
+  }
   const text = acpErrorDataWords(error.data) ?? error.message
   const prefix = /^Cloud Code Assist API error \(\d{3}\):\s*/.exec(text)
   if (!prefix) {
@@ -165,10 +178,10 @@ const RETRY_NOTICE = /^\s*\u26a0 (Model produced invalid output\.)\s*$/
 
 // Notices that end a turn as failed: agy's when a request outlived its OAuth token, its
 // executor-error line when it couldn't run the turn at all (a rejected Gemini API key, quota, a
-// server error), and the one when it could not rebuild its agent, whose reason may span lines;
-// Orca's server answers a rejected key or missing gcloud credentials the same way.
+// server error, a poisoned model key), and the one when it could not rebuild its agent, whose
+// reason may span lines; Orca's server answers a rejected key or missing gcloud credentials the same way.
 const TURN_FAILURE_NOTICE =
-  /^(?:\u26a0 (?:UNAUTHENTICATED \(code 401\)|agent executor error): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
+  /^(?:\u26a0 (?:UNAUTHENTICATED \(code 401\)|agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
 
@@ -238,6 +251,9 @@ export const antigravityListedFamilySelection: StructuredAgentListedSelection = 
     : null
 }
 
+// agy lists a user's own `goal` beside its built-in and marks neither, so any namesake withholds it.
+const AGY_GOAL_DESCRIPTION = 'Run until the specified goal is completely finished.'
+
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // With forms, ask_question carries a write-in field per question; permissions cannot carry text.
   clientCapabilities: { elicitation: { form: {} } },
@@ -252,11 +268,19 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   sessionLost: (error, sessionId) => {
     const detail = acpErrorDataWords(error.data)
     return (
-      detail === `Session not found: ${sessionId}` || detail?.startsWith(REBUILD_FAILED) === true
+      detail === `Session not found: ${sessionId}` ||
+      detail?.startsWith(REBUILD_FAILED) === true ||
+      isPoisonedModelError(error)
     )
   },
-  // A rebuild that fails mid-turn arrives as a reply notice, and the prompt then ends normally.
-  sessionLostNotice: (notice) => notice.includes(REBUILD_FAILED),
+  // A rebuild or poisoned-model error arrives as a reply notice, and the prompt then ends normally.
+  sessionLostNotice: (notice) =>
+    notice.includes(REBUILD_FAILED) || isAntigravityUnknownPlaceholderModelError(notice),
+  replacesPoisonedSession: isPoisonedModelError,
+  invalidOptionValue: (key, value) =>
+    key === 'model' && isAntigravityPlaceholderModel(value)
+      ? `Antigravity reported an internal model enum (${value}) instead of a model ID.`
+      : undefined,
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
   notification: (method, params, at) =>
@@ -274,8 +298,14 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   },
   // Avoid using the full command line as the tool name.
   toolName: (update) => (update.kind === 'execute' ? 'execute' : undefined),
+  builtinCommands: () => (command, reported) =>
+    command.name === 'goal' &&
+    command.description === AGY_GOAL_DESCRIPTION &&
+    reported.filter(({ name }) => name === command.name).length === 1,
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
+  // agy's compaction usage_update carries the summarization call's pre-compaction total.
+  compactionUsageIsStale: true,
   familyEfforts,
   listedSelection: antigravityListedFamilySelection
 }

@@ -12,6 +12,11 @@ import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoad
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useEditorPanelActiveTabContentLoad } from './useEditorPanelActiveTabContentLoad'
 import { useEditorPanelContentReloadTriggers } from './useEditorPanelContentReloadTriggers'
+import {
+  seedCachedDiffContents,
+  seedCachedFileContents,
+  syncEditorPanelContentCache
+} from './editor-panel-content-cache'
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 type EditorViewModeByFile = ReturnType<typeof useAppStore.getState>['editorViewMode']
@@ -39,8 +44,12 @@ export function useEditorPanelContentState({
   gitStatusEntries,
   editorViewMode
 }: UseEditorPanelContentStateParams): UseEditorPanelContentStateResult {
-  const [fileContents, setFileContents] = useState<Record<string, FileContent>>({})
-  const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>({})
+  const [fileContents, setFileContents] = useState<Record<string, FileContent>>(() =>
+    seedCachedFileContents(openFiles)
+  )
+  const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>(() =>
+    seedCachedDiffContents(openFiles)
+  )
   const diffContentsRef = useRef(diffContents)
   const fileContentsRef = useRef(fileContents)
   const fileLoadRetryAttemptsRef = useRef<Record<string, number>>({})
@@ -69,6 +78,7 @@ export function useEditorPanelContentState({
     editorViewModeRef.current = editorViewMode
     isVisibleRef.current = isVisible
     activeContentFileIdRef.current = activeContentFileId
+    syncEditorPanelContentCache(fileContents, diffContents, openFiles)
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
 
   const invalidateFileContent = useCallback((fileIds: string[]): void => {
