@@ -7,7 +7,7 @@ Retry a failed or stopped attempt on the same Task; `--spec` would create a new
 one. Placement is not inherited:
 
 ```text
-ORCA orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent>
+KAIRO orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent>
 ```
 
 An attempt that ran on a paired server may be retried on that server, or here
@@ -38,15 +38,15 @@ current coordinator reopen the **same Task**. Use `worker-list` above to find
 every retained attempt, then inspect each:
 
 ```text
-ORCA orchestration worker-show --dispatch <dispatch_id>
-ORCA orchestration worker-read --dispatch <dispatch_id>
+KAIRO orchestration worker-show --dispatch <dispatch_id>
+KAIRO orchestration worker-read --dispatch <dispatch_id>
 ```
 
 Silence, a startup timeout, or `unverifiable` liveness alone never proves exit or
 authorizes autonomous stop, abandon, retry, or release.
 
 For explicit user cancellation of an unsettled attempt, including an unknown
-start, request `ORCA orchestration worker-stop --dispatch <dispatch_id>`.
+start, request `KAIRO orchestration worker-stop --dispatch <dispatch_id>`.
 Prior exit is not required: guarded stop can attempt cancellation of an exact
 owned live agent or one with exact identity but unverifiable liveness. Respect
 identity, custody, and Keep open refusals; never close or reuse an unknown or
@@ -55,7 +55,7 @@ user-owned process. Claim cancellation only on a confirmed stopped result. On
 blocker; do not blindly repeat stop, retry, or start fresh.
 
 For explicit intentional abandonment, use
-`ORCA orchestration worker-abandon --dispatch <dispatch_id>` to fence and
+`KAIRO orchestration worker-abandon --dispatch <dispatch_id>` to fence and
 settle the assignment while retaining possibly-live resources. This does not
 cancel physical work or prove exit; never silently substitute it for cancellation.
 A same-runtime in-flight stop must finish first. Reopen only after the Dispatch
@@ -63,7 +63,7 @@ is settled; never reuse an unproven or still-busy predecessor.
 
 An already-failed start can still own a live terminal; stop/abandon does not close
 it. For reclaimable failed-start terminals you are replacing, use
-`ORCA orchestration worker-release --dispatch <dispatch_id>`; follow the
+`KAIRO orchestration worker-release --dispatch <dispatch_id>`; follow the
 receipt's exact recovery action for `release_pending` or `release_unknown`, never
 `terminal close`. Preserve the selected proven reusable agent with
 `worker-keep-open` by its Dispatch ID; preserve user-taken-over and unproven
@@ -73,8 +73,8 @@ predecessor's terminal.
 Reopen and start the same Task in its owning Run:
 
 ```text
-ORCA orchestration task-update --id <task_id> --status ready --run <owning_run_id>
-ORCA orchestration worker-start --task <task_id> --run <owning_run_id> --worktree <placement> --agent <agent>
+KAIRO orchestration task-update --id <task_id> --status ready --run <owning_run_id>
+KAIRO orchestration worker-start --task <task_id> --run <owning_run_id> --worktree <placement> --agent <agent>
 ```
 
 This fresh series starts at zero. The broken Dispatch and its failure count stay
@@ -84,10 +84,10 @@ To reuse a proven existing agent whose previous work is settled, replace the
 start command with:
 
 ```text
-ORCA orchestration worker-start --task <task_id> --run <owning_run_id> --terminal <agent_terminal_handle>
+KAIRO orchestration worker-start --task <task_id> --run <owning_run_id> --terminal <agent_terminal_handle>
 ```
 
 It starts in that terminal's workspace; omit `--agent`, `--model`, `--effort`, and
 new-worktree creation. Follow [Placement and remote execution](placement-and-remote.md)
 for execution-host selection and Dispatch-addressed follow-ups. After starting
-independent work, end your turn; Orca wakes you. Follow a receipt's `next` action.
+independent work, end your turn; Kairo wakes you. Follow a receipt's `next` action.

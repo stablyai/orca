@@ -225,7 +225,7 @@ function unwrapShell(command: string): string {
 /** Whether every command in a shell line only reads. Anything this can't read plainly acts. */
 export function shellCommandOnlyReads(command: string): boolean {
   const line = unwrapShell(command)
-    .replaceAll(`"\${ORCA_CLI_COMMAND:-${CLI_COMMAND_NAME}}"`, CLI_COMMAND_NAME)
+    .replaceAll(`"\${KAIRO_CLI_COMMAND:-${CLI_COMMAND_NAME}}"`, CLI_COMMAND_NAME)
     .replace(/\s2>&1(?=\s|$)/g, ' ')
     .replace(/\s2?>\s*\/dev\/null(?=\s|$)/g, ' ')
   // Redirection, substitution, background jobs and here-docs can write or run anything.

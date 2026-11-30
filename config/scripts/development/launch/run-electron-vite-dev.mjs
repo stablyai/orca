@@ -132,7 +132,7 @@ function seedDevInstanceIdentityEnv() {
   const identitySeed = process.env.ORCA_DEV_INSTANCE_KEY || repoRoot
   const dockTitle = process.env.ORCA_DEV_DOCK_TITLE || createDockTitle(branch, label)
 
-  process.env.ORCA_DEV_REPO_ROOT ||= repoRoot
+  process.env.KAIRO_DEV_REPO_ROOT ||= repoRoot
   process.env.ORCA_DEV_INSTANCE_KEY ||= identitySeed
   if (branch) {
     process.env.ORCA_DEV_BRANCH ||= branch

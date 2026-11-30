@@ -30,7 +30,7 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   'ORCA_TAB_ID',
   'ORCA_WORKTREE_ID',
   'ORCA_WORKSPACE_ID',
-  'ORCA_TERMINAL_HANDLE',
+  'KAIRO_TERMINAL_HANDLE',
   'ORCA_AGENT_LAUNCH_TOKEN',
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
@@ -72,7 +72,7 @@ function childIdentity(
 ): { env: Record<string, string>; commandEnv: Record<string, string> } {
   const identity = resolveStructuredWorkerIdentityForSession(sessionId, null)
   const named: Record<string, string> = {
-    ...(identity ? { ORCA_TERMINAL_HANDLE: identity.handle } : {}),
+    ...(identity ? { KAIRO_TERMINAL_HANDLE: identity.handle } : {}),
     [ORCA_AGENT_SESSION_ID_ENV]: sessionId,
     [ORCA_STRUCTURED_SESSION_ENV]: '1'
   }
@@ -82,7 +82,7 @@ function childIdentity(
 
 /** Without an installed app environment, no user-data root is known; inventing one would write the CLI shim into the wrong directory. */
 function applyThisAppCli(env: Record<string, string>): Record<string, string> {
-  delete env.ORCA_CLI_COMMAND
+  delete env.KAIRO_CLI_COMMAND
   if (!hasAppEnvironment()) {
     return {}
   }
@@ -100,11 +100,11 @@ function applyThisAppCli(env: Record<string, string>): Record<string, string> {
     resourcesPath: process.resourcesPath ?? null
   })
   if (launcher) {
-    set.ORCA_CLI_COMMAND = launcher
-    env.ORCA_CLI_COMMAND = launcher
+    set.KAIRO_CLI_COMMAND = launcher
+    env.KAIRO_CLI_COMMAND = launcher
   } else {
     console.warn(
-      "[structured-session] This app's CLI launcher did not resolve; the session's child has no ORCA_CLI_COMMAND."
+      "[structured-session] This app's CLI launcher did not resolve; the session's child has no KAIRO_CLI_COMMAND."
     )
   }
   return set

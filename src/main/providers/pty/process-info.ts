@@ -18,7 +18,7 @@ export type PtyProcessInfo = {
   title: string
   /** Owning worktree when the provider can report it authoritatively. */
   worktreeId?: string
-  /** Trusted ORCA_TERMINAL_HANDLE exported into this PTY, when known. */
+  /** Trusted KAIRO_TERMINAL_HANDLE exported into this PTY, when known. */
   terminalHandle?: string
   /** ORCA_PANE_KEY this PTY was spawned with, when the provider recorded it. */
   paneKey?: string

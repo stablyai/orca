@@ -15,7 +15,7 @@ import {
 async function callerTerminal(
   client: RuntimeClient
 ): Promise<Pick<PairingCreateOfferParams, 'callerTerminalHandle'>> {
-  const handle = process.env.ORCA_TERMINAL_HANDLE
+  const handle = process.env.KAIRO_TERMINAL_HANDLE
   if (!handle) {
     return {}
   }

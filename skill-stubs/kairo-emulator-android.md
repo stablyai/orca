@@ -1,4 +1,4 @@
-# Orca Emulator (Android)
+# Kairo Emulator (Android)
 
 This discovery stub loads the version-matched guide from the Kairo executable used for this session.
 
@@ -7,7 +7,7 @@ This discovery stub loads the version-matched guide from the Kairo executable us
 ## Load the version-matched guide before running Kairo commands
 
 ```text
-ORCA skills get kairo-emulator-android
+KAIRO skills get kairo-emulator-android
 ```
 
 <!-- shared: no-guessing -->

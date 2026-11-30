@@ -26,7 +26,7 @@ export function addWslEnvKeys(
 
 // The runtime-source stamp travels with the handle so a guest CLI on another runtime is fenced off.
 const PANE_IDENTITY_WSLENV_KEYS = [
-  'ORCA_TERMINAL_HANDLE',
+  'KAIRO_TERMINAL_HANDLE',
   RUNTIME_SOURCE_ID_ENV,
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
@@ -34,7 +34,7 @@ const PANE_IDENTITY_WSLENV_KEYS = [
 
 /** A Windows shell can spawn WSL tools that inherit only WSLENV-listed variables. */
 export function addTerminalHandleToWslEnv(env: Record<string, string | undefined>): void {
-  if (!env.ORCA_TERMINAL_HANDLE) {
+  if (!env.KAIRO_TERMINAL_HANDLE) {
     return
   }
   addWslEnvKeys(

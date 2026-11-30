@@ -8,7 +8,7 @@ import { adoptSessionToolCaller } from './session-tool-caller'
 const inherited = () => ({
   ORCA_AGENT_SESSION_TOOL_TOKEN: 'token-b',
   ORCA_AGENT_SESSION_ID: 'chat-a',
-  ORCA_TERMINAL_HANDLE: 'term_a',
+  KAIRO_TERMINAL_HANDLE: 'term_a',
   ORCA_BOT_TOOLS_TOKEN: 'bot-a-secret'
 })
 

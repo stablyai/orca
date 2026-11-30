@@ -36,7 +36,7 @@ export function prependOrcaCliDirToChildPath(
       env.ORCA_CLI_BIN_DIR = binDir
     }
     env.ORCA_USER_DATA_PATH = opts.userDataPath
-    env.ORCA_CLI_COMMAND = hostLauncher
+    env.KAIRO_CLI_COMMAND = hostLauncher
     return hostLauncher
   }
   // Development children must reach their build rather than a globally installed release.
@@ -61,7 +61,7 @@ export function prependOrcaCliDirToChildPath(
         .filter((entry) => entry.length > 0 && entry !== shimDir)
       env.PATH = [shimDir, ...inheritedEntries].join(pathDelimiter)
       const launcher = join(shimDir, CLI_COMMAND_NAME)
-      env.ORCA_CLI_COMMAND = launcher
+      env.KAIRO_CLI_COMMAND = launcher
       env.ORCA_USER_DATA_PATH = opts.userDataPath
       return launcher
     }

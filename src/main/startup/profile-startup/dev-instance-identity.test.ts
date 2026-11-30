@@ -13,7 +13,7 @@ describe('desktop instance identity', () => {
     })
 
     const dev = getDevInstanceIdentity(true, {
-      ORCA_DEV_REPO_ROOT: '/src/kairo',
+      KAIRO_DEV_REPO_ROOT: '/src/kairo',
       ORCA_DEV_BRANCH: 'main'
     })
 

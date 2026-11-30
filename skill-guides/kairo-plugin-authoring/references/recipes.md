@@ -6,7 +6,7 @@ Hand-written companion to the `kairo-plugin-authoring` guide.
 
 A plugin's panels and its worker are one program. Use this when a panel needs Node, long work,
 secrets or state the worker also uses; a panel alone needs none of it. It needs `main`, so the
-plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` scaffolds one
+plugin is `trusted-worker`. `KAIRO plugin create <dir> --template worker-panel` scaffolds one
 (protocol, worker, panel and tests for both); example `hello-worker-panel` adds settings and events.
 
 - Declare the contract once in a file both include (`src/protocol.ts`):
@@ -23,7 +23,7 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
   `export function activate` is never called. It runs once when the worker starts; an optional
   `export function deactivate()` is awaited before it stops. An idle worker stops and restarts on
   its next command, event or panel request.
-- `ORCA plugin dev request <dir|plugin-key> <name> --data '<json>'` calls a handler the way
+- `KAIRO plugin dev request <dir|plugin-key> <name> --data '<json>'` calls a handler the way
   `plugin.request` does and prints its answer, with no panel open.
 
 ## Storage, settings and secrets
@@ -33,7 +33,7 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
 - `atom('todos', [], { persist: 'storage' })` keeps an atom in storage under its key: the worker
   reads `orca.storage.get('todos')`, and its writes update the atom. Unversioned.
 - `contributes.settings` (with `settings:own`) declares settings the user edits under the plugin
-  in Orca's Settings: `{ key, title, type: 'string'|'number'|'integer'|'boolean', default, enum,
+  in Kairo's Settings: `{ key, title, type: 'string'|'number'|'integer'|'boolean', default, enum,
   minimum, maximum, multiline, ... }`. `settings.get(key)` reads the user's value or the default.
 
 ## Live agent status in a panel
@@ -45,12 +45,12 @@ agent events with `on(...)` (frames: `orca.on`) without `contributes.events`.
    `state` and `stateStartedAt` in the focused workspace.
 2. Push `on('agent.status.changed', ({ terminalId, title, state }) => ...)` into
    `ctx.subscriptions` and update the row with that `terminalId` (the id `workspace.readContext`
-   lists and `terminal.sendText` takes; `paneKey` is Orca's own id).
+   lists and `terminal.sendText` takes; `paneKey` is Kairo's own id).
 3. Push `on('workspace.changed', ...)` too and re-run `agents.list`: it fires once with the
    current context as you subscribe, then when focus moves or terminals open, close or are
    renamed, with the new `readContext` answer in `context`.
 4. Keep the rows in an atom and render them as a `Table` (or `List`/`ListItem`); show "since" with
-   a `{ type: 'relative', at: stateStartedAt }` cell, which Orca keeps current. Never poll.
+   a `{ type: 'relative', at: stateStartedAt }` cell, which Kairo keeps current. Never poll.
 5. Test it with `mockHost({ results: { 'agents.list': { agents: [...] } } })` and
    `panel.emit('agent.status.changed', payload)`.
 
@@ -58,7 +58,7 @@ agent events with `on(...)` (frames: `orca.on`) without `contributes.events`.
 
 List each in `contributes.events` (`{ "on": "<event>" }`) with the capability `references/events.md`
 shows, then `orca.events.on(event, handler)` in `activate(orca)`. Fire one at the dev plugin with
-`ORCA plugin dev emit . <event> --data '<json>'`, or unit-test it with `mountWorker` (see
+`KAIRO plugin dev emit . <event> --data '<json>'`, or unit-test it with `mountWorker` (see
 `references/workflow.md`).
 
 ## A status bar item a worker updates
@@ -69,13 +69,13 @@ runs `command`, one of the plugin's own `contributes.commands`. From a worker, c
 `orca.host.call('statusBar.update', { id, text, tone, tooltip, visible })`; fields you leave out
 keep their value and `visible: false` hides it. Bind a key to the same command with
 `contributes.keybindings` (`{ "command", "key": "Mod+Shift+K" }`).
-`ORCA plugin shot <plugin-key> --status-bar` saves a PNG of the status bar with the item drawn.
+`KAIRO plugin shot <plugin-key> --status-bar` saves a PNG of the status bar with the item drawn.
 
-## Changing or refusing what Orca does (hooks)
+## Changing or refusing what Kairo does (hooks)
 
 `trusted-worker` with `main`; list each hook in `contributes.hooks` (`{ "event": "terminal.send" }`)
 and set `engines.orca` to at least `>=1.4.248`. Events, results and what `next` may change are in
-`references/host-api.md` (Hooks). Start from `ORCA plugin create <dir> --template hook`.
+`references/host-api.md` (Hooks). Start from `KAIRO plugin create <dir> --template hook`.
 
 ```ts
 export default function activate(orca: OrcaWorkerApi) {
@@ -88,7 +88,7 @@ export default function activate(orca: OrcaWorkerApi) {
 
 Other hooks: `workspace.create.before`/`.after`, `agent.launch.before` (change the command line or
 add `env`; the agent's own environment is never shown) and `agent.prompt.before` (rewrite a prompt
-Orca submits to an agent), and `agent.tool.before`/`.after` (a tool call an agent makes; Claude
+Kairo submits to an agent), and `agent.tool.before`/`.after` (a tool call an agent makes; Claude
 Code waits, so `{ deny }` refuses the call and `next` can change its `input`), and
 `editor.save.before` (format on save: return `next({ ...event, text: formatted })`, or `{ deny }` to
 stop the save; autosaves are not hooked).
@@ -100,30 +100,30 @@ or a worker socket to a command must leave WSL, SSH and `runtime:` launches unch
 lookup finds nothing, leave the launch unchanged. A Windows-drive project whose runtime is WSL
 can't be detected yet.
 
-Return `{ deny }` to stop, nothing (or `next(event)`) to pass. Past 2 s or on a throw Orca carries
-on as if the hook passed and logs it (`ORCA plugin logs`); a guard that must fail closed lists the
+Return `{ deny }` to stop, nothing (or `next(event)`) to pass. Past 2 s or on a throw Kairo carries
+on as if the hook passed and logs it (`KAIRO plugin logs`); a guard that must fail closed lists the
 hook as `{ "event": "terminal.send", "onError": "deny" }`. Decide before any other awaited call:
 `await orca.host.call('notifications.show', …)` ahead of `return { deny }` can throw or time out and
 let the action through, so count blocks after deciding (`void orca.host.call(...)`). Unit-test with
 `(await mountWorker(worker)).hooks.fire('terminal.send', event)`, which returns
 `{ kind: 'continue', event }` or `{ kind: 'deny', reason }`; against the loaded dev plugin,
-`ORCA plugin dev hook . terminal.send --data '<json>'` prints the same decision.
+`KAIRO plugin dev hook . terminal.send --data '<json>'` prints the same decision.
 
 ## A rich editor with a library
 
 A `sandboxed-ui` custom editor around a canvas or diagram library; start from
-`ORCA plugin create <dir> --template editor`. Set `"frame": "isolated"` on the editor
+`KAIRO plugin create <dir> --template editor`. Set `"frame": "isolated"` on the editor
 (`engines.orca` `>=1.4.248`) so browser clients open the file in Source instead of a fallback.
 There is no bundler or network: copy the library's ESM build into the plugin and map it,
 `<script type="importmap">{ "imports": { "lib": "./vendor/lib.js" } }</script>` (16 MiB a script,
 1 MiB a `.ts` file; no `eval`). For types, write a small declaration beside the copied file
 (`vendor/lib.d.ts` for `lib.js`, `.d.mts` for `.mjs`) with only the exports you use, and import
 it by relative path; a package's split `.d.ts` files rarely resolve once copied. Style from the `--orca-*` variables in `references/host-api.md`
-and redo it on `orca.on('theme', ...)`. Orca keeps no undo for editors: the library's own undo
+and redo it on `orca.on('theme', ...)`. Kairo keeps no undo for editors: the library's own undo
 gets Cmd/Ctrl+Z.
 
 ```ts
-// editor/sync.ts: the only code that talks to Orca; merge by id, never by array position.
+// editor/sync.ts: the only code that talks to Kairo; merge by id, never by array position.
 export const start = () =>
   orca.document.session<Scene>({
     decode: (content) => (content.kind === 'text' ? JSON.parse(content.text) : { elements: [] }),
@@ -133,7 +133,7 @@ export const start = () =>
 // editor/main.ts: `const doc = await start()`, then library.load(doc.value),
 // library.onChange((scene) => doc.change(scene)), doc.onReplace((scene) => library.load(scene)).
 
-// editor/sync.test.ts, run by `ORCA plugin test`:
+// editor/sync.test.ts, run by `KAIRO plugin test`:
 import { assert, mockEditorHost, test } from 'orca/testing'
 test('merges an agent write that lands while an edit waits', async () => {
   const host = mockEditorHost({ text: '{"elements":[]}' })
@@ -149,18 +149,18 @@ test('merges an agent write that lands while an edit waits', async () => {
 
 `merge` covers both outside writes: one that lands while an edit waits (base: your last accepted
 value), and one made on disk while the tab has unsaved edits (base: the disk text those edits
-started from; the tab stays unsaved with the result and Orca shows no banner, for a local file
+started from; the tab stays unsaved with the result and Kairo shows no banner, for a local file
 in one editor view). Without `merge` an
-outside write wins and the draft is dropped, and a disk write under unsaved edits gets Orca's
-Reload/Overwrite banner. `ORCA plugin check <dir> --json`
+outside write wins and the draft is dropped, and a disk write under unsaved edits gets Kairo's
+Reload/Overwrite banner. `KAIRO plugin check <dir> --json`
 then reads every file the entry loads without running it, and
-`ORCA plugin open <plugin-key> --editor <file>` shows it on a real file.
-`ORCA plugin shot <plugin-key> --editor <file> --theme dark` saves a PNG of the editor on that
+`KAIRO plugin open <plugin-key> --editor <file>` shows it on a real file.
+`KAIRO plugin shot <plugin-key> --editor <file> --theme dark` saves a PNG of the editor on that
 file, without changing it; read the image to check what you built.
 
 ## Driving workspaces, terminals and agents from a worker
 
-A `trusted-worker` can act as the `orca` CLI does, on whichever host owns the workspace:
+A `trusted-worker` can act as the `kairo` CLI does, on whichever host owns the workspace:
 `host.call('workspace.list')` (`workspace:read`) for ids, kinds, paths and branches;
 `terminal.create({ workspaceId, command })` (`terminal:send`) then `terminal.read({ terminalId,
 maxLines })` (`terminal:read`) for its output; `agent.launch({ workspaceId, agent: 'claude', prompt })`
@@ -168,11 +168,11 @@ maxLines })` (`terminal:read`) for its output; `agent.launch({ workspaceId, agen
 inside it) and `commands.run({ action })` (a built-in `contributes.commands[].action`, never a plugin's
 replacement) need `workspace:write` and the desktop app. Panels get none.
 
-## Replacing one of Orca's own actions
+## Replacing one of Kairo's own actions
 
 Give a worker command `"replaces": "view.tasks"` (any action a declarative `action` may name;
-`engines.orca` `>=1.4.248`) and register it with `orca.commands.register`. Orca runs it when that
+`engines.orca` `>=1.4.248`) and register it with `orca.commands.register`. Kairo runs it when that
 action fires from its shortcut, the palette or a menu, and its own action when the worker fails or
-takes over 2 s. To wrap Orca's own, call `orca.host.call('commands.run', { action: 'view.tasks' })`
+takes over 2 s. To wrap Kairo's own, call `orca.host.call('commands.run', { action: 'view.tasks' })`
 (`workspace:write`) from the command: it always runs the built-in. The person can switch the
 replacement back on the plugin's page.

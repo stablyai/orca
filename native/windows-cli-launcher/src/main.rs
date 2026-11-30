@@ -80,7 +80,7 @@ fn main() {
     env::set_var("ELECTRON_RUN_AS_NODE", "1");
     env::set_var("ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER", "1");
     // Legacy Orca values are replaced, so children never advertise a name Kairo no longer ships.
-    env::set_var("ORCA_CLI_COMMAND", "kairo");
+    env::set_var("KAIRO_CLI_COMMAND", "kairo");
 
     run_cli(&electron_path, &cli_path)
 }

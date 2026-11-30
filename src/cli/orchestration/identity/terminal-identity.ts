@@ -30,7 +30,7 @@ export async function resolveOrchestrationTerminalHandle(
   if (explicit) {
     return explicit
   }
-  const envHandle = process.env.ORCA_TERMINAL_HANDLE
+  const envHandle = process.env.KAIRO_TERMINAL_HANDLE
   if (envHandle && envHandle.length > 0) {
     if (flagName === 'from' && options.validateEnvHandle) {
       // Shells can retain stale handles after remint; validate before embedding them in coordinator preambles.
@@ -220,14 +220,14 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
     )
   }
   // Lifecycle sends can refuse before the structured guard; distinguish missing identity from stale handles.
-  if (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE) {
+  if (hasStructuredSessionMarker() && !process.env.KAIRO_TERMINAL_HANDLE) {
     throw structuredSessionRefusal(flagName)
   }
   // Codex sets CODEX_THREAD_ID after the env filter that can drop Orca identity (#25775).
-  if (process.env.CODEX_THREAD_ID && !process.env.ORCA_TERMINAL_HANDLE) {
+  if (process.env.CODEX_THREAD_ID && !process.env.KAIRO_TERMINAL_HANDLE) {
     throw new RuntimeClientError(
       'no_active_sender_terminal',
-      'Codex ran this orchestration command without ORCA_TERMINAL_HANDLE. If Codex was started in ' +
+      'Codex ran this orchestration command without KAIRO_TERMINAL_HANDLE. If Codex was started in ' +
         'an Orca terminal, its shell_environment_policy removed it, and relaunching the same way ' +
         'will not restore it. Start Codex by typing `codex` in an Orca terminal, or set ' +
         'inherit = "all" with include_only listing the variables to keep plus "ORCA_*". ' +
@@ -239,6 +239,6 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
     'no_active_sender_terminal',
     'Could not determine the calling terminal for this orchestration command. ' +
       `Pass --${flagName} with your own terminal's handle — another pane's handle would act on its mailbox — ` +
-      'or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set.'
+      'or run the command inside a live Orca terminal with KAIRO_TERMINAL_HANDLE set.'
   )
 }

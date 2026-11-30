@@ -1,4 +1,4 @@
-# Orca Jira
+# Kairo Jira
 
 This discovery stub loads the version-matched guide from the Kairo executable used for this session.
 
@@ -7,7 +7,7 @@ This discovery stub loads the version-matched guide from the Kairo executable us
 ## Load the version-matched guide before running Kairo commands
 
 ```text
-ORCA skills get kairo-jira
+KAIRO skills get kairo-jira
 ```
 
 <!-- shared: no-guessing -->

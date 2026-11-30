@@ -170,7 +170,7 @@ export function selectEnclosingWorktreeSelectionOnHost(
           purpose === 'orchestration-caller'
             ? [
                 'This command needs your own caller identity; selecting a target workspace cannot supply it.',
-                'Run the command in your own live Orca terminal with ORCA_TERMINAL_HANDLE preserved.'
+                'Run the command in your own live Orca terminal with KAIRO_TERMINAL_HANDLE preserved.'
               ]
             : [
                 'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',

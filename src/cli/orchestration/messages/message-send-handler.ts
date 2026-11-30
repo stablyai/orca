@@ -105,7 +105,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (
       (type === 'worker_done' || type === 'heartbeat') &&
       !getOptionalStringFlag(flags, 'from') &&
-      !process.env.ORCA_TERMINAL_HANDLE &&
+      !process.env.KAIRO_TERMINAL_HANDLE &&
       !readInjectedAgentSessionId()
     ) {
       // Focus cannot establish lifecycle ownership; never guess a worker for an identity-less subprocess.

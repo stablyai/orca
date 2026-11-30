@@ -207,7 +207,7 @@ export ORCA_E2E_USER_DATA_DIR="$profile"
 export ORCA_BACKGROUND_LAUNCH=1
 export ORCA_DISABLE_MACOS_LOGIN_SHELL=1
 # The desktop must produce these values itself for its packaged PTY.
-unset ORCA_CLI_COMMAND ORCA_USER_DATA_PATH
+unset KAIRO_CLI_COMMAND ORCA_USER_DATA_PATH
 export XDG_CONFIG_HOME="$state_dir/config"
 export XDG_CACHE_HOME="$state_dir/cache"
 export XDG_RUNTIME_DIR="$state_dir/runtime"
@@ -329,7 +329,7 @@ cli repo add --path "$repo" > "$state_dir/repo-add.json"
 # Only the real terminal shell expands the two public path variables; no inherited override.
 cat > "$HOME/desktop-oracle-env.sh" <<'TERMINAL_SCRIPT'
 #!/usr/bin/env bash
-printf '%s\n' "$ORCA_CLI_COMMAND" "$ORCA_USER_DATA_PATH" > "$HOME/desktop-oracle-env.txt"
+printf '%s\n' "$KAIRO_CLI_COMMAND" "$ORCA_USER_DATA_PATH" > "$HOME/desktop-oracle-env.txt"
 exec bash --noprofile --norc
 TERMINAL_SCRIPT
 if ! cli terminal create --worktree "path:$repo" \
@@ -358,7 +358,7 @@ if [[ ${#terminal_env[@]} != 2 || ${terminal_env[0]} != "$shim" || ${terminal_en
 fi
 jq -cn --slurpfile created "$state_dir/terminal-create.json" \
   --arg command "${terminal_env[0]}" --arg profile "${terminal_env[1]}" \
-  '{assertion:"packaged-terminal-owning-cli", terminal:$created[0].result.terminal.handle, ptyId:$created[0].result.terminal.ptyId, ORCA_CLI_COMMAND:$command, ORCA_USER_DATA_PATH:$profile}'
+  '{assertion:"packaged-terminal-owning-cli", terminal:$created[0].result.terminal.handle, ptyId:$created[0].result.terminal.ptyId, KAIRO_CLI_COMMAND:$command, ORCA_USER_DATA_PATH:$profile}'
 
 collect_process_tree
 xvfb_pids=()

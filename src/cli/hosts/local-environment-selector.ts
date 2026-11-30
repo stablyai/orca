@@ -3,7 +3,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 
-/** `--environment local`: the caller's own Orca, even over an ambient ORCA_ENVIRONMENT or pairing code. */
+/** `--environment local`: the caller's own Orca, even over an ambient KAIRO_ENVIRONMENT or pairing code. */
 export const LOCAL_ENVIRONMENT = 'local'
 
 export function isLocalEnvironmentSelector(value: unknown): value is string {

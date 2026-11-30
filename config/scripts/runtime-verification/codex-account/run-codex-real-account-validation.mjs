@@ -347,8 +347,8 @@ function validationCliCommand() {
   if (process.env.ORCA_VALIDATION_CLI) {
     return process.env.ORCA_VALIDATION_CLI
   }
-  if (process.env.ORCA_CLI_COMMAND) {
-    return process.env.ORCA_CLI_COMMAND
+  if (process.env.KAIRO_CLI_COMMAND) {
+    return process.env.KAIRO_CLI_COMMAND
   }
   return 'kairo'
 }

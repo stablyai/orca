@@ -119,7 +119,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '',
   'Behavior:',
   '  Most commands require a running Kairo runtime. If Kairo is not open yet, run `kairo open` first.',
-  '  Remote runtime access can also be supplied with ORCA_PAIRING_CODE or ORCA_ENVIRONMENT.',
+  '  Remote runtime access can also be supplied with ORCA_PAIRING_CODE or KAIRO_ENVIRONMENT.',
   '  Use selectors for discovery and handles for repeated live terminal operations.',
   '',
   'Agent Sessions And Worktrees:',

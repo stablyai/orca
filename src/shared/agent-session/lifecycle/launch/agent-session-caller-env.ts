@@ -37,7 +37,7 @@ export const MCP_TOKEN_ENV = 'ORCA_MCP_TOKEN'
 /** What names the calling chat or bot: a process other chats share must never carry one chat's. */
 export const CALLER_IDENTITY_ENV: readonly string[] = [
   ORCA_AGENT_SESSION_ID_ENV,
-  'ORCA_TERMINAL_HANDLE',
+  'KAIRO_TERMINAL_HANDLE',
   BOT_TOOLS_TOKEN_ENV,
   MCP_TOKEN_ENV
 ]
@@ -64,7 +64,7 @@ export function injectedSessionAddress(
   if (!sessionId) {
     return undefined
   }
-  const ownHandle = env.ORCA_TERMINAL_HANDLE
+  const ownHandle = env.KAIRO_TERMINAL_HANDLE
   return isStructuredWorkerHandle(ownHandle)
     ? ownHandle
     : `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`

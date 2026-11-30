@@ -74,7 +74,7 @@ function isRunnableFile(candidate) {
 // names. ORCA_CLI_HANDOFF marks the hop so the named CLI never hands back. Windows shells keep the
 // session's directory first, and a .cmd target would need cmd.exe.
 function handOffToSessionCli() {
-  const sessionCli = process.env.ORCA_CLI_COMMAND
+  const sessionCli = process.env.KAIRO_CLI_COMMAND
   const handOff =
     process.platform !== 'win32' &&
     sessionCli &&

@@ -132,7 +132,7 @@ export async function prepareRuntimePtySpawn(
     ? ctx.env[resolvePathEnvKey(ctx.env, process.platform)]
     : undefined
   if (args.preAllocatedHandle) {
-    ctx.env = { ...ctx.env, ORCA_TERMINAL_HANDLE: args.preAllocatedHandle }
+    ctx.env = { ...ctx.env, KAIRO_TERMINAL_HANDLE: args.preAllocatedHandle }
   }
   if (ctx.env) {
     // Clone caller environment before injection; another split may reuse it.

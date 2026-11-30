@@ -7,7 +7,7 @@ This discovery stub loads the version-matched guide from the Kairo executable us
 ## Load the version-matched guide before running Kairo commands
 
 ```text
-ORCA skills get kairo-per-workspace-env
+KAIRO skills get kairo-per-workspace-env
 ```
 
 <!-- shared: no-guessing -->
