@@ -103,6 +103,15 @@ describe('bot home', () => {
     expect(await fs.reserveDirectory(folder)).toBe(true)
     expect(await fs.reserveDirectory(folder)).toBe(false)
   })
+
+  it('calls a file missing only when nothing is there', async () => {
+    const file = join(root, 'SOUL.md')
+    expect(await fs.missing(file)).toBe(true)
+    await writeFile(file, '# Reviewer\n')
+    expect(await fs.missing(file)).toBe(false)
+    // A path through a file is an error other than ENOENT, so it can't be told.
+    expect(await fs.missing(join(file, 'SOUL.md'))).toBe(false)
+  })
 })
 
 describe('bot folder names', () => {

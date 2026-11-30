@@ -35,6 +35,7 @@ import {
 } from './bot-turn-rows'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
 import { readBotHomeFiles } from './bot-preamble'
+import { botTurnFirstRunRules, botTurnOwnSoul } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard } from './bot-memory-readd-guard'
@@ -45,11 +46,11 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
-const NO_FIRST_RUN: BotFirstRun = { rules: () => null, ownerTurnEnded: () => {} }
+const NO_FIRST_RUN: BotFirstRun = { active: () => false, ownerTurnEnded: () => {} }
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
-    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
+    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory' | 'missing'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
   firstRun: BotFirstRun = NO_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
@@ -135,19 +136,20 @@ export function createBotTurnContext(
         return null
       }
       const receiptVersion = record.version(stored.botId)
-      const [entry, files, topics, unanswered] = await Promise.all([
+      // SOUL.md is read only in first run, for its rules.
+      const [entry, memory, topics, unanswered, rules] = await Promise.all([
         relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
+        fs.readText(join(stored.folder, 'MEMORY.md')),
         readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId).catch(() => null)
+        unansweredQuestionNote(sessionId, stored.botId).catch(() => null),
+        botTurnFirstRunRules(fs, firstRun, sessionId, stored)
       ])
       update(sessionId, {
-        memoryAtStart: fingerprint(files.memory),
-        receiptAtStart: { memory: files.memory, topics, version: receiptVersion },
+        memoryAtStart: fingerprint(memory),
+        receiptAtStart: { memory, topics, version: receiptVersion },
         topicsAtStart: botMemoryTopicsKey(topics),
         ...(entry.topics ? {} : { topics })
       })
-      const rules = firstRun.rules(stored.botId, sessionId, files.soul)
       const skillsNow = skillsUpdate(entry)
       const text = [rules, skillsNow?.text, unanswered?.text].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
@@ -180,7 +182,7 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const skillsNow = skillsUpdate(entry)
-      const rules = firstRun.rules(entry.botId, sessionId, files.soul)
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
       const memoryNow =
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
@@ -252,7 +254,8 @@ export function createBotTurnContext(
                 .filter(([id, other]) => id !== sessionId && other.botId === entry.botId)
                 .map(([id, other]) => ({ sessionId: id, scannedThrough: other.scannedThrough }))
             )
-            const edited = turnRows(journal, turnId, turn).some(
+            const rows = turnRows(journal, turnId, turn)
+            const edited = rows.some(
               ({ body }) => body.kind === 'tool-call' || body.kind === 'diff'
             )
             const topics = edited ? await readTopics(entry.folder) : new Map()
@@ -316,6 +319,8 @@ export function createBotTurnContext(
             update(sessionId, {
               scannedThrough: scanned,
               ...(botWrote('SOUL.md') ? { soul: fingerprint(soul) } : {}),
+              // From the turn's own rows, so a first turn end (a kickoff's) counts too.
+              ...(firstRun.active(entry.botId, sessionId) ? botTurnOwnSoul(rows, soul) : {}),
               ...(ownMemory
                 ? {
                     memory,

@@ -15,6 +15,8 @@ export type BotTurnGiven = BotTurnSkills & {
   folder: string
   soul: string | null
   memory: string | null
+  /** SOUL.md as the bot's own turn here last wrote it; null: none has since launch. */
+  ownSoul: string | null
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
@@ -56,6 +58,7 @@ export function launchedBotTurnGiven(launch: {
     folder: launch.folder,
     soul: delivered ? fingerprint(files.soul) : null,
     memory: delivered ? fingerprint(files.memory) : null,
+    ownSoul: null,
     memoryText: delivered ? botMemoryKnown(null, files.memory) : null,
     lastHad: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? null,

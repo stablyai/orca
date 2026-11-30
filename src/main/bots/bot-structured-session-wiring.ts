@@ -20,7 +20,6 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { botFirstRunRules } from './bot-preamble'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -104,8 +103,7 @@ export function botStructuredSessionWiring(deps: {
   const turnContext = createBotTurnContext(
     localBotHomeFilesystem,
     {
-      rules: (botId, sessionId, soul) =>
-        inFirstRun(botId, sessionId) ? botFirstRunRules(soul) : null,
+      active: inFirstRun,
       ownerTurnEnded: (botId, sessionId) => {
         if (inFirstRun(botId, sessionId)) {
           void deps.bots.endFirstRun(botId).catch(() => {})
