@@ -73,6 +73,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       // A still-running pass forgets itself after observing cleanup.
       if (!this.passes.has(mailboxHandle)) {
         this.settledState.forget(mailboxHandle)
+        this.parking.unpark(mailboxHandle)
       }
       return false
     }
@@ -181,7 +182,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       // Earlier sends only when something they wait on moved: a fresh arrival or the next page
       // finds them reserved (stamped delivered), so selection skips them anyway.
       const owner = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId ?? null
-      const { outstanding, resend, released, replaced } =
+      const { outstanding, resend, released } =
         this.settledState.needsSettling(mailboxHandle, owner) || this.authority.ended(mailboxHandle)
           ? await this.settledState.settle(mailboxHandle, owner, () =>
               settleStructuredMailSends({
@@ -199,7 +200,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                   )
               })
             )
-          : { outstanding: new Set<string>(), resend: [], released: false, replaced: new Map() }
+          : { outstanding: new Set<string>(), resend: [], released: false }
       let target = this.deps.resolveStructuredTarget(mailboxHandle)
       if (!target || this.authority.ended(mailboxHandle)) {
         this.burst.end(mailboxHandle)
@@ -229,7 +230,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         return
       }
       if (await this.burst.holding(db, mailboxHandle, target.sessionId)) {
-        this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
+        this.parkIfStillOwned(mailboxHandle, target.sessionId, currentReservedTypes)
         return
       }
       const batch = selectOwnedMail(this.deps, {
@@ -254,9 +255,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       }
       if (await this.burst.waits(db, mailboxHandle, target.sessionId, batch)) {
         // Its timer redrives this mailbox, as does the chat starting a turn or mail that needs action.
-        this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
+        this.parkIfStillOwned(mailboxHandle, target.sessionId, currentReservedTypes)
         return
       }
+      // Folded only into a turn it starts: a working chat takes each card in at its next step.
+      const fold = batch.length > 1 && (await this.deps.host.idle?.(selectedFor).catch(() => false))
       // A takeover or release since selection: the next pass selects it under the new owner's rules.
       target = this.deps.resolveStructuredTarget(mailboxHandle)
       if (target?.sessionId !== selectedFor) {
@@ -279,7 +282,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         target,
         fresh,
         senderSnapshot,
-        replaced
+        fold === true
       )
       if (step === 'park') {
         // An edge during the send may have taken the entry; the refusal still waits for the next one.
@@ -288,6 +291,20 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       }
       // The arrival snapshot protects its first handoff; successors derive live waiter ownership.
       currentReservedTypes = undefined
+    }
+  }
+
+  /** After an await the owner may be gone (`forgetSession` ran): park only for the owner now. */
+  private parkIfStillOwned(
+    mailboxHandle: string,
+    sessionId: string,
+    reservedTypes: ReadonlySet<string> | undefined
+  ): void {
+    if (this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === sessionId) {
+      this.parking.park(mailboxHandle, sessionId, reservedTypes)
+    } else {
+      this.burst.end(mailboxHandle)
+      this.deliverForHandle(mailboxHandle)
     }
   }
 

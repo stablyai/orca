@@ -29,8 +29,6 @@ class Chat {
   crash: 'before' | 'after' | null = null
   /** Cards wait in the chat's queue instead of being handed over at once. */
   queues = false
-  /** Each card asked to stand where a withdrawn one stood: [card, withdrawn card]. */
-  placed: [string, string][] = []
 
   host(): StructuredMailboxPointerHost {
     const observe = (operationId: string) => {
@@ -74,9 +72,6 @@ class Chat {
         return observe(operationId)
       },
       idle: async () => this.idle,
-      restoreQueuePlace: async (_sessionId, operationId, replaced) => {
-        this.placed.push([operationId, replaced])
-      },
       currentFence: () => 1,
       watchJournal: () => () => undefined
     }
@@ -173,6 +168,15 @@ describe('structured mail: one turn per wake', () => {
     expect(chat.handed()).toEqual([[fyi], [later]])
   })
 
+  it('a working chat gets one card per message, each joining its turn', async () => {
+    chat.idle = false
+    const delivery = lane(db, chat)
+    const ids = [send('a', 'question'), send('b'), send('c')]
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual(ids.map((id) => [id]))
+  })
+
   it('a chat that starts working during the window gets the waiting FYIs at once', async () => {
     const delivery = lane(db, chat)
     const first = send('fyi 1')
@@ -219,9 +223,6 @@ describe('structured mail: one turn per wake', () => {
     await drain()
     expect(waiting!.state).toBe('withdrawn')
     expect(chat.handed()).toEqual([[ids[0], ids[2]]])
-    // The rest takes the withdrawn card's place, ahead of anything queued after it.
-    const remainder = [...chat.cards.values()].find((card) => card.state === 'waiting')!
-    expect(chat.placed).toEqual([[remainder.operationId, waiting!.operationId]])
     // The chat takes the new card: each message is read once, none twice.
     for (const card of chat.cards.values()) {
       card.state = card.state === 'waiting' ? 'accepted' : card.state

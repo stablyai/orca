@@ -16,7 +16,6 @@ import type { StructuredSendAnswer as StructuredMailSendState } from '../../../.
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
 import { failureHoldsMail } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
-import { restoreStructuredMailQueuePlace } from './structured-mail-queue-place'
 import type { StructuredSessionGateFacts } from './structured-session-pointer-delivery'
 import {
   sendAgentTurn,
@@ -234,21 +233,22 @@ export function createStructuredMailboxPointerHost(
       return host ? subscribeForRedrive(host, sessionId, onActivity, relevant) : () => {}
     },
 
-    restoreQueuePlace(sessionId, operationId, replaced) {
-      const host = getStructuredAgentSessionHost()
-      return host
-        ? restoreStructuredMailQueuePlace(host, {
-            sessionId,
-            operationId,
-            replaced,
-            callerKey: structuredSessionPointerCallerKey(sessionId)
-          })
-        : Promise.resolve()
-    },
-
     async idle(sessionId) {
-      const facts = await readStructuredSessionGateFacts(sessionId)
-      return facts !== null && !facts.turnRunning
+      // A send would start a turn now: nothing running, and nothing that would hold the card queued.
+      const [gate, admit] = await Promise.all([
+        readStructuredSessionGateFacts(sessionId),
+        readStructuredMailAdmitFacts(sessionId)
+      ])
+      return (
+        gate !== null &&
+        !gate.turnRunning &&
+        !gate.awaitingHuman &&
+        admit?.attached === true &&
+        admit.fenced &&
+        admit.refusal === null &&
+        !admit.behindPrompt &&
+        admit.failedTurn === undefined
+      )
     },
 
     currentFence(sessionId) {

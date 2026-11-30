@@ -7,6 +7,22 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 
+type Member = NonNullable<ReturnType<typeof orchestrationMailNotice>>['messages'][number]
+const indexes = new WeakMap<readonly Member[], Map<string, Member | null>>()
+
+/** A card's members by id, built once per card however many of its rows ask; null when an id repeats. */
+function membersById(members: readonly Member[]): Map<string, Member | null> {
+  let index = indexes.get(members)
+  if (!index) {
+    index = new Map()
+    for (const member of members) {
+      index.set(member.messageId, index.has(member.messageId) ? null : member)
+    }
+    indexes.set(members, index)
+  }
+  return index
+}
+
 /** Compare the admitted fields, never a newly rendered address or reply line. */
 export function structuredMailWasDeliveredWhole(
   attempt: StructuredMailSendRow,
@@ -41,8 +57,7 @@ export function structuredMailWasDeliveredWhole(
   if (block?.type !== 'text' || typeof block.text !== 'string') {
     return false
   }
-  const matches = mail.messages.filter((member) => member.messageId === attempt.message_id)
-  const member = matches.length === 1 ? matches[0] : undefined
+  const member = membersById(mail.messages).get(attempt.message_id) ?? undefined
   const content = member?.content
   if (
     !member ||

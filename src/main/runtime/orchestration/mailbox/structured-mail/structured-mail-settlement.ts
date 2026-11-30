@@ -2,7 +2,6 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
   observeStructuredMailAttempt,
@@ -23,53 +22,48 @@ export async function settleStructuredMailSends(input: {
   const { db, mailboxHandle, host } = input
   const outstanding = new Set<string>()
   const resend: StructuredMailResend[] = []
-  const replaced = new Map<string, string>()
   // Once per chat after the pass, however many of its cards the queue may now hand over.
   const wake = new Set<string>()
   let released = false
-  // Rows of one card share its operation: one observation serves them all.
-  const observed = new Map<string, Promise<JournalMailObservation>>()
-  const observe = (row: StructuredMailSendRow, fresh = false) => {
-    const key = `${row.session_id}\0${row.operation_id}`
-    if (fresh || !observed.has(key)) {
-      observed.set(key, observeStructuredMailAttempt(host, row))
-    }
-    return observed.get(key)!
-  }
+  // A card's rows settle together, against one observation taken after any withdrawal.
+  const cards = new Map<string, StructuredMailSendRow[]>()
   for (const row of db.getStructuredMailSends(mailboxHandle)) {
-    let observation = await observe(row)
+    const key = `${row.session_id}\0${row.operation_id}`
+    cards.set(key, [...(cards.get(key) ?? []), row])
+  }
+  for (const rows of cards.values()) {
+    const first = rows[0]!
+    let observation = await observeStructuredMailAttempt(host, first)
+    // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
     if (
-      input.owed(row.session_id, [row.message_id]) === 'stale' &&
-      observation.state.kind === 'waiting'
+      observation.state.kind === 'waiting' &&
+      rows.some((row) => input.owed(row.session_id, [row.message_id]) === 'stale')
     ) {
-      await host.withdraw(row.session_id, row.operation_id)
-      observation = await observe(row, true)
+      await host.withdraw(first.session_id, first.operation_id)
+      observation = await observeStructuredMailAttempt(host, first)
     }
-    const decision = settleStructuredMailAttempt(db, row, observation, () =>
-      input.owed(row.session_id, [row.message_id])
-    )
-    if (decision.outstanding) {
-      outstanding.add(row.message_id)
+    for (const row of rows) {
+      const decision = settleStructuredMailAttempt(db, row, observation, () =>
+        input.owed(row.session_id, [row.message_id])
+      )
+      if (decision.outstanding) {
+        outstanding.add(row.message_id)
+      }
+      if (decision.resend) {
+        resend.push({ row, renew: decision.renew })
+      }
+      if (decision.wake) {
+        wake.add(row.session_id)
+      }
+      released ||= decision.released
     }
-    if (decision.resend) {
-      resend.push({ row, renew: decision.renew })
-    }
-    if (decision.wake) {
-      wake.add(row.session_id)
-    }
-    if (decision.released && observation.state.kind === 'withdrawn') {
-      replaced.set(row.message_id, row.operation_id)
-    }
-    released ||= decision.released
   }
   wake.forEach((sessionId) => host.wakeQueue(sessionId))
-  return { outstanding, resend, released, replaced }
+  return { outstanding, resend, released }
 }
 
 export type StructuredMailSettlement = {
   outstanding: Set<string>
   resend: StructuredMailResend[]
   released: boolean
-  /** Messages Orca withdrew from a waiting card, by that card's operation: sent again in its place. */
-  replaced: Map<string, string>
 }

@@ -32,7 +32,7 @@ export function agentMessageDisplayText(
     if (cached?.key === key) {
       return cached.text
     }
-    const text = foldedMailDisplayText(blocks[0].text, mail, shortened)
+    const text = foldedMailDisplayText(blocks[0].text, mail, from.senders, shortened)
     mailBodies.set(blocks, { key, text })
     return text
   }
@@ -59,14 +59,20 @@ export function agentMessageDisplayText(
 function foldedMailDisplayText(
   text: string,
   mail: readonly OrchestrationMailMessage[],
+  senders: AgentMessageSource['senders'],
   shortened: boolean
 ): string | undefined {
   if (mail.length === 1) {
     return orchestrationMailDisplayText(text, mail[0], shortened)
   }
+  // Several senders on one card: each message says whose it is.
+  const named = new Set(mail.map((member) => member.from)).size > 1
+  const label = (address: string) =>
+    senders.find((sender) => sender.party.address === address)?.name ?? address
   const parts: string[] = []
   for (const member of mail) {
-    const part = orchestrationMailDisplayText(text, member, false)
+    const body = orchestrationMailDisplayText(text, member, false)
+    const part = body === undefined || !named ? body : `**${label(member.from)}**\n\n${body}`
     if (part === undefined) {
       if (!shortened) {
         return undefined

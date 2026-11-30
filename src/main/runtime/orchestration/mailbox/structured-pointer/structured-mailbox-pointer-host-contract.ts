@@ -44,10 +44,8 @@ export type StructuredMailboxPointerHost = {
   wakeQueue: (sessionId: string) => void
   /** Delete a waiting card and report its actual withdrawal or handoff outcome. */
   withdraw: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
-  /** Move a queued card to where a withdrawn one stood, ahead of what was queued after it.
-   *  Best effort: a card already handed over, or a withdrawn card no longer known, stays put. */
-  restoreQueuePlace?: (sessionId: string, operationId: string, replaced: string) => Promise<void>
-  /** No turn is running: a send would start one. False when that can't be read. */
+  /** A send would start a turn now: nothing running and nothing holding the queue. False when that
+   *  can't be read. */
   idle?: (sessionId: string) => Promise<boolean>
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null

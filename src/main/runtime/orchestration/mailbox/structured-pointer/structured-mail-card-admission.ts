@@ -25,6 +25,45 @@ import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-repo
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
+const REPORT_ITEM_READS_AT_ONCE = 8
+/** One read's own timeout: a card never waits longer for guidance than one message's card did. */
+const REPORT_ITEM_BUDGET_MS = 2_000
+
+/** Each member's report item, a few reads at a time, within one budget for the whole card: guidance
+ *  not read by then is left off, as for an item read that fails. */
+async function readReportItems<TWaiter extends OrchestrationMessageWaiter>(
+  ctx: StructuredMailCardAdmission<TWaiter>,
+  db: OrchestrationDb,
+  members: readonly MessageRow[]
+): Promise<(BotItemReportFact | null)[]> {
+  const read = ctx.deps.reportItem
+  const items: (BotItemReportFact | null)[] = members.map(() => null)
+  if (!read) {
+    return items
+  }
+  let next = 0
+  let open = true
+  const worker = async () => {
+    while (open && next < members.length) {
+      const at = next++
+      items[at] = await read(db, members[at]!).catch(() => null)
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all(
+      Array.from({ length: Math.min(REPORT_ITEM_READS_AT_ONCE, members.length) }, worker)
+    ),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, REPORT_ITEM_BUDGET_MS)
+      timer.unref?.()
+    })
+  ])
+  clearTimeout(timer)
+  open = false
+  return [...items]
+}
+
 /** The same admission with each message's report item read once, however its batch splits. */
 function withItemReads<TWaiter extends OrchestrationMessageWaiter>(
   ctx: StructuredMailCardAdmission<TWaiter>
@@ -67,9 +106,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   mailboxHandle: string,
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver,
-  /** A withdrawn card these messages came from: the new card takes its place in the queue. */
-  replaces?: string
+  senderSnapshot: SenderSnapshotResolver
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -82,13 +119,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     return 'next'
   }
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
-  const reportItems: (BotItemReportFact | null)[] = []
-  for (const message of members) {
-    // One at a time, as one card per message read them; a split reuses them (`withItemReads`).
-    reportItems.push(
-      ctx.deps.reportItem ? await ctx.deps.reportItem(db, message).catch(() => null) : null
-    )
-  }
+  const reportItems = await readReportItems(ctx, db, members)
   const fence = ctx.deps.host.currentFence(sessionId)
   if (fence === null) {
     return 'park'
@@ -205,11 +236,6 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       }
       return last.owed === 'unavailable' ? 'park' : 'next'
     case 'queued':
-      if (replaces) {
-        await ctx.deps.host.restoreQueuePlace?.(sessionId, operationId, replaces).catch(() => {
-          // Placement is best effort; the card is queued either way.
-        })
-      }
       return 'next'
     case 'sent':
       // In doubt, including a resend the host answered from an earlier admission: never again.
@@ -235,8 +261,10 @@ function solo(message: MessageRow): boolean {
   return message.from_handle === BOT_ITEM_MAIL_SENDER || botItemMailImageBlocks(message).length > 0
 }
 
-/** A pass's selected mail as few cards as it can be, oldest first: runs between solo messages fold,
- *  and messages Orca withdrew from a waiting card go back as one card in that card's place. */
+/** A pass's selected mail, oldest first. To a chat that would start a turn with it (`fold`), as few
+ *  cards as it can be: runs between solo messages fold. A working or held chat gets one card per
+ *  message, as before: a working chat takes each in at its next step, and a card that waits in a
+ *  held chat's queue keeps its own place there. */
 export async function admitStructuredMailBatch<TWaiter extends OrchestrationMessageWaiter>(
   base: StructuredMailCardAdmission<TWaiter>,
   db: OrchestrationDb,
@@ -244,32 +272,23 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   target: StructuredPointerTarget,
   batch: readonly MessageRow[],
   senderSnapshot: SenderSnapshotResolver,
-  replaced: ReadonlyMap<string, string>
+  fold: boolean
 ): Promise<StructuredMailAdmitStep> {
   const ctx = withItemReads(base)
-  const cards: { members: MessageRow[]; replaces?: string }[] = []
+  const cards: MessageRow[][] = []
   for (const message of batch) {
-    const replaces = replaced.get(message.id)
     const last = cards.at(-1)
-    if (last && !solo(message) && !solo(last.members[0]!) && last.replaces === replaces) {
-      last.members.push(message)
+    if (fold && last && !solo(message) && !solo(last[0]!)) {
+      last.push(message)
     } else {
-      cards.push({ members: [message], ...(replaces ? { replaces } : {}) })
+      cards.push([message])
     }
   }
   for (const card of cards) {
     const admit = (members: MessageRow[]) =>
-      admitStructuredMailCard(
-        ctx,
-        db,
-        mailboxHandle,
-        target,
-        members,
-        senderSnapshot,
-        card.replaces
-      )
-    let step = await admit(card.members)
-    for (const message of step === 'split' ? card.members : []) {
+      admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot)
+    let step = await admit(card)
+    for (const message of step === 'split' ? card : []) {
       step = await admit([message])
       if (step === 'park') {
         break

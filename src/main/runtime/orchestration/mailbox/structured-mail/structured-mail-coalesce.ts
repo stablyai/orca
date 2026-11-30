@@ -29,77 +29,82 @@ export function coalescesBeforeIdleStart(
   return !mailboxHandle.startsWith('dispatch:') && batch.every(isFyi)
 }
 
-/** Unread mail of this mailbox, past the selected page or held back by its owner, that needs action. */
-function actionPending(db: OrchestrationDb, mailboxHandle: string): boolean {
-  return (
-    db.db
-      .prepare(
-        `SELECT 1 AS pending FROM messages
-          WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL
-            AND NOT (type = 'status' AND priority = 'normal' AND thread_id IS NULL
-              AND reply_to IS NULL AND from_handle NOT LIKE 'orca:%')
-          LIMIT 1`
-      )
-      .get(mailboxHandle) !== undefined
-  )
+/** Unread mail of this mailbox after `after` (a sequence): whether any of it needs action, and the
+ *  newest sequence seen. The inbox index seeks to `after`, so a wait reads each arrival once. */
+function scanUnread(
+  db: OrchestrationDb,
+  mailboxHandle: string,
+  after: number
+): { action: boolean; through: number } {
+  const row = db.db
+    .prepare(
+      `SELECT MAX(sequence) AS through,
+              MAX(NOT (type = 'status' AND priority = 'normal' AND thread_id IS NULL
+                AND reply_to IS NULL AND from_handle NOT LIKE 'orca:%')) AS action
+         FROM messages
+        WHERE to_handle = ? AND read = 0 AND sequence > ? AND delivered_at IS NULL`
+    )
+    .get(mailboxHandle, after)
+  return {
+    action: Number(row?.action ?? 0) === 1,
+    through: Math.max(after, Number(row?.through ?? after))
+  }
 }
 
 /** Per mailbox: FYI-only mail waiting for the rest of its burst, and the timer that ends the wait. */
 export class StructuredMailBurstWait {
-  /** `fired`: the window is over, so the next pass sends whatever is waiting. */
+  /** `fired`: the window is over, so the next pass sends whatever is waiting. `through`: the newest
+   *  unread sequence already known to need no action. */
   private readonly waiting = new Map<
     string,
-    { fired: boolean; timer: ReturnType<typeof setTimeout> }
+    { fired: boolean; through: number; timer: ReturnType<typeof setTimeout> }
   >()
 
   constructor(
     private readonly deps: {
-      /** No turn is running; false when unreadable. */
+      /** A send would start a turn now; false when unreadable. */
       idle: (sessionId: string) => Promise<boolean>
       redrive: (mailboxHandle: string) => void
     }
   ) {}
 
-  /** A wait still holds: checked before a pass reads the mailbox's mail, so arrivals inside the
-   *  window don't each reread it. Mail that needs action, or the chat working, ends the hold. */
+  /** A wait still holds: checked before a pass reads the mailbox's mail, so an arrival inside the
+   *  window costs a read of that arrival alone. Mail that needs action, or the chat working, ends it. */
   async holding(db: OrchestrationDb, mailboxHandle: string, sessionId: string): Promise<boolean> {
     const waiting = this.waiting.get(mailboxHandle)
+    if (!waiting || waiting.fired) {
+      return false
+    }
+    const scan = scanUnread(db, mailboxHandle, waiting.through)
+    if (scan.action) {
+      return false
+    }
+    waiting.through = scan.through
     return (
-      waiting !== undefined &&
-      !waiting.fired &&
-      !actionPending(db, mailboxHandle) &&
       (await this.deps.idle(sessionId).catch(() => false)) === true &&
       this.waiting.get(mailboxHandle) === waiting
     )
   }
 
   /** FYI-only mail to an idle chat waits a moment for the rest of its burst. Mail that needs action
-   *  never waits, and takes the waiting mail with it. */
+   *  never waits, and takes the waiting mail with it. A wait `holding` let go ends here. */
   async waits(
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
     batch: readonly CoalesceFields[]
   ): Promise<boolean> {
-    if (!coalescesBeforeIdleStart(mailboxHandle, batch) || actionPending(db, mailboxHandle)) {
+    if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
       return false
     }
-    // Unreadable or working: send now; a running turn takes mail in at its next step anyway.
-    const idle = (await this.deps.idle(sessionId).catch(() => false)) === true
-    const waiting = this.waiting.get(mailboxHandle)
-    if (waiting) {
-      if (!waiting.fired && idle) {
-        return true
-      }
-      this.end(mailboxHandle)
-      return false
-    }
-    if (!idle) {
+    const scan = scanUnread(db, mailboxHandle, 0)
+    if (scan.action || (await this.deps.idle(sessionId).catch(() => false)) !== true) {
       return false
     }
     const entry = {
       fired: false,
+      through: scan.through,
       timer: setTimeout(() => {
         entry.fired = true
         this.deps.redrive(mailboxHandle)

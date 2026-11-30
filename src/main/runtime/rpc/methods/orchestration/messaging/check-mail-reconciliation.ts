@@ -105,7 +105,14 @@ export class CheckMailReconciliation {
       let hold: StructuredMailSourceHold | undefined
       const observations: JournalMailObservation[] = []
       try {
+        // Messages folded into one card share its operation: withdraw each card once.
+        const cards = new Set<string>()
         for (const attempt of attempts) {
+          const card = `${attempt.session_id}\0${attempt.operation_id}`
+          if (cards.has(card)) {
+            continue
+          }
+          cards.add(card)
           await this.within(() => this.host.withdraw(attempt.session_id, attempt.operation_id))
           this.assertCurrent(args.revalidate)
         }
