@@ -6,39 +6,44 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
+function resolveHeaderValue(server: PhoneMcpServer, rawKey: string, value: string): string {
+  const trimmedKey = rawKey.trim()
+  const trimmedValue = value.trim()
+  const prefix = mcpCatalogEntryOf(server)?.headers?.find(
+    (header) => header.key.toLowerCase() === trimmedKey.toLowerCase()
+  )?.value
+  return prefix && trimmedValue !== '' && !/\s/.test(trimmedValue)
+    ? `${prefix}${trimmedValue}`
+    : value
+}
+
 export function buildRecoveredSecretConfig(
   server: PhoneMcpServer,
   details: BotToolDetails,
-  rawKey: string,
-  value: string
+  entries: readonly (readonly [string, string])[]
 ): BotToolInput {
-  const trimmedKey = rawKey.trim()
-  const trimmedValue = value.trim()
   const detailsServer = details.server
   if ('url' in detailsServer) {
-    const prefix = mcpCatalogEntryOf(server)?.headers?.find(
-      (header) => header.key.toLowerCase() === trimmedKey.toLowerCase()
-    )?.value
-    const resolvedValue =
-      prefix && trimmedValue !== '' && !/\s/.test(trimmedValue) ? `${prefix}${trimmedValue}` : value
-    const kept = detailsServer.headers
-      .filter((header) => header.key.toLowerCase() !== trimmedKey.toLowerCase())
-      .map((header) => ({ key: header.key, keep: true as const }))
+    // All HTTP headers live in one sealed credential envelope; when unreadable, every header must be replaced.
     return {
       name: detailsServer.name,
       url: detailsServer.url,
       transport: 'http',
-      headers: [...kept, { key: trimmedKey, value: resolvedValue }]
+      headers: entries.map(([rawKey, value]) => ({
+        key: rawKey.trim(),
+        value: resolveHeaderValue(server, rawKey, value)
+      }))
     }
   }
+  const replaced = new Map(entries.map(([rawKey, value]) => [rawKey.trim(), value]))
   const kept = detailsServer.env
-    .filter((entry) => entry.key !== trimmedKey)
+    .filter((entry) => !replaced.has(entry.key))
     .map((entry) => ({ key: entry.key, keep: true as const }))
   return {
     name: detailsServer.name,
     command: detailsServer.command,
     args: detailsServer.args,
-    env: [...kept, { key: trimmedKey, value }]
+    env: [...kept, ...[...replaced].map(([key, value]) => ({ key, value }))]
   }
 }
 
@@ -50,24 +55,63 @@ export function MobileMcpSecretSheet(props: {
   onSave: (config: BotToolInput) => void
 }) {
   const t = useMobileTranslation()
-  const isHttp = props.details !== null && 'url' in props.details.server
+  const detailsServer = props.details?.server
+  const isHttp = detailsServer !== undefined && 'url' in detailsServer
+  const multiHttpHeaders =
+    detailsServer !== undefined && 'url' in detailsServer && detailsServer.headers.length > 1
+      ? detailsServer.headers
+      : null
+  const headerPlaceholder = (key: string): string | undefined => {
+    const matchedPrefix = mcpCatalogEntryOf(props.server)?.headers?.find(
+      (header) => header.key.toLowerCase() === key.trim().toLowerCase()
+    )?.value
+    return matchedPrefix
+      ? t('mcpServers.headerTokenPlaceholder', 'Paste token ({{prefix}} added)', {
+          prefix: matchedPrefix.trim()
+        })
+      : undefined
+  }
   return (
     <BottomDrawer visible={props.initialKey !== null} onClose={props.onClose}>
       {props.initialKey !== null && props.details ? (
-        <MobileBotToolValuePage
-          title={
-            isHttp
-              ? t('mcpServers.header', 'Header')
-              : t('mcpServers.envVar', 'Environment variable')
-          }
-          initial={[props.initialKey, '']}
-          fields={([currentKey]) => {
-            const matchedPrefix = isHttp
-              ? mcpCatalogEntryOf(props.server)?.headers?.find(
-                  (header) => header.key.toLowerCase() === currentKey.trim().toLowerCase()
-                )?.value
-              : undefined
-            return [
+        multiHttpHeaders ? (
+          <MobileBotToolValuePage
+            title={t('mcpServers.header', 'Header')}
+            initial={multiHttpHeaders.map(() => '')}
+            fields={() =>
+              multiHttpHeaders.map((header) => ({
+                label: header.key,
+                placeholder: headerPlaceholder(header.key),
+                secret: true,
+                required: true,
+                maxLength: 4096
+              }))
+            }
+            onCancel={props.onClose}
+            onDone={(values) => {
+              if (!props.details) {
+                return
+              }
+              props.onSave(
+                buildRecoveredSecretConfig(
+                  props.server,
+                  props.details,
+                  multiHttpHeaders.map(
+                    (header, index) => [header.key, values[index] ?? ''] as const
+                  )
+                )
+              )
+            }}
+          />
+        ) : (
+          <MobileBotToolValuePage
+            title={
+              isHttp
+                ? t('mcpServers.header', 'Header')
+                : t('mcpServers.envVar', 'Environment variable')
+            }
+            initial={[props.initialKey, '']}
+            fields={([currentKey]) => [
               {
                 label: isHttp
                   ? t('mcpServers.headerName', 'Name')
@@ -79,25 +123,21 @@ export function MobileMcpSecretSheet(props: {
                 label: isHttp
                   ? t('mcpServers.headerValue', 'Value')
                   : t('mcpServers.envValue', 'Value'),
-                placeholder: matchedPrefix
-                  ? t('mcpServers.headerTokenPlaceholder', 'Paste token ({{prefix}} added)', {
-                      prefix: matchedPrefix.trim()
-                    })
-                  : undefined,
+                placeholder: isHttp ? headerPlaceholder(currentKey) : undefined,
                 secret: true,
                 required: true,
                 maxLength: 4096
               }
-            ]
-          }}
-          onCancel={props.onClose}
-          onDone={([key, value]) => {
-            if (!props.details) {
-              return
-            }
-            props.onSave(buildRecoveredSecretConfig(props.server, props.details, key, value))
-          }}
-        />
+            ]}
+            onCancel={props.onClose}
+            onDone={([key, value]) => {
+              if (!props.details) {
+                return
+              }
+              props.onSave(buildRecoveredSecretConfig(props.server, props.details, [[key, value]]))
+            }}
+          />
+        )
       ) : null}
     </BottomDrawer>
   )
