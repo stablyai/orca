@@ -96,16 +96,12 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     Promise.resolve({ ok: false, reason: 'unsupported' })
 
   forkForRewind: NonNullable<Adapter['forkForRewind']> = (input) =>
-    this.capabilityOwner(input.record.sessionId, input.record.provider)?.adapter.forkForRewind?.(
-      input
-    ) ?? Promise.resolve({ ok: false, reason: 'unsupported' })
+    this.recordAdapter(input.record)?.forkForRewind?.(input) ??
+    Promise.resolve({ ok: false, reason: 'unsupported' })
 
   /** Routed by the record's agent so a chat at rest still reaches its adapter. */
   nameProviderConversation: NonNullable<Adapter['nameProviderConversation']> = (input) =>
-    this.capabilityOwner(
-      input.record.sessionId,
-      input.record.provider
-    )?.adapter.nameProviderConversation?.(input)
+    this.recordAdapter(input.record)?.nameProviderConversation?.(input)
 
   stopProviderNaming = (): void =>
     this.adapters().forEach((adapter) => adapter.stopProviderNaming?.())
@@ -118,15 +114,13 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   refreshHistory: NonNullable<Adapter['refreshHistory']> = (input) =>
-    this.capabilityOwner(input.record.sessionId, input.record.provider)?.adapter.refreshHistory?.(
-      input
-    ) ?? Promise.resolve()
+    this.recordAdapter(input.record)?.refreshHistory?.(input) ?? Promise.resolve()
 
   renameProviderSession: NonNullable<Adapter['renameProviderSession']> = (input) =>
-    this.capabilityOwner(
-      input.record.sessionId,
-      input.record.provider
-    )?.adapter.renameProviderSession?.(input) ?? Promise.resolve()
+    this.recordAdapter(input.record)?.renameProviderSession?.(input) ?? Promise.resolve()
+
+  private recordAdapter = (record: { sessionId: string; provider: string }): Adapter | undefined =>
+    this.capabilityOwner(record.sessionId, record.provider)?.adapter
 
   recoverRewind: NonNullable<Adapter['recoverRewind']> = (input) =>
     this.owner(input.sessionId).recoverRewind?.(input) ??
