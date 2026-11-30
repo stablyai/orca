@@ -1,4 +1,4 @@
-import { startSpan } from '../../observability/tracer'
+import { hasActiveTraceSink, startSpan } from '../../observability/tracer'
 import type { JournalSqlTiming } from './journal-sql-protocol'
 
 const WINDOW_MS = 60_000
@@ -18,12 +18,17 @@ export class JournalSqlWriteVolumeReport {
   private startedAt: number
   private windows = 0
   private flushing: ReturnType<typeof setTimeout> | undefined
+  private disposed = false
 
   constructor(private readonly now: () => number = Date.now) {
     this.openedAt = this.startedAt = now()
   }
 
   record(timing: JournalSqlTiming): void {
+    // With no trace sink (diagnostics off) or after close, nothing would be reported.
+    if (this.disposed || !hasActiveTraceSink()) {
+      return
+    }
     if (this.now() - this.startedAt >= WINDOW_MS) {
       this.flush()
     }
@@ -32,7 +37,8 @@ export class JournalSqlWriteVolumeReport {
     op.frames += timing.addedFrames / Math.max(1, timing.batch)
     op.writes++
     this.ops.set(timing.op, op)
-    if (!this.flushing) {
+    // After launch a window closes on the next write, so idle maintenance arms no timer.
+    if (!this.flushing && this.startedAt - this.openedAt < LAUNCH_MS) {
       // The window's last write may be the burst's last, so report without waiting for another.
       this.flushing = setTimeout(
         () => this.flush(),
@@ -45,6 +51,7 @@ export class JournalSqlWriteVolumeReport {
   /** Reports the last partial window, so a burst right before quit or relaunch isn't lost. */
   dispose(): void {
     this.flush()
+    this.disposed = true
   }
 
   private flush(): void {
