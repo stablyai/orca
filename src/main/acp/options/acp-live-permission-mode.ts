@@ -217,9 +217,14 @@ export function acpModeTakesLive(
     : !session.launchArgsGrantFullAccess
 }
 
-/** Settles once every mode write already asked of this chat has been answered or given up. */
-export function acpPermissionWritesSettled(session: LivePermissionSession): Promise<void> {
-  return modeWrites.get(session) ?? Promise.resolve()
+/** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */
+export async function acpPermissionWritesSettled(session: LivePermissionSession): Promise<void> {
+  for (let tail = modeWrites.get(session); tail; tail = modeWrites.get(session)) {
+    await tail
+    if (modeWrites.get(session) === tail) {
+      return
+    }
+  }
 }
 
 /** Serializes a permission-mode write onto the session's ordered write chain. */

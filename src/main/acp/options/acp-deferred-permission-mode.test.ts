@@ -386,6 +386,48 @@ describe('deferred ACP permission mode lifecycle', () => {
     expect(fake.writes).toEqual(['ask', 'workspace_session', 'workspace_session'])
   })
 
+  it('waits for writes queued during acpPermissionWritesSettled before flush resolves', async () => {
+    const fake = makeFakeSession('ask')
+    const firstWrite = Promise.withResolvers<{
+      configOptions: ReturnType<typeof modeConfigOptions>
+    }>()
+    const secondWrite = Promise.withResolvers<{
+      configOptions: ReturnType<typeof modeConfigOptions>
+    }>()
+    fake.setHandler(async (value) => {
+      if (value === 'session') {
+        return firstWrite.promise
+      }
+      return secondWrite.promise
+    })
+
+    const initialPick = applyAcpPermissionModeWithDeferral(fake.session, 'full-access', {
+      timeoutMs: 5_000
+    })
+    await vi.waitFor(() => expect(fake.writes).toEqual(['session']))
+
+    let flushed = false
+    const flushing = flushDeferredAcpPermissionMode(fake.session, { timeoutMs: 5_000 }).then(() => {
+      flushed = true
+    })
+
+    // Queue a stricter pick WHILE flush is awaiting the first write.
+    const newerPick = applyAcpPermissionModeWithDeferral(fake.session, 'ask', {
+      timeoutMs: 5_000
+    })
+    firstWrite.resolve({ configOptions: modeConfigOptions('session') })
+    await initialPick
+    await vi.waitFor(() => expect(fake.writes).toEqual(['session', 'ask']))
+    // Flush must STILL be waiting while the newer 'ask' write is in flight.
+    expect(flushed).toBe(false)
+
+    secondWrite.resolve({ configOptions: modeConfigOptions('ask') })
+    await newerPick
+    await flushing
+    expect(flushed).toBe(true)
+    expect(acpRunningPermission(fake.session)).toBe('ask')
+  })
+
   it('does not overwrite a newer pick when settleAcpPermissionTransition wakes after turn end', async () => {
     const fake = makeFakeSession('ask')
     let running = true
