@@ -1,4 +1,5 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
   workerDockKindLabel,
   workerDockSpokenTitle,
@@ -10,7 +11,8 @@ import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
+import { formatShortTimeAgo } from '../../../../../../../shared/time-format/short-time-ago'
+import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
   type NativeChatEventBadge
@@ -23,6 +25,8 @@ import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/p
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
   providerId?: string
+  /** A modern command row's exact child invocation, pinned when its dialog opens. */
+  commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
   question?: string
 }
@@ -103,7 +107,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           'Stop or clear this from the computer it runs on'
         )
       : ''
-  const progress =
+  const progressNote =
     row &&
     !row.retired &&
     row.state !== 'failed' &&
@@ -112,6 +116,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.progressNote
       ? row.progressNote
       : ''
+  const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
+  const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
@@ -126,7 +132,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
-      className="group/worker relative flex min-w-0 rounded-md pr-2 text-foreground hover:bg-accent has-focus-visible:bg-accent"
+      // `isolate` keeps the status mark's z-index (below) inside this row.
+      className="group/worker relative isolate flex min-w-0 rounded-md pr-2 text-foreground hover:bg-accent has-focus-visible:bg-accent"
     >
       <button
         type="button"
@@ -140,7 +147,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           }
         }}
       >
-        <span className="flex h-5 w-3 shrink-0 items-center justify-center">
+        {/* Painted last in the row (above the action's z-10): the running spinner is its own
+            compositor layer, and whatever the row paints after it moves into a separate layer.
+            Before this, the stretched hit area and the end cover sat in that layer while the
+            row's hover fill stayed in the list's, so the fill could show in two halves.
+            Decorative, so a press on it reaches the row's hit area. */}
+        <span className="pointer-events-none relative z-20 flex h-5 w-3 shrink-0 items-center justify-center">
           {row?.kind === 'worker' ? (
             <NativeChatEventIcon
               badge={workerDockBadge(row)}
@@ -175,7 +187,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           'pointer-events-none absolute inset-y-[2px] right-[2px] flex items-center gap-1 rounded-r-[4px] bg-accent pr-1.5 pl-1.5 [&:not(:has(button,svg))]:hidden',
           pending
             ? 'opacity-100 [&>*]:pointer-events-auto'
-            : 'opacity-0 group-hover/worker:opacity-100 group-hover/worker:[&>*:not(svg)]:pointer-events-auto group-focus-within/worker:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>*:not(svg)]:pointer-events-auto'
+            : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
+              // hover: none with a mouse attached, and the action would then be focus-only.
+              'opacity-0 group-[:hover]/worker:opacity-100 group-[:hover]/worker:[&>*:not(svg)]:pointer-events-auto group-focus-within/worker:opacity-100 group-focus-within/worker:[&>*:not(svg)]:pointer-events-auto [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>*:not(svg)]:pointer-events-auto'
         )}
       >
         {row ? <WorkerDockRowAction row={row} pending={pending} onAction={onAction} /> : null}

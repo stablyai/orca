@@ -18,6 +18,7 @@ import { shortWorkspaceCleanupBranchName } from '../../../../../shared/workspace
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
+import { getPairedWebClientEnvironmentId } from '../../../app-shell/platform/paired-web-client-host'
 import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
 import {
   worktreeHostMatchOptions,
@@ -75,13 +76,19 @@ export function cancelWorkspaceCleanupHostScan(scanId: string): Promise<boolean>
 
 /** Paired servers this window knows; a stamp naming no known server is a local-store row main scans. */
 function listRemoteCleanupHosts(state: AppState): RemoteCleanupHost[] {
+  // Paired web clients scan their sole server via window.api.workspaceCleanup; skip it here to avoid duplicate scans.
+  const primaryWebEnvironmentId = getPairedWebClientEnvironmentId(state)
   const knownEnvironmentIds = new Set(
     state.runtimeEnvironments.map((environment) => environment.id)
   )
   const hosts = new Map<string, RemoteCleanupHost>()
   for (const repo of state.repos) {
     const host = parseRoutableExecutionHostId(getRepoExecutionHostId(repo))
-    if (host?.kind !== 'runtime' || !knownEnvironmentIds.has(host.environmentId)) {
+    if (
+      host?.kind !== 'runtime' ||
+      host.environmentId === primaryWebEnvironmentId ||
+      !knownEnvironmentIds.has(host.environmentId)
+    ) {
       continue
     }
     const entry = hosts.get(host.environmentId) ?? {

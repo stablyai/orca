@@ -2,12 +2,14 @@ import { startSpan } from '../../observability/tracer'
 // Scanner-owned per-transcript rows persist changes without rewriting or capping the full working set.
 import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
   openVersionedCacheDatabase,
   removeVersionedCacheDatabase
 } from '../../sqlite/versioned-cache-database'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   PersistedSessionParseCacheEntry,
   SessionScopeCwdLookup,
@@ -48,16 +50,8 @@ CREATE INDEX IF NOT EXISTS rows_seen_at ON rows(seen_at);
 // Reparse rows cached before a parser fix once, without a schema bump. The pending gate is the
 // outer loop, so later opens skip the rows scan.
 function rowsRepairSql(versionKey: string, rowFilter: string): string {
-  return `
-DELETE FROM rows WHERE rowid IN (
-  SELECT rows.rowid
-  FROM (SELECT 1 WHERE NOT EXISTS (
-    SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1'
-  )) AS pending CROSS JOIN rows
-  WHERE ${rowFilter}
-);
-INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');
-`
+  return `DELETE FROM rows WHERE rowid IN (SELECT rows.rowid FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM meta WHERE key = '${versionKey}' AND value = '1')) AS pending CROSS JOIN rows WHERE ${rowFilter});
+INSERT OR REPLACE INTO meta(key, value) VALUES ('${versionKey}', '1');\n`
 }
 const ROWS_REPAIR_SQL =
   // Grok rows (summary.json) cached before the synthetic-turn filter.
@@ -91,9 +85,11 @@ const PAGE_SIZE = 8192
 export class SessionParseCacheDatabase {
   private db: SyncDatabase | null
   private recovered = false
+  private readonly idleShrink = new SqliteIdleShrinkTimer()
 
   constructor(private readonly path: string) {
     this.db = openDatabase(path)
+    this.idleShrink.schedule(() => this.db)
   }
 
   read(path: string): PersistedSessionParseCacheEntry | undefined {
@@ -220,6 +216,7 @@ export class SessionParseCacheDatabase {
   }
 
   close(): void {
+    this.idleShrink.clear()
     const db = this.db
     this.db = null
     try {
@@ -253,6 +250,9 @@ export class SessionParseCacheDatabase {
       }
       return fallback
     } finally {
+      if (this.db !== null) {
+        this.idleShrink.schedule(() => this.db)
+      }
       span.end()
     }
   }
@@ -326,8 +326,4 @@ export function parsePersistedSessionParseCacheRow(
       ...(sidecar === undefined ? {} : { sidecar })
     }
   ]
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

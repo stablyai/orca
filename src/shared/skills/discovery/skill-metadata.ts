@@ -1,3 +1,4 @@
+import { ownRetainedString } from '../../text/own-retained-string'
 import type { SkillFrontmatterSummary } from './skills'
 
 type FrontmatterValue = string | string[]
@@ -103,9 +104,10 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
     typeof descriptionValue === 'string' && descriptionValue.trim()
       ? descriptionValue.trim()
       : firstParagraph(body)
+  // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
-    name: name || null,
-    description: description || null
+    name: name ? ownRetainedString(name) : null,
+    description: description ? ownRetainedString(description) : null
   }
 }
 
@@ -123,6 +125,6 @@ export function declaredSkillMetadata(
     name.trim() &&
     typeof description === 'string' &&
     description.trim()
-    ? { name: name.trim(), description: description.trim() }
+    ? { name: ownRetainedString(name.trim()), description: ownRetainedString(description.trim()) }
     : null
 }

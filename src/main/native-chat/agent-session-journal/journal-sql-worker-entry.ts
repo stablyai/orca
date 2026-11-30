@@ -31,6 +31,8 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -52,6 +54,8 @@ if (
 }
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
+setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
+const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes'])
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -63,7 +67,7 @@ let readOnly = true
 let fault: unknown
 let closing = false
 let scheduled = false
-let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
+const idleShrink = new SqliteIdleShrinkTimer()
 const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
@@ -99,6 +103,7 @@ async function open(): Promise<void> {
     }
     batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
     reply({ type: 'ready', readOnly })
+    scheduleIdleShrink()
   } catch (error) {
     fault = error
     reply({
@@ -120,6 +125,10 @@ port.on('message', (request: JournalSqlRequest) => {
     }
     return
   }
+  if (request.command.type === 'stored-output-writes') {
+    setJournalStoredOutputWrites(request.command.enabled)
+    return
+  }
   if (closing || !db) {
     reply({
       type: 'failed',
@@ -129,11 +138,13 @@ port.on('message', (request: JournalSqlRequest) => {
     })
     return
   }
-  clearTimeout(idleShrinkTimer)
   if (request.command.type === 'close') {
+    idleShrink.clear()
     closing = true
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
+  } else {
+    scheduleIdleShrink()
   }
   clock.receive(request.id)
   if (queue.push(request)) {
@@ -148,6 +159,7 @@ port.on('message', (request: JournalSqlRequest) => {
 })
 
 function reply(response: JournalSqlResponse): void {
+  settleJournalLazyOutputs(response)
   port.postMessage(response)
 }
 
@@ -166,8 +178,7 @@ async function drain(): Promise<void> {
   const pending = queue.take()
   const urgent = pending.every((request) => request.urgent)
   const writes = pending.filter(
-    (request): request is JournalSqlWriteRequest =>
-      request.command.type !== 'close' && request.command.type !== 'promote'
+    (request): request is JournalSqlWriteRequest => !CONTROL_COMMANDS.has(request.command.type)
   )
   const close = pending.find((request) => request.command.type === 'close')
   const database = db
@@ -287,6 +298,12 @@ async function runWrites(
   }
 }
 
+function scheduleIdleShrink(): void {
+  if (!closing && db) {
+    idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
+  }
+}
+
 function scheduleNextDrain(): void {
   scheduled = false
   // Requests admitted while this drain awaited its commands start the next drain.
@@ -295,16 +312,7 @@ function scheduleNextDrain(): void {
     setImmediate(() => {
       void drain()
     })
-  } else if (!closing && db) {
-    clearTimeout(idleShrinkTimer)
-    idleShrinkTimer = setTimeout(() => {
-      if (db && !closing && !db.isTransaction) {
-        try {
-          db.pragma('shrink_memory')
-        } catch {
-          // Best-effort idle memory release.
-        }
-      }
-    }, 30_000).unref?.()
+  } else {
+    scheduleIdleShrink()
   }
 }

@@ -4,7 +4,7 @@ import type {
 } from '../contracts/agent-status-contract'
 import type { TerminalTypeBucket } from './agent-status-projection-terminal-types'
 import { AgentRowDisplayIndex } from './agent-row-display-index'
-import type { AppState } from '../../../types'
+import type { AgentStatusProjectionInputs } from './agent-status-projection-inputs'
 import type {
   AgentType,
   AgentStatusEntry,
@@ -43,7 +43,15 @@ export class AgentStatusProjectionState {
   readonly changeListeners = new Set<(keys: ReadonlySet<string> | null) => void>()
   readonly notices = new Set<string>()
   notifying = false
-  inputs: AppState | null = null
+  // Stored in an ES private slot (non-enumerable) so memory-census walks do not double-count
+  // shared sibling slice references retained here for topology diffing.
+  #inputs: AgentStatusProjectionInputs | null = null
+  get inputs(): AgentStatusProjectionInputs | null {
+    return this.#inputs
+  }
+  set inputs(value: AgentStatusProjectionInputs | null) {
+    this.#inputs = value
+  }
   /** Remote contexts applied to rows at the last publish, to tell which rows a host's reply moved. */
   remoteRows: Readonly<Record<string, AgentStatusOrchestrationContext>> = {}
   readonly tabs = new Map<string, TerminalTab>()

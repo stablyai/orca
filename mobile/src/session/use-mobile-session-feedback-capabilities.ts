@@ -1,11 +1,14 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Animated, Easing, Platform } from 'react-native'
+import { toastContent, type ToastContent } from '../components/feedback/toast-content'
+import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import type { MobileSessionTerminalRuntimeModel } from '../terminal/session/use-mobile-session-terminal-runtime'
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
 
+// As long as an action toast stays elsewhere on the phone.
+const TOAST_WITH_ACTION_MS = 5_000
 // A strong ease-out both ways; the presentation turns this fade into a short rise.
 const TOAST_EASING = Easing.bezier(0.23, 1, 0.32, 1)
 
@@ -22,7 +25,7 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     markdownDocsRef,
     createWarningState,
     setCreateWarningState,
-    setToastMessage,
+    setToast,
     toastOpacityRef,
     toastHideTimerRef,
     toastSeqRef,
@@ -99,15 +102,22 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     toastHideTimerRef.current = null
   }, [])
 
+  // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it.
   const showToast = useCallback(
-    (message: string, durationMs = 1200) => {
+    (toast: string | ToastContent, durationMs = 1200) => {
+      const content = toastContent(toast)
+      const shownMs = content.action ? Math.max(durationMs, TOAST_WITH_ACTION_MS) : durationMs
       if (!mountedRef.current) {
         return
       }
       const seq = toastSeqRef.current + 1
       toastSeqRef.current = seq
       clearToastHideTimer()
-      setToastMessage(message)
+      setToast(content)
+      if (content.action) {
+        // Its action is something to do, so a screen reader hears it, as useTransientToast does.
+        AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
+      }
       Animated.timing(toastOpacityRef.current, {
         toValue: 1,
         duration: 200,
@@ -126,10 +136,10 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
             useNativeDriver: Platform.OS !== 'web'
           }).start((result) => {
             if (result.finished && toastSeqRef.current === seq) {
-              setToastMessage(null)
+              setToast(null)
             }
           })
-        }, durationMs)
+        }, shownMs)
       })
     },
     [clearToastHideTimer]
