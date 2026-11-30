@@ -31,7 +31,8 @@ const SERVE_RETRY_MAX_MS = 60_000
 export type ToolRelayFront = { origin: string; daemonInstance: string }
 
 /** A chat's launch whose agent the terminal daemon will run in `cwd`, so it may outlive the app. */
-export type ToolRelayKeep = { chatKey: string; cwd: string }
+/** `spawnToken` names the launch attempt, so overlapping launches of one chat keep their own grants. */
+export type ToolRelayKeep = { chatKey: string; cwd: string; spawnToken?: string }
 
 type Watched = {
   stop: () => void

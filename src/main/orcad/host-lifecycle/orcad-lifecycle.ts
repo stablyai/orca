@@ -138,9 +138,17 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   }
 }
 
+/** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
 export async function stopOrcadStructuredAgentSessions(): Promise<void> {
   const { stopStructuredAgentSessionRuntime } =
     await import('../../runtime/agent-session/installation/structured-agent-session-runtime')
+  const { setStructuredAgentSessionTeardownTrigger } =
+    await import('../../runtime/agent-session/installation/structured-agent-session-runtime-teardown')
+  const { beginProviderRelayQuit } = await import('../../provider-relay/app-provider-relays')
+  setStructuredAgentSessionTeardownTrigger('quit')
+  // From here a dropped daemon stream means quit: teardown detaches relays instead of closing them.
+  beginProviderRelayQuit()
+  // Cleanups run one at a time with the daemon disconnect last, so every detach lands before it.
   await stopStructuredAgentSessionRuntime({ trigger: 'quit' })
 }
 

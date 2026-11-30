@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { hkdfSync, randomBytes } from 'node:crypto'
 import { link, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
@@ -7,21 +7,61 @@ import {
   hasSecretStore,
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
+import { providerRelayRoute } from '../provider-relay/provider-relay-route'
+import { readDaemonClientToken } from '../daemon/transport/client/daemon-client-token'
 
 const SECRET_FILE = 'mcp-server-set-key.sealed'
 const SECRET_HEX = /^[0-9a-f]{64}$/
+const DAEMON_START_KEY_INFO = 'orca mcp-server-set-key v1'
 
 let secret: Promise<Buffer> | null = null
+let runOnly: Buffer | null = null
+let daemonStartKeys = new Map<string, Buffer>()
 
 /**
  * This install's key for `mcpServerSetKey`: 32 random bytes kept in userData sealed by the OS
- * keychain through Orca's secret store, so the file itself needs no privacy. Where nothing can seal it, or it can't be read back, the key lives in memory for this
- * run alone: a kept agent's next launch then reads as changed and gets a fresh agent, which is
- * safe.
+ * keychain through Orca's secret store, so the file itself needs no privacy. Where nothing can seal
+ * it (a host with no keychain, such as an SSH host or a keyring-less Linux desktop), the key belongs
+ * to the daemon start new chats go to: derived from that start's private auth token and its launch
+ * nonce, so an agent it kept still matches after the app or orcad restarts, a new daemon start gets
+ * a new key, and nothing is written. With no daemon either, it lives in memory for this run alone:
+ * a kept agent's next launch then reads as changed and gets a fresh agent, which is safe.
  */
 export function mcpServerSetKeySecret(): Promise<Buffer> {
-  secret ??= loadSecret().catch(() => randomBytes(32))
-  return secret
+  secret ??= loadSecret().catch(() => null)
+  return secret.then((kept) => kept ?? daemonStartSecret())
+}
+
+async function daemonStartSecret(): Promise<Buffer> {
+  const client = await providerRelayRoute()
+    ?.current()
+    .catch(() => null)
+  const nonce = client?.getDaemonIdentity()?.launchNonce
+  if (client && nonce) {
+    const known = daemonStartKeys.get(nonce)
+    if (known) {
+      return known
+    }
+    try {
+      const token = readDaemonClientToken(client.tokenPath)
+      if (token) {
+        const key = Buffer.from(hkdfSync('sha256', token, nonce, DAEMON_START_KEY_INFO, 32))
+        daemonStartKeys.set(nonce, key)
+        return key
+      }
+    } catch {
+      // Unreadable token: this run's own key below.
+    }
+  }
+  runOnly ??= randomBytes(32)
+  return runOnly
+}
+
+/** Test-only: forget every key, as a restarted process would. */
+export function _resetMcpServerSetKeySecretForTests(): void {
+  secret = null
+  runOnly = null
+  daemonStartKeys = new Map()
 }
 
 const hasCode = (error: unknown, code: string): boolean =>
@@ -57,10 +97,11 @@ async function readSealed(store: SecretStore, path: string): Promise<Buffer | nu
   return Buffer.from(kept, 'hex')
 }
 
-async function loadSecret(): Promise<Buffer> {
+/** The keychain-sealed key, or null where nothing can seal it. */
+async function loadSecret(): Promise<Buffer | null> {
   const store = sealingStore()
   if (!store) {
-    return randomBytes(32)
+    return null
   }
   const path = join(getCanonicalUserDataPath(), SECRET_FILE)
   const kept = await readSealed(store, path)

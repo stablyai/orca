@@ -89,13 +89,25 @@ export async function sessionMcpLaunchTools(
   bot: Pick<Bot, 'id' | 'hostMcpServers'> | null,
   record: LaunchRecord,
   launchDirectory: string,
-  deps: { relay?: Pick<BotToolRelay, 'grant'>; hostFolder?: string; relays?: boolean } = {}
+  deps: {
+    relay?: Pick<BotToolRelay, 'grant'>
+    hostFolder?: string
+    relays?: boolean
+    /** The launch attempt the tools are for; its front pin is its own. */
+    spawnToken?: string
+  } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
   // Only an agent the terminal daemon runs may outlive the app, so only its tools reach a front.
   const keep =
     deps.relays && record.sessionId
-      ? { keepFor: { chatKey: record.sessionId, cwd: launchDirectory } }
+      ? {
+          keepFor: {
+            chatKey: record.sessionId,
+            cwd: launchDirectory,
+            ...(deps.spawnToken ? { spawnToken: deps.spawnToken } : {})
+          }
+        }
       : {}
   if (bot) {
     const own = await readBotLaunchServers(launchDirectory)

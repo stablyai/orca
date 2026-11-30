@@ -97,7 +97,7 @@ export class KeptRelayGrants {
     if (!front || !granted || keepFor === undefined) {
       return { origin, token }
     }
-    stageProviderRelayFrontGrant(keepFor.chatKey, front.daemonInstance, {
+    stageProviderRelayFrontGrant(keepFor, front.daemonInstance, {
       owner,
       token,
       folders: granted.folders

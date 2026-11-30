@@ -52,6 +52,16 @@ export type OrcadUpdateDeferCode =
   | 'orcad_update_daemon_protocol_unverifiable'
   | 'orcad_update_ends_in_process_terminals'
 
+/** Live terminals and the chats a daemon keeps both survive on it; names both, e.g. "2 live terminals". */
+function describeLiveWork(liveSessions: number, liveRelays: number | undefined | null): string {
+  const chats = Math.min(liveRelays ?? 0, liveSessions)
+  const terminals = liveSessions - chats
+  return [
+    ...(terminals > 0 ? [`${terminals} live terminal${terminals === 1 ? '' : 's'}`] : []),
+    ...(chats > 0 ? [`${chats} live chat${chats === 1 ? '' : 's'}`] : [])
+  ].join(' and ')
+}
+
 /** Defer live-session mixed-build pairs unless the operator chooses force; force cannot authorize an unsupported daemon protocol. */
 export function planOrcadUpdate(input: {
   record: OrcadActivationRecord
@@ -173,7 +183,7 @@ export function planOrcadUpdate(input: {
       action: 'defer',
       code: 'orcad_update_terminals_running',
       reason:
-        `${liveSessions} terminal${liveSessions === 1 ? ' is' : 's are'} running on this host. ` +
+        `This host has ${describeLiveWork(liveSessions, input.census.liveRelays)}. ` +
         'The restart would not kill them — the daemon is preserved — but the host would run ' +
         `orcad ${input.candidateVersion} against a daemon forked from ` +
         `${input.record.active ?? 'the previous build'} until they all exit. Update when the ` +
@@ -185,7 +195,7 @@ export function planOrcadUpdate(input: {
       action: 'proceed',
       preservesLiveDaemon: true,
       notes: [
-        `Forced with ${liveSessions} live terminal${liveSessions === 1 ? '' : 's'}. They survive ` +
+        `Forced with ${describeLiveWork(liveSessions, input.census.liveRelays)}. They survive ` +
           'the restart on the existing daemon; the outgoing version directory stays pinned ' +
           'against GC because that daemon was forked from it.'
       ]

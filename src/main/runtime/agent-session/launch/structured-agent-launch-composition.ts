@@ -62,7 +62,9 @@ export type StructuredAgentLaunchSources = {
     record: AgentSessionRecord,
     launchDirectory: string,
     /** The launch's agent runs under the terminal daemon, so its tools may reach a daemon front. */
-    relays: boolean
+    relays: boolean,
+    /** The launch attempt's spawn token, which its front pin is keyed by. */
+    spawnToken?: string
   ) => Promise<SessionMcpTools>
   /** A bot's linked-skills folder and the projects in it, scanned for this launch; absent: none. */
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
@@ -191,14 +193,17 @@ async function composedPart<L>(
   identity: AgentSessionJournalIdentity,
   permissionMode?: AgentChatPermissionChoice,
   /** A read of the launch (a conversation copy): no front, and the chat's own launch's pin stays. */
-  read = false
+  read = false,
+  /** The launch attempt; its front pin is its own, so an overlapping launch never takes it. */
+  spawnToken?: string
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !takeProviderRelayFrontRefused(record.sessionId)
-  const pin = (front: string | null) => !read && pinProviderRelayFront(record.sessionId, front)
+  const pin = (front: string | null) =>
+    !read && pinProviderRelayFront({ chatKey: record.sessionId, spawnToken }, front)
   const readEnvironments = () => ({
     base: once(sources.resolveBaseEnvironment),
     agent: once(() => sources.resolveAgentEnvironment(definition.agent))
@@ -236,7 +241,12 @@ async function composedPart<L>(
       const tools =
         readOnly || !sources.resolveToolServers
           ? SessionMcpTools.none
-          : await sources.resolveToolServers(record, await launchDirectory(), relays && mayFront)
+          : await sources.resolveToolServers(
+              record,
+              await launchDirectory(),
+              relays && mayFront,
+              spawnToken
+            )
       // An agent given a daemon start's tool front may only run under that start.
       pin(tools.front)
       return tools
@@ -281,7 +291,7 @@ export function composeStructuredLaunch<L>(
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand, commandEnv } =
-      await composedPart(definition, sources, part, identity, permissionMode)
+      await composedPart(definition, sources, part, identity, permissionMode, false, spawnToken)
     admittedRecord(definition, sources.store, identity.sessionId)
     const child = sealStructuredSessionChild({
       sessionId: identity.sessionId,
