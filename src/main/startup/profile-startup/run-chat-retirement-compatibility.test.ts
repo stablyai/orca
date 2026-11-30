@@ -2,10 +2,14 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { MessageChannel } from 'node:worker_threads'
+import { afterEach, expect, it, vi } from 'vitest'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-database-paths'
 import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
 import { readJournalRunChatWriterFloor } from '../../native-chat/agent-session-journal/database/journal-run-chat-writer-floor'
+import { openJournalSqlReaderAtStartup } from '../../native-chat/agent-session-journal/journal-sql-reader-startup'
+import type { JournalSqlReaderWorkerData } from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
 import { startOrcadWithHost } from '../../orcad/host-lifecycle/orcad-lifecycle'
 import { acquireProfileStateMaintenance } from '../../persistence/profile-state/access/profile-state-access'
 import Database from '../../sqlite/sync-database'
@@ -13,6 +17,18 @@ import { assertRunChatRetirementCompatibility } from './run-chat-retirement-comp
 
 const newerSchema = expect.objectContaining({ code: 'newer-schema' })
 const roots: string[] = []
+
+vi.mock('../../native-chat/agent-session-journal/journal-sql-reader-spawn', () => ({
+  // Keep the real reader and reply contract without requiring generated worker bundles on the Mac.
+  spawnJournalSqlReader: (_entry: string, data: JournalSqlReaderWorkerData) => {
+    const worker = new EventEmitter()
+    const { port1, port2 } = new MessageChannel()
+    port1.once('message', (value: unknown) => worker.emit('message', value))
+    port1.once('close', () => worker.emit('exit', 0))
+    setImmediate(() => openJournalSqlReaderAtStartup(port2, data))
+    return worker
+  }
+}))
 
 function dataRoot(): string {
   const root = mkdtempSync(join(tmpdir(), 'orca-run-chat-floor-'))
@@ -33,7 +49,7 @@ afterEach(() => {
   }
 })
 
-it('requires a committed floor on the journal-owning root across aliases', () => {
+it('requires a committed floor on the journal-owning root across aliases', async () => {
   const root = dataRoot()
   const separateRoot = dataRoot()
   const alias = join(separateRoot, 'alias')
@@ -51,9 +67,9 @@ it('requires a committed floor on the journal-owning root across aliases', () =>
     const main = readFileSync(path)
     const wal = readFileSync(`${path}-wal`)
     expect(wal.length).toBeGreaterThan(0)
-    expect(() => assertRunChatRetirementCompatibility(root)).toThrow(newerSchema)
-    expect(() => assertRunChatRetirementCompatibility(alias)).toThrow(newerSchema)
-    expect(() => assertRunChatRetirementCompatibility(separateRoot)).not.toThrow()
+    await expect(assertRunChatRetirementCompatibility(root)).rejects.toThrow(newerSchema)
+    await expect(assertRunChatRetirementCompatibility(alias)).rejects.toThrow(newerSchema)
+    await expect(assertRunChatRetirementCompatibility(separateRoot)).resolves.toBeUndefined()
     expect(existsSync(journalDomainDatabasePath(separateRoot))).toBe(false)
     expect(readFileSync(path)).toEqual(main)
     expect(readFileSync(`${path}-wal`)).toEqual(wal)
@@ -62,13 +78,13 @@ it('requires a committed floor on the journal-owning root across aliases', () =>
   }
 })
 
-it('distinguishes absent floors from unreadable or invalid values without refusing either', () => {
+it('distinguishes absent floors from unreadable or invalid values without refusing either', async () => {
   const root = dataRoot()
   const path = journalDomainDatabasePath(root)
   expect(readJournalRunChatWriterFloor(root)).toBeUndefined()
   writeFileSync(path, 'unreadable database')
   expect(readJournalRunChatWriterFloor(root)).toBeNull()
-  expect(() => assertRunChatRetirementCompatibility(root)).not.toThrow()
+  await expect(assertRunChatRetirementCompatibility(root)).resolves.toBeUndefined()
   rmSync(path)
   const db = new Database(path)
   try {
@@ -87,12 +103,12 @@ it('distinguishes absent floors from unreadable or invalid values without refusi
     ]) {
       writeFloor(db, invalid)
       expect(readJournalRunChatWriterFloor(root)).toBeNull()
-      expect(() => assertRunChatRetirementCompatibility(root)).not.toThrow()
+      await expect(assertRunChatRetirementCompatibility(root)).resolves.toBeUndefined()
     }
     writeFloor(db, '0')
-    expect(() => assertRunChatRetirementCompatibility(root)).not.toThrow()
+    await expect(assertRunChatRetirementCompatibility(root)).resolves.toBeUndefined()
     writeFloor(db, '9007199254740991')
-    expect(() => assertRunChatRetirementCompatibility(root)).toThrow(newerSchema)
+    await expect(assertRunChatRetirementCompatibility(root)).rejects.toThrow(newerSchema)
   } finally {
     db.close()
   }

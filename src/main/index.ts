@@ -16,6 +16,7 @@ import {
 import { openMainWindow as openMainWindowController } from './startup/main-window/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
+import { completeMainProcessProfilePreflight } from './startup/profile-startup/desktop-profile-preflight'
 import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
 import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
@@ -211,6 +212,9 @@ if (preflightReady) {
   registerMainProcessIpcHandlers()
   installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {
+    if (!(await completeMainProcessProfilePreflight())) {
+      return
+    }
     try {
       await wslHostsGateReady
       await initializeMainProcessReady({

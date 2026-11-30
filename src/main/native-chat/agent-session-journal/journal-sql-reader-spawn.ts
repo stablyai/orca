@@ -2,7 +2,9 @@ import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
 
 export type JournalSqlReaderWorker = HostedWorkerThread
-export type JournalSqlReaderWorkerData = { filename: string; originalFilename: string }
+export type JournalSqlReaderWorkerData =
+  | { filename: string; originalFilename: string }
+  | { stateDirectory: string }
 /** Shared memory can't cross a process, so only a reader running in main's process gets it. */
 export type JournalSqlReaderInProcessData = { replyCredit: unknown }
 export type JournalSqlReaderSpawner = (
