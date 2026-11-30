@@ -102,9 +102,18 @@ export function BotTeamShareDialog({
       onClose()
     }
   }
-  const shareAgain = (person: Extract<TeamSharePerson, { kind: 'account' }>): void => {
+  // Like a first share: Give access closes the dialog; Back or a failure stays.
+  const shareAgain = async (
+    person: Extract<TeamSharePerson, { kind: 'account' }>
+  ): Promise<boolean> => {
     pin()
-    list.onShareAgain(person)
+    const shared = await list.onShareAgain(person)
+    if (shared) {
+      onShared()
+    } else {
+      backToForm()
+    }
+    return shared
   }
   return (
     <Dialog open onOpenChange={(next) => !next && dismiss()}>

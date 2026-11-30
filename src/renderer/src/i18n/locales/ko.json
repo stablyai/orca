@@ -28470,7 +28470,10 @@
         "invitedYou": "{{owner}}님이 초대했습니다",
         "view": "초대 보기",
         "sharedWithYou": "{{owner}}님이 공유했습니다",
-        "uses": "사용"
+        "uses": "사용",
+        "ownWorkspace": "{{owner}}님의 컴퓨터에서 내 채팅, 터미널, 브라우저 탭을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
+        "everyoneSeesChats": "접근 권한이 있는 모든 사람이 {{name}}의 모든 채팅을 볼 수 있습니다.",
+        "pausesThere": "그 컴퓨터가 꺼져 있는 동안에는 일시 중지됩니다."
       },
       "copy": {
         "copiedFrom": "복사한 곳: {{who}}"

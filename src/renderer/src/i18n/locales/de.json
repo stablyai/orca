@@ -27705,7 +27705,10 @@
         "invitedYou": "{{owner}} hat dich eingeladen",
         "view": "Einladung ansehen",
         "sharedWithYou": "{{owner}} hat ihn mit dir geteilt",
-        "uses": "Nutzt"
+        "uses": "Nutzt",
+        "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
+        "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
+        "pausesThere": "Er pausiert, solange dieser Computer aus ist."
       },
       "copy": {
         "copiedFrom": "Kopiert von {{who}}"

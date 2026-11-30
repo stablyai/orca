@@ -1339,7 +1339,9 @@
       "soulEmpty": "还没有指令。双击或选择“编辑”开始撰写",
       "muteNotifications": "静音通知",
       "muteNotificationsDescription": "不再发送系统通知。未读圆点仍会显示。",
-      "teamDisabled": "你的团队已关闭 bots。"
+      "teamDisabled": "你的团队已关闭 bots。",
+      "askRemoveAccess": "移除访问权限前询问",
+      "askRemoveAccessDescription": "在与你共享 bot 的人失去访问权限之前进行确认"
     },
     "automaticUpdates": {
       "title": "自动更新",
@@ -29176,7 +29178,10 @@
         "invitedYou": "{{owner}} 邀请了你",
         "view": "查看邀请",
         "sharedWithYou": "{{owner}} 与你共享了它",
-        "uses": "使用"
+        "uses": "使用",
+        "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
+        "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台电脑关机时它会暂停。"
       }
     },
     "automations": {

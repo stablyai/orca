@@ -46,7 +46,7 @@ function Harness({
         confirmAndRemove: async () => true
       }}
       onResend={() => {}}
-      onShareAgain={() => {}}
+      onShareAgain={async () => false}
       onClose={close}
       onShared={close}
     />

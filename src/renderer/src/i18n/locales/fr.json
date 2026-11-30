@@ -27243,7 +27243,10 @@
         "invitedYou": "{{owner}} vous a invité",
         "view": "Voir l’invitation",
         "sharedWithYou": "{{owner}} l’a partagé avec vous",
-        "uses": "Utilise"
+        "uses": "Utilise",
+        "ownWorkspace": "Vous avez vos propres discussions, terminaux et onglets de navigateur sur l’ordinateur de {{owner}}, avec les comptes de {{owner}}.",
+        "everyoneSeesChats": "Toutes les personnes ayant accès voient toutes les discussions de {{name}}.",
+        "pausesThere": "Il se met en pause quand cet ordinateur est éteint."
       },
       "copy": {
         "copiedFrom": "Copié depuis {{who}}"

@@ -1983,7 +1983,9 @@
       "soulStats": "{{lines}} satır · {{words}} sözcük",
       "soulDoubleClickHint": "Düzenlemek için çift tıklayın",
       "soulEmpty": "Henüz talimat yok. Yazmak için çift tıklayın veya Düzenle’yi seçin.",
-      "teamDisabled": "Botlar ekibiniz tarafından kapatıldı."
+      "teamDisabled": "Botlar ekibiniz tarafından kapatıldı.",
+      "askRemoveAccess": "Erişimi kaldırmadan önce sor",
+      "askRemoveAccessDescription": "Bir botu paylaştığınız biri erişimini kaybetmeden önce onay iste."
     },
     "automaticUpdates": {
       "title": "Otomatik güncellemeler",
@@ -29324,7 +29326,10 @@
         "invitedYou": "{{owner}} sizi davet etti",
         "view": "Daveti gör",
         "sharedWithYou": "{{owner}} sizinle paylaştı",
-        "uses": "Kullanır"
+        "uses": "Kullanır",
+        "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
+        "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "pausesThere": "O bilgisayar kapalıyken duraklar."
       },
       "none": "Yok",
       "noPurpose": "Henüz amaç belirtilmedi",

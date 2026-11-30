@@ -27576,7 +27576,10 @@
         "invitedYou": "{{owner}} さんから招待されました",
         "view": "招待を表示",
         "sharedWithYou": "{{owner}} さんがあなたと共有しました",
-        "uses": "使用サービス"
+        "uses": "使用サービス",
+        "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
+        "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "pausesThere": "そのコンピュータがオフの間は一時停止します。"
       },
       "copy": {
         "copiedFrom": "{{who}} からコピー"

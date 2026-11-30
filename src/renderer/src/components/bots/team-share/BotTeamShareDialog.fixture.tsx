@@ -147,7 +147,7 @@ function Scene({
         onRemove={(person) => drop(person.key)}
         removal={removal}
         onResend={() => {}}
-        onShareAgain={() => {}}
+        onShareAgain={async () => false}
         onClose={() => {}}
         onShared={() => {}}
       />

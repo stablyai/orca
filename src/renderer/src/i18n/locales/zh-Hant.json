@@ -27539,7 +27539,10 @@
         "invitedYou": "{{owner}} 邀請了你",
         "view": "查看邀請",
         "sharedWithYou": "{{owner}} 與你分享了它",
-        "uses": "使用"
+        "uses": "使用",
+        "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳號。",
+        "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台電腦關機時它會暫停。"
       },
       "copy": {
         "copiedFrom": "複製自 {{who}}"

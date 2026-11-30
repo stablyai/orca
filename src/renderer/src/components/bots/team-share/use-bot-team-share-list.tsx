@@ -47,7 +47,7 @@ export type BotTeamShareList = {
   removal: TeammateAccessRemoval
   onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
   /** A declined person, asked again under a new share id. */
-  onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
+  onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
   /** Someone besides the owner has access or an invite. */
   othersListed: boolean
 }
@@ -177,6 +177,6 @@ export function useBotTeamShareList(
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
-      void grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
+      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
   }
 }

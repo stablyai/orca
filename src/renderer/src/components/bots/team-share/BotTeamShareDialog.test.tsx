@@ -209,8 +209,8 @@ describe('the Share dialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('asks Give access before Share again re-asks a declined person', async () => {
-    await open()
+  it('asks Give access before Share again re-asks a declined person, then closes', async () => {
+    const onClose = await open()
     await act(async () => {
       fireEvent.pointerDown(screen.getByRole('button', { name: 'Actions for Eli Ross' }), {
         button: 0,
@@ -224,6 +224,7 @@ describe('the Share dialog', () => {
     expect(resendBotTeamShare).not.toHaveBeenCalled()
     await press('Give access')
     expect(resendBotTeamShare).toHaveBeenCalledWith(expect.anything(), 's-eli')
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('saves Don’t ask again only on Remove access, never on Back', async () => {
