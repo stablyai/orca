@@ -5710,7 +5710,6 @@
       "automaticName": "Nome automático",
       "existing": "Branch existente",
       "existingHint": "Novos commits são adicionados a esta branch.",
-      "hostUpdateRequired": "Atualize o Orca no host do espaço de trabalho para reutilizar uma branch ou criar explicitamente uma branch separada.",
       "newHint": "Criar uma nova branch local",
       "newName": "Nome da nova branch",
       "title": "Branch para esta árvore de trabalho"
