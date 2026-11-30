@@ -25,6 +25,8 @@ import {
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import { resolveBotWorkerConcurrencyPolicy } from '../../../../../bots/bot-worker-limit'
+import { prepareLocalBotSlotForDispatch } from '../../../../orchestration/federation/remote-owned/remote-bot-follow-up-admission'
+import { syncRemoteBotConcurrencyAllowances } from '../../../../orchestration/federation/remote-owned/remote-bot-concurrency-sync'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -135,25 +137,40 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
-      revalidateLegacyCoordinator?.()
       const creator = resolveDispatchCreator(runtime, params.from, orchestrationCaller)
-      const ctx = db.createDispatchContext({
-        taskId: params.task,
-        assigneeHandle: to,
-        assigneePaneKey,
-        launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
-        processIncarnation,
-        hostScope: dispatchAuthority?.hostScope
-          ? JSON.stringify(dispatchAuthority.hostScope)
-          : null,
-        creator,
-        maxDepth: runtime.getNestedWorkerMaxDepth(),
-        botConcurrency: resolveBotWorkerConcurrencyPolicy(runtime, db, {
+      const resolveBotPolicy = () =>
+        resolveBotWorkerConcurrencyPolicy(runtime, db, {
           creator,
           callerSession: orchestrationCaller,
           runId: task.run_id
         })
-      })
+      const preparedBotSlot = await prepareLocalBotSlotForDispatch(runtime, db, resolveBotPolicy)
+      let ctx: ReturnType<typeof db.createDispatchContext>
+      try {
+        revalidateLegacyCoordinator?.()
+        ctx = db.createDispatchContext({
+          taskId: params.task,
+          assigneeHandle: to,
+          assigneePaneKey,
+          launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
+          processIncarnation,
+          hostScope: dispatchAuthority?.hostScope
+            ? JSON.stringify(dispatchAuthority.hostScope)
+            : null,
+          creator,
+          maxDepth: runtime.getNestedWorkerMaxDepth(),
+          botConcurrency: resolveBotPolicy()
+        })
+      } catch (error) {
+        preparedBotSlot?.releasePendingSlot()
+        if (preparedBotSlot) {
+          void syncRemoteBotConcurrencyAllowances(runtime, preparedBotSlot.botId).catch(
+            () => undefined
+          )
+        }
+        throw error
+      }
+      preparedBotSlot?.releasePendingSlot()
 
       // Build after ctx so worker_done carries this Dispatch's real id.
       const preamble = buildDispatchPreamble({
@@ -197,6 +214,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
             db.failDispatch(ctx.id, err instanceof Error ? err.message : String(err))
+            if (preparedBotSlot) {
+              void syncRemoteBotConcurrencyAllowances(runtime, preparedBotSlot.botId).catch(
+                () => undefined
+              )
+            }
           }
           throw err
         }

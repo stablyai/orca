@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../../../../shared/bot-types'
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -35,8 +36,16 @@ import { reconcileUnknownRemoteFollowUpHolds } from './remote-bot-follow-up-admi
 import type { RemoteOwnedRuntime } from './remote-owned-calls'
 import { routeRemoteOwnedCall } from './remote-owned-route'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
+import { ORCHESTRATION_WORKER_LIST_METHOD } from '../../../rpc/methods/orchestration/worker/worker-list-method'
+import { dispatchTaskToWorker } from '../../coordinator/dispatch/coordinator-task-dispatch'
+import type { CoordinatorRuntime } from '../../coordinator/coordinator-runtime-contract'
+import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
+import { peerBotScopeId } from '../../../../bots/bot-peer-worker-limit'
 
 const orchestrationSendMethod = ORCHESTRATION_METHODS.find((m) => m.name === 'orchestration.send')!
+const orchestrationDispatchMethod = ORCHESTRATION_METHODS.find(
+  (m) => m.name === 'orchestration.dispatch'
+)!
 const BOT_CHAT_SESSION = testOrcaSessionId('00000000-0000-4000-8000-0000000000cc')
 
 const dirs: string[] = []
@@ -1287,5 +1296,265 @@ describe('remote Bot concurrency hardening', () => {
         'other-follow-up-key'
       )
     ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+  })
+
+  it('blocks local admission after shrink succeeds when the peer still reports unreported running helpers', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'peer shrink confirms live occupied slots',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({
+      id: 'bot-alpha',
+      chatSessionId: BOT_CHAT_SESSION,
+      maxConcurrentWorkers: 2
+    })
+    // Home only knows about 1 remote worker on Server B.
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_shrink_live_1',
+      requestKey: 'req_shrink_live_1',
+      dispatchId: 'ctx_shrink_live_1',
+      botId: 'bot-alpha',
+      settled: false
+    })
+
+    // First sync grants Server B allowance 2 (1 active + 1 free).
+    let peerOccupiedSlots = 1
+    const callServer = vi.fn<CallServerFn>().mockImplementation(async (_envId, method) => {
+      if (method === 'orchestration.workerList') {
+        return {
+          workers: [],
+          peerBotConcurrency: { botId: 'bot-alpha', occupiedSlots: peerOccupiedSlots }
+        }
+      }
+      return {}
+    })
+    const runtime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+    await syncRemoteBotConcurrencyAllowances(runtime, 'bot-alpha')
+
+    // Before Home learns about it, Server B starts a nested helper -> now occupies 2 slots.
+    peerOccupiedSlots = 2
+
+    // Home tries to admit a local worker: Server B accepts the shrunk limit=1, BUT reports
+    // occupiedSlots=2, so Home must refuse the local start instead of admitting a 3rd worker.
+    await expect(
+      shrinkOtherPeerAllowancesBeforeStart(runtime, 'bot-alpha', { pendingAdditionalSlots: 1 })
+    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+
+    // Retrying while Server B still reports occupiedSlots=2 re-polls and stays blocked.
+    const callsBeforeRetry = callServer.mock.calls.length
+    await expect(
+      shrinkOtherPeerAllowancesBeforeStart(runtime, 'bot-alpha', { pendingAdditionalSlots: 1 })
+    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+    expect(callServer.mock.calls.length).toBeGreaterThan(callsBeforeRetry)
+
+    // Once the peer helper finishes and reports occupiedSlots=1, Home admits the local worker.
+    peerOccupiedSlots = 1
+    await expect(
+      shrinkOtherPeerAllowancesBeforeStart(runtime, 'bot-alpha', { pendingAdditionalSlots: 1 })
+    ).resolves.toBeUndefined()
+  })
+
+  it('reports live peerBotConcurrency.occupiedSlots from orchestration.workerList for peer callers', async () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const peerRun = db.admitPeerRun({
+      peerFingerprint: 'fp-home-desktop',
+      peerRun: {
+        runId: 'run_home_wl',
+        conversationId: 'peerconv_home_wl',
+        label: 'Home',
+        botConcurrency: {
+          botId: 'bot-alpha',
+          botLabel: 'Alpha Bot',
+          limit: 2,
+          revision: 1
+        }
+      }
+    })
+    const scopedBotId = peerBotScopeId('fp-home-desktop', 'bot-alpha')
+    const task1 = db.createTask({ runId: peerRun.run_id, taskTitle: 'w1', spec: 'w1' })
+    const task2 = db.createTask({ runId: peerRun.run_id, taskTitle: 'w2', spec: 'w2' })
+    db.createDispatchContext({
+      taskId: task1.id,
+      assigneeHandle: 'term-1',
+      creator: { kind: 'system' },
+      maxDepth: 2,
+      botConcurrency: { botId: scopedBotId, limit: 2 }
+    })
+    db.createDispatchContext({
+      taskId: task2.id,
+      assigneeHandle: 'term-2',
+      creator: { kind: 'system' },
+      maxDepth: 2,
+      botConcurrency: { botId: scopedBotId, limit: 2 }
+    })
+
+    // Simulate Home shrinking limit to 1 via admitPeerRun before workerList runs.
+    db.admitPeerRun({
+      peerFingerprint: 'fp-home-desktop',
+      peerRun: {
+        runId: 'run_home_wl',
+        conversationId: 'peerconv_home_wl',
+        label: 'Home',
+        botConcurrency: {
+          botId: 'bot-alpha',
+          botLabel: 'Alpha Bot',
+          limit: 1,
+          revision: 2
+        }
+      }
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workerList local path only accesses orchestration DB and fleet status helpers on runtime.
+    const runtime = {
+      getOrchestrationDb: () => db,
+      getOrchestrationFleetAgentStatusSnapshot: () => [],
+      sleptAgentHandleForPane: () => undefined,
+      getTerminalStatuses: () => [],
+      listAgentTerminals: async () => []
+    } as unknown as OrcaRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for calling ORCHESTRATION_WORKER_LIST_METHOD directly.
+    const ctx = {
+      runtime,
+      orchestrationCaller: peerCoordinatorCaller(peerRun)
+    } as unknown as RpcContext
+    const answer = await ORCHESTRATION_WORKER_LIST_METHOD.handler({ limit: 1 }, ctx)
+    expect(answer).toMatchObject({
+      peerBotConcurrency: { botId: 'bot-alpha', occupiedSlots: 2 }
+    })
+  })
+
+  it('shrinks peer allowances and fails closed before orchestration.dispatch and automatic Run dispatch', async () => {
+    const { db } = openDb()
+    const run = db.createRun({
+      objective: 'dispatch paths shrink peer allowances',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: BOT_CHAT_SESSION
+    })
+    const serverB = makeServer('env-b', 'Server B')
+    const bot = makeBot({
+      id: 'bot-alpha',
+      chatSessionId: BOT_CHAT_SESSION,
+      maxConcurrentWorkers: 2
+    })
+    seedRemoteDispatch(db, {
+      runId: run.id,
+      server: serverB,
+      taskId: 'task_disp_remote_1',
+      requestKey: 'req_disp_remote_1',
+      dispatchId: 'ctx_disp_remote_1',
+      botId: 'bot-alpha',
+      settled: false
+    })
+
+    let peerReachable = true
+    let shrinkCalls = 0
+    const callServer = vi.fn<CallServerFn>().mockImplementation(async (_envId, method) => {
+      if (method === 'orchestration.workerList') {
+        shrinkCalls += 1
+        if (!peerReachable) {
+          throw new Error('peer offline')
+        }
+        return {
+          workers: [],
+          peerBotConcurrency: { botId: 'bot-alpha', occupiedSlots: 1 }
+        }
+      }
+      return {}
+    })
+    const baseRuntime = makeRuntime(db, [bot], { 'env-b': serverB }, callServer)
+    // Grant Server B allowance 2 (1 active + 1 free).
+    await syncRemoteBotConcurrencyAllowances(baseRuntime, 'bot-alpha')
+    expect(shrinkCalls).toBe(1)
+
+    // Peer goes offline while holding allowance 2 -> both orchestration.dispatch and automatic Run
+    // dispatch must fail closed without creating a Dispatch or changing Task status.
+    peerReachable = false
+    const manualTask = db.createTask({ runId: run.id, taskTitle: 'manual', spec: 'manual spec' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration.dispatch test double provides only the runtime methods exercised before dispatch insertion.
+    const rpcRuntime = {
+      ...baseRuntime,
+      getOrchestrationDispatchAuthority: () => null,
+      getTerminalPaneKey: () => null,
+      getNestedWorkerMaxDepth: () => 2,
+      getTerminalOrchestrationCliTarget: () => ({}),
+      getExternalConversationSeam: () => null,
+      isTerminalRunningAgent: async () => true
+    } as unknown as OrcaRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for calling orchestration.dispatch handler directly.
+    const dispatchCtx = {
+      runtime: rpcRuntime,
+      orchestrationCaller: {
+        address: formatOrcaSessionAddress(BOT_CHAT_SESSION),
+        terminalHandle: null,
+        paneKey: null,
+        orcaSessionId: BOT_CHAT_SESSION,
+        sessionId: BOT_CHAT_SESSION,
+        workspaceId: 'ws-test'
+      }
+    } as unknown as RpcContext
+    await expect(
+      orchestrationDispatchMethod.handler(
+        {
+          task: manualTask.id,
+          to: 'term-worker-1',
+          from: BOT_CHAT_SESSION,
+          inject: false,
+          devMode: false,
+          returnPreamble: false
+        },
+        dispatchCtx
+      )
+    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+    expect(db.getTask(manualTask.id)?.status).toBe('ready')
+
+    const autoTask = db.createTask({ runId: run.id, taskTitle: 'auto', spec: 'auto spec' })
+    const coordRuntime: CoordinatorRuntime = {
+      ...baseRuntime,
+      sendTerminalAgentPrompt: vi.fn(async () => ({})),
+      listTerminals: vi.fn(async () => ({ terminals: [] })),
+      createTerminal: vi.fn(async () => ({ handle: 'term-auto', worktreeId: 'wt-1' })),
+      waitForTerminal: vi.fn(async () => ({ handle: 'term-auto', condition: 'idle' })),
+      probeWorktreeDrift: vi.fn(async () => null)
+    }
+    await expect(
+      dispatchTaskToWorker({
+        db,
+        runtime: coordRuntime,
+        task: autoTask,
+        targetHandle: 'term-auto-1',
+        baseDrift: null,
+        coordinatorHandle: 'coord-1',
+        worktree: undefined,
+        onLog: () => undefined,
+        onCircuitBroken: () => undefined,
+        nestedWorkerMaxDepth: 2
+      })
+    ).rejects.toMatchObject({ code: BOT_WORKER_LIMIT_REACHED_CODE })
+    expect(db.getTask(autoTask.id)?.status).toBe('ready')
+
+    // Peer comes back online and confirms shrink to limit=1 with occupiedSlots=1 -> manual dispatch
+    // succeeds and creates the local Dispatch (filling 2/2).
+    peerReachable = true
+    const result = await orchestrationDispatchMethod.handler(
+      {
+        task: manualTask.id,
+        to: 'term-worker-1',
+        from: BOT_CHAT_SESSION,
+        inject: false,
+        devMode: false,
+        returnPreamble: false
+      },
+      dispatchCtx
+    )
+    expect(result).toMatchObject({ injected: false })
+    expect(countOccupiedBotWorkerSlots(db, { botId: 'bot-alpha' })).toBe(2)
   })
 })

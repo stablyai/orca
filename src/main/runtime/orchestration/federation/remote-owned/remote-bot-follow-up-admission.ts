@@ -18,7 +18,8 @@ import {
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
 import {
   assertBotWorkerConcurrencyLimit,
-  BOT_WORKER_LIMIT_REACHED_CODE
+  BOT_WORKER_LIMIT_REACHED_CODE,
+  type BotWorkerConcurrencyPolicy
 } from '../../db/worker-dispatch/bot-worker-concurrency'
 import { OrchestrationError } from '../../orchestration-error'
 import {
@@ -31,7 +32,10 @@ import {
   remoteForwardRequestId,
   type RemoteOwnedRuntime
 } from './remote-owned-calls'
-import { resolveRemoteDispatchBotPolicy } from './remote-bot-concurrency'
+import {
+  acquirePendingLocalBotSlot,
+  resolveRemoteDispatchBotPolicy
+} from './remote-bot-concurrency'
 import {
   shrinkOtherPeerAllowancesBeforeStart,
   syncRemoteBotConcurrencyAllowances
@@ -176,6 +180,41 @@ export function confirmFollowUpHoldInTx(
     resolvedDispatchId: stringField(answer, 'dispatchId') ?? null,
     keepTombstone
   })
+}
+
+export type PreparedLocalBotSlot = {
+  botId: string
+  releasePendingSlot: () => void
+}
+
+/**
+ * Reconciles unknown remote follow-up holds, reserves an in-process pending local slot so
+ * concurrent starts/syncs do not widen peer allowances, and synchronously shrinks paired servers'
+ * shared-quota allowances before inserting a local Dispatch for a limited Bot.
+ */
+export async function prepareLocalBotSlotForDispatch(
+  runtime: RemoteOwnedRuntime,
+  db: OrchestrationDb,
+  resolvePolicy: () => BotWorkerConcurrencyPolicy | undefined
+): Promise<PreparedLocalBotSlot | undefined> {
+  const initialPolicy = resolvePolicy()
+  if (!initialPolicy || initialPolicy.limit === undefined) {
+    return undefined
+  }
+  await reconcileUnknownRemoteFollowUpHolds(runtime, initialPolicy.botId)
+  const policy = resolvePolicy()
+  if (!policy || policy.limit === undefined) {
+    return undefined
+  }
+  const releasePendingSlot = acquirePendingLocalBotSlot(db, policy.botId)
+  try {
+    await shrinkOtherPeerAllowancesBeforeStart(runtime, policy.botId)
+  } catch (error) {
+    releasePendingSlot()
+    void syncRemoteBotConcurrencyAllowances(runtime, policy.botId).catch(() => undefined)
+    throw error
+  }
+  return { botId: policy.botId, releasePendingSlot }
 }
 
 /**

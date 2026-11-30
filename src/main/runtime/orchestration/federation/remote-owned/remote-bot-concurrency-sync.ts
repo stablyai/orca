@@ -12,11 +12,30 @@ import {
   effectivePeerBotConcurrency,
   getPendingLocalBotSlots,
   listOpenRemoteRunLinksByEnvironmentForBot,
+  recordPeerReportedBotOccupiedSlots,
   resolveBotConcurrencyPolicyById,
   shouldSyncRemoteBotAllowance
 } from './remote-bot-concurrency'
 
 const ALLOWANCE_SYNC_TIMEOUT_MS = 5_000
+
+function parsePeerBotOccupiedSlots(answer: unknown, botId: string): number | null {
+  if (!answer || typeof answer !== 'object') {
+    return null
+  }
+  const info = Reflect.get(answer, 'peerBotConcurrency')
+  if (!info || typeof info !== 'object') {
+    return null
+  }
+  if (Reflect.get(info, 'botId') !== botId) {
+    return null
+  }
+  const occupied = Reflect.get(info, 'occupiedSlots')
+  if (typeof occupied !== 'number' || !Number.isInteger(occupied) || occupied < 0) {
+    return null
+  }
+  return occupied
+}
 
 type SyncSlot = {
   running: Promise<void>
@@ -90,13 +109,20 @@ async function syncOnePeerAllowance(
         continue
       }
       try {
-        await callRemoteOwnedServer(runtime, link, {
+        const answer = await callRemoteOwnedServer(runtime, link, {
           method: 'orchestration.workerList',
           params: { limit: 1 },
           timeoutMs: ALLOWANCE_SYNC_TIMEOUT_MS,
           whileLink: ['open'],
           botConcurrency: effective
         })
+        recordPeerReportedBotOccupiedSlots(
+          db,
+          link.environment_id,
+          botId,
+          parsePeerBotOccupiedSlots(answer, botId),
+          effective.revision ?? 0
+        )
       } catch (error) {
         slot.lastError = error
       }
@@ -142,7 +168,11 @@ export async function syncRemoteBotConcurrencyAllowances(
         ?.limit ?? null
     const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
     const isShrink =
-      desired !== null && (!granted.known || granted.limit === null || granted.limit > desired)
+      desired !== null &&
+      (!granted.known ||
+        granted.limit === null ||
+        granted.limit > desired ||
+        (granted.reportedOccupiedSlots !== null && granted.reportedOccupiedSlots > desired))
     if (isShrink) {
       shrinkFirst.push(link)
     } else {
@@ -155,6 +185,23 @@ export async function syncRemoteBotConcurrencyAllowances(
   )
   if (shrinkResults.some((result) => !result.ok)) {
     return
+  }
+  const freshPolicy = resolveBotConcurrencyPolicyById(runtime, db, botId)
+  if (!freshPolicy) {
+    return
+  }
+  for (const link of shrinkFirst) {
+    const desired =
+      effectivePeerBotConcurrency(db, link.environment_id, freshPolicy, { withRevision: false })
+        ?.limit ?? null
+    const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
+    if (
+      desired !== null &&
+      granted.reportedOccupiedSlots !== null &&
+      granted.reportedOccupiedSlots > desired
+    ) {
+      return
+    }
   }
   await Promise.allSettled(
     rest.map((link) => syncOnePeerAllowance(runtime, db, link, botId, { force }))
@@ -200,14 +247,19 @@ export async function shrinkOtherPeerAllowancesBeforeStart(
         continue
       }
       const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
-      if (!granted.known || granted.limit === null || granted.limit > desiredLimit) {
+      if (
+        !granted.known ||
+        granted.limit === null ||
+        granted.limit > desiredLimit ||
+        (granted.reportedOccupiedSlots !== null && granted.reportedOccupiedSlots > desiredLimit)
+      ) {
         toShrink.push(link)
       }
     }
     if (toShrink.length === 0) {
       return
     }
-    const results = await Promise.all(
+    await Promise.all(
       toShrink.map(async (link) => ({
         link,
         outcome: await syncOnePeerAllowance(runtime, db, link, botId, { force: false })
@@ -224,31 +276,32 @@ export async function shrinkOtherPeerAllowancesBeforeStart(
     const effectiveOccupied = persistedOccupied + getPendingLocalBotSlots(db, freshPolicy.botId)
     let unrevokedExtra = 0
     let hasUnknownAllowance = false
-    const anyFailed = results.some(({ outcome }) => !outcome.ok)
-    if (anyFailed) {
-      const openLinks = listOpenRemoteRunLinksByEnvironmentForBot(
-        db,
-        botId,
-        options?.excludeEnvironmentId
-      )
-      for (const link of openLinks) {
-        const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
-        const occupiedOutside = countOccupiedBotWorkerSlots(db, {
-          botId: freshPolicy.botId,
-          excludeEnvironmentId: link.environment_id,
-          resolveLegacyBotId: freshPolicy.resolveLegacyBotId
-        })
-        const occupiedOnPeer = Math.max(0, persistedOccupied - occupiedOutside)
-        if (!granted.known || granted.limit === null) {
-          // Peer has an open link whose prior allowance is unlimited or unknown (e.g. post-restart)
-          // and did not confirm the shrink: assume it may hold up to the Bot's full limit and fail
-          // closed until confirmed.
-          hasUnknownAllowance = !granted.known
-          unrevokedExtra = freshPolicy.limit
-          break
-        }
-        unrevokedExtra += Math.max(0, granted.limit - occupiedOnPeer)
+    const openLinks = listOpenRemoteRunLinksByEnvironmentForBot(
+      db,
+      botId,
+      options?.excludeEnvironmentId
+    )
+    for (const link of openLinks) {
+      const granted = effectiveGrantedRemoteBotAllowance(db, link.environment_id, botId)
+      const occupiedOutside = countOccupiedBotWorkerSlots(db, {
+        botId: freshPolicy.botId,
+        excludeEnvironmentId: link.environment_id,
+        resolveLegacyBotId: freshPolicy.resolveLegacyBotId
+      })
+      const occupiedOnPeer = Math.max(0, persistedOccupied - occupiedOutside)
+      if (!granted.known || granted.limit === null) {
+        // Peer has an open link whose prior allowance is unlimited or unknown (e.g. post-restart)
+        // and did not confirm the shrink: assume it may hold up to the Bot's full limit and fail
+        // closed until confirmed.
+        hasUnknownAllowance = !granted.known
+        unrevokedExtra = freshPolicy.limit
+        break
       }
+      const peerCommitted =
+        granted.reportedOccupiedSlots !== null
+          ? Math.max(granted.limit, granted.reportedOccupiedSlots)
+          : granted.limit
+      unrevokedExtra += Math.max(0, peerCommitted - occupiedOnPeer)
     }
     if (
       hasUnknownAllowance ||

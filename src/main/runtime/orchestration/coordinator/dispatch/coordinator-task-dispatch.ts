@@ -10,6 +10,31 @@ import {
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
 import { resolveBotWorkerConcurrencyPolicy } from '../../../../bots/bot-worker-limit'
+import type { RemoteOwnedRuntime } from '../../federation/remote-owned/remote-owned-calls'
+import { prepareLocalBotSlotForDispatch } from '../../federation/remote-owned/remote-bot-follow-up-admission'
+import { syncRemoteBotConcurrencyAllowances } from '../../federation/remote-owned/remote-bot-concurrency-sync'
+
+function asRemoteOwnedRuntime(runtime: CoordinatorRuntime): RemoteOwnedRuntime | undefined {
+  if (
+    !runtime.getOrchestrationDb ||
+    !runtime.resolveOrchestrationWorkerServer ||
+    !runtime.callOrchestrationWorkerServer ||
+    !runtime.readMachineName ||
+    !runtime.getRuntimeId ||
+    !runtime.notifyMessageArrived
+  ) {
+    return undefined
+  }
+  return {
+    getOrchestrationDb: runtime.getOrchestrationDb.bind(runtime),
+    resolveOrchestrationWorkerServer: runtime.resolveOrchestrationWorkerServer.bind(runtime),
+    callOrchestrationWorkerServer: runtime.callOrchestrationWorkerServer.bind(runtime),
+    readMachineName: runtime.readMachineName.bind(runtime),
+    getRuntimeId: runtime.getRuntimeId.bind(runtime),
+    notifyMessageArrived: runtime.notifyMessageArrived.bind(runtime),
+    bots: runtime.bots
+  }
+}
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
@@ -86,19 +111,37 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const dispatch = db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: targetHandle,
-    ...assigneeAuthority(runtime, targetHandle),
-    // This authenticated host-local loop is a system root, independent of CLI callers.
-    creator: { kind: 'system' },
-    maxDepth: params.nestedWorkerMaxDepth,
-    botConcurrency: resolveBotWorkerConcurrencyPolicy(runtime, db, {
+  const resolveBotPolicy = () =>
+    resolveBotWorkerConcurrencyPolicy(runtime, db, {
       creator: { kind: 'system' },
       coordinator: { terminalHandle: params.coordinatorHandle },
       runId: task.run_id
     })
-  })
+  const remoteRuntime = asRemoteOwnedRuntime(runtime)
+  const preparedBotSlot = remoteRuntime
+    ? await prepareLocalBotSlotForDispatch(remoteRuntime, db, resolveBotPolicy)
+    : undefined
+  let dispatch: ReturnType<typeof db.createDispatchContext>
+  try {
+    dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: targetHandle,
+      ...assigneeAuthority(runtime, targetHandle),
+      // This authenticated host-local loop is a system root, independent of CLI callers.
+      creator: { kind: 'system' },
+      maxDepth: params.nestedWorkerMaxDepth,
+      botConcurrency: resolveBotPolicy()
+    })
+  } catch (error) {
+    preparedBotSlot?.releasePendingSlot()
+    if (remoteRuntime && preparedBotSlot) {
+      void syncRemoteBotConcurrencyAllowances(remoteRuntime, preparedBotSlot.botId).catch(
+        () => undefined
+      )
+    }
+    throw error
+  }
+  preparedBotSlot?.releasePendingSlot()
 
   // Dev workers need orca-dev to reach the dev socket.
   const preamble = buildDispatchPreamble({
@@ -137,6 +180,11 @@ export async function dispatchTaskToWorker(params: {
       return 'dispatched-unobserved'
     }
     const updated = db.failDispatch(dispatch.id, err instanceof Error ? err.message : String(err))
+    if (remoteRuntime && preparedBotSlot) {
+      void syncRemoteBotConcurrencyAllowances(remoteRuntime, preparedBotSlot.botId).catch(
+        () => undefined
+      )
+    }
     if (updated?.status === 'circuit_broken') {
       params.onCircuitBroken(task.id)
     }

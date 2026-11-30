@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
@@ -31,7 +32,7 @@ export type RemoteOwnedRuntime = Pick<
   | 'readMachineName'
   | 'getRuntimeId'
   | 'notifyMessageArrived'
-> & { bots?: OrcaRuntimeService['bots'] }
+> & { bots?: { list(): Bot[] } }
 
 /**
  * Every call this Orca makes about a Run it coordinates on a paired server: as that Run's

@@ -9,6 +9,8 @@ type PeerBotAllowanceState = {
   known: boolean
   confirmedLimit: number | null
   confirmedRevision: number
+  reportedOccupiedSlots: number | null
+  reportedOccupiedRevision: number
   inFlight: Map<symbol, InFlightAllowance>
   /** Failed sends whose peer outcome is unknown; cleared once a higher revision confirms. */
   ambiguous: InFlightAllowance[]
@@ -43,6 +45,8 @@ function getOrCreatePeerAllowanceState(
       known: false,
       confirmedLimit: null,
       confirmedRevision: 0,
+      reportedOccupiedSlots: null,
+      reportedOccupiedRevision: 0,
       inFlight: new Map(),
       ambiguous: []
     }
@@ -119,21 +123,41 @@ export function finishRemoteBotAllowanceSend(
 }
 
 /**
+ * Records the live occupied Bot worker slot count reported by a paired server after applying an
+ * allowance update at `revision`, so Home does not reclaim slots still running on the peer.
+ */
+export function recordPeerReportedBotOccupiedSlots(
+  db: OrchestrationDb,
+  environmentId: string,
+  botId: string,
+  occupiedSlots: number | null,
+  revision = 0
+): void {
+  const state = getOrCreatePeerAllowanceState(db, environmentId, botId)
+  if (revision < state.reportedOccupiedRevision) {
+    return
+  }
+  state.reportedOccupiedSlots = occupiedSlots
+  state.reportedOccupiedRevision = revision
+}
+
+/**
  * Returns the conservative upper bound on the allowance a paired server may currently hold,
- * accounting for confirmed state, in-flight sends, and ambiguous timed-out sends.
+ * accounting for confirmed state, in-flight sends, ambiguous timed-out sends, and the peer's
+ * last reported live occupied slot count.
  */
 export function effectiveGrantedRemoteBotAllowance(
   db: OrchestrationDb,
   environmentId: string,
   botId: string
-): { known: boolean; limit: number | null } {
+): { known: boolean; limit: number | null; reportedOccupiedSlots: number | null } {
   const state = peerAllowancesByDb.get(db)?.get(peerAllowanceKey(environmentId, botId))
   if (!state) {
-    return { known: false, limit: null }
+    return { known: false, limit: null, reportedOccupiedSlots: null }
   }
   const hasUncertain = state.inFlight.size > 0 || state.ambiguous.length > 0
   if (!state.known && !hasUncertain) {
-    return { known: false, limit: null }
+    return { known: false, limit: null, reportedOccupiedSlots: state.reportedOccupiedSlots }
   }
   let maxLimit: number | null = state.known ? state.confirmedLimit : 0
   const fold = (candidate: number | null): void => {
@@ -151,7 +175,11 @@ export function effectiveGrantedRemoteBotAllowance(
   for (const entry of state.ambiguous) {
     fold(entry.limit)
   }
-  return { known: state.known, limit: maxLimit }
+  return {
+    known: state.known,
+    limit: maxLimit,
+    reportedOccupiedSlots: state.reportedOccupiedSlots
+  }
 }
 
 export function shouldSyncRemoteBotAllowance(
@@ -169,6 +197,13 @@ export function shouldSyncRemoteBotAllowance(
     return true
   }
   if (state.inFlight.size > 0 || state.ambiguous.length > 0) {
+    return true
+  }
+  if (
+    state.reportedOccupiedSlots !== null &&
+    desiredLimit !== null &&
+    state.reportedOccupiedSlots > desiredLimit
+  ) {
     return true
   }
   return state.confirmedLimit !== desiredLimit

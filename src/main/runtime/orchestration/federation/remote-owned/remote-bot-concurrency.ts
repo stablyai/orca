@@ -1,3 +1,4 @@
+import type { Bot } from '../../../../../shared/bot-types'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
 import { resolveBotWorkerConcurrencyPolicy } from '../../../../bots/bot-worker-limit'
@@ -16,6 +17,7 @@ import {
   finishRemoteBotAllowanceSend,
   getPendingLocalBotSlots,
   nextRemoteBotAllowanceRevision,
+  recordPeerReportedBotOccupiedSlots,
   shouldSyncRemoteBotAllowance
 } from './remote-bot-allowance-state'
 
@@ -26,11 +28,12 @@ export {
   finishRemoteBotAllowanceSend,
   getPendingLocalBotSlots,
   nextRemoteBotAllowanceRevision,
+  recordPeerReportedBotOccupiedSlots,
   shouldSyncRemoteBotAllowance
 }
 
 type BotPolicyRuntime = {
-  bots?: OrcaRuntimeService['bots']
+  bots?: { list(): Bot[] }
   getOrchestrationDispatchAuthority?: OrcaRuntimeService['getOrchestrationDispatchAuthority']
 }
 
@@ -150,20 +153,37 @@ export function effectivePeerBotConcurrency(
     }
   }
   const pendingLocal = getPendingLocalBotSlots(db, policy.botId)
-  const totalOccupied =
-    countOccupiedBotWorkerSlots(db, {
-      botId: policy.botId,
-      resolveLegacyBotId: policy.resolveLegacyBotId
-    }) + pendingLocal
-  const occupiedOutside =
-    countOccupiedBotWorkerSlots(db, {
-      botId: policy.botId,
-      excludeEnvironmentId: environmentId,
-      resolveLegacyBotId: policy.resolveLegacyBotId
-    }) + pendingLocal
-  const occupiedHere = Math.max(0, totalOccupied - occupiedOutside)
-  const remaining = Math.max(0, policy.limit - totalOccupied)
+  const persistedTotal = countOccupiedBotWorkerSlots(db, {
+    botId: policy.botId,
+    resolveLegacyBotId: policy.resolveLegacyBotId
+  })
+  const persistedOutside = countOccupiedBotWorkerSlots(db, {
+    botId: policy.botId,
+    excludeEnvironmentId: environmentId,
+    resolveLegacyBotId: policy.resolveLegacyBotId
+  })
   const openEnvIds = listOpenPeerEnvironmentIdsForBot(db, policy.botId, environmentId)
+  let unreportedOutside = 0
+  for (const otherEnvId of openEnvIds) {
+    if (otherEnvId === environmentId) {
+      continue
+    }
+    const granted = effectiveGrantedRemoteBotAllowance(db, otherEnvId, policy.botId)
+    if (granted.reportedOccupiedSlots === null) {
+      continue
+    }
+    const occupiedOutsideOther = countOccupiedBotWorkerSlots(db, {
+      botId: policy.botId,
+      excludeEnvironmentId: otherEnvId,
+      resolveLegacyBotId: policy.resolveLegacyBotId
+    })
+    const occupiedOnOther = Math.max(0, persistedTotal - occupiedOutsideOther)
+    unreportedOutside += Math.max(0, granted.reportedOccupiedSlots - occupiedOnOther)
+  }
+  const totalOccupied = persistedTotal + pendingLocal + unreportedOutside
+  const occupiedOutside = persistedOutside + pendingLocal + unreportedOutside
+  const occupiedHere = Math.max(0, persistedTotal - persistedOutside)
+  const remaining = Math.max(0, policy.limit - totalOccupied)
   const peerCount = Math.max(1, openEnvIds.length)
   const idx = openEnvIds.indexOf(environmentId)
   const extra =
