@@ -28,8 +28,8 @@ type RelayView = {
  *  them all, so no kept agent's tree outlives the daemon that owns it. */
 export class ProviderRelayWindowsJobs {
   private readonly held = new Map<string, HeldJob>()
-  /** Every adopted agent's exit, job or not, until its relay is retired. */
-  private readonly exits = new Map<string, Promise<void>>()
+  /** Asked again on each adopted agent's exit; each removes itself when it settles. */
+  private readonly exitWaiters = new Set<() => void>()
   /** A job refused a root once; this daemon's jobs can't be trusted to hold the next one. */
   private jobsRefused = false
 
@@ -62,7 +62,12 @@ export class ProviderRelayWindowsJobs {
     managed: ManagedProviderProcess,
     log: (event: string, details?: Record<string, unknown>) => void
   ): void {
-    this.exits.set(relayId, managed.exitPromise)
+    // One subscription per agent, however often a refused client asks again.
+    void managed.exitPromise.then(() => {
+      for (const waiter of this.exitWaiters) {
+        waiter()
+      }
+    })
     if (job.unassigned) {
       this.jobsRefused = true
       log('relay-unowned', { relayId, pid: managed.child.pid })
@@ -146,14 +151,29 @@ export class ProviderRelayWindowsJobs {
         void relay.close('brief').catch(() => {})
       }
     }
-    await waitAtMost(Promise.all(ending.map(([relayId]) => this.exits.get(relayId))), waitMs)
-    return ending.every(([, relay]) => !relay.live)
+    const allExited = (): boolean => ending.every(([, relay]) => !relay.live)
+    if (!allExited()) {
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          clearTimeout(timer)
+          this.exitWaiters.delete(check)
+          resolve()
+        }
+        const check = (): void => {
+          if (allExited()) {
+            done()
+          }
+        }
+        const timer = setTimeout(done, waitMs)
+        this.exitWaiters.add(check)
+      })
+    }
+    return allExited()
   }
 
   /** A retired relay's agent may have left processes behind; its job ends them once the agent's
    *  own close (which a live one is given) has run. */
   retire(relayId: string): void {
-    this.exits.delete(relayId)
     const held = this.held.get(relayId)
     if (!held) {
       return
@@ -167,7 +187,6 @@ export class ProviderRelayWindowsJobs {
   async dispose(closing: Promise<unknown>, waitMs: number): Promise<void> {
     const jobs = [...this.held.values()]
     this.held.clear()
-    this.exits.clear()
     await waitAtMost(Promise.all([closing, ...jobs.map(({ exited }) => exited)]), waitMs)
     for (const { job } of jobs) {
       job.terminate()
