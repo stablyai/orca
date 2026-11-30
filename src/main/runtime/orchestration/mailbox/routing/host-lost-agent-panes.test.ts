@@ -47,7 +47,7 @@ async function workerMailsLostCoordinator(saved: SleepingAgentSessionRecord, rew
       }
     })
   )
-  const resume = vi.fn<RuntimeNotifier['resumeSleepingAgents']>(async () => true)
+  const resume = vi.fn<NonNullable<RuntimeNotifier['resumeSleepingAgents']>>(async () => true)
   const members: Partial<RuntimeNotifier> = { resumeSleepingAgents: resume }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mail path calls only resumeSleepingAgents; every other member is a no-op.
   const notifier = new Proxy(members, {
