@@ -71,8 +71,8 @@ function wrapperTreeComplete(root: string): boolean {
 // Their entry paths (`getDaemonShellReadyWrapperPaths`) are a contract with older daemons: never move them.
 // `appWrapperRoot` arrives already validated (`validateAppShellWrapperRoot` in createOrAttach admission).
 function appFishStartupInit(root: string | undefined, emitReadyMarker: boolean): string | null {
-  // Only defines functions, so plain `source` (every fish version) matches the inline `-C` text.
-  return root ? `source ${quoteFish(getFishStartupInitPath(root, emitReadyMarker))}` : null
+  // `builtin source` bypasses any user-defined `source` function/alias and works on every fish version.
+  return root ? `builtin source ${quoteFish(getFishStartupInitPath(root, emitReadyMarker))}` : null
 }
 
 // fish single quotes treat `\\` and `\'` as escapes, unlike POSIX ones.

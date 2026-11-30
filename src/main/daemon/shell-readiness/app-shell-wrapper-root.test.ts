@@ -104,7 +104,7 @@ it.skipIf(process.platform === 'win32')(
     // fish collapses `\\` and `\'` even in single quotes, so both are escaped.
     const odd = writeTree(join(userData, 'shell-wrappers', "a\\\\b'c", 'shell-ready'))
     expect(await fishInit(odd)).toMatch(
-      /^source '.*\/a\\\\\\\\b\\'c\/shell-ready\/fish\/orca-startup-ready\.fish'$/
+      /^builtin source '.*\/a\\\\\\\\b\\'c\/shell-ready\/fish\/orca-startup-ready\.fish'$/
     )
   }
 )
