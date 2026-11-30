@@ -15,6 +15,7 @@ import {
   type ClipboardEventLike
 } from './native-chat-clipboard-payload'
 import { clipboardEventImageFile } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { isKnownRasterImageMimeType } from '../../../../../shared/file-preview/raster-image-preview-limits'
 import {
   nativeChatLocalAttachmentUnsupportedNotice,
   nativeChatWorktreeNotReadyNotice
@@ -95,7 +96,8 @@ export function useNativeChatComposerPaste({
       }
       setNotice(null)
       const macImage = copiesFiles && isMacPlatform() ? clipboardEventImageFile(event) : null
-      const macOwner = macImage ? resolveAttachmentOwner() : null
+      const macOwner =
+        macImage && isKnownRasterImageMimeType(macImage.type) ? resolveAttachmentOwner() : null
       // Finder events may hide file names; reserve chips before native clipboard reads so all outcomes settle the same operations across removals/unmounts.
       if (macImage && macOwner && ownerAcceptsClipboardImage(macOwner)) {
         const chips = startClipboardCandidateChips(macOwner, copiedFilePaths, macImage)
