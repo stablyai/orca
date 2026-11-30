@@ -270,6 +270,10 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   phoneDockKeyText: {
     textAlign: 'center'
   },
+  phoneDockCustomKeyText: {
+    flexShrink: 1,
+    minWidth: 0
+  },
   phoneDockKeyFocused: {
     outlineColor: colors.accentBlue,
     outlineStyle: 'solid',

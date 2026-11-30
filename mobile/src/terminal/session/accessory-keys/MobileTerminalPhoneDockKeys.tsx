@@ -343,7 +343,7 @@ export function MobileTerminalPhoneDockKeys({
               undefined,
               () => void prepareAccessoryPress({ bytes: custom.bytes }).tap(),
               {
-                style: (state) => [...keyStyle()(state), styles.customKey],
+                style: (state) => [keyStyle()(state), styles.customKey, { maxWidth: '100%' }],
                 onLongPress: () => {
                   if (touch.stillArmed(id)) {
                     triggerMediumImpact()
@@ -359,7 +359,7 @@ export function MobileTerminalPhoneDockKeys({
                   'Long press to delete this key'
                 )
               },
-              <Text style={styles.keyText} numberOfLines={1}>
+              <Text style={[styles.keyText, styles.phoneDockCustomKeyText]} numberOfLines={1}>
                 {custom.label}
               </Text>
             )
