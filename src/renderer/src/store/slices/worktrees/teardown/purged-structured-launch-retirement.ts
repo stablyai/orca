@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
+import { releaseRecordedStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
@@ -39,6 +40,7 @@ export function retirePurgedTabLaunches(
   for (const tab of unifiedTabs) {
     if (tab.contentType === 'agent-session') {
       forgetUnlistedCreatedChat(worktreeId, tab.entityId)
+      releaseRecordedStructuredAgentSessionSends(tab.entityId)
       retireStructuredAgentSessionReadOwner(
         tab.entityId,
         structuredAgentSessionTargetForHost(tab.executionHostId),
