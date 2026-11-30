@@ -11,6 +11,8 @@ import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft
 import { retireNativeChatSubagentViews } from '../subagents/native-chat-open-subagent'
 import { releaseRemovedChatTabsLater } from './native-chat-removed-tab-releaser'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
+import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { chatTabsShowingConversation } from './status/structured-agent-session-tabs'
 import { releaseUnusedStructuredReadOwner } from './structured/read/structured-agent-session-read-owner-registry'
 
@@ -30,11 +32,13 @@ export function retireNativeChatTab(tab: Tab, nextTabsByWorktree: TabsByWorktree
   if (showing[Symbol.iterator]().next().done) {
     retireNativeChatSubagentViews(chatPaneAddressTabId(tab.entityId))
     // A never-shown chat's owner has no holder to release it; a held one releases itself on unmount.
-    releaseUnusedStructuredReadOwner(
-      tab.entityId,
-      structuredAgentSessionTargetForHost(tab.executionHostId ?? null),
-      tab.executionHostId ?? ''
-    )
+    const target = structuredAgentSessionTargetForHost(tab.executionHostId ?? null)
+    releaseUnusedStructuredReadOwner(tab.entityId, target, tab.executionHostId ?? '')
+    if (target) {
+      // Render-time registrations of a chat that may never have been shown, so no effect cleanup frees them.
+      forgetStructuredSessionSelection(tab.entityId, target)
+      disposeOrchestrationSessionWorkers(target, tab.entityId)
+    }
   }
 }
 

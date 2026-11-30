@@ -147,6 +147,27 @@ function isMethodNotFound(error: unknown): boolean {
   return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
 }
 
+/** Disposes a removed chat's feed: stops its poll and deletes it from the registry. */
+export function disposeOrchestrationSessionWorkers(
+  target: RuntimeClientTarget,
+  sessionId: string
+): void {
+  const key = feedKey(target, sessionId)
+  const feed = feeds.get(key)
+  if (!feed) {
+    return
+  }
+  feeds.delete(key)
+  if (feed.timer) {
+    clearTimeout(feed.timer)
+    feed.timer = null
+  }
+}
+
+export function orchestrationSessionWorkersFeedCountForTests(): number {
+  return feeds.size
+}
+
 /** A new transcript row may be the command that started a worker; only an older host, which
  *  announces no worker events, needs the re-read. */
 export function rereadOrchestrationSessionWorkersOnNewRow(
