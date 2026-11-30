@@ -14,8 +14,6 @@ import {
 } from './orchestration-db-open-protocol'
 
 const WORKER_ENTRY_FILENAME = 'orchestration-db-open-entry.js'
-// A synchronous first use waits for the thread's migration; past this it fails rather than race it.
-const SYNC_WAIT_CAP_MS = 2 * 60_000
 // A launch that never uses the database stops holding it open after this.
 const UNUSED_RELEASE_MS = 120_000
 
@@ -23,25 +21,29 @@ export type OrchestrationDbStartupOpen = {
   /** Settles, never rejects, once the thread has finished, failed or exited. */
   readonly settled: Promise<void>
   /** For a synchronous first use before `settled`: claims the open for main when the thread has not
-   *  begun it, otherwise blocks until the thread's open is done. Throws the thread's failure to the caller
-   *  that waited for it (one lock wait, as before), or past the wait cap. */
+   *  begun it, otherwise blocks until the thread's open is done, however long its migration takes, as
+   *  main's own open did. Throws the thread's failure to the caller that waited (one lock wait, as before). */
   waitSync(): void
   /** Once main's own connection is open, or at quit: the thread closes its connection and exits. */
   release(): Promise<void>
 }
 
+function spawnOpenThread(data: OrchestrationDbOpenData): Worker {
+  return spawnWorkerThread(
+    resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_ENTRY_FILENAME),
+    { name: 'orca-orchestration-db-open', workerData: data }
+  )
+}
+
 /** Null when the thread cannot start; main then opens as before. */
-export function startOrchestrationDbStartupOpen(path: string): OrchestrationDbStartupOpen | null {
+export function startOrchestrationDbStartupOpen(
+  path: string,
+  spawn: (data: OrchestrationDbOpenData) => Worker = spawnOpenThread
+): OrchestrationDbStartupOpen | null {
   const state = new Int32Array(new SharedArrayBuffer(4))
   let worker: Worker
   try {
-    worker = spawnWorkerThread(
-      resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_ENTRY_FILENAME),
-      {
-        name: 'orca-orchestration-db-open',
-        workerData: { path, state } satisfies OrchestrationDbOpenData
-      }
-    )
+    worker = spawn({ path, state })
   } catch (error) {
     console.warn('[orchestration] database open thread did not start; main opens it', error)
     return null
@@ -92,10 +94,7 @@ export function startOrchestrationDbStartupOpen(path: string): OrchestrationDbSt
       }
       const startedAt = performance.now()
       while (Atomics.load(state, 0) === OPEN_STATE.THREAD_OPENING) {
-        if (performance.now() - startedAt > SYNC_WAIT_CAP_MS) {
-          throw new Error('The orchestration database is still opening on its startup thread.')
-        }
-        Atomics.wait(state, 0, OPEN_STATE.THREAD_OPENING, 1000)
+        Atomics.wait(state, 0, OPEN_STATE.THREAD_OPENING)
       }
       console.warn(
         `[orchestration] a first use waited ${Math.round(performance.now() - startedAt)} ms for the database open thread`

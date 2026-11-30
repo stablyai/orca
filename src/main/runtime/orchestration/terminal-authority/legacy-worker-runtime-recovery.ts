@@ -264,6 +264,8 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   async reconcileLegacyWorkerTerminals(
     options: { connectionId?: string; materializeRenderer?: boolean } = {}
   ): Promise<LegacyWorkerTerminalRecoveryResult> {
+    // Its plan reads the database synchronously; a startup migration finishes first, off this loop.
+    await this.orchestrationDbStartupOpened()
     return this.legacyWorkerRecovery.reconcile(options)
   }
 
