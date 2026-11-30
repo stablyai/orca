@@ -29,7 +29,7 @@ afterEach(() => {
 })
 
 describe('runtime ends across an OS reboot', () => {
-  it('names the reboot only for a run older than this boot', () => {
+  it('names the reboot only for a quit older than this boot', () => {
     const ends = readAgentSessionRuntimeEnds(
       stateWith({
         'unended-before-boot': { startedAt: BOOTED_AT - HOUR },
@@ -46,15 +46,15 @@ describe('runtime ends across an OS reboot', () => {
       BOOTED_AT
     )
     expect(Object.fromEntries(ends ?? [])).toEqual({
-      // Where a crash ends the agents too, the crash is what cut the reply.
-      'unended-before-boot': process.platform === 'win32' ? 'crash' : 'reboot',
+      // No end recorded: the crash may have come long before the reboot.
+      'unended-before-boot': 'crash',
       'unended-this-boot': 'crash',
       'shutdown-quit': 'reboot',
       'quit-this-boot': 'update'
     })
   })
 
-  it('keeps a long-ago quit as a quit where a quit ends the agents', () => {
+  it('keeps a long-ago quit as a quit', () => {
     const ends = readAgentSessionRuntimeEnds(
       stateWith({
         old: {
@@ -64,7 +64,7 @@ describe('runtime ends across an OS reboot', () => {
       }),
       BOOTED_AT
     )
-    // A kept agent outlives the quit and dies with the machine; elsewhere the quit cut it.
-    expect(ends?.get('old')).toBe(process.platform === 'win32' ? 'quit' : 'reboot')
+    // The quit may have ended the agents itself; the reboot came hours later.
+    expect(ends?.get('old')).toBe('quit')
   })
 })

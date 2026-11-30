@@ -1,6 +1,6 @@
 // One file per runtime avoids cross-process read/modify/write loss; record start plus graceful quit/update.
 // Only a recorded start without end implies crash; missing/unreadable/pruned records leave cause unknown.
-// A run older than this boot ended with the machine: its agents died in the reboot, not by Orca.
+// A quit just before this boot was the OS restarting: its agents died in the reboot, not by Orca.
 
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -24,10 +24,8 @@ const MAX_RUNTIME_RECORD_BYTES = 4 * 1024
 // Reap temp files left by writers dying before rename.
 const STALE_TEMP_FILE_MS = 60_000
 const RECORD_FILE = /^([A-Za-z0-9-]{1,64})\.json$/
-// Boot time from uptime drifts by the clock's resolution; a reboot moves it far more. A run with
-// no end may have started just before a clock sync, so it needs the wider margin.
-const BOOT_TOLERANCE_MS = 60_000
-// A recorded quit is at most seconds from its boot when the OS restart quit Orca.
+// Boot time from uptime drifts by the clock's resolution; a recorded quit is at most seconds from
+// its boot when the OS restart quit Orca.
 const QUIT_BOOT_TOLERANCE_MS = 5_000
 // A quit this close before the boot was the OS shutting Orca down on its way to restarting.
 const SHUTDOWN_BEFORE_BOOT_MS = 10 * 60_000
@@ -128,24 +126,18 @@ export function systemBootedAt(now = Date.now()): number {
   return now - uptime() * 1000
 }
 
-/** What cut a run's agents: a reboot after a run whose agents outlive Orca, or right after a quit
- *  (the OS shutting Orca down); otherwise what the run recorded. */
+/** A quit just before this boot was the OS restarting: that cut its agents. Any other end keeps
+ *  what the run recorded, since a crash or an earlier quit may have ended agents the run held. */
 export function agentSessionRuntimeEndAcrossBoot(
   reading: RecordReading,
-  bootedAt: number,
-  agentsOutliveQuit: boolean
+  bootedAt: number
 ): AgentSessionOrcaStopCause | undefined {
   const { end } = reading
-  // Where a crash ends the agents too, a later reboot cut nothing.
-  if (end?.cause === 'crash') {
-    return agentsOutliveQuit && reading.startedAt < bootedAt - BOOT_TOLERANCE_MS
-      ? 'reboot'
-      : 'crash'
-  }
   if (
+    end?.cause !== 'crash' &&
     end?.at !== undefined &&
     end.at < bootedAt - QUIT_BOOT_TOLERANCE_MS &&
-    (agentsOutliveQuit || bootedAt - end.at <= SHUTDOWN_BEFORE_BOOT_MS)
+    bootedAt - end.at <= SHUTDOWN_BEFORE_BOOT_MS
   ) {
     return 'reboot'
   }
@@ -187,10 +179,7 @@ function readRecordedEnd(
       readNodeFileSyncWithinLimit(path, MAX_RUNTIME_RECORD_BYTES).buffer.toString('utf8'),
       runtime
     )
-    // Only where the terminal host keeps agents does a quit leave them running for a reboot to end.
-    return reading
-      ? agentSessionRuntimeEndAcrossBoot(reading, bootedAt, process.platform !== 'win32')
-      : undefined
+    return reading ? agentSessionRuntimeEndAcrossBoot(reading, bootedAt) : undefined
   } catch {
     return undefined
   }

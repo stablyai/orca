@@ -1,5 +1,7 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   hasAttachedProviderRelay,
+  attachedProviderRelayChild,
   providerRelayRunLiveness,
   withProviderRelayRebind
 } from '../../../provider-relay/app-provider-relays'
@@ -7,6 +9,21 @@ import type { StructuredAgentSessionAttachContext } from '../acquisition/structu
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
 import { startStructuredAgentSessionAgentForOperation } from './structured-agent-session-agent-start'
 import { forgetIdleProviderRelayRunVerdict } from '../../../provider-relay/provider-relay-launch-inventory'
+
+/** A reattached agent that had already ended: settles once its replay reached the chat and its
+ *  end followed. Null for a live agent. */
+function endedAgentReplay(sessionId: string): Promise<void> | null {
+  const child = attachedProviderRelayChild(sessionId)
+  if (!child?.attachResult?.exit) {
+    return null
+  }
+  return child.exited !== null
+    ? Promise.resolve()
+    : new Promise((resolve) => child.once('exit', () => resolve()))
+}
+
+/** Long enough for a full spool to reach the chat; a stuck reader then frees its slot. */
+const ENDED_REPLAY_WAIT_MS = 120_000
 
 /** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all. */
 export type KeptAgentRebind = 'attached' | 'unresolved' | 'gone'
@@ -37,6 +54,12 @@ async function rebind(
     return startStructuredAgentSessionAgentForOperation(context, sessionId)
   })
   if (hasAttachedProviderRelay(sessionId)) {
+    // An ended agent's replay holds this rebind's slot until it lands, so launch never holds more
+    // unread output at once than its few rebind slots.
+    const replay = endedAgentReplay(sessionId)
+    if (replay) {
+      await withTimeout(replay, ENDED_REPLAY_WAIT_MS, undefined)
+    }
     return 'attached'
   }
   if (!outcome.ok) {
