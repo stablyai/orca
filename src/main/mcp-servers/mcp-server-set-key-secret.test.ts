@@ -54,6 +54,11 @@ it('keeps one key per daemon start across restarts on a keyring-less host', asyn
   // A new daemon start (new nonce, even with the same token file) rotates the key.
   expect(await keyAfterRestart({ ...start, launchNonce: 'nonce-b' })).not.toBe(kept)
   expect(await keyAfterRestart({ ...start, token: 'token-b' })).not.toBe(kept)
+  // An unreadable token gives this run one key for that start, however many launches ask.
+  _resetMcpServerSetKeySecretForTests()
+  routeTo({ launchNonce: 'nonce-c', token: '' })
+  const unreadable = await mcpServerSetKey(servers)
+  expect(await mcpServerSetKey(servers)).toBe(unreadable)
   // With no daemon, the key is this run's alone.
   expect(await keyAfterRestart(null)).not.toBe(await keyAfterRestart(null))
 })

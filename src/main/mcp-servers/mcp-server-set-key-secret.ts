@@ -16,7 +16,11 @@ const DAEMON_START_KEY_INFO = 'orca mcp-server-set-key v1'
 let secret: Promise<Buffer | null> | null = null
 let runOnly: Buffer | null = null
 /** Only the current daemon start's key: a replaced start's agents read as changed anyway. */
-let daemonStartKey: { nonce: string; key: Promise<Buffer | null> } | null = null
+let daemonStartKey: {
+  nonce: string
+  key: Promise<Buffer | null>
+  unreadable: Promise<Buffer>
+} | null = null
 
 /**
  * This install's key for `mcpServerSetKey`: 32 random bytes kept in userData sealed by the OS
@@ -40,23 +44,18 @@ async function daemonStartSecret(): Promise<Buffer> {
   if (client && nonce) {
     // One read per daemon start, shared by concurrent launches.
     if (daemonStartKey?.nonce !== nonce) {
-      daemonStartKey = { nonce, key: deriveDaemonStartKey(client.tokenPath, nonce) }
+      const key = deriveDaemonStartKey(client.tokenPath, nonce)
+      daemonStartKey = { nonce, key, unreadable: key.then(() => randomBytes(32)) }
     }
-    const pending = daemonStartKey
-    const key = await pending.key
-    if (key) {
-      return key
-    }
-    // An unreadable token is asked again by the next launch.
-    if (daemonStartKey === pending) {
-      daemonStartKey = null
-    }
+    // A token this run can't read gets one random key for that start, kept for the run: every
+    // launch of the start agrees, so none reads another's agent as changed.
+    return (await daemonStartKey.key) ?? (await daemonStartKey.unreadable)
   }
   runOnly ??= randomBytes(32)
   return runOnly
 }
 
-/** Null when the token can't be read: that launch gets this run's own key. */
+/** Null when the token can't be read: that start gets this run's own key for it. */
 async function deriveDaemonStartKey(tokenPath: string, nonce: string): Promise<Buffer | null> {
   try {
     const token = (await readFile(tokenPath, 'utf8')).trim()
