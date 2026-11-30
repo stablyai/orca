@@ -27,6 +27,7 @@ export type UiWindowApi = {
     forStructuredChat?: boolean
     /** Web client only: the paste event's picture, since insecure origins have no async clipboard. */
     eventImage?: Blob
+    eventImageBytes?: Uint8Array
   }) => Promise<string | null>
   /** Saves paste text on the execution host so the agent can read it. */
   savePastedTextAsFile: (args: {

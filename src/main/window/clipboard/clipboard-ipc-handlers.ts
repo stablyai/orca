@@ -51,7 +51,7 @@ import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-fi
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
-import { readClipboardNativeImage } from './clipboard-native-image'
+import { decodeClipboardImageBytes, readClipboardNativeImage } from './clipboard-native-image'
 import { clipboardImagePngBytes, encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 import {
   ClipboardPublisherBusyError,
@@ -187,16 +187,17 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
+      const capturedImage = decodeClipboardImageBytes(args?.eventImageBytes)
       const reader = clipboardFormatSnapshot()
-      const source = await readClipboardImageSource(reader)
-      if (!source) {
+      const source = capturedImage ? null : await readClipboardImageSource(reader)
+      if (!capturedImage && !source) {
         return null
       }
-      const image = await readClipboardNativeImage(reader)
+      const image = capturedImage ?? (await readClipboardNativeImage(reader))
       let png: Buffer | null = null
       if (!image.isEmpty()) {
         png = await encodeClipboardNativeImagePng(image)
-      } else if (source.windowsFileFormats) {
+      } else if (source?.windowsFileFormats) {
         png = await readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
           createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
           openFile: (filePath) => open(filePath, 'r')
