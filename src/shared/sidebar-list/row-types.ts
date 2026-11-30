@@ -49,8 +49,6 @@ export type GroupHeaderRow = {
   repeated?: true
   hostWorktreeCounts?: ReadonlyMap<ExecutionHostId, number>
   hostWorktreeIds?: ReadonlyMap<ExecutionHostId, readonly string[]>
-  /** A project group's workspaces per host; its count and hostWorktreeCounts count projects and folders. */
-  hostWorkspaceCounts?: ReadonlyMap<ExecutionHostId, number>
   worktreeIds?: readonly string[]
 }
 

@@ -6,11 +6,9 @@ import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { cloneDefaultWorkspaceStatuses } from '../../workspace/status/workspace-statuses'
 import { planSidebarRows } from '../sidebar-row-plan'
-import {
-  addHostSectionRows,
-  type HostSectionOption,
-  type HostSectionRow
-} from './host-section-rows'
+import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
+import { renderSidebarFeedRows } from '../feed/sidebar-feed-rows'
+import type { HostSectionOption, HostSectionRow } from './host-section-rows'
 
 const repo = (id: string, overrides: Partial<Repo> = {}): Repo => ({
   id,
@@ -22,6 +20,7 @@ const repo = (id: string, overrides: Partial<Repo> = {}): Repo => ({
 })
 
 const worktree = (owner: Repo): Worktree => ({
+  ...(owner.connectionId ? { hostId: `ssh:${owner.connectionId}` } : {}),
   id: `${owner.id}::/w/${owner.id}1`,
   repoId: owner.id,
   path: `/w/${owner.id}1`,
@@ -95,15 +94,18 @@ const describeRow = (row: HostSectionRow): string => {
   }
 }
 
-// Group "outer" holds ssh project b and group "inner" (local project e, empty project z, folder f).
+// Group "outer" holds ssh project b and group "inner": local project e, ssh project d, empty
+// project z and folder f. d1 is a lineage child of e1, so it sits in the local section with e1.
 const repos = [
   repo('a'),
   repo('b', { connectionId: 'box', projectGroupId: 'outer' }),
   repo('c', { connectionId: 'box' }),
   repo('e', { projectGroupId: 'inner' }),
+  repo('d', { connectionId: 'box', projectGroupId: 'inner' }),
   repo('z', { projectGroupId: 'inner' })
 ]
 const worktrees = repos.filter((owner) => owner.id !== 'z').map(worktree)
+const [e1, d1] = [worktrees[3], worktrees[4]]
 const plan = planSidebarRows({
   groupBy: 'repo',
   sortBy: 'smart',
@@ -114,8 +116,9 @@ const plan = planSidebarRows({
   workspaceStatuses: cloneDefaultWorkspaceStatuses(),
   projectOrderBy: 'manual',
   lineageById: {},
+  lineageParentIdentities: new Map([[getWorktreeHostIdentity(d1), getWorktreeHostIdentity(e1)]]),
   worktreeMap: new Map(worktrees.map((entry) => [entry.id, entry])),
-  nestLineage: false,
+  nestLineage: true,
   projectGroups: [group('outer', { tabOrder: 1 }), group('inner', { parentGroupId: 'outer' })],
   placeholderRepoIds: new Set(['z']),
   importedWorktreesByRepo: new Map(),
@@ -128,24 +131,26 @@ const plan = planSidebarRows({
 })
 
 const sectionRows = (collapsedGroups: string[]): string[] =>
-  addHostSectionRows({
-    rows: plan.render(new Set(collapsedGroups)),
-    hostOptions: [host('local'), host('ssh:box')],
-    workspaceHostScope: 'all',
-    visibleWorkspaceHostIds: ['local', 'ssh:box'],
-    defaultHostId: 'local',
-    localHostLabel: 'local',
-    preferProjectGrouping: true
-  }).map(describeRow)
+  renderSidebarFeedRows(
+    { plan, orderedHostOptions: [host('local'), host('ssh:box')], hostScoped: true },
+    {
+      workspaceHostScope: 'all',
+      visibleWorkspaceHostIds: ['local', 'ssh:box'],
+      defaultHostId: 'local',
+      localHostLabel: 'local'
+    },
+    new Set(collapsedGroups)
+  ).sectionRows.map(describeRow)
 
 it('keeps a collapsed project group in each host section it spans, where it sits expanded', () => {
   expect(sectionRows([])).toEqual([
-    'host:local#3',
+    'host:local#4',
     'project-group:outer',
     'project-group:inner',
     'f',
     'repo:e',
     'e1',
+    'd1',
     'repo:z',
     'repo:a',
     'a1',
@@ -156,9 +161,9 @@ it('keeps a collapsed project group in each host section it spans, where it sits
     'repo:c',
     'c1'
   ])
-  // Collapsing hides only the group's contents; host badges still count its workspaces.
+  // Collapsing hides only the group's contents; host badges still count them where they sit.
   expect(sectionRows(['project-group:outer'])).toEqual([
-    'host:local#3',
+    'host:local#4',
     'project-group:outer',
     'repo:a',
     'a1',
@@ -168,7 +173,7 @@ it('keeps a collapsed project group in each host section it spans, where it sits
     'c1'
   ])
   expect(sectionRows(['project-group:inner'])).toEqual([
-    'host:local#3',
+    'host:local#4',
     'project-group:outer',
     'project-group:inner',
     'repo:a',
