@@ -182,7 +182,7 @@ export class ClaudeForkedCommandReports {
   private admit(id: string, message: Record<string, unknown>): void {
     const selection = this.deps.taskInvocations.selection(message, id)
     const route = this.deps.route()
-    const epoch = this.deps.sink.journalEpoch?.() ?? null
+    const epoch = this.deps.sink.optionalRoom?.(0, 0)?.epoch ?? null
     if (
       !isClaudeForkedCommandTask(message) ||
       !selection?.current ||
@@ -228,7 +228,7 @@ export class ClaudeForkedCommandReports {
       route.providerSessionId === followed.route.providerSessionId &&
       route.projectsDir === followed.route.projectsDir &&
       route.cwd === followed.route.cwd &&
-      this.deps.sink.journalEpoch?.() === followed.epoch
+      this.deps.sink.optionalRoom?.(0, 0)?.epoch === followed.epoch
     )
   }
 

@@ -108,7 +108,7 @@ afterEach(() => {
 let route: { projectsDir: string; cwd: string; providerSessionId: string } | null
 
 function chat() {
-  const sink = { ...journal.sink, journalEpoch: () => 'e' }
+  const sink = { ...journal.sink, optionalRoom: () => ({ epoch: 'e', fits: true }) }
   const translator = createClaudeJournalTranslator({
     sink,
     forkedCommands: { sink, route: () => route, writable: () => true }

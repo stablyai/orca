@@ -90,14 +90,19 @@ export class StructuredAgentSessionSinkQueue {
   onJournalBound = (listener: () => void): (() => void) =>
     this.boundListeners.add(listener, this.closed)
 
-  /** Whether optional work this size fits now, without startup queueing or reaching a pause mark. */
-  hasHeadroom = (bytes: number, operations: number): boolean =>
-    this.target !== null &&
-    this.hasBoundReadingControl &&
-    !this.closed &&
-    !this.readingPaused &&
-    this.queuedBytes + bytes < this.deps.watermarks.pauseQueuedBytes &&
-    this.queuedOperations + operations < this.deps.watermarks.pauseQueuedOperations
+  /** The epoch a resolved step is written in, and whether optional work this size fits now,
+   *  without startup queueing or reaching a pause mark. */
+  optionalRoom = (bytes: number, operations: number): { epoch: string; fits: boolean } | null =>
+    this.target === null || this.closed || this.failure !== null
+      ? null
+      : {
+          epoch: this.target.journal.physicalCursor().epoch,
+          fits:
+            this.hasBoundReadingControl &&
+            !this.readingPaused &&
+            this.queuedBytes + bytes < this.deps.watermarks.pauseQueuedBytes &&
+            this.queuedOperations + operations < this.deps.watermarks.pauseQueuedOperations
+        }
 
   journalHistory = (): StructuredAgentSessionHistoryJournal | null => this.target?.journal ?? null
 

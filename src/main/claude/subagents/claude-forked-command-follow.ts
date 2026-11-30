@@ -42,6 +42,16 @@ export type ClaudeForkedRow = {
   identity: AgentJournalItemIdentity
   body: AgentJournalItemBody
   change: 'open' | 'close' | 'update'
+  /** Its reserved size, measured once so a held batch is not measured again on each retry. */
+  bytes: number
+}
+
+function forkedRow(
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  change: ClaudeForkedRow['change']
+): ClaudeForkedRow {
+  return { identity, body, change, bytes: estimateStructuredAgentSessionItemBytes(identity, body) }
 }
 
 export type ClaudeFollowedFork = {
@@ -154,11 +164,13 @@ export function projectClaudeFollowedFork(
       for (const call of parsed.calls) {
         if (!followed.calls.has(call.id) && followed.calls.size < MAX_OPEN_CALLS) {
           followed.calls.set(call.id, call)
-          rows.push({
-            identity: claudeToolIdentity(scope.sessionId, call.id),
-            body: claudeToolBody({ tool: call }),
-            change: 'open'
-          })
+          rows.push(
+            forkedRow(
+              claudeToolIdentity(scope.sessionId, call.id),
+              claudeToolBody({ tool: call }),
+              'open'
+            )
+          )
         }
       }
       continue
@@ -168,11 +180,13 @@ export function projectClaudeFollowedFork(
       const tool = followed.calls.get(result.toolUseId)
       if (tool) {
         followed.calls.delete(result.toolUseId)
-        rows.push({
-          identity: claudeToolIdentity(scope.sessionId, result.toolUseId),
-          body: claudeToolBody({ tool, result }),
-          change: 'close'
-        })
+        rows.push(
+          forkedRow(
+            claudeToolIdentity(scope.sessionId, result.toolUseId),
+            claudeToolBody({ tool, result }),
+            'close'
+          )
+        )
       }
     }
   }
@@ -189,11 +203,13 @@ export function claudeFollowedForkReport(
       ? followed.candidate.report(NATIVE_CHAT_SUBAGENT_RESULT_PRESENTATION)
       : null
   const sessionId = followed.route.providerSessionId
-  return (report ?? []).map((row) => ({
-    identity: claudeMessageIdentity({ sessionId, uuid: row.uuid }),
-    body: { kind: 'message', role: 'assistant', blocks: row.blocks },
-    change: 'update'
-  }))
+  return (report ?? []).map((row) =>
+    forkedRow(
+      claudeMessageIdentity({ sessionId, uuid: row.uuid }),
+      { kind: 'message', role: 'assistant', blocks: row.blocks },
+      'update'
+    )
+  )
 }
 
 /** Admits every row within the journal's existing headroom: `held` leaves them for a retry,
@@ -207,18 +223,15 @@ export function writeClaudeForkedRows(
   if (!revise) {
     return 'refused'
   }
-  const sized = rows.map((row) => ({
-    row,
-    bytes: estimateStructuredAgentSessionItemBytes(row.identity, row.body)
-  }))
-  const bytes = sized.reduce((total, entry) => total + entry.bytes, 0)
-  if (sink.hasHeadroom && !sink.hasHeadroom(bytes, sized.length + 1)) {
+  const bytes = rows.reduce((total, row) => total + row.bytes, 0)
+  const room = sink.optionalRoom?.(bytes, rows.length + 1)
+  if (room && !room.fits) {
     return 'held'
   }
   const options = { ...followed.linkage, turnScope: followed.turnScope }
-  for (const { row, bytes: reserved } of sized) {
-    const resolution = { kind: 'guarded-item' as const, ...row, epoch: followed.epoch }
-    if (!revise(reserved, resolution, options).accepted) {
+  for (const { identity, body, change, bytes: reserved } of rows) {
+    const resolution = { kind: 'guarded-item' as const, identity, body, change }
+    if (!revise(reserved, { ...resolution, epoch: followed.epoch }, options).accepted) {
       return 'refused'
     }
   }
