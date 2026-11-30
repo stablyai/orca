@@ -7,7 +7,6 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldFocusMobileDriverAction } from '../mobile-driver/mobile-driver-overlay-focus'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
-import { withdrawCodexPaneAccountRestart } from './codex-account-restart-stop'
 
 function isInsideHiddenTree(element: HTMLElement): boolean {
   return element.closest('[aria-hidden="true"], [hidden], [inert]') !== null
@@ -16,7 +15,6 @@ function isInsideHiddenTree(element: HTMLElement): boolean {
 type RestartNotice = {
   previousAccountLabel: string
   nextAccountLabel: string
-  restartBlockedBy?: 'manual'
 }
 
 export default function CodexRestartChip({
@@ -43,7 +41,6 @@ export default function CodexRestartChip({
 
   const handleDismiss = (): void => {
     useAppStore.getState().dismissCodexRestartNotices([ptyId])
-    withdrawCodexPaneAccountRestart(ptyId)
     onReturnFocus()
     // Clear the persisted launch record too, or startup recreates this answered renderer notice.
     void window.api.codexAccounts.forgetStalePanes({ ptyIds: [ptyId] }).catch((err: unknown) => {
@@ -82,7 +79,6 @@ function LoudRestartOverlay({
   const titleId = useId()
   const bodyId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
-  const manual = restartNotice.restartBlockedBy === 'manual'
 
   // Focus only if the user is not typing elsewhere. Focus the dialog, never Restart, so Space/Enter cannot destroy an unchosen session (#10863).
   useEffect(() => {
@@ -161,34 +157,18 @@ function LoudRestartOverlay({
           </div>
         </div>
         <div id={bodyId} className="text-sm leading-relaxed text-muted-foreground">
-          {manual
-            ? // This pane's shell still carries the old account's CODEX_HOME, and after an unknown
-              // stop there may be no Codex left to exit: only a new pane is on the new account.
-              t(
-                'auto.components.CodexRestartChip.5b8e1d2f40',
-                'Close this pane and start Codex in a new one.'
-              )
-            : t('auto.components.CodexRestartChip.9375620cc3', 'Restart to use {{value0}}.', {
-                value0: restartNotice.nextAccountLabel
-              })}
+          {t('auto.components.CodexRestartChip.9375620cc3', 'Restart to use {{value0}}.', {
+            value0: restartNotice.nextAccountLabel
+          })}
         </div>
         <div className="mt-1 flex flex-wrap justify-end gap-2">
-          {manual ? (
-            // Restart would only be refused again on a route Orca cannot stop safely.
-            <Button type="button" variant="default" size="sm" onClick={onDismiss}>
-              {t('auto.components.CodexRestartChip.7f2e9b4c10', 'Dismiss')}
-            </Button>
-          ) : (
-            <>
-              <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
-                {t('auto.components.CodexRestartChip.6133594b12', 'Keep old account')}
-              </Button>
-              <Button type="button" variant="default" size="sm" onClick={onRestart}>
-                <RefreshCw />
-                {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
-              </Button>
-            </>
-          )}
+          <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
+            {t('auto.components.CodexRestartChip.6133594b12', 'Keep old account')}
+          </Button>
+          <Button type="button" variant="default" size="sm" onClick={onRestart}>
+            <RefreshCw />
+            {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
+          </Button>
         </div>
       </div>
     </div>

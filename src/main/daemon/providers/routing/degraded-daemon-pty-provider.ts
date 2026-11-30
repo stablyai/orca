@@ -1,6 +1,7 @@
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
+import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { combineUnsubscribes } from './combine-unsubscribes'
 import { DegradedDaemonListeners } from './degraded-daemon-listeners'
@@ -116,8 +117,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   supportsFencedTermination = (id: string): boolean =>
     this.ownerRecovery.getVerifiedRoute(id)?.supportsFencedTermination?.(id) === true
 
-  killFenced: NonNullable<IPtyProvider['killFenced']> = (request, options) =>
-    terminateResolvedDaemonSession(request, options, () =>
+  killFenced = (request: PtyFencedTerminationRequest) =>
+    terminateResolvedDaemonSession(request, () =>
       this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
     )
 

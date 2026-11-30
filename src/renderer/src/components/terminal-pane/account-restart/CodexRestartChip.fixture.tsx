@@ -2,17 +2,12 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import CodexRestartChip from './CodexRestartChip'
 
 // Invented accounts; the overlay sits over a pane-sized box as it does over a live terminal.
-function notice(
-  previousAccountLabel: string,
-  nextAccountLabel: string,
-  restartBlockedBy?: 'manual'
-) {
+function notice(previousAccountLabel: string, nextAccountLabel: string) {
   return {
     codexRestartNoticeByPtyId: {
       'fixture-pty': {
         previousAccountLabel,
-        nextAccountLabel,
-        ...(restartBlockedBy ? { restartBlockedBy } : {})
+        nextAccountLabel
       }
     }
   }
@@ -47,14 +42,8 @@ export const accountSwitchedLongLabels = defineFixture({
   render: () => <Pane />
 })
 
-export const manualRestart = defineFixture({
-  width: 960,
-  store: notice('dana@example.com', 'robin@example.org', 'manual'),
-  render: () => <Pane />
-})
-
-export const manualRestartNarrow = defineFixture({
+export const accountSwitchedNarrowLongEmail = defineFixture({
   width: 360,
-  store: notice('dana@example.com', 'robin@example.org', 'manual'),
+  store: notice('a.very.long.name@example-company.com', 'acct-b@example.com'),
   render: () => <Pane />
 })

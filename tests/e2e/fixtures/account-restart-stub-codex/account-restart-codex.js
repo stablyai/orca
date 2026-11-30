@@ -4,6 +4,7 @@
 // and echoes submitted input so the spec can see which process receives keystrokes.
 const fs = require('node:fs')
 const path = require('node:path')
+const { randomUUID } = require('node:crypto')
 
 const READY_MARKER = 'ACCOUNT_RESTART_STUB_READY'
 const SUBMITTED_MARKER = 'ACCOUNT_RESTART_STUB_SUBMITTED'
@@ -23,16 +24,18 @@ if (argv[0] === 'app-server') {
 if (!process.stdin.isTTY) {
   process.exit(0)
 }
-const resumeIndex = argv.indexOf('resume')
-const threadId =
-  resumeIndex !== -1 && argv[resumeIndex + 1]
-    ? argv[resumeIndex + 1]
-    : process.env.ORCA_E2E_RESTART_THREAD_ID || '00000000-0000-4000-8000-0000000000e2'
 const userData = process.env.ORCA_E2E_USER_DATA_DIR
 const plannedHome = process.env.CODEX_HOME
+const initialLaunch = plannedHome === path.join(userData, 'codex-accounts', 'acct-a', 'home')
+const resumeIndex = argv.indexOf('resume')
+const resumeThreadId = resumeIndex === -1 ? null : argv[resumeIndex + 1]
+if (resumeIndex !== -1 && !resumeThreadId) {
+  throw new Error('The fixture requires an explicit resume thread ID')
+}
+const threadId =
+  resumeThreadId ?? (initialLaunch ? process.env.ORCA_E2E_RESTART_THREAD_ID : randomUUID())
 const codexHome =
-  process.env.ORCA_E2E_RESTART_CUSTOM_HOME === '1' &&
-  plannedHome === path.join(userData, 'codex-accounts', 'acct-a', 'home')
+  process.env.ORCA_E2E_RESTART_CUSTOM_HOME === '1' && initialLaunch
     ? path.join(userData, 'custom-codex-home')
     : plannedHome
 const rolloutPath = path.join(
@@ -42,6 +45,17 @@ const rolloutPath = path.join(
   `rollout-2026-11-24T00-00-00-${threadId}.jsonl`
 )
 const rolloutExisted = fs.existsSync(rolloutPath)
+const previousConversation =
+  resumeThreadId && rolloutExisted
+    ? fs
+        .readFileSync(rolloutPath, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .flatMap((line) => {
+          const { type, payload } = JSON.parse(line)
+          return type === 'event_msg' && payload?.type === 'user_message' ? [payload.message] : []
+        })
+    : []
 if (!rolloutExisted) {
   fs.mkdirSync(path.dirname(rolloutPath), { recursive: true })
   fs.writeFileSync(rolloutPath, `${JSON.stringify({ type: 'session_meta', id: threadId })}\n`)
@@ -53,11 +67,19 @@ const recordName = process.env.ORCA_E2E_RESTART_RECORD_NAME
 if (recordName) {
   fs.appendFileSync(
     path.join(userData, recordName),
-    `${JSON.stringify({ pid: process.pid, codexHome, argv, threadId, rolloutPath, rolloutExisted })}\n`
+    `${JSON.stringify({
+      pid: process.pid,
+      paneKey: process.env.ORCA_PANE_KEY,
+      codexHome,
+      argv,
+      threadId,
+      rolloutPath,
+      previousConversation
+    })}\n`
   )
 }
 
-async function reportSessionToOrca() {
+async function reportToOrca(event, prompt) {
   const port = process.env.ORCA_AGENT_HOOK_PORT
   const token = process.env.ORCA_AGENT_HOOK_TOKEN
   if (!port || !token) {
@@ -67,7 +89,8 @@ async function reportSessionToOrca() {
     session_id: threadId,
     transcript_path: rolloutPath,
     cwd: process.cwd(),
-    hook_event_name: 'SessionStart'
+    hook_event_name: event,
+    prompt
   })
   const body = new URLSearchParams({
     paneKey: process.env.ORCA_PANE_KEY ?? '',
@@ -118,6 +141,14 @@ process.stdin.on('data', (chunk) => {
     if (char === '\r' || char === '\n') {
       lastSubmission = composer
       composer = ''
+      fs.writeSync(
+        writer,
+        `${JSON.stringify({
+          type: 'event_msg',
+          payload: { type: 'user_message', message: lastSubmission }
+        })}\n`
+      )
+      void reportToOrca('UserPromptSubmit', lastSubmission)
     } else if (char === '\x03' || char === '\x04') {
       exit()
       return
@@ -132,4 +163,4 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 }
 process.stdout.write('\x1b[?1049h')
 render()
-void reportSessionToOrca()
+void reportToOrca('SessionStart')

@@ -1,6 +1,5 @@
 /**
- * Codex account restart, end to end on the real app: the restart only stops Codex, and Orca's normal
- * pane resume brings the same conversation back on the newly selected account.
+ * Codex account restart through Settings and the existing pane replacement.
  *
  * A stand-in Codex (tests/e2e/fixtures/account-restart-stub-codex) records every launch's CODEX_HOME
  * and argv, keeps its rollout under CODEX_HOME, reports its thread to Orca's hook server, and echoes
@@ -22,6 +21,7 @@ import { getTerminalContent } from '../terminal/layout/terminal-pane-identity'
 const THREAD_ID = '00000000-0000-4000-8000-0000000000e2'
 const READY_MARKER = 'ACCOUNT_RESTART_STUB_READY'
 const SUBMITTED_MARKER = 'ACCOUNT_RESTART_STUB_SUBMITTED'
+const PREVIOUS_PROMPT = 'Keep this message through the account switch'
 const fixtureDir = path.join(
   process.cwd(),
   'tests',
@@ -33,11 +33,12 @@ const RECORD_NAME = 'account-restart-launches.jsonl'
 
 type LaunchRecord = {
   pid: number
+  paneKey: string
   codexHome: string | null
   argv: string[]
   threadId: string
   rolloutPath: string
-  rolloutExisted: boolean
+  previousConversation: string[]
 }
 
 function readLaunches(recordPath: string): LaunchRecord[] {
@@ -111,7 +112,13 @@ async function launchOnAThenSelectB(orcaPage: Page, electronApp: ElectronApplica
   await launchCodex(orcaPage)
   await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(1)
 
-  // Switch to B the way a user does (Settings > Accounts); the pane is now stale and offers the restart.
+  const original = launches()[0]!
+  await typeInCodex(orcaPage, original.pid, PREVIOUS_PROMPT)
+  await expect
+    .poll(() => readCodexRow(orcaPage, original.paneKey), { timeout: 15_000 })
+    .toMatchObject({ state: 'working', providerSession: { id: original.threadId } })
+
+  // Switch accounts while the old process is still working.
   await orcaPage.evaluate(() => {
     const state = window.__store!.getState()
     state.openSettingsTarget({ pane: 'accounts', repoId: null })
@@ -133,16 +140,32 @@ async function launchOnAThenSelectB(orcaPage: Page, electronApp: ElectronApplica
   return { accounts, launches, userData }
 }
 
+async function readCodexRow(orcaPage: Page, paneKey: string) {
+  return orcaPage.evaluate((key) => {
+    const entry = window.__store!.getState().agentStatusByPaneKey.get(key)
+    return entry && { state: entry.state, providerSession: entry.providerSession }
+  }, paneKey)
+}
+
+async function typeInCodex(orcaPage: Page, pid: number, message: string) {
+  await focusActiveTerminalInput(orcaPage)
+  await orcaPage.keyboard.type(message)
+  await orcaPage.keyboard.press('Enter')
+  await expect
+    .poll(() => getTerminalContent(orcaPage), { timeout: 15_000 })
+    .toContain(`[${SUBMITTED_MARKER}] ${pid} ${message}`)
+}
+
 test.describe('on the planned account home', () => {
-  test.skip(process.platform !== 'darwin', 'automatic restart requires rollout-holder proof')
   test.use({ launchEnv: stubEnv })
 
-  test('restart only stops Codex; the pane resumes the same conversation on the new account', async ({
+  test('restart resumes the working conversation on the new account', async ({
     orcaPage,
     electronApp
   }) => {
     const { accounts, launches } = await launchOnAThenSelectB(orcaPage, electronApp)
-    expect(launches()[0]!.codexHome).toBe(accounts[0]!.managedHomePath)
+    const original = launches()[0]!
+    expect(original.codexHome).toBe(accounts[0]!.managedHomePath)
     const restart = orcaPage.getByRole('button', { name: 'Restart', exact: true })
     await expect(restart).toBeVisible({ timeout: 30_000 })
     await restart.click()
@@ -150,61 +173,53 @@ test.describe('on the planned account home', () => {
     // Exactly one resume of the same thread, on B's home, with the transcript carried over.
     await expect.poll(() => launches().length, { timeout: 60_000 }).toBe(2)
     const resumed = launches()[1]!
-    expect(resumed.argv).toContain('resume')
+    const resumeIndex = resumed.argv.indexOf('resume')
+    expect(resumeIndex).toBeGreaterThanOrEqual(0)
+    expect(resumed.argv[resumeIndex + 1]).toBe(THREAD_ID)
     expect(resumed.threadId).toBe(THREAD_ID)
     expect(resumed.codexHome).toBe(accounts[1]!.managedHomePath)
-    expect(resumed.rolloutExisted).toBe(true)
+    expect(resumed.previousConversation).toContain(PREVIOUS_PROMPT)
+    expect(resumed.paneKey).toBe(original.paneKey)
+    await expect
+      .poll(() => readCodexRow(orcaPage, original.paneKey), { timeout: 15_000 })
+      .toMatchObject({
+        providerSession: { id: THREAD_ID, transcriptPath: resumed.rolloutPath }
+      })
     await expect(orcaPage.getByRole('dialog', { name: /Codex is still signed in/ })).toHaveCount(0)
 
     // Typed input reaches the resumed process, not the stopped one.
-    await focusActiveTerminalInput(orcaPage)
-    await orcaPage.keyboard.type('after restart')
-    await orcaPage.keyboard.press('Enter')
-    await expect
-      .poll(() => getTerminalContent(orcaPage), { timeout: 15_000 })
-      .toContain(`[${SUBMITTED_MARKER}] ${resumed.pid} after restart`)
+    await typeInCodex(orcaPage, resumed.pid, 'after restart')
     // No third launch appeared while the pane settled.
     expect(launches()).toHaveLength(2)
     await expect(orcaPage.getByRole('treeitem', { name: /Codex/ })).toBeVisible()
   })
 })
 
-test.describe('when the rollout holder cannot be verified', () => {
-  const useCustomHome = process.platform === 'darwin'
+test.describe('when the old process wrote its rollout to a custom home', () => {
   test.use({
     launchEnv: {
       ...stubEnv,
-      ...(useCustomHome ? { ORCA_E2E_RESTART_CUSTOM_HOME: '1' } : {})
+      ORCA_E2E_RESTART_CUSTOM_HOME: '1'
     }
   })
 
-  test('the restart stops nothing and shows the manual line', async ({ orcaPage, electronApp }) => {
+  test('restart uses the existing fresh-launch policy in the same pane', async ({
+    orcaPage,
+    electronApp
+  }) => {
     const { accounts, launches, userData } = await launchOnAThenSelectB(orcaPage, electronApp)
     const original = launches()[0]!
-    expect(original.codexHome).toBe(
-      useCustomHome ? path.join(userData, 'custom-codex-home') : accounts[0]!.managedHomePath
-    )
+    expect(original.codexHome).toBe(path.join(userData, 'custom-codex-home'))
     const restart = orcaPage.getByRole('button', { name: 'Restart', exact: true })
     await expect(restart).toBeVisible({ timeout: 30_000 })
     await restart.click()
-    await expect(orcaPage.getByText('Close this pane and start Codex in a new one.')).toBeVisible({
-      timeout: 30_000
-    })
-    await orcaPage.getByRole('button', { name: 'Dismiss', exact: true }).click()
-    await focusActiveTerminalInput(orcaPage)
-    await orcaPage.keyboard.type('still here')
-    await orcaPage.keyboard.press('Enter')
-    await expect
-      .poll(() => getTerminalContent(orcaPage), { timeout: 15_000 })
-      .toContain(`[${SUBMITTED_MARKER}] ${original.pid} still here`)
-    expect(launches()).toHaveLength(1)
-
-    const close = orcaPage.getByRole('button', { name: /^Close tab Codex/ })
-    await close.click()
-    await orcaPage.getByRole('button', { name: /^(Stop agent|Stop and close)$/ }).click()
-    await expect(close).toHaveCount(0)
-    await launchCodex(orcaPage)
-    await expect.poll(() => launches().length).toBe(2)
-    expect(launches()[1]!.codexHome).toBe(accounts[1]!.managedHomePath)
+    await expect.poll(() => launches().length, { timeout: 60_000 }).toBe(2)
+    const replacement = launches()[1]!
+    expect(replacement.codexHome).toBe(accounts[1]!.managedHomePath)
+    expect(replacement.paneKey).toBe(original.paneKey)
+    expect(replacement.threadId).not.toBe(original.threadId)
+    expect(replacement.argv).not.toContain('resume')
+    await typeInCodex(orcaPage, replacement.pid, 'after fresh launch')
+    expect(launches()).toHaveLength(2)
   })
 })

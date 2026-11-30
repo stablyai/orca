@@ -1,4 +1,3 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
@@ -98,10 +97,6 @@ export type PtyIpcSpawnState = {
   provisionalPtySize: PtySpawnSizeSeed | undefined
   initiallyHidden: boolean
   preSpawnHiddenMarkId: string | null
-  /** Restores a spent account-restart intent when this spawn fails or retires before its process starts. */
-  unspendCodexAccountRestart: (() => void) | null
-  /** Account selection as read when the launch home was chosen; publication attributes the child with it. */
-  codexLaunchSettings?: GlobalSettings
 }
 
 export function createPtyIpcSpawnState(
@@ -178,7 +173,6 @@ export function createPtyIpcSpawnState(
     codexResumeHomeSelected: false,
     provisionalPtySize: undefined,
     initiallyHidden: false,
-    preSpawnHiddenMarkId: null,
-    unspendCodexAccountRestart: null
+    preSpawnHiddenMarkId: null
   }
 }

@@ -1,5 +1,6 @@
 import { DaemonPtyTargetInspection } from './daemon-pty-target-inspection'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
+import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { reconcileDaemonRouterSessions } from './daemon-router-session-reconciliation'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
@@ -125,8 +126,8 @@ export class DaemonPtyRouter implements IPtyProvider {
     return this.ownerResolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id) === true
   }
 
-  killFenced: NonNullable<IPtyProvider['killFenced']> = (request, options) =>
-    terminateResolvedDaemonSession(request, options, () =>
+  killFenced = (request: PtyFencedTerminationRequest) =>
+    terminateResolvedDaemonSession(request, () =>
       this.ownerResolver.resolveTermination(request.id, request.expectedIncarnationId)
     )
 
