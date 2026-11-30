@@ -23,8 +23,10 @@ import type { Translate } from '@/i18n/use-translate'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
   dedupeReadySetupRows,
+  getCombinedSetupIds,
   type SelectedProjectHostSetup
 } from './project-host-setup-row-dedupe'
+import type { ProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 
 export type ProjectHostSetupSelection = { id: string; hostId: ExecutionHostId }
 
@@ -72,6 +74,7 @@ type BuildReadySetupOptionsInput = {
   eligibleRepos: readonly Repo[]
   hosts: readonly ExecutionHostRegistryEntry[]
   selectedSetup?: SelectedProjectHostSetup | null
+  groupingSettings?: ProjectGroupingSettings
 }
 
 type BuildNeedsSetupOptionsInput = {
@@ -89,6 +92,7 @@ type BuildProjectHostSetupOptionsInput = {
   hosts: readonly ExecutionHostRegistryEntry[]
   /** Shown as its host's row when that host has several checkouts of the project. */
   selectedSetup?: SelectedProjectHostSetup | null
+  groupingSettings?: ProjectGroupingSettings
 }
 
 export function buildProjectHostSetupOptions({
@@ -96,7 +100,8 @@ export function buildProjectHostSetupOptions({
   projectHostSetups,
   eligibleRepos,
   hosts,
-  selectedSetup
+  selectedSetup,
+  groupingSettings
 }: BuildProjectHostSetupOptionsInput): ProjectHostSetupOption[] {
   if (!projectId) {
     return []
@@ -106,7 +111,8 @@ export function buildProjectHostSetupOptions({
     projectHostSetups,
     eligibleRepos,
     hosts,
-    selectedSetup
+    selectedSetup,
+    groupingSettings
   })
   const readySetupByHost = new Map(readyOptions.map((option) => [option.hostId, option]))
   const pendingSetupByHost = getPendingSetupByHost(projectId, projectHostSetups)
@@ -154,7 +160,8 @@ function buildReadySetupOptions({
   projectHostSetups,
   eligibleRepos,
   hosts,
-  selectedSetup
+  selectedSetup,
+  groupingSettings
 }: BuildReadySetupOptionsInput): ReadyProjectHostSetupOption[] {
   const eligibleRepoIds = new Set(eligibleRepos.map((repo) => repo.id))
   const hostById = new Map(hosts.map((host) => [host.id, host]))
@@ -182,7 +189,8 @@ function buildReadySetupOptions({
       detail: setup.displayName,
       path: setup.path
     }))
-  return dedupeReadySetupRows(options, hostById, selectedSetup)
+  const combinedSetupIds = getCombinedSetupIds(projectHostSetups, projectId, groupingSettings)
+  return dedupeReadySetupRows(options, hostById, selectedSetup, combinedSetupIds)
 }
 
 function buildNeedsSetupOptions({

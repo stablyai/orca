@@ -4,6 +4,10 @@ import {
   type BuildNewWorkspaceCreateTargetOptionsInput,
   type NewWorkspaceProjectOption
 } from '@/lib/workspace/creation/new-workspace-project-options'
+import {
+  buildProjectHostSetupOptions,
+  type ProjectHostSetupOption
+} from '@/lib/workspace/creation/project-host-setup-options'
 import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
 import {
   getProjectGroupingSettings,
@@ -38,5 +42,27 @@ export function useNewWorkspaceCreateTargetOptions(
       projects,
       selectedRepoId
     ]
+  )
+}
+
+/** The composer's Run on rows, keeping one row per combined checkout on a host. */
+export function useComposerProjectHostSetupOptions(
+  input: Omit<Parameters<typeof buildProjectHostSetupOptions>[0], 'groupingSettings'> & {
+    settings: ProjectGroupingClientSettings | null | undefined
+  }
+): ProjectHostSetupOption[] {
+  const { projectId, projectHostSetups, eligibleRepos, hosts, selectedSetup } = input
+  const groupingSettings = getProjectGroupingSettings(input.settings)
+  return useMemo(
+    () =>
+      buildProjectHostSetupOptions({
+        projectId,
+        projectHostSetups,
+        eligibleRepos,
+        hosts,
+        selectedSetup,
+        groupingSettings
+      }),
+    [eligibleRepos, groupingSettings, hosts, projectHostSetups, projectId, selectedSetup]
   )
 }

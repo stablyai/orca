@@ -1,5 +1,8 @@
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useNewWorkspaceCreateTargetOptions } from './use-new-workspace-create-target-options'
+import {
+  useComposerProjectHostSetupOptions,
+  useNewWorkspaceCreateTargetOptions
+} from './use-composer-project-options'
 import { useEffect, useMemo, useRef } from 'react'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
@@ -18,7 +21,6 @@ import { resolveExecutionHostAgentStartupShell, resolveRepoExecutionHostPlatform
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
 import { repoIsRemote } from '../../../../../shared/agent-launch/startup/agent-launch-remote'
-import { buildProjectHostSetupOptions } from '@/lib/workspace/creation/project-host-setup-options'
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { useEphemeralVmRecipeOptions } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import { selectProjectFirstReason } from './runtime-target-selection-copy'
@@ -210,18 +212,15 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
       ? selectedWorkspaceTarget.target.projectHostSetupId
       : null
 
-  const projectHostSetupOptions = useMemo(
-    () =>
-      buildProjectHostSetupOptions({
-        projectId: selectedRepoProjectId,
-        projectHostSetups,
-        eligibleRepos,
-        hosts: hostOptions,
-        selectedSetup:
-          selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target : null
-      }),
-    [eligibleRepos, hostOptions, projectHostSetups, selectedRepoProjectId, selectedWorkspaceTarget]
-  )
+  const projectHostSetupOptions = useComposerProjectHostSetupOptions({
+    projectId: selectedRepoProjectId,
+    projectHostSetups,
+    eligibleRepos,
+    hosts: hostOptions,
+    selectedSetup:
+      selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target : null,
+    settings
+  })
 
   const projectOptions = useNewWorkspaceCreateTargetOptions({
     projects,

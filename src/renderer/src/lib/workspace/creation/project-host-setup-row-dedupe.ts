@@ -1,4 +1,10 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import {
+  resolveProjectGroupingMode,
+  type ProjectGroupingSettings
+} from '../../../../../shared/project/grouping/project-grouping-settings'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import type {
   ProjectHostSetupSelection,
@@ -7,14 +13,33 @@ import type {
 
 export type SelectedProjectHostSetup = { projectHostSetupId: string; hostId: ExecutionHostId }
 
+/** The project's checkouts that resolve to Combine and so have no project picker entry of their own. */
+export function getCombinedSetupIds(
+  projectHostSetups: readonly ProjectHostSetup[],
+  projectId: string,
+  groupingSettings: ProjectGroupingSettings | undefined
+): Set<string> {
+  const ids = new Set<string>()
+  for (const setup of projectHostSetups) {
+    if (
+      setup.projectId === projectId &&
+      resolveProjectGroupingMode(setup, groupingSettings) === 'repository'
+    ) {
+      ids.add(setup.id)
+    }
+  }
+  return ids
+}
+
 /** Collapses ready setup rows to one per host, then one per checkout on a merged machine. */
 export function dedupeReadySetupRows(
   options: readonly ReadyProjectHostSetupOption[],
   hostById: ReadonlyMap<ExecutionHostId, ExecutionHostRegistryEntry>,
-  selected?: SelectedProjectHostSetup | null
+  selected?: SelectedProjectHostSetup | null,
+  combinedSetupIds?: ReadonlySet<string>
 ): ReadyProjectHostSetupOption[] {
   return collapseMergedHostCheckouts(
-    selectedFirst(options, selected).filter(dedupeByHost()),
+    selectedFirst(options, selected).filter(dedupeByHost(combinedSetupIds)),
     hostById
   )
 }
@@ -32,13 +57,19 @@ function selectedFirst(
 }
 
 // One row per host; the project picker lists a host's other checkouts, so Run on only switches host.
-function dedupeByHost(): (option: ReadyProjectHostSetupOption) => boolean {
-  const seenHosts = new Set<ExecutionHostId>()
+// Combined checkouts have no picker entry of their own, so each keeps its row.
+function dedupeByHost(
+  combinedSetupIds: ReadonlySet<string> | undefined
+): (option: ReadyProjectHostSetupOption) => boolean {
+  const seen = new Set<string>()
   return (option) => {
-    if (seenHosts.has(option.hostId)) {
+    const key = combinedSetupIds?.has(option.id)
+      ? `${option.hostId}\0${normalizeRuntimePathForComparison(option.path)}`
+      : option.hostId
+    if (seen.has(key)) {
       return false
     }
-    seenHosts.add(option.hostId)
+    seen.add(key)
     return true
   }
 }
