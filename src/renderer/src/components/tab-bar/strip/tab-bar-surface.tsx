@@ -197,6 +197,8 @@ export function renderTabBarSurface(
               scrollContainerRef={tabStripRef}
               subscribeToStripResize={subscribeToStripResize}
               disabled={tabStripDragScroll.isTabDragActive}
+              // Why: the thumb signals overflow when the chevrons are hidden.
+              idleClassName="@max-[260px]/tab-strip:opacity-100"
             />
           </div>
         )}
