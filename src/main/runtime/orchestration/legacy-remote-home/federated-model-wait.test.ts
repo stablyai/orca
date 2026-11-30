@@ -49,9 +49,7 @@ describe('paired-host federated modelWait projection', () => {
     applyFederatedFleetObservations(
       fleet,
       {
-        observations: new Map([
-          [DISPATCH_ID, { status: 'live', exactWorker: true, modelWait }]
-        ]),
+        observations: new Map([[DISPATCH_ID, { status: 'live', exactWorker: true, modelWait }]]),
         errors: [],
         hosts: new Map([[DISPATCH_ID, 'env_remote']])
       },
@@ -67,9 +65,7 @@ describe('paired-host federated modelWait projection', () => {
     applyFederatedFleetObservations(
       fleet,
       {
-        observations: new Map([
-          [DISPATCH_ID, { status: 'live', exactWorker: true }]
-        ]),
+        observations: new Map([[DISPATCH_ID, { status: 'live', exactWorker: true }]]),
         errors: [],
         hosts: new Map([[DISPATCH_ID, 'env_remote']])
       },

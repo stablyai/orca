@@ -242,7 +242,12 @@ export function projectFleetWorker(
 }
 
 export function exposeFederatedWorkerObservation(
-  observation: { status?: string; exactWorker: boolean; reason?: string; modelWait?: FleetModelWait },
+  observation: {
+    status?: string
+    exactWorker: boolean
+    reason?: string
+    modelWait?: FleetModelWait
+  },
   projected: boolean
 ) {
   if (!projected) {

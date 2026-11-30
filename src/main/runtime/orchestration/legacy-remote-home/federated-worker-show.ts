@@ -24,7 +24,12 @@ export function projectFederatedFleetWorker(args: {
   db: OrchestrationDb
   dispatchId: string
   environmentId: string
-  observation: { status?: string; exactWorker: boolean; reason?: string; modelWait?: FleetModelWait }
+  observation: {
+    status?: string
+    exactWorker: boolean
+    reason?: string
+    modelWait?: FleetModelWait
+  }
   autoReleaseAt: string | null
 }): OrchestrationFleetWorker | null {
   const fleet = projectFleetWorkerPage(args.runtime, args.db, args.dispatchId)
