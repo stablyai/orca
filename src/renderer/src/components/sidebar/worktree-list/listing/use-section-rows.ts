@@ -184,10 +184,12 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         defaultHostId,
         pinnedDisplayPolicy,
         filterRepoIds: args.filterRepoIds,
-        hiddenProjects: indexHiddenProjects(repos, defaultHostId)
+        hiddenProjects: indexHiddenProjects(repos, defaultHostId),
+        omitLaneHeaders: groupByHost
       }),
     [
       args.groupBy,
+      groupByHost,
       args.sortBy,
       worktrees,
       repos,

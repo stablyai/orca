@@ -182,8 +182,9 @@ export function applyDesktopViewSettings(
     )
   }
   return {
+    // A downgraded desktop keeps the saved flag but groups by groupBy alone.
     groupBy:
-      settings.groupByHost === true
+      settings.groupByHost === true && settings.acceptsGroupByHost !== false
         ? 'host'
         : isGroupBy(settings.groupBy)
           ? settings.groupBy

@@ -6,7 +6,7 @@ import type { WorktreeDragGroup } from './worktree-manual-order'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 
 /** Under host sections a row drags only within its own host's part of its section. */
-function hostScopedDragKey(sectionKey: string, hostHeaderKey: string | null): string {
+export function hostScopedDragKey(sectionKey: string, hostHeaderKey: string | null): string {
   return hostHeaderKey ? `${sectionKey}::${hostHeaderKey}` : sectionKey
 }
 

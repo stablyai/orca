@@ -82,6 +82,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Group by Host: host headers replace the flat plan's Pinned/All headers, so none are built. */
+  omitLaneHeaders?: boolean
 }
 
 const EMPTY_PENDING_BY_REPO = new Map<string, PendingCreationRef[]>()
@@ -113,7 +115,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     hostLabelById,
     defaultHostId,
     pinnedDisplayPolicy,
-    filterRepoIds
+    filterRepoIds,
+    omitLaneHeaders = false
   } = inputs
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
@@ -226,10 +229,21 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       collapsedGroups,
       result,
       occurrencePlan,
-      mixedWorktreeHostContextLabels
+      mixedWorktreeHostContextLabels,
+      !omitLaneHeaders
     )
     const withImportedLines = (rows: Row[]): Row[] =>
       appendImportedWorktreeLines(rows, { importedWorktreesByRepo, defaultHostId, hostLabelById })
+    if (groupBy === 'none' && omitLaneHeaders) {
+      appendWorktreeRows(result, repoOf, occurrencePlan, {
+        collapsedGroups,
+        groupDepth: 0,
+        sectionKey: ALL_GROUP_KEY,
+        hostContextLabelByWorktreeIdentity: mixedWorktreeHostContextLabels,
+        folderPairByIdentity: folders.pairByIdentity
+      })
+      return withImportedLines(result)
+    }
     if (groupBy === 'none') {
       const naturalWorktrees =
         orderedGroups.length === 1

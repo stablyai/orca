@@ -119,7 +119,8 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: state.filterRepoIds,
-    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId)
+    hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
+    omitLaneHeaders: groupByHost
   }).render(
     // Host sections drop the flat plan's lane headers, so their collapse must not hide rows.
     groupByHost ? deferHostSectionCollapse(state.collapsedGroups) : state.collapsedGroups

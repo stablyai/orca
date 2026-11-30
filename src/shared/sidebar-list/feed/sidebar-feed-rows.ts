@@ -240,7 +240,8 @@ export function planSidebarFeedRows(
     defaultHostId,
     pinnedDisplayPolicy: getSectionPinnedDisplayPolicy(view.pinnedDisplayPolicy, groupBy),
     filterRepoIds: view.filters.filterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    omitLaneHeaders: groupBy === 'host'
   })
   return {
     visibleWorktrees,
