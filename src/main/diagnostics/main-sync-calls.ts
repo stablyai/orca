@@ -1,6 +1,19 @@
 // The synchronous disk call that ran longest into the stall probe's next gap, so a long gap can name it.
 // Scalars hold references to existing strings: recording allocates nothing.
+import {
+  clearMainBlockingCall,
+  mainBlockingCallSlotActive,
+  publishMainBlockingCall
+} from './main-blocking-call-slot'
+
+const TIME_ORIGIN = performance.timeOrigin
 let recording = false
+/** Calls main is nested inside; the innermost is published, and its caller again once it returns. */
+const MAX_NESTED_CALLS = 8
+const nestedSources: string[] = Array.from({ length: MAX_NESTED_CALLS }, () => '')
+const nestedLabels: string[] = Array.from({ length: MAX_NESTED_CALLS }, () => '')
+const nestedStarts: number[] = Array.from({ length: MAX_NESTED_CALLS }, () => 0)
+let depth = 0
 let longestSource = ''
 let longestLabel = ''
 let longestStartedAt = 0
@@ -22,13 +35,53 @@ export function recordSyncCallsOnThisThread(enabled: boolean): void {
   recording = enabled
 }
 
-/** Returns the start time for exitSyncCall; -1 when not recording. */
-export function enterSyncCall(): number {
-  return recording ? performance.now() : -1
+/** enterSyncCall's result when nothing reads the call: no stall probe and no watchdog slot (workers). */
+const UNTRACKED_CALL = -2
+/** A descriptor call names the file its caller opened, when the caller is a path call. */
+export const SYNC_CALL_FD_LABEL = 'fd'
+
+/** Returns the start time for exitSyncCall. Always pair with exitSyncCall. */
+export function enterSyncCall(source: string, label: string): number {
+  if (!recording && !mainBlockingCallSlotActive()) {
+    return UNTRACKED_CALL
+  }
+  const now = performance.now()
+  // Past the stack's depth nothing is published, so unwinding always restores what was shown.
+  if (depth < MAX_NESTED_CALLS) {
+    const caller = depth - 1
+    const shown =
+      label === SYNC_CALL_FD_LABEL && caller >= 0 && isPathSource(nestedSources[caller])
+        ? nestedLabels[caller]
+        : label
+    // Wall clock from one monotonic read: the watchdog thread has its own performance origin.
+    const startedAt = TIME_ORIGIN + now
+    nestedSources[depth] = source
+    nestedLabels[depth] = shown
+    nestedStarts[depth] = startedAt
+    publishMainBlockingCall(source, shown, startedAt, isPathSource(source))
+  }
+  depth += 1
+  return now
 }
 
 export function exitSyncCall(startedAt: number, source: string, label: string): void {
-  if (startedAt >= 0) {
+  if (startedAt === UNTRACKED_CALL) {
+    return
+  }
+  depth -= 1
+  if (depth === 0) {
+    clearMainBlockingCall()
+  } else if (depth < MAX_NESTED_CALLS) {
+    const caller = depth - 1
+    const callerSource = nestedSources[caller]
+    publishMainBlockingCall(
+      callerSource,
+      nestedLabels[caller],
+      nestedStarts[caller],
+      isPathSource(callerSource)
+    )
+  }
+  if (recording) {
     recordSyncCall(source, label, startedAt, performance.now())
   }
 }
@@ -69,7 +122,28 @@ export function resetSyncCalls(nextTickDueAtMs = 0): void {
   countFrom = nextTickDueAtMs
 }
 
+/**
+ * File names only, and no SQL literals (VACUUM INTO, ATTACH): these reach breadcrumbs and traces.
+ * A literal the slot cut short has no closing quote, so it runs to the end of the label.
+ */
+export function describeSyncCall(source: string, label: string, maxChars: number): string {
+  const text = isPathSource(source)
+    ? fileName(label)
+    : label.replace(/'(?:[^']|'')*(?:'|$)/g, "'?'")
+  return `${source}: ${text.slice(0, maxChars)}`
+}
+
+function fileName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, '')
+  return trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1)
+}
+
+function isPathSource(source: string): boolean {
+  return source === 'fsync' || source.startsWith('fs.')
+}
+
 export function resetSyncCallsForTests(): void {
+  depth = 0
   resetSyncCalls()
   recording = false
 }

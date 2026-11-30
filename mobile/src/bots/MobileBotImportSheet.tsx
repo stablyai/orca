@@ -37,7 +37,7 @@ import type { BotImportSourcesRead } from './bot-import-host-reads'
 import type { ListedBot } from './host-bots-operations'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { MobileBotImportHero } from './MobileBotImportHero'
-import { MobileBotExportFolderPage, type ExportFolder } from './MobileBotExportFolderPage'
+import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFolderBrowserPage'
 import { MobileBotImportExportSteps } from './MobileBotImportExportSteps'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 
@@ -85,7 +85,7 @@ export function MobileBotImportSheet(props: {
   const [pickedKey, setPickedKey] = useState<string | null>(null)
   // Follows the picked bot, or the exported folder, until the owner types one.
   const [typedName, setTypedName] = useState<string | null>(null)
-  const [folder, setFolder] = useState<ExportFolder | null>(null)
+  const [folder, setFolder] = useState<HostFolder | null>(null)
   const [reply, setReply] = useState('')
   const [copied, setCopied] = useState(false)
   // Make a new bot instead: a pick imported before names another bot rather than updating it.
@@ -392,9 +392,11 @@ export function MobileBotImportSheet(props: {
         main={main}
         page={
           pager.page === 'folder' ? (
-            <MobileBotExportFolderPage
+            <HostFolderBrowserPage
               client={props.client}
               hostLabel={props.hostLabel}
+              // The old bot saves its copy in Downloads.
+              openChild="Downloads"
               onBack={pager.close}
               onPick={(picked) => {
                 setFolder(picked)

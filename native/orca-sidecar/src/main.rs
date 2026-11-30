@@ -1,0 +1,27 @@
+mod filter;
+mod protocol;
+mod watcher;
+
+use std::env;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let subcommand = env::args().nth(1);
+    match subcommand.as_deref() {
+        None | Some("watch") => match watcher::run_watch_loop() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("[orca-sidecar] fatal: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        Some("--version") | Some("-V") => {
+            println!("orca-sidecar {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Some(other) => {
+            eprintln!("[orca-sidecar] unknown subcommand: {other}");
+            ExitCode::FAILURE
+        }
+    }
+}
