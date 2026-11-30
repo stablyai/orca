@@ -23,6 +23,8 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import { GIT_COMMAND_HOST_NAME } from '../worker-thread-child-process/child-process-host-name'
+import { setChildProcessWorkerSpawner } from '../worker-thread-child-process/worker-thread-child-process'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -110,4 +112,19 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
+}
+
+/** Git and CLI subprocesses run in their own utility process so env build, spawn, and capture stay off main. */
+export function installElectronGitCommandHost(): void {
+  const host = new UtilityWorkerHost(
+    GIT_COMMAND_HOST_NAME,
+    hostEntry,
+    ({ filename, name, workerData }) => {
+      console.warn(`[${GIT_COMMAND_HOST_NAME}] utility host unavailable; falling back in-process.`)
+      return spawnWorkerThread(filename, { name, workerData })
+    }
+  )
+  setChildProcessWorkerSpawner((filename, name) =>
+    host.spawn({ filename, name, ...largeSendLog() })
+  )
 }

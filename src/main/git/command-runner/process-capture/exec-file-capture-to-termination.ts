@@ -2,10 +2,16 @@ import { runProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import {
+  canSpawnOnWorkerThread,
+  spawnWorkerReadyNow
+} from '../../../worker-thread-child-process/worker-thread-child-process'
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import { createAbortError } from './abort-error'
+import { execFileCaptureToTerminationOnHost } from './host-exec-file-capture'
 import { launchProcessSpecOnWindowsWorker } from './process-spec-worker-launch'
+import { resolveCaptureEnv } from './worker-exec-file'
 import type { ExecFileCaptureOptions } from './exec-file-capture'
 
 const GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS = 2_147_000_000
@@ -41,6 +47,23 @@ export async function execFileCaptureToTermination(
       options.onChildTerminated?.()
     }
   }
+  const canUseHostExec =
+    options.spawnOnWorkerThread !== false &&
+    !termination &&
+    options.terminationBarrier !== 'wait-for-posix-group' &&
+    canSpawnOnWorkerThread() &&
+    spawnWorkerReadyNow()
+  if (canUseHostExec) {
+    return execFileCaptureToTerminationOnHost(
+      command,
+      program,
+      args,
+      options,
+      GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
+      reportTerminated
+    )
+  }
+  const resolvedEnv = resolveCaptureEnv(options.env, options.envPreset)
   // A worker loss during a stop could otherwise force the guest group twice, each a wsl.exe launch.
   let guestForce: Promise<boolean> | undefined
   const barrier = termination
@@ -50,7 +73,7 @@ export async function execFileCaptureToTermination(
     program,
     args,
     cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
-    env: options.env,
+    env: resolvedEnv,
     timeoutMs: options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
     maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
     captureStdoutAsBytes: captureBytes,

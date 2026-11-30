@@ -192,6 +192,7 @@ export async function ghExecFileWithScopeAsync(
       // gh holds no mutation fence, so a lost worker ends its lifetime as a termination does.
       const reportChildEnded = lifetime?.capture()
       // gh may be a shim chain; terminate the whole tree so descendants cannot outlive the deadline.
+      const proxyEnv = withConfiguredProxyEnv(boundEnv ?? options.env)
       const { stdout, stderr } = await execFileCaptureToTermination(
         resolved.binary,
         resolved.args,
@@ -201,7 +202,9 @@ export async function ghExecFileWithScopeAsync(
           maxBuffer: options.maxBuffer,
           timeout: timeoutMs,
           // WSLENV is not extended, so wsl.exe-routed gh keeps the distro's proxy like WSL terminals.
-          env: nonInteractiveGhEnv(withConfiguredProxyEnv(boundEnv ?? options.env)),
+          ...(proxyEnv === undefined
+            ? { envPreset: 'non-interactive-gh' as const }
+            : { env: nonInteractiveGhEnv(proxyEnv) }),
           signal: options.signal,
           stdin: options.stdin,
           onChildTerminated: reportChildEnded,

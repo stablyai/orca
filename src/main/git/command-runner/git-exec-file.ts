@@ -18,8 +18,8 @@ import {
   resolveGitCommand
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
-import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
-import { nonInteractiveGitEnv, untranslatedGitOutputEnv } from './git-environment/git-process-env'
+import { resolveGitExecEnvPolicy } from './git-environment/git-ssh-policy-env'
+import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
 import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -30,7 +30,11 @@ import {
   findGitSubcommandIndex
 } from '../../../shared/git/commands/git-command-classification'
 import { createAbortError } from './process-capture/abort-error'
-import { readCapturedGitBuffer, readCapturedGitString } from './process-capture/captured-git-output'
+import {
+  readCapturedGitBuffer,
+  readCapturedGitString,
+  withCapturedErrorStdout
+} from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
 import { trackGitWorktreeMutation } from './git-worktree-mutation-state'
 import { trackGitRefMutation } from './git-ref-mutation-state'
@@ -67,10 +71,11 @@ async function gitExecFileAsyncUnlocked(
       const env = environmentReady ? await environmentReady : options.env
       const effectiveOptions = env === options.env ? options : { ...options, env }
       resolved = resolveGitCommand(args, effectiveOptions, false, true)
-      const policy =
-        effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
-          ? await buildNetworkSshPolicyEnv(effectiveOptions, args)
-          : { env: nonInteractiveGitEnv(effectiveOptions.env), mode: 'default' as const }
+      const policy = await resolveGitExecEnvPolicy(
+        effectiveOptions,
+        args,
+        classifyGitCommand(args) === 'network'
+      )
       const grant = options.admissionExempt
         ? { queueWaitMs: 0, release: () => {} }
         : await acquireGitAdmission({
@@ -107,6 +112,7 @@ async function gitExecFileAsyncUnlocked(
           timeout: timeoutMs,
           stdin: options.stdin,
           env: policy.env,
+          ...('envPreset' in policy && policy.envPreset ? { envPreset: policy.envPreset } : {}),
           signal: options.signal,
           terminationBarrier: options.terminationBarrier,
           admissionTier: options.admissionTier,
@@ -205,16 +211,6 @@ async function gitExecFileAsyncUnlocked(
   )
 }
 
-/** Callers parse stdout of non-zero exits (check-ignore exit 1), so strip the fence there too. */
-function withCapturedErrorStdout(error: unknown, command: ResolvedCommand): unknown {
-  if (command.captured && error && typeof error === 'object' && 'stdout' in error) {
-    if (typeof error.stdout === 'string') {
-      error.stdout = readCapturedGitString(error.stdout, command)
-    }
-  }
-  return error
-}
-
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
   const releaseMutation = trackGitWorktreeMutation(args, options)
@@ -292,7 +288,9 @@ async function gitExecFileAsyncBufferInSpan(
         stdin: options.stdin,
         maxBuffer: options.maxBuffer,
         timeout: timeoutMs,
-        env: untranslatedGitOutputEnv(options.env),
+        ...(options.env === undefined
+          ? { envPreset: 'untranslated-git' as const }
+          : { env: untranslatedGitOutputEnv(options.env) }),
         admissionTier: options.admissionTier,
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.

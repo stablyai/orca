@@ -1,4 +1,4 @@
-import { execFile, type ChildProcess, type ExecFileOptions } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
 import { endSubprocessStdin } from '../../../../shared/process-streams/subprocess-stdin-write'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
@@ -8,11 +8,14 @@ import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-p
 import { createAbortError } from './abort-error'
 import { endAbandonedWorkerChild, killSpawnedCommandTree } from './spawned-command-tree-kill'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { execFileCaptureOnHost } from './host-exec-file-capture'
+import type { ExecFileCaptureOptions } from './exec-file-capture-options'
 
 import {
+  buildLocalCaptureOptions,
   capturesOnWorker,
   observeCapturedStderr,
+  resolveCaptureEnv,
   spawnedExecFile,
   workerExecFile
 } from './worker-exec-file'
@@ -23,29 +26,7 @@ import {
   type WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 
-export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> & {
-  timeout?: number
-  stdin?: string
-  terminationBarrier?: boolean | 'wait-for-posix-group'
-  /** Normal close or proven termination; mutation fences wait for this. */
-  onChildTerminated?: () => void
-  /** The child's worker died before its end was proven: capacity such as Git admission may return, fences may not. */
-  onWorkerLost?: () => void
-  /** The caller holds no mutation fence, so a lost worker ends the child's lifetime without proof (implied without onChildTerminated). */
-  workerLossEndsLifetime?: boolean
-  admissionTier?: GitAdmissionTier
-  createTimeoutError?: () => Error
-  /** Called once when the deadline — not an abort — is what ended the process. */
-  onDeadlineKill?: () => void
-  onStderr?: (chunk: string) => void
-  /** False keeps a Windows launch on main; true waits for a cold worker instead of spawning on main meanwhile. */
-  spawnOnWorkerThread?: boolean
-  /** Native Git only: launch an owned group and retain it after abnormal stop until proof. */
-  ownedPosixGroup?: boolean
-  /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
-  canStart?: () => boolean
-}
-
+export type { ExecFileCaptureOptions }
 export { execFileCaptureToTermination } from './exec-file-capture-to-termination'
 
 export function execFileCapture(
@@ -64,6 +45,7 @@ export function execFileCapture(
     let settled = false
     let terminating = false
     let child: ChildProcess | WorkerThreadChildProcess | null = null
+    let enteredHostExec = false
     let groupTermination: ReturnType<typeof createPosixGroupTermination> | undefined
     const ownedPosixGroup = options.ownedPosixGroup === true && process.platform !== 'win32'
     let useWorker = false
@@ -165,30 +147,36 @@ export function execFileCapture(
         if (settled) {
           return
         }
+        // Buffered captures with no live stderr observer run end-to-end in the utility host in one RPC.
+        if (useWorker && !options.onStderr) {
+          cleanup()
+          enteredHostExec = true
+          const { stdout, stderr } = await execFileCaptureOnHost(
+            command,
+            args,
+            options,
+            ownedPosixGroup,
+            deadline,
+            reportChildTerminated
+          )
+          finish(null, stdout, stderr)
+          return
+        }
+        const resolvedEnv = resolveCaptureEnv(options.env, options.envPreset)
         const spawnStartedAt = performance.now()
         // Why: our abort listener owns tree cleanup; Node's signal handler could kill wsl.exe before taskkill sees its children.
-        const captureOptions = {
-          cwd: options.cwd,
-          // Hide console-subsystem children so frequent Git calls cannot flash or take focus.
-          windowsHide: true,
-          encoding: options.encoding,
-          maxBuffer: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
-          env: options.env,
-          ...(ownedPosixGroup
-            ? {
-                detached: true,
-                ownedPosixGroup: true,
-                onOverflow: stop,
-                onError: stop,
-                ...(process.platform !== 'darwin'
-                  ? { errorCommand: `${command} ${args.join(' ')}` }
-                  : {}),
-                onCapture: (read: () => { stdout: string | Buffer; stderr: string | Buffer }) => {
-                  readCapture = read
-                }
-              }
-            : {})
-        }
+        const captureOptions = buildLocalCaptureOptions(
+          command,
+          args,
+          options,
+          resolvedEnv,
+          DEFAULT_GIT_MAX_BUFFER,
+          ownedPosixGroup,
+          stop,
+          (read) => {
+            readCapture = read
+          }
+        )
         const complete = (
           error: Error | null,
           stdout: string | Buffer,
@@ -205,10 +193,10 @@ export function execFileCapture(
         }
         if (!useWorker && process.platform === 'darwin') {
           const program = resolveSelectedLocalCommand(command, {
-            env: options.env,
+            env: resolvedEnv,
             cwd: typeof options.cwd === 'string' ? options.cwd : undefined
           })
-          const selection = await nativeExecutableResolver.resolveAsync(program, options.env)
+          const selection = await nativeExecutableResolver.resolveAsync(program, resolvedEnv)
           if (deadline !== null && performance.now() >= deadline) {
             onDeadline()
           }
@@ -261,7 +249,9 @@ export function execFileCapture(
           }
         }
       } catch (error) {
-        reportChildTerminated()
+        if (!enteredHostExec) {
+          reportChildTerminated()
+        }
         finish(error instanceof Error ? error : new Error(String(error)))
         return
       }
@@ -315,7 +305,7 @@ export function execFileCapture(
       }
     }
     void launch().catch((error: unknown) => {
-      if (!child) {
+      if (!child && !enteredHostExec) {
         reportChildTerminated()
       }
       finish(error instanceof Error ? error : new Error(String(error)))

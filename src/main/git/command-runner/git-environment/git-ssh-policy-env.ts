@@ -9,7 +9,8 @@ import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-comm
 import { execFileCapture } from '../process-capture/exec-file-capture'
 import { resolveGitCommand } from '../host-routing/git-command-resolution'
 import { DEFAULT_GIT_MAX_BUFFER, type GitExecOptions } from '../git-exec-options'
-import { promptGuardGitEnv } from './git-process-env'
+import { nonInteractiveGitEnv, promptGuardGitEnv } from './git-process-env'
+import type { WorkerChildEnvPreset } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { acquireGitAdmission } from '../admission/git-subprocess-admission'
 
 const CORE_SSH_COMMAND_PROBE_TIMEOUT_MS = 2500
@@ -77,4 +78,22 @@ export async function buildNetworkSshPolicyEnv(
     addWslEnvKeys(policy.env, ['GIT_SSH_COMMAND'])
   }
   return policy
+}
+
+export async function resolveGitExecEnvPolicy(
+  options: GitExecOptions,
+  args: readonly string[],
+  isNetwork: boolean
+): Promise<{
+  env: NodeJS.ProcessEnv | undefined
+  envPreset?: WorkerChildEnvPreset
+  mode: GitSshPolicyMode | 'default'
+}> {
+  if (options.useConfiguredSshCommandForNetwork || isNetwork) {
+    return buildNetworkSshPolicyEnv(options, args)
+  }
+  if (options.env === undefined) {
+    return { env: undefined, envPreset: 'non-interactive-git', mode: 'default' }
+  }
+  return { env: nonInteractiveGitEnv(options.env), mode: 'default' }
 }
