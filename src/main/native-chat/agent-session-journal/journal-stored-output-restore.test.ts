@@ -13,6 +13,7 @@ import { readJournalDomainItemDetail } from './journal-domain-item-presentation'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
+import { JournalSqlBatch } from './journal-sql-batch'
 
 const decodes = vi.hoisted(() => ({ count: 0 }))
 vi.mock('node:zlib', async (load) => {
@@ -151,4 +152,19 @@ it('walks no reply that holds no lazy output, and never into tool inputs, at any
     expect(read(width, true).inputs).toBe(0)
   }
   expect(decodes.count).toBe(0)
+})
+
+it('restores a write batch result in its own command, before a later write changes the row', async () => {
+  const db = chat()
+  const row = db.prepare(`SELECT payload_json FROM journal_items`).get()!
+  const { outcomes } = await new JournalSqlBatch(db).run(['read', 'rewrite'], (command) => {
+    if (command === 'read') {
+      return readJournalStoredItem(db, prefix, row.payload_json)
+    }
+    db.prepare(`UPDATE journal_items SET revision=revision+1`).run()
+    return null
+  })
+  const read = outcomes[0]!.committed ? outcomes[0]!.value : null
+  expect(Object.getOwnPropertyDescriptor(read!.body, 'output')?.get).toBeUndefined()
+  expect(read!.body).toMatchObject({ output: { head: OUTPUT, truncated: false } })
 })
