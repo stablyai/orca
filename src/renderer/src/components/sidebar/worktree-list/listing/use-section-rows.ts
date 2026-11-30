@@ -39,12 +39,14 @@ import {
   sidebarHostSemantics,
   createSidebarHostLabelsSelector
 } from '../controls/sidebar-host-options'
-import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
+import {
+  selectPendingWorktreeCreationKeys,
+  toPendingCreationRefs
+} from './pending-worktree-creation-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_WORKSPACE_STATUSES: SectionRowsArgs['workspaceStatuses'] = []
-const EMPTY_PENDING_CREATIONS: { creationId: string; repoId: string }[] = []
 
 function createSidebarHostOptionsSelector() {
   let prev: Parameters<typeof buildSidebarHostOptions>[0] | undefined
@@ -119,16 +121,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
   )
   const pendingCreations = useMemo(
-    () =>
-      pendingCreationKeys.length === 0
-        ? EMPTY_PENDING_CREATIONS
-        : pendingCreationKeys.map((key) => {
-            const separator = key.indexOf(' ')
-            return {
-              creationId: key.slice(0, separator),
-              repoId: key.slice(separator + 1)
-            }
-          }),
+    () => toPendingCreationRefs(pendingCreationKeys),
     [pendingCreationKeys]
   )
   const hostLabelOverrides = useMemo(
