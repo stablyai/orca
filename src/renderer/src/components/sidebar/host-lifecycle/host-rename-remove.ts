@@ -7,6 +7,8 @@ import {
   getHostSettingOverride,
   setHostSettingOverride
 } from '../../../../../shared/execution-host/host-setting-overrides'
+import { normalizeRepoBadgeColor } from '../../../../../shared/repository/appearance/repo-badge-color'
+import { sanitizeHostMonogram } from '../../../../../shared/execution-host/appearance/host-monogram'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { HostSettingOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 
@@ -30,11 +32,37 @@ export function applyHostRename(
   return setHostSettingOverride(settings, hostId, 'displayLabel', nextLabel)
 }
 
-export function clearHostRename(
+/** An invalid or blank color clears the override and returns the host to Auto. */
+export function applyHostMarkColor(
+  settings: OverridesSlice | null | undefined,
+  hostId: ExecutionHostId,
+  nextColor: string
+): OverridesMap {
+  const normalized = normalizeRepoBadgeColor(nextColor)
+  return normalized
+    ? setHostSettingOverride(settings, hostId, 'markColor', normalized)
+    : clearHostSettingOverride(settings, hostId, 'markColor')
+}
+
+/** Blank or one character; anything else clears back to the derived monogram. */
+export function applyHostMonogram(
+  settings: OverridesSlice | null | undefined,
+  hostId: ExecutionHostId,
+  nextMonogram: string
+): OverridesMap {
+  const normalized = sanitizeHostMonogram(nextMonogram)
+  return normalized
+    ? setHostSettingOverride(settings, hostId, 'monogram', normalized)
+    : clearHostSettingOverride(settings, hostId, 'monogram')
+}
+
+/** "Reset to auto": the mark keeps its derived color and monogram. */
+export function clearHostMark(
   settings: OverridesSlice | null | undefined,
   hostId: ExecutionHostId
 ): OverridesMap {
-  return clearHostSettingOverride(settings, hostId, 'displayLabel')
+  const withoutColor = clearHostSettingOverride(settings, hostId, 'markColor')
+  return clearHostSettingOverride({ hostSettingOverrides: withoutColor }, hostId, 'monogram')
 }
 
 export type HostRemovalTarget =
