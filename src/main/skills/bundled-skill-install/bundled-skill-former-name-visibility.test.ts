@@ -88,19 +88,21 @@ describe('former-name copy beside a clean canonical keep', () => {
     }
   )
 
-  it.each([
-    ['unknown text', false],
-    ["Orca's text with a cloud receipt", true]
-  ])('keeps hiding a former-name copy holding %s', async (_, receipted) => {
-    const { home, former, rows } = await formerCopyBesideCleanKeep(
-      receipted ? FORMER_TEXT : UNKNOWN_TEXT,
-      true
-    )
-    if (receipted) {
-      const receipt = skillInstallReceiptPath(home.state, former)
-      await mkdir(dirname(receipt), { recursive: true })
-      await writeFile(receipt, '{}')
-    }
+  it('keeps hiding a former-name copy holding unknown text', async () => {
+    const { home, rows } = await formerCopyBesideCleanKeep(UNKNOWN_TEXT, true)
+
+    expect(await rows()).toEqual([
+      [home.shared, 'keep', undefined, undefined],
+      [home.claude, 'keep', undefined, undefined]
+    ])
+  })
+
+  it("keeps hiding a former-name copy holding Orca's text with a cloud receipt", async () => {
+    const { home, former, rows } = await formerCopyBesideCleanKeep(FORMER_TEXT, true)
+    const receipt = skillInstallReceiptPath(home.state, former)
+    await mkdir(dirname(receipt), { recursive: true })
+    await writeFile(receipt, '{}')
+
     expect(await rows()).toEqual([
       [home.shared, 'keep', undefined, undefined],
       [home.claude, 'keep', undefined, undefined]
