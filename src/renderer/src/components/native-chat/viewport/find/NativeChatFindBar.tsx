@@ -9,7 +9,6 @@ import {
   useNativeChatFindMatches,
   type NativeChatFindExtraTarget
 } from './use-native-chat-find-matches'
-import { nativeChatFindStartOnScreen } from './native-chat-find-target'
 import { useNativeChatHostFind } from './use-native-chat-host-find'
 
 export function NativeChatFindBar({
@@ -44,7 +43,7 @@ export function NativeChatFindBar({
     query,
     isVisible,
     restoredQuery,
-    readStart: () => nativeChatFindStartOnScreen(rootRef.current)
+    rootRef
   })
   const activeExtra = extraSelection?.query === query ? extraSelection : null
   const hostZeroSettled = host.mode === 'host' && !host.pending && host.totalMatches === 0

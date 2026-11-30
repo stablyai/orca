@@ -43,13 +43,50 @@ function reply(message: JournalSqlReaderReply): void {
     port.postMessage(limited)
     return
   }
-  const granted = ReplyCredit.takeJournalReaderReplyCredit(replyCredit, bytes)
+  const granted = takeJournalReaderReplyCredit(replyCredit, bytes)
   try {
     port.postMessage({ ...limited, bytes, ...(granted ? {} : { creditWaitExpired: true }) })
   } catch (error) {
     // Main will never see this reply, so it can never return the credit.
     ReplyCredit.returnJournalReaderReplyCredit(replyCredit, bytes)
     throw error
+  }
+}
+
+/** Blocks this reader, never main, until its reply fits; false when it gave up waiting. */
+function takeJournalReaderReplyCredit(
+  grant: ReplyCredit.JournalReaderReplyCreditGrant,
+  bytes: number
+): boolean {
+  const releases = ReplyCredit.journalReaderReplyCreditReleases(grant)
+  const started = Date.now()
+  let lastRelease = Atomics.load(releases.counters, releases.index)
+  let lastReleaseAt = -Infinity
+  while (true) {
+    const released = Atomics.load(releases.counters, releases.index)
+    if (ReplyCredit.tryTakeJournalReaderReplyCredit(grant, bytes)) {
+      return true
+    }
+    const at = Date.now()
+    if (released !== lastRelease) {
+      lastRelease = released
+      lastReleaseAt = at
+    }
+    const waited = at - started
+    if (
+      (at - lastReleaseAt < ReplyCredit.JOURNAL_READER_REPLY_RECENT_RELEASE_MS &&
+        waited >= ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_MS) ||
+      waited >= ReplyCredit.JOURNAL_READER_REPLY_STALL_WAIT_MS
+    ) {
+      ReplyCredit.forceJournalReaderReplyCredit(grant, bytes)
+      return false
+    }
+    Atomics.wait(
+      releases.counters,
+      releases.index,
+      released,
+      ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_SLICE_MS
+    )
   }
 }
 
@@ -138,20 +175,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         })
         break
       case 'point':
-        if (operation.request.operation.kind === 'find-page') {
-          const { readJournalFindPage } = await import('./journal-domain-find')
-          reply({
-            type: 'point',
-            id,
-            result: readJournalFindPage(
-              db,
-              operation.request.sessionId,
-              operation.request.operation
-            )
-          })
-        } else {
-          reply({ type: 'point', id, result: readJournalSqlPoint(db, operation.request) })
-        }
+        reply({ type: 'point', id, result: readJournalSqlPoint(db, operation.request) })
         break
       case 'database':
         reply({ type: 'database', id, result: readJournalSqlDatabase(db, operation.operation) })

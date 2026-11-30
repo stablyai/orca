@@ -43,42 +43,49 @@ export function readJournalFindPage(
   sessionId: string,
   request: JournalFindPageRequest
 ): JournalFindPage {
-  return readJournalSqlProjection(db, sessionId, (scope) => {
-    const { epoch, prefix } = scope
-    const head = db
-      .prepare(`SELECT last_sequence, context_boundary, retained_sequence
-        FROM journal_chat_state WHERE session_id=? AND epoch=?`)
-      .get(...prefix)!
-    if (
-      journalContextEpoch(epoch, Number(head.context_boundary)) !== request.revision.epoch ||
-      Number(head.last_sequence) !== request.revision.sequence
-    ) {
-      return { kind: 'find-page', documents: [], nextOrdinal: null, floor: 0, changed: true }
-    }
-    const clear = db
-      .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
-      WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1
-      ORDER BY sequence DESC LIMIT 1`)
-      .get(...prefix)
-    const floor = Number(clear?.sequence ?? 0)
-    if (request.changes) {
-      return readJournalFindChanges(
-        scope,
-        request,
-        request.changes,
-        floor,
-        Number(head.retained_sequence)
-      )
-    }
-    const headers = db
-      .prepare(`SELECT item_id, ordinal FROM journal_items item INDEXED BY journal_items_kind
-        WHERE session_id=? AND epoch=? AND ${SEARCHABLE} AND ordinal>? AND sequence>=?
-        ORDER BY ordinal LIMIT ?`)
-      .all(...prefix, request.afterOrdinal, floor, PAGE_SIZE + 1)
-    const chosen = headers.slice(0, PAGE_SIZE)
-    const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
-    return findPage(scope, request.query, chosen, next, floor)
-  })
+  return readJournalSqlProjection(db, sessionId, (scope) =>
+    readJournalFindPageInScope(scope, request)
+  )
+}
+
+export function readJournalFindPageInScope(
+  scope: JournalSqlScope,
+  request: JournalFindPageRequest
+): JournalFindPage {
+  const { db, epoch, prefix } = scope
+  const head = db
+    .prepare(`SELECT last_sequence, context_boundary, retained_sequence
+      FROM journal_chat_state WHERE session_id=? AND epoch=?`)
+    .get(...prefix)!
+  if (
+    journalContextEpoch(epoch, Number(head.context_boundary)) !== request.revision.epoch ||
+    Number(head.last_sequence) !== request.revision.sequence
+  ) {
+    return { kind: 'find-page', documents: [], nextOrdinal: null, floor: 0, changed: true }
+  }
+  const clear = db
+    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
+    WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1
+    ORDER BY sequence DESC LIMIT 1`)
+    .get(...prefix)
+  const floor = Number(clear?.sequence ?? 0)
+  if (request.changes) {
+    return readJournalFindChanges(
+      scope,
+      request,
+      request.changes,
+      floor,
+      Number(head.retained_sequence)
+    )
+  }
+  const headers = db
+    .prepare(`SELECT item_id, ordinal FROM journal_items item INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND ${SEARCHABLE} AND ordinal>? AND sequence>=?
+      ORDER BY ordinal LIMIT ?`)
+    .all(...prefix, request.afterOrdinal, floor, PAGE_SIZE + 1)
+  const chosen = headers.slice(0, PAGE_SIZE)
+  const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
+  return findPage(scope, request.query, chosen, next, floor)
 }
 
 function findPage(

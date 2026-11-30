@@ -1,4 +1,5 @@
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
+import { readJournalFindPageInScope } from './journal-domain-find'
 import { readJournalDomainMailObservation } from './journal-domain-mail-observation'
 import { readJournalDomainOutline } from './journal-domain-outline'
 import {
@@ -49,7 +50,7 @@ function read(
 ): JournalSqlPointReadResult {
   switch (operation.kind) {
     case 'find-page':
-      throw new Error('Find pages require the search reader')
+      return readJournalFindPageInScope(scope, operation)
     case 'mail-observation':
       return {
         kind: operation.kind,

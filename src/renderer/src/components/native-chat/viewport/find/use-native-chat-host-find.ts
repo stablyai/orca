@@ -1,11 +1,11 @@
 import {
   useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  type RefObject
 } from 'react'
 import {
   stepNativeChatFindLocally,
@@ -15,6 +15,7 @@ import {
   type NativeChatFindResult
 } from '../../../../../../shared/native-chat/find/native-chat-session-find'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
+import { nativeChatFindStartOnScreen } from './native-chat-find-target'
 
 /** Searches the chat's whole history on the host that owns it. */
 export type NativeChatFindSearch = {
@@ -68,14 +69,14 @@ export function useNativeChatHostFind({
   query,
   isVisible,
   restoredQuery,
-  readStart
+  rootRef
 }: {
   search: NativeChatFindSearch | undefined
   query: string
   isVisible: boolean
   restoredQuery: string | null
-  /** The message the reader is looking at, where a new query starts. */
-  readStart: () => NativeChatFindPosition | undefined
+  /** Transcript root used to read the message on screen where a new query starts. */
+  rootRef: RefObject<HTMLDivElement | null>
 }): NativeChatHostFind {
   const trimmed = query.trim()
   const [unsupported, setUnsupported] = useState(false)
@@ -83,7 +84,7 @@ export function useNativeChatHostFind({
   const [request, setRequest] = useState<Request | null>(null)
   const [settled, setSettled] = useState<Request | null>(null)
   const [shown, setShown] = useState<Shown | null>(null)
-  const keptMatch = useNativeChatViewRef<{
+  const keptMatchRef = useNativeChatViewRef<{
     query: string
     match: NativeChatFindPosition
   } | null>('find-host-active', null)
@@ -92,10 +93,9 @@ export function useNativeChatHostFind({
   useLayoutEffect(() => {
     shownRef.current = shown
     if (shown?.match) {
-      keptMatch.current = { query: shown.query, match: shown.match }
+      keptMatchRef.current = { query: shown.query, match: shown.match }
     }
-  }, [keptMatch, shown])
-  const startHere = useEffectEvent(readStart)
+  }, [keptMatchRef, shown])
   const run = search?.run
   const active = Boolean(run) && !unsupported && isVisible
 
@@ -104,19 +104,19 @@ export function useNativeChatHostFind({
       return
     }
     const timer = setTimeout(() => {
-      const kept = keptMatch.current
+      const kept = keptMatchRef.current
       const restoreOnly = trimmed === restoredQuery && kept?.query === trimmed
       navigationRef.current += 1
       setRequest({
         query: trimmed,
-        start: restoreOnly ? kept.match : startHere(),
+        start: restoreOnly ? kept.match : nativeChatFindStartOnScreen(rootRef.current),
         restoreOnly,
         offset: 0,
         navigationId: navigationRef.current
       })
     }, QUERY_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [active, keptMatch, restoredQuery, trimmed])
+  }, [active, keptMatchRef, restoredQuery, rootRef, trimmed])
 
   useEffect(() => {
     if (!active || !run || !request || request.query !== trimmed) {

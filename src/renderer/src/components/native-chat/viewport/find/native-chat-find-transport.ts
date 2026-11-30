@@ -48,7 +48,7 @@ export async function runNativeChatFind(
     void subscribeRuntimeRpc(target, method, params, {
       onEvent: (result) => {
         if (settle()) {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- The find RPC emits one typed outcome.
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agentSession.find RPC emits a single NativeChatFindOutcome payload validated by the host handler.
           resolve(result as NativeChatFindOutcome)
         }
       },
