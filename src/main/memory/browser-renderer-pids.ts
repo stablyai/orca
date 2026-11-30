@@ -1,5 +1,5 @@
-export type WebContentsProcessInfo = {
-  session: unknown
+export type WebContentsProcessInfo<TSession = unknown> = {
+  session: TSession
   getOSProcessId(): number
   isDestroyed?(): boolean
   mainFrame?: {
@@ -13,7 +13,10 @@ function addPositivePid(target: Set<number>, pid: number | undefined): void {
   }
 }
 
-function addWebContentsPids(target: Set<number>, wc: WebContentsProcessInfo): void {
+function addWebContentsPids<TSession>(
+  target: Set<number>,
+  wc: WebContentsProcessInfo<TSession>
+): void {
   addPositivePid(target, wc.getOSProcessId())
   for (const frame of wc.mainFrame?.framesInSubtree ?? []) {
     addPositivePid(target, frame.osProcessId)
@@ -28,15 +31,15 @@ function addWebContentsPids(target: Set<number>, wc: WebContentsProcessInfo): vo
  * run in non-browser sessions; any PID hosting one stays attributed to Orca so UI windows are never
  * misclassified. Note: MV3 extension service workers do not expose an OS PID in Electron's public API.
  */
-export function collectBrowserRendererPids(
-  contentsList: Iterable<WebContentsProcessInfo>,
-  isBrowserSession: (session: unknown) => boolean
+export function collectBrowserRendererPids<TSession>(
+  contentsList: Iterable<WebContentsProcessInfo<TSession>>,
+  isBrowserSession: (session: TSession) => boolean
 ): Set<number> {
   const browserPids = new Set<number>()
   const orcaUiPids = new Set<number>()
-  const sessionCache = new Map<unknown, boolean>()
+  const sessionCache = new Map<TSession, boolean>()
 
-  const classifySession = (candidate: unknown): boolean => {
+  const classifySession = (candidate: TSession): boolean => {
     const cached = sessionCache.get(candidate)
     if (cached !== undefined) {
       return cached

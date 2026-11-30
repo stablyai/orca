@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { collectBrowserRendererPids, type WebContentsProcessInfo } from './browser-renderer-pids'
 
+type FakeSession = { readonly name: string }
+
 function makeWc(
-  session: object,
+  session: FakeSession,
   pid: number,
   options: { destroyed?: boolean; subframePids?: number[] } = {}
-): WebContentsProcessInfo {
+): WebContentsProcessInfo<FakeSession> {
   return {
     session,
     getOSProcessId: () => pid,
@@ -24,12 +26,12 @@ describe('collectBrowserRendererPids', () => {
     const browserDefaultSession = { name: 'browser-default' }
     const remoteRouteSession = { name: 'remote-route' }
     const sshRouteSession = { name: 'ssh-route' }
-    const browserSessions = new Set<unknown>([
+    const browserSessions = new Set<FakeSession>([
       browserDefaultSession,
       remoteRouteSession,
       sshRouteSession
     ])
-    const isBrowserSession = vi.fn((candidate: unknown) => browserSessions.has(candidate))
+    const isBrowserSession = vi.fn((candidate: FakeSession) => browserSessions.has(candidate))
 
     const pids = collectBrowserRendererPids(
       [
@@ -68,7 +70,7 @@ describe('collectBrowserRendererPids', () => {
 
   it('ignores non-positive PIDs and WebContents that throw during teardown', () => {
     const browserSession = { name: 'browser' }
-    const throwingWc: WebContentsProcessInfo = {
+    const throwingWc: WebContentsProcessInfo<FakeSession> = {
       session: browserSession,
       getOSProcessId: () => {
         throw new Error('destroyed')

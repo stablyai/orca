@@ -54,7 +54,7 @@ export class ElectronAppEnvironment implements AppEnvironment {
     }
     return collectBrowserRendererPids(
       webContents.getAllWebContents(),
-      (candidate) => candidate !== session.defaultSession && classify(candidate as Electron.Session)
+      (candidate) => candidate !== session.defaultSession && classify(candidate)
     )
   }
 }
