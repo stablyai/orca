@@ -175,6 +175,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             <Age at={row.changedAt} visible={visible} />
           </span>
         ) : null}
+        <span aria-hidden="true" className="size-3.5 shrink-0" />
       </button>
       {/* Over the row's end on hover or focus, so at rest the title has the row's whole width. At rest it
           is transparent and takes no presses (a press there opens the row), but stays in the

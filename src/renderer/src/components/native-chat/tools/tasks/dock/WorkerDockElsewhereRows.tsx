@@ -32,15 +32,15 @@ export function workerDockElsewhereTitle(t: Translate, entry: { title?: string }
   return entry.title?.trim() || t('components.native-chat.workerDock.untitledChat', 'Untitled chat')
 }
 
-/** How many run in other chats, all together. */
+const NO_ELSEWHERE: readonly WorkerDockElsewhereEntry[] = []
+
+/** How many run in delegated chats, all together. */
 export function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhereEntry[]): number {
   return entries.reduce((sum, entry) => sum + entry.running, 0)
 }
 
-const NO_ELSEWHERE: readonly WorkerDockElsewhereEntry[] = []
-
-/** The Other chats rows the card draws: their ids in keyboard order, how many run, and how many list
- *  lines they take (rows, the label, and "+N more"). */
+/** The delegated chat rows the card draws: their ids in keyboard order, how many run, and how many
+ * list lines they take. */
 export function useWorkerDockElsewhere(
   entries: readonly WorkerDockElsewhereEntry[] = NO_ELSEWHERE
 ) {
@@ -57,12 +57,12 @@ export function useWorkerDockElsewhere(
     entries,
     ids,
     running: workerDockElsewhereRunning(entries),
-    lines: view.shown.length ? view.shown.length + 1 + (view.more ? 1 : 0) : 0
+    lines: view.shown.length + (view.more ? 1 : 0)
   }
 }
 
-/** The chip with other chats' work: after this chat's own ("2 running · +25"), or on its own ("25
- *  elsewhere") when this chat lists nothing. `spoken` is the same in full words. */
+/** The chip with delegated chats' work: after this chat's own ("2 running · +25"), or on its own
+ * ("25 running") when this chat lists nothing. `spoken` is the same in full words. */
 export function workerDockElsewhereChip<Chip extends { label: string; spoken: string }>(
   t: Translate,
   own: Chip,
@@ -72,12 +72,13 @@ export function workerDockElsewhereChip<Chip extends { label: string; spoken: st
   if (!running) {
     return { ...own, elsewhereSpoken: '' }
   }
+
+  const elsewhereSpoken = t(
+    'components.native-chat.workerDock.elsewhereSpoken',
+    '{{count}} workers running in other chats',
+    { count: running, defaultValue_one: '{{count}} worker running in other chats' }
+  )
   if (ownShown) {
-    const elsewhereSpoken = t(
-      'components.native-chat.workerDock.elsewhereMoreSpoken',
-      '{{count}} more running in other chats',
-      { count: running, defaultValue_one: '{{count}} more running in other chats' }
-    )
     return {
       ...own,
       label: `${own.label} · +${running}`,
@@ -85,30 +86,22 @@ export function workerDockElsewhereChip<Chip extends { label: string; spoken: st
       elsewhereSpoken
     }
   }
-  const elsewhereSpoken = t(
-    'components.native-chat.workerDock.elsewhereSpoken',
-    '{{count}} workers running in other chats',
-    { count: running, defaultValue_one: '{{count}} worker running in other chats' }
-  )
-  return {
-    ...own,
-    label: t('components.native-chat.workerDock.elsewhereChip', '{{count}} elsewhere', {
-      count: running,
-      defaultValue_one: '{{count}} elsewhere'
-    }),
-    spoken: elsewhereSpoken,
-    elsewhereSpoken
-  }
+  const label = t('components.native-chat.workerDock.runningCount', '{{count}} running', {
+    count: running
+  })
+  return { ...own, label, spoken: elsewhereSpoken, elsewhereSpoken }
 }
 
 /** Work running in chats this chat handed work to: one read-only row per chat, which opens that
  *  chat. Stop, Clear and approvals stay in the chat that started the workers. */
 export function WorkerDockElsewhereRows({
   entries,
-  onOpen
+  onOpen,
+  separate
 }: {
   entries: readonly WorkerDockElsewhereEntry[]
   onOpen: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
+  separate?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!entries.length) {
@@ -118,15 +111,8 @@ export function WorkerDockElsewhereRows({
   return (
     <div
       data-worker-dock-elsewhere=""
-      role="group"
-      aria-label={t('components.native-chat.workerDock.otherChats', 'Other chats')}
+      className={separate ? 'mt-1 border-t border-border pt-1' : undefined}
     >
-      <div
-        aria-hidden="true"
-        className="flex h-6 items-end pb-0.5 pl-7 text-2xs text-muted-foreground"
-      >
-        {t('components.native-chat.workerDock.otherChats', 'Other chats')}
-      </div>
       {shown.map((entry) => {
         const id = workerDockElsewhereRowId(entry)
         const title = workerDockElsewhereTitle(t, entry)
@@ -146,11 +132,11 @@ export function WorkerDockElsewhereRows({
                 data-worker-dock-open={id}
                 aria-label={t(
                   'components.native-chat.workerDock.elsewhereRow',
-                  '{{chat}}, {{count}} running, opens chat',
+                  '{{chat}}, {{count}} subworkers running, opens chat',
                   {
                     chat: title,
                     count: entry.running,
-                    defaultValue_one: '{{chat}}, {{count}} running, opens chat'
+                    defaultValue_one: '{{chat}}, {{count}} subworker running, opens chat'
                   }
                 )}
                 title={title}
@@ -162,12 +148,15 @@ export function WorkerDockElsewhereRows({
                 </span>
                 <span
                   data-worker-dock-elsewhere-title=""
-                  className="min-w-0 flex-1 truncate text-muted-foreground"
+                  className="min-w-10 flex-1 truncate text-muted-foreground"
                 >
                   {title}
                 </span>
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {entry.running}
+                <span className="max-w-24 shrink-0 truncate text-xs text-muted-foreground tabular-nums">
+                  {t('components.native-chat.workerDock.subworkerCount', '{{count}} subworkers', {
+                    count: entry.running,
+                    defaultValue_one: '{{count}} subworker'
+                  })}
                 </span>
                 <ChevronRight
                   aria-hidden="true"
@@ -183,11 +172,11 @@ export function WorkerDockElsewhereRows({
                 <span className="sr-only">
                   {t(
                     'components.native-chat.workerDock.elsewhereRowStatic',
-                    '{{chat}}, {{count}} running',
+                    '{{chat}}, {{count}} subworkers running',
                     {
                       chat: title,
                       count: entry.running,
-                      defaultValue_one: '{{chat}}, {{count}} running'
+                      defaultValue_one: '{{chat}}, {{count}} subworker running'
                     }
                   )}
                 </span>
@@ -200,15 +189,18 @@ export function WorkerDockElsewhereRows({
                 <span
                   aria-hidden="true"
                   data-worker-dock-elsewhere-title=""
-                  className="min-w-0 flex-1 truncate text-muted-foreground"
+                  className="min-w-10 flex-1 truncate text-muted-foreground"
                 >
                   {title}
                 </span>
                 <span
                   aria-hidden="true"
-                  className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                  className="max-w-24 shrink-0 truncate text-xs text-muted-foreground tabular-nums"
                 >
-                  {entry.running}
+                  {t('components.native-chat.workerDock.subworkerCount', '{{count}} subworkers', {
+                    count: entry.running,
+                    defaultValue_one: '{{count}} subworker'
+                  })}
                 </span>
               </div>
             )}
