@@ -61,12 +61,15 @@ function sessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boo
   if (candidate.agent !== 'devin') {
     return codexSessionAliasBeats(candidate, best)
   }
+  const candidateHasMessages = candidate.messageCount > 0
+  const bestHasMessages = best.messageCount > 0
+  if (candidateHasMessages !== bestHasMessages) {
+    return candidateHasMessages
+  }
   const candidateSqlite = splitOpenCodeSqliteCandidate(candidate.filePath, 'devin') !== null
   const bestSqlite = splitOpenCodeSqliteCandidate(best.filePath, 'devin') !== null
   if (candidateSqlite !== bestSqlite) {
-    const candidateHasMessages = candidate.messageCount > 0
-    const bestHasMessages = best.messageCount > 0
-    return candidateHasMessages !== bestHasMessages ? candidateHasMessages : candidateSqlite
+    return candidateSqlite
   }
   const candidateTime = sessionSortTime(candidate)
   const bestTime = sessionSortTime(best)

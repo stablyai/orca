@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { isolatedScanRoots } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
+import * as transcriptFs from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import SyncDatabase from '../../sqlite/sync-database'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { SessionSearchEngine } from '../query/session-search-engine'
@@ -24,6 +25,51 @@ vi.mock(
     return { getNativeOpenCodeSqliteClient: async () => client }
   }
 )
+
+const DEVIN_SCHEMA = `CREATE TABLE sessions (id TEXT PRIMARY KEY, working_directory TEXT, model TEXT,
+  created_at INTEGER, last_activity_at INTEGER, title TEXT, main_chain_id INTEGER,
+  hidden INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT, node_id INTEGER,
+  parent_node_id INTEGER, chat_message TEXT, created_at INTEGER, UNIQUE(session_id, node_id));`
+
+test('distinguishes a Devin database access failure from a healthy empty database', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-devin-health-'))
+  const dbPath = join(root, 'sessions.db')
+  const db = new SyncDatabase(dbPath)
+  const store = new SessionSearchStore(join(root, 'search.sqlite'))
+  const roots = isolatedScanRoots(root)
+  const scan = () =>
+    runSessionSearchPass({
+      store,
+      roots,
+      full: true,
+      recentPerAgent: 1,
+      listings: new SessionSearchDirectoryListings()
+    })
+  const access = transcriptFs.wslGatedAccess
+  const accessSpy = vi.spyOn(transcriptFs, 'wslGatedAccess')
+
+  try {
+    db.exec(DEVIN_SCHEMA)
+    const empty = await scan()
+    expect(empty.rootsWithFiles.has(root)).toBe(false)
+    expect(empty.degradedRoots).toEqual([])
+
+    accessSpy.mockImplementation((path, priority, signal) =>
+      path === dbPath
+        ? Promise.reject(Object.assign(new Error('Access denied'), { code: 'EACCES' }))
+        : access(path, priority, signal)
+    )
+    const inaccessible = await scan()
+    expect(inaccessible.rootsWithFiles.has(root)).toBe(false)
+    expect(inaccessible.degradedRoots).toEqual([{ root, reason: 'Access denied' }])
+  } finally {
+    accessSpy.mockRestore()
+    store.close()
+    db.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('retires the last indexed Devin session only after a successful full listing', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-devin-retirement-'))
@@ -48,11 +94,7 @@ test('retires the last indexed Devin session only after a successful full listin
 
   try {
     db.exec(`PRAGMA journal_mode=WAL;
-      CREATE TABLE sessions (id TEXT PRIMARY KEY, working_directory TEXT, model TEXT,
-        created_at INTEGER, last_activity_at INTEGER, title TEXT, main_chain_id INTEGER,
-        hidden INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT, node_id INTEGER,
-        parent_node_id INTEGER, chat_message TEXT, created_at INTEGER, UNIQUE(session_id, node_id));
+      ${DEVIN_SCHEMA}
       INSERT INTO sessions VALUES
         ('devin-fixture', '/fixture', 'model', 1767225600, 1767225601, 'Devin', 1, 0);
       INSERT INTO message_nodes VALUES (1, 'devin-fixture', 1, NULL,
