@@ -114,13 +114,13 @@ export async function statusNoteInstead(
   if (refusal || !target) {
     return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
   }
-  // Cross-bot only: a bot's own chats ask each other all day, and a relay between them is a handoff.
-  if (target.id !== bot.id) {
+  const askerSessionId = receiving.chat ?? target.chatSessionId
+  if (askerSessionId) {
     const store = runtime.botItems.store()
     const named = mail.params.item
       ? await resolveItem(store, mail.params.item).catch(() => null)
       : null
-    const asker = { id: target.id, name: target.name }
+    const asker = { id: target.id, name: target.name, sessionId: askerSessionId }
     await assertNoWaitingAsk(runtime.getOrchestrationDb(), store, asker, bot.id, sessionId, named)
   }
   const receipt = await recordBotStatusNote(runtime, { ...acting, bot, sessionId }, target, {

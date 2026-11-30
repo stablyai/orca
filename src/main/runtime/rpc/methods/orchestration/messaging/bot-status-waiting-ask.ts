@@ -23,29 +23,41 @@ export function itemUidOfRequest(messageId: string | null): string | null {
     : null
 }
 
-/** The asks `askerBotId` sent to this chat in the wait window, newest first. A chat that
- *  coordinates a Run has its mail stored as `run:<id>`, so its own address is found through that. */
+function chatHandles(sessionId: string): string {
+  const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  return JSON.stringify([...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`))
+}
+
+/** Asks between these two chats in the wait window, newest first. The asked chat's mail may be
+ *  stored under the Run it coordinates. */
 function recentAsks(
   db: OrchestrationDb,
-  askerBotId: string,
+  asker: { id: string; sessionId: string },
   askedBotId: string,
   sessionId: string
 ): Ask[] {
-  const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-  const chats = JSON.stringify([...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`))
+  const chats = chatHandles(sessionId)
   return db.db
     .prepare(
       `SELECT br.message_id AS id, br.purpose AS purpose, br.record AS record
          FROM bot_requests br JOIN messages m ON m.id = br.message_id
         WHERE br.from_bot_id = ? AND br.to_bot_id = ? AND br.purpose IN ('question', 'handoff')
           AND br.created_at >= datetime('now', ?)
+          AND m.from_handle IN (SELECT value FROM json_each(?))
           AND (m.to_handle IN (SELECT value FROM json_each(?))
             OR (m.to_handle = 'run:' || m.run_id AND EXISTS (
               SELECT 1 FROM run_coordinator_handles h
                WHERE h.run_id = m.run_id AND h.terminal_handle IN (SELECT value FROM json_each(?)))))
         ORDER BY m.sequence DESC`
     )
-    .all(askerBotId, askedBotId, `-${BOT_ASK_WAIT_HOURS} hours`, chats, chats)
+    .all(
+      asker.id,
+      askedBotId,
+      `-${BOT_ASK_WAIT_HOURS} hours`,
+      chatHandles(asker.sessionId),
+      chats,
+      chats
+    )
     .flatMap((row) =>
       typeof row.id === 'string' &&
       typeof row.purpose === 'string' &&
@@ -66,17 +78,17 @@ function askItemUid(ask: Ask): string | null {
   }
 }
 
-/** Refuses a status from the asked bot while `askerName`'s ask to this chat still waits. */
+/** Refuses a status from the asked chat while the receiving chat's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
   store: BotItemsRemote,
-  asker: { id: string; name: string },
+  asker: { id: string; name: string; sessionId: string },
   askedBotId: string,
   sessionId: string,
   /** The item the status names: a status about another item than the ask's doesn't answer it. */
   namedItem: BotItemRecord | null
 ): Promise<void> {
-  for (const ask of recentAsks(db, asker.id, askedBotId, sessionId)) {
+  for (const ask of recentAsks(db, asker, askedBotId, sessionId)) {
     const uid = askItemUid(ask)
     if (uid) {
       if (namedItem && namedItem.uid !== uid) {

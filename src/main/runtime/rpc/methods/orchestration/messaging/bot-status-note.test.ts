@@ -9,7 +9,14 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
 import type * as RecipientRouting from './recipient-routing'
-import { DOCS_CHAT, RANGER_CHAT, RANGER_THREAD, setupBotMail } from './bot-recipient.test-fixture'
+import {
+  DOCS_CHAT,
+  RANGER_CHAT,
+  RANGER_THREAD,
+  sessionsOf,
+  setupBotMail,
+  withChat
+} from './bot-recipient.test-fixture'
 
 vi.mock(
   '../../../../../bots/bot-session-tabs',
@@ -34,6 +41,8 @@ vi.mock('./recipient-routing', async (original) =>
 )
 
 const RANGER = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+const RANGER_HOME_ADDRESS = `orca_session_id:${RANGER_THREAD}`
+const RANGER_CHAT_ADDRESS = `orca_session_id:${RANGER_CHAT}`
 
 describe('a bot status to another bot is recorded on its item, not delivered', () => {
   const harness = createOrchestrationRpcHarness()
@@ -42,6 +51,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
 
   beforeEach(() => {
     mail = setupBotMail(harness)
+    mail.bots[0]!.chatSessionId = RANGER_THREAD
+    withChat.mockImplementation((botId, work) =>
+      work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
+    )
     items = BotItemsStore.open(':memory:')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
     const remote = Object.fromEntries(
@@ -155,6 +168,89 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     ).rejects.toThrow(`reply --id ${asked.message.id}`)
     expect(messageCount()).toEqual({ n: 2 })
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
+  })
+
+  it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
+    const { uid } = addItem('Fix the install docs')
+    const asked = await mail.sent(RANGER_CHAT, {
+      to: RANGER_HOME_ADDRESS,
+      type: 'question',
+      body: 'Is the fix ready?'
+    })
+    const id = asked.message.id
+    await mail.reply(RANGER_THREAD, { id, body: 'on it' })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
+
+    const status = { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'The fix is ready' }
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(mail.send(RANGER_THREAD, status)).rejects.toMatchObject({
+        code: 'bot_ask_waiting',
+        message: expect.stringMatching(new RegExp(`reply --id ${id}.*--type handoff`))
+      })
+    }
+    expect(comments(uid)).toHaveLength(0)
+    expect(messageCount()).toEqual({ n: 2 })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
+
+    await mail.reply(RANGER_THREAD, { id, body: 'The fix is ready' })
+    expect(messageCount()).toEqual({ n: 3 })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(2)
+    expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
+  })
+
+  it('only names a question between the two chats involved in the status', async () => {
+    const otherChat = '55555555-5555-4555-8555-555555555555'
+    const otherAddress = `orca_session_id:${otherChat}`
+    const { uid } = addItem('Fix the install docs')
+    const rangerSessions = sessionsOf.ranger!
+    rangerSessions.push(otherChat)
+    try {
+      const asked = await mail.sent(RANGER_CHAT, {
+        to: RANGER_HOME_ADDRESS,
+        type: 'question',
+        body: 'Is my fix ready?'
+      })
+      await mail.sent(RANGER_THREAD, { to: otherAddress, type: 'status', subject: 'FYI' })
+      expect(wakesOf(otherAddress)).toBe(0)
+      await mail.sent(otherChat, {
+        to: RANGER_HOME_ADDRESS,
+        type: 'question',
+        body: 'Can you check my branch?'
+      })
+      await mail.sent(RANGER_CHAT, {
+        to: otherAddress,
+        type: 'question',
+        body: 'Does it build on Windows?'
+      })
+
+      await expect(
+        mail.send(RANGER_THREAD, { to: RANGER_CHAT_ADDRESS, type: 'status' })
+      ).rejects.toThrow(`reply --id ${asked.message.id}`)
+    } finally {
+      rangerSessions.pop()
+    }
+    expect(comments(uid)).toHaveLength(1)
+    expect(messageCount()).toEqual({ n: 3 })
+  })
+
+  it("keeps status passive after the sibling question's item is canceled", async () => {
+    const { uid } = addItem('Install docs')
+    const other = addItem('Changelog')
+    const number = items.get(uid)!.number
+    const asked = await mail.sent(RANGER_CHAT, {
+      to: 'bot:Ranger',
+      type: 'question',
+      item: String(number),
+      body: 'Is the fix ready?'
+    })
+    const status = { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' }
+    await expect(mail.send(RANGER_THREAD, status)).rejects.toThrow(`reply --id ${asked.message.id}`)
+
+    items.close(uid, 'canceled', undefined, RANGER)
+    await mail.sent(RANGER_THREAD, status)
+    expect(comments(other.uid)).toHaveLength(1)
+    expect(messageCount()).toEqual({ n: 1 })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(0)
   })
 
   it('finds an ask the coordinator mail trigger stored as run:<id>', async () => {
