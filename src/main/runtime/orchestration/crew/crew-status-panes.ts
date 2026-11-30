@@ -75,6 +75,7 @@ export class CrewStatusPanes {
     const panes = new Set([...this.panes, ...shown.panes])
     for (const { activity, binding } of held) {
       if (
+        shown.hasPane(activity.paneKey) ||
         (binding.kind !== 'unresolved' && shown.handles.has(binding.terminalHandle)) ||
         (binding.kind === 'worker' && shown.dispatches.has(binding.dispatchId))
       ) {

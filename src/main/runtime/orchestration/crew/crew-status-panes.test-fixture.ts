@@ -41,6 +41,9 @@ export function crewOnBusyHost(fleet: number) {
     rows.set(pane('w', index), hookRow(pane('w', index), index, 'working'))
     f.assign(`term_w${index}`)
   }
+  // Worker 3's pane broke out into a new tab: a new pane key with the same leaf.
+  const brokenOut = pane('w', 3).replace('tab_w3:', 'tab_moved:')
+  rows.set(brokenOut, hookRow(brokenOut, 3, 'working'))
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
       getWorkspaceSession: () => getDefaultWorkspaceSession(),
@@ -98,8 +101,8 @@ export function crewOnBusyHost(fleet: number) {
     }
   }
   /** A clock refresh with no row-change notice, as a repeated wait sends. */
-  const refreshSilently = (worker: number, receivedAt: number) =>
-    rows.set(workers[worker], { ...rows.get(workers[worker])!, receivedAt })
+  const refreshSilently = (key: string, receivedAt: number) =>
+    rows.set(key, { ...rows.get(key)!, receivedAt })
   return {
     projected,
     workers,
@@ -116,6 +119,7 @@ export function crewOnBusyHost(fleet: number) {
       await Promise.resolve()
     },
     refreshSilently,
+    brokenOut,
     held,
     fullProjection: () => inputs().statuses,
     stop
