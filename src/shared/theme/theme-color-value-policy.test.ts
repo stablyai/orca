@@ -32,7 +32,11 @@ const MALFORMED_MANIFEST_VALUES = [
   'rgb(,,,1,,,)',
   'rgb(1///2)',
   'rgb(1. 2 3)',
-  'rgb(1 2 3 4)'
+  'rgb(1 2 3 4)',
+  'rgb(1, 2%, 3)',
+  'hsl(120, 50, 50)',
+  'rgb(1+2+3)',
+  'rgb(10deg5 2 3)'
 ]
 // Shaped like colors but not one color; previews would paint them instead of the fallback.
 const MALFORMED_VALUES = [
@@ -54,7 +58,8 @@ const MALFORMED_VALUES = [
   'color-mix(in srgb, red 120%, blue)',
   'color-mix(in srgb, red 10% 20%, blue)',
   'color-mix(in srgb, #ffffff 8%, srgb)',
-  'color-mix(in srgb shorter hue, red, blue)'
+  'color-mix(in srgb shorter hue, red, blue)',
+  'color-mix(in srgb, red 0%, blue 0%)'
 ]
 const REJECTED_VALUES = [
   ...REJECTED_WORDS,
@@ -90,6 +95,10 @@ const ACCEPTED_VALUES = [
   'transparent',
   'rgb(1e2, 20, 30)',
   'hsl(120, 50%, 50%, 0.3)',
+  'rgb(10%, 20%, 30%)',
+  'hsl(120 50 50)',
+  'rgb(1 2 3/50%)',
+  'color-mix(in srgb, red 0%, blue)',
   'color(display-p3 1 0.5 0)',
   'color(display-p3-linear 1 0.5 0 / 50%)',
   'color-mix(in srgb, 30% red, blue)',

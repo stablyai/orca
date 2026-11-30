@@ -47,8 +47,9 @@ const NAMED_COLORS = new Set([
 ])
 
 // Whitespace, punctuation, hex, a number with an optional % or unit, or a word with an optional (.
+// Why the unit takes digits and dashes: CSS reads 10deg5 as one (invalid) unit, not 10deg then 5.
 const TOKEN =
-  /[ \t\n\r\f]+|([,/)])|#([0-9a-f]+)(?![0-9a-z-])|([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(%|[a-z]+)?|(-?[a-z][a-z0-9-]*)(\()?/y
+  /[ \t\n\r\f]+|([,/)])|#([0-9a-f]+)(?![0-9a-z-])|([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(%|[a-z][a-z0-9-]*)?|(-?[a-z][a-z0-9-]*)(\()?/y
 
 // Why ASCII only: CSS keywords are ASCII case-insensitive, and toLowerCase() would fold some
 // non-ASCII letters (the Kelvin sign) into ASCII ones the browser never matches.
@@ -62,6 +63,7 @@ type Token =
 
 function tokenize(text: string): Token[] | null {
   const tokens: Token[] = []
+  let separated = false
   TOKEN.lastIndex = 0
   while (TOKEN.lastIndex < text.length) {
     const match = TOKEN.exec(text)
@@ -69,6 +71,22 @@ function tokenize(text: string): Token[] | null {
       return null
     }
     const [, punctuation, hex, number, unit, word, opensCall] = match
+    if (punctuation === undefined && hex === undefined && number === undefined && !word) {
+      separated = true
+      continue
+    }
+    const previous = tokens.at(-1)
+    // Why: components need a separator (rgb(1+2+3) is not three channels); a call's ( is one.
+    if (
+      !punctuation &&
+      !separated &&
+      previous &&
+      previous.kind !== 'mark' &&
+      previous.kind !== 'call'
+    ) {
+      return null
+    }
+    separated = false
     if (punctuation !== undefined) {
       tokens.push({ kind: 'mark', mark: punctuation })
     } else if (hex !== undefined) {
@@ -111,20 +129,30 @@ function parsesAsOneColor(tokens: readonly Token[]): boolean {
     at += ok ? 1 : 0
     return ok
   }
-  const takeMixPercentage = (): boolean => {
+  const takeMixWeight = (): number | null => {
     const token = tokens[at]
-    const ok =
-      token?.kind === 'number' && token.unit === '%' && token.value >= 0 && token.value <= 100
-    at += ok ? 1 : 0
-    return ok
+    if (token?.kind !== 'number' || token.unit !== '%' || token.value < 0 || token.value > 100) {
+      return null
+    }
+    at += 1
+    return token.value
   }
 
   function channelFunction(name: string, hueSlot: number): boolean {
     const legacy = COMMA_FUNCTIONS.has(name) && isMark(tokens[at + 1], ',')
+    const units: (string | undefined)[] = []
     for (let slot = 0; slot < 3; slot++) {
+      const token = tokens[at + (slot > 0 && legacy ? 1 : 0)]
       if ((slot > 0 && legacy && !take(',')) || !takeChannel(slot === hueSlot, !legacy)) {
         return false
       }
+      units.push(token?.kind === 'number' ? token.unit : undefined)
+    }
+    // Why: legacy rgb() takes all numbers or all percentages, legacy hsl() percentages after hue.
+    const legacyTyped =
+      hueSlot < 0 ? units.every((unit) => unit === units[0]) : units[1] === '%' && units[2] === '%'
+    if (legacy && !legacyTyped) {
+      return false
     }
     if (legacy ? take(',') : take('/')) {
       return takeChannel(false, !legacy) && take(')')
@@ -153,16 +181,27 @@ function parsesAsOneColor(tokens: readonly Token[]): boolean {
     if (POLAR_SPACES.has(space) && takeWord(HUE_METHODS) && !takeWord(HUE)) {
       return false
     }
+    const weights: number[] = []
     for (let item = 0; item < 2; item++) {
       if (!take(',')) {
         return false
       }
-      const leading = takeMixPercentage()
-      if (!color() || (!leading && tokens[at]?.kind === 'number' && !takeMixPercentage())) {
+      let weight = takeMixWeight()
+      if (!color()) {
         return false
       }
+      if (weight === null && tokens[at]?.kind === 'number') {
+        weight = takeMixWeight()
+        if (weight === null) {
+          return false
+        }
+      }
+      if (weight !== null) {
+        weights.push(weight)
+      }
     }
-    return take(')')
+    // Why: two explicit weights that add up to zero leave nothing to mix.
+    return !(weights.length === 2 && weights[0] + weights[1] === 0) && take(')')
   }
 
   function color(): boolean {
