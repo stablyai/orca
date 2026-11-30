@@ -619,6 +619,7 @@
 1 src/main/ipc/preflight/preflight-wsl-agent-detection.ts
 1 src/main/ipc/preflight/preflight-wsl-command.ts
 11 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
+2 src/main/ipc/profiles/orca-profile-edit-handlers.ts # one user-triggered rename or delete of a profile; the module imports on first invoke
 5 src/main/ipc/profiles/orca-profile-org-members-handlers.ts
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
@@ -843,7 +844,9 @@
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
 8 src/main/orca-profiles/orca-account-service.ts # +1 openConsole: click-time console link reads the profile index once
 1 src/main/orca-profiles/profile-account-user-id.ts
+6 src/main/orca-profiles/profile-deletion.ts # one user-confirmed profile delete: the index read and write createLocal does, plus the pending-move recovery a project transfer runs
 21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)
+2 src/main/orca-profiles/profile-rename.ts # one user-triggered rename rewriting the profile index, as createLocal does
 1 src/main/orca-profiles/profile-storage-paths.ts
 6 src/main/orca-profiles/project-transfer/profile-active-transfer.ts
 2 src/main/orca-profiles/project-transfer/profile-project-domain-move-intent.ts
