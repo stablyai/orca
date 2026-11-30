@@ -83,7 +83,14 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       touchMobileSessionStatus(worktreeId, listened, {
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,
-        schedule: (id) => this.scheduleMobileSessionTabsChanged(id)
+        schedule: (id) => {
+          const owed = this.pendingMobileSessionTabsChangeSequenceByWorktree.has(id)
+          this.scheduleMobileSessionTabsChanged(id)
+          // The frame stays stamp-only until any other change joins it.
+          if (options.stampOnly && !owed) {
+            this.stampOnlyMobileSessionTabsChanges.add(id)
+          }
+        }
       })
       return
     }
@@ -99,6 +106,26 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     }
     // Coalesce spinner-driven title/status bursts instead of broadcasting every version.
     this.scheduleMobileSessionTabsChanged(worktreeId)
+  }
+
+  protected deliverMobileSessionTabsChange(
+    worktreeId: string,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    changeSequence: number,
+    stampOnly: boolean
+  ): void {
+    // A completion stamp alone is not news to a chat-only inventory, which reads no terminal rows.
+    const candidates = stampOnly
+      ? this.selectMobileSessionTabsListeners(worktreeId).filter(
+          ({ scope }) => scope !== 'agent-sessions'
+        )
+      : undefined
+    this.createMobileSessionTabsDelivery()(
+      this.toMobileSessionTabsResult(snapshot),
+      changeSequence,
+      undefined,
+      candidates
+    )
   }
 
   /** Pays a deferred status bump before a stored snapshot is projected: at most one store per owed bump. */

@@ -54,9 +54,10 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
 
   protected override notifyMobileSessionTabsChangedNow(
     worktreeId: string,
-    changeSequence: number
+    changeSequence: number,
+    stampOnly?: boolean
   ): void {
-    super.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence)
+    super.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence, stampOnly)
     this.workspaceActivityFacts.refreshWorkspace(worktreeId)
   }
 

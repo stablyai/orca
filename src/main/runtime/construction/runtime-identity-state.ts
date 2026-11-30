@@ -232,6 +232,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected mobileSessionTabListeners = new Set<MobileSessionTabSubscription>()
 
   protected pendingMobileSessionTabsChangeSequenceByWorktree = new Map<string, number>()
+  // Workspaces whose owed frame carries only a completion stamp, which chat-only listeners never read.
+  protected stampOnlyMobileSessionTabsChanges = new Set<string>()
 
   // Per-repo watermarks replace closed-pane fences while retaining stale-write protection.
   protected terminalTopologyRevisionByRepoId = new Map<string, number>()

@@ -19,6 +19,7 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 
 export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
   protected scheduleMobileSessionTabsChanged(worktreeId: string): void {
+    this.stampOnlyMobileSessionTabsChanges.delete(worktreeId)
     this.pendingMobileSessionTabsChangeSequenceByWorktree.set(
       worktreeId,
       ++this.mobileSessionTabsChangeSequence
@@ -29,6 +30,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   protected cancelScheduledMobileSessionTabsChanged(worktreeId: string): void {
     this.mobileSessionTabsNotifyCoalescer.cancel(worktreeId)
     this.pendingMobileSessionTabsChangeSequenceByWorktree.delete(worktreeId)
+    this.stampOnlyMobileSessionTabsChanges.delete(worktreeId)
   }
 
   protected flushScheduledMobileSessionTabsChanged(worktreeId: string): void {
@@ -37,10 +39,15 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       return
     }
     this.pendingMobileSessionTabsChangeSequenceByWorktree.delete(worktreeId)
-    this.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence)
+    const stampOnly = this.stampOnlyMobileSessionTabsChanges.delete(worktreeId)
+    this.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence, stampOnly)
   }
 
-  protected notifyMobileSessionTabsChangedNow(worktreeId: string, changeSequence: number): void {
+  protected notifyMobileSessionTabsChangedNow(
+    worktreeId: string,
+    changeSequence: number,
+    stampOnly = false
+  ): void {
     if (this.mobileSessionTabListeners.size === 0) {
       return
     }
@@ -49,7 +56,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       return
     }
     // Browser events are workspace-scoped; navigation/churn must not broadcast every workspace.
-    this.createMobileSessionTabsDelivery()(this.toMobileSessionTabsResult(snapshot), changeSequence)
+    this.deliverMobileSessionTabsChange(worktreeId, snapshot, changeSequence, stampOnly)
   }
 
   protected notifyMobileSessionTabSnapshots(): void {
