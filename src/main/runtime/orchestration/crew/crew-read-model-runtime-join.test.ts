@@ -84,7 +84,10 @@ async function runtimeCrew(runtimeNotices = false) {
       }
     }
   )
-  const rebind = () => {
+  const rebind = (retireOldHandle = false) => {
+    if (retireOldHandle) {
+      runtime['invalidateAllHandlesForPty'](w.ptyId)
+    }
     runtime.registerPreAllocatedHandleForPty(w.ptyId, 'term_reissued')
     expect(runtime.getTerminalHandleForPaneKey(pane(w))).toBe('term_reissued')
     expect(runtime.getTerminalProcessIncarnation('term_reissued')).toBe(process)
@@ -138,65 +141,68 @@ it.each([
   }
 )
 
-it('updates the worker target on a repeat approval read after a skipped rebind', async () => {
-  const { db, model, run, dispatch, coordinator, peer, worker, reads, rebind, captures } =
-    await runtimeCrew(true)
-  let wakes = 0
-  onTestFinished(model.subscribe(() => wakes++, coordinator))
-  model.read(coordinator)
+it.each([false, true])(
+  'updates a repeat approval read after a skipped rebind (retire old handle: %s)',
+  async (retireOldHandle) => {
+    const { db, model, run, dispatch, coordinator, peer, worker, reads, rebind, captures } =
+      await runtimeCrew(true)
+    let wakes = 0
+    onTestFinished(model.subscribe(() => wakes++, coordinator))
+    model.read(coordinator)
 
-  const mailbox = `run:${run.id}`
-  const targets: OrchestrationCrewRow['openTarget'][] = []
-  onTestFinished(
-    subscribeWorkerApprovals(
-      {
-        mailboxes: () => [peer, mailbox],
-        approvals: (mailboxes) => readCrewApprovals(db, mailboxes),
-        workers: () => model.read(peer).sections.managing,
-        watch: db.crewChanges.subscribe
-      },
-      (frame) => {
-        if (frame.type === 'approval') {
-          targets.push(frame.entry.worker.openTarget)
+    const mailbox = `run:${run.id}`
+    const targets: OrchestrationCrewRow['openTarget'][] = []
+    onTestFinished(
+      subscribeWorkerApprovals(
+        {
+          mailboxes: () => [peer, mailbox],
+          approvals: (mailboxes) => readCrewApprovals(db, mailboxes),
+          workers: () => model.read(peer).sections.managing,
+          watch: db.crewChanges.subscribe
+        },
+        (frame) => {
+          if (frame.type === 'approval') {
+            targets.push(frame.entry.worker.openTarget)
+          }
         }
-      }
+      )
     )
-  )
 
-  const ask = (approvalId: string) =>
-    db.insertMessage({
-      id: approvalReportId(dispatch.id, approvalId, 'open'),
-      from: worker,
-      to: mailbox,
-      subject: 'Worker is waiting for permission',
-      type: 'escalation',
-      runId: run.id,
-      payload: JSON.stringify({
-        approval: {
-          v: 1,
-          approvalId,
-          state: 'open',
-          worker: { handle: worker, dispatchId: dispatch.id, taskId: dispatch.task_id },
-          allowedActions: ['allow', 'deny'],
-          summary: { title: 'Run check', detail: null, reason: null }
-        }
+    const ask = (approvalId: string) =>
+      db.insertMessage({
+        id: approvalReportId(dispatch.id, approvalId, 'open'),
+        from: worker,
+        to: mailbox,
+        subject: 'Worker is waiting for permission',
+        type: 'escalation',
+        runId: run.id,
+        payload: JSON.stringify({
+          approval: {
+            v: 1,
+            approvalId,
+            state: 'open',
+            worker: { handle: worker, dispatchId: dispatch.id, taskId: dispatch.task_id },
+            allowedActions: ['allow', 'deny'],
+            summary: { title: 'Run check', detail: null, reason: null }
+          }
+        })
       })
-    })
-  ask('first')
-  await Promise.resolve()
-  expect(targets).toEqual([{ kind: 'terminal', handle: worker }])
-  const before = captures()
-  expect(before).toBe(2)
-  rebind()
-  model.read(coordinator)
-  expect(captures()).toBe(before)
-  targets.length = 0
-  ask('second')
-  await Promise.resolve()
+    ask('first')
+    await Promise.resolve()
+    expect(targets).toEqual([{ kind: 'terminal', handle: worker }])
+    const before = captures()
+    expect(before).toBe(2)
+    rebind(retireOldHandle)
+    model.read(coordinator)
+    expect(captures()).toBe(before)
+    targets.length = 0
+    ask('second')
+    await Promise.resolve()
 
-  const fresh = buildCrewSnapshot(peer, reads()).sections.managing[0]?.openTarget
-  expect(fresh).toEqual({ kind: 'terminal', handle: 'term_reissued' })
-  expect(wakes).toBe(0)
-  expect(targets).toEqual([fresh, fresh])
-  expect(captures() - before).toBe(1)
-})
+    const fresh = buildCrewSnapshot(peer, reads()).sections.managing[0]?.openTarget
+    expect(fresh).toEqual({ kind: 'terminal', handle: 'term_reissued' })
+    expect(wakes).toBe(0)
+    expect(targets).toEqual([fresh, fresh])
+    expect(captures() - before).toBe(1)
+  }
+)
