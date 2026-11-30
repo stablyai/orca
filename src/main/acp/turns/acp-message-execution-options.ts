@@ -76,11 +76,14 @@ export async function applyAcpMessageOptions(
       continue
     }
     try {
-      if (key === 'model' && !session.options.write(key, value)) {
+      const write = session.options.write(key, value)
+      if (key === 'model' && !write) {
         if (!modelCommand) {
           continue
         }
         await modelCommand(value)
+      } else if (write && session.options.adoptSatisfiedWrite(key, value, write)) {
+        continue
       } else {
         await setOption(key, value).catch((error: unknown) =>
           key === 'model' &&

@@ -53,6 +53,7 @@ export async function acquireAcpStructuredSession(input: {
   onExit: (session: childState.AcpStructuredChild | null) => void
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
+  poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
   onSettled: AcpStructuredTurnsDeps['settle']
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
@@ -229,9 +230,7 @@ export async function acquireAcpStructuredSession(input: {
     if (attaching) {
       lane.translator.beginLoad()
     }
-    for (const deliver of early.splice(0)) {
-      deliver()
-    }
+    early.splice(0).forEach((deliver) => deliver())
     return lane
   }
   await connection.spawned
@@ -256,7 +255,6 @@ export async function acquireAcpStructuredSession(input: {
     turns: null,
     options,
     prompts,
-    childStops: undefined,
     closeRequested: false,
     failureClose: null,
     journalClosed: null,
@@ -288,7 +286,8 @@ export async function acquireAcpStructuredSession(input: {
           }
         },
         onSettled: input.onSettled,
-        onSessionLost: (error) => input.onConnectionLost(child, error)
+        onSessionLost: (error) => input.onConnectionLost(child, error),
+        poisoned: input.poisoned
       })
         // Before the first turn, so no tool of this session runs without its identity.
         .then((opened) => sharedTools?.publishFor(opened) ?? opened)

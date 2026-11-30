@@ -2,6 +2,7 @@ import '../../../native-chat/agent-session-wire/providers/structured-agent-sessi
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { ProviderAcquisitionStarts } from '../../../provider-process/provider-acquisition-starts'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isAcpReadySession, type AcpStructuredChild } from './acp-structured-child'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import { closeAcpSessionJournal, endAcpStructuredSession } from '../acp-session-ending'
@@ -48,7 +49,16 @@ export class AcpStructuredChildren {
   /** Per chat, its acquisition that reattached a kept agent which had already ended. */
   readonly endedBeforeAcquire = new Map<string, string>()
   readonly starts = new ProviderAcquisitionStarts<AcpStructuredConnection>()
+  // Resumed provider sessions that failed with a poisoned model key are replaced on next start.
+  private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
+
+  isPoisonedSession = (providerSessionId: string): boolean =>
+    this.poisonedProviderSessions.has(providerSessionId)
+
+  clearPoisonedSession = (providerSessionId: string): void => {
+    this.poisonedProviderSessions.delete(providerSessionId)
+  }
   capturePendingOutput: StructuredAgentSessionAdapter['capturePendingOutput'] = (input) => {
     const session = this.sessions.get(input.sessionId)
     if (
@@ -128,6 +138,7 @@ export class AcpStructuredChildren {
   }
 
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
+    this.poisonedProviderSessions.clear()
     const ids = new Set([...this.sessions.keys(), ...this.starts.failedSessionIds()])
     // The host aborts in-progress starts before this teardown.
     const results = await Promise.allSettled([
@@ -254,6 +265,9 @@ export class AcpStructuredChildren {
       session.historyCatchUp?.abort()
       session.journalClosed = error.message || error.name
       return
+    }
+    if (session.resumed && session.spec.dialect.replacesPoisonedSession?.(error)) {
+      this.poisonedProviderSessions.set(session.lane.translator.providerSessionId, true)
     }
     const reason = `${session.spec.agent} ACP connection closed: ${error.message || error.name}`
     // Record the cause first: publishing the close can re-enter cleanup through a refused write.
