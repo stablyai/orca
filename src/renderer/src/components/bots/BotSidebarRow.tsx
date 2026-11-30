@@ -47,8 +47,8 @@ export type BotSidebarRowProps = {
   age: string | null
   /** The second line, under the name. */
   line: React.ReactNode
-  /** A column after both lines at the row's right edge, such as the fold toggle's strip. When omitted,
-   *  working state falls back to a trailing spinner (e.g. group rows whose line only shows the last post). */
+  /** A column after both lines at the row's right edge, such as the fold toggle's strip. Given one,
+   *  it shows the row's working state; otherwise the row's end shows it. */
   trailing?: React.ReactNode
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode
