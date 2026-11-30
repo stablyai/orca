@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { toast } from 'sonner'
 import { ArrowUpRight, Folder, Pencil } from 'lucide-react'
 import {
@@ -10,9 +11,9 @@ import {
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
-import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { requestTerminalTabRename } from '@/components/tab-bar/terminal-tabs/terminal-tab-rename-request'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { WorktreeContextMenuModel } from '../context-menu/use-worktree-context-menu-model'
 import { WorktreeContextMenuItems } from '../context-menu/WorktreeContextMenuItems'
 import {
@@ -28,6 +29,16 @@ import {
   type AgentRowMenuSession,
   type AgentRowMenuState
 } from './use-agent-row-menu'
+
+// Fork preparation pulls in the vault launch path, so it loads only for a row menu that offers Fork.
+// The import stays in this lazy chunk so the boot graph never carries its preload list.
+const AgentRowForkMenuItems = lazyWithRetry(
+  () =>
+    import('@/components/tab-bar/session-actions/NativeChatCliForkMenuItems').then((module) => ({
+      default: module.NativeChatCliForkMenuItems
+    })),
+  { reloadKey: 'agent-row-menu-cli-fork' }
+)
 
 export function AgentRowMenuItems({
   model,
@@ -121,15 +132,18 @@ export function AgentRowMenuItems({
         </DropdownMenuItem>
       ) : null}
       {actions.fork && target.unifiedTabId && target.chatSessionId && target.chatAgent ? (
-        <NativeChatCliForkMenuItems
-          tab={{ id: target.unifiedTabId, worktreeId: target.worktreeId }}
-          nativeChat={{ sessionId: target.chatSessionId, agent: target.chatAgent }}
-          leadingSeparator={false}
-          menuKind="dropdown"
-          beforeRun={beforeFork}
-          requireLocalHost
-          onComplete={() => menu.closeAgentMenu('agent-action', generation)}
-        />
+        // The slot stays empty while the chunk loads, once per window.
+        <Suspense fallback={null}>
+          <AgentRowForkMenuItems
+            tab={{ id: target.unifiedTabId, worktreeId: target.worktreeId }}
+            nativeChat={{ sessionId: target.chatSessionId, agent: target.chatAgent }}
+            leadingSeparator={false}
+            menuKind="dropdown"
+            beforeRun={beforeFork}
+            requireLocalHost
+            onComplete={() => menu.closeAgentMenu('agent-action', generation)}
+          />
+        </Suspense>
       ) : null}
       {actions.copyId && target.unifiedTabId ? (
         <CopyTabIdMenuItem

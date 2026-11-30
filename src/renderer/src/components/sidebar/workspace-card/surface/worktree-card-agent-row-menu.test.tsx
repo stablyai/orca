@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeAll, expect, it } from 'vitest'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -15,12 +15,24 @@ import {
   seedWorktreeAgentExpansionStateForTests
 } from '../activity/worktree-card-agents-expansion-state'
 import WorktreeCard from './WorktreeCard'
+import type * as NativeChatCliForkRun from '@/components/tab-bar/session-actions/native-chat-cli-fork-run'
+import { runNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-run'
+
+vi.mock(
+  '@/components/tab-bar/session-actions/native-chat-cli-fork-run',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof NativeChatCliForkRun>()),
+    runNativeChatCliFork: vi.fn(async () => undefined)
+  })
+)
 
 const declineConfirmation = async (): Promise<boolean> => false
 
 // The card menu popup is lazy; load its chunk up front so findByRole waits on React, not the transform.
 beforeAll(async () => {
   await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
+  // Warm the Fork module too; its lazy component still suspends on first render.
+  await import('@/components/tab-bar/session-actions/NativeChatCliForkMenuItems')
 })
 
 afterEach(() => {
@@ -29,8 +41,12 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-function renderAgentCard(mode: 'compact' | 'full') {
-  const worktree = makeWorktree({ id: `${TEST_REPO.id}::/sample`, repoId: TEST_REPO.id })
+function renderAgentCard(mode: 'compact' | 'full', options: { hostId?: 'local' } = {}) {
+  const worktree = makeWorktree({
+    id: `${TEST_REPO.id}::/sample`,
+    repoId: TEST_REPO.id,
+    ...(options.hostId ? { hostId: options.hostId } : {})
+  })
   const tab: Tab = {
     id: 'agent-tab',
     entityId: '11111111-1111-4111-8111-111111111111',
@@ -79,8 +95,26 @@ function renderAgentCard(mode: 'compact' | 'full') {
       </TooltipProvider>
     </ConfirmationDialogContext.Provider>
   )
-  return { container, worktree }
+  return { container, worktree, tab }
 }
+
+it('loads Continue in terminal for an eligible local chat and runs the fork from the row menu', async () => {
+  const { container, worktree, tab } = renderAgentCard('compact', { hostId: 'local' })
+  const row = container.querySelector<HTMLElement>('.agent-disclosure-row[data-agent-row-menu]')!
+  row.focus()
+  // A keyboard open leaves no pointer-open click suppression, so Enter reaches the item.
+  fireEvent.keyDown(row, { key: 'F10', shiftKey: true })
+  const rowMenu = within(await screen.findByRole('menu'))
+  const fork = await rowMenu.findByRole('menuitem', { name: 'Continue in terminal' })
+  fork.focus()
+  fireEvent.keyDown(fork, { key: 'Enter' })
+  await waitFor(() => expect(runNativeChatCliFork).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(runNativeChatCliFork).mock.calls[0]![0]).toMatchObject({
+    subject: { kind: 'chat', sessionId: tab.entityId },
+    tab: { id: tab.id, worktreeId: worktree.id },
+    agent: 'codex'
+  })
+})
 
 it.each(['compact', 'full'] as const)(
   'focuses the first item of the lazily loaded menu opened by keyboard from a %s agent row, then restores the row on Escape',
