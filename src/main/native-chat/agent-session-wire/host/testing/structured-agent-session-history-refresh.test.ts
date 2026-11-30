@@ -31,8 +31,11 @@ it('returns local history before a blocked external read', async () => {
     ).toBe('revealed')
   } finally {
     release.resolve()
-    await reveal
-    await rig.dispose()
+    try {
+      await reveal
+    } finally {
+      await rig.dispose()
+    }
   }
 })
 
@@ -40,6 +43,7 @@ it.each(['operations', 'bytes', 'failure'] as const)(
   'reports %s without partial imports or repeated notices',
   async (budget) => {
     const { rig, source, prompts, refresh } = await adoptedChat()
+    let injectedFailure = false
     try {
       if (budget === 'operations') {
         source.turns = Array.from({ length: 600 }, (_, n) => turn(n))
@@ -51,10 +55,14 @@ it.each(['operations', 'bytes', 'failure'] as const)(
       } else {
         source.turns.push(turn(1))
         source.beforeFullRead = async () => {
+          injectedFailure = true
           throw new Error('synthetic transport failure')
         }
       }
       await refresh()
+      if (budget === 'failure') {
+        expect(injectedFailure).toBe(true)
+      }
       expect(await prompts()).toEqual(['synthetic prompt 0'])
       const rows = (await readTestHostJournal(rig.host, SESSION)).items
       expect(rows.flatMap((row) => (row.body.kind === 'status' ? [row.body.text] : []))).toEqual([
