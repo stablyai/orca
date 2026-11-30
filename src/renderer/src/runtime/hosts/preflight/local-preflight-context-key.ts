@@ -24,6 +24,11 @@ export function localPreflightContextKey(context: LocalPreflightContextKeyInput)
   return context?.wslDefault ? 'wsl:default' : 'host'
 }
 
+/** A WSL preflight wakes a stopped distro, so idle opens must not force it. */
+export function isWslPreflightContextKey(contextKey: string): boolean {
+  return contextKey.startsWith('wsl:') || contextKey.includes(':wsl:')
+}
+
 const ALL_AGENTS_SUFFIX = '\u0000all-agents'
 
 /** The complete inventory: unfiltered by the disabled list, so a toggle cannot invalidate it. */
