@@ -1,35 +1,10 @@
 import type { UISlice, UISliceSet } from './ui-slice-contract'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import {
   DEFAULT_AGENTS_GROUP_BY,
-  DEFAULT_AGENTS_READ_FILTER,
-  normalizeActivityGroupBy,
-  normalizeThreadReadFilter
+  DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
-
-/** Persisted Agents-view presentation, with each field's absent-value default. */
-export function hydrateAgentsViewPresentation(
-  ui: PersistedUIState
-): Pick<
-  UISlice,
-  | 'agentsShowChildAgents'
-  | 'agentsCompactMode'
-  | 'agentsShowSearch'
-  | 'agentsReadFilter'
-  | 'agentsGroupBy'
-  | 'agentsCollapsedGroups'
-> {
-  return {
-    agentsShowChildAgents: ui.agentsShowChildAgents === true,
-    agentsCompactMode: ui.agentsCompactMode !== false,
-    agentsShowSearch: ui.agentsShowSearch !== false,
-    agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
-    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
-    agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? [])
-  }
-}
 
 /** Agents-view preferences; each setter persists immediately and stays separate from workspace-nav state. */
 export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISlice> {

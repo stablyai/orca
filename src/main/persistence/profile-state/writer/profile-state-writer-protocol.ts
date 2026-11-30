@@ -26,6 +26,8 @@ export type ProfileStateWriterCommand =
       command: 'write-automation'
       replacements: readonly ProfileStateDomainReplacement[]
       runPayloads: readonly string[]
+      /** Validated by the writer when it applies them. */
+      patches?: readonly ProfileStateDomainPatch[]
     }
   | { command: 'assert-revision' }
   /** Only a graceful shutdown refreshes the downgrade copy; maintenance and quarantine must not write. */
@@ -103,7 +105,8 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
         Array.isArray(value.replacements) &&
         value.replacements.every(isReplacement) &&
         Array.isArray(value.runPayloads) &&
-        value.runPayloads.every((payload: unknown) => typeof payload === 'string')
+        value.runPayloads.every((payload: unknown) => typeof payload === 'string') &&
+        (value.patches === undefined || Array.isArray(value.patches))
       )
     default:
       return false

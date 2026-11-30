@@ -18,9 +18,8 @@ import { TransientToast, useTransientToast } from '../components/feedback/Transi
 import { MobileFileExplorerPanel } from '../files/explorer/MobileFileExplorerPanel'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotActivityTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
@@ -81,15 +80,15 @@ export function MobileBotPanel(props: {
   accessRequests: BotAccessRequests | null
   onStartSuggestion: ((ask: string) => void) | null
   treeActions: BotChatTreeActions
-  /** Opens an item's chat; the panel closes first. */
-  onOpenItemChat: (item: BotItem) => void
+  /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
+  onOpenItemChat: (item: BotItem, chatId?: string) => void
   /** Opens a file an item links; a path outside the bot's folder is refused with a toast. */
   onOpenFile: (path: string, showToast: (message: string) => void) => void
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
   /** A Connect's sign-in sheet, in this host so it and the panel swap in one beat. */
   signIn?: ReactNode
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const visible = props.open !== null
   const { bot } = props.routeBot
@@ -404,7 +403,7 @@ export function MobileBotPanel(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   scroll: { flex: 1 },

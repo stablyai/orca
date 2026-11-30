@@ -8,7 +8,10 @@ import { applyJournalWriterEffect } from './journal-writer-effects'
 export type JournalSqlWriteRequest = {
   id: number
   urgent?: true
-  command: Exclude<JournalSqlRequest['command'], { type: 'close' } | { type: 'promote' }>
+  command: Exclude<
+    JournalSqlRequest['command'],
+    { type: 'close' } | { type: 'promote' } | { type: 'stored-output-writes' }
+  >
 }
 export type JournalSqlCommitResponse = Extract<
   JournalSqlResponse,
