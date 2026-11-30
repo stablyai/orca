@@ -7680,7 +7680,9 @@
           "inputLabel": "Filter oder Pfad",
           "fileHint": "Dateien können nicht als Projekt geöffnet werden",
           "invalidPathRepeatedSeparators": "Ungültiger Pfad: wiederholte Trennzeichen",
-          "invalidPathControlCharacters": "Ungültiger Pfad: Steuerzeichen sind nicht erlaubt"
+          "invalidPathControlCharacters": "Ungültiger Pfad: Steuerzeichen sind nicht erlaubt",
+          "parentFolder": "Übergeordneter Ordner",
+          "homeFolder": "Home-Ordner"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Arbeitsbereich in Ruhezustand versetzen",
@@ -9319,7 +9321,8 @@
           "b4e9d3f2a1c5": "{{value0}} Cookies aus {{value1}} in {{value2}} importiert.",
           "c5a273a809": "Aus {{value0}}",
           "80bffd32bf": "Cookies importieren",
-          "bd7d68f138": "Aus Datei…"
+          "bd7d68f138": "Aus Datei…",
+          "removeProfile": "Profil entfernen"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Falls der Cookie-Import nicht geeignet ist, kann Computer Use lokale Apps steuern und gegebenenfalls bestehende angemeldete Browser-Sitzungen nutzen. Den Orca Computer Use-Skill installieren; unter macOS sind zusätzlich Datenschutzberechtigungen erforderlich.",
@@ -15253,7 +15256,8 @@
             "selectedCount_one": "{{count}} ausgewählt",
             "selectedCount_other": "{{count}} ausgewählt",
             "stageCount": "Vormerken ({{count}})",
-            "unstageCount": "Vormerkung aufheben ({{count}})"
+            "unstageCount": "Vormerkung aufheben ({{count}})",
+            "clearSelection": "Auswahl aufheben"
           },
           "ChecksPanel": {
             "2ef90c9819": "Ein KI-Agent für die fehlgeschlagenen Checks wurde gestartet.",

@@ -6789,7 +6789,9 @@
           "inputLabel": "筛选或路径",
           "fileHint": "文件无法作为项目打开",
           "invalidPathRepeatedSeparators": "无效路径：分隔符重复",
-          "invalidPathControlCharacters": "无效路径：不允许使用控制字符"
+          "invalidPathControlCharacters": "无效路径：不允许使用控制字符",
+          "parentFolder": "上级文件夹",
+          "homeFolder": "主文件夹"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Sleep Workspace",
@@ -8420,7 +8422,8 @@
           "b4e9d3f2a1c5": "已从 {{value1}} 导入 {{value0}} 个 Cookie 到 {{value2}}",
           "c5a273a809": "从 {{value0}}",
           "80bffd32bf": "导入 Cookie",
-          "bd7d68f138": "从文件..."
+          "bd7d68f138": "从文件...",
+          "removeProfile": "删除配置文件"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "如果 cookie 导入不合适，“计算机使用”可以控制本地应用程序，并可以在适用的情况下使用现有的登录浏览器会话。安装 Orca Computer Use 技能； macOS 还需要隐私权限",
@@ -14384,7 +14387,8 @@
           "BulkActionBar": {
             "selectedCount_other": "已选择 {{count}} 项",
             "stageCount": "暂存（{{count}}）",
-            "unstageCount": "取消暂存（{{count}}）"
+            "unstageCount": "取消暂存（{{count}}）",
+            "clearSelection": "清除选择"
           },
           "ChecksPanel": {
             "2ef90c9819": "已启动 AI 代理处理失败的检查",
