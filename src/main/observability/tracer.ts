@@ -12,6 +12,7 @@ import {
 export type TracerSink = {
   push(record: unknown): void
   flush(): void
+  flushAsync?(): Promise<void>
   close(): void
 }
 
@@ -83,6 +84,15 @@ export function flushActiveSink(): void {
     activeSink?.flush()
   } catch {
     // Optional diagnostics must not turn a recoverable crash into a main-process crash.
+  }
+}
+
+/** Start an async drain on the current tick so low-rate periodic spans do not add a deferred timer wakeup. */
+export function drainActiveSinkAsync(): void {
+  try {
+    void activeSink?.flushAsync?.().catch(() => {})
+  } catch {
+    // Optional diagnostics must not disrupt callers.
   }
 }
 

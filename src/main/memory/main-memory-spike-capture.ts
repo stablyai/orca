@@ -1,6 +1,6 @@
 import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8'
 import type { CrashReportDetailValue } from '../../shared/crash-reporting/crash-reporting'
-import { hasActiveTraceSink, startSpan } from '../observability/tracer'
+import { drainActiveSinkAsync, hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { readWorkerThreadMemoryData } from '../worker-threads/worker-thread-diagnostics'
 import { MAIN_ALLOCATION_SAMPLING_ENV, sampleMainAllocations } from './main-allocation-sampler'
 
@@ -124,9 +124,10 @@ export function observeMainMemorySample(footprintMB: number, nowMs: number): voi
     : 'retained-growth'
   const baseline = shortWindowTriggered ? recentBaseline : retainedBaseline
   lastCaptureAtMs = nowMs
-  if (retainedTriggered) {
-    lastRetainedCaptureMB = footprintMB
-  }
+  // Advance the retained watermark on every capture so an unchanged plateau after a short-window
+  // spike never re-fires an hour later and consumes the cooldown for a real spike.
+  lastRetainedCaptureMB =
+    lastRetainedCaptureMB === null ? footprintMB : Math.max(lastRetainedCaptureMB, footprintMB)
   void captureMainMemorySpike({
     trigger: triggerKind,
     footprintMB,
@@ -147,6 +148,7 @@ function emitMainMemoryHeartbeat(sample: Sample, sessionMinFootprintMB: number):
       }
     })
     span.end()
+    drainActiveSinkAsync()
   } catch {
     // Diagnostics must never disrupt the sampling tick.
   }

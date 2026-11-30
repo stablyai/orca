@@ -17,9 +17,15 @@ import {
 
 type SpanRecord = { name?: string; attributes?: Record<string, unknown> }
 const records: SpanRecord[] = []
+const flushAsync = vi.fn(async () => {})
 
 beforeEach(() => {
-  setActiveSink({ push: (record: SpanRecord) => records.push(record), flush() {}, close() {} })
+  setActiveSink({
+    push: (record: SpanRecord) => records.push(record),
+    flush() {},
+    flushAsync,
+    close() {}
+  })
   vi.useFakeTimers({ toFake: ['Date'] })
 })
 
@@ -27,6 +33,7 @@ afterEach(() => {
   resetMainMemorySpikeCaptureForTest()
   setActiveSink(null)
   records.length = 0
+  flushAsync.mockClear()
   vi.useRealTimers()
   Reflect.deleteProperty(process, 'getProcessMemoryInfo')
 })
@@ -107,5 +114,35 @@ it('captures retained growth across an overnight gap once and does not re-fire o
     sessionMinFootprintMB: 411,
     rssMB: expect.any(Number),
     v8UsedHeapMB: expect.any(Number)
+  })
+  expect(flushAsync).toHaveBeenCalledTimes(heartbeats.length)
+})
+
+it('does not re-capture an unchanged plateau after a short-window spike or miss a later spike', async () => {
+  const MINUTE = 60_000
+  observeMainMemorySample(300, 0)
+  observeMainMemorySample(400, 2 * MINUTE)
+  // Short-window spike to 800 MiB
+  observeMainMemorySample(800, 3 * MINUTE)
+  // Unchanged plateau at 800 MiB after the 1-hour cooldown expires
+  observeMainMemorySample(800, 63 * MINUTE)
+  observeMainMemorySample(800, 69 * MINUTE)
+  // Real spike to 1,200 MiB shortly after
+  observeMainMemorySample(1200, 70 * MINUTE)
+  observeMainMemorySample(800, 72 * MINUTE)
+  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const spikes = records.filter((record) => record.name === 'memory.main-spike')
+  expect(spikes).toHaveLength(2)
+  expect(spikes[0].attributes).toMatchObject({
+    trigger: 'short-window',
+    mainFootprintMB: 800,
+    baselineFootprintMB: 400
+  })
+  expect(spikes[1].attributes).toMatchObject({
+    trigger: 'short-window',
+    mainFootprintMB: 1200,
+    baselineFootprintMB: 800
   })
 })
