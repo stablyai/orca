@@ -13,7 +13,10 @@ import {
 } from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  peerCoordinatorCaller,
+  type OrchestrationSessionCaller
+} from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../orchestration/db/dispatch-row-writer'
@@ -21,7 +24,6 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-follow-up'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
-import { snapshotCoordinatorChatPermission } from './worker-chat-permission'
 import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
 import { codexStructuredPermissionPolicy } from '../../../../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -74,7 +76,9 @@ type Case = {
   expected: AgentChatPermissionChoice | undefined
   coordinator?: 'claude' | 'unsupported'
   worker?: 'claude' | 'codex' | 'pi'
-  caller?: 'terminal' | 'missing-record'
+  /** A paired Orca's start: fresh, claiming a chat lineage, or a retry or follow-up of a lineage
+   *  worker that does not repeat the claim. */
+  caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
   switchAfterStart?: boolean
   followUp?: boolean
   /** The coordinator conversation's acts-for record. */
@@ -533,6 +537,34 @@ it.each<Case>([
     switchAfterStart: true
   },
   {
+    name: 'a paired Orca outside a chat lineage',
+    worker: 'codex',
+    global: 'full-access',
+    expected: 'full-access',
+    caller: 'peer'
+  },
+  {
+    name: "a paired Orca's chat-lineage start",
+    worker: 'codex',
+    global: 'full-access',
+    expected: 'ask',
+    caller: 'peer-lineage'
+  },
+  {
+    name: "a paired Orca's retry of a chat-lineage worker without the lineage claim",
+    worker: 'codex',
+    global: 'full-access',
+    expected: 'ask',
+    caller: 'peer-retry'
+  },
+  {
+    name: "a paired Orca's follow-up of a chat-lineage worker without the lineage claim",
+    worker: 'codex',
+    global: 'full-access',
+    expected: 'ask',
+    caller: 'peer-follow-up'
+  },
+  {
     name: 'a terminal caller',
     saved: 'ask',
     worker: 'codex',
@@ -649,17 +681,45 @@ it.each<Case>([
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends the launch at host create and supplies the reads made before it.
   setStructuredAgentSessionHost(host as never)
+  const peer = scenario.caller?.startsWith('peer')
+    ? peerCoordinatorCaller(
+        db.admitPeerRun({
+          peerFingerprint: 'home_fp',
+          peerRun: { runId: 'home-run', conversationId: 'home-conversation', label: 'home' }
+        })
+      )
+    : undefined
+  const ctx = {
+    runtime,
+    orchestrationCaller: peer ?? (scenario.caller === 'terminal' ? undefined : caller)
+  }
+  const from = peer?.address ?? (scenario.caller === 'terminal' ? 'term_coord' : ADDRESS)
+  // Only the first start of a paired lineage carries its claim; a retry or follow-up does not.
+  const claimed = peer && scenario.caller !== 'peer' ? { chatLineage: true as const } : {}
+  // A paired Orca has no workspace here to call current; it names one.
+  const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
-    const started = startWorker(
-      { from: scenario.caller === 'terminal' ? 'term_coord' : ADDRESS, spec: 'Do work', agent },
-      { runtime, orchestrationCaller: scenario.caller === 'terminal' ? undefined : caller }
-    )
+    const started = startWorker({ from, spec: 'Do work', agent, ...claimed, ...placed }, ctx)
     if (scenario.switchAfterStart) {
       record.permissionMode = 'ask'
     }
     const receipt = await started
     expect(receipt).toMatchObject({ mode: { mode: 'structured' } })
-    if (scenario.followUp) {
+    if (scenario.caller === 'peer-retry') {
+      if (
+        !isStartReceipt(receipt) ||
+        !('taskId' in receipt) ||
+        typeof receipt.taskId !== 'string'
+      ) {
+        throw new Error('Missing the previous worker Dispatch')
+      }
+      const retry = await startWorker(
+        { from, task: receipt.taskId, retryOf: receipt.dispatchId, agent, ...placed },
+        ctx
+      )
+      expect(retry).toMatchObject({ mode: { mode: 'structured' } })
+    }
+    if (scenario.followUp || scenario.caller === 'peer-follow-up') {
       // The refused create leaves a settled Dispatch without a conversation to reopen.
       if (!isStartReceipt(receipt)) {
         throw new Error('Missing the previous worker Dispatch')
@@ -669,10 +729,10 @@ it.each<Case>([
         throw new Error('Expected the previous worker Dispatch to admit a follow-up')
       }
       const followUp = await startWorkerFollowUp({
-        ctx: { runtime, orchestrationCaller: caller },
+        ctx,
         db,
         plan,
-        from: ADDRESS,
+        from,
         message: { subject: 'Continue the work' }
       })
       expect(followUp).toMatchObject({
@@ -680,7 +740,9 @@ it.each<Case>([
         receipt: { delivery: 'started_fresh', mode: { mode: 'structured' } }
       })
     }
-    expect(create).toHaveBeenCalledTimes(scenario.followUp ? 2 : 1)
+    const again =
+      scenario.followUp || scenario.caller === 'peer-retry' || scenario.caller === 'peer-follow-up'
+    expect(create).toHaveBeenCalledTimes(again ? 2 : 1)
     const seeded = create.mock.lastCall?.[1].options?.permissionMode
     expect(seeded).toBe(scenario.expected)
     if (agent === 'codex' && scenario.expected && scenario.expected !== 'own') {
@@ -719,20 +781,4 @@ it('takes no permission override on worker-start', () => {
     permission: 'full-access'
   })
   expect(parsed.success && 'permission' in parsed.data).toBe(false)
-})
-
-it('seeds Ask for a paired Orca only when its start claims a chat lineage', async () => {
-  const { db, runtime } = createWorkerReleaseFixture()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot reads only the paired caller's kind.
-  const peer = { kind: 'peer' } as never
-  try {
-    await expect(
-      snapshotCoordinatorChatPermission(peer, runtime, { agent: 'codex', chatLineage: true })
-    ).resolves.toEqual({ mode: 'ask' })
-    await expect(
-      snapshotCoordinatorChatPermission(peer, runtime, { agent: 'codex' })
-    ).resolves.toBeUndefined()
-  } finally {
-    db.close()
-  }
 })

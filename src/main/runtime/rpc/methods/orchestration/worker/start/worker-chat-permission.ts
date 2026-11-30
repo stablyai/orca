@@ -24,21 +24,18 @@ export type CoordinatorChatPermission = {
 const ASK: CoordinatorChatPermission = { mode: 'ask' }
 
 /**
- * What a chat worker started on this host inherits from its coordinator. Enforced here: a fresh
- * structured start from a coordinator chat (an unreadable or unsupported chat reads as Ask) and a
- * paired Orca's chat-lineage start (no requester proof crosses the pairing, so Ask). A terminal
- * coordinator, and a paired one outside a chat lineage, keep the new-chat default. Not enforced: a
- * follow-up into a retained or reopened worker chat keeps that chat's own saved mode, and a paired
- * server too old to read this applies its own default.
+ * What a chat worker started on this host inherits from its coordinator chat. Enforced here: a
+ * fresh structured start from a coordinator chat (an unreadable or unsupported chat reads as Ask);
+ * a paired Orca's start is decided by `receivingSidePermission` once its lineage is resolved. A
+ * terminal coordinator keeps the new-chat default. Not enforced: a follow-up into a retained or
+ * reopened worker chat keeps that chat's own saved mode, and a paired server too old to read this
+ * applies its own default.
  */
 export async function snapshotCoordinatorChatPermission(
   caller: OrchestrationEntryCaller | undefined,
   runtime: OrcaRuntimeService,
-  start: { agent?: string; chatLineage?: true }
+  start: { agent?: string }
 ): Promise<CoordinatorChatPermission | undefined> {
-  if (caller?.kind === 'peer') {
-    return start.chatLineage ? ASK : undefined
-  }
   const session = sessionCallerOf(caller)
   if (!session) {
     return undefined
@@ -70,6 +67,17 @@ export async function snapshotCoordinatorChatPermission(
   const running = adapter.runningPermissionMode?.(sessionId) ?? launch
   const pending = requiresAcquisition === true || (running !== undefined && running !== saved)
   return { agent: record.provider, mode: pending ? 'ask' : saved }
+}
+
+/** A paired Orca's start in the chat lineage this host resolved for it (its flag, or the retried or
+ *  continued Dispatch's): no requester proof crosses the pairing, so Ask. Any other start keeps
+ *  `snapshot`. */
+export function receivingSidePermission(
+  caller: OrchestrationEntryCaller | undefined,
+  chatLineage: boolean,
+  snapshot: CoordinatorChatPermission | undefined
+): CoordinatorChatPermission | undefined {
+  return caller?.kind === 'peer' && chatLineage ? ASK : snapshot
 }
 
 /** The running turn's exact accepted input (its opener and the steers its provider took, never a
