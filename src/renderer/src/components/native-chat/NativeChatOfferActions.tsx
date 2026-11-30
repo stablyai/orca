@@ -69,10 +69,14 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
     again = false
   ): void => {
     const field: 'dismissed' | 'sent' = update.sent ? 'sent' : 'dismissed'
-    if (pendingFieldsRef.current.has(field)) {
+    // Subsequent `again` answers (e.g. another Google account) are distinct presses, not duplicates.
+    const guardPending = !(again && update.sent)
+    if (guardPending && pendingFieldsRef.current.has(field)) {
       return
     }
-    pendingFieldsRef.current.add(field)
+    if (guardPending) {
+      pendingFieldsRef.current.add(field)
+    }
     setPendingCount((count) => count + 1)
     // The card stays answered after a send that may have reached the bot, so it can't say try again.
     let kept = false
@@ -112,7 +116,9 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
         )
       })
       .finally(() => {
-        pendingFieldsRef.current.delete(field)
+        if (guardPending) {
+          pendingFieldsRef.current.delete(field)
+        }
         setPendingCount((count) => count - 1)
       })
   }

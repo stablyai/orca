@@ -212,19 +212,55 @@ export function botCreateOfferIdOfCard(cardId: string): string | null {
   return offerId.length > 0 ? offerId : null
 }
 
+type DismissedCreateOffersIndex = {
+  offerIds: ReadonlySet<string>
+  cardIds: ReadonlySet<string>
+}
+
+const EMPTY_DISMISSED_CREATE_OFFERS_INDEX: DismissedCreateOffersIndex = {
+  offerIds: new Set(),
+  cardIds: new Set()
+}
+
+// WeakMap keyed by immutable offerAnswers array identity: O(1) per card render and automatic GC on updates.
+const dismissedCreateOffersByAnswers = new WeakMap<
+  NonNullable<Bot['offerAnswers']>,
+  DismissedCreateOffersIndex
+>()
+
+function dismissedCreateOffersIndex(offerAnswers: Bot['offerAnswers']): DismissedCreateOffersIndex {
+  if (!offerAnswers || offerAnswers.length === 0) {
+    return EMPTY_DISMISSED_CREATE_OFFERS_INDEX
+  }
+  const cached = dismissedCreateOffersByAnswers.get(offerAnswers)
+  if (cached) {
+    return cached
+  }
+  const offerIds = new Set<string>()
+  const cardIds = new Set<string>()
+  for (const entry of offerAnswers) {
+    if (entry.dismissed !== true) {
+      continue
+    }
+    const entryCardId = entry.cardId
+    cardIds.add(entryCardId)
+    const entryOfferId = botCreateOfferIdOfCard(entryCardId)
+    if (entryOfferId !== null) {
+      offerIds.add(entryOfferId)
+    }
+  }
+  const index: DismissedCreateOffersIndex = { offerIds, cardIds }
+  dismissedCreateOffersByAnswers.set(offerAnswers, index)
+  return index
+}
+
 export function isBotCreateOfferDismissed(
   offerId: string,
   offerAnswers: Bot['offerAnswers'],
   cardId?: string
 ): boolean {
-  return (
-    offerAnswers?.some(
-      (entry) =>
-        entry.dismissed === true &&
-        (botCreateOfferIdOfCard(entry.cardId) === offerId ||
-          (cardId !== undefined && entry.cardId === cardId))
-    ) === true
-  )
+  const index = dismissedCreateOffersIndex(offerAnswers)
+  return index.offerIds.has(offerId) || (cardId !== undefined && index.cardIds.has(cardId))
 }
 
 export const BotCreateOfferSchema = lazyZodSchema(() =>
