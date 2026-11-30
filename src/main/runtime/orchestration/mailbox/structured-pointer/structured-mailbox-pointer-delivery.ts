@@ -142,6 +142,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     }
     for (const mailboxHandle of scope) {
       this.settledState.invalidate(mailboxHandle)
+      // Cleanup can hand mail back as undelivered, older than any wait has read past.
+      this.burst.end(mailboxHandle)
       this.deliverForHandle(mailboxHandle)
     }
   }
@@ -201,6 +203,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
               })
             )
           : { outstanding: new Set<string>(), resend: [], released: false }
+      if (released) {
+        // Mail handed back is undelivered again, possibly older than the wait has read past.
+        this.burst.end(mailboxHandle)
+      }
       let target = this.deps.resolveStructuredTarget(mailboxHandle)
       if (!target || this.authority.ended(mailboxHandle)) {
         this.burst.end(mailboxHandle)
@@ -303,6 +309,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       this.parking.park(mailboxHandle, sessionId, reservedTypes)
     } else {
       this.burst.end(mailboxHandle)
+      this.parking.unpark(mailboxHandle)
       this.deliverForHandle(mailboxHandle)
     }
   }

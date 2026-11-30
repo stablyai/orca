@@ -81,6 +81,7 @@ export async function readStructuredMailAdmitFacts(
     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
     refusal: block ? block.refusal.message : null,
     behindPrompt: work?.hasActionablePrompt() === true,
+    ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
     ...(failedTurn ? { failedTurn } : {})
   }
 }
@@ -235,15 +236,10 @@ export function createStructuredMailboxPointerHost(
 
     async idle(sessionId) {
       // A send would start a turn now: nothing running, and nothing that would hold the card queued.
-      const [gate, admit] = await Promise.all([
-        readStructuredSessionGateFacts(sessionId),
-        readStructuredMailAdmitFacts(sessionId)
-      ])
+      const admit = await readStructuredMailAdmitFacts(sessionId)
       return (
-        gate !== null &&
-        !gate.turnRunning &&
-        !gate.awaitingHuman &&
         admit?.attached === true &&
+        admit.turnRunning === false &&
         admit.fenced &&
         admit.refusal === null &&
         !admit.behindPrompt &&
