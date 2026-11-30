@@ -39,7 +39,11 @@ async function readReleaseAsync(folder: string, version: string): Promise<Releas
   try {
     const receiptPath = join(folder, RUNTIME_RELEASE_RECEIPT)
     const [folderStat, receiptStat] = await Promise.all([lstat(folder), lstat(receiptPath)])
-    if (!folderStat.isDirectory() || !receiptStat.isFile() || receiptStat.size > RECEIPT_MAX_BYTES) {
+    if (
+      !folderStat.isDirectory() ||
+      !receiptStat.isFile() ||
+      receiptStat.size > RECEIPT_MAX_BYTES
+    ) {
       return 'broken'
     }
     const receipt = runtimeReleaseReceiptSchema.safeParse(

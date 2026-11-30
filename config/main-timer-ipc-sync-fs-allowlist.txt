@@ -8,6 +8,5 @@
 1 src/main/ipc/pty/ipc/spawn.ts # Windows SSH-managed host login shell check only
 1 src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts # ephemeral VM runtime store
 1 src/main/ipc/runtime-environments/subscriptions/runtime-environment-subscription-handlers.ts # ephemeral VM runtime store
-1 src/main/ipc/settings/settings.ts # Windows WSL-only OpenCode runtime preparation
 1 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts # Windows WSL-only profile project transfer state
 1 src/main/ipc/wsl/wsl-move-handlers.ts # Windows WSL-only move release bounded file read
