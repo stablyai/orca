@@ -80,7 +80,7 @@ impl DeliveryCanary {
 
         #[cfg(target_os = "linux")]
         let (wake_fd, reader_handle) = {
-            let mut inotify = Inotify::init().ok()?;
+            let inotify = Inotify::init().ok()?;
             let mask = WatchMask::CREATE
                 | WatchMask::MODIFY
                 | WatchMask::CLOSE_WRITE
@@ -164,11 +164,18 @@ impl DeliveryCanary {
     }
 
     pub fn note_subscription_removed(&self) {
-        self.live_subscriptions
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                Some(n.saturating_sub(1))
-            })
-            .ok();
+        let mut cur = self.live_subscriptions.load(Ordering::Acquire);
+        while cur > 0 {
+            match self.live_subscriptions.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => break,
+                Err(next) => cur = next,
+            }
+        }
     }
 
     pub fn note_native_delivery(&self) {
