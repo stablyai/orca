@@ -1,7 +1,6 @@
 import { resolveExpectedTeardownScope } from '../../crash-reporting/process-exits/expected-teardown-state'
 import type { ExpectedTeardownScope } from '../../crash-reporting/process-exits/process-gone-classification'
-import { recordProcessGoneCrash as recordProcessGoneCrashEvent } from '../../crash-reporting/process-exits/process-gone-recorder'
-import { isQuittingForUpdate } from '../../updater/updater-service'
+import { isQuittingForUpdate } from '../../updater/updater-service-slot'
 import { mainProcessState as state } from '../main-process-state'
 
 export function markExpectedRendererReload(webContentsId: number, durationMs = 10_000): void {
@@ -42,13 +41,22 @@ export function recordProcessGoneCrash(
   details: Record<string, unknown>,
   webContentsId?: number
 ): void {
-  recordProcessGoneCrashEvent(state.crashReports, {
-    source,
-    processType,
-    reason,
-    exitCode,
-    expectedTeardown: getExpectedTeardownScope(webContentsId),
-    details,
-    ...(webContentsId !== undefined ? { webContentsId } : {})
-  })
+  // Capture teardown scope and store synchronously before awaiting the recorder module.
+  const crashReports = state.crashReports
+  const expectedTeardown = getExpectedTeardownScope(webContentsId)
+  void import('../../crash-reporting/process-exits/process-gone-recorder')
+    .then(({ recordProcessGoneCrash: recordProcessGoneCrashEvent }) =>
+      recordProcessGoneCrashEvent(crashReports, {
+        source,
+        processType,
+        reason,
+        exitCode,
+        expectedTeardown,
+        details,
+        ...(webContentsId !== undefined ? { webContentsId } : {})
+      })
+    )
+    .catch((error: unknown) =>
+      console.warn('[crash-reporting] failed to load process-gone recorder:', error)
+    )
 }

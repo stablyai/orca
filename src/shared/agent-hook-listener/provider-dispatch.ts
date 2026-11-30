@@ -13,6 +13,7 @@ import type { ExtractedPromptText } from './prompt-fields'
 import { isNewTurnEvent } from './provider-event-routing'
 import { readLastUserPromptFromTranscript } from './transcript-lines'
 import { readJcodeTurnPrompt } from './providers/jcode/jcode-turn-prompt'
+import type { AntigravityTranscriptOrigin } from './pane-provider-session'
 import { normalizeAntigravityEvent } from './providers/antigravity/antigravity-events'
 import { normalizeAmpEvent } from './providers/amp/amp-events'
 import { normalizeClaudeEvent } from './providers/claude/claude-events'
@@ -61,6 +62,8 @@ export function normalizeProviderEvent(input: {
   previousOpenCodeMainAgent?: AgentMainAgentStatus
   /** A new Claude prompt_id opened the turn on this event. */
   opensTurn?: boolean
+  /** First-record transcript classification from readPaneSessionContext for Antigravity hooks. */
+  antigravityTranscriptOrigin?: AntigravityTranscriptOrigin
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
   // Ephemeral side chats share the pane but must not replace its recorded main turn.
@@ -120,7 +123,14 @@ export function normalizeProviderEvent(input: {
           ) ||
           ''
       }
-      payload = normalizeAntigravityEvent(state, eventName, promptText, paneKey, hookPayload)
+      payload = normalizeAntigravityEvent(
+        state,
+        eventName,
+        promptText,
+        paneKey,
+        hookPayload,
+        input.antigravityTranscriptOrigin
+      )
       break
     case 'amp':
       payload = normalizeAmpEvent(state, eventName, promptText, paneKey, hookPayload)

@@ -7,7 +7,12 @@ import {
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import type { AcpSessionStarted, AcpSessionStartOptions } from '../protocol/acp-session-setup'
+import {
+  acpSessionAuthOptions,
+  type AcpSessionStarted,
+  type AcpSessionStartOptions
+} from '../protocol/acp-session-setup'
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import type {
   InitializeResponse,
@@ -37,10 +42,14 @@ export type AcpModelCatalogSessionConnection = Omit<
 async function startListingSession(
   connection: AcpModelCatalogSessionConnection,
   workspace: string,
-  operation?: StructuredAgentResolutionOperation
+  operation?: StructuredAgentResolutionOperation,
+  auth?: Pick<
+    AcpSessionStartOptions,
+    'authMethodId' | 'authenticateBeforeSession' | 'authMethodUnavailableMessage'
+  >
 ): Promise<AcpSessionStarted> {
   return retryAcpRequest(
-    () => connection.start({ cwd: workspace, mcpServers: [] }),
+    () => connection.start({ cwd: workspace, mcpServers: [], ...auth }),
     {
       signal: operation?.signal,
       assertCurrent: () => assertStructuredAgentResolutionCurrent(operation)
@@ -67,7 +76,11 @@ export async function readSessionModels(
     ) => void
     demanded: NonNullable<AgentModelCatalogProgress['demanded']>
   },
-  onSessionStarted?: (sessionId: string) => void
+  onSessionStarted?: (sessionId: string) => void,
+  authContext?: {
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+  }
 ): Promise<{ models: AgentSessionModelOption[]; attemptedModels: string[] }> {
   const initialized = await connection.initialize()
   assertStructuredAgentResolutionCurrent(operation)
@@ -76,7 +89,10 @@ export async function readSessionModels(
   if (!deletes && !listing.sessionFolderArgs && !listing.discardSession) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
-  const started = await startListingSession(connection, workspace, operation)
+  const auth = authContext
+    ? acpSessionAuthOptions(spec, initialized, authContext.env, authContext.antigravityChatAuth)
+    : undefined
+  const started = await startListingSession(connection, workspace, operation, auth)
   onSessionStarted?.(started.sessionId)
   let stopped = false
   const cleanup = async (): Promise<void> => {

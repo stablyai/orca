@@ -18,7 +18,10 @@ import {
 } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import { withoutErasedRequiredWorktreeFields } from '../metadata/worktree-meta-update-application'
+import {
+  applyWorktreeMetaToRow,
+  withoutErasedRequiredWorktreeFields
+} from '../metadata/worktree-meta-update-application'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   type WorkspaceRecordState,
@@ -36,8 +39,6 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
 
 import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
-import { branchName } from '@/lib/source-control/branches/branch-name'
-import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 
 export function applyDetectedWorktreeUpdates(
   detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'],
@@ -56,15 +57,10 @@ export function applyDetectedWorktreeUpdates(
       if (worktree.id !== worktreeId || !worktreeRowMatchesMetaHost(worktree, executionHostId)) {
         return worktree
       }
-      repoChanged = true
-      changed = true
-      const next = { ...worktree, ...normalizeWorkspaceAttachmentUpdate(worktree, updates) }
-      if (updates.displayNameIsPinned !== undefined) {
-        next.displayNameMode = updates.displayNameIsPinned ? 'fixed' : 'automatic'
-        if (updates.displayNameIsPinned === false && !updates.displayName?.trim()) {
-          const automaticName = branchName(next.branch)
-          next.displayName = automaticName || worktree.displayName
-        }
+      const next = applyWorktreeMetaToRow(worktree, updates)
+      if (next !== worktree) {
+        repoChanged = true
+        changed = true
       }
       return next
     })

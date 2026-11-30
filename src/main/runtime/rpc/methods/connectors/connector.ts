@@ -7,21 +7,27 @@ import {
 import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import {
   ConnectorReply,
+  ConnectorWakeReplyPlace,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
-import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { defineMethod } from '../../core'
+import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
+import { wakeReplyPlace } from '../../../../bots/bot-wake-reply-place'
 import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from '../connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
 import { CONNECTOR_REACT_METHOD } from '../connector-react'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botSessionAgent } from '../../../../bots/bot-preamble'
+import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -116,6 +122,33 @@ export const CONNECTOR_METHODS = [
         )
       }
       return { ...sent.value, place: target.place }
+    }
+  }),
+  // `orca orchestration worker-start`: the thread a later turn of its own may tell, if it wants to.
+  defineMethod({
+    name: 'connector.wakeReplyPlace',
+    permission: 'workspace',
+    params: ConnectorWakeReplyPlace,
+    handler: async ({ sessionId }, context) => {
+      const { runtime } = context
+      const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+      // Only the chat itself names where its own turn started.
+      if (!bot || sessionCallerOf(context.orchestrationCaller)?.sessionId !== sessionId) {
+        return { place: null }
+      }
+      const seam = runtime.getExternalConversationSeam()
+      const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
+      const delivered = seam?.deliveredTurn(sessionId) ?? false
+      // The note explains a later turn of its own, so an agent not known to start one gets none.
+      const provider =
+        getStructuredAgentSessionHost()?.deps?.store.getConversation(sessionId)?.provider
+      if (!botBackgroundCompletionStartsTurn(botSessionAgent(bot.agent, provider))) {
+        return { place: null }
+      }
+      const placed = await wakeReplyPlace(bot.id, target, delivered, () =>
+        readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
+      )
+      return placed ?? { place: null }
     }
   }),
   CONNECTOR_ACT_METHOD,
