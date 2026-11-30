@@ -74,7 +74,8 @@ function daemon(relays: ProviderRelayInfo[], filters = true) {
 it.skipIf(process.platform === 'win32')(
   'reattaches N and 10N kept chats with one listing of their daemon start',
   async () => {
-    for (const chats of [100, 1_000]) {
+    // 2,500 crosses one named listing's 1,024-relay limit.
+    for (const chats of [100, 1_000, 2_500]) {
       vi.resetModules()
       const route = await import('./provider-relay-route')
       const inventory = await import('./provider-relay-launch-inventory')
@@ -91,9 +92,13 @@ it.skipIf(process.platform === 'win32')(
         idleStopMs: () => null
       })
       await inventory.listKeptProviderRelays(async () => [client])
-      // The launch's held-chat pass (shared asks, all at once) reuses the launch listing.
+      const batched = (n: number) => 1 + Math.ceil((n - 1) / 1_024)
+      // The launch's held-chat pass (all at once) shares named listings: each row once.
+      const launch = counts()
       await Promise.all(relays.map((_, index) => liveness.providerRelayRunLiveness(record(index))))
-      expect(counts().lists).toBe(1)
+      expect(counts().lists - launch.lists).toBeLessThanOrEqual(batched(chats))
+      expect(counts().rows - launch.rows).toBe(chats)
+      const held = counts()
       // The startup batch asks fresh, four at a time, as the launch continuation does.
       const verdicts = await mapWithConcurrency(relays, 4, (_, index) =>
         rebind.withProviderRelayRebind(`chat-${index}`, () =>
@@ -101,20 +106,20 @@ it.skipIf(process.platform === 'win32')(
         )
       )
       expect(verdicts.every((verdict) => verdict === 'kept')).toBe(true)
-      expect(counts()).toEqual({ lists: 1, rows: chats })
+      expect(counts()).toEqual(held)
       // A failed attach still asks its daemon start again, about its own relay; that one-row answer
       // never stands in for the start's inventory, so the other chats still read as kept.
       listing.spendProviderRelayLaunchListing('chat-0')
       await rebind.withProviderRelayRebind('chat-0', () =>
         liveness.providerRelayRunLiveness(record(0), { fresh: true })
       )
-      expect(counts()).toEqual({ lists: 2, rows: chats + 1 })
+      expect(counts()).toEqual({ lists: held.lists + 1, rows: held.rows + 1 })
       expect(
         await rebind.withProviderRelayRebind('chat-1', () =>
           liveness.providerRelayRunLiveness(record(1), { fresh: true })
         )
       ).toBe('kept')
-      expect(counts().lists).toBe(2)
+      expect(counts().lists).toBe(held.lists + 1)
       // A startup slower than the launch listing's window renews it once, not once per chat.
       vi.useFakeTimers({ now: Date.now() + 6 * 60_000, toFake: ['Date'] })
       try {
@@ -126,7 +131,7 @@ it.skipIf(process.platform === 'win32')(
       } finally {
         vi.useRealTimers()
       }
-      expect(counts().lists).toBeLessThanOrEqual(3 + 4)
+      expect(counts().lists).toBeLessThanOrEqual(held.lists + 1 + 4)
       // Outside startup, each chat's own check (a send, an open) reads one row, not all of them.
       const before = counts()
       for (let index = 0; index < 20; index += 1) {
@@ -143,8 +148,19 @@ it.skipIf(process.platform === 'win32')(
       await Promise.all(
         relays.map((_, index) => liveness.providerRelayRunLiveness(record(index), { fresh: true }))
       )
-      expect(counts().lists - burst.lists).toBeLessThanOrEqual(2)
+      expect(counts().lists - burst.lists).toBeLessThanOrEqual(batched(chats))
       expect(counts().rows - burst.rows).toBe(chats)
+      // Ordinary opens, past the 2 s reuse window apart, read one row each.
+      const opens = counts()
+      for (let open = 1; open <= 3; open += 1) {
+        vi.useFakeTimers({ now: Date.now() + open * 3_000, toFake: ['Date'] })
+        try {
+          expect(await liveness.providerRelayRunLiveness(record(open))).toBe('kept')
+        } finally {
+          vi.useRealTimers()
+        }
+      }
+      expect(counts().rows - opens.rows).toBe(3)
     }
   }
 )

@@ -32,8 +32,12 @@ type InstanceListing = {
 const instanceListings = new Map<string, InstanceListing>()
 /** Each daemon start's listings still awaiting their answer. */
 const pendingByInstance = new Map<string, number>()
-/** Relays named while their start had a listing pending: they go together once it settles. */
-const batches = new Map<string, { ids: string[]; entry: InstanceListing; send: () => void }>()
+/**
+ * Relays named while their start had a listing pending, up to the daemon's limit per batch: they go
+ * together once it settles, so a burst of N chats costs about N / 1,024 listings.
+ */
+type Batch = { ids: string[]; entry: InstanceListing; send: () => void }
+const batches = new Map<string, Batch[]>()
 /** Starts whose daemon predates the relay filter (it answered with relays nobody named). */
 const unfiltered = new BoundedMap<string, true>({ maxEntries: 64 })
 
@@ -101,7 +105,8 @@ function instanceListing(
     return cached
   }
   expireInstanceListings()
-  const batch = relayId === undefined ? undefined : batches.get(instance)
+  const queued = relayId === undefined ? undefined : batches.get(instance)
+  const batch = queued?.at(-1)
   if (relayId !== undefined && batch && batch.ids.length < RELAY_LIST_NAMED_MAX) {
     batch.ids.push(relayId)
     remember(key, batch.entry)
@@ -109,13 +114,13 @@ function instanceListing(
   }
   const entry = newEntry()
   const channel = providerRelayChannel(client)
-  if (relayId !== undefined && pendingByInstance.has(instance) && !batch) {
+  if (relayId !== undefined && pendingByInstance.has(instance)) {
     const ids = [relayId]
     let send = (): void => {}
     entry.listing = new Promise((resolve) => {
       send = () => resolve(ask(entry, channel, instance, ids))
     })
-    batches.set(instance, { ids, entry, send })
+    batches.set(instance, [...(queued ?? []), { ids, entry, send }])
   } else {
     entry.listing = ask(entry, channel, instance, relayId === undefined ? undefined : [relayId])
   }
@@ -184,9 +189,11 @@ function ask(
         return
       }
       pendingByInstance.delete(instance)
-      const batch = batches.get(instance)
+      const queued = batches.get(instance) ?? []
       batches.delete(instance)
-      batch?.send()
+      for (const batch of queued) {
+        batch.send()
+      }
     })
 }
 
