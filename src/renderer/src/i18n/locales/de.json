@@ -22709,7 +22709,8 @@
       "offerCard": {
         "notNow": "Jetzt nicht",
         "dismiss": "Ausblenden",
-        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen."
+        "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen.",
+        "maybeSent": "Nicht bestätigt, dass der Bot das erhalten hat, aber er hat es vielleicht schon."
       },
       "tidyUp": {
         "tidiedMemory": "Gedächtnis aufgeräumt",

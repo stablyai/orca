@@ -22000,7 +22000,8 @@
       "offerCard": {
         "notNow": "나중에",
         "dismiss": "닫기",
-        "notSent": "봇에 보내지 못했습니다. 다시 시도하세요."
+        "notSent": "봇에 보내지 못했습니다. 다시 시도하세요.",
+        "maybeSent": "봇이 받았는지 확인하지 못했지만 이미 받았을 수 있습니다."
       },
       "tidyUp": {
         "tidiedMemory": "메모리 정리됨",

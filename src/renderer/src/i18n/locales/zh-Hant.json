@@ -22410,7 +22410,8 @@
       "offerCard": {
         "notNow": "暫時不要",
         "dismiss": "關閉",
-        "notSent": "無法將此內容傳送給 bot。請再試一次。"
+        "notSent": "無法將此內容傳送給 bot。請再試一次。",
+        "maybeSent": "無法確認 bot 是否已收到，但它可能已經收到了。"
       },
       "tidyUp": {
         "tidiedMemory": "已整理記憶",

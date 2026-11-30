@@ -23768,7 +23768,8 @@
       "offerCard": {
         "notNow": "Agora não",
         "dismiss": "Dispensar",
-        "notSent": "Não foi possível enviar isso ao bot. Tente novamente."
+        "notSent": "Não foi possível enviar isso ao bot. Tente novamente.",
+        "maybeSent": "Não foi possível confirmar se o bot recebeu isso, mas ele pode já ter recebido."
       },
       "memoryUpdated": {
         "added": "Adicionado",

@@ -22219,7 +22219,8 @@
       "offerCard": {
         "notNow": "Ahora no",
         "dismiss": "Descartar",
-        "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo."
+        "notSent": "No se pudo enviar eso al bot. Inténtalo de nuevo.",
+        "maybeSent": "No se pudo confirmar que el bot lo recibió, pero puede que ya lo tenga."
       },
       "tidyUp": {
         "tidiedMemory": "Memoria ordenada",
