@@ -8,8 +8,7 @@ import {
   reorderProjectedTabOrder
 } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { mirrorTabViewModeToHost, patchTerminalTabRow } from './tabs-host-mirroring'
-import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
-import { sendTabOrderToLayoutOwner } from './tab-order-layout-owner'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 // oxfmt-ignore
 import { replaceRecordEntries, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
@@ -114,7 +113,7 @@ export function createTabsLabelActions(
         viewModeSent.delete(tabId)
       }
     }
-    const sent = sendTabChangeToLayoutOwner(
+    const sent = requireRendererLayoutOwner().sendTabChangeToLayoutOwner(
       state,
       findTabAndWorktree(state.unifiedTabsByWorktree, tabId)?.tab,
       (id) => ({ type: 'setTabProps', tabId: id, viewMode: mode }),
@@ -214,7 +213,7 @@ export function createTabsLabelActions(
               ? undefined
               : () => get().recordFeatureInteraction?.('terminal-tabs')
           if (
-            sendTabOrderToLayoutOwner(
+            requireRendererLayoutOwner().sendTabOrderToLayoutOwner(
               state,
               groupId,
               { worktreeId, from: group.tabOrder, to: nextTabOrder },

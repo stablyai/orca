@@ -39,6 +39,8 @@ import {
   startOrcadHostSearchAndModels,
   startOrcadManagedRuntimeReleases
 } from '../orcad/host-runtime/orcad-runtime-attachments'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
+import { preloadMainLayoutOwner } from '../layout-owner/main-layout-owner-slot'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -47,6 +49,7 @@ export async function activateBackendRuntime(
   setObservabilityCleanup: (close: () => Promise<void>) => void
 ): Promise<Pick<OrcadHandle, 'readiness'>> {
   const { options } = host
+  const layoutOwnerReady = ORCA_LAYOUT_OWNER_IS_MAIN ? preloadMainLayoutOwner() : null
   const { time: timed, report: reportStartupTiming } = createOrcadStartupTiming()
   // Overlap login-shell probing with imports and store startup.
   const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
@@ -55,6 +58,9 @@ export async function activateBackendRuntime(
     timed,
     registerCleanup
   )
+  if (layoutOwnerReady) {
+    await layoutOwnerReady
+  }
   const { OrcaRuntimeService } = await import('../runtime/orca-runtime')
   const { createOrcadRuntimeRpcServer } = await import('../orcad/host-runtime/orcad-runtime-rpc')
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')

@@ -16,9 +16,8 @@ import {
 } from './client/settings/runtime-workspace-view-change-events'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
+import { OrcaRuntimeWithWorkspaceLayout } from './terminal/layout/orca-runtime-workspace-layout'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
 import type {
   AgentLaunchTabPublished,
@@ -33,15 +32,10 @@ import { onWorktreeCatalogHeadsPatched } from '../workspaces/catalog/repo-worktr
 import type { AgentSessionRecordStore } from './agent-session/records/agent-session-record-store'
 import { peekOpenedAgentSessionRecordStore } from './agent-session/records/agent-session-record-store-slot'
 import { createAgentLaunchRecordWarmupGate } from './construction/agent-launch-record-warmup-gate'
-import * as WorkspaceLayouts from './terminal/surface/workspace-layout-stream'
-import type { RemoteLayoutSnapshot } from '../../shared/remote-runtime/session-graph/remote-layout-snapshot'
 import { registerDetectedWorktreeScanInvalidation } from '../ipc/worktrees/listing/register-detected-worktree-scan-invalidation'
 import { createLazyWorkspaceReferenceQueries } from './workspaces/references/lazy-workspace-reference-queries'
 import { registerWorktreeCatalogRoutes } from './workspaces/catalog/worktree-catalog-live-route'
 import type { RuntimeReferenceFindParams } from '../../shared/workspace-attachments/runtime-reference-contracts'
-import type { LayoutApplyReply } from '../../shared/workspace-layout/workspace-layout-command-types'
-import { rekeyMovedPaneOwners } from './terminal/identity/moved-pane-owner-rekey'
-import * as Layout from './terminal/layout/runtime-layout-apply'
 import type { TerminalCreateOptions } from './terminal/launch/terminal-create-options'
 import type { StructuredAgentAvailabilityReader as AvailabilityReader } from './agent-session/launch/structured-agent-availability'
 import { LazyStructuredAgentAvailability } from './agent-session/launch/lazy-structured-agent-availability'
@@ -68,7 +62,7 @@ import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
+class OrcaRuntimeService extends OrcaRuntimeWithWorkspaceLayout {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -193,7 +187,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithClosedTabReopen>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWorkspaceLayout>) {
     super(...args)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
@@ -278,17 +272,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     return this.resolveAgentTerminalCreateOptions(workspace, opts, sessionOptions)
   }
 
-  private readonly workspaceLayoutStream = new WorkspaceLayouts.WorkspaceLayoutStream({
-    store: () => this.store,
-    homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
-    liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
-    ...this.paneFactSources()
-  })
-
-  protected markPaneLiveTitlesDirty(ref: string): void {
-    this.workspaceLayoutStream.markLiveTitlesDirty(ref)
-  }
-
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
     startRestoredWorkerMailLazy(this, db, isCurrent)
@@ -296,56 +279,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     this.startQuestionReconciler(db, (taker, ids, chat) =>
       notifyAgentQuestionLazy(this, taker, ids, chat)
     )
-  }
-
-  /** Read-only layout stream; layout.subscribe is not advertised yet. */
-  subscribeWorkspaceLayouts(
-    listener: Parameters<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']>[0]
-  ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribe']> {
-    return this.workspaceLayoutStream.subscribe(listener)
-  }
-
-  /** Current main-owned layout projection, independent of window availability. */
-  get workspaceLayoutReads(): WorkspaceLayouts.WorkspaceLayoutReads {
-    return this.workspaceLayoutStream
-  }
-
-  /** Apply a window command to the partitions that hold its tab. */
-  async applyLayoutCommand(
-    command: Layout.WindowLayoutCommand,
-    run?: Pick<Layout.LayoutCommandRunOptions, 'admit' | 'visibility'>
-  ): Promise<LayoutApplyReply> {
-    // Wait for live terminal placement before creating the first workspace surface.
-    const placing = this.livePlacementSettledFor(command)
-    const apply = (): Promise<LayoutApplyReply> =>
-      Layout.applyWindowLayoutCommand(
-        this.requireStore(),
-        (worktreeId, tabId) =>
-          tabId !== null
-            ? this.getWorkspaceSessionHostIdsForTab(worktreeId, tabId)
-            : [this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId) ?? []].flat(),
-        command,
-        (move) => rekeyMovedPaneOwners(this, move),
-        { ...this.layoutCommandRun(command), ...run }
-      )
-    // Order sleep/wake after previously accepted hook statuses.
-    return this.answerLayoutWrite(() =>
-      ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
-        ? this.inResumeRecordOrder(apply)
-        : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply())
-    )
-  }
-
-  /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */
-  answerLayoutWrite<T extends object>(request: () => Promise<T>) {
-    return this.workspaceLayoutStream.replyAfterCommit(request)
-  }
-
-  /** Display-only copies of paired-server layouts. */
-  getRemoteLayoutSnapshots(
-    environmentIds?: ReadonlySet<string>
-  ): Record<string, RemoteLayoutSnapshot> {
-    return this.store?.getRemoteLayoutSnapshots?.(environmentIds) ?? {}
   }
 
   /** Return the already-open record store without waiting. */

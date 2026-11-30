@@ -21,7 +21,7 @@ import {
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
+import { withMainBoundLeaves } from '../surface/main-terminal-surfaces-slot'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'

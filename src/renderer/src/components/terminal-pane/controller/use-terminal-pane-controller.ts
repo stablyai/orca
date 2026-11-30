@@ -17,12 +17,15 @@ import { useTerminalPaneTitleEffects } from './use-terminal-pane-title-effects'
 import { useTerminalPaneContextActions } from './use-terminal-pane-context-actions'
 import { useTerminalPaneMobileActions } from './use-terminal-pane-mobile-actions'
 import { useTerminalPaneProjection } from './use-terminal-pane-projection'
-import { useLayoutOwnerPaneTree } from '../layout/ownership/use-layout-owner-pane-tree'
+import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 // Switch point: the mounted tab follows main's pane tree. Chosen once per build, so hook order is fixed.
 const useLayoutOwnerPaneTreeWhenMain = ORCA_LAYOUT_OWNER_IS_MAIN
-  ? useLayoutOwnerPaneTree
+  ? (mounted: TerminalPaneMountedController): void => {
+      requireRendererLayoutOwner().useLayoutOwnerPaneTree(mounted)
+    }
   : (): void => {}
 
 export function useTerminalPaneController(props: TerminalPaneProps) {

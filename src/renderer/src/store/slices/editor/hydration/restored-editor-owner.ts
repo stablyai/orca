@@ -3,7 +3,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import type { RestoredEditorOwnerResult } from '../types/restored-editor-owner'
 import { buildRestoredEditorOwnerTransition } from './restored-editor-owner-transition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { reparentRestoredEditorThroughLayoutOwner } from '../tabs/restored-editor-move-through-layout-owner'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { updateEditorBuffer } from '../buffers/editor-buffer-record'
 
 export function createRestoredEditorOwner(
@@ -43,7 +43,7 @@ export function createRestoredEditorOwner(
       }
       // Switch point: main moves the tabs and its frame rekeys the content.
       const sent = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? reparentRestoredEditorThroughLayoutOwner(
+        ? requireRendererLayoutOwner().reparentRestoredEditorThroughLayoutOwner(
             set,
             get,
             args,

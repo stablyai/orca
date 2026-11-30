@@ -22,7 +22,7 @@ import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remo
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 
 export function createBrowserPageCreateActions(
@@ -117,7 +117,7 @@ export function createBrowserPageCreateActions(
       // Switch point: main adds the page to the tab first; the window shows it once main did.
       if (
         ORCA_LAYOUT_OWNER_IS_MAIN &&
-        sendBrowserLayoutCommand(
+        requireRendererLayoutOwner().sendBrowserLayoutCommand(
           get,
           workspace.worktreeId,
           { type: 'openBrowserPage', browserTabId: workspaceId, pageId: page.id },
@@ -250,7 +250,7 @@ export function createBrowserPageCreateActions(
       if (
         page &&
         owner &&
-        sendBrowserLayoutCommand(
+        requireRendererLayoutOwner().sendBrowserLayoutCommand(
           get,
           owner.worktreeId,
           { type: 'closeBrowserPage', browserTabId: owner.id, pageId },

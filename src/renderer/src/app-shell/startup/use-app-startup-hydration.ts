@@ -45,6 +45,8 @@ import {
   refreshStartupWorktrees
 } from '../../startup/startup-worktree-refresh'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { preloadRendererLayoutOwner } from '../../runtime/workspace-layout/renderer-layout-owner-slot'
 
 /** Hydrate settings/UI/catalog/session, reconnect and restore terminals before unlocking saves. Failure boots in degraded no-save mode to protect disk state. */
 export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingState) => void): void {
@@ -184,6 +186,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         await timeRendererStartupStep('repo-catalog-final-settlement', () =>
           actions.awaitLocalRepoCatalogSettlement()
         )
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          await preloadRendererLayoutOwner()
+        }
         if (!cancelled) {
           const sessionHydrationOptions = {
             additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(

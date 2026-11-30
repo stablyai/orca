@@ -1,6 +1,7 @@
 // Install the import-free hook before react-dom reads it during evaluation; the observer below wraps a per-commit property and can load later.
 import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
+import './runtime/workspace-layout/preload-renderer-layout-owner-early'
 import './assets/main.css'
 
 import { StrictMode } from 'react'

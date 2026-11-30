@@ -20,7 +20,7 @@ import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-work
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 
 export function createTerminalPaneHibernationActions(
   set: TerminalStoreSet,
@@ -203,7 +203,11 @@ export function createTerminalPaneHibernationActions(
       }
       // Switch point: main records the sleep this window decided, once the stop settled.
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
+        requireRendererLayoutOwner().recordPaneSleepThroughLayoutOwner(
+          get(),
+          worktreeId,
+          sleepingAgentSessionRecords
+        )
       }
       settleAttentionRemovedBy(set, get, () =>
         set((s) => {

@@ -1,7 +1,7 @@
-import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { loadedRendererLayoutOwner } from '../../runtime/workspace-layout/renderer-layout-owner-slot'
 import { createSessionWriteSubscriber } from '../../lib/workspace/persistence/session-write-subscriber'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
@@ -56,7 +56,9 @@ export function useAppSessionPersistence(): void {
   useEffect(() => {
     // A remount starts from whole fields again.
     windowAcknowledgedSessionEntries.forget()
-    forgetWindowLayoutCopies()
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      loadedRendererLayoutOwner()?.forgetWindowLayoutCopies()
+    }
     forgetAcknowledgedDesktopRelays()
     probeDesktopRelays(window.api.session)
     return createSessionWriteSubscriber({

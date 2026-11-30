@@ -15,11 +15,7 @@ import {
 } from './store-domain-composition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
-import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
-import {
-  bindPersistedTabTerminalPanes,
-  sweepPersistedUnattachedTerminalRows
-} from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { requireMainLayoutOwner } from '../../layout-owner/main-layout-owner-slot'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
 import {
   migrateLegacyOpenCodeGoApiKey,
@@ -146,8 +142,7 @@ export class Store {
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
     if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
-      dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(this.state))
+      this.state = requireMainLayoutOwner().repairPersistedWorkspaceLayoutsAtLoad(this, this.state)
       this.runtime.state = this.state
     }
     // Imported snapshots cannot own the live hook server or write their source file.

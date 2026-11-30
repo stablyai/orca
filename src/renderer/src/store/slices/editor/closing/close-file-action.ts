@@ -21,8 +21,8 @@ import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-workt
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
-import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { requireRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 
 export function createCloseFileAction(
   set: EditorSet,
@@ -306,7 +306,7 @@ export function createCloseFileAction(
 
       // Switch point: the file's content goes once main's frame dropped its tabs; a refusal keeps both.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && unifiedTabIdsToClose.length > 0) {
-        closeFileTabsThroughLayoutOwner(
+        requireRendererLayoutOwner().closeFileTabsThroughLayoutOwner(
           get,
           unifiedTabIdsToClose,
           { worktreeId: preClose?.worktreeId ?? '', fileId },

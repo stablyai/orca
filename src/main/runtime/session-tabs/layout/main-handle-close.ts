@@ -3,7 +3,7 @@
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces-slot'
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
 import { closeInMainLayout } from './main-layout-close-command'
 

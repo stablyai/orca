@@ -4,7 +4,14 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { OrcaRuntimeWithTouchMobileSessionTabsForWorktree as TouchMobileSessionTabsForWorktreeMethods } from '../../session-tabs/restoration/mobile-session-membership'
 import { OrcaRuntimeWithSyncWindowGraph } from '../../session-graph/session-window-graph'
-import { mainTerminalSurfaces, startedMainTerminalSurfaces } from './main-terminal-surfaces'
+import {
+  startedMainTerminalSurfaces,
+  type MainTerminalSurfacesPublisher
+} from './main-terminal-surfaces-slot'
+import { requireMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { projectSavedSessionTabsOf } from '../../session-tabs/chat/saved-session-tabs-projection'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import type { WorkspaceLayoutReads } from './workspace-layout-stream'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
@@ -19,7 +26,7 @@ import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobil
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as PublicationPreservationMethods } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import type { BrowserTabLiveRowFields } from '../../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-query'
+import { paneOfPty, type PtyPane, type PtyPaneSource, type PtyPaneOf } from './pty-pane-of'
 
 type BrowserTabLiveRowReader = (
   browserTabId: string,
@@ -80,6 +87,9 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   protected refreshMainOwnedRows(only?: Iterable<string>): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
     this.mainSurfaces().refreshOwnedRows(only)
   }
 
@@ -132,11 +142,27 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       : `headless:${Date.now().toString(36)}`
   }
 
-  protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
-    return this.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
+  private savedSessionForWorktree(
+    worktreeId: string
+  ): { hostId: ExecutionHostId; session: WorkspaceSessionState } | null {
+    let hostId: ExecutionHostId | null = null
+    try {
+      hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    } catch {
+      return null
+    }
+    const session = hostId ? (this.store?.getWorkspaceSession?.(hostId) ?? null) : null
+    return hostId && session ? { hostId, session } : null
   }
 
-  private mainSurfaces(): ReturnType<typeof mainTerminalSurfaces> {
+  protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {
+    const saved = this.savedSessionForWorktree(worktreeId)
+    return saved
+      ? (projectSavedSessionTabsOf(saved.hostId, saved.session, worktreeId) ?? undefined)
+      : undefined
+  }
+
+  private mainSurfaces(): MainTerminalSurfacesPublisher {
     const host = (): MainTerminalSurfacesHost => ({
       store: () => this.store,
       reads: () => this.workspaceLayoutReads,
@@ -177,7 +203,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       runtimePageIds: (worktreeId) => this.runtimeBrowserPageIds(worktreeId),
       livePage: (row) => this.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId)
     })
-    return mainTerminalSurfaces(this, host)
+    return requireMainLayoutOwner().mainTerminalSurfaces(this, host)
   }
 
   private runtimeBrowserPageIds(worktreeId: string): ReadonlySet<string> {

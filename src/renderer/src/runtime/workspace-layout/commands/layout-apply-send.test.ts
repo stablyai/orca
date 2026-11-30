@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
+import { preloadRendererLayoutOwner } from '../renderer-layout-owner-slot'
 import { recordLayoutApply } from './layout-apply-send'
 
 type Reply = (value: unknown) => void
 
 describe('a drawn layout change waiting on main', () => {
+  beforeAll(() => preloadRendererLayoutOwner())
   let answer: Reply | null = null
 
   beforeEach(() => {

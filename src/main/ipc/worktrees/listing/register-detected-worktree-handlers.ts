@@ -23,7 +23,7 @@ import { listHostQualifiedDetectedWorktrees } from './host-qualified-worktree-li
 import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
+import { requireMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
 import { notifyWatchedWorktreeCatalogChanged } from './watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
 import { scanWorktreesStartingWslDistro } from './wsl-distro-starting-scan'
@@ -121,7 +121,7 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
           (!connectionId || (authority !== undefined && isCurrentSshProviderAuthority(authority)))
       )
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        dropWorkspacesTheListingInvalidates(store, result)
+        requireMainLayoutOwner().dropWorkspacesTheListingInvalidates(store, result)
       }
       return result && !('providerAbortStatus' in result)
         ? result

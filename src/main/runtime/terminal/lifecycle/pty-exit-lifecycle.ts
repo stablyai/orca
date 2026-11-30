@@ -1,4 +1,4 @@
-import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-terminal-surfaces'
+import * as MainSurfaces from '../surface/main-terminal-surfaces-slot'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -251,7 +251,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       }
       if (pty) {
         // The first certified exit re-composes main's panes even when the record was already disconnected.
-        const prior = newlyExited ? undefined : mainPaneRecordFacts(pty)
+        const prior = newlyExited ? undefined : MainSurfaces.mainPaneRecordFacts(pty)
         this.terminalIdentity.setPtyConnected(pty, false)
         pty.runtimeSessionOwned = false
         this.setPairedRendererSessionOwnership(pty.ptyId, false)
@@ -263,7 +263,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         this.resolvePtyExitWaiters(pty, ptyId)
         this.pruneDisconnectedPtyTranscript(pty)
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          noteMainPaneRecordChange(this, prior, pty)
+          MainSurfaces.noteMainPaneRecordChange(this, prior, pty)
         }
       }
       if (

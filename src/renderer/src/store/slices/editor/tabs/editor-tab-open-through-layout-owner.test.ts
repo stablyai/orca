@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { preloadRendererLayoutOwner } from '@/runtime/workspace-layout/renderer-layout-owner-slot'
 import {
   _resetLayoutFramePositionForTests,
   beginLayoutFramePositions,
@@ -46,6 +47,10 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
 vi.mock('@/store/index', async () => {
   const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
   return { useAppStore: createTestStore() }
+})
+
+beforeAll(async () => {
+  await preloadRendererLayoutOwner()
 })
 
 const { useAppStore: store } = await import('@/store/index')

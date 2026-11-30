@@ -1,7 +1,6 @@
 import { Store } from '../../loading-store/store'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { ensureProfileStatePreMigrationBackup } from '../backup/profile-state-pre-migration-backup'
-import { runProfileStateBackupWorker } from '../backup/profile-state-backup-worker'
+import { preloadMainLayoutOwner } from '../../../layout-owner/main-layout-owner-slot'
 import {
   prepareProfileStateStore,
   type ProfileStateStoreFactoryOptions,
@@ -20,6 +19,9 @@ export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions,
   workerOptions: ProfileStateWorkerAuthorityOptions = {}
 ): Promise<ProfileStateStoreFactoryResult> {
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    await preloadMainLayoutOwner()
+  }
   const { initialState: initial, ...prepared } = prepareProfileStateStore(options)
 
   // Consume before retirement to preserve the bootstrap revision fence.
@@ -32,14 +34,24 @@ export async function createLiveProfileStateStore(
   try {
     await authority.ready
     // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
-    const skipLayoutOwnerLoadRepairs =
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      (await ensureProfileStatePreMigrationBackup(options.databaseFile, options.profileId, (job) =>
-        runProfileStateBackupWorker(job, {
-          workerPath: workerOptions.backupWorkerPath,
-          timeoutMs: STARTUP_BACKUP_TIMEOUT_MS
-        })
-      )) === 'failed'
+    let skipLayoutOwnerLoadRepairs = false
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      const [{ ensureProfileStatePreMigrationBackup }, { runProfileStateBackupWorker }] =
+        await Promise.all([
+          import('../backup/profile-state-pre-migration-backup'),
+          import('../backup/profile-state-backup-worker')
+        ])
+      skipLayoutOwnerLoadRepairs =
+        (await ensureProfileStatePreMigrationBackup(
+          options.databaseFile,
+          options.profileId,
+          (job) =>
+            runProfileStateBackupWorker(job, {
+              workerPath: workerOptions.backupWorkerPath,
+              timeoutMs: STARTUP_BACKUP_TIMEOUT_MS
+            })
+        )) === 'failed'
+    }
     if (skipLayoutOwnerLoadRepairs) {
       console.error('[persistence] Skipping layout repairs at load until the profile copy succeeds')
     }

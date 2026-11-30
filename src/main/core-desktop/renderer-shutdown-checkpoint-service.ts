@@ -4,17 +4,13 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-resume'
-import { applyCommandToSession } from '../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
-import { windowViewSaveForMain, type ReconnectFactsFor } from '../persistence/window-save-view'
-import {
-  parseWindowViewRecord,
-  type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
+import type { ReconnectFactsFor } from '../persistence/window-save-view'
+import { requireMainLayoutOwner } from '../layout-owner/main-layout-owner-slot'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
@@ -89,31 +85,6 @@ export type QuitResumeRecordsFor = (session: WorkspaceSessionState) => SleepingA
 /** Matches the will-quit teardown budget so a stalled disk can't strand a restart. */
 export const SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS = 20_000
 
-/** Apply only captured resume-record changes to existing panes so later wakes remain intact. */
-function withQuitSleepRecords(
-  hostId: string | undefined,
-  session: WorkspaceSessionState,
-  records: readonly SleepingAgentSessionRecord[]
-): WorkspaceSessionState {
-  const byWorkspace = Map.groupBy(records, (record) => record.worktreeId)
-  let current = session
-  for (const [workspace, workspaceRecords] of byWorkspace) {
-    const change = applyCommandToSession(
-      normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,
-      current,
-      {
-        type: 'sleep',
-        workspace,
-        paneKeys: workspaceRecords.map((record) => record.paneKey),
-        records: workspaceRecords,
-        recordOnly: true
-      }
-    )
-    current = change.session ?? current
-  }
-  return current
-}
-
 function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointResult> {
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -144,13 +115,20 @@ function stagedSessionForMain(
   store: Store,
   state: WorkspaceSessionState,
   hostId: ExecutionHostId | undefined,
-  view: WindowViewRecord | undefined,
+  rawView: unknown,
   quitResumeRecordsFor: QuitResumeRecordsFor,
   reconnectFactsFor: ReconnectFactsFor | undefined
 ): WorkspaceSessionState {
+  const owner = requireMainLayoutOwner()
   const session = store.getWorkspaceSession(hostId)
-  const stored = withQuitSleepRecords(hostId, session, quitResumeRecordsFor(session))
-  return windowViewSaveForMain(stored, state, hostId, view, reconnectFactsFor)
+  const stored = owner.withQuitSleepRecords(hostId, session, quitResumeRecordsFor(session))
+  return owner.windowViewSaveForMain(
+    stored,
+    state,
+    hostId,
+    owner.parseWindowViewRecord(rawView),
+    reconnectFactsFor
+  )
 }
 
 /** Stages synchronously so beforeunload can answer; durability is joined separately. */
@@ -172,7 +150,7 @@ export function createRendererShutdownCheckpointService(
                     store,
                     state,
                     hostId,
-                    parseWindowViewRecord(view),
+                    view,
                     quitResumeRecordsFor,
                     reconnectFactsFor
                   )

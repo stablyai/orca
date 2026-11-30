@@ -34,7 +34,7 @@ import {
   readMobileSessionWorkspaceSources
 } from './mobile-session-dirty-workspaces'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
+import { requireRendererLayoutOwner } from '../workspace-layout/renderer-layout-owner-slot'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -60,7 +60,10 @@ export function buildMobileSessionTabSnapshots(
 
   for (const worktreeId of worktreeIds) {
     // Switch point: main writes the rows of the workspaces it owns; this window reports its view.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      requireRendererLayoutOwner().mainListsWorkspaceTerminals(state, worktreeId)
+    ) {
       graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
       continue
     }
