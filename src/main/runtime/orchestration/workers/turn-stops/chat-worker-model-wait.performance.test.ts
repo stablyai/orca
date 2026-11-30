@@ -11,7 +11,8 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
-import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import type { ChatModelWaitJournal } from './chat-model-wait-journal'
+import { ChatWorkerModelWait } from './chat-worker-model-wait'
 
 const SESSION = testOrcaSessionId('7a1c3e55-2b8d-4f90-9c16-3d5e8f0a7b42')
 const MINUTE = 60_000
@@ -64,7 +65,8 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
         answers.push(() => resolve({ itemId, body } as AgentJournalRenderItem))
       })
-    }
+    },
+    latestTurn: async () => null
   }
   const watch = new ChatWorkerModelWait(
     { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
@@ -84,5 +86,54 @@ it('reads a streaming tool row once per read in flight, not once per commit', as
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
   watch.dispose()
+  db.close()
+})
+
+// Review: a notice waiting on a slow item read armed its recheck and another timer, which kept
+// re-arming: timers grew with every such wait. A watch keeps one timer.
+it('keeps one timer per watch through notices that wait on a slow read', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ship',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  createRootDispatch(
+    db,
+    db.createTask({ spec: 'work', runId: run.id }).id,
+    formatOrcaSessionAddress(SESSION)
+  )
+  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const answers: (() => void)[] = []
+  const journal: ChatModelWaitJournal = {
+    observe: (_sessionId, listener) => {
+      feed.onItems = listener
+      return () => {}
+    },
+    item: (_sessionId, itemId) =>
+      new Promise((resolve) => {
+        const body = { kind: 'message', role: 'assistant', blocks: [] }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
+        const item = { itemId, body, sequence: 1 } as unknown as AgentJournalRenderItem
+        answers.push(() => resolve(item))
+      }),
+    latestTurn: async () => null
+  }
+  const watch = new ChatWorkerModelWait(
+    { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+    journal
+  )
+  watch.observe(SESSION, 'working')
+  for (const episode of [1, 2, 3]) {
+    // Output commits just before the mark, and its read answers only after the notice waited.
+    await vi.advanceTimersByTimeAsync(9 * MINUTE + 59_000)
+    feed.onItems?.([`reply-${episode}`])
+    await vi.advanceTimersByTimeAsync(20_000)
+    answers.shift()?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(1)
+  }
+  watch.dispose()
+  expect(vi.getTimerCount()).toBe(0)
   db.close()
 })

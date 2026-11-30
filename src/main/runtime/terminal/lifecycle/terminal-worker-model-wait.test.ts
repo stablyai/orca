@@ -1,3 +1,6 @@
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import '../../orchestration/db/contract-constants'
@@ -96,7 +99,18 @@ function stalledStretch(): TerminalModelWait {
     stillWaiting: () => true,
     toolSeenRunning: () => {},
     // No transcriptPath, so the transcript is never read: the generic wording, as before.
-    firstTranscriptLook: () => true
+    ...transcriptAnswer()
+  }
+}
+
+/** As the hook server keeps it: the stretch's one transcript read, for its later looks. */
+function transcriptAnswer(): Pick<TerminalModelWait, 'transcriptEvidence' | 'setTranscriptEvidence'> {
+  let known: ReturnType<TerminalModelWait['transcriptEvidence']>
+  return {
+    transcriptEvidence: () => known,
+    setTranscriptEvidence: (evidence) => {
+      known = evidence
+    }
   }
 }
 
@@ -238,5 +252,111 @@ describe('a terminal Claude worker waiting on its model', () => {
       expect(again[0]).toEqual(relayed[0])
       expect(localMailCount(db)).toBe(0)
     })
+  }
+})
+
+it.each(['typed', 'generic'] as const)(
+  'keeps one terminal Claude notice when the same tool result looks %s after restart',
+  async (classification) => {
+    const dir = mkdtempSync(join(tmpdir(), 'claude-stall-'))
+    try {
+      const dbPath = join(dir, 'orchestration.db')
+      db = new OrchestrationDb(dbPath)
+      const { runId, dispatchId } = localRoute(db)
+      const transcriptPath = join(dir, 'session.jsonl')
+      const returnedAt = new Date(Date.now() - 11 * MINUTE).toISOString()
+      // Claude's rows: a request built, its tool call, the tool's result, and no request since.
+      const rows = [
+        { type: 'api-request', timestamp: returnedAt, querySource: 'sdk' },
+        {
+          type: 'assistant',
+          isSidechain: false,
+          message: {
+            id: 'msg_1',
+            stop_reason: 'tool_use',
+            content: [{ type: 'tool_use', id: 'tool_a', name: 'Bash', input: {} }]
+          }
+        },
+        {
+          type: 'user',
+          uuid: '88b4f15a-0b5a-4a36-9559-47ea5db378f8',
+          isSidechain: false,
+          timestamp: returnedAt,
+          message: {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'tool_a', content: 'ok' }]
+          }
+        }
+      ]
+      writeFileSync(transcriptPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+      const watcher = observer(db, FRAMES[2].screen)
+      const stretch = { ...stalledStretch(), transcriptPath }
+      await observeStalledStretch(watcher, stretch)
+      // The next look ten minutes on is the same stall.
+      await observeStalledStretch(watcher, stretch)
+      const [stall, ...rest] = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+      expect(rest).toEqual([])
+      expect(stall.subject).toBe('Worker looks stuck after a tool call')
+      expect(JSON.parse(stall.payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
+
+      if (classification === 'generic') {
+        const request = { type: 'api-request', timestamp: new Date().toISOString() }
+        appendFileSync(transcriptPath, `${JSON.stringify(request)}\n`)
+      }
+      db.close()
+      db = new OrchestrationDb(dbPath)
+      vi.setSystemTime(Date.now() + 12 * MINUTE)
+      const restarted = {
+        ...stalledStretch(),
+        turnKey: 'turn-after-restart',
+        transcriptPath
+      }
+      await observeStalledStretch(observer(db, FRAMES[2].screen), restarted)
+      expect(restarted.transcriptEvidence()).toMatchObject({
+        toolReturnedAt: classification === 'generic' ? null : Date.parse(returnedAt)
+      })
+      expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([stall])
+    } finally {
+      db?.close()
+      db = undefined
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+)
+
+it('reports one generic wait across two restarts while Claude retries the same tool result', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'claude-wait-restart-'))
+  try {
+    const dbPath = join(dir, 'orchestration.db')
+    const transcriptPath = join(dir, 'session.jsonl')
+    const toolResult = {
+      type: 'user',
+      uuid: 'a16d2809-6a24-4aa1-b45f-f54fc2016dd7',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'tool_a', content: 'ok' }] }
+    }
+    writeFileSync(transcriptPath, `${JSON.stringify(toolResult)}\n`)
+    db = new OrchestrationDb(dbPath)
+    const { runId } = localRoute(db)
+
+    for (let app = 0; app < 3; app++) {
+      if (app > 0) {
+        db.close()
+        db = new OrchestrationDb(dbPath)
+        vi.setSystemTime(Date.now() + 12 * MINUTE)
+      }
+      const retry = { type: 'api-request', timestamp: new Date().toISOString() }
+      appendFileSync(transcriptPath, `${JSON.stringify(retry)}\n`)
+      await observeStalledStretch(observer(db, FRAMES[2].screen), {
+        ...stalledStretch(),
+        transcriptPath,
+        turnKey: `turn-${app}`
+      })
+    }
+    const notices = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+    expect(notices.map((message) => message.subject)).toEqual(['Worker has made no progress'])
+  } finally {
+    db?.close()
+    db = undefined
+    rmSync(dir, { recursive: true, force: true })
   }
 })

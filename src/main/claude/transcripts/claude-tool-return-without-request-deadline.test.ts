@@ -23,10 +23,9 @@ afterEach(() => {
 // network mount) must hold no notice past 5 s from its call, and must not pile up more reads.
 it('settles every check within 5 s of its call, and reads nothing more while a read is stuck', async () => {
   vi.useFakeTimers()
-  const { readClaudeToolReturnWithoutRequest } =
-    await import('./claude-tool-return-without-request')
+  const { readClaudeModelWaitEvidence } = await import('./claude-tool-return-without-request')
   const check = (transcriptPath: string) =>
-    readClaudeToolReturnWithoutRequest({ transcriptPath, quietMs: 1, stillWanted: () => true })
+    readClaudeModelWaitEvidence({ transcriptPath, quietMs: 1, stillWanted: () => true })
   const settled: string[] = []
   const hung = check('hung.jsonl').then(() => settled.push('hung'))
   await vi.advanceTimersByTimeAsync(1_000)

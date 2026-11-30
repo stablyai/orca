@@ -1,5 +1,6 @@
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { ClaudeModelWaitEvidence } from '../../claude/transcripts/claude-tool-return-without-request'
 import { PaneTimers } from './program-status/pane-timers'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
 import type { NormalizedLocalHook } from './server-types'
@@ -19,8 +20,10 @@ export type TerminalModelWait = {
   toolSeenRunning: () => void
   /** The lead Claude's transcript, as its last hook named it. */
   transcriptPath?: string
-  /** True once per stretch: a repeat look's notice is already in mail, so it needs no read. */
-  firstTranscriptLook: () => boolean
+  /** The stretch's transcript answer, once read: a repeat look keys its notice the same way. */
+  transcriptEvidence: () => ClaudeModelWaitEvidence | null | undefined
+  /** Undefined forgets it: output resumed, so the next look reads the transcript again. */
+  setTranscriptEvidence: (evidence: ClaudeModelWaitEvidence | null | undefined) => void
 }
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
@@ -32,8 +35,8 @@ type PaneModelWait = {
   /** The lead's Claude session: a nested `claude -p` in its Bash tool shares the pane key. */
   session?: string
   transcriptPath?: string
-  /** The stretch (its `since`) whose transcript was read. */
-  transcriptReadSince?: number
+  /** The transcript's answer for the stretch (its `since`) that read it. */
+  transcriptEvidence?: { since: number; evidence: ClaudeModelWaitEvidence | null }
 }
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
@@ -124,7 +127,10 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
         row.payload.state === 'working'
       ) {
         // A tool begun before the restart sent its PreToolUse to the old server: the screen decides.
-        this.startModelWait(paneKey, now).tools.add('')
+        const wait = this.startModelWait(paneKey, now)
+        wait.tools.add('')
+        // The stalled stream sends no hook. The saved path lets its transcript identify the wait.
+        wait.transcriptPath = row.providerSession?.transcriptPath ?? wait.transcriptPath
       }
     }
   }
@@ -232,10 +238,10 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             wait.since = Date.now()
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
-          firstTranscriptLook: () => {
-            const first = wait.transcriptReadSince !== wait.since
-            wait.transcriptReadSince = wait.since
-            return first
+          transcriptEvidence: () =>
+            wait.transcriptEvidence?.since === since ? wait.transcriptEvidence.evidence : undefined,
+          setTranscriptEvidence: (evidence) => {
+            wait.transcriptEvidence = evidence === undefined ? undefined : { since, evidence }
           }
         }).catch(() => false)
       : false

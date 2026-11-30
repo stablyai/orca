@@ -1,14 +1,19 @@
-/** Whether Claude's transcript shows a turn stuck after a tool returned: no model request was built
+/** A quiet turn's last conversation row and whether a tool returned without a follow-up request.
+ *  Claude's transcript shows a turn stuck after a tool returned when no model request was built
  *  for the tool's result. Claude writes an `api-request` row when it builds each request, retries
  *  included (Claude 2.1.325, 300 sessions), but only behind an internal flag, and a compaction's
- *  request writes none. So this says yes only when the transcript proves it, and null on any doubt. */
+ *  request writes none. A tool return time requires proof that its follow-up request never came. */
 import { readClaudeTranscriptTailText } from './claude-transcript-tail-text'
 
 // Many request rows, and the newest tool batch, fit well inside this.
 const TAIL_BYTES = 512 * 1024
 
-/** When the newest tool result was written, if no request followed it; else null. */
-export function claudeToolReturnWithoutRequest(transcript: string): number | null {
+export type ClaudeModelWaitEvidence = {
+  toolReturnedAt: number | null
+  conversationRowKey: string | null
+}
+
+export function claudeModelWaitEvidence(transcript: string): ClaudeModelWaitEvidence | null {
   // A row still being appended (a request's, say) may be the one this would say never came.
   if (!transcript.endsWith('\n')) {
     return null
@@ -25,6 +30,7 @@ export function claudeToolReturnWithoutRequest(transcript: string): number | nul
     results: Set<string>
   } | null = null
   let lastResultAt: number | null = null
+  let conversationRowKey: string | null = null
   const lines = transcript.split('\n')
   for (const [index, line] of lines.entries()) {
     const row = parseRow(line)
@@ -51,6 +57,15 @@ export function claudeToolReturnWithoutRequest(transcript: string): number | nul
       continue
     }
     lastResultAt = null
+    // API retries can append requests without advancing the conversation.
+    if (row.type === 'user' || row.type === 'assistant') {
+      conversationRowKey =
+        typeof row.uuid === 'string' && row.uuid
+          ? row.uuid
+          : typeof row.timestamp === 'string' && row.timestamp
+            ? `${row.type}:${row.timestamp}`
+            : null
+    }
     const message = isRecord(row.message) ? row.message : null
     const content = Array.isArray(message?.content) ? message.content : null
     if (row.type === 'assistant' && message) {
@@ -89,14 +104,18 @@ export function claudeToolReturnWithoutRequest(transcript: string): number | nul
   }
   // Unless the request that produced this reply was recorded, the recorder may be off (it is
   // checked per request): a missing row proves nothing.
-  if (!batch?.requested || lastResultAt === null || !batch.finished || batch.uses.size === 0) {
-    return null
-  }
-  // A sibling call still running feeds the same next request.
-  return [...batch.uses].every((id) => batch.results.has(id)) ? lastResultAt : null
+  const toolReturnedAt =
+    batch?.requested &&
+    lastResultAt !== null &&
+    batch.finished &&
+    batch.uses.size > 0 &&
+    [...batch.uses].every((id) => batch.results.has(id))
+      ? lastResultAt
+      : null
+  return { toolReturnedAt, conversationRowKey }
 }
 
-export type ClaudeToolReturnCheck = {
+type ClaudeModelWaitCheck = {
   transcriptPath: string
   quietMs: number
   /** False once the wait this check is for has ended: a queued check then reads nothing. */
@@ -104,15 +123,13 @@ export type ClaudeToolReturnCheck = {
   now?: number
 }
 
-/** The tool's return time, only if it returned at least `quietMs` ago with no request since.
- *  Settles within CHECK_DEADLINE_MS of the call, queue wait included: it only labels a notice that
- *  must not wait on it. */
-export function readClaudeToolReturnWithoutRequest(
-  input: ClaudeToolReturnCheck
-): Promise<number | null> {
+/** Settles within CHECK_DEADLINE_MS including queue time, so a blocked read cannot hold the notice. */
+export function readClaudeModelWaitEvidence(
+  input: ClaudeModelWaitCheck
+): Promise<ClaudeModelWaitEvidence | null> {
   const now = input.now ?? Date.now()
   const giveUpAt = Date.now() + CHECK_DEADLINE_MS
-  const check = withDeadline(checks.then(() => checkToolReturn(input, now, giveUpAt)))
+  const check = withDeadline(checks.then(() => checkTranscript(input, now, giveUpAt)))
   checks = check.catch(() => {})
   return check
 }
@@ -120,7 +137,9 @@ export function readClaudeToolReturnWithoutRequest(
 // A read that never returns (a stale network mount) must not hold any notice past this.
 const CHECK_DEADLINE_MS = 5_000
 
-function withDeadline(check: Promise<number | null>): Promise<number | null> {
+function withDeadline(
+  check: Promise<ClaudeModelWaitEvidence | null>
+): Promise<ClaudeModelWaitEvidence | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), CHECK_DEADLINE_MS)
@@ -136,11 +155,11 @@ let checks: Promise<unknown> = Promise.resolve()
 // deadline: until it returns no check reads, so a hung mount holds at most one filesystem thread.
 let readOut = false
 
-async function checkToolReturn(
-  input: ClaudeToolReturnCheck,
+async function checkTranscript(
+  input: ClaudeModelWaitCheck,
   now: number,
   giveUpAt: number
-): Promise<number | null> {
+): Promise<ClaudeModelWaitEvidence | null> {
   if (readOut || Date.now() >= giveUpAt || !input.stillWanted()) {
     return null
   }
@@ -152,8 +171,11 @@ async function checkToolReturn(
   if (Date.now() >= giveUpAt || !input.stillWanted()) {
     return null
   }
-  const at = claudeToolReturnWithoutRequest(text)
-  return at !== null && now - at >= input.quietMs ? at : null
+  const evidence = claudeModelWaitEvidence(text)
+  if (evidence && evidence.toolReturnedAt !== null && now - evidence.toolReturnedAt < input.quietMs) {
+    evidence.toolReturnedAt = null
+  }
+  return evidence
 }
 
 function readTail(transcriptPath: string): Promise<string | null> {
