@@ -426,7 +426,7 @@
     "hostStatus": {
       "continuedOutside": "Poursuivi en dehors de ce chat.",
       "continuedOutsideRewound": "Poursuivi en dehors de ce chat. Les réponses précédentes ne font plus partie de l'historique de cette conversation.",
-      "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.10 : une commande en arrière-plan terminée ne s’affiche qu’après votre prochain message. Exécutez \"agy update\", puis démarrez un nouveau chat.",
+      "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
       "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",
       "historyRepaired": "Une partie de l'historique de ce chat n'a pas pu être chargée."
     },
