@@ -81,12 +81,23 @@ const Lifetime = createContext<PaneLifetime | null>(null)
 /** Own only conversation lifetimes here; subscriptions and DOM effects stay inside Activity. */
 export function NativeChatPaneLifetime({
   isVisible,
+  conversationKey,
   children
 }: {
   isVisible: boolean
+  /** Identifies the chat occupying this slot; changing it releases the previous chat's lifetime effects without remounting. */
+  conversationKey?: string
   children: React.ReactNode
 }) {
-  const [owner] = useState(() => new PaneLifetime())
+  const [ownerState, setOwnerState] = useState(() => ({
+    key: conversationKey,
+    owner: new PaneLifetime()
+  }))
+  let owner = ownerState.owner
+  if (ownerState.key !== conversationKey) {
+    owner = new PaneLifetime()
+    setOwnerState({ key: conversationKey, owner })
+  }
   useLayoutEffect(() => {
     owner.setVisible(isVisible)
   }, [isVisible, owner])

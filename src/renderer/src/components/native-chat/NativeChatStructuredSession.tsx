@@ -110,10 +110,45 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { composerError, reportComposerError } = useNativeChatComposerError(
-    controller.commandRefusalCauses
+    controller.commandRefusalCauses,
+    props.sessionId
   )
-  const [optionPickerRequest, setOptionPickerRequest] =
-    useState<NativeChatOptionPickerRequest | null>(null)
+  const [optionPickerState, setOptionPickerState] = useState<{
+    sessionId: string
+    request: NativeChatOptionPickerRequest | null
+  }>({ sessionId: props.sessionId, request: null })
+  const optionPickerRequest =
+    optionPickerState.sessionId === props.sessionId ? optionPickerState.request : null
+  const setOptionPickerRequest = (request: NativeChatOptionPickerRequest | null) =>
+    setOptionPickerState({ sessionId: props.sessionId, request })
+  // Only a rewind or /clear within the same session remounts the transcript list; switching chats reuses it.
+  const [transcriptReset, setTranscriptReset] = useState(() => ({
+    sessionId: props.sessionId,
+    epoch: controller.epoch,
+    clears: controller.contextClear.clears,
+    resets: 0
+  }))
+  let transcriptResetCount = transcriptReset.resets
+  if (
+    transcriptReset.sessionId !== props.sessionId ||
+    transcriptReset.epoch !== controller.epoch ||
+    transcriptReset.clears !== controller.contextClear.clears
+  ) {
+    const sameSession = transcriptReset.sessionId === props.sessionId
+    const conversationReplaced =
+      sameSession &&
+      ((transcriptReset.epoch !== null &&
+        controller.epoch !== null &&
+        transcriptReset.epoch !== controller.epoch) ||
+        transcriptReset.clears !== controller.contextClear.clears)
+    transcriptResetCount = conversationReplaced ? transcriptReset.resets + 1 : transcriptReset.resets
+    setTranscriptReset({
+      sessionId: props.sessionId,
+      epoch: controller.epoch,
+      clears: controller.contextClear.clears,
+      resets: transcriptResetCount
+    })
+  }
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller.status)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
@@ -308,8 +343,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                               {(timedRows) => (
                                 <NativeChatSubagentTranscripts
                                   find={surface.find}
-                                  // A rewind or a /clear replaces the conversation; nothing the old one held carries over.
-                                  key={`${controller.epoch}:${controller.contextClear.clears}`}
+                                  // A rewind or a /clear replaces the conversation; switching chats reuses the list.
+                                  key={transcriptResetCount}
                                   paneKey={paneKey}
                                   ref={submits.messageListRef}
                                   session={session}

@@ -144,10 +144,13 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
 const StructuredAgentSessionPaneOverlayLayer = memo(
   function StructuredAgentSessionPaneOverlayLayer({
     worktreeId,
-    isWorktreeActive
+    isWorktreeActive,
+    useWindowChatSurface = false
   }: {
     worktreeId: string
     isWorktreeActive: boolean
+    /** When true, window-level NativeChatSurfaceHost mounts structured chats; this layer only tracks closed tabs and rooms. */
+    useWindowChatSurface?: boolean
   }): React.JSX.Element {
     const { unifiedTabs, groups, activeGroupId, preparingHandoff } = useAppStore(
       useShallow((state) => ({
@@ -214,22 +217,28 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
 
     return (
       <>
-        {mountedTabs.map((tab) => (
-          <StructuredAgentSessionOverlaySlot
-            key={tab.id}
-            tab={tab}
-            groupId={tab.groupId}
-            isActive={Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)}
-            preparingHandoff={preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id}
-            isFocusedGroup={Boolean(
-              isWorktreeActive &&
-              groupActiveTabById.get(tab.groupId) === tab.id &&
-              tab.groupId === activeGroupId
-            )}
-            hasSplitGroups={groups.length > 1}
-            onFocusOwningGroup={focusOwningGroup}
-          />
-        ))}
+        {useWindowChatSurface
+          ? null
+          : mountedTabs.map((tab) => (
+              <StructuredAgentSessionOverlaySlot
+                key={tab.id}
+                tab={tab}
+                groupId={tab.groupId}
+                isActive={Boolean(
+                  isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id
+                )}
+                preparingHandoff={
+                  preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id
+                }
+                isFocusedGroup={Boolean(
+                  isWorktreeActive &&
+                  groupActiveTabById.get(tab.groupId) === tab.id &&
+                  tab.groupId === activeGroupId
+                )}
+                hasSplitGroups={groups.length > 1}
+                onFocusOwningGroup={focusOwningGroup}
+              />
+            ))}
         {roomTabs.map((tab) => (
           <RoomOverlaySlot
             key={tab.id}

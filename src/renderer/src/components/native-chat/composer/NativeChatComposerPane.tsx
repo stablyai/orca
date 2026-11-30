@@ -76,6 +76,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const draftState = useNativeChatDraft(draftScopeKey, imeEnterGesture.isComposing)
     const { draft, setDraft, flushDraftAppends } = draftState
     const [caret, setCaret] = useState(draft.length)
+    const [activeSuggestion, setActiveSuggestion] = useState(0)
+    const [composerScope, setComposerScope] = useState(draftScopeKey)
+    if (composerScope !== draftScopeKey) {
+      setComposerScope(draftScopeKey)
+      setCaret(draft.length)
+      setActiveSuggestion(0)
+    }
     useNativeChatLaunchDraftAdoption({
       terminalTabId,
       agent,
@@ -84,12 +91,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret
     })
-    const [activeSuggestion, setActiveSuggestion] = useState(0)
     const holdNotice = useNativeChatMobileHoldNotice(
       structuredTransport ? null : targetPtyId,
       canSend
     )
-    const { notices, setNotice } = useNativeChatComposerNotice(chatNotices, holdNotice)
+    const { notices, setNotice } = useNativeChatComposerNotice(
+      chatNotices,
+      holdNotice,
+      draftScopeKey
+    )
     const { textareaRef } = useNativeChatComposerAppMenuSelection(imeEnterGesture.isComposing)
     const recall = useNativeChatComposerRecall({
       draft,

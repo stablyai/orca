@@ -79,11 +79,28 @@ function NativePromptEditor({
   className,
   ...events
 }: NativeChatPromptEditorProps): React.JSX.Element {
-  const textPositions = useMemo(() => createPromptTextPositionTracking(), [])
+  const [textPositionState, setTextPositionState] = useState(() => ({
+    scopeKey,
+    tracking: createPromptTextPositionTracking()
+  }))
+  let textPositions = textPositionState.tracking
+  if (textPositionState.scopeKey !== scopeKey) {
+    textPositions = createPromptTextPositionTracking()
+    setTextPositionState({ scopeKey, tracking: textPositions })
+  }
+  const adoptedScopeRef = useRef<string | undefined>(scopeKey)
   const adopted = useRef(readNativeChatDraftSnapshot(scopeKey, initialValue))
-  const [initialContent] = useState(() =>
-    openingPromptContent(adopted.current?.document, initialValue)
-  )
+  const [openingContentState, setOpeningContentState] = useState(() => ({
+    scopeKey,
+    content: openingPromptContent(adopted.current?.document, initialValue)
+  }))
+  let initialContent = openingContentState.content
+  if (adoptedScopeRef.current !== scopeKey || openingContentState.scopeKey !== scopeKey) {
+    adoptedScopeRef.current = scopeKey
+    adopted.current = readNativeChatDraftSnapshot(scopeKey, initialValue)
+    initialContent = openingPromptContent(adopted.current?.document, initialValue)
+    setOpeningContentState({ scopeKey, content: initialContent })
+  }
   const spellcheck = useAppStore((s) => s.settings?.nativeChatComposerSpellcheck !== false)
   const claimSelection = () => {
     selection.claim()
