@@ -13,10 +13,9 @@ import { parseCodexFindAnchor } from '../../../../../shared/native-chat/find/cod
 
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { withNativeChatFindAdmission } from '../../../transcript-find/native-chat-find-admission'
-import { resolveLegacyFindAnchor } from './structured-agent-session-find-legacy-anchor'
 import { NativeChatFindIndex } from '../../../transcript-find/native-chat-find-index'
 
-type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage' | 'canonicalItemId' | 'historyOrigin'>
+type Reads = Pick<JournalSqlReads, 'cursor' | 'findPage' | 'canonicalItemId'>
 type FindSnapshot = {
   key: string
   revision: AgentJournalCursor
@@ -163,16 +162,7 @@ async function selectStructuredMatch(
   signal?: AbortSignal
 ): Promise<NativeChatFindOutcome> {
   const { messageAnchor, sourceSessionId } = input
-  if (typeof messageAnchor === 'number' && sourceSessionId) {
-    let key: string | undefined
-    try {
-      key = await resolveLegacyFindAnchor(reads, messageAnchor, sourceSessionId, signal)
-    } catch {
-      signal?.throwIfAborted()
-    }
-    const canonical = key ? await reads.canonicalItemId(key) : messageAnchor
-    return index.select({ ...input, messageAnchor: canonical })
-  }
+  // An old import's line key cannot prove which file bytes supplied that item.
   if (typeof messageAnchor !== 'string' || !sourceSessionId) {
     return index.select(input)
   }

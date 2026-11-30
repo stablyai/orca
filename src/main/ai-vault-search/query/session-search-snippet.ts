@@ -51,7 +51,9 @@ export function sessionSearchSnippet(
     // A purge can leave orphaned messages between reads; require a live session.
     const row = db
       .prepare(
-        `SELECT ${select}, m.message_anchor FROM messages_fts
+        `SELECT ${select}, CASE WHEN EXISTS (
+           SELECT 1 FROM files f WHERE f.session_row_id = s.id AND f.anchor_stamp <> 0
+         ) THEN m.message_anchor END AS message_anchor FROM messages_fts
          JOIN messages m ON m.id = messages_fts.rowid
          JOIN sessions s ON s.id = m.session_row_id
          WHERE messages_fts MATCH ? AND messages_fts.rowid IN (SELECT ?)`

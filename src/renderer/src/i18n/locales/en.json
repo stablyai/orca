@@ -22002,6 +22002,7 @@
       "newRowsMarker": "New",
       "find": {
         "label": "Find in chat",
+        "messageUnavailable": "Message unavailable",
         "noResults": "No results",
         "previousMatch": "Previous match",
         "nextMatch": "Next match",

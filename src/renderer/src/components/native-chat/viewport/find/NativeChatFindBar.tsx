@@ -52,6 +52,7 @@ export function NativeChatFindBar({
       ? { matchCount: host.totalMatches, activeIndex: host.activeIndex, step: host.step }
       : page
   const pending = host.mode === 'host' && host.pending
+  const unavailable = host.mode === 'host' && host.unavailable
 
   const opened = useRef(false)
   useEffect(() => {
@@ -69,9 +70,11 @@ export function NativeChatFindBar({
   const status =
     pending || !query
       ? ''
-      : query && matchCount === 0
-        ? t('components.native-chat.find.noResults', 'No results')
-        : `${activeIndex + 1}/${matchCount}`
+      : unavailable
+        ? t('components.native-chat.find.messageUnavailable', 'Message unavailable')
+        : matchCount === 0
+          ? t('components.native-chat.find.noResults', 'No results')
+          : `${activeIndex + 1}/${matchCount}`
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')
   const nextLabel = t('components.native-chat.find.nextMatch', 'Next match')
   const closeLabel = t('components.native-chat.find.close', 'Close')
@@ -95,7 +98,9 @@ export function NativeChatFindBar({
         // Buttons keep their own Enter (Previous, Close); only the input steps.
         if (event.key === 'Enter' && event.target === inputRef.current) {
           event.preventDefault()
-          step(event.shiftKey ? -1 : 1)
+          if (matchCount > 0) {
+            step(event.shiftKey ? -1 : 1)
+          }
         }
       }}
     >

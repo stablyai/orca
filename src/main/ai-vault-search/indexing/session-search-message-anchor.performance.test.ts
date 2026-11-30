@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { resetTranscriptConsumersForTests } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
+import { SessionSearchEngine } from '../query/session-search-engine'
 import { SessionSearchStore } from '../storage/session-search-store'
 import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
 import {
@@ -93,4 +94,36 @@ it('writes one anchor per message and refreshes one file per expired pass at N a
     total: 100,
     sameRows: true
   })
+})
+
+it('shows snippets while withholding anchors whose file stamp is invalid', async () => {
+  const harness = await openSessionSearchIndexerHarness('search-anchor-hidden')
+  const store = new SessionSearchStore(harness.databasePath)
+  registerSessionSearchIndexConsumer(store)
+  try {
+    await writeClaudeTranscript(
+      join(harness.claudeProjectDir, 'chat.jsonl'),
+      ['Find this message'],
+      'chat'
+    )
+    await runSessionSearchPass({
+      store,
+      roots: harness.roots,
+      full: true,
+      recentPerAgent: Number.POSITIVE_INFINITY,
+      listings: new SessionSearchDirectoryListings()
+    })
+    const search = () =>
+      harness.read((db) => new SessionSearchEngine(db).search({ query: 'Find this message' }).hits)
+    const [published] = search()
+    expect(published?.evidence?.messageAnchor).not.toBeUndefined()
+    harness.write((db) => db.exec('UPDATE files SET mtime_ms=mtime_ms'))
+    const [hidden] = search()
+    expect(hidden?.evidence?.snippet).toEqual(published?.evidence?.snippet)
+    expect(hidden?.evidence?.messageAnchor).toBeUndefined()
+  } finally {
+    resetTranscriptConsumersForTests()
+    store.close()
+    await harness.cleanup()
+  }
 })

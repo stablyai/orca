@@ -36,6 +36,7 @@ export type NativeChatHostFind =
       mode: 'host'
       /** No result for the typed query yet. */
       pending: boolean
+      unavailable: boolean
       totalMatches: number
       activeIndex: number
       target: NativeChatFindTarget | null
@@ -199,6 +200,9 @@ export function useNativeChatHostFind({
     const timer = setTimeout(() => {
       seenRevisionRef.current = revision
       const match = shownRef.current?.match
+      if (request.openAt && !match) {
+        return
+      }
       setRequest((previous) =>
         previous?.query === trimmed
           ? {
@@ -216,7 +220,7 @@ export function useNativeChatHostFind({
 
   const step = useCallback((delta: 1 | -1) => {
     const current = shownRef.current
-    if (!current || current.result.totalMatches === 0) {
+    if (!current || current.result.totalMatches === 0 || (current.openAt && !current.match)) {
       return
     }
     navigationRef.current += 1
@@ -235,6 +239,7 @@ export function useNativeChatHostFind({
   }, [])
 
   const showing = shown && shown.query === trimmed ? shown : null
+  const unavailable = Boolean(openAt && showing?.openAt === openAt && !showing.match)
   const entryId = showing?.match?.entryId
   const occurrence = showing?.match?.occurrence
   const navigationId = showing?.navigationId
@@ -248,12 +253,24 @@ export function useNativeChatHostFind({
     [entryId, occurrence, navigationId, restoreOnly]
   )
   if (!active || failedQuery === trimmed) {
+    if (openAt && trimmed && isVisible) {
+      return {
+        mode: 'host',
+        pending: false,
+        unavailable: true,
+        totalMatches: 0,
+        activeIndex: -1,
+        target: null,
+        step
+      }
+    }
     return { mode: 'dom' }
   }
   return {
     mode: 'host',
     pending: trimmed.length > 0 && !showing,
-    totalMatches: showing?.result.totalMatches ?? 0,
+    unavailable,
+    totalMatches: unavailable ? 0 : (showing?.result.totalMatches ?? 0),
     activeIndex: showing?.activeIndex ?? -1,
     target,
     step
