@@ -187,17 +187,14 @@ function BotSlackSetupFlow({
             }
           />
         )
-      case 'prepare': {
-        const workspace = view.status === 'ready' ? slackTeamState(view.slack, step.teamId) : null
+      case 'prepare':
         return (
           <SlackSetupPrepare
             update={step.update}
-            workspace={(workspace?.state === 'installed' && workspace.teamName) || step.teamId}
             onContinue={() => void (step.handOff ? handOff : setUp)(step.teamId)}
             onClose={onClose}
           />
         )
-      }
       case 'token':
         return step.reconnect ? (
           <SlackReconnectStep

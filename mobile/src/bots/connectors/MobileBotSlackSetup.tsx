@@ -174,20 +174,13 @@ export function MobileBotSlackSetup(props: {
             title={t('bots.slack.setup.settingUp', 'Setting up your Slack app…')}
           />
         )
-      case 'prepare': {
-        const workspace =
-          props.slack.view.status === 'ready'
-            ? slackTeamState(props.slack.view.slack, step.teamId)
-            : null
+      case 'prepare':
         return (
           <>
             <SettingsNote>
               {t(
                 'bots.slack.setup.prepare',
-                'Continue to create or update this bot’s Slack app for {{workspace}}, then approve it in Slack.',
-                {
-                  workspace: (workspace?.state === 'installed' && workspace.teamName) || step.teamId
-                }
+                'Continue to set up this bot’s Slack app, then approve it in Slack.'
               )}
             </SettingsNote>
             <SettingsSection>
@@ -204,7 +197,6 @@ export function MobileBotSlackSetup(props: {
             </SettingsSection>
           </>
         )
-      }
       case 'token':
         return (
           <>

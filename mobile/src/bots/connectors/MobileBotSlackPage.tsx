@@ -24,7 +24,10 @@ import type { MobileBotAccessDecisionContent } from '../MobileBotAccessDecision'
 import type { BotAccessRequests } from '../use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
 import { slackErrorMessage, slackRowFace } from './mobile-slack-copy'
-import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
+import {
+  BOT_SLACK_REMOVE_TIMEOUT_MS,
+  slackTeamState
+} from '../../../../src/shared/connector-bot-slack-contract'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import { useConnectorPeople } from './MobileConnectorAccountParts'
 import { MobileSlackPostAsPage, slackPosterNames } from './MobileSlackPostAsPage'
@@ -139,7 +142,7 @@ export function MobileBotSlackPage(props: {
                 client,
                 // The page's own workspace: without one the host removes every workspace.
                 { botId: bot.id, teamId: removeTeam },
-                { failWhenDisconnected: true }
+                { failWhenDisconnected: true, timeoutMs: BOT_SLACK_REMOVE_TIMEOUT_MS }
               ),
             slackRemove.interpret
           ).then(async (result) => {
@@ -259,7 +262,9 @@ export function MobileBotSlackPage(props: {
       {removable ? (
         <SettingsSection>
           <ListRow
-            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
+            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+              place: face.workspace ?? BOT_CONNECTOR_NAMES.slack
+            })}
             destructive
             disabled={!props.online || busy}
             accessibilityRole="button"

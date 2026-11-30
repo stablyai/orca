@@ -4,6 +4,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_REMOVE_TIMEOUT_MS,
   type BotSlackResult,
   type ConnectorBotSlackAppResponse,
   type ConnectorBotSlackHandOffResponse,
@@ -88,7 +89,7 @@ export function botSlackCalls(hostId: ExecutionHostId) {
         hostId,
         'bots.slack.remove',
         args,
-        45_000,
+        BOT_SLACK_REMOVE_TIMEOUT_MS,
         requireScoped ? BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY : undefined
       ),
     members: (args: { botId: string; query: string; teamId?: string }) =>

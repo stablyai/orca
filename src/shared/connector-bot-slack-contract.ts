@@ -162,6 +162,9 @@ export type BotSlackResult<T> = { ok: true; value: T } | { ok: false; error: str
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'
 
 /** The desktop's own codes, beside the cloud's (grant_expired, unknown_bot, wrong_workspace, …). */
+// Older services can take one request to check the workspace and one to remove it.
+export const BOT_SLACK_REMOVE_TIMEOUT_MS = 45_000
+
 export const BOT_SLACK_DESKTOP_ERRORS = {
   signedOut: 'signed_out',
   unreachable: 'cloud_unreachable',

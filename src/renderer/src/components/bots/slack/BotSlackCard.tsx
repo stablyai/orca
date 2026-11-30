@@ -149,7 +149,7 @@ export function BotSlackCard({
         removeTeamId !== undefined
           ? {
               label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
-                place: removePlace
+                place: face.workspace ?? 'Slack'
               }),
               onSelect: () => void remove(),
               disabled: removing

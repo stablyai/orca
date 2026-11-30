@@ -140,8 +140,6 @@ function googleService(
 const SLACK_NO_APP = 'Run `orca bot connectors --offer slack` to show your owner a Connect card.'
 const SLACK_NOT_INSTALLED =
   "Your Slack app isn't installed. Ask your owner to finish its setup, or remove it, under Slack on your page in Orca."
-const SLACK_NOT_CHECKED =
-  'Orca Cloud could not check whether your Slack app is installed. Try again.'
 
 /** What Orca Cloud says a bot can act through; Slack is listed once its app is installed. */
 export type CloudSource = { source: string; approveUrl?: string }
@@ -199,7 +197,7 @@ export function botConnectorServices(
         ? {}
         : {
             gap: slackUnknown
-              ? (local.cloudFailure ?? SLACK_NOT_CHECKED)
+              ? (local.cloudFailure ?? 'Try again.')
               : hasApp
                 ? SLACK_NOT_INSTALLED
                 : SLACK_NO_APP
