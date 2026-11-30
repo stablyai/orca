@@ -212,8 +212,8 @@ export function settleStructuredMailAttempt(
   row: StructuredMailSendRow,
   observation: JournalMailObservation,
   currentOwed: () => QueuedMessageOwed,
-  /** Given by a settling pass: mail in doubt gets a pointer, and a pointer in doubt may get one more.
-   *  Without it (a send's own answer, a check) mail in doubt is left for `check`. */
+  /** Given by a settling pass or a send's own answer: mail in doubt gets a pointer, and a pointer in
+   *  doubt may get one more. Without it (a check, which reads the mail itself) it is left for `check`. */
   repoint?: (row: StructuredMailSendRow) => boolean
 ) {
   const decision = { outstanding: false, released: false, resend: false, renew: false, wake: false }
@@ -269,7 +269,7 @@ export function settleStructuredMailAttempt(
       break
     }
     case 'unknown':
-      // In doubt at a settling pass (a restart's recovery among them) whether the agent got it: point
+      // In doubt, at a settling pass or a send's own answer, whether the agent got it: point
       // it at the mail, its whole offer kept, so the next card names it and `check` reads it, never the
       // content again. A pointer in doubt is sent once more, as the caller bounds it.
       if (

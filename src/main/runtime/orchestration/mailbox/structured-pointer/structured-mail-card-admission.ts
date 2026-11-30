@@ -204,8 +204,13 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         // One observation of the card answers for every message on it.
         const observed = await mailCustody.observeStructuredMailAttempt(ctx.deps.host, attempts[0]!)
         for (const attempt of attempts) {
-          const settled = mailCustody.settleStructuredMailAttempt(db, attempt, observed, () =>
-            ctx.authority.owedTo(sessionId, mailboxHandle, [attempt.message_id])
+          // A send's own answer in doubt points at the mail, as a settling pass would.
+          const settled = mailCustody.settleStructuredMailAttempt(
+            db,
+            attempt,
+            observed,
+            () => ctx.authority.owedTo(sessionId, mailboxHandle, [attempt.message_id]),
+            (row) => ctx.authority.repointOnce(row)
           )
           if (settled.released) {
             queueMicrotask(() => ctx.redeliver(mailboxHandle))

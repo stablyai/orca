@@ -448,6 +448,23 @@ describe('structured mail: one turn per wake', () => {
     }
   )
 
+  it('a card its own send answers in doubt points the agent at its mail, once more, then stops', async () => {
+    chat.inDoubt = true
+    const ids = [send('a', 'question'), send('b')]
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([ids, ids, ids])
+    const [whole, ...pointers] = [...chat.cards.values()].map((card) => {
+      const [block] = card.body.blocks
+      return block?.type === 'text' ? block.text : ''
+    })
+    expect(whole).toContain('[Orca: 2 messages')
+    for (const text of pointers) {
+      expect(text).toMatch(/^You have 2 orchestration messages \(.*\)\. Run/)
+    }
+    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
+  })
+
   it('a check that takes part of a waiting card sends only the rest again, as one card', async () => {
     chat.queues = true
     const delivery = lane(db, chat)
