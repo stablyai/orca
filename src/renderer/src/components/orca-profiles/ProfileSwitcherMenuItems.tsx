@@ -39,7 +39,12 @@ export function ProfileSwitcherMenuItems(): React.JSX.Element {
     }
     void useAppStore
       .getState()
-      .createLocalOrcaProfile(nextNewProfileName(profiles.map((profile) => profile.name)))
+      .createLocalOrcaProfile(
+        nextNewProfileName(
+          profiles.map((profile) => profile.name),
+          t('orcaProfiles.switcher.defaultName', 'New Profile')
+        )
+      )
       .then((created) => {
         if (created && created.id !== activeProfileId) {
           handleSwitch(created.id)
