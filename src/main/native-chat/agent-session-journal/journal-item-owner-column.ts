@@ -92,6 +92,15 @@ export function extractJournalItemOwner<T extends AgentJournalRenderItem>(
   return { item, ownerJson: null }
 }
 
+/** Hydrate `item_owner_json` onto a decoded message body (e.g. from `journal_queue_cards`). */
+export function hydrateJournalMessageBodyOwner(
+  body: AgentJournalMessageItem,
+  ownerJson: unknown
+): AgentJournalMessageItem {
+  const owner = parseStoredOwnerJson(ownerJson)
+  return owner ? hydrateMessageBodyOwner(body, owner) : body
+}
+
 /** Hydrate `item_owner_json` back onto a parsed `journal_items` row; no-op when null/absent. */
 export function hydrateJournalItemOwner<T extends AgentJournalRenderItem>(
   item: T,

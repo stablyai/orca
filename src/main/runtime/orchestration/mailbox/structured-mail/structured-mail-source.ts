@@ -46,7 +46,7 @@ export function structuredMailSource(input: {
   senderSnapshot: SenderSnapshotResolver
   /** The chat reading it, so an answer to a thread ask it passed on goes back to that thread. */
   sessionId?: string
-  /** Owning bot of Orca-authored item mail, resolved at admission from the items store. */
+  /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
   itemOwner?: BotItemOwner | null
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
   const groups = new Map<
@@ -170,7 +170,7 @@ export function structuredMailMessage(input: {
   followUp: ReportFollowUpAction | undefined
   /** The open item a finished worker was started for: guidance after the report, kept out of its content. */
   reportItem?: BotItemReportFact | null
-  /** Owning bot of Orca-authored item mail, resolved at admission from the items store. */
+  /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
   itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string

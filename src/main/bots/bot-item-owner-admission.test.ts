@@ -25,7 +25,14 @@ import {
   replaceJournalDomainQueueRow
 } from '../native-chat/agent-session-journal/journal-domain-queue-rows'
 import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/journal-domain-current-item'
-import { readJournalDomainClientForms } from '../native-chat/agent-session-journal/journal-domain-item-presentation'
+import {
+  placeJournalDomainDispatchItem,
+  readJournalDomainDispatchItem
+} from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
+import {
+  readJournalDomainClientForms,
+  readJournalDomainItemDetail
+} from '../native-chat/agent-session-journal/journal-domain-item-presentation'
 import { queuedMessageUpdateDecision } from '../native-chat/agent-session-journal/queued-messages/queued-message-update'
 import type { QueuedMessageRow } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import {
@@ -341,6 +348,25 @@ describe('journal item_owner_json downgrade safety, edit/settle, and bounded fra
 
     // Settled edited message projects itemOwner onto NativeChatMessage so UI keeps `For <Bot>`.
     expect(nativeChatMessageSenderFields(rereadEdited.body, 'user').itemOwner).toEqual(owner)
+
+    // Dispatch placement rewrite and item-detail reads preserve item_owner_json without wiping it.
+    const dispatchItem = readJournalDomainDispatchItem(db, target, 'item-edited-1')!
+    expect(dispatchItem.item.body.kind === 'message' && dispatchItem.item.body.itemOwner).toEqual(
+      owner
+    )
+    db.exec('BEGIN')
+    placeJournalDomainDispatchItem(
+      db,
+      target,
+      dispatchItem,
+      { sequence: 4, observedAt: 3000 },
+      false
+    )
+    db.exec('COMMIT')
+    const afterPlace = readJournalDomainItemDetail(db, target, 'item-edited-1')!
+    expect(afterPlace.body.kind === 'message' && afterPlace.body.itemOwner).toEqual(owner)
+    const noteDetail = readJournalDomainItemDetail(db, target, 'item-note-1')!
+    expect(noteDetail.body.kind === 'bot-item-note' && noteDetail.body.owner).toEqual(owner)
 
     db.close()
   })
