@@ -24,15 +24,16 @@ describe.skipIf(process.platform !== 'linux')('serve systemd unit paths', () => 
       ['/srv/orca config/systemd/user', '/srv/orca config/systemd/user'],
       ['/home/orca-test/.config/systemd/user', fallbackDir],
       ['/run/user/1000/systemd/user', fallbackDir],
-      ['/tmp/orca-runtime/systemd/user', fallbackDir]
+      ['/tmp/orca-runtime/systemd/user', fallbackDir],
+      ['/srv/config/systemd/user', '/srv/config/systemd/user', '/opt/extra/systemd/user.control']
     ]
-    for (const [directory, expected] of directories) {
+    for (const [directory, expected, ...earlierPaths] of directories) {
       const result = await preview({
         run: async () => ({
           code: 0,
           out: JSON.stringify({
             type: 'as',
-            data: [`${directory}.control`, directory]
+            data: [...earlierPaths, `${directory}.control`, directory]
           })
         })
       })

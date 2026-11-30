@@ -37,11 +37,11 @@ export async function resolveSystemdServeUnitDirectory(
         isAbsolute(path) &&
         path.endsWith('/systemd/user.control') &&
         !normalize(path).startsWith('/run/') &&
-        normalize(path) !== runtimeControl
+        normalize(path) !== runtimeControl &&
+        paths.includes(path.slice(0, -'.control'.length))
     )
-    const directory = control?.slice(0, -'.control'.length)
-    if (directory && paths.includes(directory)) {
-      return directory
+    if (control) {
+      return control.slice(0, -'.control'.length)
     }
   }
   return join(homeDir, '.config', 'systemd', 'user')
