@@ -285,8 +285,9 @@ export class ClaudeForkedCommandReports {
         drain.lastGrowth = at
       }
       // Past the window, bytes already on disk are still read (within the held-report expiry).
+      // A file not found or opened yet is not quiet; only the window ends that wait.
       const settled =
-        at - drain.lastGrowth >= CLAUDE_FORKED_QUIET_MS ||
+        (followed.cursor !== null && at - drain.lastGrowth >= CLAUDE_FORKED_QUIET_MS) ||
         at >= drain.at + CLAUDE_FORKED_FINAL_WINDOW_MS
       if (!read.more && settled) {
         followed.finished = true
