@@ -6583,6 +6583,7 @@
         "madeNeedsYou": "added this item as Needs you",
         "made": "added this item",
         "linked": "linked {{links}}",
+        "onPr": "on PR #{{number}}",
         "workerStarted": "Worker started:",
         "workerFailed": "Worker stopped:",
         "workerFinished": "Worker finished:",
@@ -6627,7 +6628,7 @@
         "fileOutside": "{{path}} isn't in this bot's folder",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "automationEnded": "Ended"
+        "watchingPr": "Watching PR #{{number}}"
       },
       "open": {
         "failed": "Couldn’t open this item.",
