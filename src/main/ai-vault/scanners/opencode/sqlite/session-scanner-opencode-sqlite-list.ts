@@ -11,6 +11,7 @@ import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type SyncDatabase from '../../../../sqlite/sync-database'
 import { scopedSessionRows } from '../../session-scanner-sqlite-scope-rows'
 import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { canReadOpenCode2Sessions } from '../../opencode2/session-scanner-opencode2-sqlite-list'
 
 type SessionRow = {
   id: string
@@ -27,23 +28,34 @@ function canReadOpenCodeSessions(db: SyncDatabase): boolean {
   )
 }
 
-function buildSessionListQuery(db: SyncDatabase, limited: boolean, scoped: boolean): string {
+function buildSessionListQuery(
+  db: SyncDatabase,
+  agent: 'opencode' | 'zcode',
+  limited: boolean,
+  scoped: boolean
+): string {
   const parentIdPredicate = columnExists(db, 'session', 'parent_id') ? 'AND parent_id IS NULL' : ''
   const archivedPredicate = columnExists(db, 'session', 'time_archived')
     ? 'AND time_archived IS NULL'
     : ''
+  // Defer rows the opencode2 scanner lists, or both churn the same key (#52576). ZCode has no v2 scanner.
+  const migratedToV2Predicate =
+    agent === 'opencode' && canReadOpenCode2Sessions(db)
+      ? 'AND NOT EXISTS (SELECT 1 FROM session_v2 WHERE session_v2.id = session.id)'
+      : ''
 
   // Discovery needs identity and recency; defer message blobs and unused metadata until parsing.
   const directory = scoped && columnExists(db, 'session', 'directory') ? ', directory' : ''
   return `SELECT id, time_created, time_updated${directory}
           FROM session
-          WHERE 1=1 ${parentIdPredicate} ${archivedPredicate}
+          WHERE 1=1 ${parentIdPredicate} ${archivedPredicate} ${migratedToV2Predicate}
           ORDER BY CASE WHEN time_updated > 0 THEN time_updated ELSE time_created END DESC
           ${limited ? 'LIMIT ?' : ''}`
 }
 
 function readSessionRows(
   db: SyncDatabase,
+  agent: 'opencode' | 'zcode',
   limit: number,
   scopePaths: readonly string[] | undefined,
   dbPath: string
@@ -53,7 +65,7 @@ function readSessionRows(
   }
   const scoped = scopePaths !== undefined && scopePaths.length > 0
   const limited = Number.isFinite(limit) && !scoped
-  const statement = db.prepare(buildSessionListQuery(db, limited, scoped))
+  const statement = db.prepare(buildSessionListQuery(db, agent, limited, scoped))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query above selects exactly these columns.
   const rows = (
     limited ? statement.all(limit) : scoped ? statement.iterate() : statement.all()
@@ -118,7 +130,7 @@ export async function listOpenCodeSqliteSessions(args: {
     try {
       const rows = readOpenCodeDatabase({
         dbPath,
-        read: (db) => readSessionRows(db, args.limit, args.scopePaths, dbPath)
+        read: (db) => readSessionRows(db, agent, args.limit, args.scopePaths, dbPath)
       })
       for (const row of rows) {
         candidates.push(rowToCandidate(row, dbPath, agent))
