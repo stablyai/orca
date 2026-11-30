@@ -11,10 +11,10 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
 import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   homeAnswerToView,
   teammateViewCaller,
-  teammateViewKeyOf,
   viewParamsToHome,
   type TeammateViewCaller
 } from '../../../bots/team-share/teammate-view-caller'

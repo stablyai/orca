@@ -15,6 +15,10 @@ import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
 } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   floatingWorkspaceToWorktree,
@@ -104,8 +108,10 @@ export function findKnownWorktreeById(
     return floatingWorkspaceWorktreeCache.worktree
   }
   if (isPersonWorkspaceKey(worktreeId)) {
+    // A view's row is its Home's, on the view's host.
     const homeKey = homeOfPersonWorkspace(worktreeId)
-    if (!homeKey || (executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID)) {
+    const hostId = teammateViewHostId(worktreeId)
+    if (!homeKey || (executionHostId && executionHostId !== hostId)) {
       return undefined
     }
     const homeWorktree = findKnownWorktreeById(state, homeKey, LOCAL_EXECUTION_HOST_ID)
@@ -116,7 +122,12 @@ export function findKnownWorktreeById(
     if (cached?.home === homeWorktree) {
       return cached.worktree
     }
-    const worktree: Worktree = { ...homeWorktree, id: worktreeId }
+    const worktree: Worktree = {
+      ...homeWorktree,
+      id: worktreeId,
+      hostId,
+      runtimeOwnerEnvironmentId: teammateViewOwner(worktreeId)
+    }
     personWorkspaceWorktreeCache.set(worktreeId, { home: homeWorktree, worktree })
     return worktree
   }
