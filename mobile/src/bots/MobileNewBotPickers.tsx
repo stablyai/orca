@@ -282,6 +282,28 @@ export function isOlderHostPurposeRefusal(error: unknown, purpose: string): bool
   )
 }
 
+/** The agent a card asked for, which the computer only offers to install first: not picked at first. */
+export function askedNotRunnable(
+  seed: NewBotSeed | undefined,
+  agent: BotAgent,
+  answer: NewBotAgentChoices | null
+): boolean {
+  return Boolean(seed?.askedBy && seed.agent === agent && answer?.notRunnable?.includes(agent))
+}
+
+/** The agent the owner picked (or the seed's) while the computer offers it; until it answers, kept. */
+export function keptAgent(
+  picked: BotAgent | undefined,
+  seed: NewBotSeed | undefined,
+  answer: NewBotAgentChoices | null
+): BotAgent | undefined {
+  const choices = answer?.agents
+  return picked &&
+    (!choices?.length || (choices.includes(picked) && !askedNotRunnable(seed, picked, answer)))
+    ? picked
+    : undefined
+}
+
 export type NewBotSeed = {
   proposal: BotProposal
   /** The card's asked-for agent, else the proposer's; absent when this build doesn't know it. */
@@ -300,12 +322,12 @@ export type NewBotSeed = {
 export function NewBotAskedAgentNote(props: {
   seed: NewBotSeed | undefined
   picked: BotAgent | undefined
-  agents: readonly BotAgent[] | null
+  answer: NewBotAgentChoices | null
   on: string | undefined
 }) {
   const t = useMobileTranslation()
-  const { seed, agents } = props
-  if (!seed?.askedBy || !seed.agent || props.picked !== seed.agent || !agents?.length) {
+  const { seed, answer } = props
+  if (!seed?.askedBy || !seed.agent || props.picked !== seed.agent || !answer?.agents.length) {
     return null
   }
   const values = {
@@ -315,7 +337,7 @@ export function NewBotAskedAgentNote(props: {
   }
   return (
     <SettingsNote>
-      {agents.includes(seed.agent)
+      {answer.agents.includes(seed.agent) && !askedNotRunnable(seed, seed.agent, answer)
         ? t('bots.new.agentAsked', '{{bot}} asked for {{agent}}.', values)
         : t(
             'bots.new.agentAskedUnavailableOn',

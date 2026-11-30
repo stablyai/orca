@@ -50,3 +50,18 @@ it('does not change the selection after load when the default agent is ready', (
   handed.rerender({ menu: settled })
   expect(handed.result.current.setup.agent).toBe('claude')
 })
+
+it('starts a card’s Edit on its agent, or on the computer’s own with a hint when it can’t run it', () => {
+  const asked = renderHook(() =>
+    useBotAgentSetup(settled, LOCAL_EXECUTION_HOST_ID, 'claude', undefined, ['claude', 'codex'])
+  )
+  expect(asked.result.current.setup.agent).toBe('claude')
+  expect(asked.result.current.initial).toBe('kept')
+  // Grok is offered only to install first: never picked for the owner, and the swap is said.
+  const installFirst = { choices: ['claude', 'codex', 'grok'] as BotAgent[], defaultAgent: 'codex' }
+  const swapped = renderHook(() =>
+    useBotAgentSetup(installFirst, LOCAL_EXECUTION_HOST_ID, 'grok', undefined, ['claude', 'codex'])
+  )
+  expect(swapped.result.current.setup.agent).toBe('codex')
+  expect(swapped.result.current.initial).toBe('swapped')
+})

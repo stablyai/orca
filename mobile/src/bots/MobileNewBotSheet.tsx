@@ -35,6 +35,7 @@ import {
   newBotComputerNote,
   NewBotAgentRow,
   NewBotAskedAgentNote,
+  keptAgent,
   type NewBotSeed,
   NewBotAgentSheet,
   NewBotComputerSheet,
@@ -131,7 +132,7 @@ function NewBotForm(props: NewBotSheetProps) {
   const nudge = importRead.status === 'ready' ? botImportNudge(importRead.sources) : null
   // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
   // kept; until it answers, the kept one shows.
-  const kept = picked && (!choices?.length || choices.includes(picked)) ? picked : undefined
+  const kept = keptAgent(picked, seed, answer)
   const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
   const otherAccount = useOtherOrcaAccount(
     computer?.hostId.startsWith('runtime:') ? client : null,
@@ -365,7 +366,7 @@ function NewBotForm(props: NewBotSheetProps) {
           {pickerRows}
         </ListGroup>
         {pickerNote}
-        <NewBotAskedAgentNote seed={seed} picked={picked} agents={choices} on={computer?.label} />
+        <NewBotAskedAgentNote seed={seed} picked={picked} answer={answer} on={computer?.label} />
         {proposal?.value.worktrees?.length ? (
           <SettingsNote>
             {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {
