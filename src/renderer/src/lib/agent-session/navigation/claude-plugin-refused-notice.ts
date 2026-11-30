@@ -17,7 +17,7 @@ export function showClaudePluginRefusedNotice(policy: boolean): void {
         )
       : translate(
           'auto.lib.claudeAgentRowView.pluginOmitted',
-          'Subagent navigation is off in this terminal. It opened under a Claude account whose organization settings block the Orca plugin. Open a new terminal to use it.'
+          'Subagent navigation is off in this terminal because it started under a Claude account whose organization settings block the Orca plugin.'
         ),
     {
       id: 'claude-plugin-refused',

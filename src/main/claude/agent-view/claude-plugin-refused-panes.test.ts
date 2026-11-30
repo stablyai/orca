@@ -24,6 +24,7 @@ describe('claudePluginMissingReason', () => {
         claudePluginMissingReason(
           'tab-1:leaf-1',
           '/accounts/work/projects/-project/session.jsonl',
+          undefined,
           support
         )
       ).toBe('policy')
@@ -31,6 +32,7 @@ describe('claudePluginMissingReason', () => {
         claudePluginMissingReason(
           'tab-1:leaf-1',
           '/accounts/personal/projects/-project/session.jsonl',
+          undefined,
           support
         )
       ).toBe(null)
@@ -40,9 +42,18 @@ describe('claudePluginMissingReason', () => {
         claudePluginMissingReason(
           'tab-1:leaf-1',
           '/accounts/personal/projects/-project/session.jsonl',
+          undefined,
           support
         )
       ).toBe('omitted')
+      // Without the session's folder the launch mark alone can't name the organization's policy.
+      expect(claudePluginMissingReason('tab-1:leaf-1', undefined, undefined, support)).toBe(
+        'omitted'
+      )
+      // The same path on an SSH or WSL host is another machine's folder.
+      const remote = '/accounts/work/projects/-project/session.jsonl'
+      expect(claudePluginMissingReason('tab-2:leaf-1', remote, null, support)).toBe(null)
+      expect(claudePluginMissingReason('tab-2:leaf-1', remote, 'wsl:Ubuntu', support)).toBe(null)
     })
   })
 })

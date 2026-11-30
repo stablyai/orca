@@ -93,6 +93,7 @@ export class ClaudeAgentViewService {
       const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
       this.defaultConfig =
         env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+      const current = new Set<string>()
       for (const dir of [
         this.defaultConfig,
         cachedEnv?.CLAUDE_CONFIG_DIR,
@@ -101,6 +102,7 @@ export class ClaudeAgentViewService {
       ]) {
         if (dir) {
           this.configs.add(resolve(dir))
+          current.add(resolve(dir))
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
@@ -110,7 +112,8 @@ export class ClaudeAgentViewService {
       if (generation === this.generation) {
         this.pluginRoot = root
         if (root) {
-          for (const dir of this.configs) {
+          // Only folders discovered now: retained ones may belong to removed profiles.
+          for (const dir of current) {
             this.prewarm(dir, root, env)
           }
         }
@@ -164,6 +167,8 @@ export class ClaudeAgentViewService {
   }
 
   private prewarm(configDir: string, root: string, captured?: NodeJS.ProcessEnv): void {
+    const generation = this.generation
+    const isCurrent = () => generation === this.generation && this.pluginRoot === root
     void (async () => {
       const source = captured ?? (await this.deps.loginEnv())
       const env = Object.fromEntries(
@@ -177,7 +182,8 @@ export class ClaudeAgentViewService {
         env,
         command: 'claude',
         cwd: homedir(),
-        shell: resolveStartupShell(process.platform)
+        shell: resolveStartupShell(process.platform),
+        isCurrent
       })
     })().catch(() => {})
   }

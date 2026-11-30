@@ -42,7 +42,8 @@ async function resolveProbeCommand(
 
 /** Only the background hook preparation runs this probe; terminal delivery never waits on it. */
 export async function prewarmClaudeTerminalSideload(
-  input: TerminalLaunch,
+  // `isCurrent` turns false once navigation is turned off, so a queued check never starts after that.
+  input: TerminalLaunch & { isCurrent?: () => boolean },
   deps = {
     support: claudeCliFlagSupport,
     runProcess,
@@ -66,7 +67,7 @@ export async function prewarmClaudeTerminalSideload(
   ) {
     return
   }
-  await deps.support.probeSideload?.(launch, async () => {
+  await deps.support.probeSideload?.(launch, async (start) => {
     const distro = (input.cwd ? parseWslUncPath(input.cwd)?.distro : undefined) ?? input.wsl?.distro
     if (input.wsl && (await blockedWslDistroForExec(distro))) {
       return { code: null, stdout: '', stderr: '', skipped: true }
@@ -80,6 +81,9 @@ export async function prewarmClaudeTerminalSideload(
     return runClaudeBackgroundAttempts({
       agentId: 'claude',
       run: async (strictMcp) => {
+        if (input.isCurrent?.() === false || !start()) {
+          return { code: null, stdout: '', stderr: '', skipped: true }
+        }
         const args = ['--plugin-dir', root, '--print', ...claudeBackgroundArgs(strictMcp)]
         return input.wsl
           ? deps.runWslProcess({

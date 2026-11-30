@@ -121,7 +121,8 @@ export type ClaudeCliFlagSupport = {
   ) => boolean
   probeSideload?: (
     launch: ClaudeCliLaunch,
-    run: () => Promise<{
+    /** `start` returns false when the subprocess budget is spent; skip that attempt. */
+    run: (start: () => boolean) => Promise<{
       code: number | null
       stdout: string
       stderr: string

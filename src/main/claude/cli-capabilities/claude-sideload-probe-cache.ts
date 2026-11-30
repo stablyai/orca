@@ -10,7 +10,7 @@ const MAX_CONFIGS = 32
 const MAX_CHECKED = 256
 // A slow machine's timeout is retried soon rather than trusted for a full refusal window.
 const TIMED_OUT_RETRY_MS = 30_000
-// Caps total subprocess starts, so cycling many folders can't run one check per launch.
+// Caps subprocess starts (retries included) in any rolling window, so folder churn can't run one per launch.
 const STARTS_PER_WINDOW = 64
 const START_WINDOW_MS = 30_000
 
@@ -28,6 +28,19 @@ export function createClaudeSideloadProbe(deps: {
   const running = new Map<string, Promise<ClaudeCliFlagFact>>()
   const slots = new PrioritySemaphore(2)
   const starts: number[] = []
+  const recentStarts = (): number => {
+    while (starts.length > 0 && starts[0] <= deps.now() - START_WINDOW_MS) {
+      starts.shift()
+    }
+    return starts.length
+  }
+  const start = (): boolean => {
+    if (recentStarts() >= STARTS_PER_WINDOW) {
+      return false
+    }
+    starts.push(deps.now())
+    return true
+  }
   return async (launch, run) => {
     if (deps.refused(launch)) {
       return 'unsupported'
@@ -42,14 +55,9 @@ export function createClaudeSideloadProbe(deps: {
       return existing
     }
     // Background preparation is optional; a later launch can retry admission after this burst.
-    const now = deps.now()
-    while (starts.length > 0 && starts[0] <= now - START_WINDOW_MS) {
-      starts.shift()
-    }
-    if (running.size >= MAX_CONFIGS || starts.length >= STARTS_PER_WINDOW) {
+    if (running.size >= MAX_CONFIGS || recentStarts() + running.size >= STARTS_PER_WINDOW) {
       return 'unknown'
     }
-    starts.push(now)
     const pending = (async (): Promise<ClaudeCliFlagFact> => {
       const release = await slots.acquire(0)
       let fact: ClaudeCliFlagFact = 'unknown'
@@ -60,7 +68,7 @@ export function createClaudeSideloadProbe(deps: {
           fact = 'unsupported'
           return fact
         }
-        const result = await run()
+        const result = await run(start)
         checkedAccount = !result.skipped
         trustMs = result.timedOut ? Math.min(TIMED_OUT_RETRY_MS, deps.ttlMs) : deps.ttlMs
         if (!result.timedOut) {

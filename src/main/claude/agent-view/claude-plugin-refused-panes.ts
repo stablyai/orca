@@ -22,26 +22,35 @@ export function markClaudePluginRefusedPane(paneKey: string | undefined, refused
   }
 }
 
-/** Why this session has no plugin: its config folder refuses it, or the launch left it out for a
- *  refused folder and the session's folder is unknown (`policy`); or the launch left it out but the
- *  session runs under another, unrefused folder (`omitted`), after an in-shell account switch. The folder
- *  check also survives an Orca restart that kept the terminal alive. */
+/** `policy` only when the session's own host and config folder are known to refuse the plugin; `omitted`
+ *  when the pane's launch left it out but this session's folder isn't proven refused. `hostKey` is `null` for
+ *  SSH panes, whose launches never leave the plugin out. The folder check also survives an Orca restart. */
 export function claudePluginMissingReason(
   paneKey: string,
   transcriptPath: string | undefined,
+  hostKey: string | undefined | null,
   support = claudeCliFlagSupport
 ): 'policy' | 'omitted' | null {
-  // Claude writes transcripts to <config folder>/projects/<project>/<session>.jsonl.
-  const at = transcriptPath ? transcriptPath.search(/[\\/]projects[\\/][^\\/]+[\\/][^\\/]+$/) : -1
-  const folder = transcriptPath && at > 0 ? transcriptPath.slice(0, at) : undefined
+  if (hostKey === null) {
+    return null
+  }
+  const folder = claudeTranscriptConfigFolder(transcriptPath)
   if (
     folder &&
-    support.sideloadRefused?.({ env: {}, cwd: folder, accountConfigDir: folder }) === true
+    support.sideloadRefused?.({ env: {}, cwd: folder, hostKey, accountConfigDir: folder }) === true
   ) {
     return 'policy'
   }
-  if (!refusedPanes.has(paneKey)) {
-    return null
+  return refusedPanes.has(paneKey) ? 'omitted' : null
+}
+
+// Claude writes transcripts to <config folder>/projects/<project>/<session>.jsonl.
+function claudeTranscriptConfigFolder(transcriptPath: string | undefined): string | undefined {
+  const at = transcriptPath?.search(/[\\/]projects[\\/][^\\/]+[\\/][^\\/]+$/) ?? -1
+  if (!transcriptPath || at < 0) {
+    return undefined
   }
-  return folder ? 'omitted' : 'policy'
+  const folder = transcriptPath.slice(0, at)
+  // A drive or filesystem root keeps its separator, or `C:` would resolve against the current folder.
+  return /^[A-Za-z]:$/.test(folder) || folder === '' ? transcriptPath.slice(0, at + 1) : folder
 }

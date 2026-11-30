@@ -97,24 +97,44 @@ it.each([100, 1000])(
 )
 
 it.each([100, 1000])(
-  'starts at most 64 checks per 30 seconds while cycling through 300 folders %i times',
+  'starts at most 64 subprocesses in any 30 seconds, retries included, across %i launches over 300 folders',
   async (count) => {
-    const flags = support(() => 0)
-    let runs = 0
-    for (let index = 0; index < count; index++) {
-      await flags.probeSideload?.(
-        {
-          command: '/bin/claude',
-          cwd: '/project',
-          env: { CLAUDE_CONFIG_DIR: `/account/${index % 300}` }
-        },
-        async () => {
-          runs++
-          return { code: 1, stdout: '', stderr: 'unrelated failure' }
-        }
-      )
+    let now = 0
+    const flags = support(() => now)
+    const startedAt: number[] = []
+    const attempt = (start: () => boolean) => {
+      if (start()) {
+        startedAt.push(now)
+      }
     }
-    expect(runs).toBe(64)
+    const pending: Promise<unknown>[] = []
+    for (let index = 0; index < count; index++) {
+      now += 100
+      pending.push(
+        flags.probeSideload!(
+          {
+            command: '/bin/claude',
+            cwd: '/project',
+            env: { CLAUDE_CONFIG_DIR: `/a/${index % 300}` }
+          },
+          async (start) => {
+            attempt(start)
+            await new Promise((resolve) => setImmediate(resolve))
+            attempt(start)
+            return { code: 1, stdout: '', stderr: 'unrelated failure' }
+          }
+        )
+      )
+      if (index % 10 === 9) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    await Promise.all(pending)
+    const busiest = Math.max(
+      ...startedAt.map((at) => startedAt.filter((t) => t >= at && t < at + 30_000).length)
+    )
+    expect(busiest).toBeLessThanOrEqual(64)
+    expect(startedAt.length).toBeGreaterThan(count === 1000 ? 64 : 0)
   }
 )
 

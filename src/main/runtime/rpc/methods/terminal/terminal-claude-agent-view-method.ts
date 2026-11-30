@@ -115,7 +115,13 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
           (row) => row.agentType === 'claude' && row.providerSession?.id === params.sessionId
         )?.providerSession?.transcriptPath
         const missing =
-          view.status === 'unsupported' ? claudePluginMissingReason(paneKey, transcriptPath) : null
+          view.status === 'unsupported'
+            ? claudePluginMissingReason(
+                paneKey,
+                transcriptPath,
+                runtime.getClaudeAccountHostKey(ptyId)
+              )
+            : null
         if (missing) {
           return {
             view: {
