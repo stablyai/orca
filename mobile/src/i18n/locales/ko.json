@@ -2000,6 +2000,7 @@
       "hostOfflineDetail": "컴퓨터가 절전 모드가 아닌지, Orca가 실행 중인지, 로그인되어 있는지 확인하세요.",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "페어링이 유효하지 않습니다. 데스크톱과 다시 페어링하세요.",
+      "relayAccessRefreshDetail": "{{host}}와(과) 같은 네트워크에서 한 번 연결해 Relay 액세스를 갱신하세요. 계속 거부되면 다시 페어링하세요",
       "rePairDetail": "데스크톱과 다시 페어링하세요.",
       "reconnecting": "다시 연결 중…",
       "relayAccessRefused": "Relay가 {{host}}에 대한 액세스를 거부했습니다",
@@ -5477,6 +5478,7 @@
       "repositoryServer": "이 저장소를 실행하는 서버"
     },
     "trackerAccount": {
+      "destinationChanged": "이 계정을 저장하는 컴퓨터가 변경되었습니다. 새 대상을 확인하려면 설정을 다시 여세요.",
       "destinationUnconfirmed": "이 계정을 저장할 컴퓨터를 확인할 수 없습니다. 다시 연결한 다음 다시 시도하세요."
     }
   },
@@ -5554,7 +5556,6 @@
       "automaticName": "자동 이름",
       "existing": "기존 브랜치",
       "existingHint": "새 커밋이 이 브랜치에 추가됩니다.",
-      "hostUpdateRequired": "브랜치를 재사용하거나 별도의 브랜치를 명시적으로 생성하려면 워크스페이스 호스트의 Orca를 업데이트하세요.",
       "newHint": "새 로컬 브랜치 만들기",
       "newName": "새 브랜치 이름",
       "title": "이 워크트리의 브랜치"

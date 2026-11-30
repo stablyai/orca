@@ -39,6 +39,7 @@ import { hasStickyModifier } from '../../key-input/terminal-sticky-modifiers'
 import { isAccessibilityClick, useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneBarDeleteFit } from './phone-bar-delete-fit'
 import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
+import { useKeyboardHoldRelease } from './use-keyboard-hold-release'
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
@@ -100,8 +101,9 @@ export function MobileSessionAccessoryKeys({
     cancelAccessoryRepeat
   })
   const smartKeys = touch.shown
+  const keyboardHold = useKeyboardHoldRelease(stopAccessoryRepeat, keyboardPresses, touch.disarm)
   const keepsKeyboard = useKeyboardPersistingTaps('always')
-  const deleteFit = usePhoneBarDeleteFit(cancelAccessoryRepeat, keyboardPresses.end)
+  const deleteFit = usePhoneBarDeleteFit(cancelAccessoryRepeat, keyboardHold.drop)
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
   const keyStyle = ({ pressed }: { pressed: boolean }) => [
@@ -158,6 +160,7 @@ export function MobileSessionAccessoryKeys({
       }
       const prepared = prepareBuiltInPress(key)
       accessoryPresses.current.set(key.id, prepared)
+      keyboardHold.pressIn(key.id, event, () => accessoryPresses.current.delete(key.id))
       if (event.type === 'keydown') {
         if (variant === 'phoneBar') {
           keyboardPresses.start(key.id)
@@ -165,10 +168,9 @@ export function MobileSessionAccessoryKeys({
         prepared.hold(TERMINAL_ACCESSORY_REPEAT_DELAY_MS)
       }
     },
-    onPressOut: () => {
+    onPressOut: (event: GestureResponderEvent) => {
       if (key.repeatable) {
-        stopAccessoryRepeat()
-        keyboardPresses.release(key.id)
+        keyboardHold.end(key.id, event)
       }
     },
     onPress: (event: GestureResponderEvent) => {
@@ -186,6 +188,7 @@ export function MobileSessionAccessoryKeys({
     onLongPress: key.repeatable
       ? () => {
           if (touch.stillArmed(key.id)) {
+            keyboardHold.claim()
             accessoryPresses.current.get(key.id)?.hold()
           }
         }

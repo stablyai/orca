@@ -1185,6 +1185,7 @@
       "hostOffline": "{{host}} is offline",
       "hostOfflineDetail": "Check it's awake, Orca is running, and you're signed in",
       "relayAccessRefused": "Relay refused access for {{host}}",
+      "relayAccessRefreshDetail": "Connect once on {{host}}’s network to refresh Relay access, or re-pair",
       "rePairDetail": "Re-pair with your desktop",
       "relayUnreachable": "Can't reach Relay",
       "checkConnection": "Check your connection",
@@ -2212,8 +2213,7 @@
       "existingHint": "New commits go on this branch.",
       "newHint": "Create a new local branch",
       "newName": "New branch name",
-      "automaticName": "Automatic name",
-      "hostUpdateRequired": "Update Orca on the workspace host to reuse a branch or explicitly create a separate branch."
+      "automaticName": "Automatic name"
     },
     "activity": {
       "permission": "Needs permission"
@@ -5582,6 +5582,7 @@
       "repositoryServer": "the server running this repository"
     },
     "trackerAccount": {
+      "destinationChanged": "The computer saving this account changed. Reopen setup to confirm the new destination.",
       "destinationUnconfirmed": "Couldn't confirm which computer saves this account. Reconnect, then try again."
     }
   },

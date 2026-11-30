@@ -23720,12 +23720,8 @@
           "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
           "recommended": "Recomendado",
           "unsupported": "Actualiza Orca en {{host}} para usar este ajuste allí.",
-          "confirmTitle": "¿Eliminar el historial de agentes de los espacios de trabajo eliminados?",
-          "confirmDescription": "Orca eliminará los chats de Orca, Claude Code y Codex de los espacios de trabajo que ya no existen, incluidos los eliminados antes de hoy. Los chats de los espacios de trabajo que aún tienes se conservan. Los chats eliminados no se pueden recuperar.",
           "cancel": "Cancelar",
           "turnOn": "Activar",
-          "title": "Eliminar el historial de agentes al eliminar un espacio de trabajo",
-          "description": "Los chats de Orca, Claude Code y Codex de los espacios de trabajo eliminados se quitan automáticamente para liberar espacio en disco. No se pueden recuperar.",
           "codexHistoryBadge": "Historial de Codex: {{size}}",
           "codexHistoryBadgeAtLeast": "Historial de Codex: {{size}}+",
           "codexHistoryTooltip": "Espacio que usa Codex para su propio historial de chat en {{host}}, incluidos los chats de los espacios de trabajo que aún tienes.",
@@ -23734,7 +23730,19 @@
           "transcripts": "transcripciones",
           "diskSpace": "espacio en disco",
           "cleanup": "limpieza",
-          "chatHistory": "eliminar historial de chat"
+          "chatHistory": "eliminar historial de chat",
+          "orcaConfirmTitle": "¿Eliminar los chats de Orca de los espacios de trabajo eliminados?",
+          "orcaConfirmDescription": "Orca eliminará sus chats de los espacios de trabajo que ya no existen, incluidos los eliminados antes de hoy. Los chats de los espacios de trabajo que aún tienes se conservan. Los chats eliminados no se pueden recuperar.",
+          "cliConfirmTitle": "¿Eliminar el historial de Claude Code y Codex de los espacios de trabajo eliminados?",
+          "cliConfirmDescription": "Orca eliminará los chats de Claude Code y Codex de los espacios de trabajo que ya no existen, incluidos los eliminados antes de hoy. Los chats de los espacios de trabajo que aún tienes se conservan. Los chats eliminados no se pueden recuperar.",
+          "cliTitle": "Eliminar el historial de Claude Code y Codex al eliminar un espacio de trabajo",
+          "cliDescription": "Las transcripciones de Claude Code y Codex de los espacios de trabajo eliminados se quitan automáticamente para liberar espacio en disco. No se pueden recuperar.",
+          "orcaTitle": "Eliminar los chats de Orca al eliminar un espacio de trabajo",
+          "orcaDescription": "Los chats de Orca de los espacios de trabajo eliminados se quitan automáticamente para liberar espacio en disco. No se pueden recuperar.",
+          "legacyTitle": "Eliminar el historial de agentes al eliminar un espacio de trabajo",
+          "legacyDescription": "Los chats de Orca, Claude Code y Codex de los espacios de trabajo eliminados se quitan automáticamente para liberar espacio en disco. No se pueden recuperar.",
+          "legacyConfirmTitle": "¿Eliminar el historial de agentes de los espacios de trabajo eliminados?",
+          "legacyConfirmDescription": "Orca eliminará los chats de Orca, Claude Code y Codex de los espacios de trabajo que ya no existen, incluidos los eliminados antes de hoy. Los chats de los espacios de trabajo que aún tienes se conservan. Los chats eliminados no se pueden recuperar."
         }
       },
       "notifications": {
@@ -31530,7 +31538,10 @@
     "toastFailedCount_other": "Fallaron {{count}} actualizaciones",
     "toastFailedCount_many": "Fallaron {{count}} actualizaciones",
     "toastClose": "Cerrar",
-    "queued": "En cola"
+    "queued": "En cola",
+    "unreadAfterUpdate": "Orca no pudo leer la versión de {{location}} después de la actualización.",
+    "readsVersion": "Orca lee {{agent}} {{version}} desde {{location}}.",
+    "readsBehindLatest": "Orca lee {{agent}} {{version}} desde {{location}}; la versión más reciente es {{latest}}."
   },
   "backgroundWorkerPaused": {
     "title": "Parte del trabajo en segundo plano se pausó tras fallar repetidamente",

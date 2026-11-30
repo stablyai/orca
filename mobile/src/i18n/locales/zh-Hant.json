@@ -2000,6 +2000,7 @@
       "hostOfflineDetail": "確認電腦已喚醒、Orca 正在執行，且你已登入",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "配對已失效，請重新與電腦配對",
+      "relayAccessRefreshDetail": "請在與 {{host}} 相同的網路上連線一次以更新 Relay 存取權。如果 Relay 仍然拒絕，請重新配對",
       "rePairDetail": "重新與電腦配對",
       "reconnecting": "正在重新連線…",
       "relayAccessRefused": "Relay 拒絕了對 {{host}} 的存取",
@@ -5467,6 +5468,7 @@
       "repositoryServer": "執行此儲存庫的伺服器"
     },
     "trackerAccount": {
+      "destinationChanged": "儲存此帳號的電腦已變更。請重新開啟設定以確認新目標。",
       "destinationUnconfirmed": "無法確認由哪台電腦儲存此帳號。請重新連線後再試一次。"
     }
   },
@@ -5544,7 +5546,6 @@
       "automaticName": "自動命名",
       "existing": "現有分支",
       "existingHint": "新提交會加入此分支。",
-      "hostUpdateRequired": "請更新工作區主機上的 Orca，才能重複使用分支或明確選擇建立獨立分支。",
       "newHint": "建立新的本機分支",
       "newName": "新分支名稱",
       "title": "此工作樹的分支"

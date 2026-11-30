@@ -1443,7 +1443,7 @@ body[data-modal-overlay-open]
 }
 
 /* Why: tabs only draw a right border, so a tab docked at the end has no seam against the tab it covers. */
-.terminal-tab-strip[data-active-tab-docked='end'] > [data-active-tab-dock]::before {
+.terminal-tab-strip[data-active-tab-docked-at-end] > [data-active-tab-dock]::before {
   content: '';
   position: absolute;
   inset-block: 0;
