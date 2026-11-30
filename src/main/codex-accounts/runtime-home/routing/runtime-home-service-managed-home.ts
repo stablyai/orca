@@ -156,11 +156,6 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeWslHis
     void this.accountHistoryPasses.importHistory(() => this.store.getSettings(), options)
   }
 
-  onCodexHistoryImportSettingsChanged(): void {
-    this.importCodexHistoryInBackground({ settingChanged: true })
-    this.reconcileWslHistoryImportSettings()
-  }
-
   /** Brings every trusted host account's history into the store without waiting for its launch. */
   protected prepareAllAccountHistoryInBackground(): void {
     this.accountHistoryPasses.runAll(

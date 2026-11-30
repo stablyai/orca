@@ -42,19 +42,25 @@ export async function initializeMainProcessAccountServices(
   })
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome
-  // Saving the field rewrites it even unchanged; only a changed history source or sharing switch counts.
-  const importSetting = (): string =>
-    JSON.stringify({
-      source: store.getSettings().codexSessionSourceHome,
-      shared: store.getSettings().codexShareHistoryAcrossAccounts
-    })
+  const importSetting = () => {
+    const settings = store.getSettings()
+    return {
+      host: settings.codexSessionSourceHome?.host,
+      wsl: JSON.stringify(settings.codexSessionSourceHome?.wsl),
+      shared: settings.codexShareHistoryAcrossAccounts
+    }
+  }
   let lastImportSetting = importSetting()
   store.onSettingsChanged(() => {
     const next = importSetting()
-    if (next !== lastImportSetting) {
-      lastImportSetting = next
-      services.codexRuntimeHome.onCodexHistoryImportSettingsChanged()
+    const sharedChanged = next.shared !== lastImportSetting.shared
+    if (sharedChanged || next.host !== lastImportSetting.host) {
+      services.codexRuntimeHome.importCodexHistoryInBackground({ settingChanged: true })
     }
+    if (sharedChanged || next.wsl !== lastImportSetting.wsl) {
+      services.codexRuntimeHome.reconcileWslHistoryImportSettings()
+    }
+    lastImportSetting = next
   })
   core.codexAccounts = services.codexAccounts
   core.claudeRuntimeAuth = services.claudeRuntimeAuth

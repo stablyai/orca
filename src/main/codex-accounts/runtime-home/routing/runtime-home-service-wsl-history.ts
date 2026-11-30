@@ -9,7 +9,7 @@ import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 export abstract class CodexRuntimeHomeWslHistory extends CodexRuntimeHomeSync {
   private readonly wslAccountHistory = new LazyWslCodexAccountHistoryLaunches()
 
-  protected reconcileWslHistoryImportSettings(): void {
+  reconcileWslHistoryImportSettings(): void {
     const settings = this.store.getSettings()
     this.wslAccountHistory.cancelImports(
       ({ distro, sourceHome }) =>
