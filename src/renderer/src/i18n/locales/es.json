@@ -29785,7 +29785,8 @@
       "generic": "Algo salió mal. Vuelve a intentarlo.",
       "avatarHomeUnreadable": "No se pudo leer la imagen guardada. Vuelve a elegirla.",
       "folderNotOwned": "No se pudo verificar la carpeta de este bot.",
-      "avatarInvalid": "No se pudo usar esa imagen. Elige una imagen PNG o JPG."
+      "avatarInvalid": "No se pudo usar esa imagen. Elige una imagen PNG o JPG.",
+      "avatarTooBusy": "Esa imagen tiene demasiado detalle para enviarla. Prueba con una más sencilla."
     },
     "slack": {
       "setup": {

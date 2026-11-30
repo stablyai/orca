@@ -48,7 +48,7 @@ import {
   mobileAgentChildRowName,
   mobileAgentChildRowText
 } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
-import { trayStripStylesSheet } from './mobile-native-chat-tray-strip-styles'
+import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
 
 type TaskKind = AgentSessionBackgroundTask['kind']
 
@@ -165,6 +165,7 @@ function MobileNativeChatBackgroundTasksImpl({
   tasks: MobileStructuredBackgroundTasks
 }): React.JSX.Element | null {
   const strip = useThemedStyles(trayStripStylesSheet)
+  const stripList = useTrayStripListStyle()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -197,7 +198,7 @@ function MobileNativeChatBackgroundTasksImpl({
   }
 
   return (
-    <View style={strip.list} onLayout={onLayout} testID="background-tasks-strip">
+    <View style={stripList} onLayout={onLayout} testID="background-tasks-strip">
       <View style={strip.box}>
         <Pressable
           accessibilityRole="button"
