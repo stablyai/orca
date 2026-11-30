@@ -10,8 +10,8 @@ export class MobileEndpointNudgeRouter {
   private readsStarted = 0
   private lastAppliedRead = 0
   private connectivitySeen = readConnectivitySequence()
-  // A regained or moved network owes Relay one backoff reset; kept until a demand dials (not mid direct dial).
-  private resetOwed = false
+  // A resume already reset Relay, so the network move its read finds owes no second reset.
+  private resumeCoversMove = false
 
   constructor(
     private readonly args: {
@@ -51,11 +51,12 @@ export class MobileEndpointNudgeRouter {
     args.controller.handleActiveNudge(args.logical, reason)
     // Regained connectivity (cellular back, the same Wi-Fi rejoined) owes a reset; a resume already reset.
     const connectivity = readConnectivitySequence()
-    if (connectivity !== this.connectivitySeen) {
-      this.connectivitySeen = connectivity
-      this.resetOwed = reason === 'network-change'
-    } else if (reason === 'app-resume') {
-      this.resetOwed = false
+    const regained = connectivity !== this.connectivitySeen
+    this.connectivitySeen = connectivity
+    if (reason === 'app-resume') {
+      this.resumeCoversMove = true
+    } else if (regained && reason === 'network-change') {
+      args.controller.oweReset()
     }
     if (reason !== 'network-change') {
       args.scheduleDirectProbe()
@@ -76,7 +77,6 @@ export class MobileEndpointNudgeRouter {
       // Keep the baseline: a failed read isn't a move.
       if (!this.args.isStopped()) {
         this.args.scheduleDirectProbe()
-        this.payOwedReset()
       }
       return
     }
@@ -86,11 +86,11 @@ export class MobileEndpointNudgeRouter {
     this.lastAppliedRead = read
     const moved = network !== this.lastLocalNetwork
     this.lastLocalNetwork = network
-    // One reset per handoff, whichever signal saw it; repeated callbacks for the same network owe none.
-    if (moved && reason === 'network-change') {
-      this.resetOwed = true
+    // Repeated callbacks for the same network owe nothing; a second signal for one handoff only re-marks the owed reset.
+    if (moved && reason === 'network-change' && !this.resumeCoversMove) {
+      this.args.controller.oweReset()
     }
-    this.payOwedReset()
+    this.resumeCoversMove = false
     if (!moved) {
       return
     }
@@ -98,12 +98,6 @@ export class MobileEndpointNudgeRouter {
       this.args.scheduleDirectProbe()
     } else {
       this.args.onLocalNetworkArrival()
-    }
-  }
-
-  private payOwedReset(): void {
-    if (this.resetOwed && this.args.controller.handleDemand(this.args.logical)) {
-      this.resetOwed = false
     }
   }
 }

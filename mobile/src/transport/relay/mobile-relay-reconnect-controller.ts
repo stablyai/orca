@@ -37,6 +37,8 @@ export class RelayReconnectController {
   private nextAttemptAt = 0
   // A director Retry-After deadline; a new holder's redial never runs ahead of it.
   private retryAfterUntil = 0
+  // A regained or moved network restarts the backoff on the next real attempt, even one after a direct dial fails.
+  private resetOwed = false
   private activeSession: RetainableRelaySession | null = null
   private recoveryGate: RecoveryGate | null = null
   private readonly reprobe: RelayGateReprobe
@@ -82,7 +84,7 @@ export class RelayReconnectController {
       this.activeSession?.notifyForeground('focus')
       // Resume resets gated cadence even without clearing the credential gate; reopening must not wait a whole escalated tick.
       this.reprobe.resetCadence()
-      this.resetUnlessCredentialGated()
+      this.reset(true)
     } else if (this.recoveryGate === 'external-signal') {
       this.liftGate()
     }
@@ -98,7 +100,7 @@ export class RelayReconnectController {
     }
     // Resume restarts the backoff (never past a fresh-credential gate or Retry-After); a real network move does so via handleDemand.
     if (reason === 'app-resume' && this.needsRecovery(logical.getState())) {
-      this.resetUnlessCredentialGated()
+      this.reset(true)
     }
     if (
       this.recoveryGate !== 'fresh-credential' &&
@@ -114,7 +116,17 @@ export class RelayReconnectController {
     if (!this.needsRecovery(state)) {
       return null
     }
-    const failure = this.registerActiveFailure(logical)
+    let failure: Error | null = null
+    if (logical.getActivePath() === 'relay') {
+      failure = this.activeSession?.getFailure() ?? null
+      this.activeSession = null
+      if (failure) {
+        // Why: active relay closes need the same cooldown as failed replacement dials.
+        this.registerFailure(failure)
+      } else {
+        this.activeRelayConnectedAt = null
+      }
+    }
     this.onRetry()
     return failure
   }
@@ -137,6 +149,7 @@ export class RelayReconnectController {
     this.activeSession = session
     this.activeRelayConnectedAt = this.dependencies.now()
     this.nextAttemptAt = 0
+    this.resetOwed = false
     this.retryTimer.forgetPause()
     this.liftGate()
   }
@@ -214,23 +227,11 @@ export class RelayReconnectController {
 
   recordRejectedCredential = (version: number): void => this.credentials.recordRejected(version)
 
-  registerActiveFailure(logical: StableLogicalRpcClient): Error | null {
-    if (logical.getActivePath() !== 'relay') {
-      return null
-    }
-    const failure = this.activeSession?.getFailure()
-    this.activeSession = null
-    if (failure) {
-      // Why: active relay closes need the same cooldown as failed replacement dials.
-      this.registerFailure(failure)
-    } else {
-      this.activeRelayConnectedAt = null
-    }
-    return failure ?? null
-  }
-
   // Null lets recovery dial now; otherwise the pending timer retries at remainingMs (diagnostics).
   deferral(): { reason: RecoveryGate | 'cooldown' | 'unheld'; remainingMs: number } | null {
+    if (this.resetOwed) {
+      this.reset(true)
+    }
     if (this.recoveryGate) {
       // Why: the slow reprobe tick gets exactly one attempt through the gate.
       if (this.reprobe.takePass()) {
@@ -304,35 +305,34 @@ export class RelayReconnectController {
     this.scheduleRetry(delay)
   }
 
-  retryDelayMs(minimumMs: number): number | null {
-    if (this.recoveryGate) {
-      return null
-    }
-    return Math.max(minimumMs, this.nextAttemptAt - this.dependencies.now())
-  }
+  retryDelayMs = (minimumMs: number): number | null =>
+    this.recoveryGate ? null : Math.max(minimumMs, this.nextAttemptAt - this.dependencies.now())
 
   // A user action that needs this host (a screen opening it) dials now with a fresh backoff.
   handleDemand(logical: StableLogicalRpcClient): boolean {
-    if (!this.needsRecovery(logical.getState())) {
-      return false
+    const down = this.needsRecovery(logical.getState())
+    if (down) {
+      this.oweReset()
     }
-    this.retryTimer.forgetPause()
-    this.resetUnlessCredentialGated()
-    this.onRetry()
-    return true
+    return down
   }
 
-  reset(): void {
+  oweReset(): void {
+    this.resetOwed = true
+    this.retryTimer.forgetPause()
+    this.onRetry()
+  }
+
+  // keepCredentialGate: nudges and demand never reset past a fresh-credential gate.
+  reset(keepCredentialGate = false): void {
+    if (keepCredentialGate && this.recoveryGate === 'fresh-credential') {
+      return
+    }
+    this.resetOwed = false
     this.failureCount.reset()
     this.activeRelayConnectedAt = null
     this.nextAttemptAt = this.retryAfterUntil
     this.liftGate()
-  }
-
-  private resetUnlessCredentialGated(): void {
-    if (this.recoveryGate !== 'fresh-credential') {
-      this.reset()
-    }
   }
 
   clear(): void {

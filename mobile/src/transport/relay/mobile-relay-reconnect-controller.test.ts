@@ -141,7 +141,7 @@ describe('RelayReconnectController offline backoff', () => {
     expect(reconnect.deferral()).toBeNull()
   })
 
-  it('a restoration seen mid direct dial resets on the next callback', async () => {
+  it('a restoration seen mid direct dial resets the next attempt after that dial fails', async () => {
     const { reconnect } = backedOff()
     const state = { current: 'connecting' }
     const router = cellularRouter(reconnect, state)
@@ -151,9 +151,6 @@ describe('RelayReconnectController offline backoff', () => {
     router.nudge('network-change')
     await settle()
     state.current = 'disconnected'
-    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
-    router.nudge('network-change')
-    await settle()
     expect(reconnect.deferral()).toBeNull()
   })
 
