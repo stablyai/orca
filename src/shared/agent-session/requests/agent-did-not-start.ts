@@ -3,10 +3,17 @@ import type { AgentJournalSubmission } from '../journal/agent-session-journal-ty
 import { classifyDispatchRejection } from './structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionProvenUnwritten } from './agent-session-queued-submission'
 
+// Orca also writes these outside a start, so alone they prove nothing; the journal check narrows them.
+const HOST_SIDE_REFUSALS: ReadonlySet<string> = new Set([
+  'hostStopped',
+  'providerExited',
+  'hostFault'
+])
+
 /** A refused send its agent never saw because the agent did not start: the rejection is a start
- *  failure, or `hostStopped` (Orca stopped a start that hung), and the journal proves the send was
- *  never handed over and answered in no turn. `hostStopped` alone proves nothing, since Orca also
- *  writes it for host stops outside a start; the journal check is what narrows it. */
+ *  failure, or a host-side stop (a hung start Orca stopped, the provider exiting, a host fault), and
+ *  the journal proves the send was never handed over and answered in no turn, so the mail lane
+ *  still holds it. */
 export function agentSubmissionNeverHandedOver(
   submission: Pick<
     AgentJournalSubmission,
@@ -21,7 +28,7 @@ export function agentSubmissionNeverHandedOver(
   return (
     submission.dispatchState === 'rejected' &&
     (classifyDispatchRejection(submission).category === 'startFailed' ||
-      readAgentSessionFailureFact(submission.rejection)?.kind === 'hostStopped') &&
+      HOST_SIDE_REFUSALS.has(readAgentSessionFailureFact(submission.rejection)?.kind ?? '')) &&
     !submission.answeredInTurn &&
     agentJournalSubmissionProvenUnwritten(submission)
   )

@@ -35,5 +35,5 @@ export function botRequestNotStartedText(
   const retryWarning = reason ? "If that reason tells you to send it or try again, don't: " : ''
   return why.card
     ? `${couldnt} ${retryWarning}${reason ? 'it' : 'It'} waits as a Retry card in that chat, and a later turn won't send it on its own. Ask ${bot}'s owner to press Retry there, or decide without it and tell ${bot} so it doesn't also do it.`
-    : `${couldnt} ${retryWarning}Orca hands it over on that chat's next turn that starts. To prompt one, send a short status follow-up to that chat.`
+    : `${couldnt} ${retryWarning}Orca hands it over on that chat's next turn that starts. To prompt one, reply to this message: the reply goes to that chat.`
 }

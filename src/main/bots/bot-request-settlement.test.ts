@@ -467,7 +467,11 @@ function refuse(
   id: string,
   messageId: string | string[],
   rejection: typeof HOST_STOPPED,
-  { handedOver = false, card }: { handedOver?: boolean; card?: string } = {}
+  {
+    handedOver = false,
+    card,
+    legacy = false
+  }: { handedOver?: boolean; card?: string; legacy?: boolean } = {}
 ): void {
   const body = mail(card ?? id, messageId)
   for (const message of [messageId].flat()) {
@@ -504,7 +508,8 @@ function refuse(
           origin: 'client',
           source: { kind: 'agent' },
           ...(card ? { queuedMessageId: card } : {}),
-          handoverRecorded: true
+          // A host before handover tracking wrote no handoverRecorded.
+          ...(legacy ? {} : { handoverRecorded: true })
         }
       },
       facts,
@@ -645,6 +650,27 @@ it('a send refused by any start failure before handover gets the pending word', 
   )
   const { reason } = agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'rejection' })
   expect(notices()[2]).toContain(`(${reason})`)
+})
+
+it.each(['providerExited', 'hostFault'] as const)(
+  'a %s refusal before handover keeps the handoff open, since its mail still holds it',
+  async (kind) => {
+    const r1 = request(`fix ${kind}`)
+    refuse('m1', r1, agentSessionFailureWords({ kind }, { surface: 'rejection' }))
+
+    await settleBotRequestFailure(runtime(), refusedSend('m1'))
+    expect(notices()).toEqual([expect.stringContaining(`Helper's chat didn't hand your`)])
+    expect(db.getBotRequestOutcome(r1)).toBeNull()
+  }
+)
+
+it('a refusal a host wrote before handover tracking still ends the handoff as it did', async () => {
+  const r1 = request('fix this')
+  refuse('m1', r1, HOST_STOPPED, { legacy: true })
+
+  await settleBotRequestFailure(runtime(), refusedSend('m1'))
+  expect(notices()).toEqual([expect.stringContaining('do it yourself')])
+  expect(db.getBotRequestOutcome(r1)).toBe('unanswered')
 })
 
 it('a refused send whose journal rows cannot be read tells no one to take it over', async () => {
