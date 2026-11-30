@@ -32,7 +32,8 @@ const IDLE: WorkerInterruptReceipt = {
 }
 const INTERRUPTED: WorkerInterruptReceipt = {
   state: 'interrupted',
-  message: 'Ended the current turn. The worker and its edits are kept, and the message is queued for its next turn.'
+  message:
+    'Ended the current turn. The worker and its edits are kept, and the message is queued for its next turn.'
 }
 
 class WorkerInterruptRefusal extends OrchestrationError {
@@ -73,10 +74,7 @@ export async function sendWithWorkerInterrupt(
   signal: AbortSignal | undefined,
   revalidateSender: (() => string) | undefined,
   waitingForMail: () => boolean,
-  send: (
-    interrupt: WorkerInterruptReceipt,
-    deferNudge?: (nudge: () => void) => void
-  ) => unknown
+  send: (interrupt: WorkerInterruptReceipt, deferNudge?: (nudge: () => void) => void) => unknown
 ): Promise<unknown> {
   const active = activeInterrupts.get(db) ?? new Set<string>()
   if (active.has(dispatchId)) {
@@ -409,11 +407,15 @@ function prepareTerminalInterrupt(
               !current ||
               current.agentType !== turn.agentType ||
               current.turnStartedAt !== turn.turnStartedAt ||
-              (current.state !== 'working' && current.state !== 'blocked' && current.state !== 'waiting') ||
+              (current.state !== 'working' &&
+                current.state !== 'blocked' &&
+                current.state !== 'waiting') ||
               (turn.turnStartedAt === undefined &&
                 (current.stateStartedAt !== turn.stateStartedAt || current.state !== turn.state))
             ) {
-              throw refuseWorkerInterrupt('The terminal worker’s turn changed before the interrupt.')
+              throw refuseWorkerInterrupt(
+                'The terminal worker’s turn changed before the interrupt.'
+              )
             }
           }
         })
@@ -427,7 +429,9 @@ function prepareTerminalInterrupt(
         return false
       }
       if (!written.accepted || written.bytesWritten === 0) {
-        throw refuseWorkerInterrupt('Orca could not confirm the interrupt reached the terminal worker.')
+        throw refuseWorkerInterrupt(
+          'Orca could not confirm the interrupt reached the terminal worker.'
+        )
       }
       return true
     }

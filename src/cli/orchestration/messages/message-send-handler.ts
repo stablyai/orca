@@ -170,10 +170,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           requestSelection: {
             paramsForStatus: (status: unknown) => {
               if (!supportsWorkerInterrupt(status)) {
-                throw new RuntimeClientError('unsupported_capability', WORKER_INTERRUPT_UNSUPPORTED, {
-                  requestSent: false,
-                  effectsApplied: false
-                })
+                throw new RuntimeClientError(
+                  'unsupported_capability',
+                  WORKER_INTERRUPT_UNSUPPORTED,
+                  {
+                    requestSent: false,
+                    effectsApplied: false
+                  }
+                )
               }
               return sendParams
             }

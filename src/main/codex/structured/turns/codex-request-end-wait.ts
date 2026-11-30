@@ -24,13 +24,10 @@ export function codexStoppedRequestEndWait(
     let elapsed = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const budget = new Promise<void>((resolve) => {
-      timer = setTimeout(
-        () => {
-          elapsed = true
-          resolve()
-        },
-        remaining
-      )
+      timer = setTimeout(() => {
+        elapsed = true
+        resolve()
+      }, remaining)
       timer.unref?.()
     })
     try {

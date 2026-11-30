@@ -197,7 +197,10 @@ export function mutateWithChatStop<TValue>(
                       )
                     } catch (error) {
                       logChildEnd(error)
-                      result = { state: 'refused', message: 'Orca could not confirm the turn ended.' }
+                      result = {
+                        state: 'refused',
+                        message: 'Orca could not confirm the turn ended.'
+                      }
                     }
                     if (result.state === 'refused') {
                       await refuseWorkerChatInterrupt(
@@ -221,19 +224,18 @@ export function mutateWithChatStop<TValue>(
     )
   }
   const stop = async (contextForTurn: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
-    const ctx: AgentSessionTurnContext =
-      workerInterrupt
-        ? {
-            ...contextForTurn,
-            readWork: (operation) =>
-              readOrderedHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
-                sessionId,
-                operation,
-                workerInterrupt.signal
-              )
-          }
-        : contextForTurn
+    const ctx: AgentSessionTurnContext = workerInterrupt
+      ? {
+          ...contextForTurn,
+          readWork: (operation) =>
+            readOrderedHostStructuredAgentSessionWork(
+              { store: context.deps.store, sessions: context.sessions },
+              sessionId,
+              operation,
+              workerInterrupt.signal
+            )
+        }
+      : contextForTurn
     // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
     if (turnId === undefined && !params.workerInterrupt) {
       withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitCut())

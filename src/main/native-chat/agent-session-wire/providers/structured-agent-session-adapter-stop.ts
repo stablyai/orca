@@ -73,11 +73,7 @@ export type StructuredAgentSessionAdapterStop = {
     resolveLiveTurnId?: () => Promise<string | null>
   }): Promise<AgentSessionCancelOutcome>
   /** True confirms the provider request ended; false means the deadline expired. */
-  awaitStoppedRequestEnd?(
-    sessionId: string,
-    stoppedAt: number,
-    graceMs?: number
-  ): Promise<boolean>
+  awaitStoppedRequestEnd?(sessionId: string, stoppedAt: number, graceMs?: number): Promise<boolean>
   /** Undefined routes through cancelTurn with the prompt. */
   routePromptCancel?(input: {
     sessionId: string

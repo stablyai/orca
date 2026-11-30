@@ -47,7 +47,13 @@ export async function readJournalSqlWorkAnswer<K extends JournalWorkRead['kind']
 ): Promise<JournalWorkAnswer<K>> {
   for (;;) {
     signal?.throwIfAborted()
-    const answer = await readJournalSqlWorkAnswerOnce(journal, capture, operation, undefined, signal)
+    const answer = await readJournalSqlWorkAnswerOnce(
+      journal,
+      capture,
+      operation,
+      undefined,
+      signal
+    )
     signal?.throwIfAborted()
     if (answer) {
       return answer
@@ -75,14 +81,17 @@ export async function readJournalSqlWorkAnswerOnce<K extends JournalWorkRead['ki
   const authority = copyJournalCurrentWorkAuthority(at ?? capture())
   let answer: JournalSqlWorkResult
   if (requested.kind === 'input' && requested.resolved) {
-    const queue = await journal.reads.queue({
-      kind: 'eligible-input-card',
-      authority,
-      allowSteer: requested.allowSteer,
-      now: requested.now,
-      facts: requested.facts,
-      resolved: requested.resolved
-    }, signal)
+    const queue = await journal.reads.queue(
+      {
+        kind: 'eligible-input-card',
+        authority,
+        allowSteer: requested.allowSteer,
+        now: requested.now,
+        facts: requested.facts,
+        resolved: requested.resolved
+      },
+      signal
+    )
     if (queue.kind !== 'eligible-input-card' || !queue.work) {
       throw new Error('journal queue reader omitted its resolved work answer')
     }

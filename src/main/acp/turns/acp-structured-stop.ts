@@ -23,10 +23,7 @@ export function acpStopHasWork(session: AcpStoppableSession): boolean {
 }
 
 /** Do not await the cancel write; grace expiry must still close an unresponsive child. */
-export function interruptAcpTurn(
-  session: AcpStoppableSession,
-  workerInterrupt?: true
-): void {
+export function interruptAcpTurn(session: AcpStoppableSession, workerInterrupt?: true): void {
   session.turns.stop(Date.now(), workerInterrupt)
   // An open request means the agent's own work is waiting on the person.
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {

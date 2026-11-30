@@ -260,7 +260,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         }
         if (federatedTarget) {
           if (params.interrupt) {
-            throw refuseWorkerInterrupt('This legacy paired-server Dispatch cannot be interrupted from here.')
+            throw refuseWorkerInterrupt(
+              'This legacy paired-server Dispatch cannot be interrupted from here.'
+            )
           }
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
         }
