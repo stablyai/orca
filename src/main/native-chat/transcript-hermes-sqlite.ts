@@ -27,6 +27,7 @@ type HermesMessageRow = {
   content: string | null
   tool_calls: string | null
   content_omitted: number
+  content_json: number
   tool_calls_omitted: number
   tool_call_id: string | null
   timestamp: number
@@ -35,6 +36,16 @@ type HermesMessageRow = {
 function boundedHermesText(column: 'content' | 'tool_calls'): string {
   const limit = OPENCODE_TRANSCRIPT_MAX_ROW_BYTES
   return `CASE WHEN length(CAST(${column} AS BLOB)) <= ${limit} THEN ${column} ELSE NULL END AS ${column}, CASE WHEN length(CAST(${column} AS BLOB)) > ${limit} THEN 1 ELSE 0 END AS ${column}_omitted`
+}
+
+// Node's SQLite binding returns empty TEXT at a leading NUL, so the JSON payload is read from the blob.
+function boundedHermesContent(): string {
+  const limit = OPENCODE_TRANSCRIPT_MAX_ROW_BYTES
+  const bytes = 'length(CAST(content AS BLOB))'
+  const within = `${bytes} <= ${limit}`
+  const json = `substr(CAST(content AS BLOB), 1, 6) = x'006a736f6e3a'`
+  const payload = 'CAST(substr(CAST(content AS BLOB), 7) AS TEXT)'
+  return `CASE WHEN ${bytes} > ${limit} THEN NULL WHEN ${json} THEN ${payload} ELSE content END AS content, CASE WHEN ${bytes} > ${limit} THEN 1 ELSE 0 END AS content_omitted, CASE WHEN ${within} AND ${json} THEN 1 ELSE 0 END AS content_json`
 }
 
 const HERMES_TRANSCRIPT_PAGE_BYTES = 16 * 1024 * 1024
@@ -139,12 +150,13 @@ function toolCalls(value: string | null): NativeChatBlock[] {
   })
 }
 
-function hermesContent(value: string | null): unknown {
-  if (!value?.startsWith('\0json:')) {
+function hermesContent(value: string | null, jsonEncoded = false): unknown {
+  const payload = jsonEncoded ? value : value?.startsWith('\0json:') ? value.slice(6) : null
+  if (payload === null) {
     return value
   }
   try {
-    return JSON.parse(value.slice(6))
+    return JSON.parse(payload)
   } catch {
     return value
   }
@@ -163,7 +175,7 @@ function decodeRow(row: HermesMessageRow): NativeChatMessage | null {
         type: 'tool-result',
         output: row.content_omitted
           ? agentSessionHostStatusBody('history-item-too-large').text
-          : toolResultOutput(hermesContent(row.content)),
+          : toolResultOutput(hermesContent(row.content, Boolean(row.content_json))),
         ...(row.tool_call_id ? { callId: row.tool_call_id } : {})
       }
     ]
@@ -171,7 +183,7 @@ function decodeRow(row: HermesMessageRow): NativeChatMessage | null {
     blocks = [
       ...(row.content_omitted
         ? [omittedHermesText()]
-        : claudeContentBlocks(hermesContent(row.content))),
+        : claudeContentBlocks(hermesContent(row.content, Boolean(row.content_json)))),
       ...(row.role === 'assistant'
         ? row.tool_calls_omitted
           ? [omittedHermesText()]
@@ -210,7 +222,7 @@ export function readHermesTranscriptPage(args: {
     const limit = openCodeTranscriptPageLimit(args.limit)
     const loaded = readHermesPageRows(
       db.prepare(
-        `SELECT id, role, ${boundedHermesText('content')}, ${boundedHermesText('tool_calls')}, tool_call_id, timestamp FROM messages WHERE session_id = ?${visibleRows(db)} AND role IN ('user','assistant','tool') AND id < ? ORDER BY id DESC LIMIT ?`
+        `SELECT id, role, ${boundedHermesContent()}, ${boundedHermesText('tool_calls')}, tool_call_id, timestamp FROM messages WHERE session_id = ?${visibleRows(db)} AND role IN ('user','assistant','tool') AND id < ? ORDER BY id DESC LIMIT ?`
       ),
       args.sessionId,
       args.beforeMessageRowId ?? Number.MAX_SAFE_INTEGER,
