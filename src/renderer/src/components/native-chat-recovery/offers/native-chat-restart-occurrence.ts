@@ -159,11 +159,7 @@ export function createNativeChatRestartOccurrence(
     const ids = await readDesktopCreatedChatIds(target, read, createdHere, refreshAttribution)
     if (mayPublish()) {
       createdHere = ids
-      publishAnswer({
-        candidates: read.candidates,
-        failed: read.failed,
-        listedAt: Date.now()
-      })
+      publishAnswer({ candidates: read.candidates, failed: read.failed, listedAt: Date.now() })
     }
     return mayPublish() ? read : { ...EMPTY, available: false }
   }
@@ -272,19 +268,6 @@ export function createNativeChatRestartOccurrence(
     }
   }
 
-  /** A person's Resume or Retry from outside the toast. Says whether the host action began, so
-   *  the caller reports a refusal instead of assuming: another action holds the turn (a dismissal
-   *  with no running row, or a resume in flight), or a run is already in flight. Never re-sends. */
-  function startNativeChatRestartContinue(sessionIds: readonly string[]): boolean {
-    if (!current() || !turn.idle() || unsentResumeIds(run, sessionIds).length === 0) {
-      return false
-    }
-    const before = turn.begun()
-    // A person's continue takes the turn before its first await, so this reads acceptance now.
-    void continueNativeChatRestartOffer(sessionIds)
-    return turn.begun() !== before
-  }
-
   /**
    * Turning the offer down for good, which explicitly deletes the pending durable records.
    *
@@ -357,7 +340,7 @@ export function createNativeChatRestartOccurrence(
     refreshNativeChatRestartOffer,
     reopenNativeChatRestartOffer,
     continueNativeChatRestartOffer,
-    startNativeChatRestartContinue,
+    actionsBegun: turn.begun,
     dismissNativeChatRestartOffer,
     identity,
     dispose,

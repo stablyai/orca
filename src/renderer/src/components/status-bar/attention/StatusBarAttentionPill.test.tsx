@@ -41,11 +41,11 @@ const CLI_GROUPS: AgentCliUpdateGroup[] = [
   {
     hostKey: '',
     label: null,
-    rows: ['claude', 'codex'].map((agent) => ({
+    rows: (['claude', 'codex'] as const).map((agent) => ({
       hostKey: '',
-      agent: agent as 'claude' | 'codex',
+      agent,
       update: {
-        agent: agent as 'claude' | 'codex',
+        agent,
         installedVersion: '1.0.0',
         latestVersion: '1.1.0',
         command: `${agent} update`,

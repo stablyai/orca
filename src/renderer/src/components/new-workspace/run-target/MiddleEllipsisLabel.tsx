@@ -57,11 +57,7 @@ export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Eleme
   const shown =
     box === null || textWidth('', box) === null
       ? text
-      : middleEllipsis(
-          text,
-          (candidate) => (textWidth(candidate, box) ?? 0) <= box.width,
-          locale
-        )
+      : middleEllipsis(text, (candidate) => (textWidth(candidate, box) ?? 0) <= box.width, locale)
   // Plain end truncation stays as the fallback until it is measured.
   return (
     <span ref={ref} className="block min-w-0 flex-1 truncate whitespace-pre">

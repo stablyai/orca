@@ -3,6 +3,7 @@ import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grou
 import type { RestartContinuationBatchResult } from '../runs/native-chat-restart-continuation-chunks'
 import type * as HostOffer from './native-chat-restart-host-offer'
 import type * as Chunks from '../runs/native-chat-restart-continuation-chunks'
+import { startRestartContinue } from './native-chat-restart-action-turn'
 
 const sent: string[][] = []
 let reply: (result: RestartContinuationBatchResult) => void = () => {}
@@ -227,7 +228,7 @@ it('reports a Resume refused while a dismissal holds the turn with no running ro
   const store = await occurrence()
   const dismissal = store.dismissNativeChatRestartOffer(['b'])
   expect(store.getNativeChatRestartRun()).toBeNull()
-  expect(store.startNativeChatRestartContinue(['a'])).toBe(false)
+  expect(startRestartContinue(store, ['a'])).toBe(false)
   expect(sent).toEqual([])
   dismissReply()
   await dismissal
@@ -239,10 +240,10 @@ it('reports a Resume refused while a dismissal holds the turn with no running ro
 
 it('accepts an idle Resume exactly once and refuses another while it is in flight', async () => {
   const store = await occurrence()
-  expect(store.startNativeChatRestartContinue(['a'])).toBe(true)
+  expect(startRestartContinue(store, ['a'])).toBe(true)
   expect(sent).toEqual([['a']])
-  expect(store.startNativeChatRestartContinue(['a'])).toBe(false)
-  expect(store.startNativeChatRestartContinue(['b'])).toBe(false)
+  expect(startRestartContinue(store, ['a'])).toBe(false)
+  expect(startRestartContinue(store, ['b'])).toBe(false)
   expect(sent).toEqual([['a']])
   reply({
     attempted: ['a'],
@@ -250,7 +251,7 @@ it('accepts an idle Resume exactly once and refuses another while it is in fligh
     skipped: new Set()
   })
   await vi.waitFor(() => expect(store.getNativeChatRestartRun()?.inFlight).toBeFalsy())
-  expect(store.startNativeChatRestartContinue(['b'])).toBe(true)
+  expect(startRestartContinue(store, ['b'])).toBe(true)
   expect(sent).toEqual([['a'], ['b']])
   reply({ attempted: ['b'], continued: [], skipped: new Set() })
   store.dispose()
@@ -258,8 +259,8 @@ it('accepts an idle Resume exactly once and refuses another while it is in fligh
 
 it('refuses an empty selection and a disposed occurrence', async () => {
   const store = await occurrence()
-  expect(store.startNativeChatRestartContinue([])).toBe(false)
+  expect(startRestartContinue(store, [])).toBe(false)
   store.dispose()
-  expect(store.startNativeChatRestartContinue(['a'])).toBe(false)
+  expect(startRestartContinue(store, ['a'])).toBe(false)
   expect(sent).toEqual([])
 })
