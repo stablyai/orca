@@ -13,7 +13,13 @@ import {
 } from './orcad-artifact-verification-record'
 import { fileSha256 } from '../../node-runtime/pinned-runtime-materializer'
 
-export type ArtifactSource = { filename: string; path: string; executable?: boolean }
+export type ArtifactSource = {
+  filename: string
+  path: string
+  executable?: boolean
+  /** Verified against its digest but left out of the build ID, as the server reads it (#45450). */
+  optional?: true
+}
 export type ExpectedSha256 = { sha256: string; label: string }
 type SignedSource = OrcadArtifactVerificationRecord['sources'][number]
 type RecordedSlot = NonNullable<OrcadArtifactVerificationRecord['slot']>
@@ -67,7 +73,7 @@ export async function verifiedArtifactIdentity(
     if (!want) {
       throw new Error(`Packaged orcad template manifest omits ${source.filename}`)
     }
-    const actual = await hashSourceInto(source.path, combined)
+    const actual = await hashSourceInto(source.path, source.optional ? null : combined)
     if (actual !== want.sha256) {
       throw new Error(
         `${want.label} checksum mismatch: expected ${want.sha256}, got ${actual ?? 'missing'}`
@@ -93,11 +99,11 @@ export async function verifiedArtifactIdentity(
   }
 }
 
-async function hashSourceInto(path: string, combined: Hash): Promise<string | null> {
+async function hashSourceInto(path: string, combined: Hash | null): Promise<string | null> {
   const own = createHash('sha256')
   try {
     for await (const chunk of createReadStream(path)) {
-      combined.update(chunk)
+      combined?.update(chunk)
       own.update(chunk)
     }
   } catch {
@@ -176,7 +182,7 @@ export async function rememberVerification(
     return
   }
   const next: OrcadArtifactVerificationRecord = {
-    version: 1,
+    version: 2,
     contentDigest: identity.contentDigest,
     sources: identity.signed,
     slot

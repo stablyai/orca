@@ -1,10 +1,10 @@
 import { useMobileStructuredAsyncQuestions } from './use-mobile-structured-async-questions'
+import { useMobileStructuredReadError } from './use-mobile-structured-read-error'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
-import { isFinalAgentSessionReadRefusal } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
 import {
   runningStructuredAgentSessionTurnId,
   structuredAgentSessionQueueSendsNext
@@ -267,8 +267,7 @@ export function useMobileStructuredAgentSession(
       status,
       // A stored copy can't answer "is this ask still open?" until a live frame confirms it.
       transcriptLoading: status === 'loading' || savedAt !== null,
-      error: state.error,
-      readFailedFinally: status === 'error' && isFinalAgentSessionReadRefusal(state.readRefusal),
+      ...useMobileStructuredReadError(state),
       clearing,
       hasMore: state.hasOlder && olderPages !== 'unavailable' && !clearing,
       loadingEarlier: olderPages === 'loading',

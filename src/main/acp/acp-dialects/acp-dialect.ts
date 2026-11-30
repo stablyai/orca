@@ -241,11 +241,15 @@ export type AcpDialect = {
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
+  /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
+  modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens left after a compaction, as its reply states them. */
   compactedContextTokens?(reply: string): number | undefined
+  /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
+  compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
   /** The agent's own command for /compact. */
@@ -280,8 +284,10 @@ export type AcpDialect = {
   signInAccount?: AgentSessionAccountKind
   /** A session row's own description when the row is one of the agent's skills; null for a command. */
   skillDescription?(command: AvailableCommand): string | null
-  /** Which session rows are the agent's own built-ins, as this process's initialize response proves. */
-  builtinCommands?(initialized: InitializeResponse): (command: AvailableCommand) => boolean
+  /** Which session rows are the agent's own built-ins, given this process's initialize response. */
+  builtinCommands?(
+    initialized: InitializeResponse
+  ): (command: AvailableCommand, reported: readonly AvailableCommand[]) => boolean
   /** This agent's fast parameter, mapped to Orca's fast mode toggle. */
   fastConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */

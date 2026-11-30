@@ -14,9 +14,9 @@ import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 const ROW =
   'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
 
-/** An open question and its rows: a tinted block inset from the body on both sides. */
+/** An open question and its rows: a tinted block on the body's edges. */
 export const BOT_ITEM_OPEN_QUESTION_BLOCK =
-  'mx-2 rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
+  'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
 
 /** The open question's words, on the rows' key column. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'px-2 pt-0.5 font-semibold [&_p]:font-semibold'
