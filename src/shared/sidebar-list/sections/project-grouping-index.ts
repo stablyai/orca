@@ -41,7 +41,7 @@ export type ProjectSectionModel = {
 export type ProjectGroupingIndex = {
   projectById: Map<string, ProjectSectionProject>
   setupByRepoId: Map<string, ProjectSectionSetup>
-  /** Every setup per repo id: one id can be registered on several hosts. */
+  /** Every setup per repo id (one id can sit on several hosts); filled only with grouping settings. */
   setupsByRepoId: Map<string, ProjectSectionSetup[]>
   groupingSettings: ProjectGroupingSettings | undefined
   /** Surfaces holding 2+ clones; only read for checkouts with no resolved mode. */
@@ -143,6 +143,10 @@ export function buildProjectGroupingIndex(
   for (let i = 0; i < projectHostSetups.length; i += 1) {
     const setup = projectHostSetups[i]
     setupByRepoId.set(setup.repoId, setup)
+    // Only grouping settings read every registration of a repo id.
+    if (!groupingSettings) {
+      continue
+    }
     const sameRepo = setupsByRepoId.get(setup.repoId)
     if (sameRepo) {
       sameRepo.push(setup)

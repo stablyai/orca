@@ -79,11 +79,18 @@ function collapseMergedHostCheckouts(
   options: readonly ReadyProjectHostSetupOption[],
   hostById: ReadonlyMap<ExecutionHostId, ExecutionHostRegistryEntry>
 ): ReadyProjectHostSetupOption[] {
+  // Why indexed: combined checkouts keep one row each, so a scan per row would be quadratic.
+  const firstByHostPath = new Map<string, ReadyProjectHostSetupOption>()
+  for (const option of options) {
+    const key = `${option.hostId}\0${option.path}`
+    if (!firstByHostPath.has(key)) {
+      firstByHostPath.set(key, option)
+    }
+  }
   const findShown = (option: ReadyProjectHostSetupOption): ReadyProjectHostSetupOption | null => {
     const mergedIntoHostId = hostById.get(option.hostId)?.mergedIntoHostId
     return mergedIntoHostId
-      ? (options.find((other) => other.hostId === mergedIntoHostId && other.path === option.path) ??
-          null)
+      ? (firstByHostPath.get(`${mergedIntoHostId}\0${option.path}`) ?? null)
       : null
   }
   const aliasesByShown = new Map<ReadyProjectHostSetupOption, ProjectHostSetupSelection[]>()
