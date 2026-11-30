@@ -1221,12 +1221,6 @@
             "updatedCount_one": "{{count}} server updated",
             "updatedCount_other": "{{count}} servers updated"
           },
-          "ResourceUsageStatusSegment": {
-            "endOrphanTerminals_one": "End {{count}} orphan terminal",
-            "endOrphanTerminals_other": "End {{count}} orphan terminals",
-            "orphanCount_one": "{{count}} orphan",
-            "orphanCount_other": "{{count}} orphans"
-          },
           "SkillUpdateStatusSegment": {
             "runningSkills_one": "Updating {{count}} skill…",
             "runningSkills_other": "Updating {{count}} skills…"
@@ -3585,10 +3579,16 @@
     }
   },
   "resourceManager": {
+    "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
+    "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "pty": {
+      "localOwnedCountShort_one": "{{count}} Orca PTY",
+      "localOwnedCountShort_other": "{{count}} Orca PTYs",
       "localOwnedCount_one": "{{count}} Orca PTY on this computer",
       "localOwnedCount_other": "{{count}} Orca PTYs on this computer"
-    }
+    },
+    "terminalsWithNoTab_one": "{{count}} terminal with no tab",
+    "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
   "runtime": {
     "remoteServerPairingErrors": {

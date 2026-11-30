@@ -6008,7 +6008,6 @@
             "946d9f94d0": "İptal",
             "67c4ecda49": "Bu terminali zorla kapatır. Bölmedeki kaydedilmemiş tüm çalışmalar kaybolur. Bu işlem geri alınamaz.",
             "92924a14e3": "Çalışma alanlarını temizle",
-            "27a74f91f0": "Şu anda çalışan bir şey yok",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Ad",
             "e7cf14ec78": "Terminal oturumları kullanılamıyor. Liste güncel olmayabilir.",
@@ -6038,12 +6037,7 @@
             "0f9e50eb07": "Diğer",
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
-            "fa6d36758d": "{{value0}} oturumunu sonlandır",
-            "e9a5d3c2b1f0": "{{value0}} sonlandırılsın mı?",
-            "endOrphanTerminals_other": "{{count}} sahipsiz terminali sonlandır",
-            "endOrphanTerminals_one": "{{count}} sahipsiz terminali sonlandır",
-            "orphanCount_other": "{{count}} sahipsiz",
-            "orphanCount_one": "{{count}} sahipsiz"
+            "e9a5d3c2b1f0": "{{value0}} sonlandırılsın mı?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Uzak Ana Bilgisayarları Yönet…",
@@ -6159,7 +6153,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Alan",
             "0582df6d2e": "Tara",
-            "f5e1a84d79": "Yenile",
             "2af2174d6d": "İptal",
             "5691353a21": "Durduruluyor",
             "0583c806ac": "Çalışma alanı disk kullanımı taranmadı.",
@@ -26575,8 +26568,6 @@
     "countUnavailable": "terminal sayısı alınamıyor",
     "openToObserve": "Terminal oturumlarını izlemek için Kaynaklar bölümünü açın.",
     "refresh": "Yenile",
-    "restartLocal": "Yerel arka plan hizmetini yeniden başlat",
-    "killAllLocal": "Tüm yerel oturumları sonlandır",
     "killFailed": "Terminal sonlandırılamadı. Son gözlemlenen oturumlar korunur.",
     "owner": {
       "orca": "Orca",

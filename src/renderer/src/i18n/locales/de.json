@@ -6008,7 +6008,6 @@
             "946d9f94d0": "Abbrechen",
             "67c4ecda49": "Erzwingt das Beenden dieses Terminals. Alle ungespeicherten Änderungen im Bereich gehen verloren. Dies kann nicht rückgängig gemacht werden.",
             "92924a14e3": "Arbeitsbereiche bereinigen",
-            "27a74f91f0": "Derzeit ist nichts aktiv",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Name",
             "e7cf14ec78": "Terminal-Sitzungen sind nicht verfügbar. Die Liste ist möglicherweise veraltet.",
@@ -6038,12 +6037,7 @@
             "0f9e50eb07": "Sonstige",
             "d406915b78": "Renderer",
             "81cd37af99": "Hauptprozess",
-            "fa6d36758d": "Sitzung {{value0}} zwangsweise beenden",
-            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?",
-            "endOrphanTerminals_one": "{{count}} verwaistes Terminal beenden",
-            "endOrphanTerminals_other": "{{count}} verwaiste Terminals beenden",
-            "orphanCount_one": "{{count}} verwaistes Terminal",
-            "orphanCount_other": "{{count}} verwaiste Terminals"
+            "e9a5d3c2b1f0": "{{value0}} zwangsweise beenden?"
           },
           "SshStatusSegment": {
             "3ad70e0365": "Remote-Hosts verwalten…",
@@ -6159,7 +6153,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Speicherplatz",
             "0582df6d2e": "Scannen",
-            "f5e1a84d79": "Aktualisieren",
             "2af2174d6d": "Abbrechen",
             "5691353a21": "Wird gestoppt",
             "0583c806ac": "Die Speicherplatzbelegung der Arbeitsbereiche wurde nicht ermittelt.",
@@ -26743,8 +26736,6 @@
     "countUnavailable": "Terminal-Anzahl nicht verfügbar",
     "openToObserve": "Ressourcen öffnen, um Terminal-Sitzungen zu beobachten.",
     "refresh": "Aktualisieren",
-    "restartLocal": "Lokalen Daemon neu starten",
-    "killAllLocal": "Alle lokalen Sitzungen beenden",
     "killFailed": "Das Terminal konnte nicht beendet werden. Die zuletzt beobachteten Sitzungen bleiben erhalten.",
     "owner": {
       "orca": "Orca",

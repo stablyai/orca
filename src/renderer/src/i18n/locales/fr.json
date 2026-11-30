@@ -5687,7 +5687,6 @@
             "946d9f94d0": "Annuler",
             "67c4ecda49": "Force la fermeture de ce terminal. Tout travail non enregistré dans le volet est perdu. Action irréversible.",
             "92924a14e3": "Nettoyer les espaces de travail",
-            "27a74f91f0": "Rien en cours d'exécution pour le moment",
             "298f4be7f2": "CPU",
             "2aa2de6cb9": "Nom",
             "e7cf14ec78": "Sessions de terminal indisponibles. La liste est peut-être obsolète.",
@@ -5715,16 +5714,9 @@
             "0f9e50eb07": "Autre",
             "d406915b78": "Renderer",
             "81cd37af99": "Main",
-            "fa6d36758d": "Tuer la session {{value0}}",
             "e9a5d3c2b1f0": "Tuer {{value0}} ?",
             "8a0472ab54": "Impossible de joindre {{value0}} ; ses ressources sont inconnues.",
-            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources.",
-            "endOrphanTerminals_one": "Terminer {{count}} terminal orphelin",
-            "endOrphanTerminals_other": "Terminer {{count}} terminaux orphelins",
-            "endOrphanTerminals_many": "Terminer {{count}} terminaux orphelins",
-            "orphanCount_one": "{{count}} orphelin",
-            "orphanCount_other": "{{count}} orphelins",
-            "orphanCount_many": "{{count}} orphelins"
+            "1ea066b73f": "Mettez à jour {{value0}} pour voir ses ressources."
           },
           "SshStatusSegment": {
             "3ad70e0365": "Gérer les hôtes distants…",
@@ -5844,7 +5836,6 @@
             "c361440dc0": "Beta",
             "8ff597593d": "Espace",
             "0582df6d2e": "Analyser",
-            "f5e1a84d79": "Actualiser",
             "2af2174d6d": "Annuler",
             "5691353a21": "Arrêt en cours",
             "0583c806ac": "L'espace disque des espaces de travail n'a pas été analysé.",
@@ -26343,8 +26334,6 @@
     "countUnavailable": "nombre de terminaux indisponible",
     "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
     "refresh": "Actualiser",
-    "restartLocal": "Redémarrer le daemon local",
-    "killAllLocal": "Terminer toutes les sessions locales",
     "killFailed": "Le terminal n’a pas pu être arrêté. Les sessions observées en dernier sont conservées.",
     "owner": {
       "orca": "Orca",
