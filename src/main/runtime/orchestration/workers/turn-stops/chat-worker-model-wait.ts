@@ -180,7 +180,7 @@ export class ChatWorkerModelWait {
     const output =
       body.kind !== 'turn' && body.kind !== 'status' && !(rootTool && body.state === 'running')
     // Reads land in any order: journal order says whether output followed the tool.
-    if (output && (!watch.output || journalRowAfter(item, watch.output))) {
+    if (output && !rootTool && (!watch.output || journalRowAfter(item, watch.output))) {
       watch.output = journalRowRef(item)
     }
     if (rootTool && body.state !== 'running' && watch.output && !journalRowAfter(item, watch.output)) {
