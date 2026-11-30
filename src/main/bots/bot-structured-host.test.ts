@@ -61,3 +61,36 @@ it('leaves every other caller as it was: it still waits out a stop for the host'
   await expect(otherHost).resolves.toBe(host)
   expect(ensure).toHaveBeenCalledTimes(1)
 })
+
+it(
+  'never installs for Tidy-up when shutdown begins while the runtime loads the installer (#52673)',
+  async () => {
+    vi.resetModules()
+    const { markHostShuttingDown } = await import('../startup/quit/host-shutdown-state')
+    const { ensureStructuredAgentSessionHost } =
+      await import('../runtime/agent-session/installation/structured-agent-session-runtime')
+    const { requireStructuredHostUnlessShuttingDown } = await import('./bot-structured-host')
+    const install = vi.fn(() => {
+      throw new Error('installed during shutdown')
+    })
+    let loaded = (): void => {}
+    const importing = new Promise<void>((resolve) => (loaded = resolve))
+    // As the runtime does: it awaits the installer's dynamic import, then installs.
+    const runtime = {
+      ensureStructuredAgentSessionHost: async (
+        request?: Parameters<typeof ensureStructuredAgentSessionHost>[1]
+      ) => {
+        await importing
+        await ensureStructuredAgentSessionHost(install, request)
+      }
+    }
+    const lookup = requireStructuredHostUnlessShuttingDown(runtime)
+    // Shutdown begins after the up-front check passed, while the import is still loading.
+    markHostShuttingDown()
+    loaded()
+    await expect(lookup).rejects.toMatchObject({ name: 'AbortError' })
+    expect(install).not.toHaveBeenCalled()
+  },
+  // Importing the chat host's installer fresh, its whole module graph, takes several seconds.
+  60_000
+)

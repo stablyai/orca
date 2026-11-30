@@ -3,14 +3,16 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import type { StructuredAgentSessionHostRequest } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 
 type HostRuntime = Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
 
 /** Installs the native-chat host on first use. */
 export async function requireStructuredHost(
-  runtime: HostRuntime
+  runtime: HostRuntime,
+  request?: StructuredAgentSessionHostRequest
 ): Promise<StructuredAgentSessionHost> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.ensureStructuredAgentSessionHost(request)
   const installed = getStructuredAgentSessionHost()
   if (!installed) {
     throw new Error('structured_sessions_unavailable')
@@ -26,7 +28,9 @@ export async function requireStructuredHostUnlessShuttingDown(
   if (isHostShuttingDown()) {
     throw Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
   }
-  return requireStructuredHost(runtime)
+  // The installer checks again after every await on the way, so a shutdown that begins meanwhile
+  // still never installs it.
+  return requireStructuredHost(runtime, { refuseDuringShutdown: true })
 }
 
 /** The host lookup a new conversation uses; `refuseDuringShutdown` is background work's. */
