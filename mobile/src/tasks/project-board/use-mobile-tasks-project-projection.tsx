@@ -83,13 +83,14 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     [effectiveRepoIds, hostedRepos]
   )
   const findProjectRowRepo = useCallback(
-    (row: GitHubProjectRow): RepoSummary | null =>
+    // `githubHost` is the Project host an earlier lookup used, for a row that outlives a Project switch.
+    (row: GitHubProjectRow, githubHost?: string): RepoSummary | null =>
       findRepoForGitHubProjectRepository(
         row.content.repository,
         hostedRepos,
         githubRepoSlugCache,
-        activeGitHubProjectHost
-      ) as RepoSummary | null,
+        githubHost ?? activeGitHubProjectHost
+      ),
     [activeGitHubProjectHost, githubRepoSlugCache, hostedRepos]
   )
   // Empty every() is true before repos load; consult resource readiness before claiming No project items.

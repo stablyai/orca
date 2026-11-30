@@ -43,7 +43,7 @@ import {
   linearWorkspaceTeamListRead
 } from './mobile-task-list-operations'
 import { githubWorkItemSearchRead } from '../providers/mobile-task-source-search-operations'
-import { trackerAccountClient } from './tracker-account-host'
+import { trackerAccountWriteClient } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
 
 export type ProviderLoadActionsInput = Pick<
@@ -55,7 +55,6 @@ export type ProviderLoadActionsInput = Pick<
   | 'defaultLinearTeamSelectionRef'
   | 'githubKind'
   | 'keepSettings'
-  | 'linearAccountBindingRef'
   | 'jiraAccountBindingRef'
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
@@ -79,7 +78,6 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     defaultLinearTeamSelectionRef,
     githubKind,
     keepSettings,
-    linearAccountBindingRef,
     jiraAccountBindingRef,
     setJiraConnection,
     jiraStatusRequestIdRef,
@@ -113,7 +111,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
-      const target = await trackerAccountClient(jiraAccountBindingRef.current, client)
+      const target = await trackerAccountWriteClient(jiraAccountBindingRef, client)
       const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
       // An older tracker server refuses phone setup even when this desktop allows it.
       if (!reply.ok && reply.error.code === 'forbidden') {
@@ -133,9 +131,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     if (!client || connState !== 'connected' || !tasksSupported) {
       return
     }
-    const statusReply = await linearAccountStatusRead.request(
-      await trackerAccountClient(linearAccountBindingRef.current, client)
-    )
+    // Untagged like the team and issue reads, so all of them follow the same host; account writes only
+    // go out once the bound host is confirmed as that same tracker host.
+    const statusReply = await linearAccountStatusRead.request(client)
     const status = linearAccountStatusRead.interpret(statusReply)
     setLinearConnected(status.connected === true)
     if (status.connected !== true) {
