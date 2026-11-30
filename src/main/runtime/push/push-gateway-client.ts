@@ -148,12 +148,12 @@ export class PushGatewayClient {
         return false
       }
       const body: unknown = JSON.parse(text)
-      return (
-        typeof body === 'object' &&
-        body !== null &&
-        key in body &&
-        (body as Record<string, unknown>)[key] === true
-      )
+      if (typeof body !== 'object' || body === null) {
+        return false
+      }
+      return key === 'promptCategory'
+        ? 'promptCategory' in body && body.promptCategory === true
+        : 'replyCategory' in body && body.replyCategory === true
     } catch {
       return false
     }
