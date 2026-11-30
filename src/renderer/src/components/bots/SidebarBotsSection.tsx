@@ -47,7 +47,9 @@ import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
+import { setBotSidebarCycleEntries } from './bot-sidebar-cycle-entries'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { useSidebarKeyboardPreviewIdentity } from '../sidebar/worktree-list/navigation/sidebar-keyboard-preview'
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -61,17 +63,23 @@ export function SidebarBotsSection({
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
-  const activeWorkspaceId = useAppStore((s) =>
+  const storeActiveWorkspaceId = useAppStore((s) =>
     s.activeView === 'tasks' ||
     s.activeView === 'activity' ||
     selectActiveBotGroupRoomId(s) !== null
       ? null
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
+  // A held cycle key previews the Bots row it would land on, as the Projects viewport does.
+  const previewIdentity = useSidebarKeyboardPreviewIdentity()
+  const activeWorkspaceId = previewIdentity?.worktreeId ?? storeActiveWorkspaceId
   const groups = useBotGroups()
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
-  const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
+  const activeGroupId =
+    previewIdentity !== null || !activeRoomId
+      ? null
+      : (findBotGroupRoom(groups, activeRoomId)?.group.id ?? null)
   const deleteGroup = useBotGroupDelete()
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
@@ -170,6 +178,10 @@ export function SidebarBotsSection({
     getScrollContainer: () => listRef.current
   })
   const listShown = !collapsed && entries.length > 0
+  useLayoutEffect(() => {
+    setBotSidebarCycleEntries(listShown ? entries : [], { paused: searchOpen })
+  }, [entries, listShown, searchOpen])
+  useLayoutEffect(() => () => setBotSidebarCycleEntries([]), [])
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
@@ -315,7 +327,10 @@ export function SidebarBotsSection({
                           group={entry.group}
                           home={entry.home}
                           members={botGroupMemberBots(entry.group, bots)}
-                          isActive={activeGroupId === entry.group.id}
+                          isActive={
+                            activeGroupId === entry.group.id ||
+                            activeWorkspaceId === folderWorkspaceKey(entry.home.id)
+                          }
                           onOpen={onOpenBot}
                           onManageMembers={() => setEditingGroup(entry.group)}
                           onDelete={() => void deleteGroup(entry.group)}

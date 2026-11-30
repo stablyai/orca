@@ -30,6 +30,12 @@ import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChat
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
+import {
+  collectVisibleBotWorkerWorktrees,
+  setBotSidebarCycleWorkers
+} from './bot-sidebar-cycle-entries'
+import { useLaneNeedsYouPredicate } from './use-bot-worker-statuses'
+import { useSidebarKeyboardPreviewIdentity } from '../sidebar/worktree-list/navigation/sidebar-keyboard-preview'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
@@ -90,8 +96,10 @@ export function BotSidebarChats({
       activeLineId: activeLine?.id ?? null
     })
   }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  const collapsedGroups = useAppStore((s) => s.collapsedGroups)
+  const entryKey = botSidebarEntryKey(bot)
   // A reveal of a worker line under a folded chat opens that chat, once per request.
-  const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
+  const reveal = useBotsRevealRequest(entryKey)
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
   const revealLineId = revealWorker ? (revealWorker.ancestors[0]?.id ?? revealWorker.id) : null
   const revealNonce = reveal?.nonce ?? null
@@ -146,6 +154,23 @@ export function BotSidebarChats({
     fresh: tree.state === 'ready' && tree.landed && !tree.refreshFailed && !tree.changeUnread,
     held
   })
+  const previewActive = useSidebarKeyboardPreviewIdentity() !== null
+  const laneNeedsYou = useLaneNeedsYouPredicate(lineageChildrenByParentIdentity)
+  useLayoutEffect(() => {
+    const visibleRoots = [
+      ...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])),
+      ...view.stray
+    ]
+    setBotSidebarCycleWorkers(
+      entryKey,
+      collectVisibleBotWorkerWorktrees(
+        visibleRoots,
+        lineageChildrenByParentIdentity,
+        collapsedGroups,
+        laneNeedsYou
+      )
+    )
+  }, [entryKey, recent, view.stray, lineageChildrenByParentIdentity, collapsedGroups, laneNeedsYou])
   useLayoutEffect(() => {
     const ids = new Set(older.map((chatView) => chatView.chat.chatId))
     // A chat that leaves the older list no longer counts as a focused older row, even if it folds again.
@@ -206,6 +231,7 @@ export function BotSidebarChats({
       // unmounted until it is opened or lifts back up.
       view={folded ? olderRowView(chatView) : chatView}
       folded={folded}
+      previewActive={previewActive}
       onOlderFocus={setOlderFocused}
       notes={notes}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -280,6 +306,7 @@ function BotSidebarChat({
   bot,
   view,
   folded,
+  previewActive,
   onOlderFocus,
   notes,
   lineageChildrenByParentIdentity,
@@ -290,6 +317,8 @@ function BotSidebarChat({
   view: BotSidebarChatView<Worktree>
   /** Listed under "Hide older". */
   folded: boolean
+  /** A held cycle key is previewing a sidebar row, so the current chat does not stay highlighted. */
+  previewActive: boolean
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
   onOlderFocus: (chatId: string | null) => void
   notes: ReadonlyMap<string, string>
@@ -300,6 +329,7 @@ function BotSidebarChat({
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { active, toggle, highlight } = useBotChatPress(bot, chat.chatId)
+  const isCurrent = active && !previewActive
   const title = chatTitle(t, chat)
   const label = useBotChatLabel(chat, title)
   const trailing = trailingText(t, view.trailing)
@@ -333,12 +363,12 @@ function BotSidebarChat({
           data-bot-sidebar-chat={chat.chatId}
           aria-label={[label, trailing].filter(Boolean).join(' · ')}
           // The chat whose tab is in front reads as the current row, as the open workspace's does.
-          aria-current={active ? 'true' : undefined}
+          aria-current={isCurrent ? 'true' : undefined}
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
             'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pr-0.5 pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
-            active && 'bg-sidebar-accent'
+            isCurrent && 'bg-sidebar-accent'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -352,7 +382,7 @@ function BotSidebarChat({
           <span
             className={cn(
               'min-w-0 flex-1 truncate text-foreground',
-              (chat.unread || active) && 'font-semibold'
+              (chat.unread || isCurrent) && 'font-semibold'
             )}
           >
             {title}

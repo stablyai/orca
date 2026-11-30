@@ -15,6 +15,8 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
+import { useSidebarKeyboardPreviewIdentity } from './worktree-list/navigation/sidebar-keyboard-preview'
+import { recordCycledRowSection } from './worktree-list/navigation/cycled-workspace-activation'
 
 /** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it;
  *  a bot's line lists all of its descendants at one level, those waiting on the owner first. */
@@ -44,12 +46,17 @@ export function AttachedWorktreeCards({
   onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
-  const activeWorktreeId = useAppStore((s) =>
+  const storeActiveWorktreeId = useAppStore((s) =>
     s.activeView === 'tasks' || s.activeView === 'activity'
       ? null
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const storeActiveHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  // A held cycle key previews its row here too, as the Projects viewport does for its own rows.
+  const previewIdentity = useSidebarKeyboardPreviewIdentity()
+  const activePreview = affiliateListMode ? null : previewIdentity
+  const activeWorktreeId = activePreview?.worktreeId ?? storeActiveWorktreeId
+  const activeHostId = activePreview?.executionHostId ?? storeActiveHostId
   const repos = useAppStore((s) => s.repos)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -97,14 +104,22 @@ export function AttachedWorktreeCards({
       worktreeId: activeWorktreeId,
       hostId: activeHostId
     })
+    const repo = repoById.get(worktree.repoId)
     const card = (
       <WorktreeCard
         key={worktree.id}
         worktree={worktree}
-        repo={repoById.get(worktree.repoId)}
+        repo={repo}
         isActive={isActive}
         isActiveSurface={!affiliateListMode && isActive}
-        onWorktreeCardClick={onOpen}
+        onWorktreeCardClick={
+          compactLine
+            ? () => {
+                recordCycledRowSection({ section: 'bots', worktree, repo })
+                onOpen?.()
+              }
+            : onOpen
+        }
         hideRepoBadge={false}
         showProjectName={showProjectName}
         compactLine={compactLine}
