@@ -705,6 +705,57 @@ describe('a keyboard hold', () => {
     }
   )
 
+  // ↑ gets react-native-web's leftover keyboard listener, ⌫ is held with Space, a finger holds ↑ as
+  // the latest hold, and ⌫'s reset then ends ↑'s press.
+  async function resetEndsTouchHold(owner: number) {
+    const { sent } = renderBar('phoneBar', { repeating: true })
+    const backspace = key('Backspace')
+    const arrow = key('Arrow Up')
+    keyDown(arrow, 'Enter')
+    finger('touchstart', arrow, owner, [[owner, arrow]])
+    finger('touchend', arrow, owner, [])
+    keyUp(document.body, 'Enter')
+    await holdFor(500)
+    keyDown(backspace, ' ')
+    await holdFor(100)
+    finger('touchstart', arrow, owner, [[owner, arrow]])
+    await holdFor(600)
+    act(() => outsideField().focus())
+    return { sent, arrow }
+  }
+  // Every finger up, then the mouse event a browser follows touches with (see above).
+  const liftAll = () =>
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    })
+
+  it('stops a reset-ended touch hold when its finger lifts, though another finger shares its folded id [touch contact]', async () => {
+    // Fingers 101 and 121: react-native-web folds both identifiers to 1.
+    const { sent, arrow } = await resetEndsTouchHold(101)
+    finger('touchstart', document.body, 121, [
+      [101, arrow],
+      [121, document.body]
+    ])
+    expect(await sendsOver(sent, 500)).toBeGreaterThan(5)
+    finger('touchend', arrow, 101, [[121, document.body]])
+    expect(await sendsOver(sent, 1000)).toBe(0)
+    finger('touchend', document.body, 121, [])
+    liftAll()
+  })
+
+  it('leaves a newer hold alone when a reset-ended touch hold lifts [touch contact]', async () => {
+    const { sent, arrow } = await resetEndsTouchHold(1)
+    const down = key('Arrow Down')
+    keyDown(down, 'Enter')
+    finger('touchend', arrow, 1, [])
+    sent.length = 0
+    expect(await sendsOver(sent, 1000)).toBeGreaterThan(5)
+    expect(sent.every((bytes) => bytes === '\x1b[B')).toBe(true)
+    keyUp(down, 'Enter')
+    expect(await sendsOver(sent, 1000)).toBe(0)
+    liftAll()
+  })
+
   it('takes a touch tap on a key still held from the keyboard [touch drop]', async () => {
     const { sent } = renderBar('phoneBar', { repeating: true })
     const backspace = key('Backspace')

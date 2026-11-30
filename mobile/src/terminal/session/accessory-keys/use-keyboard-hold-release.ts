@@ -20,30 +20,28 @@ const repeatOwners = new WeakMap<() => void, { latest: number }>()
 // The releases this hook shows react-native-web, which no gesture may take for its own.
 const resetKeyups = new WeakSet<Event>()
 
-// What a touch press began with, as react-native-web numbers it: one finger, or the mouse.
-type Contact = { mouse: true } | { mouse: false; finger: number }
+// What a touch press began with: the mouse, or fingers on the key it pressed. Fingers are matched
+// by what they touch, as react-native-web releases a touch press, never by identifier: it folds
+// identifiers, so two fingers can share one.
+type Contact = { mouse: true } | { mouse: false; key: Element }
 // The touch and mouse events react-native-web presses with; a window blur ends a press too.
 const CONTACT_EVENTS = ['touchstart', 'touchend', 'touchcancel', 'mouseup', 'dragstart'] as const
-// react-native-web folds a finger's identifier like this before handing it to a press.
-const fingerOf = (identifier: number) => (identifier > 20 ? identifier % 20 : identifier)
 const isTouchEvent = (event: Event): event is TouchEvent =>
   typeof TouchEvent !== 'undefined' && event instanceof TouchEvent
 
 function contactOf(event: GestureResponderEvent): Contact | undefined {
   const native: unknown = event.nativeEvent
+  const key: unknown = event.currentTarget
   if (typeof native !== 'object' || native === null || !('type' in native)) {
     return undefined
   }
   if (native.type === 'mousedown') {
     return { mouse: true }
   }
-  const identifier = 'identifier' in native ? native.identifier : undefined
-  return native.type === 'touchstart' && typeof identifier === 'number'
-    ? { mouse: false, finger: identifier }
-    : undefined
+  return native.type === 'touchstart' && key instanceof Element ? { mouse: false, key } : undefined
 }
 
-/** Whether this event ends the press `contact` began; another finger's lift does not. */
+/** Whether this event ends the press `contact` began: no finger is left on its key. */
 function lifts(contact: Contact, event: Event): boolean {
   if (event.type === 'blur') {
     return true
@@ -51,10 +49,12 @@ function lifts(contact: Contact, event: Event): boolean {
   if (contact.mouse) {
     return event.type === 'mouseup' || event.type === 'dragstart'
   }
-  // Mouse events after a finger's tap elsewhere are not this finger's lift.
+  // Mouse events after a finger's tap elsewhere are not this press's lift.
   return (
     isTouchEvent(event) &&
-    !Array.from(event.touches).some((touch) => fingerOf(touch.identifier) === contact.finger)
+    !Array.from(event.touches).some(
+      (touch) => touch.target instanceof Node && contact.key.contains(touch.target)
+    )
   )
 }
 
@@ -144,8 +144,8 @@ export function useKeyboardHoldRelease(
   }
   // That release can also end another key's live touch press, through the listener an earlier
   // keyboard press left on it. react-native-web then ignores that press's own lift, so its hold
-  // ends when the finger (or mouse) it began with comes up: the next touch event without that
-  // finger, so even a lift this misses ends it at the next touch. Another finger's lift, or a
+  // ends when that press would have: the mouse comes up, or no finger is left on the key, seen at
+  // the next touch event, so a lift this misses still ends it. A finger lifting elsewhere, or a
   // newer hold, leaves it be. Removing the key or its row cancels the repeat anyway.
   const stopAtContactLift = (contact: Contact | undefined) => {
     if (!contact) {
