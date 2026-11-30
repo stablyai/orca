@@ -113,6 +113,8 @@ export async function closeCliChatResumeTerminal(
       // The chat opens in this worktree, so emptying it must not leave it.
       preserveWorktreeSelection: true,
       onCancel: cancel,
+      // A tab closed elsewhere while a prompt or probe was pending reports closed, not cancelled.
+      onClosed: cancel,
       beforeClose: () => {
         const current = useAppStore.getState()
         const currentPtyIds = collectTabPtyIds(current, source.tabId)
