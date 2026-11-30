@@ -6,6 +6,12 @@ import { getByLabelText, getByRole, queryByLabelText, queryByRole } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import {
+  getDefaultSettings,
+  getDefaultVoiceSettings
+} from '../../../../../shared/orca-profiles/constants'
+import { DICTATION_CONTROL_EVENT } from '../../dictation/dictation-control-events'
 
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 
@@ -25,6 +31,11 @@ afterEach(() => {
   container.remove()
   vi.useRealTimers()
 })
+
+// The answer field's mic carries a tooltip.
+function renderInProvider(node: React.ReactNode): void {
+  root.render(<TooltipProvider>{node}</TooltipProvider>)
+}
 
 function renderCard(
   props: Partial<NativeChatQuestionCardProps> & Pick<NativeChatQuestionCardProps, 'prompt'>
@@ -112,7 +123,7 @@ describe('NativeChatQuestionCard', () => {
   it('arrows past a title checkbox into the multiline answer and leaves only at its text edges', () => {
     container.setAttribute('data-native-chat-root', 'true')
     act(() => {
-      root.render(
+      renderInProvider(
         <NativeChatQuestionCard
           prompt={{
             questions: [{ ...tabsOrSpaces.questions[0]!, question: '- [ ] Tabs or spaces?' }]
@@ -157,7 +168,7 @@ describe('NativeChatQuestionCard', () => {
     container.setAttribute('data-native-chat-root', 'true')
     const onAnswer = vi.fn()
     act(() => {
-      root.render(
+      renderInProvider(
         <NativeChatQuestionCard
           prompt={{
             questions: [
@@ -196,7 +207,7 @@ describe('NativeChatQuestionCard', () => {
     container.setAttribute('data-native-chat-root', 'true')
     const onAnswer = vi.fn()
     act(() => {
-      root.render(
+      renderInProvider(
         <NativeChatQuestionCard
           prompt={tabsOrSpaces}
           onAnswer={onAnswer}
@@ -397,6 +408,30 @@ describe('NativeChatQuestionCard', () => {
     expect(onAnswer).not.toHaveBeenCalled()
     pressKey({ key: 'Enter' }, field())
     expect(onAnswer).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('NativeChatQuestionCard dictation', () => {
+  it('dictates into the Other field, not the main composer', () => {
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/fixture-home'),
+        voice: { ...getDefaultVoiceSettings(), enabled: true }
+      }
+    })
+    const composer = document.createElement('textarea')
+    document.body.appendChild(composer)
+    composer.focus()
+    renderCard({ prompt: tabsOrSpaces, shouldFocus: false })
+    let focusedAtStart: Element | null = null
+    const onControl = (): void => {
+      focusedAtStart = document.activeElement
+    }
+    document.addEventListener(DICTATION_CONTROL_EVENT, onControl)
+    act(() => getByRole(container, 'button', { name: 'Start dictation' }).click())
+    document.removeEventListener(DICTATION_CONTROL_EVENT, onControl)
+    composer.remove()
+    expect(focusedAtStart).toBe(container.querySelector('[data-native-chat-answer-field]'))
   })
 })
 

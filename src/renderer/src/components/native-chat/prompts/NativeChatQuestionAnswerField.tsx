@@ -1,7 +1,9 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import type { RefObject } from 'react'
+import { useRef, type RefObject } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { NativeChatDictationButton } from '../composer/controls/NativeChatDictationButton'
+import { useNativeChatDictation } from '../composer/editor/use-native-chat-dictation'
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
@@ -37,6 +39,9 @@ export function NativeChatQuestionAnswerField({
   onPointerChoose: () => void
   onEnter: () => void
 }): React.JSX.Element {
+  const ownRef = useRef<HTMLTextAreaElement>(null)
+  const fieldRef = inputRef ?? ownRef
+  const dictation = useNativeChatDictation(fieldRef, disabled)
   return (
     <div
       className={cn(
@@ -56,7 +61,7 @@ export function NativeChatQuestionAnswerField({
       {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
       {multiline ? (
         <ImeTextarea
-          ref={inputRef}
+          ref={fieldRef}
           data-native-chat-answer-field
           data-native-chat-dock-content
           data-native-chat-prompt-card-focus-target={takesFocus || undefined}
@@ -69,7 +74,7 @@ export function NativeChatQuestionAnswerField({
         />
       ) : (
         <ImeTextarea
-          ref={inputRef}
+          ref={fieldRef}
           rows={1}
           onFocus={revealGrownField}
           data-native-chat-answer-field
@@ -106,6 +111,16 @@ export function NativeChatQuestionAnswerField({
           )}
         />
       )}
+      <span className={cn('shrink-0', !multiline && '-my-1')}>
+        <NativeChatDictationButton
+          disabled={dictation.dictationDisabled}
+          isDictating={dictation.isDictating}
+          isHoldMode={dictation.isDictationHoldMode}
+          onToggle={dictation.toggleDictation}
+          onHoldStart={dictation.startHoldDictation}
+          onHoldEnd={dictation.stopHoldDictation}
+        />
+      </span>
     </div>
   )
 }
