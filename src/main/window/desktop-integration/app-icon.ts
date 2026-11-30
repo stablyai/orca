@@ -4,7 +4,7 @@ import {
   type ExecFileOptions
 } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
-import { app, nativeImage } from 'electron'
+import { app, BrowserWindow, nativeImage } from 'electron'
 import classicIcon from '../../../../resources/icon.png?asset'
 import classicDevIcon from '../../../../resources/icon-dev.png?asset'
 import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'

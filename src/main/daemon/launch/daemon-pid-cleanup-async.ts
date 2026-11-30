@@ -16,13 +16,14 @@ export function unlinkOwnedDaemonPidFileAsync(
       if (!parsed || typeof parsed !== 'object') {
         return false
       }
-      const record = parsed as { pid?: unknown; launchNonce?: unknown }
-      if (record.pid !== expectedPid) {
+      const pid = 'pid' in parsed ? parsed.pid : undefined
+      if (pid !== expectedPid) {
         return false
       }
+      const launchNonce = 'launchNonce' in parsed ? parsed.launchNonce : undefined
       return expectedLaunchNonce === null
-        ? record.launchNonce === undefined || record.launchNonce === null
-        : record.launchNonce === expectedLaunchNonce
+        ? launchNonce === undefined || launchNonce === null
+        : launchNonce === expectedLaunchNonce
     } catch {
       return false
     }
