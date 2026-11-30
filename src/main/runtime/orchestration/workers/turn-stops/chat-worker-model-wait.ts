@@ -1,17 +1,17 @@
 /** Chat workers whose turn is open but whose model is not answering. Each working chat worker has one
  *  journal subscription and one timer. Every journal change restarts the stopwatch except a retry row,
  *  so a retry still going is waiting too; a running root tool call, or a prompt waiting on a person,
- *  pauses it. Each changed row is read on its own, and its effect is placed at the commit that last
- *  changed it, so reads may land in any order. Nothing is read when the timer fires. A wait whose
- *  last change was a finished root tool (its call row, or the diff it wrote) is a stall; a wait is
- *  told once per journal head, so a watch begun after an Orca restart over the same head is not told
- *  again. */
+ *  pauses it. Changed rows are read one at a time, and each is placed at the commit that last
+ *  changed it. Nothing is read when the timer fires. A wait whose last change was a finished root
+ *  tool (its call row, or the diff it wrote) is a stall. A wait is told once per journal head, even
+ *  across an Orca restart. */
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { reportChatModelWait } from './chat-model-wait-report'
 import {
+  applyPlainRevision,
   BLIND_UNKNOWN,
   labelledTool,
   quietKey,
@@ -71,7 +71,7 @@ export class ChatWorkerModelWait {
       activityAt: startedAt,
       paused: new Set(),
       plain: new Map(),
-      reading: new Map(),
+      queued: new Map(),
       lastOther: 0,
       turnsBegun: new Set(),
       retried: false,
@@ -99,6 +99,7 @@ export class ChatWorkerModelWait {
       this.watches.delete(sessionId)
       watch.cancelTimer()
       watch.unsubscribe()
+      watch.queued.clear()
       watch.turnRead?.abort()
     }
   }
@@ -113,7 +114,7 @@ export class ChatWorkerModelWait {
       watch.generation += 1
       watch.paused.clear()
       watch.plain.clear()
-      watch.reading.clear()
+      watch.queued.clear()
       watch.activityAt = this.now()
       watch.tool = undefined
       watch.lastOther = cursor?.sequence ?? 0
@@ -123,55 +124,48 @@ export class ChatWorkerModelWait {
     watch.seen = cursor ?? watch.seen
     const seq = cursor?.sequence ?? 0
     for (const itemId of itemIds) {
-      const output = watch.plain.get(itemId)
-      if (output !== undefined) {
-        watch.activityAt = this.now()
-        watch.lastRetry = undefined
-        if (output) {
-          watch.lastOther = Math.max(watch.lastOther, seq)
-        }
+      if (applyPlainRevision(watch, itemId, seq, this.now)) {
         continue
       }
       // A paused row's revision is the tool or prompt moving: activity, whatever its read says.
       watch.activityAt = watch.paused.has(itemId) ? this.now() : watch.activityAt
-      const reading = watch.reading.get(itemId)
-      if (reading) {
-        // A tool streaming its output commits often: one read in flight, then one for the latest.
-        reading.again = true
-        reading.seq = seq
-      } else {
-        this.read(sessionId, watch, itemId, seq)
+      watch.queued.set(itemId, seq)
+    }
+    if (watch.inFlight === undefined && watch.queued.size > 0) {
+      void this.readQueued(sessionId, watch)
+    }
+  }
+
+  private async readQueued(sessionId: string, watch: Watch): Promise<void> {
+    for (const [itemId, seq] of watch.queued) {
+      watch.queued.delete(itemId)
+      if (applyPlainRevision(watch, itemId, seq, this.now)) {
+        continue
+      }
+      watch.inFlight = itemId
+      await this.read(sessionId, watch, itemId, seq)
+      watch.inFlight = undefined
+      if (this.watches.get(sessionId) !== watch) {
+        return
       }
     }
   }
 
-  private read(sessionId: string, watch: Watch, itemId: string, seq: number): void {
+  private async read(sessionId: string, watch: Watch, itemId: string, seq: number): Promise<void> {
     const { generation } = watch
     const current = () => this.watches.get(sessionId) === watch && watch.generation === generation
-    const reading = { again: false, seq }
-    watch.reading.set(itemId, reading)
-    void this.journal
-      .item(sessionId, itemId)
-      .then((item) => {
-        if (item && current()) {
-          this.classify(sessionId, watch, item, reading.seq)
-        }
-      })
-      .catch((error: unknown) => {
-        // A row unread can't hold the wake: its pause ends, and the quiet is told unlabelled.
-        if (current()) {
-          watch.paused.delete(itemId)
-        }
-        console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
-      })
-      .finally(() => {
-        if (current() && watch.reading.get(itemId) === reading) {
-          watch.reading.delete(itemId)
-          if (reading.again) {
-            this.read(sessionId, watch, itemId, reading.seq)
-          }
-        }
-      })
+    try {
+      const item = await this.journal.item(sessionId, itemId)
+      if (item && current()) {
+        this.classify(sessionId, watch, item, seq)
+      }
+    } catch (error) {
+      // A row unread can't hold the wake: its pause ends, and the quiet is told unlabelled.
+      if (current()) {
+        watch.paused.delete(itemId)
+      }
+      console.warn('[orchestration] reading a chat model-wait item failed', sessionId, error)
+    }
   }
 
   /** `seq`: the commit that last changed the row, which places it among the others. */
@@ -272,7 +266,7 @@ export class ChatWorkerModelWait {
     }
     // A tool or person ending is itself a change, which restarts the stopwatch from there. A paused
     // row being read again may have ended: that is a read still out, which the bound below covers.
-    if ([...watch.paused].some((itemId) => !watch.reading.has(itemId))) {
+    if ([...watch.paused].some((itemId) => itemId !== watch.inFlight && !watch.queued.has(itemId))) {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
       return
     }

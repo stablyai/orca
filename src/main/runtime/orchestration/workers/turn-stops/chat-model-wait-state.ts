@@ -15,8 +15,9 @@ export type ChatModelWait = {
    *  True for model output; false for a turn or status row (a context-usage update), which
    *  restarts the stopwatch but doesn't end a stall after a tool call. */
   plain: Map<string, boolean>
-  /** Rows being read, with the commit that last changed each; `again` when one landed meanwhile. */
-  reading: Map<string, { again: boolean; seq: number }>
+  /** Rows awaiting a point read, with the commit that last changed each. */
+  queued: Map<string, number>
+  inFlight?: string
   /** The last commit that changed model output, or ended or began a turn: a finished tool is the
    *  journal's last word only when its own last commit is later. */
   lastOther: number
@@ -52,6 +53,24 @@ export type ChatModelWait = {
 /** A watch whose start read failed: only a turn it saw begin has its quiet told as a stall. */
 export const BLIND_UNKNOWN = '\u0000unknown'
 
+export function applyPlainRevision(
+  watch: ChatModelWait,
+  itemId: string,
+  seq: number,
+  now: () => number
+): boolean {
+  const output = watch.plain.get(itemId)
+  if (output === undefined) {
+    return false
+  }
+  watch.activityAt = now()
+  watch.lastRetry = undefined
+  if (output) {
+    watch.lastOther = Math.max(watch.lastOther, seq)
+  }
+  return true
+}
+
 /** The finished tool the journal ends on, if nothing came after it. In a turn begun before the
  *  watch, a parallel call may still run unseen: no stall label. */
 export function labelledTool(watch: ChatModelWait): ChatModelWait['tool'] {
@@ -67,7 +86,11 @@ export function labelledTool(watch: ChatModelWait): ChatModelWait['tool'] {
 /** Rows still being read, or a finished tool whose turn's start is not yet known: the label and
  *  the head may still change. */
 export function readsOut(watch: ChatModelWait): boolean {
-  return watch.reading.size > 0 || (watch.tool !== undefined && watch.blindTurn === undefined)
+  return (
+    watch.inFlight !== undefined ||
+    watch.queued.size > 0 ||
+    (watch.tool !== undefined && watch.blindTurn === undefined)
+  )
 }
 
 /** The quiet's identity: its tool once every read is in, else the quiet's own start. */

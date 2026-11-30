@@ -255,58 +255,74 @@ describe('a terminal Claude worker waiting on its model', () => {
   }
 })
 
-it('tells a terminal Claude stall after a proven tool return once, and not again after a restart', async () => {
-  db = new OrchestrationDb(':memory:')
-  const { runId, dispatchId } = localRoute(db)
-  const dir = mkdtempSync(join(tmpdir(), 'claude-stall-'))
-  try {
-    const transcriptPath = join(dir, 'session.jsonl')
-    const returnedAt = new Date(Date.now() - 11 * MINUTE).toISOString()
-    // Claude's rows: a request built, its tool call, the tool's result, and no request since.
-    const rows = [
-      { type: 'api-request', timestamp: returnedAt, querySource: 'sdk' },
-      {
-        type: 'assistant',
-        isSidechain: false,
-        message: {
-          id: 'msg_1',
-          stop_reason: 'tool_use',
-          content: [{ type: 'tool_use', id: 'tool_a', name: 'Bash', input: {} }]
+it.each(['typed', 'generic'] as const)(
+  'keeps one terminal Claude notice when the same tool result looks %s after restart',
+  async (classification) => {
+    const dir = mkdtempSync(join(tmpdir(), 'claude-stall-'))
+    try {
+      const dbPath = join(dir, 'orchestration.db')
+      db = new OrchestrationDb(dbPath)
+      const { runId, dispatchId } = localRoute(db)
+      const transcriptPath = join(dir, 'session.jsonl')
+      const returnedAt = new Date(Date.now() - 11 * MINUTE).toISOString()
+      // Claude's rows: a request built, its tool call, the tool's result, and no request since.
+      const rows = [
+        { type: 'api-request', timestamp: returnedAt, querySource: 'sdk' },
+        {
+          type: 'assistant',
+          isSidechain: false,
+          message: {
+            id: 'msg_1',
+            stop_reason: 'tool_use',
+            content: [{ type: 'tool_use', id: 'tool_a', name: 'Bash', input: {} }]
+          }
+        },
+        {
+          type: 'user',
+          uuid: '88b4f15a-0b5a-4a36-9559-47ea5db378f8',
+          isSidechain: false,
+          timestamp: returnedAt,
+          message: {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: 'tool_a', content: 'ok' }]
+          }
         }
-      },
-      {
-        type: 'user',
-        isSidechain: false,
-        timestamp: returnedAt,
-        message: {
-          role: 'user',
-          content: [{ type: 'tool_result', tool_use_id: 'tool_a', content: 'ok' }]
-        }
-      }
-    ]
-    writeFileSync(transcriptPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
-    const watcher = observer(db, FRAMES[2].screen)
-    const stretch = { ...stalledStretch(), transcriptPath }
-    await observeStalledStretch(watcher, stretch)
-    // The next look ten minutes on is the same stall.
-    await observeStalledStretch(watcher, stretch)
-    const [stall, ...rest] = db.getUnreadRunMailbox(runId, 100, ['escalation'])
-    expect(rest).toEqual([])
-    expect(stall.subject).toBe('Worker looks stuck after a tool call')
-    expect(JSON.parse(stall.payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
+      ]
+      writeFileSync(transcriptPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+      const watcher = observer(db, FRAMES[2].screen)
+      const stretch = { ...stalledStretch(), transcriptPath }
+      await observeStalledStretch(watcher, stretch)
+      // The next look ten minutes on is the same stall.
+      await observeStalledStretch(watcher, stretch)
+      const [stall, ...rest] = db.getUnreadRunMailbox(runId, 100, ['escalation'])
+      expect(rest).toEqual([])
+      expect(stall.subject).toBe('Worker looks stuck after a tool call')
+      expect(JSON.parse(stall.payload ?? '{}')).toMatchObject({ dispatchId, modelWait: 'stalled' })
 
-    // The restarted app's stopwatch is a new stretch of the same stall.
-    await observeStalledStretch(watcher, {
-      ...stalledStretch(),
-      turnKey: 'turn-after-restart',
-      since: Date.now() - 10 * MINUTE,
-      transcriptPath
-    })
-    expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toHaveLength(1)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
+      if (classification === 'generic') {
+        const request = { type: 'api-request', timestamp: new Date().toISOString() }
+        appendFileSync(transcriptPath, `${JSON.stringify(request)}\n`)
+      }
+      db.close()
+      db = new OrchestrationDb(dbPath)
+      vi.setSystemTime(Date.now() + 12 * MINUTE)
+      const restarted = {
+        ...stalledStretch(),
+        turnKey: 'turn-after-restart',
+        transcriptPath
+      }
+      await observeStalledStretch(observer(db, FRAMES[2].screen), restarted)
+      expect(restarted.transcriptEvidence()).toMatchObject({
+        toolReturnedAt: classification === 'generic' ? null : Date.parse(returnedAt)
+      })
+      expect(db.getUnreadRunMailbox(runId, 100, ['escalation'])).toEqual([stall])
+    } finally {
+      db?.close()
+      db = undefined
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
-})
+)
 
 it('reports one generic wait across two restarts while Claude retries the same tool result', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'claude-wait-restart-'))

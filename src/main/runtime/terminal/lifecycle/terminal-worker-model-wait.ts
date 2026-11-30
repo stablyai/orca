@@ -63,13 +63,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     if (db && target) {
       const toolReturnedAt = evidence?.toolReturnedAt ?? null
       const conversationRowKey = evidence?.conversationRowKey
-      // Keep the ID stable across restarts and provider retries of the same conversation state.
-      const stretchKey =
-        toolReturnedAt !== null
-          ? `tool:${toolReturnedAt}`
-          : conversationRowKey
-            ? `claude:${conversationRowKey}`
-            : `${wait.turnKey}:${wait.since}`
+      // A request can change the notice's wording without advancing past the tool result.
+      const stretchKey = conversationRowKey
+        ? `claude:${conversationRowKey}`
+        : `${wait.turnKey}:${wait.since}`
       // No screen text goes into the mail: any line picked from it can be the worker's own output.
       reportWorkerModelWait(
         db,

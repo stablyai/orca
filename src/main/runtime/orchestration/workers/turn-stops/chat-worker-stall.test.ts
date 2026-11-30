@@ -342,7 +342,7 @@ it('tells a second quiet after a slow read showed output, at the same journal he
   worker.db.close()
 })
 
-it("labels no stall when a tool's read lands after the read of the output that followed it", async () => {
+it('labels no stall when output follows a tool whose read was slow', async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
   const watch = worker.watch()
@@ -360,7 +360,7 @@ it("labels no stall when a tool's read lands after the read of the output that f
   worker.db.close()
 })
 
-it("keeps the stall label when an earlier reply's read lands after the tool that followed it", async () => {
+it('keeps the stall label when a tool follows output whose read was slow', async () => {
   const worker = chatWorker()
   openDispatch(worker.db, worker.run.id)
   const watch = worker.watch()
