@@ -17,6 +17,7 @@ import {
 } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
+import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
 import { mobileMathMeasureText } from '../math/mobile-markdown-math-nodes'
 import { mobileMarkdownTableColumnWidths } from './mobile-markdown-table-columns'
 import {
@@ -80,6 +81,12 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
     return (
       <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
     )
+  }
+  if (!ctx.growing && codeFenceClosed(node)) {
+    const carousel = renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
+    if (carousel) {
+      return carousel
+    }
   }
   return (
     <MobileMarkdownCodeBlock

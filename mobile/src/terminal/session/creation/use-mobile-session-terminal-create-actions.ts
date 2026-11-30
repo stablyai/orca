@@ -2,6 +2,7 @@ import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
 import { triggerSuccess, triggerError } from '../../../platform/haptics/haptics'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
 import { terminalRecordsEqual } from '../inventory/mobile-terminal-records'
@@ -19,7 +20,6 @@ import { useMobileTerminalCreateRouteOwner } from './use-mobile-terminal-create-
 import { launchMobileSessionQuickCommand } from '../../quick-commands/mobile-session-quick-command-launch'
 import type { TerminalQuickCommand } from '../../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import {
-  chatForkRequestSource,
   requestMobileSessionTerminalCreate,
   type MobileSessionTerminalCreateOptions
 } from './mobile-session-terminal-create-request'
@@ -65,6 +65,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     fetchSessionTabs
   } = scope
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
+  const hostUpdate = useHostUpdateToast()
 
   type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
@@ -84,10 +85,12 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       showToast,
       options
     })
-    if (
-      !client ||
-      (sourceFork && (!hostSupportsMobileChatFork(hostCapabilities) || !isCurrent()))
-    ) {
+    // A connected host without the fork method is too old: the shared update line names it.
+    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities)) {
+      reportFork(hostUpdate)
+      return sourceOutcome('unavailable')
+    }
+    if (!client || (sourceFork && !isCurrent())) {
       reportFork(terminalCreateCopy.forkUnavailable(agentName))
       return sourceOutcome('unavailable')
     }
@@ -161,7 +164,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
         agent,
         options,
         shell: options?.shell,
-        ...(sourceFork ? { sourceChatFork: chatForkRequestSource(sourceFork) } : {}),
+        ...(sourceFork ? { sourceChatFork: sourceFork } : {}),
         viewMode:
           sourceFork || options?.terminalView ? undefined : await hostViewModeForNewAgentTab(agent)
       })

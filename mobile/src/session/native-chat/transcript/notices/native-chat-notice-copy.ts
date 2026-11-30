@@ -24,6 +24,10 @@ export function nativeChatHostStatusCopy(t: Translate) {
     'continued-outside-rewound': t(
       'chat.hostStatus.continuedOutsideRewound',
       "Continued outside this chat. Earlier replies above are no longer in this conversation's history."
+    ),
+    'antigravity-outdated': t(
+      'chat.hostStatus.antigravityOutdated',
+      'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.'
     )
   }
 }
