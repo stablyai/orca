@@ -34,7 +34,8 @@ import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
   db: Database.Database
-  private readonly idleShrink = new SqliteIdleShrinkTimer()
+  // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 5m of write idleness.
+  private readonly idleShrink = new SqliteIdleShrinkTimer(5 * 60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
   readonly workerDockSources: WorkerDockSourcePresence
 
@@ -72,15 +73,19 @@ class OrchestrationDbCore {
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)
     // First, so opening beside another connection's checkpoint waits rather than failing.
-    this.db.pragma('busy_timeout = 5000')
-    // Before WAL and any table, so a new file returns free pages in bounded steps; an existing one needs a VACUUM.
-    this.db.pragma('auto_vacuum = INCREMENTAL')
-    this.db.pragma('journal_mode = WAL')
-    this.db.pragma('synchronous = NORMAL')
-    // Truncate the WAL back to 8 MiB after a checkpoint, as the other app databases do; otherwise it stays at its high-water size.
-    this.db.pragma('journal_size_limit = 8388608')
-    // Savepoint journals otherwise need a temp file; a full or unwritable temp dir then aborts the whole transaction (#38123).
-    this.db.pragma('temp_store = MEMORY')
+    // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
+    // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
+    // Keep hot B-tree pages resident (32 MiB); avoid mmap_size which conflicts with Windows quit-time
+    // file truncation (ERROR_USER_MAPPED_FILE) and POSIX external-connection truncation (SIGBUS).
+    this.db.exec(`
+      PRAGMA busy_timeout = 5000;
+      PRAGMA auto_vacuum = INCREMENTAL;
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA journal_size_limit = 8388608;
+      PRAGMA temp_store = MEMORY;
+      PRAGMA cache_size = -32768;
+    `)
     createTables.call(this as unknown as OrchestrationDb)
     // Read before migrate, which drops the capture triggers it may need to rebuild around.
     const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
@@ -167,6 +172,14 @@ class OrchestrationDbCore {
         WHERE read = 0 AND delivered_at IS NULL AND delivery_contract <> 'audit_only';
       CREATE INDEX IF NOT EXISTS idx_messages_stop_reports
         ON messages(run_id) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
+      CREATE INDEX IF NOT EXISTS idx_messages_stop_reports_type_seq
+        ON messages(type, sequence DESC) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
+      DROP INDEX IF EXISTS idx_worker_terminal_resources_handle;
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_handle_updated
+        ON worker_terminal_resources(terminal_handle, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_incarnation_updated
+        ON worker_terminal_resources(process_incarnation, updated_at DESC)
+        WHERE process_incarnation IS NOT NULL;
     `)
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
