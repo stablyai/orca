@@ -231,7 +231,7 @@ export class CrewReadModel {
     const graph = this.host?.graphIdentity
     if (this.changes.showsSkippedWrite(address, shown)) {
       this.changes.dirty.add('topology')
-      result = this.readOnce(address, 'stale-dispatch')
+      result = this.readOnce(address, 'skipped-write')
     } else if (joining && this.listeners.size && this.generation === generation && graph) {
       const capture = () => this.readDependencies(undefined, true)
       const fresh = this.changes.probeIdentity(address, shown, graph, subscribed, capture)

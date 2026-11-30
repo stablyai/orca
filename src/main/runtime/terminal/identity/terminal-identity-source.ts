@@ -219,7 +219,7 @@ export class TerminalIdentitySource {
   }
   removeHandle(key: string): boolean {
     this.handleTouches.touch(key)
-    return this.remove(this.handleRecords, key)
+    return this.remove(this.handleRecords, key, key)
   }
   clearHandles(): void {
     this.clear(this.handleRecords)
@@ -239,14 +239,14 @@ export class TerminalIdentitySource {
   unbindPty(id: string): boolean {
     this.handleTouches.touch(this.ptyBindings.get(id))
     this.reverseCandidates.delete(id)
-    return this.remove(this.ptyBindings, id)
+    return this.remove(this.ptyBindings, id, this.ptyBindings.get(id))
   }
   bindLeaf(key: string, handle: string): void {
     this.bind(this.leafBindings, key, handle)
   }
   unbindLeaf(key: string): boolean {
     this.handleTouches.touch(this.leafBindings.get(key))
-    return this.remove(this.leafBindings, key)
+    return this.remove(this.leafBindings, key, this.leafBindings.get(key))
   }
   clearLeafBindings(): void {
     this.clear(this.leafBindings)
@@ -314,10 +314,10 @@ export class TerminalIdentitySource {
       this.handleTouches.touch(value)
     }
   }
-  private remove<T>(map: Map<string, T>, key: string): boolean {
+  private remove<T>(map: Map<string, T>, key: string, handle?: string): boolean {
     const removed = map.delete(key)
     if (removed) {
-      this.changed()
+      this.changed(handle === undefined ? undefined : [handle])
     }
     return removed
   }

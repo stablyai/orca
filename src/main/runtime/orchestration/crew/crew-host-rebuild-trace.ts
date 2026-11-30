@@ -11,7 +11,7 @@ export type CrewRebuildTrigger =
   | 'clock'
   | 'expiry'
   | 'status-identity'
-  | 'stale-dispatch'
+  | 'skipped-write'
   | 'party-joined'
 
 /** Why a full rebuild runs, from what the read found. */

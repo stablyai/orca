@@ -26,7 +26,7 @@ export type CrewInvalidation = ReadonlySet<CrewFacet> & {
   readonly sessionIds?: ReadonlySet<string>
   /** A topology or assignments change about these dispatches only; dispatches no crew row shows are skipped. */
   readonly dispatchIds?: ReadonlySet<string>
-  /** Parties named by a topology write or a terminal binding replacement. */
+  /** Parties named by a topology write or a terminal binding change. */
   readonly parties?: ReadonlySet<string>
 }
 
