@@ -15,12 +15,18 @@ import type {
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
 import { readKernelOomKillSince } from './chat-agent-oom-probe'
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import type {
+  PaneAgentRestartReply,
+  PaneAgentRestartResult
+} from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 import {
   loadChatAgentWatchdogRecords,
   saveChatAgentWatchdogRecords
 } from './chat-agent-watchdog-store'
 
 const HEARTBEAT_MS = 10_000
+const WINDOW_RESTART_TIMEOUT_MS = 15_000
 
 /** Every chat pane's agent is watched on the host itself, so a headless server notices and resumes a
  *  killed agent with no window or phone attached. */
@@ -185,6 +191,37 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     return panes
   }
 
+  private async restartChatAgentInWindow(
+    pane: ChatAgentWatchdogPane,
+    record: ChatAgentWatchdogRecord
+  ): Promise<PaneAgentRestartResult | null> {
+    let windowId: number
+    try {
+      windowId = this.getAuthoritativeWindowId()
+    } catch {
+      // A serve host has no window: the host restarts the pane itself.
+      return null
+    }
+    const reply = await getRuntimeDesktopSurface()
+      .requestRenderer<PaneAgentRestartReply>(windowId, {
+        channel: 'terminal:requestPaneAgentRestart',
+        replyChannel: 'terminal:paneAgentRestartReply',
+        payload: {
+          paneKey: pane.paneKey,
+          mode: 'resume',
+          agent: pane.agent,
+          sessionId: record.state.sessionId,
+          transcriptPath: record.state.transcriptPath ?? null
+        },
+        timeoutMs: WINDOW_RESTART_TIMEOUT_MS,
+        timeoutMessage: 'Agent restart timed out'
+      })
+      .catch(() => null)
+    return reply && (reply.result.ok || reply.result.reason !== 'pane_unavailable')
+      ? reply.result
+      : null
+  }
+
   private async restartChatAgentPane(
     pane: ChatAgentWatchdogPane,
     record: ChatAgentWatchdogRecord
@@ -192,6 +229,11 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
     const pty = this.ptysById.get(pane.ptyId)
     if (!pty || !isResumableTuiAgent(pane.agent)) {
       return { ok: false, reason: 'no_resume' }
+    }
+    // A window that shows the pane restarts it there, as its Resume button does; the host restarts the rest.
+    const viaWindow = await this.restartChatAgentInWindow(pane, record)
+    if (viaWindow) {
+      return viaWindow.ok ? { ok: true } : { ok: false, reason: viaWindow.reason }
     }
     const providerSession = this.paneAgentRestartSession(pty, pane.agent, {
       sessionId: record.state.sessionId,
