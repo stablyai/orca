@@ -6742,17 +6742,14 @@
       "looked": "{{time}}에 둘러봄",
       "yesterdayAt": "어제 {{time}}",
       "looking": "둘러보는 중…",
-      "start": "시작",
       "dismiss": "닫기",
       "dismissTitle": "{{title}} 닫기",
-      "showMore_other": "{{count}}개 더 보기",
       "empty": "마지막 둘러보기에서 나온 제안이 없습니다.",
       "notYet": "{{name}}이(가) 아직 둘러보지 않았습니다. 설정의 지금 둘러보기로 바로 시작할 수 있으며, 하루에 몇 번 스스로 둘러보기도 합니다.",
       "startFailed": "이 제안은 더 이상 목록에 없습니다.",
       "lookNowRunning": "이미 둘러보는 중입니다.",
       "lookNowPaused": "둘러보려면 봇을 켜세요.",
       "lookNowFailed": "둘러보기를 시작하지 못했습니다. 다시 시도하세요.",
-      "showMore": "{{count}}개 더 보기",
       "newInUpNext": "새 제안 {{count}}개"
     },
     "lookAround": {
@@ -8613,7 +8610,7 @@
     "new": {
       "failed": "봇을 만들지 못했습니다",
       "title": "새 봇",
-      "runsOnHost": "{{host}}에서 실행됩니다.",
+      "runsOnHost": "{{host}}에서 실행됩니다",
       "shuffle": "다른 사진",
       "namePlaceholder": "봇 이름을 지정하세요",
       "purposeLabel": "정체성",

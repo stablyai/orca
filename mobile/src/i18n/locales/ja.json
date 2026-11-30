@@ -6267,17 +6267,14 @@
       "looked": "{{time}} に見回り済み",
       "yesterdayAt": "昨日 {{time}}",
       "looking": "見回り中…",
-      "start": "開始",
       "dismiss": "閉じる",
       "dismissTitle": "{{title}} を閉じる",
-      "showMore_other": "さらに {{count}} 件を表示",
       "empty": "前回の見回りでの提案はありません。",
       "notYet": "{{name}} はまだ見回りをしていません。設定で「今すぐ見回り」を実行できます。実行しなくても、1 日に数回自動で見回ります。",
       "startFailed": "その提案はもう一覧にありません。",
       "lookNowRunning": "すでに見回り中です。",
       "lookNowPaused": "見回りを実行するには、ボットをオンにしてください。",
       "lookNowFailed": "見回りを開始できませんでした。もう一度お試しください。",
-      "showMore": "さらに {{count}} 件を表示",
       "newInUpNext": "新規提案 {{count}} 件"
     },
     "lookAround": {
@@ -7705,7 +7702,7 @@
     "new": {
       "failed": "ボットを作成できませんでした",
       "title": "新規ボット",
-      "runsOnHost": "{{host}} で実行されます。",
+      "runsOnHost": "{{host}} で実行されます",
       "shuffle": "別の画像",
       "namePlaceholder": "ボットの名前を入力",
       "purposeLabel": "人物像",

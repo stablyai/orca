@@ -5798,18 +5798,15 @@
       "looked": "Looked {{time}}",
       "yesterdayAt": "yesterday {{time}}",
       "looking": "Looking around…",
-      "start": "Start",
       "dismiss": "Dismiss",
       "dismissTitle": "Dismiss {{title}}",
-      "showMore_one": "Show {{count}} more",
-      "showMore_other": "Show {{count}} more",
+      "openSource": "Open {{source}}",
       "empty": "No suggestions from the last look.",
       "notYet": "{{name}} hasn’t looked around yet. Look now in Settings, or it looks on its own a few times a day.",
       "startFailed": "That suggestion is no longer listed.",
       "lookNowRunning": "Already looking around.",
       "lookNowPaused": "Turn the bot on to look around.",
       "lookNowFailed": "Couldn’t start a look. Try again.",
-      "showMore": "Show {{count}} more",
       "newInUpNext": "{{count}} new in Suggestions"
     },
     "lookAround": {
@@ -5833,7 +5830,7 @@
     "new": {
       "failed": "Couldn’t create the bot",
       "title": "New bot",
-      "runsOnHost": "Runs on {{host}}.",
+      "runsOnHost": "Runs on {{host}}",
       "shuffle": "Another picture",
       "namePlaceholder": "Name your bot",
       "purposeLabel": "Identity",
@@ -7269,7 +7266,7 @@
     },
     "import": {
       "oldBot": "Old bot",
-      "importedAs": "imported before as {{bot}}",
+      "importedAs": "Imported before as {{bot}}",
       "defaultProfile": "default profile",
       "profile": "profile",
       "agent": "agent",
@@ -7349,7 +7346,7 @@
         "another": "Connect another workspace"
       },
       "connection": {
-        "installedBy": "installed by {{installer}}",
+        "installedBy": "Installed by {{installer}}",
         "waiting": "Waiting for the install in Slack.",
         "none": "Not in Slack yet.",
         "unfinished": "Slack setup did not finish.",
@@ -7509,6 +7506,7 @@
     },
     "composio": {
       "viaComposio": "via Composio",
+      "viaComposioLine": "Via Composio",
       "group": "More apps with Composio",
       "showMore": "Show more",
       "loading": "Reading Composio’s apps…",
@@ -7731,6 +7729,7 @@
     "homeFile": {
       "offline": "{{file}} opens once {{host}} is back.",
       "retry": "Retry",
+      "readFailed": "Couldn’t read {{name}}",
       "reading": "Reading {{file}}…"
     },
     "soul": {
@@ -7883,7 +7882,7 @@
         "signIn": "Sign in to GitHub",
         "pickSubtitle": "Choose the repositories it can work in"
       },
-      "allRepositoriesShort": "all repositories",
+      "allRepositoriesShort": "All repositories",
       "ghSignedOut": {
         "line": "gh is signed out on {{host}}. Run gh auth login there.",
         "copy": "Copy {{text}}"

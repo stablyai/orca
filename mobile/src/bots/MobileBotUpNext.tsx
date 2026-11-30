@@ -1,29 +1,21 @@
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
-import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight } from 'lucide-react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ArrowUpRight, X } from 'lucide-react-native'
 import {
-  SUGGESTION_LIMITS,
   suggestionLinkLabel,
   type BotUpNext,
   type Suggestion
 } from '../../../src/shared/bots/bot-look-around'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
-import {
-  LIST_LEADING_INSET,
-  LIST_ROW_PADDING,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { openExternalLink } from '../platform/external-links/external-link'
-import { spacing } from '../theme/mobile-theme'
+import { SettingsNote } from '../settings/settings-screen-frame'
+import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { lookedText } from './bot-up-next-copy'
-import { MobileBotTextButton } from './MobileBotTextButton'
 import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
 
 export type UpNextActions = {
@@ -32,60 +24,85 @@ export type UpNextActions = {
   dismiss: (suggestionId: string) => void
   /** Off while one runs or the host is offline. */
   busy: boolean
+  /** The suggestion whose Start is on its way to the host. */
+  starting?: string | null
+  /** Dismissed here, before the host's next read drops them. */
+  dismissed?: readonly string[]
 }
 
 function UpNextRow({ item, actions }: { item: Suggestion; actions: UpNextActions }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const upNextStyles = useThemedStyles(upNextStylesSheet)
+  const styles = useThemedStyles(upNextStylesSheet)
   const { link, source } = item
   const start = actions.start
+  const linkLabel = link ? suggestionLinkLabel(link) : null
+  const dismissLabel = t('bots.upNext.dismissTitle', 'Dismiss {{title}}', { title: item.title })
+  const openLabel = linkLabel
+    ? t('bots.upNext.openSource', 'Open {{source}}', { source: linkLabel })
+    : null
   return (
-    <ListRow
-      title={item.title}
-      wrapTitle
-      subtitle={item.why}
-      subtitleLines={0}
-      leading={source ? <MobileConnectorSourceIcon source={source} /> : <View />}
-      detail={
-        <>
-          {link ? (
-            <Pressable
-              style={upNextStyles.link}
-              onPress={() => openExternalLink(link)}
-              accessibilityRole="link"
-            >
-              <Text style={upNextStyles.linkText} numberOfLines={1}>
-                {suggestionLinkLabel(link)}
-              </Text>
-              <ArrowUpRight size={12} color={colors.textSecondary} />
-            </Pressable>
-          ) : null}
-          <View style={upNextStyles.actions}>
-            {start ? (
-              <SheetPrimaryButton
-                size="compact"
-                label={t('bots.upNext.start', 'Start')}
-                disabled={actions.busy}
-                onPress={() => start(item.id)}
-              />
-            ) : null}
-            <MobileBotTextButton
-              label={t('bots.upNext.dismiss', 'Dismiss')}
-              accessibilityLabel={t('bots.upNext.dismissTitle', 'Dismiss {{title}}', {
-                title: item.title
-              })}
-              disabled={actions.busy}
-              onPress={() => actions.dismiss(item.id)}
-            />
-          </View>
-        </>
-      }
-    />
+    <SwipeRowActions
+      enabled={!actions.busy}
+      trailing={{
+        label: t('bots.upNext.dismiss', 'Dismiss'),
+        accessibilityLabel: dismissLabel,
+        icon: X,
+        background: colors.statusRed,
+        foreground: colors.onStatusRed,
+        onPress: () => actions.dismiss(item.id)
+      }}
+    >
+      {(guardPress, guardDragRelease) => (
+        <ListRow
+          title={item.title}
+          emphasis="content"
+          subtitle={item.why}
+          leading={source ? <MobileConnectorSourceIcon source={source} /> : <View />}
+          leadingAlign="firstLine"
+          accessory={
+            actions.starting === item.id ? (
+              <ActivityIndicator size="small" color={colors.textMuted} />
+            ) : link && linkLabel ? (
+              // On the title's line, so a row stays title + two lines.
+              <Pressable
+                style={({ pressed }) => [styles.link, pressed && pressedStyle]}
+                hitSlop={{ top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 }}
+                onPress={guardDragRelease(() => openExternalLink(link))}
+                accessibilityRole="link"
+                accessibilityLabel={openLabel ?? undefined}
+              >
+                <Text style={styles.linkText} numberOfLines={1}>
+                  {linkLabel}
+                </Text>
+                <ArrowUpRight size={12} color={colors.textMuted} />
+              </Pressable>
+            ) : undefined
+          }
+          busy={actions.busy}
+          onPress={start ? guardPress(() => start(item.id)) : undefined}
+          accessible
+          accessibilityLabel={`${item.title}, ${item.why}${linkLabel ? `, ${linkLabel}` : ''}`}
+          // A screen reader can't swipe, and the row's press hides the link inside it.
+          accessibilityActions={[
+            { name: 'dismiss', label: dismissLabel },
+            ...(openLabel ? [{ name: 'openSource', label: openLabel }] : [])
+          ]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'dismiss') {
+              actions.dismiss(item.id)
+            } else if (event.nativeEvent.actionName === 'openSource' && link) {
+              openExternalLink(link)
+            }
+          }}
+        />
+      )}
+    </SwipeRowActions>
   )
 }
 
-/** The desktop's Up next, above the bot's Activity: what its last look suggests. */
+/** The desktop's Up next, above the bot's Activity: what its last look suggests. A tap starts one in
+ *  chat; a left swipe dismisses it. */
 export function MobileBotUpNext({
   botName,
   upNext,
@@ -97,11 +114,8 @@ export function MobileBotUpNext({
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const upNextStyles = useThemedStyles(upNextStylesSheet)
-  const [expanded, setExpanded] = useState(false)
-  const { state, items } = upNext
-  const shown = expanded ? items : items.slice(0, SUGGESTION_LIMITS.shown)
-  const hiddenCount = items.length - shown.length
+  const { state } = upNext
+  const items = upNext.items.filter((item) => !actions.dismissed?.includes(item.id))
   return (
     <View>
       <SectionHeader
@@ -114,27 +128,14 @@ export function MobileBotUpNext({
               : ''
         }
       />
-      {state.error && !state.running ? (
-        <Text style={upNextStyles.note}>{botCodedText(state.error, state.failure, t)}</Text>
-      ) : null}
-      {shown.length > 0 ? (
+      {items.length > 0 ? (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
-          {[
-            ...shown.map((item) => <UpNextRow key={item.id} item={item} actions={actions} />),
-            ...(hiddenCount > 0
-              ? [
-                  <ListRow
-                    key="more"
-                    title={t('bots.upNext.showMore', 'Show {{count}} more', { count: hiddenCount })}
-                    leading={<View />}
-                    onPress={() => setExpanded(true)}
-                  />
-                ]
-              : [])
-          ]}
+          {items.map((item) => (
+            <UpNextRow key={item.id} item={item} actions={actions} />
+          ))}
         </ListGroup>
       ) : state.running ? null : (
-        <Text style={upNextStyles.note}>
+        <SettingsNote>
           {state.lastLookedAt
             ? t('bots.upNext.empty', 'No suggestions from the last look.')
             : t(
@@ -142,35 +143,24 @@ export function MobileBotUpNext({
                 '{{name}} hasn’t looked around yet. Look now in Settings, or it looks on its own a few times a day.',
                 { name: botName }
               )}
-        </Text>
+        </SettingsNote>
       )}
+      {state.error && !state.running ? (
+        <SettingsNote>{botCodedText(state.error, state.failure, t)}</SettingsNote>
+      ) : null}
     </View>
   )
 }
 
 const upNextStylesSheet = themedStyleSheet((colors) => ({
+  // Top-aligned on the title's 20 pt line; the row centres everything else.
   link: {
-    flexDirection: 'row',
-    alignItems: 'center',
     alignSelf: 'flex-start',
-    gap: 2,
-    paddingVertical: spacing.xs
-  },
-  linkText: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    textDecorationLine: 'underline'
-  },
-  actions: {
+    height: type.rowTitle.lineHeight,
+    maxWidth: 140,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingTop: spacing.xs
+    gap: 2
   },
-  note: {
-    fontSize: 13,
-    color: colors.textMuted,
-    paddingHorizontal: LIST_ROW_PADDING,
-    marginBottom: spacing.md
-  }
+  linkText: { ...type.meta, color: colors.textMuted, flexShrink: 1 }
 }))

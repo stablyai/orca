@@ -6447,19 +6447,14 @@
       "looked": "Dernier tour : {{time}}",
       "yesterdayAt": "hier à {{time}}",
       "looking": "Tour d’horizon en cours…",
-      "start": "Démarrer",
       "dismiss": "Ignorer",
       "dismissTitle": "Ignorer {{title}}",
-      "showMore_many": "Afficher {{count}} de plus",
-      "showMore_one": "Afficher {{count}} de plus",
-      "showMore_other": "Afficher {{count}} de plus",
       "empty": "Aucune suggestion issue du dernier tour d’horizon.",
       "notYet": "{{name}} n’a pas encore fait de tour d’horizon. Lancez-en un maintenant dans Paramètres, sinon le bot en fait de lui-même plusieurs fois par jour.",
       "startFailed": "Cette suggestion n’est plus dans la liste.",
       "lookNowRunning": "Tour d’horizon déjà en cours.",
       "lookNowPaused": "Activez le bot pour faire un tour d’horizon.",
       "lookNowFailed": "Impossible de lancer un tour d’horizon. Réessayez.",
-      "showMore": "Afficher {{count}} de plus",
       "newInUpNext": "Nouveautés dans Suggestions : {{count}}"
     },
     "lookAround": {
@@ -7914,7 +7909,7 @@
     "new": {
       "failed": "Impossible de créer le bot",
       "title": "Nouveau bot",
-      "runsOnHost": "S’exécute sur {{host}}.",
+      "runsOnHost": "S’exécute sur {{host}}",
       "shuffle": "Autre image",
       "namePlaceholder": "Nommez votre bot",
       "purposeLabel": "Identité",

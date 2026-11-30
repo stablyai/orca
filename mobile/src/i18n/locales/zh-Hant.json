@@ -6267,17 +6267,14 @@
       "looked": "檢視於 {{time}}",
       "yesterdayAt": "昨天 {{time}}",
       "looking": "正在四處檢視…",
-      "start": "開始",
       "dismiss": "忽略",
       "dismissTitle": "忽略 {{title}}",
-      "showMore_other": "再顯示 {{count}} 則",
       "empty": "上次檢視沒有任何建議。",
       "notYet": "{{name}} 還沒有四處檢視。你可以在「設定」中點選「立即檢視」，它每天也會自行檢視幾次。",
       "startFailed": "該建議已不在清單中。",
       "lookNowRunning": "已在檢視中。",
       "lookNowPaused": "開啟機器人才能開始檢視。",
       "lookNowFailed": "無法開始檢視。請再試一次。",
-      "showMore": "再顯示 {{count}} 則",
       "newInUpNext": "「建議」中有 {{count}} 則新內容"
     },
     "lookAround": {
@@ -8173,7 +8170,7 @@
     "new": {
       "failed": "無法建立機器人",
       "title": "新機器人",
-      "runsOnHost": "在 {{host}} 上執行。",
+      "runsOnHost": "在 {{host}} 上執行",
       "shuffle": "換一張圖片",
       "namePlaceholder": "為你的機器人命名",
       "purposeLabel": "身分",

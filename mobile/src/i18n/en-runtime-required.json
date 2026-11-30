@@ -876,10 +876,6 @@
         "watches": "Your Orca workspaces and their pull requests"
       }
     },
-    "upNext": {
-      "showMore_one": "Show {{count}} more",
-      "showMore_other": "Show {{count}} more"
-    },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
       "hookCount_other": "{{count}} hooks",

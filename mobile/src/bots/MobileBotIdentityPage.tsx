@@ -38,7 +38,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { BotAvatarPhotoError, botAvatarPngFromPhoto } from './bot-avatar-photo'
 import type { SheetBot } from './bot-sheet-operations'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 
 type IdentityUpdates = Pick<
   BotUpdateParams['updates'],
@@ -212,7 +212,7 @@ export function MobileBotIdentityPage(props: {
       />
       {props.banner}
       <View style={styles.hero}>
-        <MobileBotAvatar avatar={preview} size={88} />
+        <MobileBotAvatar avatar={preview} size={BOT_HERO_FACE} />
       </View>
       <TextField
         value={name}

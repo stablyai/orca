@@ -6447,19 +6447,14 @@
       "looked": "Última revisión: {{time}}",
       "yesterdayAt": "ayer, {{time}}",
       "looking": "Revisando…",
-      "start": "Comenzar",
       "dismiss": "Descartar",
       "dismissTitle": "Descartar {{title}}",
-      "showMore_many": "Mostrar {{count}} más",
-      "showMore_one": "Mostrar {{count}} más",
-      "showMore_other": "Mostrar {{count}} más",
       "empty": "No hay sugerencias de la última revisión.",
       "notYet": "{{name}} aún no ha hecho ninguna revisión. Usa «Revisar ahora» en Ajustes; si no, revisa por su cuenta varias veces al día.",
       "startFailed": "Esa sugerencia ya no aparece en la lista.",
       "lookNowRunning": "Ya está revisando.",
       "lookNowPaused": "Activa el bot para que revise.",
       "lookNowFailed": "No se pudo iniciar la revisión. Vuelve a intentarlo.",
-      "showMore": "Mostrar {{count}} más",
       "newInUpNext": "Nuevas en Sugerencias: {{count}}"
     },
     "lookAround": {
@@ -7914,7 +7909,7 @@
     "new": {
       "failed": "No se pudo crear el bot",
       "title": "Nuevo bot",
-      "runsOnHost": "Se ejecuta en {{host}}.",
+      "runsOnHost": "Se ejecuta en {{host}}",
       "shuffle": "Otra imagen",
       "namePlaceholder": "Ponle nombre a tu bot",
       "purposeLabel": "Identidad",

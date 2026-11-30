@@ -6285,18 +6285,14 @@
       "looked": "Zuletzt umgesehen: {{time}}",
       "yesterdayAt": "gestern {{time}}",
       "looking": "Sieht sich um…",
-      "start": "Starten",
       "dismiss": "Ausblenden",
       "dismissTitle": "{{title}} ausblenden",
-      "showMore_one": "{{count}} weiteren anzeigen",
-      "showMore_other": "{{count}} weitere anzeigen",
       "empty": "Keine Vorschläge vom letzten Umsehen.",
       "notYet": "{{name}} hat sich noch nicht umgesehen. Wähle in den Einstellungen „Jetzt umsehen“, sonst sieht sich der Bot ein paar Mal am Tag von selbst um.",
       "startFailed": "Dieser Vorschlag ist nicht mehr aufgeführt.",
       "lookNowRunning": "Sieht sich bereits um.",
       "lookNowPaused": "Schalte den Bot ein, damit er sich umsieht.",
       "lookNowFailed": "Das Umsehen konnte nicht gestartet werden. Versuche es erneut.",
-      "showMore": "{{count}} weitere anzeigen",
       "newInUpNext": "{{count}} neu unter „Vorschläge“"
     },
     "lookAround": {
@@ -7735,7 +7731,7 @@
     "new": {
       "failed": "Bot konnte nicht erstellt werden",
       "title": "Neuer Bot",
-      "runsOnHost": "Läuft auf {{host}}.",
+      "runsOnHost": "Läuft auf {{host}}",
       "shuffle": "Anderes Bild",
       "namePlaceholder": "Gib deinem Bot einen Namen",
       "purposeLabel": "Identität",

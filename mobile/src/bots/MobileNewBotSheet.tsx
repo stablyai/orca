@@ -7,7 +7,7 @@ import { TextField } from '../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerError } from '../platform/haptics/haptics'
+import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -188,6 +188,7 @@ function NewBotForm(props: NewBotSheetProps) {
       setPurpose('')
       setProposal(null)
       setAvatar(randomMascotAvatar(null))
+      triggerSuccess()
       props.onCreated(bot, computer)
     } catch (error) {
       triggerError()
@@ -329,7 +330,7 @@ function NewBotForm(props: NewBotSheetProps) {
             ? {
                 subtitle: proposal
                   ? proposal.origin
-                  : t('bots.new.runsOnHost', 'Runs on {{host}}.', { host: computer?.label ?? '' })
+                  : t('bots.new.runsOnHost', 'Runs on {{host}}', { host: computer?.label ?? '' })
               }
             : {})}
           leading={{
@@ -421,11 +422,8 @@ function NewBotForm(props: NewBotSheetProps) {
                 key="link"
                 title={t('bots.share.receive.fromLink', 'From a link')}
                 navigates
-                onPress={() => {
-                  if (!creating) {
-                    setReceiving(true)
-                  }
-                }}
+                busy={creating}
+                onPress={() => setReceiving(true)}
               />
             ) : null}
           </SettingsSection>

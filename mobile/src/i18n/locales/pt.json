@@ -6447,19 +6447,14 @@
       "looked": "Última verificação: {{time}}",
       "yesterdayAt": "ontem {{time}}",
       "looking": "Dando uma olhada…",
-      "start": "Iniciar",
       "dismiss": "Dispensar",
       "dismissTitle": "Dispensar {{title}}",
-      "showMore_many": "Mostrar mais {{count}}",
-      "showMore_one": "Mostrar mais {{count}}",
-      "showMore_other": "Mostrar mais {{count}}",
       "empty": "Nenhuma sugestão da última verificação.",
       "notYet": "{{name}} ainda não deu uma olhada. Use Dar uma olhada agora em Configurações ou deixe que o bot faça isso sozinho algumas vezes por dia.",
       "startFailed": "Esta sugestão não está mais listada.",
       "lookNowRunning": "Já está dando uma olhada.",
       "lookNowPaused": "Ative o bot para ele dar uma olhada.",
       "lookNowFailed": "Não foi possível iniciar a verificação. Tente novamente.",
-      "showMore": "Mostrar mais {{count}}",
       "newInUpNext": "Novas em Sugestões: {{count}}"
     },
     "lookAround": {
@@ -7914,7 +7909,7 @@
     "new": {
       "failed": "Não foi possível criar o bot",
       "title": "Novo bot",
-      "runsOnHost": "Executado em {{host}}.",
+      "runsOnHost": "Executado em {{host}}",
       "shuffle": "Outra imagem",
       "namePlaceholder": "Dê um nome ao seu bot",
       "purposeLabel": "Identidade",

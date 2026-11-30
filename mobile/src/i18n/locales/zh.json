@@ -6216,18 +6216,14 @@
       "looked": "巡视于 {{time}}",
       "yesterdayAt": "昨天 {{time}}",
       "looking": "正在巡视…",
-      "start": "开始",
       "dismiss": "忽略",
       "dismissTitle": "忽略 {{title}}",
-      "showMore_one": "再显示 {{count}} 条",
-      "showMore_other": "再显示 {{count}} 个",
       "empty": "上次巡视没有建议",
       "notYet": "{{name}} 还没有巡视过。可以在设置中立即巡视，它每天也会自行巡视几次",
       "startFailed": "该建议已不在列表中",
       "lookNowRunning": "已在巡视中",
       "lookNowPaused": "开启此 bot 后才能巡视",
       "lookNowFailed": "无法开始巡视。请重试",
-      "showMore": "再显示 {{count}} 个",
       "newInUpNext": "建议中有 {{count}} 条新内容"
     },
     "lookAround": {
