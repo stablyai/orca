@@ -180,6 +180,18 @@ describe('matchesTrigger', () => {
     expect(matchesTrigger(mine, { ...github, actorId: 'U0BOT' }, { ...bot, ownerUserId: 'U0BOT' })).toBe(false)
   })
 
+  it("matches a project rule only on an issue in one of its projects, by the project's ref", () => {
+    const web = 'linear:org-1:project:p-web'
+    const inProject = { ...rule, source: 'linear' as const, event: 'issue_created', project: [web] }
+    const created = { source: 'linear', event: 'issue_created', actorId: 'U0MEMBER', in: 'ENG' } as const
+    expect(matchesTrigger(inProject, { ...created, projectRef: web }, bot)).toBe(true)
+    expect(
+      matchesTrigger(inProject, { ...created, projectRef: 'linear:org-1:project:p-api' }, bot)
+    ).toBe(false)
+    expect(matchesTrigger(inProject, created, bot)).toBe(false)
+    expect(matchesTrigger({ ...rule, source: 'linear', event: 'issue_created' }, created, bot)).toBe(true)
+  })
+
   it('reads a text filter only within the quoted length', () => {
     const late = { ...event, text: `${'x'.repeat(CONNECTOR_LIMITS.maxTriggerTextLength)}needle` }
     expect(matchesTrigger({ ...rule, textContains: 'needle' }, late, bot)).toBe(false)

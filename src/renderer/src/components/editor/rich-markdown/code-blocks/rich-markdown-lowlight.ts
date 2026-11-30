@@ -7,6 +7,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { createLowlight } from 'lowlight'
+import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
 
 type Lowlight = ReturnType<typeof createLowlight>
 type HighlightNode = ReturnType<Lowlight['highlight']>['children'][number]
@@ -40,8 +41,8 @@ function highlightBlock(
   defaultLanguage: string | null | undefined
 ): Decoration[] {
   const language = (block.node.attrs.language as string | null | undefined) || defaultLanguage
-  // Why: unlabeled fences show as Plain text, matching the preview's rehype-highlight.
-  if (!language) {
+  // Why: unlabeled and carousel fences stay plain, matching preview and avoiding highlightAuto cost.
+  if (!language || isMarkdownCarouselLanguage(language)) {
     return []
   }
   const highlighted =
@@ -204,6 +205,22 @@ function createRichMarkdownLowlightPlugin({
 }
 
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
+  renderMarkdown(node, helpers, context) {
+    const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
+    if (!isMarkdownCarouselLanguage(language)) {
+      return CodeBlock.config.renderMarkdown?.(node, helpers, context) ?? ''
+    }
+
+    const text = node.content ? helpers.renderChildren(node.content) : ''
+    const fenceChar = language.includes('`') ? '~' : '`'
+    const innerPattern = fenceChar === '~' ? /^ {0,3}(~{4,})/gm : /^ {0,3}(`{4,})/gm
+    let length = 4
+    for (const match of text.matchAll(innerPattern)) {
+      length = Math.max(length, match[1].length + 1)
+    }
+    const fence = fenceChar.repeat(length)
+    return [`${fence}${language}`, text, fence].join('\n')
+  },
   addOptions() {
     return { ...CodeBlockLowlight.options }
   },

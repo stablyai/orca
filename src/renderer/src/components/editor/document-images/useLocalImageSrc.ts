@@ -27,9 +27,7 @@ import { basename } from '@/lib/path'
 export function getLocalImageCacheKey(
   absolutePath: string,
   connectionId?: string | null,
-  runtimeContext?: Omit<RuntimeFileOperationArgs, 'connectionId'> & {
-    connectionId?: string | null
-  },
+  runtimeContext?: LocalImageRuntimeContext,
   access?: LocalFileAccess
 ): string {
   const runtimeEnvironmentId = runtimeContext
@@ -56,7 +54,7 @@ function isExternalUrl(src: string): boolean {
   return /^(?:https?|data|blob):/i.test(src)
 }
 
-type LocalImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
+export type LocalImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
   connectionId?: string | null
 }
 
@@ -180,7 +178,7 @@ export function useLocalImageSrcResult(
     generation,
     owned: Boolean(cacheKey && displaySrc && blobUrlCache.get(cacheKey) === displaySrc)
   })
-  return { src: displaySrc, status }
+  return { src: externalSrc ?? (cacheKey ? displaySrc : undefined), status }
 }
 
 /** Load through the same IPC/blob cache outside React, including ProseMirror node views. */

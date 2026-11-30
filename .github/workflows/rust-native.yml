@@ -55,3 +55,5 @@ jobs:
             rust-native-${{ runner.os }}-${{ runner.arch }}-
       - name: Run Clippy and Rust tests
         run: node config/scripts/native-build/rust-clippy.mjs --require-toolchain --test
+      - name: Build release orca-sidecar binary
+        run: node config/scripts/native-build/build-orca-sidecar.mjs
