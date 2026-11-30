@@ -213,7 +213,7 @@ export function closeQuestionsForDispatch(
        FROM question_threads AS q LEFT JOIN messages AS m ON m.id = q.message_id
        WHERE q.dispatch_id = ? AND q.status = 'pending'`
     )
-    .all(dispatchId) as { message_id: string; to_handle: string | null }[]
+    .all(dispatchId)
   if (rows.length > 0) {
     this.db
       .prepare(
@@ -224,7 +224,7 @@ export function closeQuestionsForDispatch(
   if (recordMailboxes) {
     const addresses = new Set<string>()
     for (const row of rows) {
-      if (row.to_handle) {
+      if (typeof row.to_handle === 'string' && row.to_handle) {
         addresses.add(row.to_handle)
       }
     }
@@ -236,7 +236,7 @@ export function closeQuestionsForDispatch(
     }
     recordMailboxes(addresses)
   }
-  return rows.map((row) => row.message_id)
+  return rows.flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
 }
 
 export type QuestionThreadsMethods = {

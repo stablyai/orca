@@ -204,13 +204,9 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
         trafficCacheAddresses = addresses
         record?.(addresses)
       })
+      const scope = { dispatchIds: new Set([dispatchId]), trafficCacheAddresses }
       this.crewChanges.notify(
-        dispatchId
-          ? scopedCrewChange(['traffic'], {
-              dispatchIds: new Set([dispatchId]),
-              trafficCacheAddresses
-            })
-          : new Set(['traffic'])
+        dispatchId ? scopedCrewChange(['traffic'], scope) : new Set(['traffic'])
       )
       return result
     }

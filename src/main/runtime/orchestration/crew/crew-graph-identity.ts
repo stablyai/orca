@@ -1,7 +1,8 @@
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { CrewRelevance } from './crew-changes'
 import type { createCrewPartyRegistry } from './crew-parties'
-import type { CrewIdentityRead } from './crew-read-dependencies'
+import type { CrewIdentityRead, CrewReadDependencies } from './crew-read-dependencies'
 
 type Resolver = 'handleForPane' | 'liveHandle' | 'processForHandle'
 type Fact = Readonly<{ resolver: Resolver; key: string; value: string | boolean | null }>
@@ -83,7 +84,20 @@ export function captureCrewGraphIdentity(
   return { recordParty, facts: { byParty, byLeaf } }
 }
 
-export function crewGraphIdentityMoved(
+export function readMovedCrewGraphIdentity(
+  graph: ReturnType<typeof captureCrewGraphIdentity>['facts'],
+  shown: CrewRelevance,
+  address: string,
+  deps: CrewReadDependencies
+) {
+  const identity = deps.openIdentityRead?.(true) ?? deps
+  const selfHandle = parseOrcaSessionAddress(address) ? null : address
+  if (crewGraphIdentityMoved(graph, shown, address, selfHandle, identity)) {
+    return { deps, identity }
+  }
+}
+
+function crewGraphIdentityMoved(
   graph: ReturnType<typeof captureCrewGraphIdentity>['facts'],
   shown: CrewRelevance,
   address: string,

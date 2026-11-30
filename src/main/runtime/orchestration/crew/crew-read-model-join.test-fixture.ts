@@ -55,7 +55,9 @@ export function crewJoinFixture(
     })
   }
   const seededDispatch = options.assignBeforeBuild ? assignInPeerRun() : undefined
-  const model = new CrewReadModel(readDependencies, db.crewChanges.subscribeWithIdle)
+  const model = new CrewReadModel(readDependencies, (wake, _relevance, idle) =>
+    db.crewChanges.subscribeWithIdle(wake, idle)
+  )
   const rebind = (from: string, to: string) => {
     handles.set(to, handles.get(from)!)
     handles.delete(from)

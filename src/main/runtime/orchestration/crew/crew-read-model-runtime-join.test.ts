@@ -60,10 +60,13 @@ it.each([false, true])(
       creator: { kind: 'terminal', handle: peer, paneKey: pane(b) },
       maxDepth: 10
     })
-    const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
+    const { runtimeId, crewRuntimeReaders } = runtime.getCrewReadModelHost()
+    const readers = crewRuntimeReaders()
     const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
-      readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
-    const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
+      readCrewRuntimeInputs(readers, db, true, runtimeId, previous, deferNames)
+    const model = new CrewReadModel(reads, (wake, _relevance, idle) =>
+      db.crewChanges.subscribeWithIdle(wake, idle)
+    )
     let wakes = 0
     onTestFinished(model.subscribe(() => wakes++, coordinator))
     model.read(coordinator)

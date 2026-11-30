@@ -174,7 +174,8 @@ it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins',
     state: 'working',
     prompt: '',
     connectionId: null,
-    receivedAt: Date.now()
+    receivedAt: Date.now(),
+    stateStartedAt: Date.now()
   }))
   const runtime = new OrcaRuntimeService(null, undefined, {
     getAgentStatusSnapshot: () => {
@@ -182,10 +183,13 @@ it.each([100, 1_000])('copies none of %i hook statuses for clean runtime joins',
       return statuses
     }
   })
-  const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
+  const { runtimeId, crewRuntimeReaders } = runtime.getCrewReadModelHost()
+  const readers = crewRuntimeReaders()
   const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
-    readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
-  const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
+    readCrewRuntimeInputs(readers, db, true, runtimeId, previous, deferNames)
+  const model = new CrewReadModel(reads, (wake, _relevance, idle) =>
+    db.crewChanges.subscribeWithIdle(wake, idle)
+  )
   const wake = vi.fn()
   onTestFinished(model.subscribe(wake, 'term_coord'))
   model.read('term_coord')
@@ -278,10 +282,13 @@ it.each([300, 3_000])(
     onTestFinished(() => {
       rawInputs.mockRestore()
     })
-    const readers = runtime.getCrewReadModelHost().crewRuntimeReaders()
+    const { runtimeId, crewRuntimeReaders } = runtime.getCrewReadModelHost()
+    const readers = crewRuntimeReaders()
     const reads = (previous?: CrewReadDependencies, deferNames?: boolean) =>
-      readCrewRuntimeInputs(readers, db, true, runtime.runtimeId, previous, deferNames)
-    const model = new CrewReadModel(reads, db.crewChanges.subscribeWithIdle)
+      readCrewRuntimeInputs(readers, db, true, runtimeId, previous, deferNames)
+    const model = new CrewReadModel(reads, (wake, _relevance, idle) =>
+      db.crewChanges.subscribeWithIdle(wake, idle)
+    )
     const wake = vi.fn()
     onTestFinished(model.subscribe(wake, coordinator))
     model.read(coordinator)
