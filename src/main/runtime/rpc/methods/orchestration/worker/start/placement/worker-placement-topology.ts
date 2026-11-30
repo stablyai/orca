@@ -110,10 +110,13 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   const selection = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
-  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
+  // Another agent's own settings say nothing about this one's: it takes the new-chat default,
+  // unless the coordinator's conversation acts for someone other than the owner.
   const inheritedMode =
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
-      ? undefined
+      ? parentPermission.actsForOthers
+        ? 'ask'
+        : undefined
       : parentPermission?.mode
   const options =
     support && inheritedMode !== undefined

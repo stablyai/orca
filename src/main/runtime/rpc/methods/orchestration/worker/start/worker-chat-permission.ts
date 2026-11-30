@@ -8,14 +8,23 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  readBotConversationActsFor,
+  type BotConversationActsForSources
+} from '../../../../../../bots/bot-conversation-acts-for'
+import { actsForOwner } from '../../../../../../../shared/bots/bot-acts-for'
+import { canonicalOrcaSessionId } from '../../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 export type CoordinatorChatPermission = {
   agent: string
   mode: AgentChatPermissionChoice
+  /** A bot conversation recorded as acting for someone other than the owner, or an unknown asker. */
+  actsForOthers?: true
 }
 
 export function snapshotCoordinatorChatPermission(
-  caller: OrchestrationEntryCaller | undefined
+  caller: OrchestrationEntryCaller | undefined,
+  sources: BotConversationActsForSources
 ): CoordinatorChatPermission | undefined {
   const session = sessionCallerOf(caller)
   const host = session && getStructuredAgentSessionHost()
@@ -37,7 +46,12 @@ export function snapshotCoordinatorChatPermission(
   const requiresAcquisition = adapter.permissionModeRequiresAcquisition?.(sessionId, saved)
   if (saved === 'own') {
     const pending = requiresAcquisition ?? (launch !== undefined && launch !== 'own')
-    return { agent: record.provider, mode: pending ? 'ask' : saved }
+    const actsFor = readBotConversationActsFor(sources, canonicalOrcaSessionId(sessionId))?.actsFor
+    return {
+      agent: record.provider,
+      mode: pending ? 'ask' : saved,
+      ...(actsFor && !actsForOwner(actsFor) ? { actsForOthers: true as const } : {})
+    }
   }
   const running = adapter.runningPermissionMode?.(sessionId) ?? launch
   const pending = requiresAcquisition === true || (running !== undefined && running !== saved)

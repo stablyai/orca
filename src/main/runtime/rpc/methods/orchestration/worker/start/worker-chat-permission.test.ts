@@ -18,6 +18,7 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-follow-up'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
+import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
@@ -36,6 +37,15 @@ type Case = {
   terminalCaller?: boolean
   switchAfterStart?: boolean
   followUp?: boolean
+  actsFor?: BotRequestAsker[]
+}
+
+const TEAMMATE: BotRequestAsker = {
+  kind: 'person',
+  source: 'slack',
+  userId: 'U2',
+  workspaceId: 'T1',
+  role: 'member'
 }
 
 it.each<Case>([
@@ -67,6 +77,30 @@ it.each<Case>([
     worker: 'codex',
     global: 'full-access',
     expected: 'full-access'
+  },
+  {
+    name: "agent settings for a different agent in the owner's bot conversation",
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: [{ kind: 'owner' }],
+    expected: 'full-access'
+  },
+  {
+    name: "agent settings for a different agent in a teammate's bot conversation",
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: [TEAMMATE],
+    expected: 'ask'
+  },
+  {
+    name: 'agent settings for a different agent in a conversation for an unknown asker',
+    saved: 'own',
+    worker: 'codex',
+    global: 'full-access',
+    actsFor: [{ kind: 'owner' }, { kind: 'unknown' }],
+    expected: 'ask'
   },
   {
     name: 'agent settings for a different agent under global Ask',
@@ -177,6 +211,9 @@ it.each<Case>([
   }
 ])('seeds the new worker chat for $name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
+  if (scenario.actsFor) {
+    db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
+  }
   const agent = scenario.worker ?? 'antigravity'
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
