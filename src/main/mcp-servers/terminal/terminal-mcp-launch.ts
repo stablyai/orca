@@ -3,7 +3,15 @@
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
+import {
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  CLAUDE_INJECTED_CONFIG_DIR_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
+} from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
@@ -12,9 +20,8 @@ import { terminalServers, type WslLaunch } from './terminal-mcp-servers'
 import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
-import { agentOwnMcpServerNames } from '../agent-own-mcp-server-names'
+import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
 import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { isMcpServersFeatureEnabled } from '../mcp-servers-feature'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
@@ -24,6 +31,7 @@ import {
   type TerminalMcpAdapter,
   type TerminalMcpDelivery
 } from './terminal-mcp-adapters'
+import { effectiveLaunchEnv } from './terminal-mcp-delivery'
 
 /** What a pane got, so a later change to the list can tell whether it still matches. */
 export type TerminalMcpPaneLaunch = {
@@ -36,6 +44,8 @@ export type TerminalMcpPaneLaunch = {
   wslDistro?: string | null
   /** Of the servers it was offered; null when its CLI couldn't take them, so no restart helps. */
   fingerprint: string | null
+  /** Basename of the per-launch JSON file written for this pane, if any. */
+  launchFile?: string
 }
 
 export type TerminalMcpLaunchInput = {
@@ -175,13 +185,14 @@ export async function withTerminalMcpServers(
   const { adapter, executable } = found
   const wsl = input.wsl ?? null
   const workspaceId = input.worktreeId ?? null
-  const pane = (fingerprint: string | null): TerminalMcpPaneLaunch => ({
+  const pane = (fingerprint: string | null, launchFile?: string): TerminalMcpPaneLaunch => ({
     agent: adapter.agent,
     workspaceKey: workspaceId ? mcpServerWorkspaceKeyOf(workspaceId) : null,
     workspaceId,
     wsl: wsl !== null,
     ...(wsl ? { wslDistro: wsl.distro } : {}),
-    fingerprint
+    fingerprint,
+    ...(launchFile ? { launchFile } : {})
   })
   if (wsl && !adapter.wsl) {
     return { command: input.command, pane: pane(null) }
@@ -197,20 +208,30 @@ export async function withTerminalMcpServers(
     )
     return unchanged
   }
-  const fingerprint = fingerprintOf(offered)
   if (offered.tools.servers.length === 0) {
-    return { command: input.command, pane: pane(fingerprint) }
+    return { command: input.command, pane: pane(fingerprintOf(offered)) }
   }
-  const ownEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...input.env,
-    ...(input.codexHome ? { CODEX_HOME: input.codexHome } : {})
+  // Clear Orca's managed-home markers so codexSourceHome() and readUserClaudeConfigDir() read
+  // the actual home/config dir this terminal launches with rather than falling back to defaults.
+  const ownEnv: NodeJS.ProcessEnv = effectiveLaunchEnv({
+    env: input.env,
+    envToDelete: input.envToDelete
+  })
+  if (input.codexHome) {
+    ownEnv.CODEX_HOME = input.codexHome
   }
+  delete ownEnv.ORCA_CODEX_HOME
+  delete ownEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV]
+  delete ownEnv[CLAUDE_USER_CONFIG_DIR_ENV]
+  const ownConfig = !wsl ? await agentOwnMcpConfig(adapter.agent, ownEnv, input.cwd ?? null) : null
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
-  const parsed =
-    adapter.agent === 'codex' ? tokenizeStartupCommand(input.command!, input.shell) : null
+  const codexSlice =
+    adapter.agent === 'codex' ? unwrapAgentCommandSlice(input.command!, input.shell) : null
+  const parsed = codexSlice
+    ? tokenizeStartupCommand(input.command!.slice(codexSlice.start, codexSlice.end), input.shell)
+    : null
   const { tools, skipped } = offered.tools.beside([
-    ...(input.cwd && !wsl ? await agentOwnMcpServerNames(adapter.agent, ownEnv, input.cwd) : []),
+    ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
     ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
   ])
   if (skipped.length > 0) {
@@ -219,7 +240,8 @@ export async function withTerminalMcpServers(
     )
   }
   if (tools.servers.length === 0) {
-    return { command: input.command, pane: pane(fingerprint) }
+    // Every offered server is shadowed by the agent's own config, so no stale fingerprint is recorded.
+    return { command: input.command, pane: pane(null) }
   }
   const delivery = await adapter
     .deliver(
@@ -266,7 +288,10 @@ export async function withTerminalMcpServers(
     )
     return { command: input.command, pane: pane(null) }
   }
-  const added = { ...relayEnv(input.env, tools, delivery.tokenInEnv), ...delivery.env }
+  const added = {
+    ...relayEnv(input.env, input.envToDelete, tools, delivery.tokenInEnv),
+    ...delivery.env
+  }
   Object.assign(input.env, added)
   for (const key of Object.keys(added)) {
     const at = input.envToDelete.indexOf(key)
@@ -275,9 +300,16 @@ export async function withTerminalMcpServers(
     }
   }
   if (wsl) {
-    addWslEnvKeys(input.env, Object.keys(added))
+    // /u forwards Win32 -> WSL only so inline configs/tokens never leak back to Windows children.
+    addWslEnvKeys(
+      input.env,
+      Object.keys(added).map((key) => `${key}/u`)
+    )
   }
-  return { command: delivery.command ?? input.command, pane: pane(fingerprint) }
+  return {
+    command: delivery.command ?? input.command,
+    pane: pane(fingerprintOf(offered), delivery.launchFile)
+  }
 }
 
 /**
@@ -286,6 +318,7 @@ export async function withTerminalMcpServers(
  */
 function relayEnv(
   env: Readonly<Record<string, string>>,
+  envToDelete: readonly string[],
   tools: SessionMcpTools,
   tokenInEnv: boolean
 ): Record<string, string> {
@@ -293,7 +326,7 @@ function relayEnv(
     return {}
   }
   const given = (key: 'NO_PROXY' | 'no_proxy'): Record<string, string> => {
-    const value = env[key] ?? process.env[key]
+    const value = env[key] ?? (envToDelete.includes(key) ? undefined : process.env[key])
     return value === undefined ? {} : { [key]: value }
   }
   const merged = withSessionMcpToolsEnv({ ...given('NO_PROXY'), ...given('no_proxy') }, tools)

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -275,5 +276,124 @@ describe('the host list in an agent terminal', () => {
       }
     })
     expect(config).not.toContain('hunter2')
+  })
+
+  it('delivers to opencode2 under the v2 mcp.servers schema and adds --standalone when missing', async () => {
+    process.env.ORCA_MCP_SERVERS = '1'
+    const folder = tempDir('mcp-host-list-')
+    await changeBotToolEntries(folder, () => [
+      {
+        server: { name: 'plain', url: 'https://plain.example.test/mcp' },
+        extras: { id: 'id-plain-001' }
+      }
+    ])
+    const input = launch('opencode2', 'opencode2 --model test')
+    input.env = {
+      PATH: '/usr/bin:/bin',
+      ORCA_OPENCODE_PLUGIN_API: 'v2',
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        keep: true,
+        mcp: { servers: { own: { type: 'remote', url: 'https://own.test/mcp' } } }
+      })
+    }
+    const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder: folder })
+    expect(command).toBe('opencode2 --standalone --model test')
+    expect(pane?.agent).toBe('opencode')
+    expect(pane?.fingerprint).toEqual(expect.any(String))
+    expect(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT)).toEqual({
+      keep: true,
+      mcp: {
+        servers: {
+          own: { type: 'remote', url: 'https://own.test/mcp' },
+          plain: { type: 'remote', url: 'https://plain.example.test/mcp' }
+        }
+      }
+    })
+  })
+
+  it('forwards WSL env keys with /u and ignores host OPENCODE_CONFIG_CONTENT in WSL', async () => {
+    process.env.ORCA_MCP_SERVERS = '1'
+    const previousInline = process.env.OPENCODE_CONFIG_CONTENT
+    process.env.OPENCODE_CONFIG_CONTENT = '{not valid jsonc'
+    try {
+      const folder = tempDir('mcp-host-list-')
+      await changeBotToolEntries(folder, () => [
+        {
+          server: { name: 'plain', url: 'https://plain.example.test/mcp' },
+          extras: { id: 'id-plain-001' }
+        }
+      ])
+      const input: TerminalMcpLaunchInput = {
+        ...launch('opencode', 'opencode'),
+        env: { PATH: '/usr/bin:/bin' },
+        wsl: { distro: 'Ubuntu' }
+      }
+      const { pane } = await withTerminalMcpServers(input, { relay, hostFolder: folder })
+      expect(pane?.fingerprint).toEqual(expect.any(String))
+      expect(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT)).toEqual({
+        mcp: {
+          plain: { type: 'remote', url: 'https://plain.example.test/mcp', enabled: true }
+        }
+      })
+      expect(input.env.WSLENV.split(':')).toContain('OPENCODE_CONFIG_CONTENT/u')
+    } finally {
+      if (previousInline === undefined) {
+        delete process.env.OPENCODE_CONFIG_CONTENT
+      } else {
+        process.env.OPENCODE_CONFIG_CONTENT = previousInline
+      }
+    }
+  })
+
+  it('reads managed Claude and Codex homes for shadowing even without cwd and records null fingerprint when all are shadowed', async () => {
+    process.env.ORCA_MCP_SERVERS = '1'
+    const folder = tempDir('mcp-host-list-')
+    await changeBotToolEntries(folder, () => [
+      {
+        server: { name: 'shared', url: 'https://shared.example.test/mcp' },
+        extras: { id: 'id-shared-001' }
+      }
+    ])
+
+    const managedClaude = tempDir('managed-claude-')
+    writeFileSync(
+      join(managedClaude, '.claude.json'),
+      JSON.stringify({ mcpServers: { shared: { type: 'http', url: 'https://own.test/mcp' } } })
+    )
+    const claudeInput = launch('claude', 'claude --foo')
+    claudeInput.env = {
+      PATH: '/usr/bin:/bin',
+      CLAUDE_CONFIG_DIR: managedClaude,
+      [CLAUDE_INJECTED_CONFIG_DIR_ENV]: managedClaude
+    }
+    const claudeResult = await withTerminalMcpServers(claudeInput, { relay, hostFolder: folder })
+    expect(claudeResult.command).toBe('claude --foo')
+    expect(claudeResult.pane?.fingerprint).toBeNull()
+
+    const managedCodex = tempDir('managed-codex-')
+    writeFileSync(
+      join(managedCodex, 'config.toml'),
+      '[mcp_servers.shared]\nurl = "https://own.test/mcp"\n'
+    )
+    const codexInput = launch('codex', 'codex')
+    codexInput.codexHome = managedCodex
+    codexInput.env = {
+      PATH: '/usr/bin:/bin',
+      CODEX_HOME: managedCodex,
+      ORCA_CODEX_HOME: managedCodex
+    }
+    const codexResult = await withTerminalMcpServers(codexInput, { relay, hostFolder: folder })
+    expect(codexResult.command).toBe('codex')
+    expect(codexResult.pane?.fingerprint).toBeNull()
+  })
+
+  it('splices MCP servers into subfolder resume commands', async () => {
+    process.env.ORCA_MCP_SERVERS = '1'
+    const hostFolder = await hostList()
+    const input = launch('claude', "cd '/work/sub dir' && claude --resume sess-1")
+    const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder })
+    expect(command).toMatch(/^cd '\/work\/sub dir' && claude '--mcp-config=[^']+' --resume sess-1$/)
+    expect(pane?.fingerprint).toEqual(expect.any(String))
+    expect(pane?.launchFile).toMatch(/^claude-[0-9a-f]+\.json$/)
   })
 })

@@ -11,6 +11,7 @@ import {
   quoteStartupArg,
   type AgentStartupShell
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { cmdShimmedCommand } from '../../bots/bot-tools-claude'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
@@ -25,6 +26,7 @@ import {
   type TerminalMcpCliRequirement
 } from './terminal-mcp-cli-support'
 import { writeTerminalMcpLaunchFile, wslGuestDrivePath } from './terminal-mcp-launch-files'
+import { resolveWslDistroName } from './terminal-mcp-wsl-servers'
 
 /** One terminal launch, with the servers it gets already shaped for a terminal. */
 export type TerminalMcpLaunch = {
@@ -69,6 +71,8 @@ export type TerminalMcpDelivery =
       env?: Record<string, string>
       /** The CLI reads the token from `ORCA_MCP_TOKEN` in its env. */
       tokenInEnv: boolean
+      /** Basename of the per-launch JSON file written under `mcp-terminal-launch`, if any. */
+      launchFile?: string
       /** Why some of its servers didn't make it, for every launch of this CLI (too old for them). */
       problem?: string
     }
@@ -141,7 +145,16 @@ export async function launchTextFilePath(
   contents: string
 ): Promise<string | null> {
   const path = await writeTerminalMcpLaunchFile(agent, contents, extension)
-  return launch.wsl ? wslGuestDrivePath(launch.wsl.distro, path) : path
+  if (!launch.wsl) {
+    return path
+  }
+  const distro = await resolveWslDistroName(launch.wsl.distro)
+  return wslGuestDrivePath(distro, path)
+}
+
+/** Basename of a launch file path (host or WSL guest) for tracking live references. */
+export function launchFileBasename(path: string | null): string | undefined {
+  return path?.split(/[\\/]/).pop() || undefined
 }
 
 export function withArgs(
@@ -164,15 +177,32 @@ export function withArgs(
 
 export const NOT_PLAIN = 'its launch command isn’t a plain call of the CLI'
 
-/** The env the CLI will run with: the provider adds this process's own under the spawn's. */
-function cliEnv(launch: TerminalMcpLaunch): Record<string, string> {
-  const env: Record<string, string> = {}
+/** The env the CLI will run with: process env overlaid by launch env, with `envToDelete` removed. */
+export function effectiveLaunchEnv(
+  launch: Pick<TerminalMcpLaunch, 'env' | 'envToDelete'>
+): Record<string, string> {
+  const base: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) {
-      env[key] = value
+      base[key] = value
     }
   }
-  return { ...env, ...launch.env }
+  const merged = overlayEnvironmentVariables(base, launch.env, process.platform)
+  if (launch.envToDelete?.length) {
+    if (process.platform === 'win32') {
+      const deleted = new Set(launch.envToDelete.map((key) => key.toUpperCase()))
+      for (const key of Object.keys(merged)) {
+        if (deleted.has(key.toUpperCase())) {
+          delete merged[key]
+        }
+      }
+    } else {
+      for (const key of launch.envToDelete) {
+        delete merged[key]
+      }
+    }
+  }
+  return merged
 }
 
 /** A skip unless the CLI meets `requirement`; agent-wide only when it's proven too old. */
@@ -185,7 +215,7 @@ export async function cliRefusal(
   // A WSL distro's CLI is asked in the distro, as its login PATH finds it.
   const fact = launch.wsl
     ? await terminalMcpCliSupportsInWsl(executable, requirement, launch.wsl.distro, launch.cwd)
-    : await terminalMcpCliSupports(executable, requirement, cliEnv(launch), launch.cwd)
+    : await terminalMcpCliSupports(executable, requirement, effectiveLaunchEnv(launch), launch.cwd)
   return fact === 'supported'
     ? null
     : fact === 'unsupported'
@@ -201,7 +231,7 @@ export async function claudeRefusesMcpConfig(
   if (launch.wsl) {
     return false
   }
-  const env = cliEnv(launch)
+  const env = effectiveLaunchEnv(launch)
   const command = await resolveCommandOnLocalPath(executable, {
     env,
     ...(launch.cwd ? { cwd: launch.cwd } : {})
