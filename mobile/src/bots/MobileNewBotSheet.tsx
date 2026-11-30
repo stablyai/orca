@@ -93,7 +93,8 @@ function NewBotForm(props: NewBotSheetProps) {
   const [name, setName] = useState(seed?.proposal.name ?? '')
   const [purpose, setPurpose] = useState('')
   const [computerId, setComputerId] = useState(props.computerId)
-  const [picked, setPicked] = useState<BotAgent | undefined>(seed?.agent)
+  // The owner's own pick; until then the seed's agent (`keptAgent`).
+  const [picked, setPicked] = useState<BotAgent | undefined>()
   const [avatar, setAvatar] = useState(() =>
     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
       ? mascotAvatar(seed.proposal.mascot)

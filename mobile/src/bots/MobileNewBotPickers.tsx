@@ -291,16 +291,20 @@ export function askedNotRunnable(
   return Boolean(seed?.askedBy && seed.agent === agent && answer?.notRunnable?.includes(agent))
 }
 
-/** The agent the owner picked (or the seed's) while the computer offers it; until it answers, kept. */
+/** The owner's pick, else the seed's agent, while the computer offers it; until it answers, kept. A
+ *  card's asked-for agent the computer would only install first isn't picked for the owner. */
 export function keptAgent(
   picked: BotAgent | undefined,
   seed: NewBotSeed | undefined,
   answer: NewBotAgentChoices | null
 ): BotAgent | undefined {
+  const wanted = picked ?? seed?.agent
   const choices = answer?.agents
-  return picked &&
-    (!choices?.length || (choices.includes(picked) && !askedNotRunnable(seed, picked, answer)))
-    ? picked
+  if (!wanted || !choices?.length) {
+    return wanted
+  }
+  return choices.includes(wanted) && (picked || !askedNotRunnable(seed, wanted, answer))
+    ? wanted
     : undefined
 }
 
@@ -317,7 +321,7 @@ export type NewBotSeed = {
   origin: string
 }
 
-/** Under Agent, until the owner picks one: the agent a bot's card asked for (`askedBy`), and when
+/** Under Agent, until the owner picks one (`picked`): the agent a bot's card asked for (`askedBy`), and when
  *  the computer `on` can't run it, so the form shows the computer's own. */
 export function NewBotAskedAgentNote(props: {
   seed: NewBotSeed | undefined
@@ -327,7 +331,7 @@ export function NewBotAskedAgentNote(props: {
 }) {
   const t = useMobileTranslation()
   const { seed, answer } = props
-  if (!seed?.askedBy || !seed.agent || props.picked !== seed.agent || !answer?.agents.length) {
+  if (!seed?.askedBy || !seed.agent || props.picked || !answer?.agents.length) {
     return null
   }
   const values = {

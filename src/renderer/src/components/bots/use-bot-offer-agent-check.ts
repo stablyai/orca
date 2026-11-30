@@ -1,6 +1,6 @@
 // Whether the computer a bot's offer card would make its bot on can run the agent the card asks for:
 // that computer's own New bot answer (bots.agentChoices), one read shared by every card there.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -46,6 +46,31 @@ function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswe
   )
 }
 
+type PairedMachines = readonly { id: string; runtimeId: string | null; pairingRevision?: number }[]
+
+// One id → machine map per host catalog snapshot, shared by every card: a store write that leaves
+// the catalog alone costs a lookup, and a catalog change builds the map once.
+const machinesBySnapshot = new WeakMap<PairedMachines, Map<string, string>>()
+
+/** The read's key: the host, and for a paired one the machine it is paired to now. */
+function readKey(environments: PairedMachines, hostId: ExecutionHostId): string {
+  const host = parseExecutionHostId(hostId)
+  if (host?.kind !== 'runtime') {
+    return hostId
+  }
+  let machines = machinesBySnapshot.get(environments)
+  if (!machines) {
+    machines = new Map(
+      environments.map((environment) => [
+        environment.id,
+        `${environment.runtimeId}|${environment.pairingRevision ?? 0}`
+      ])
+    )
+    machinesBySnapshot.set(environments, machines)
+  }
+  return `${hostId}|${machines.get(host.environmentId) ?? ''}`
+}
+
 const REASONS: readonly (ChatUnavailableReason | 'off')[] = [
   'check-failed',
   'not-installed',
@@ -63,15 +88,7 @@ export function useBotOfferAgentCheck(
   hostId: ExecutionHostId,
   agent: BotAgent
 ): BotOfferAgentAvailability {
-  const environments = useAppStore((state) => state.runtimeEnvironments)
-  const key = useMemo(() => {
-    const host = parseExecutionHostId(hostId)
-    const paired =
-      host?.kind === 'runtime'
-        ? environments?.find((environment) => environment.id === host.environmentId)
-        : undefined
-    return paired ? `${hostId}|${paired.runtimeId}|${paired.pairingRevision ?? 0}` : hostId
-  }, [hostId, environments])
+  const key = useAppStore((state) => readKey(state.runtimeEnvironments, hostId))
   const [answer, setAnswer] = useState<{ key: string; value: HostAnswer } | null>(null)
   useEffect(() => {
     let live = true
