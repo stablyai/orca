@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 // Each attached worktree is an embedded card so its groups and COMMITS dock never read as another repo's.
 export const FOLDER_WORKTREE_CARD_CLASS =
-  'overflow-clip rounded-xl border border-input bg-card shadow-xs'
+  '@container/worktree-card overflow-clip rounded-xl border border-input bg-card shadow-xs'
 
 type FolderWorktreeSectionHeaderProps = {
   repoName: string

@@ -246,12 +246,16 @@ export type AcpDialect = {
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens left after a compaction, as its reply states them. */
   compactedContextTokens?(reply: string): number | undefined
+  /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
+  compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
   /** The agent's own command for /compact. */
   compactCommand?: string
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */
   chatModelIds?: ReadonlyMap<string, string>
+  /** The CLI's `model#variant` is `model/variant` on the chat server's model option. */
+  chatModelSplitsVariant?: true
   /** Resolves a CLI model id the chat server does not list to a listed model plus its effort,
    *  thinking and Fast; null if none. */
   unlistedChatModel?(value: string, listed: readonly string[]): AcpListedChatModel | null

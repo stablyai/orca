@@ -4,10 +4,10 @@ import { JOURNAL_DOMAIN_ITEM_COLUMNS } from './journal-domain-item-read-columns'
 import type { ItemsByKindRowRead } from './journal-items-by-kind-page'
 import {
   hasJournalStoredOutput,
-  hydrateJournalItemOutput,
+  lazyJournalItemOutput,
   journalItemOutputPreview,
-  journalStoredTextBytes,
-  JOURNAL_STORED_OUTPUT_WRITES,
+  journalStoredOutputWrites,
+  journalStoredTextJsonBytes,
   storeJournalItemOutput
 } from './journal-stored-output'
 import { hydrateJournalTextTail } from './journal-text-tail'
@@ -45,13 +45,14 @@ export function measureJournalStoredRow(
   row: { payload_json?: unknown; output_blob?: unknown }
 ): ItemsByKindRowRead {
   const json = String(row.payload_json)
-  if (!(row.output_blob instanceof Uint8Array)) {
+  const blob = row.output_blob
+  if (!(blob instanceof Uint8Array)) {
     return { bytes: json.length, item: () => hydrateJournalTextTail(db, prefix, JSON.parse(json)) }
   }
   const parsed: AgentJournalRenderItem = JSON.parse(json)
   return {
-    bytes: json.length + journalStoredTextBytes(parsed),
-    item: () => hydrateJournalStoredItem(db, prefix, parsed, row.output_blob)
+    bytes: json.length + journalStoredTextJsonBytes(parsed),
+    item: () => hydrateJournalStoredItem(db, prefix, parsed, blob)
   }
 }
 
@@ -65,15 +66,21 @@ export function hydrateJournalStoredItem<T extends AgentJournalRenderItem>(
   if (!hasJournalStoredOutput(item)) {
     return hydrateJournalTextTail(db, prefix, item)
   }
-  const held =
-    blob === undefined
-      ? db
-          .prepare(
-            'SELECT output_blob FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
-          )
-          .get(...prefix, item.itemId)?.output_blob
-      : blob
-  return hydrateJournalItemOutput(item, held instanceof Uint8Array ? held : null)
+  // Read on first use of the output; a revision check keeps a later rewrite's blob out.
+  return lazyJournalItemOutput(item, () => {
+    let held = blob
+    if (held === undefined) {
+      try {
+        held = db
+          .prepare(`SELECT output_blob FROM journal_items
+            WHERE session_id=? AND epoch=? AND item_id=? AND revision=?`)
+          .get(...prefix, item.itemId, item.revision)?.output_blob
+      } catch {
+        held = null
+      }
+    }
+    return held instanceof Uint8Array ? held : null
+  })
 }
 
 export type JournalStoredItemRow<V> = {
@@ -91,12 +98,12 @@ export function journalStoredItemRow<V>(
   item: AgentJournalRenderItem,
   payload: string,
   values: readonly V[],
-  writes = JOURNAL_STORED_OUTPUT_WRITES
+  writes = journalStoredOutputWrites()
 ): JournalStoredItemRow<V | number> {
   if (hasJournalStoredOutput(item)) {
     const held = db
       .prepare(`SELECT 1 FROM journal_items
-        WHERE session_id=? AND epoch=? AND item_id=? AND output_blob IS NOT NULL`)
+        WHERE session_id=? AND epoch=? AND item_id=? AND octet_length(output_blob) IS NOT NULL`)
       .get(...prefix, item.itemId)
     if (held) {
       return { payload, values: [...values], blob: null, keep: true }

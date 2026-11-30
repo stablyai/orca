@@ -23,7 +23,10 @@ import {
   hostWorkingClientBoundaryByPaneKey,
   type WebSessionTabsSyncState
 } from '../state'
-import { markHostMirrorPatchFullResync } from './scoped-patch-annotation'
+import {
+  HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD,
+  markHostMirrorPatchFullResync
+} from './scoped-patch-annotation'
 import { reportVisibleTabPickToHost } from '../navigation/web-session-visible-tab-pick-report'
 import {
   createHostSessionMirrorSettle,
@@ -63,7 +66,10 @@ export function applyWebSessionTabsStorePatch(
     changedAgentPaneKeys: Set<string>
   ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> => {
     const patch = buildPatch(state, changedAgentPaneKeys)
-    markHostMirrorPatchFullResync(state, patch)
+    const authoritativeBulk =
+      hostMirrorVerdict.fullInventory?.authoritative === true &&
+      affectedWorkspaces.length >= HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD
+    markHostMirrorPatchFullResync(state, patch, { authoritativeBulk })
     mirroredAgentStatusChanged = patch !== state && Object.hasOwn(patch, 'agentStatusByPaneKey')
     if (agentStatusSnapshots) {
       const nextAgentStatuses = patch.agentStatusByPaneKey ?? state.agentStatusByPaneKey
@@ -196,11 +202,9 @@ export function applyWebSessionTabsStorePatch(
         }
       }
     }
+    const nextTabsByWorktree = patch.unifiedTabsByWorktree ?? state.unifiedTabsByWorktree
     for (const key of new Set(affectedWorkspaces)) {
-      retireRemovedNativeChatTabs(
-        state.unifiedTabsByWorktree[key] ?? [],
-        (patch.unifiedTabsByWorktree ?? state.unifiedTabsByWorktree)[key] ?? []
-      )
+      retireRemovedNativeChatTabs(state.unifiedTabsByWorktree, nextTabsByWorktree, key, state)
     }
     return patch
   }
