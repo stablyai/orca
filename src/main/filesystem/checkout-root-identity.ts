@@ -5,10 +5,11 @@ export type RecordedCheckoutRoot = { ino: string; birthtimeNs?: string }
 
 export type HostRootStats = { dev?: bigint; ino?: bigint; birthtimeNs?: bigint; ctimeNs?: bigint }
 
-// 0 means no birthtime; libuv without statx reports ctime, which changes as children are deleted.
-// Recording drops an equal pair; a recorded value is real, so checks compare the current one as read.
+// 0 means no birthtime; libuv on Linux without statx reports ctime, which changes as children are deleted.
+// Recording drops such a pair; a recorded value is real, so checks compare the current one as read.
 function recordedBirthtimeNs(entry: HostRootStats): bigint | undefined {
-  return entry.birthtimeNs && entry.birthtimeNs !== entry.ctimeNs ? entry.birthtimeNs : undefined
+  const ctimeStandIn = process.platform === 'linux' && entry.birthtimeNs === entry.ctimeNs
+  return entry.birthtimeNs && !ctimeStandIn ? entry.birthtimeNs : undefined
 }
 
 export function toRecordedCheckoutRoot(entry: HostRootStats): RecordedCheckoutRoot | undefined {

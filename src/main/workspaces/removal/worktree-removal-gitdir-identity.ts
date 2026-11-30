@@ -26,7 +26,11 @@ export type { CheckoutMarkerState, CheckoutRootState }
 export type AcceptedCheckoutGuard = {
   gitdir: string | undefined
   root: RecordedCheckoutRoot | undefined
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean }
+  markerOptions: {
+    expectedMarker?: string
+    forbidAnyMarker?: boolean
+    recordedRoot?: RecordedCheckoutRoot
+  }
   verify: () => Promise<void>
 }
 
@@ -35,6 +39,7 @@ export type ProvenOrphanCheckoutGuard = {
   expectedMarker?: string
   forbidAnyMarker?: boolean
   expectedRoot?: string
+  recordedRoot?: RecordedCheckoutRoot
   requireMarker?: boolean
   alreadyAbsent?: boolean
 }
@@ -144,15 +149,17 @@ export async function captureAcceptedCheckoutGuard(
   const rootState = isWslWorktreeTarget(worktreePath, options)
     ? undefined
     : await readCheckoutRootState(worktreePath, options)
+  const root =
+    rootState?.kind === 'directory' && rootState.stats
+      ? toRecordedCheckoutRoot(rootState.stats)
+      : undefined
   return {
     gitdir,
-    root:
-      rootState?.kind === 'directory' && rootState.stats
-        ? toRecordedCheckoutRoot(rootState.stats)
-        : undefined,
+    root,
     markerOptions: {
       ...(gitdir !== undefined ? { expectedMarker: gitdir } : {}),
-      ...(forbidAnyMarker ? { forbidAnyMarker: true } : {})
+      ...(forbidAnyMarker ? { forbidAnyMarker: true } : {}),
+      ...(root ? { recordedRoot: root } : {})
     },
     verify: async () => {
       const current = await readCheckoutMarkerState(worktreePath, options)
