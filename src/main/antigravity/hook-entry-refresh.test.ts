@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
-import type * as HookWriter from '../agent-hooks/installation/configuration/hooks-json-write'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (original) => {
@@ -19,13 +18,8 @@ vi.mock('node:fs/promises', async (original) => {
 vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () => ({
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
 }))
-vi.mock('../agent-hooks/installation/configuration/hooks-json-write', async (original) => {
-  const writer = await original<typeof HookWriter>()
-  return { ...writer, writeHooksJson: vi.fn(writer.writeHooksJson) }
-})
 
 import { AntigravityHookService } from './hook-service'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 
 const configPath = (): string => join(home.dir, '.gemini', 'config', 'hooks.json')
 const oldCommand = '/old/.orca/agent-hooks/antigravity-hook.sh'
@@ -59,7 +53,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.mocked(fsPromises.readFile).mockRestore()
-  vi.mocked(writeHooksJson).mockClear()
   rmSync(home.dir, { recursive: true, force: true })
 })
 
@@ -110,7 +103,6 @@ describe('Antigravity startup hook refresh', () => {
     expect(hook.command).not.toContain('/old/')
     expect(config['orca-status'].PreToolUse[0].hooks[2]).not.toHaveProperty('args')
     expect(config['orca-status'].PreToolUse[0].hooks[2].command).not.toContain('/old/')
-    expect(writeHooksJson).not.toHaveBeenCalled()
     if (process.platform !== 'win32') {
       const result = spawnSync('/bin/sh', ['-c', hook.command], {
         input: '{}',
