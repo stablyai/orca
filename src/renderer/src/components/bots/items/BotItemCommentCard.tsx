@@ -1,8 +1,8 @@
 // A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
-// While the item waits on a one-question ask, its context is cut to 2 lines over the bold question and its
-// reply rows; the item's status already says Needs you. Answered, a one-question ask folds to
+// Its text always shows whole, with no Show more: an open ask's context reads muted over the bold question and
+// its reply rows, a Needs you tag by its name. Answered, a one-question ask folds to
 // "Answered <answer>", which opens the whole comment again.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
@@ -25,7 +25,6 @@ import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/t
 import { botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
 import { BotOwnerAvatar } from '../bot-connector-people'
-import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
@@ -35,6 +34,16 @@ import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
+
+function NeedsYouTag(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
+      {t('bots.items.status.needsYou', 'Needs you')}
+    </span>
+  )
+}
 
 function Avatar({
   bot,
@@ -90,11 +99,6 @@ export function BotItemCommentCard({
   const t = useTranslate()
   const { event, replyTo } = entry
   const waiting = entry.waiting === true
-  // Waited on while shown: whole until this view unmounts (Show less still folds it).
-  const [askedHere, setAskedHere] = useState(waiting)
-  if (waiting && !askedHere) {
-    setAskedHere(true)
-  }
   const [unfolded, setUnfolded] = useState(false)
   const images = botItemCommentImages(event.data)
   const shape = botItemQuestionShape(event.data)
@@ -139,7 +143,7 @@ export function BotItemCommentCard({
     }
     wasFolded.current = folded
   }, [folded])
-  // The open ask with reply rows: its context cut short over them.
+  // The open ask with reply rows: its context reads muted over them.
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
   // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
   // Its files show as links after them, so their `@path`s go from the words.
@@ -152,9 +156,8 @@ export function BotItemCommentCard({
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
-    // Opaque under the surface's tint so the Activity rail never shows through. It bleeds past the
-    // column so the avatar and time sit on the event rows' glyph and time edges.
-    <div className="relative -mx-2 my-1 rounded-[10px] bg-sidebar">
+    // Opaque under the surface's tint so the Activity rail never shows through.
+    <div className="relative my-1.5 rounded-[12px] bg-sidebar">
       <div
         ref={article}
         {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
@@ -165,19 +168,19 @@ export function BotItemCommentCard({
           time: fullTime ?? ''
         })}
         className={cn(
-          // A hairline (an inset ring, so its size and padding hold) and, in dark, the muted surface: a
-          // tint alone lost the card's edge on the page.
-          'rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 inset-ring inset-ring-border outline-none focus:ring-2 focus:ring-ring/50 dark:bg-muted',
+          // In dark, the muted surface: a tint alone lost the card's edge on the page.
+          'rounded-[12px] bg-foreground/[0.035] p-5 outline-none focus:ring-2 focus:ring-ring/50 dark:bg-muted',
+          // A hairline (an inset ring, so its size and padding hold); an answered card goes without.
+          !done && 'inset-ring inset-ring-border',
           // Shown from "Replying to": a full ring and tint, easing out as it ends.
-          'data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8',
-          // A question's rows end the card: more room under them.
-          shape.decisions.length > 0 && !folded ? (rows ? 'pb-2' : 'pb-4') : 'pb-2'
+          'data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8'
         )}
       >
         <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
           <div className="flex min-w-0 max-w-full flex-auto items-center gap-2">
             <Avatar bot={bot} event={event} name={name} />
             <b className="min-w-0 truncate text-[13px] font-medium text-foreground">{name}</b>
+            {waiting ? <NeedsYouTag /> : null}
           </div>
           <NativeChatMessageTimestamp
             timestamp={event.at}
@@ -236,28 +239,17 @@ export function BotItemCommentCard({
         ) : null}
         {/* An open ask's rows, and its folded line, start on the avatar's edge, as wide as the card allows. */}
         <div ref={body} className={cn(rows ? undefined : 'pl-7', folded && 'hidden')}>
-          {!words.trim() ? null : rows ? (
-            // Cut to 2 lines: the question and its rows stay in view; Show more opens the rest.
-            <BotItemClampedText
+          {words.trim() ? (
+            <BotItemMarkdown
               text={words}
-              clampClassName="line-clamp-2"
-              quietToggle
               // On the card's edge: list markers stay inside it.
-              className="mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4"
+              className={
+                rows
+                  ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  : undefined
+              }
             />
-          ) : waiting ? (
-            // Whole while the item waits on its question: its choices read against all of it.
-            <BotItemMarkdown text={words} />
-          ) : (
-            // 8 lines of 19 px; a question's footer follows, so its Show more reads as the body's.
-            <BotItemClampedText
-              text={words}
-              clampClassName="max-h-[152px]"
-              fade
-              quietToggle={shape.decisions.length > 0}
-              startOpen={askedHere}
-            />
-          )}
+          ) : null}
           <BotItemCommentImages images={images} />
           <BotItemCommentFiles paths={files} />
           {shape.decisions.length > 0 ? (

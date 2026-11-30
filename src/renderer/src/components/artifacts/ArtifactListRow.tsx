@@ -1,10 +1,11 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import {
   Copy,
   ExternalLink,
   File,
   FileText,
   Image as ImageIcon,
+  Loader2,
   MoreHorizontal,
   Trash2
 } from 'lucide-react'
@@ -62,7 +63,7 @@ type ArtifactRowAction = {
 // Why: the row dropdown and the row context menu must offer the same actions; one source keeps them from drifting.
 function artifactRowActions(
   item: ArtifactListItem,
-  deleting: boolean,
+  deleteDisabled: boolean,
   deleteArtifact: (item: ArtifactListItem) => void,
   t: Translate = translate
 ): readonly ArtifactRowAction[] {
@@ -85,7 +86,7 @@ function artifactRowActions(
       icon: Trash2,
       onSelect: () => deleteArtifact(item),
       destructive: true,
-      disabled: deleting
+      disabled: deleteDisabled
     }
   ]
 }
@@ -93,6 +94,7 @@ function artifactRowActions(
 export function ArtifactListRow({
   item,
   deleting,
+  deleteDisabled,
   isSelected,
   checked,
   selecting,
@@ -102,7 +104,9 @@ export function ArtifactListRow({
   deleteArtifact
 }: {
   item: ArtifactListItem
+  /** This row is being deleted: its actions button shows a spinner until the row is removed. */
   deleting: boolean
+  deleteDisabled: boolean
   isSelected: boolean
   /** Checked for a bulk action; separate from `isSelected`, the row open in the drawer. */
   checked: boolean
@@ -124,7 +128,12 @@ export function ArtifactListRow({
   const updatedLabel = formatArtifactUpdatedCompact(item.artifact.updatedAt, t, intlLocale)
   const expiryLabel = formatArtifactExpiryCompact(item.artifact.expiresAt, t, intlLocale)
   const sizeLabel = formatByteSize(item.artifact.byteSize)
-  const rowActions = artifactRowActions(item, deleting, deleteArtifact, t)
+  const rowActions = artifactRowActions(item, deleteDisabled, deleteArtifact, t)
+  // Why: the checkbox shows on hover, focus-within or while selecting; it joins the tab order only
+  // while shown from the keyboard, so Shift+Tab from the focused name reaches it and Tab skips it otherwise.
+  const [focusWithin, setFocusWithin] = useState(false)
+  // Why scroll-mt-12 on each row control: they take focus, not the row, so the row's scroll-mt-8 never
+  // applies. 12 clears the sticky h-8 header plus the row's top padding, so the focused control's row stays in view.
 
   return (
     // Non-modal, so scrolling is never blocked: windowing unmounting an open menu mid-scroll reads as dismissal.
@@ -134,6 +143,21 @@ export function ArtifactListRow({
             so none is nested in another; a click anywhere on the row still opens it. */}
         <div
           data-current={isSelected ? 'true' : undefined}
+          // React bubbles focus out of the portaled row menus too; only the row's own DOM counts.
+          onFocus={(event) => {
+            if (event.currentTarget.contains(event.target)) {
+              setFocusWithin(true)
+            }
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.target)) {
+              return
+            }
+            const next = event.relatedTarget
+            if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+              setFocusWithin(false)
+            }
+          }}
           onMouseDown={(event) => {
             // Shift-click extends the check range; keep it from also selecting row text.
             if (event.shiftKey) {
@@ -173,12 +197,15 @@ export function ArtifactListRow({
               <span
                 className={cn(
                   'absolute inset-0 flex items-center justify-center',
+                  // Hidden, it takes no pointer or touch hits, so a tap there opens the row instead.
                   !selecting &&
-                    'opacity-0 group-hover/list-table-row:opacity-100 group-focus-within/list-table-row:opacity-100'
+                    'pointer-events-none opacity-0 group-hover/list-table-row:pointer-events-auto group-hover/list-table-row:opacity-100 group-focus-within/list-table-row:pointer-events-auto group-focus-within/list-table-row:opacity-100'
                 )}
               >
                 <Checkbox
                   checked={checked}
+                  tabIndex={selecting || focusWithin ? undefined : -1}
+                  className="scroll-mt-12"
                   aria-label={t(
                     'auto.components.artifacts.ArtifactListRow.select',
                     'Select {{name}}',
@@ -197,7 +224,7 @@ export function ArtifactListRow({
             {/* The keyboard path to open the row: Enter/Space click it and the click reaches the row. */}
             <button
               type="button"
-              className="min-w-0 truncate rounded-sm text-left font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="min-w-0 scroll-mt-12 truncate rounded-sm text-left font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
               title={name}
             >
               {name}
@@ -239,11 +266,16 @@ export function ArtifactListRow({
                 type="button"
                 variant="ghost-muted"
                 size="icon-toolbar"
-                className="justify-self-end"
+                className="scroll-mt-12 justify-self-end"
                 aria-label={t('auto.components.artifacts.actions', 'Artifact actions')}
+                aria-busy={deleting || undefined}
                 onClick={(event) => event.stopPropagation()}
               >
-                <MoreHorizontal className="size-4" />
+                {deleting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <MoreHorizontal className="size-4" />
+                )}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">

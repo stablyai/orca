@@ -1,3 +1,4 @@
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
 import type {
   TerminalIdentityRawInputs,
@@ -59,6 +60,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   ): TerminalIdentityReadContext
 
   abstract getNestedWorkerMaxDepth(): number
+  abstract readAgentStatusOfPanes(paneKeys: readonly string[]): AgentStatusIpcPayload[]
 
   protected crewRuntimeReaders(): CrewRuntimeReaders {
     return {
@@ -72,6 +74,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
       getTerminalPaneKey: this.getTerminalPaneKey.bind(this),
       getOrchestrationFleetAgentStatusSnapshot:
         this.getOrchestrationFleetAgentStatusSnapshot.bind(this),
+      readAgentStatusOfPanes: (paneKeys) => this.readAgentStatusOfPanes(paneKeys),
       createTerminalIdentityRawInputs: this.createTerminalIdentityRawInputs.bind(this),
       createTerminalIdentityReadContext: this.createTerminalIdentityReadContext.bind(this),
       orchestrationSenderNames: this.orchestrationSenderNames

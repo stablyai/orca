@@ -9,13 +9,12 @@ export function BotItemWaitCard({ text, at }: { text: string; at: number }): Rea
   const t = useTranslate()
   const title = t('bots.items.activity.waitingOn', 'Waiting on')
   return (
-    // Opaque under the tint so the Activity rail never shows through, bleeding past the column as
-    // comment cards do.
-    <div className="relative -mx-2 my-1 rounded-[10px] bg-sidebar">
+    // Opaque under the tint so the Activity rail never shows through, as comment cards are.
+    <div className="relative my-1.5 rounded-[12px] bg-sidebar">
       <div
         role="article"
         aria-label={title}
-        className="rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 pb-2 inset-ring inset-ring-border dark:bg-muted"
+        className="rounded-[12px] bg-foreground/[0.035] p-5 inset-ring inset-ring-border dark:bg-muted"
       >
         <div className="mb-1 flex min-w-0 items-center gap-x-1.5 text-xs text-muted-foreground">
           <div className="flex min-w-0 flex-auto items-center gap-2">

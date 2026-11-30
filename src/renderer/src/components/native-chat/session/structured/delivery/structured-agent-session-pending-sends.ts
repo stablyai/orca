@@ -153,6 +153,21 @@ export function clearStructuredAgentSessionPendingSends(sessionId: string): void
   }
 }
 
+/** A closed chat's recorded echoes: the host has them, and no view is left to draw them. Live and unconfirmed sends stay. */
+export function releaseRecordedStructuredAgentSessionSends(sessionId: string): void {
+  const state = sessions.get(sessionId)
+  if (!state?.entries.some((entry) => entry.phase === 'recorded')) {
+    return
+  }
+  const entries = state.entries.filter((entry) => entry.phase !== 'recorded')
+  publishStructuredAgentSessionSends(sessionId, {
+    entries: entries.length === 0 ? EMPTY_STRUCTURED_AGENT_SESSION_SENDS : entries
+  })
+  if (entries.length === 0 && state.listeners.size === 0 && state.holds === 0) {
+    sessions.delete(sessionId)
+  }
+}
+
 export function structuredAgentSessionsWithPendingSends(): string[] {
   return [...sessions.keys()]
 }

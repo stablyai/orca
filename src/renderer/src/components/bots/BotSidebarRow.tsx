@@ -17,6 +17,7 @@ import {
 } from './bot-avatar-status-badge'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import { isRowMenuKey, openRowMenuFromKeyboard } from './bot-row-keyboard-menu'
+import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
@@ -29,7 +30,7 @@ export type BotSidebarRowProps = {
   /** The avatar shows exceptions and the row's end shows working; healthy states stay unmarked. */
   status: WorktreeStatus | null
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
-  stopTip?: string | null
+  stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
   isActive: boolean
   dimmed?: boolean
