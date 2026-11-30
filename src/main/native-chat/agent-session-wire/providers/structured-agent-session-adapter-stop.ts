@@ -33,7 +33,12 @@ export type AgentSessionStopOutcome = {
 export type AgentSessionCancelOutcome = {
   cancelled: boolean
   stop?: AgentSessionStopOutcome
-  refusal?: { detail?: ProviderDiagnostic; turnNotRunning?: true; turnMayOpen?: true }
+  refusal?: {
+    detail?: ProviderDiagnostic
+    turnNotRunning?: true
+    turnMayOpen?: true
+    unsupported?: true
+  }
   turnId?: string
 }
 

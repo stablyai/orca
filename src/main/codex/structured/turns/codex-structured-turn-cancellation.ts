@@ -42,6 +42,7 @@ export async function interruptCodexTurn(input: {
       cancelled: false,
       refusal: {
         ...(detail ? { detail } : {}),
+        ...(isCodexAppServerUnsupportedError(error) ? { unsupported: true } : {}),
         ...(isCodexTurnNotRunningRefusal(error) ? { turnNotRunning: true } : {})
       }
     }

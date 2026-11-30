@@ -1,3 +1,4 @@
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -218,6 +219,16 @@ async function cancelAndNote(
     taken = outcome.cancelled
     cancelled = outcome.cancelled
     refusal = outcome.refusal
+    if (input.workerInterrupt && refusal?.unsupported) {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'stopFailed' },
+          'This chat provider does not support turn interruption.'
+        )
+      }
+    }
     stoppedTurn = outcome.turnId
     interruptFailed = refusal !== undefined && refusal.turnNotRunning !== true
     // Check work first: a live turn must never wait on queued-message withdrawal.
