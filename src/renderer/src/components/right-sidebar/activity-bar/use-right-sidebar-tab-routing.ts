@@ -37,6 +37,9 @@ export function useRightSidebarTabRouting({
   const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
   const showRightSidebarFiles = useAppStore((s) => s.showRightSidebarFiles)
   const setRightSidebarEffectiveTab = useAppStore((s) => s.setRightSidebarEffectiveTab)
+  const keepActiveTabAcrossWorkspaces = useAppStore(
+    (s) => s.settings?.keepRightSidebarTabAcrossWorkspaces === true
+  )
 
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId ?? rightSidebarRouteRequestId)
@@ -59,7 +62,8 @@ export function useRightSidebarTabRouting({
     visibleItems,
     activeFolderWorkspaceKey,
     rememberedFolderTab: requestedFolderTab ?? rememberedFolderTab,
-    leadWithFirstTab: isBotPage
+    leadWithFirstTab: isBotPage,
+    keepActiveTabAcrossWorkspaces
   })
 
   useInstalledPluginRouteReconciliation({
