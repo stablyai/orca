@@ -198,10 +198,16 @@ export function NativeChatStructuredSessionStatus(props: {
       owner.action(row, 'clear')
     }
   })
-  const workerOpen = useCallback(
-    (row: WorkerDockRowView) => openWorkerDockRow(row, target, clearWorker),
-    [target, clearWorker]
-  )
+  // A cached detail can lag its identity: its reason, and Clear with it, belong only to the
+  // settlement that detail came with.
+  const workerOpen = useLatestHandler((row: WorkerDockRowView) => {
+    const current = feed.rows.get(row.id)?.settlement === row.settlement
+    openWorkerDockRow(
+      current ? row : { ...row, reason: null },
+      target,
+      current ? clearWorker : undefined
+    )
+  })
   // An attempt that ends with no failure line (it succeeded, or was dismissed) hands focus to no
   // line: a later, unrelated failure must not take it.
   const attemptOpen = Boolean(failure) || owner.pending.size > 0
