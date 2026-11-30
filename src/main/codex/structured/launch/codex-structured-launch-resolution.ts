@@ -1,4 +1,6 @@
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
+import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
+import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -175,21 +177,24 @@ export function codexStructuredLaunchPart(
     )
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
-    const tools = await deliverHostMcpServers(
-      record.sessionId,
-      'Codex',
-      // A chat's own app-server runs under the terminal daemon (as its connection opens it).
-      await basis.toolServers(
-        !configuredProgram && process.platform !== 'win32' && deps.sharedServers?.() !== true
-      ),
-      async () => [
-        ...(await (
-          await import('../../../bots/bot-tools-codex')
-        ).readCodexInheritedToolNames(codexHome)),
-        ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
-        ...codexArgsMcpServerNames(args)
-      ]
+    // Its tools may take the daemon's front unless the run is kept on a shared server, which has
+    // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
+    const offered = await basis.toolServers(
+      !configuredProgram &&
+        process.platform !== 'win32' &&
+        codexPooledRunOf(record.sessionId) === null
     )
+    const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
+      ...(await (
+        await import('../../../bots/bot-tools-codex')
+      ).readCodexInheritedToolNames(codexHome)),
+      ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
+      ...codexArgsMcpServerNames(args)
+    ])
+    // A front only the skipped host servers needed isn't this launch's: it may share a server.
+    if (offered.front !== null && !tools.usesRelay) {
+      pinProviderRelayFront(record.sessionId, null)
+    }
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
