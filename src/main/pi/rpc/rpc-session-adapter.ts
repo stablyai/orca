@@ -10,6 +10,7 @@ import type {
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
+import { piRpcIdle, piRpcStateSchema } from './rpc-protocol'
 import { piStartExitError } from './rpc-exit-classification'
 import { compactPiRpcSession } from './rpc-compaction'
 import { buildPiRpcLaunch } from './launch/rpc-launch'
@@ -146,34 +147,39 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     return { cancelled: true, ...(turnId ? { turnId } : {}) }
   }
   awaitStoppedRequestEnd: NonNullable<StructuredAgentSessionAdapter['awaitStoppedRequestEnd']> =
-    async (id, at) => {
+    async (id, at, graceMs) => {
       const session = this.sessions.get(id)
-      const turn = session?.lane.openTurnId
       if (!session) {
-        return
+        return true
       }
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        if (turn) {
-          await Promise.race([
-            session.lane.whenTurnLeaves(turn),
-            new Promise<void>((resolve) => {
-              timer = setTimeout(resolve, Math.max(0, at + 2_000 - Date.now()))
-              timer.unref()
-            })
-          ])
+      const turn = session.lane.openTurnId
+      const deadline = at + (graceMs ?? 2_000)
+      const remaining = () => Math.max(0, deadline - Date.now())
+      if (turn) {
+        const wait = new AbortController()
+        const timer = setTimeout(() => wait.abort(), remaining())
+        timer.unref()
+        try {
+          await session.lane.whenTurnLeaves(turn, wait.signal)
+        } finally {
+          clearTimeout(timer)
         }
-      } finally {
-        clearTimeout(timer)
+      }
+      const timeoutMs = graceMs === undefined ? 1_000 : Math.min(1_000, remaining())
+      if (timeoutMs === 0) {
+        return false
       }
       try {
-        await session.connection.request('get_state', {}, { timeoutMs: 1_000 })
+        const state = await session.connection.request('get_state', {}, { timeoutMs })
+        const parsed = piRpcStateSchema.safeParse(state)
+        return parsed.success && piRpcIdle(parsed.data)
       } catch (error) {
         this.deps.logger.warn('Pi checkpoint could not be read before stopping', {
           scope: 'pi-stop-checkpoint',
           sessionId: id,
           error
         })
+        return false
       }
     }
   routePromptCancel(): { kind: 'dismiss' } {

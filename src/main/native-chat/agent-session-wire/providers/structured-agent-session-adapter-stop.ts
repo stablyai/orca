@@ -77,7 +77,7 @@ export type StructuredAgentSessionAdapterStop = {
     sessionId: string,
     stoppedAt: number,
     graceMs?: number
-  ): Promise<boolean | void>
+  ): Promise<boolean>
   /** Undefined routes through cancelTurn with the prompt. */
   routePromptCancel?(input: {
     sessionId: string

@@ -197,6 +197,7 @@ export function createQueuedRigProvider(
             ) {
               await new Promise((resolve) => setTimeout(resolve, 5))
             }
+            return !(await working(sessionId))
           }
         }
       : {})
