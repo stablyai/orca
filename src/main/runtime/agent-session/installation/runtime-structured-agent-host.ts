@@ -1,4 +1,4 @@
-import { AGY_USAGE_LIMIT_ACCOUNTS } from '../../../antigravity/agy-usage-limit-accounts'
+import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
@@ -27,9 +27,12 @@ import {
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
 
-/** agy's saved accounts share one home, so a hold also reads which one a start would use. */
-function withSavedAccounts(sources: ReturnType<typeof usageLimitAccountSources>) {
-  const { witness, ...accounts } = AGY_USAGE_LIMIT_ACCOUNTS
+/** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
+function withSavedAccounts(
+  sources: ReturnType<typeof usageLimitAccountSources>,
+  readAntigravityChatAuth: () => unknown
+) {
+  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth)
   return {
     ...sources,
     ...accounts,
@@ -96,7 +99,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           shellEnvironment: () => hostShellEnvironment(true),
           shellEnvironmentRevision: hostShellEnvironmentRevision,
           claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
-        })
+        }),
+        () => this.requireStore().getSettings().antigravityChatAuth
       )
     }
   }

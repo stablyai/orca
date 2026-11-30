@@ -37,13 +37,11 @@ import { MobileNativeChatAwaitingInputRow } from './transcript/messages/MobileNa
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
-import { useMobileNativeChatWorkerApprovalSlot } from './input/prompts/MobileNativeChatWorkerApproval'
 import {
   MobileWorkerApprovalReceiptsContext,
   useMobileWorkerApprovalReceiptPlacement
 } from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
 import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
-import { useMobileNativeChatPromptInputOwner } from './input/prompts/use-mobile-native-chat-prompt-input-owner'
 import {
   NO_COMPOSER_TRAY,
   type ComposerTrayProps
@@ -55,6 +53,7 @@ import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
 import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPromptStrip'
+import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -163,9 +162,23 @@ export function MobileNativeChatView({
   const tail = useMobileNativeChatTailFollow({ hasItems: data.length > 0, scopeKey: sendSurfaceId })
   const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier } = tail
 
-  // Lock only terminal-backed Send: it can answer an agent prompt, while drafting is harmless and structured sends queue.
-  const promptShown = !collapsedPrompt && (ask ?? permission ?? question) != null
-  const expandedPromptOwnsSend = !structuredActivityUi && promptShown
+  const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
+  const {
+    collapsed,
+    promptShown,
+    promptDeferred,
+    promptOwnsInput,
+    workerApproval,
+    notice,
+    banner
+  } = useMobileNativeChatPromptSlot(
+    { sendSurfaceId, composerScopeKey, draftKey, hasAttachments, micActive, micProcessing },
+    { ask, askKey, askRequiresTerminal, permission, promptKey, question, collapsedPrompt },
+    { workerApprovals, sendErrorMessage, onDismissSendError },
+    inputRef
+  )
+  // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
+  const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
@@ -288,32 +301,12 @@ export function MobileNativeChatView({
     t,
     turnIndicator?.afterStop
   )
-  const workerApproval = useMobileNativeChatWorkerApprovalSlot(
-    workerApprovals,
-    (ask ?? permission ?? question ?? collapsedPrompt) != null,
-    onDismissSendError ? null : sendErrorMessage
-  )
-  const promptOwnsInput = useMobileNativeChatPromptInputOwner(
-    {
-      // A collapsed structured question still holds the input: the agent waits on that answer alone.
-      promptShown: promptShown || !!collapsedPrompt?.holdsInput || workerApproval.card !== null,
-      ask,
-      askRequiresTerminal,
-      permission,
-      micActive,
-      micProcessing
-    },
-    inputRef
-  )
-  // A failed answer shows on the open card that took the composer's place; a dismissable one stays over it.
-  const onCard = promptOwnsInput && !collapsedPrompt && !onDismissSendError
-  const [notice, banner] = onCard ? [sendErrorMessage, null] : [null, sendErrorMessage]
   const emptyStateView = emptyState ? <MobileNativeChatEmptyStateView copy={emptyState} /> : null
 
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
-      <MobileNativeChatPromptStrip prompt={collapsedPrompt ?? workerApproval.strip} />
+      <MobileNativeChatPromptStrip prompt={collapsed ?? workerApproval.strip} />
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}
@@ -332,7 +325,8 @@ export function MobileNativeChatView({
         {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
-        {...{ onAnswerInTerminal, collapsedPrompt, notice }}
+        {...{ onAnswerInTerminal, notice }}
+        collapsedPrompt={collapsed}
       />
       <View style={promptOwnsInput ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer

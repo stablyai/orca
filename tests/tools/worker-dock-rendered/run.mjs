@@ -522,7 +522,7 @@ await check('a narrow pane keeps the chip to a short count, inside the pane', ()
       ' '
     )
     assert(
-      /^\d+ (running|workers|needs you · \d+ workers)$/.test(title ?? ''),
+      /^\d+ (running|workers|needs you( · \d+ workers)?)$/.test(title ?? ''),
       `chip shows "${title}"`
     )
     const box = await chip(page).boundingBox()

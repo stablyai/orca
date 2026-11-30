@@ -56,6 +56,8 @@ export function openHostLogicalClient(host: HostProfile, onLog: ConnectionLogSin
     endpointLifecycle.stop()
     closeLogical()
   }
+  logical.setHeld = (held) => endpointLifecycle.setHeld?.(held)
+  logical.notifyDemand = () => endpointLifecycle.demand?.()
   const notifyLogicalForeground = logical.notifyForeground
   logical.notifyForeground = (reason = 'focus') => {
     // Foreground nudges probe/replace; re-entering setForeground would suspend healthy relays.
