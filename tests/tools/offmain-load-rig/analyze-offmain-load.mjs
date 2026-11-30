@@ -258,7 +258,12 @@ function analyzeWindow(dir) {
       byClass[klass] = (byClass[klass] ?? 0) + durations[i] / 1000
     }
     const busy = Object.entries(byClass).filter(([klass]) => klass !== 'idle')
-    const dominant = busy.length === 0 ? 'idle' : busy.toSorted((a, b) => b[1] - a[1])[0][0]
+    const busyMs = busy.reduce((sum, [, ms]) => sum + ms, 0)
+    // Main asleep for most of the miss: no main work explains it (the wake gaps), so no busy class owns it.
+    const dominant =
+      busy.length === 0 || (byClass.idle ?? 0) >= busyMs
+        ? 'main-idle'
+        : busy.toSorted((a, b) => b[1] - a[1])[0][0]
     misses.push({
       i: key.i,
       ms: key.ms,

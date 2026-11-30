@@ -223,7 +223,7 @@ line(
   '| profile | window | keys | misses | dominant class (count) | miss ms by class (sum over runs) |'
 )
 line('|---|---|---|---|---|---|')
-const k0 = { total: 0, shell: 0, shellMs: 0, busyMs: 0 }
+const k0 = { total: 0, shell: 0, idle: 0, shellMs: 0, busyMs: 0 }
 for (const key of keys) {
   const rows = groups.get(key).filter((r) => r.analysis)
   if (rows.length === 0) {
@@ -245,6 +245,7 @@ for (const key of keys) {
   if (window !== 's10x5-stall200') {
     k0.total += misses
     k0.shell += dominant.shell ?? 0
+    k0.idle += dominant['main-idle'] ?? 0
     k0.shellMs += byClass.shell ?? 0
     k0.busyMs += Object.entries(byClass)
       .filter(([klass]) => klass !== 'idle')
@@ -261,7 +262,7 @@ for (const key of keys) {
 }
 line()
 line(
-  `K0 (all windows except the injected stall): ${k0.shell} of ${k0.total} misses dominated by shell work; shell is ${k0.busyMs ? ((k0.shellMs / k0.busyMs) * 100).toFixed(1) : 'n/a'}% of the busy main time inside miss windows.`
+  `K0 (all windows except the injected stall): ${k0.total} misses; ${k0.idle} had main asleep for most of the miss (main-idle: no main work explains them); of the other ${k0.total - k0.idle}, ${k0.shell} dominated by shell work; shell is ${k0.busyMs ? ((k0.shellMs / k0.busyMs) * 100).toFixed(1) : 'n/a'}% of the busy main time inside miss windows.`
 )
 line()
 
