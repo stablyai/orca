@@ -1,7 +1,7 @@
-import { useCallback, useImperativeHandle, useMemo, useRef } from 'react'
+import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { hasAskAnswer } from '../../../../../../shared/native-chat/input/native-chat-ask-answer'
-import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/native-chat-appearance-settings'
+import { hasAskAnswer } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
@@ -60,25 +60,40 @@ export type NativeChatMessageListHandle = {
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
-  /** Open a subagent's activity where it sits in the conversation and bring it into view. */
-  revealSubagent: (agentId: string) => void
 }
 
-/** This pane's own transcript; an unmounted pane's reveal reaches nothing. */
+/** This pane's own transcript; an unmounted pane's reveal reaches nothing, a hidden one's waits until shown. */
 export function useNativeChatRevealLatest(): {
   messageListRef: React.RefObject<NativeChatMessageListHandle | null>
   revealLatest: () => void
   captureRevealLatest: () => () => void
 } {
   const messageListRef = useRef<NativeChatMessageListHandle>(null)
+  const pendingRevealRef = useRef<{ readerWasAtEnd?: boolean } | null>(null)
   const reveal = useCallback((readerWasAtEnd?: boolean) => {
+    const messageList = messageListRef.current
+    if (!messageList) {
+      pendingRevealRef.current = { readerWasAtEnd }
+      return
+    }
     try {
-      messageListRef.current?.revealLatest(readerWasAtEnd)
+      messageList.revealLatest(readerWasAtEnd)
     } catch (error) {
       // Navigation never stops the send that asked for it.
       console.error('Could not reveal the submitted chat content', error)
     }
   }, [])
+  // Why: a chat hidden by Activity detaches its transcript, so a send it accepts meanwhile reveals once shown.
+  useLayoutEffect(() => {
+    const pending = pendingRevealRef.current
+    pendingRevealRef.current = null
+    if (pending) {
+      reveal(pending.readerWasAtEnd)
+    }
+    return () => {
+      pendingRevealRef.current = null
+    }
+  }, [reveal])
   const revealLatest = useCallback(() => reveal(), [reveal])
   // A reveal that waits for the host reads the reader at the press, before the send's echo moves the end.
   const captureRevealLatest = useCallback(() => {
@@ -97,9 +112,8 @@ export function useNativeChatMessageListHandle(
     scrollToBottom,
     onSent,
     revealFindMatch,
-    slots,
-    revealSubagent
-  }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch' | 'revealSubagent'> & {
+    slots
+  }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
     beginNavigation: () => void
     scrollToBottom: (reason: 'send') => void
     /** The reader answered, whether or not the view moves. */
@@ -124,9 +138,8 @@ export function useNativeChatMessageListHandle(
       revealLatest,
       readerAtEnd,
       revealFindMatch,
-      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId),
-      revealSubagent
+      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealSubagent, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, slots]
   )
 }

@@ -28,14 +28,17 @@ const GATED_FAMILIES = [
   },
   { modules: ['@orca/process-host'], advice: { runProcessSync: PROCESS_ADVICE } },
   {
+    modules: ['@orca/process-host/native-process-spawn'],
+    advice: { execNativeFileSync: PROCESS_ADVICE, spawnNativeProcessSync: PROCESS_ADVICE }
+  },
+  {
     modules: ['src/shared/secure-storage/secure-path-windows-acl'],
     advice: { restrictWindowsPathSync: SECURE_ADVICE }
   },
   {
     modules: [
       'src/main/git/command-runner/git-exec-file',
-      'src/main/git/command-runner/git-exec-file-sync',
-      'src/main/git/runner'
+      'src/main/git/command-runner/git-exec-file-sync'
     ],
     advice: { gitExecFileSync: 'use gitExecFileAsync' }
   },

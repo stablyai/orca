@@ -1,5 +1,6 @@
 import type {
   AiVaultListResult,
+  AiVaultSession,
   AiVaultSubagentListResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { CachedAiVaultSessionTitle } from '../session-titles/session-title-file-reader'
@@ -15,12 +16,15 @@ import type {
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
-import type { ReadAiVaultFirstUserPromptArgs } from '../session-first-user-prompt-read'
+import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { SessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 
-export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 1
+export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 2
+
+// Why pages: one message for a whole history is one string the size of every session in main's heap.
+export const AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE = 200
 
 export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal'>
 
@@ -141,6 +145,8 @@ export type AiVaultServiceChildMessage =
   | { type: 'error'; id: number; message: string; retryable: boolean }
   | { type: 'invalidated'; generation: number }
   | { type: 'progress'; id: number; work: AiVaultScanWork }
+  // A scan's sessions arrive in pages before its result, which then carries none.
+  | { type: 'sessions'; id: number; sessions: AiVaultSession[] }
 
 /** Keep interactive requests from queueing behind scans and title reads. */
 export function aiVaultServiceLane(operation: AiVaultServiceOperation): AiVaultServiceLane {
@@ -183,6 +189,9 @@ export function isAiVaultServiceChildMessage(value: unknown): value is AiVaultSe
     return (
       Number.isSafeInteger(message.id) && typeof message.work === 'object' && message.work !== null
     )
+  }
+  if (message.type === 'sessions') {
+    return Number.isSafeInteger(message.id) && Array.isArray(message.sessions)
   }
   return (message.type === 'result' || message.type === 'error') && Number.isSafeInteger(message.id)
 }

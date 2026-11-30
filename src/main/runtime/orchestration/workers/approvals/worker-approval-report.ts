@@ -1,8 +1,10 @@
 /** Approvals as Orca's own stop reports stored them. Only a row whose id is the report's stable id
  *  for that approval counts: a worker's `send` can carry any payload, but cannot choose a message id. */
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   WorkerApprovalPayloadSchema,
+  closedApproval,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
@@ -13,7 +15,6 @@ import {
   stopReportId,
   type WorkerTurnStopReportDeps
 } from '../turn-stops/worker-turn-stop-report'
-import { closedApproval } from './worker-approval'
 
 /** A Claude terminal worker's approval id; a chat worker's is its journal item id. */
 export const TERMINAL_APPROVAL_ID_PREFIX = 'apr_'
@@ -28,7 +29,7 @@ export function approvalReportId(
   return stopReportId(dispatchId, `approval:${approvalId}${kind === 'open' ? '' : `:${kind}`}`)
 }
 
-const Carrier = z.object({ approval: WorkerApprovalPayloadSchema })
+const Carrier = lazyZodSchema(() => z.object({ approval: WorkerApprovalPayloadSchema }))
 
 /** The approval a stored row carries, when Orca's own report wrote it; null for anything else. */
 export function readApprovalReport(row: {

@@ -1,49 +1,36 @@
-import { BrowserWindow, ipcMain, shell } from 'electron'
-import type { KeybindingActionId, KeybindingFileSnapshot } from '../../shared/keybindings'
+import { ipcMain, shell } from 'electron'
+import type { KeybindingActionId, KeybindingFileSnapshot } from '../../shared/keybindings/types'
 import type { KeybindingService } from '../keybindings/keybinding-service'
-import { rebuildAppMenu } from '../menu/register-app-menu'
-
-function broadcastKeybindingsChanged(snapshot: KeybindingFileSnapshot): void {
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send('keybindings:changed', snapshot)
-    }
-  }
-  rebuildAppMenu()
-}
+import { broadcastKeybindingsChanged } from '../keybindings/keybindings-broadcast'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 export function registerKeybindingHandlers(
   service: KeybindingService,
-  onChanged?: () => void
+  onChanged?: () => void,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipcMain.handle('keybindings:get', () => service.getSnapshot())
-
-  ipcMain.handle('keybindings:ensureFile', () => {
-    const snapshot = service.ensureFile()
+  // Every handler that commits a snapshot publishes it to all windows and plugins, before any
+  // shell work that could fail, so no reader keeps an older map or predicate.
+  const publish = (snapshot: KeybindingFileSnapshot): KeybindingFileSnapshot => {
     broadcastKeybindingsChanged(snapshot)
     onChanged?.()
     return snapshot
-  })
+  }
 
-  ipcMain.handle(
+  ipc.handle('keybindings:get', () => service.getSnapshot())
+
+  ipc.handle('keybindings:ensureFile', () => publish(service.ensureFile()))
+
+  ipc.handle(
     'keybindings:setAction',
-    (_event, args: { actionId: KeybindingActionId; bindings: string[] | null }) => {
-      const snapshot = service.setActionBindings(args.actionId, args.bindings)
-      broadcastKeybindingsChanged(snapshot)
-      onChanged?.()
-      return snapshot
-    }
+    (_event, args: { actionId: KeybindingActionId; bindings: string[] | null }) =>
+      publish(service.setActionBindings(args.actionId, args.bindings))
   )
 
-  ipcMain.handle('keybindings:reload', () => {
-    const snapshot = service.reload()
-    broadcastKeybindingsChanged(snapshot)
-    onChanged?.()
-    return snapshot
-  })
+  ipc.handle('keybindings:reload', () => publish(service.reload()))
 
-  ipcMain.handle('keybindings:openFile', async () => {
-    const snapshot = service.ensureFile()
+  ipc.handle('keybindings:openFile', async () => {
+    const snapshot = publish(service.ensureFile())
     const error = await shell.openPath(snapshot.path)
     if (error) {
       throw new Error(error)
@@ -51,8 +38,8 @@ export function registerKeybindingHandlers(
     return snapshot
   })
 
-  ipcMain.handle('keybindings:revealFile', () => {
-    const snapshot = service.ensureFile()
+  ipc.handle('keybindings:revealFile', () => {
+    const snapshot = publish(service.ensureFile())
     shell.showItemInFolder(snapshot.path)
     return snapshot
   })

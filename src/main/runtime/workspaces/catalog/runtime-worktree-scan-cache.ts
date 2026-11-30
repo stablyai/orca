@@ -1,17 +1,45 @@
-import type { Repo } from '../../../../shared/repo-types'
-import { isAgentScratchRepoRootPath } from '../../../../shared/agent-scratch-worktrees'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { isAgentScratchRepoRootPath } from '../../../../shared/worktree/visibility/agent-scratch-worktrees'
 import {
   getRepoRoutingConnectionId,
   getRepoSshConnectionId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
   resolveLocalProjectRuntimeForRepo,
   type ProjectRuntimeResolutionStore
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 
+import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
+
 const WORKTREE_SCAN_CACHE_TTL_MS = 30_000
 const WORKTREE_SCAN_AGENT_SCRATCH_TTL_MS = 5 * 60_000
+// Cap scan duty cycle and renderer payload churn on giant repos without slowing small repos or
+// delaying explicit invalidations on Orca worktree mutations.
+const SLOW_SCAN_DUTY_MULTIPLIER = 4
+const LARGE_REPO_MS_PER_WORKTREE = 20
+export const MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS = 60_000
+export const MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS = 120_000
+
+export function adaptiveWorktreeScanTtlMs(
+  baseTtlMs: number,
+  observation:
+    | Pick<WorktreeCatalogObservation, 'startedAt' | 'completedAt' | 'outcome'>
+    | undefined,
+  maxTtlMs: number
+): number {
+  if (!observation) {
+    return baseTtlMs
+  }
+  const durationMs = Math.max(0, observation.completedAt - observation.startedAt)
+  const worktreeCount =
+    observation.outcome.kind === 'rows' ? observation.outcome.worktrees.length : 0
+  const adaptiveMs = Math.max(
+    durationMs * SLOW_SCAN_DUTY_MULTIPLIER,
+    worktreeCount * LARGE_REPO_MS_PER_WORKTREE
+  )
+  return Math.max(baseTtlMs, Math.min(adaptiveMs, maxTtlMs))
+}
 
 export function resolveWorktreeScanRuntime(
   store: ProjectRuntimeResolutionStore,

@@ -1,5 +1,5 @@
-import { MobileFileMediaPreview } from '../MobileFileMediaPreview'
-import type { MobileFilePreviewRpcSender } from '../mobile-file-preview-operations'
+import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
+import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   FlatList,
@@ -11,31 +11,32 @@ import {
   type ListRenderItem
 } from 'react-native'
 import { Copy, MessageSquare, Send } from 'lucide-react-native'
-import { MobileSyntaxSegments } from '../../components/MobileSyntaxSegments'
+import { MobileSyntaxSegments } from '../../components/code-presentation/MobileSyntaxSegments'
 import {
   buildPlainMobileDiffSyntaxLines,
   highlightMobileCode,
   highlightMobileDiffLines,
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
-import { MobileHtmlPreview } from '../../components/MobileHtmlPreview'
-import { MobilePanZoomImage } from '../../components/MobilePanZoomImage'
-import { MobileSvgPreview } from '../../components/MobileSvgPreview'
-import { colors, pressedStyle } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
+import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
+import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { styles } from '../../session/mobile-session-styles'
-import type { DiffComment } from '../../../../src/shared/diff-comment-types'
+import { stylesSheet } from '../../session/mobile-session-styles'
+import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
 import type {
   DiffCommentActions,
   DiffSyntaxState,
   RenderableDiffLine
-} from '../../source-control/review/mobile-review-comment-state'
+} from '../../source-control/review/review-notes/mobile-review-comment-state'
 import type { FileDocState, FileSyntaxState } from './session-document-state'
-import { DiffLineRow } from '../../source-control/review/MobileSessionDiffLineRow'
-import { sendableMobileDiffComments } from '../../source-control/review/mobile-diff-comments'
-import { MobileLoadErrorState, MobileStateView } from '../../components/MobileStateView'
+import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
+import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
@@ -64,7 +65,8 @@ function FileReaderDocument({
   diffCommentActions,
   noteDraftKey
 }: FileReaderProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const syntaxLanguage = useMemo(
     () => resolveMobileSyntaxLanguage(relativePath || title, language),

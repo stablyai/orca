@@ -10,7 +10,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
 import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
 import { appendNativeChatAttachmentCache } from './native-chat-attachment-draft'
-import { formatNativeChatFileReference } from '../../../../../../shared/agent-image-paste'
+import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
@@ -22,7 +22,8 @@ import {
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
 import {
   chipScopes,
-  nativeChatPendingAttachmentScope
+  nativeChatPendingAttachmentScope,
+  pendingClipboardImages
 } from './native-chat-pending-attachment-scopes'
 
 const EMPTY: readonly NativeChatComposerImageAttachment[] = Object.freeze([])
@@ -253,10 +254,21 @@ export function settleNativeChatPendingAttachmentReferences(
   return true
 }
 
-export function clearNativeChatPendingAttachments(scopeKey: string): void {
+export function clearNativeChatPendingAttachments(
+  scopeKey: string,
+  keepClipboardImages = false
+): void {
   scopeKey = currentDraftScope(scopeKey)
-  if (pendingCache.has(scopeKey)) {
-    writePending(scopeKey, [])
+  const pending = pendingCache.get(scopeKey)
+  if (pending) {
+    writePending(
+      scopeKey,
+      keepClipboardImages
+        ? trimSettled(
+            pending.filter((chip) => !chip.pending || pendingClipboardImages.has(chip.id))
+          )
+        : []
+    )
   }
 }
 
@@ -285,10 +297,4 @@ export function dropNativeChatPendingAttachmentsOwnedBy(owner: NativeChatCompose
       pendingOwner?.workspaceId === owner.workspaceId &&
       pendingOwner.executionHostId === owner.executionHostId
   )
-}
-
-export function clearNativeChatPendingAttachmentsForTests(): void {
-  chipScopes.clear()
-  pendingCache.clear()
-  pendingOwners.clear()
 }

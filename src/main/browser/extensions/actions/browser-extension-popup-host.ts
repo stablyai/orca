@@ -5,6 +5,8 @@ import {
   isSameExtensionNavigation
 } from '../../../../shared/browser/extensions/browser-extension-url'
 import { allowPageUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
+import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
+import { markNativeBrowserPopupWindow } from '../../guest-lifecycle/popups/presentation/native-browser-popup-windows'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import {
   BROWSER_EXTENSION_POPUP_MAX,
@@ -13,6 +15,7 @@ import {
   placeBrowserExtensionPopup
 } from './browser-extension-popup-geometry'
 import { watchBrowserExtensionPopupSize } from './browser-extension-popup-size-watch'
+import { BROWSER_EXTENSION_POPUP_WINDOW_CHROME } from './browser-extension-popup-window-options'
 import {
   getBrowserExtensionMainWindow,
   presentBrowserExtensionWindow
@@ -109,16 +112,9 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
   const initial = placeBrowserExtensionPopup(anchor, BROWSER_EXTENSION_POPUP_MAX, workArea)
   const window = new BrowserWindow({
     ...initial,
+    ...BROWSER_EXTENSION_POPUP_WINDOW_CHROME,
     parent: mainWindow,
     show: false,
-    frame: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    hasShadow: true,
     webPreferences: {
       session: options.session,
       sandbox: true,
@@ -135,7 +131,9 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
     extensionId: options.extensionId
   }
   current = popup
+  markNativeBrowserPopupWindow(window)
   const contents = window.webContents
+  recordBrowserSessionInput(contents)
   contents.on('will-prevent-unload', allowPageUnload)
 
   // Why measure in the page: preferred-size-changed only reports while the window paints, and its
@@ -188,7 +186,7 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
     void watchSize().then(() => {
       if (!window.isDestroyed()) {
         presented = true
-        presentBrowserExtensionWindow(window, true)
+        presentBrowserExtensionWindow(window, 'focused')
       }
     })
   })

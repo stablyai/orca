@@ -1,8 +1,9 @@
 import { globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
 import { normalizePath, transformWithOxc, type Plugin } from 'vite'
-import { configDefaults, defaultExclude, defineConfig } from 'vitest/config'
+import { configDefaults, defaultExclude, defineConfig, type ViteUserConfig } from 'vitest/config'
 import {
   UNIT_INCLUDE,
   UNIT_EXCLUDE,
@@ -13,24 +14,62 @@ import { filesSafeToShareWorker } from './scripts/test-runtime/execution-policy/
 import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-signing-env.mjs'
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
-import { nodeRuntimePool } from './scripts/test-runtime/node-worker/vitest-node-runtime-pool'
+import { nodeRuntimePool } from './scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts'
 import { readRunFilters } from './scripts/test-runtime/execution-policy/vitest-run-filters.mjs'
 import { createWorkspaceSourceResolver } from './scripts/workspace/source-exports/workspace-source-exports.mjs'
-import { moduleCacheResolutionKey } from './scripts/test-runtime/module-cache/vitest-module-cache-resolution-key'
-import { vitestReactCompiler } from './build-plugins/vitest-react-compiler'
+import { moduleCacheResolutionKey } from './scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'
+import { vitestReactCompiler } from './build-plugins/vitest-react-compiler.ts'
 
 const nodeRuntimeInclude = process.versions.bun
   ? getNodeRuntimeInclude({ filters: readRunFilters() })
   : []
 const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
-const gitEnv = gitSigningOffEnv()
+// An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
+const gitEnv = { ...gitSigningOffEnv(), ORCA_WSL_HOSTS_GATE_STATE: '' }
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
+const patchedNoTestFoundLoggers = new WeakSet<object>()
 const transforms = {
   // Auto-discovery climbs past the repo for files no in-repo tsconfig owns, into an enclosing checkout.
   tsconfig: resolve(import.meta.dirname, 'tsconfig.vitest-transform.json'),
   oxc: { exclude: [/\.js$/, phoneContractPattern] },
   plugins: [
+    {
+      // Summarize per-file worker routing arrays so filter misses do not dump ~1 MB of paths.
+      name: 'compact-no-test-found-output',
+      configureVitest({ vitest }) {
+        if (patchedNoTestFoundLoggers.has(vitest.logger)) {
+          return
+        }
+        patchedNoTestFoundLoggers.add(vitest.logger)
+        const original = vitest.logger.printNoTestFound.bind(vitest.logger)
+        vitest.logger.printNoTestFound = (filters) => {
+          const restored = vitest.projects.map((project) => {
+            const { include, exclude } = project.config
+            if (include && include.length > UNIT_INCLUDE.length) {
+              project.config.include = [`(${include.length} worker-routed files)`]
+            }
+            if (exclude && exclude.length > testOptions.exclude.length) {
+              project.config.exclude = [
+                ...testOptions.exclude,
+                `(${exclude.length - testOptions.exclude.length} worker-routed files)`
+              ]
+            }
+            return () => {
+              project.config.include = include
+              project.config.exclude = exclude
+            }
+          })
+          try {
+            original(filters)
+          } finally {
+            for (const restore of restored) {
+              restore()
+            }
+          }
+        }
+      }
+    } satisfies Plugin,
     {
       // These plain TS consumers need no Expo app configuration in root-only installs.
       name: 'phone-contract-oxc',
@@ -93,7 +132,12 @@ const testOptions = {
   env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'node' },
   server: { deps: { inline: ['zod'] } },
   // Node's storage globals and V8 retention checks require the existing child flags.
-  execArgv: ['--no-experimental-webstorage', '--expose-gc'],
+  execArgv: [
+    '--no-experimental-webstorage',
+    '--expose-gc',
+    '--require',
+    resolve('config/scripts/test-runtime/node-worker/vitest-worker-parent-exit.cjs')
+  ],
   setupFiles: UNIT_SETUP_FILES.map((file) => resolve(file)),
   include: UNIT_INCLUDE,
   exclude: balancedShards ? UNIT_EXCLUDE : defaultExclude,
@@ -126,74 +170,94 @@ const bunProject = {
     sequence: { groupOrder: 1 }
   }
 }
-// Files whose state the per-file reset can undo share one worker's module cache instead of
-// re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
-// Windows workers that keep native addons (process tree, ConPTY) across files die of heap
-// corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
-const runtimeProject = process.versions.bun ? bunProject : nodeProject
-const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
-const sharedWorkerFiles =
-  process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
-    ? []
-    : filesSafeToShareWorker(
-        process.cwd(),
-        globSync(UNIT_INCLUDE)
-          .map((file) => file.replaceAll('\\', '/'))
-          .filter((file) => !nodeRuntimeFiles.has(file)),
-        [
-          { find: '@renderer', replacement: resolve('src/renderer/src') },
-          { find: '@', replacement: resolve('src/renderer/src') }
-        ]
-      )
-const sharedProjects =
-  sharedWorkerFiles.length > 0
-    ? [
-        {
-          ...runtimeProject,
-          test: {
-            ...runtimeProject.test,
-            name: `${runtimeProject.test.name}-shared`,
-            include: sharedWorkerFiles,
-            isolate: false,
-            runner: resolve(
-              'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
-            ),
-            setupFiles: [
-              ...runtimeProject.test.setupFiles,
-              resolve('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
-            ]
-          }
-        }
-      ]
-    : []
-runtimeProject.test.exclude = [
-  ...(runtimeProject.test.exclude ?? testOptions.exclude),
-  ...sharedWorkerFiles
-]
-const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
-
-export default defineConfig({
+// Why annotated: the inferred type names Rolldown's private SourceMap binding, which a composite project cannot emit.
+export const vitestBaseConfig: ViteUserConfig = {
   ...transforms,
   test: {
     ...testOptions,
-    forceRerunTriggers: [
-      ...configDefaults.forceRerunTriggers,
-      '**/pnpm-lock.yaml',
-      '**/pnpm-workspace.yaml',
-      '**/config/**',
-      '**/patches/**',
-      '**/src/packages/**'
-    ],
-    sequence: { sequencer: balancedShards ? TimingSequencer : RuntimeSequencer },
-    ...(balancedShards
-      ? {
-          reporters: ['default', resolve('config/scripts/ci/sharding/ci-unit-timing-reporter.mjs')]
-        }
-      : {}),
-    projects,
     // A finished file's background log can lose the race with worker teardown; only that log line is lost.
     onUnhandledError: (error) =>
       !(error.name === 'EnvironmentTeardownError' && error.message.includes('"onUserConsoleLog"')),
-    ...(process.platform === 'win32' ? { maxWorkers: 4 } : {})
+    // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.
+    ...(process.platform === 'win32'
+      ? { maxWorkers: 4 }
+      : process.env.CI
+        ? {}
+        : { maxWorkers: Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2))) })
+  }
+}
+
+export default defineConfig(() => {
+  // Files whose state the per-file reset can undo share one worker's module cache instead of
+  // re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
+  // Windows workers that keep native addons (process tree, ConPTY) across files die of heap
+  // corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
+  const runtimeProject = process.versions.bun ? bunProject : nodeProject
+  const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
+  const sharedWorkerFiles =
+    process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
+      ? []
+      : filesSafeToShareWorker(
+          process.cwd(),
+          globSync(UNIT_INCLUDE, { exclude: testOptions.exclude })
+            .map((file) => file.replaceAll('\\', '/'))
+            .filter((file) => !nodeRuntimeFiles.has(file)),
+          [
+            { find: '@renderer', replacement: resolve('src/renderer/src') },
+            { find: '@', replacement: resolve('src/renderer/src') }
+          ]
+        )
+  const sharedProjects =
+    sharedWorkerFiles.length > 0
+      ? [
+          {
+            ...runtimeProject,
+            test: {
+              ...runtimeProject.test,
+              name: `${runtimeProject.test.name}-shared`,
+              include: sharedWorkerFiles,
+              isolate: false,
+              runner: resolve(
+                'config/scripts/test-runtime/execution-policy/vitest-shared-worker-setup-runner.mjs'
+              ),
+              setupFiles: [
+                ...runtimeProject.test.setupFiles,
+                resolve(
+                  'config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs'
+                )
+              ]
+            }
+          }
+        ]
+      : []
+  runtimeProject.test.exclude = [
+    ...(runtimeProject.test.exclude ?? testOptions.exclude),
+    ...sharedWorkerFiles
+  ]
+  const projects = [...(process.versions.bun ? [bunProject] : []), nodeProject, ...sharedProjects]
+
+  return {
+    ...vitestBaseConfig,
+    test: {
+      ...vitestBaseConfig.test,
+      forceRerunTriggers: [
+        ...configDefaults.forceRerunTriggers,
+        '**/pnpm-lock.yaml',
+        '**/pnpm-workspace.yaml',
+        '**/config/**',
+        '**/patches/**',
+        '**/src/packages/**'
+      ],
+      sequence: { sequencer: balancedShards ? TimingSequencer : RuntimeSequencer },
+      ...(balancedShards
+        ? {
+            reporters: [
+              'default',
+              resolve('config/scripts/ci/sharding/ci-unit-timing-reporter.mjs')
+            ]
+          }
+        : {}),
+      projects
+    }
   }
 })

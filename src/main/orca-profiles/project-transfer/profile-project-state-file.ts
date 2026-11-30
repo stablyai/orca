@@ -1,19 +1,28 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { getDefaultPersistedState, getDefaultWorkspaceSession } from '../../../shared/constants'
-import { projectHostSetupProjectionFromRepos } from '../../../shared/project-host-setup-projection'
+import {
+  getDefaultPersistedState,
+  getDefaultWorkspaceSession
+} from '../../../shared/orca-profiles/constants'
+import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
 import {
   normalizeProjectHostSetupRows,
   normalizeProjectRows
-} from '../../../shared/project-catalog-row-normalization'
-import { carryProjectStateThroughIdentityChange } from '../../../shared/project-identity-succession'
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { Project, ProjectHostSetup } from '../../../shared/project-types'
-import type { Repo } from '../../../shared/repo-types'
+} from '../../../shared/project/catalog/project-catalog-row-normalization'
+import { carryProjectStateThroughIdentityChange } from '../../../shared/project/catalog/project-identity-succession'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { SparsePreset } from '../../../shared/worktree/create-types'
-import type { RetiredNameRegistry } from '../../../shared/worktree/retired-name-registry'
+import type { RetiredNameRegistry } from '../../../shared/worktree/naming/retired-name-registry'
 import '../profile-index-store'
+import {
+  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  TELEMETRY_ONLY_PROFILE_COHORT_SEEDS,
+  isTelemetryOnlyProfile,
+  newProfileSeededState
+} from '../../persistence/loading-store/profile-loading/new-profile-cohort-seeds'
 import { getOrcaProfileDataFile, getOrcaProfileStateDatabaseFile } from '../profile-storage-paths'
 import {
   importProfileStateJson,
@@ -108,7 +117,7 @@ export function readProfileStateWithRevision(
 
 function parseProfileState(rawJson: string | undefined): PersistedState {
   if (rawJson === undefined) {
-    return structuredClone(getDefaultPersistedState(homedir()))
+    return structuredClone(newProfileSeededState())
   }
   return normalizeProfileProjectState(parseProfileStateRoot(rawJson))
 }
@@ -118,9 +127,17 @@ export function normalizeProfileProjectState(parsed: Partial<PersistedState>): P
   const {
     uiLanguagePortugueseMigrationApplied: _migrationApplied,
     nestedWorkerMaxDepthDefaultedToFour: _depthMigrated,
+    nativeChatAutoContinueAfterUsageLimitDefaultedOn: _autoContinueMigrated,
     artifactSharingEnabled: _artifactSharingEnabled,
+    // The loader derives floatingTerminalEnabled from these two and the cohort, so a missing value
+    // must stay missing instead of becoming the new default's false.
+    floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
+    floatingTerminalEnabled: _floatingTerminalEnabled,
     ...settingsDefaults
   } = defaults.settings
+  // Whole-root provenance: only a never-loaded secondary profile is new.
+  const telemetryOnly = isTelemetryOnlyProfile(parsed)
+  const cohortSeeds = telemetryOnly ? TELEMETRY_ONLY_PROFILE_COHORT_SEEDS : {}
   return rebuildRepoBackedProjectState({
     ...defaults,
     ...parsed,
@@ -142,10 +159,14 @@ export function normalizeProfileProjectState(parsed: Partial<PersistedState>): P
     worktreeMeta: recordOrEmpty(parsed.worktreeMeta),
     worktreeLineageById: recordOrEmpty(parsed.worktreeLineageById),
     workspaceLineageByChildKey: recordOrEmpty(parsed.workspaceLineageByChildKey),
-    settings: isRecord(parsed.settings)
-      ? { ...settingsDefaults, ...parsed.settings }
-      : settingsDefaults,
-    ui: isRecord(parsed.ui) ? { ...defaults.ui, ...parsed.ui } : defaults.ui,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: floatingTerminalEnabled may stay absent; the loader re-derives it on first load.
+    settings: (isRecord(parsed.settings)
+      ? { ...settingsDefaults, ...cohortSeeds, ...parsed.settings }
+      : { ...settingsDefaults, ...cohortSeeds }) as PersistedState['settings'],
+    ui: {
+      ...defaults.ui,
+      ...(telemetryOnly ? NEW_PROFILE_WORKTREE_CARD_NOTICES : recordOrEmpty(parsed.ui))
+    },
     githubCache: isRecord(parsed.githubCache)
       ? {
           pr: recordOrEmpty(parsed.githubCache.pr),

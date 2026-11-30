@@ -1,5 +1,6 @@
 import { BrowserPane } from '../browser/BrowserPane'
 import { FloatingWorkspacePane } from '../floating-workspaces/FloatingWorkspacePane'
+import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { MobileEmulatorSettingsPane } from '../mobile/emulator/MobileEmulatorSettingsPane'
 import { QuickCommandsPane } from '../quick-commands/QuickCommandsPane'
 import { TerminalPane } from '../terminal/TerminalPane'
@@ -7,6 +8,7 @@ import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsRenderContext } from './settings-render-context'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 export function renderTerminalSettingsSection(
   context: SettingsRenderContext,
@@ -16,7 +18,6 @@ export function renderTerminalSettingsSection(
   return (
     <SettingsSection
       id="terminal"
-      grouped
       title={t('auto.components.settings.Settings.3de4bbb841', 'Terminal')}
       description={t(
         'auto.components.settings.Settings.b79b5b31e9',
@@ -59,10 +60,12 @@ export function renderQuickCommandsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('quick-commands')}
     >
       {view.isSectionMounted('quick-commands') ? (
-        <QuickCommandsPane
-          settings={model.settings}
-          addCommandIntentSignal={model.quickCommandAddIntentSignal}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <QuickCommandsPane
+            settings={model.settings}
+            addCommandIntentSignal={model.quickCommandAddIntentSignal}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )
@@ -76,7 +79,6 @@ export function renderBrowserSettingsSection(
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="browser"
-      grouped
       title={t('auto.components.settings.Settings.c46215ea03', 'Browser')}
       description={t(
         'auto.components.settings.Settings.ad9788036f',
@@ -103,7 +105,6 @@ export function renderMobileEmulatorSettingsSection(
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="mobile-emulator"
-      grouped
       title={t('auto.components.settings.Settings.129ae9859c', 'Mobile emulator')}
       description={t(
         'auto.components.settings.Settings.01f9d36292',
@@ -124,8 +125,12 @@ export function renderMobileEmulatorSettingsSection(
 export function renderFloatingWorkspaceSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
-): React.JSX.Element {
+): React.JSX.Element | null {
   const { model, navigation, view } = context
+  // Same frozen cohort as the nav entry, so the section and its nav row never disagree.
+  if (!isFloatingWorkspaceInSettings(model.settings)) {
+    return null
+  }
   return (
     <SettingsSection
       id="floating-workspace"

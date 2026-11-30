@@ -1,12 +1,15 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import type { Project } from '../../../../shared/project-types'
+import type { Project } from '../../../../shared/project/project-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
 import { getProjectSetupRuntimeTarget } from './project-host-routing'
-import { mergeUpdatedProjectCompatibilityProject } from '../../../../shared/project-compatibility-merge'
-import { normalizeProjectRow } from '../../../../shared/project-catalog-row-normalization'
+import {
+  getReposById,
+  mergeUpdatedProjectCompatibilityProject
+} from '../../../../shared/project/catalog/project-compatibility-merge'
+import { normalizeProjectRow } from '../../../../shared/project/catalog/project-catalog-row-normalization'
 
 export function createProjectUpdateActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -37,7 +40,12 @@ export function createProjectUpdateActions(
         set((state) => ({
           projects: state.projects.map((project) =>
             project.id === projectId
-              ? mergeUpdatedProjectCompatibilityProject(project, normalizedProject, updates)
+              ? mergeUpdatedProjectCompatibilityProject(
+                  project,
+                  normalizedProject,
+                  updates,
+                  getReposById(state.repos)
+                )
               : project
           ),
           folderWorkspacePathStatuses: {}

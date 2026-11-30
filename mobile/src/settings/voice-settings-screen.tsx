@@ -1,40 +1,34 @@
 import { useCallback, useRef, useState } from 'react'
-import { Text } from 'react-native'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { View } from 'react-native'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
-import { MobileStateView } from '../components/MobileStateView'
-import { voiceSettingsStyles as styles } from './voice-settings-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { MobileStateView } from '../components/feedback/MobileStateView'
+import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { PickerModal } from '../components/sheets/PickerModal'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'
-import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
-import { VoiceModelList } from '../components/VoiceModelList'
+import { VoiceModelList } from '../dictation/setup/VoiceModelList'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
+  DictationHostUpdateError,
   isModelInFlight,
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
-import { MobileSwitch } from '../components/MobileSwitch'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
   dictationShortcutMode,
   dictationShortcutModeSettings
-} from '../../../src/shared/dictation-shortcut-mode'
+} from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
-import { VoiceTranscribeOnSection, voiceTranscribeOnShown } from './voice-transcribe-on-section'
+import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
+import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
 
 const POLL_INTERVAL_MS = 1500
-
-function dictationModes(t: Translate, offersAuto: boolean) {
-  const toggle = {
-    value: 'toggle',
-    label: t('settings.voiceSettingsScreen.toggleMode', 'Toggle')
-  } as const
-  const hold = { value: 'hold', label: t('settings.voiceSettingsScreen.holdMode', 'Hold') } as const
-  const auto = { value: 'auto', label: t('settings.voiceSettingsScreen.autoMode', 'Auto') } as const
-  return offersAuto ? [auto, hold, toggle] : [toggle, hold]
-}
 
 type ModelBusyAction = { modelId: string; type: 'download' | 'select' | 'delete' }
 type VoiceSettingsError =
@@ -68,28 +62,37 @@ function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | nul
 
 export default function VoiceSettingsScreen({
   operations,
+  hostId,
+  hostName,
   connecting = false,
   focused,
   onBack
 }: {
   operations: VoiceSettingsOperations | null
+  /** The computer whose dictation this edits, for the update notice when its Orca is too old. */
+  hostId?: string
+  /** The computer whose dictation this edits; shown so it's never changed silently. */
+  hostName?: string
   /** A paired desktop is still dialing, so the screen is loading rather than unpaired. */
   connecting?: boolean
   focused: boolean
   onBack: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [loading, setLoading] = useState(true)
   // A read clears only its own failure, so a background re-read cannot hide why a change failed.
   const [loadError, setLoadError] = useState<VoiceSettingsError | null>(null)
+  // The computer's Orca predates voice settings from a phone: the shared update notice says so.
+  const [hostTooOld, setHostTooOld] = useState(false)
   const [error, setError] = useState<VoiceSettingsError | null>(null)
   const [busyAction, setBusyAction] = useState<ModelBusyAction | null>(null)
   const requestEpoch = useRef(0)
   const pendingChanges = useRef(0)
   const rereadWhenSettled = useRef(false)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
+  const [modePickerOpen, setModePickerOpen] = useState(false)
   const refresh = useCallback(async (): Promise<boolean | undefined> => {
     if (!operations) {
       return false
@@ -108,10 +111,12 @@ export default function VoiceSettingsScreen({
       }
       setSetup(next)
       setLoadError(null)
+      setHostTooOld(false)
       return next.models.some(isModelInFlight)
     } catch (err) {
       if (epoch === requestEpoch.current) {
         setLoadError(err instanceof Error ? { message: err.message } : 'loadFailed')
+        setHostTooOld(err instanceof DictationHostUpdateError)
       }
       return undefined
     } finally {
@@ -263,30 +268,58 @@ export default function VoiceSettingsScreen({
   const showLoading = operations ? loading && setup === null : connecting
   const footerError = errorMessage ?? loadErrorMessage
 
+  const modes = dictationModes(t, offersAuto)
+  const mode = setup ? (offersAuto ? dictationShortcutMode(setup) : setup.dictationMode) : undefined
+  const dictationTitle = t('settings.voiceSettingsScreen.dictation', 'Dictation')
+
   return (
     <SettingsScreen
       title={t('settings.voiceSettingsScreen.title', 'Voice')}
       onBack={onBack}
       fillContent={showLoading}
       overlays={
-        <BottomDrawer visible={modelDrawerOpen} onClose={() => setModelDrawerOpen(false)}>
-          <Text style={styles.drawerTitle}>
-            {t('settings.voiceSettingsScreen.speechModel', 'Speech Model')}
-          </Text>
-          {setup ? (
-            <VoiceModelList
-              setup={setup}
-              disabled={false}
-              busyAction={busyAction}
-              onUseModel={(m) => void handleUseModel(m)}
-              onDownload={(m) => void handleDownload(m)}
-              onDelete={(m) => void handleDelete(m)}
+        <>
+          <PickerModal
+            visible={modePickerOpen}
+            title={t('settings.voiceSettingsScreen.mode', 'Mode')}
+            subtitle={hostName}
+            options={modes}
+            selected={mode ?? ''}
+            onSelect={(next) => {
+              if (isDictationShortcutMode(next)) {
+                void configure(dictationShortcutModeSettings(next))
+              }
+            }}
+            onClose={() => setModePickerOpen(false)}
+          />
+          <BottomDrawer visible={modelDrawerOpen} onClose={() => setModelDrawerOpen(false)}>
+            <SheetHeader
+              title={t('settings.voiceSettingsScreen.model', 'Model')}
+              subtitle={hostName}
+              onClose={() => setModelDrawerOpen(false)}
             />
-          ) : null}
-        </BottomDrawer>
+            {setup ? (
+              <View style={styles.models}>
+                <VoiceModelList
+                  setup={setup}
+                  disabled={false}
+                  busyAction={busyAction}
+                  onUseModel={(m) => void handleUseModel(m)}
+                  onDownload={(m) => void handleDownload(m)}
+                  onDelete={(m) => void handleDelete(m)}
+                />
+                <SettingsNote>
+                  {t(
+                    'settings.voiceSettingsScreen.swipeToDelete',
+                    'Swipe a downloaded model left to delete it.'
+                  )}
+                </SettingsNote>
+              </View>
+            ) : null}
+          </BottomDrawer>
+        </>
       }
     >
-      <VoiceTranscribeOnSection />
       {showLoading ? (
         <MobileStateView
           loading
@@ -299,6 +332,18 @@ export default function VoiceSettingsScreen({
             'Connect to a desktop to manage voice settings.'
           )}
         </SettingsNote>
+      ) : setup === null && hostTooOld ? (
+        <SettingsSection first>
+          <HostUpdateNotice
+            variant="row"
+            {...(hostId ? { hostId } : {})}
+            {...(hostName ? { hostName } : {})}
+            feature={t(
+              'settings.voiceSettingsScreen.hostUpdateFeature',
+              'Voice settings need a newer version.'
+            )}
+          />
+        </SettingsSection>
       ) : setup === null ? (
         <SettingsNote error>
           {loadErrorMessage ??
@@ -307,72 +352,68 @@ export default function VoiceSettingsScreen({
       ) : (
         <>
           <SettingsSection
-            first={!voiceTranscribeOnShown()}
-            title={t('settings.voiceSettingsScreen.dictationHeading', 'DICTATION')}
-            // The segmented control leaves the mode row no room for two lines of explanation.
+            first
             footer={
-              offersAuto
-                ? t(
-                    'settings.voiceSettingsScreen.dictationModeWithAutoDescription',
-                    'Auto: tap to start and stop; on your computer, holding the shortcut records until you let go. Hold: dictate while held. Toggle: press once to start, again to stop.'
-                  )
+              enabled
+                ? undefined
                 : t(
-                    'settings.voiceSettingsScreen.dictationModeDescription',
-                    'Toggle: press once to start, again to stop. Hold: dictate while held.'
+                    'settings.voiceSettingsScreen.dictationOffFooter',
+                    'Talk instead of typing in chats and terminals.'
                   )
             }
           >
             <ListRow
               key="enabled"
-              title={t('settings.voiceSettingsScreen.enableDictation', 'Enable Voice Dictation')}
-              subtitle={t(
-                'settings.voiceSettingsScreen.dictationDescription',
-                'Dictate text into any focused pane on your desktop.'
-              )}
+              title={dictationTitle}
+              subtitle={
+                hostName
+                  ? t('settings.voiceSettingsScreen.runsOn', 'Runs on {{name}}', {
+                      name: hostName
+                    })
+                  : undefined
+              }
               accessory={
                 <MobileSwitch
                   testID="voice-enabled"
-                  accessibilityLabel={t(
-                    'settings.voiceSettingsScreen.enableDictation',
-                    'Enable Voice Dictation'
-                  )}
+                  accessibilityLabel={dictationTitle}
                   value={enabled}
                   onValueChange={(enabled) => void configure({ enabled })}
                 />
               }
             />
-            <ListRow
-              key="mode"
-              title={t('settings.voiceSettingsScreen.dictationMode', 'Dictation Mode')}
-              disabled={!enabled}
-              accessory={
-                <MobileSegmentedControl
-                  segments={dictationModes(t, offersAuto)}
-                  selected={offersAuto ? dictationShortcutMode(setup) : setup.dictationMode}
-                  onSelect={(mode) => void configure(dictationShortcutModeSettings(mode))}
-                  testIDPrefix="voice-mode-"
-                  disabled={!enabled}
-                />
-              }
-            />
           </SettingsSection>
 
-          <SettingsSection
-            title={t('settings.voiceSettingsScreen.speechModelHeading', 'SPEECH MODEL')}
-            footer={footerError ? <SettingsNote error>{footerError}</SettingsNote> : undefined}
-          >
-            <ListRow
-              key="model"
-              title={t('settings.voiceSettingsScreen.speechModel', 'Speech Model')}
-              subtitle={selectedModelLabel}
-              navigates
-              disabled={!enabled}
-              testID="voice-model-picker"
-              onPress={() => setModelDrawerOpen(true)}
-            />
-          </SettingsSection>
+          {enabled ? (
+            <SettingsSection
+              footer={footerError ? <SettingsNote error>{footerError}</SettingsNote> : undefined}
+            >
+              <ListRow
+                key="mode"
+                title={t('settings.voiceSettingsScreen.mode', 'Mode')}
+                value={modes.find((option) => option.value === mode)?.label}
+                navigates
+                testID="voice-mode"
+                onPress={() => setModePickerOpen(true)}
+              />
+              <ListRow
+                key="model"
+                title={t('settings.voiceSettingsScreen.model', 'Model')}
+                value={selectedModelLabel}
+                navigates
+                testID="voice-model-picker"
+                onPress={() => setModelDrawerOpen(true)}
+              />
+            </SettingsSection>
+          ) : footerError ? (
+            <SettingsNote error>{footerError}</SettingsNote>
+          ) : null}
         </>
       )}
+      <VoiceTranscribeOnSection />
     </SettingsScreen>
   )
 }
+
+const stylesSheet = themedStyleSheet(() => ({
+  models: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }
+}))

@@ -1,5 +1,8 @@
 import type { Socket } from 'node:net'
-import { encodeNdjson, NDJSON_MAX_LINE_BYTES } from '../../../../shared/main-process-ndjson-framer'
+import {
+  encodeNdjson,
+  NDJSON_MAX_LINE_BYTES
+} from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming
@@ -17,7 +20,9 @@ import { startResponsiveDeadline } from './daemon-responsive-deadline'
 export type DaemonHelloRequest = {
   socket: Socket
   token: string
-  role: 'control' | 'stream'
+  role: 'control' | 'stream' | 'tool-relay'
+  /** `tool-relay` only: the held front connection this one answers. */
+  frontConnectionId?: string
   timeoutMs: number
   protocolVersion: number
   clientId: string
@@ -32,6 +37,7 @@ export type DaemonHelloOutcome = {
   streamFraming: DaemonStreamFraming
   /** Null for a daemon that predates reporting it, whose emulators resize as xterm does. */
   resizeModel: string | null
+  visibleProjectionSnapshots: boolean
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
 }
@@ -47,6 +53,9 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
       token,
       clientId,
       role,
+      ...(request.frontConnectionId !== undefined
+        ? { frontConnectionId: request.frontConnectionId }
+        : {}),
       ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {})
     }
 
@@ -111,7 +120,14 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             typeof response.resizeModel === 'string' && response.resizeModel.length > 0
               ? response.resizeModel
               : null
-          finish(undefined, { identity, streamFraming, resizeModel, remainder })
+          finish(undefined, {
+            identity,
+            streamFraming,
+            resizeModel,
+            visibleProjectionSnapshots:
+              role === 'control' && response.visibleProjectionSnapshots === true,
+            remainder
+          })
         } else {
           finish(
             new DaemonProtocolError(addNodePtyRecoveryHint(response.error ?? 'Hello rejected'))
@@ -141,6 +157,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
   if (!value || typeof value !== 'object') {
     return null
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only optional unknown fields are projected after the object check; values are validated below.
   const identity = value as {
     pid?: unknown
     startedAtMs?: unknown
@@ -148,6 +165,11 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     entryPath?: unknown
     appVersion?: unknown
     spawnerExecPath?: unknown
+    providerSpawn?: unknown
+    providerRelay?: unknown
+    providerRelayKeep?: unknown
+    providerRelayAcks?: unknown
+    toolRelayFront?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -161,6 +183,13 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     return null
   }
   return {
+    ...(identity.providerSpawn === true ? { providerSpawn: true as const } : {}),
+    ...(identity.providerRelay === true ? { providerRelay: true as const } : {}),
+    ...(identity.providerRelay === true && identity.providerRelayKeep === true
+      ? { providerRelayKeep: true as const }
+      : {}),
+    ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
+    ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,

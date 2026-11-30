@@ -11,7 +11,7 @@ import {
 } from './profile-state-database-schema'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import '../../../../shared/profile-state-storage-paths'
+import '../../../../shared/orca-profiles/profile-state-storage-paths'
 import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
 import {
   verifyEmptyProfileStateSchema,
@@ -194,13 +194,15 @@ function configureProfileStatePragmas(db: Database.Database): void {
   if (typeof journalMode !== 'string' || journalMode.toLowerCase() !== 'wal') {
     throw new Error(`Profile state database does not support WAL (mode: ${String(journalMode)})`)
   }
-  db.pragma(`busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS}`)
-  db.pragma('foreign_keys = ON')
   // User state needs FULL durability; macOS checkpoints also need F_FULLFSYNC to flush drive caches.
-  db.pragma('synchronous = FULL')
-  db.pragma('checkpoint_fullfsync = ON')
   // Without a limit the WAL keeps the size of the largest transaction ever written.
-  db.pragma('journal_size_limit = 8388608')
+  db.exec(
+    `PRAGMA busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS};
+     PRAGMA foreign_keys = ON;
+     PRAGMA synchronous = FULL;
+     PRAGMA checkpoint_fullfsync = ON;
+     PRAGMA journal_size_limit = 8388608;`
+  )
 }
 
 function migrateProfileStateSchema(
@@ -210,6 +212,11 @@ function migrateProfileStateSchema(
 ): void {
   if (storedVersion >= PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
     return
+  }
+
+  if (storedVersion === 0) {
+    // Enable incremental vacuum before tables exist so the writer worker can return free pages.
+    db.pragma('auto_vacuum = INCREMENTAL')
   }
 
   return withProfileStateWriteTransaction(db, () => {

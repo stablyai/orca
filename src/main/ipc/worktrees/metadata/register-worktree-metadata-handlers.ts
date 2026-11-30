@@ -1,11 +1,17 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/display-name-provenance'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
+import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { notifyWorktreesChanged } from '../../worktree-remote'
-import { parseWorktreeId } from '../../worktree-logic'
+import {
+  isWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { notifyWorktreesChanged } from '../worktree-remote'
+import { parseWorktreeId } from '../paths/worktree-logic'
 import {
   writeWorktreeSortOrder,
   type WorktreeSortOrderRequest
@@ -15,7 +21,6 @@ import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   isWslMoveSourceHost,
@@ -24,16 +29,19 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
-export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): void {
+export function registerWorktreeMetadataHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { mainWindow, store, runtime } = context
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:updateMeta',
     (
       _event,
       args: {
         worktreeId: string
         executionHostId?: string
-        updates: Partial<WorktreeMeta>
+        updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
       }
     ) => {
       const executionHostId =
@@ -85,7 +93,7 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle('worktrees:listLineage', async () => {
+  ipc.handle('worktrees:listLineage', async () => {
     return {
       lineage: store.getAllWorktreeLineage(),
       workspaceLineage: store.getAllWorkspaceLineage(),
@@ -94,18 +102,33 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     }
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:updateLineage',
-    async (_event, args: { worktreeId: string; parentWorktreeId?: string; noParent?: boolean }) => {
+    async (
+      _event,
+      args: {
+        worktreeId: string
+        parentWorktreeId?: string
+        noParent?: boolean
+        ifParentWorkspace?: string
+      }
+    ) => {
+      const condition =
+        typeof args.ifParentWorkspace === 'string'
+          ? { ifParentWorkspace: args.ifParentWorkspace }
+          : {}
       await runtime.updateManagedWorktreeMeta(args.worktreeId, {
         lineage:
           args.noParent === true
-            ? { noParent: true }
+            ? { noParent: true, ...condition }
             : args.parentWorktreeId
-              ? { parentWorktree: `id:${args.parentWorktreeId}` }
+              ? { parentWorktree: `id:${args.parentWorktreeId}`, ...condition }
               : undefined
       })
-      notifyWorktreesChanged(mainWindow, parseWorktreeId(args.worktreeId).repoId)
+      // A folder workspace has no repo; the runtime already announced its folder change.
+      if (!isWorkspaceKey(args.worktreeId)) {
+        notifyWorktreesChanged(mainWindow, parseWorktreeId(args.worktreeId).repoId)
+      }
       return {
         lineage: store.getWorktreeLineage(args.worktreeId) ?? null,
         workspaceLineage: store.getWorkspaceLineage(worktreeWorkspaceKey(args.worktreeId)) ?? null
@@ -113,7 +136,7 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle('worktrees:persistSortOrder', (_event, args: WorktreeSortOrderRequest) => {
+  ipc.handle('worktrees:persistSortOrder', (_event, args: WorktreeSortOrderRequest) => {
     if (!Array.isArray(args?.orderedIds) || args.orderedIds.length === 0) {
       return
     }
@@ -125,13 +148,10 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     )
   })
 
-  ipcMain.handle(
-    'worktrees:getBranchRenameFailureOutput',
-    (_event, args: { worktreeId: string }) => {
-      if (typeof args?.worktreeId !== 'string' || args.worktreeId.length === 0) {
-        return null
-      }
-      return readBranchRenameFailureOutputForDisplay(args.worktreeId)
+  ipc.handle('worktrees:getBranchRenameFailureOutput', (_event, args: { worktreeId: string }) => {
+    if (typeof args?.worktreeId !== 'string' || args.worktreeId.length === 0) {
+      return null
     }
-  )
+    return readBranchRenameFailureOutputForDisplay(args.worktreeId)
+  })
 }
