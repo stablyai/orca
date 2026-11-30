@@ -45,14 +45,15 @@ export function AgentHookConsentRows(): React.JSX.Element | null {
     void ensureNativeDetectedAgents()
   }, [ensureNativeDetectedAgents])
   // Re-read disk whenever an answer lands here, on the card, or from another client.
-  const consent = settings?.agentHookConsent
+  // By value: settings writes republish a fresh copy of unchanged answers (each read is sync on main).
+  const consentKey = JSON.stringify(settings?.agentHookConsent ?? {})
   // While this row's own answer runs, disk isn't final yet; `change` reads once it finishes.
   const answering = useRef(false)
   useEffect(() => {
     if (!answering.current) {
       readStatuses(agentsKey, setStatuses)
     }
-  }, [consent, agentsKey])
+  }, [consentKey, agentsKey])
   useEffect(
     () => onAgentHookStatusesChanged(() => readStatuses(agentsKey, setStatuses)),
     [agentsKey]
