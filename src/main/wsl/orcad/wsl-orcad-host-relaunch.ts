@@ -132,7 +132,7 @@ export async function relaunchAsWslHost(args: {
       }
 }
 
-function terminalsRunning(liveSessions: number | null, liveRelays?: number): string {
+function terminalsRunning(liveSessions: number | null, liveRelays?: number | null): string {
   const what =
     liveSessions === null
       ? 'Orca could not count its terminals'
