@@ -20,7 +20,6 @@ import type {
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../src/shared/worktree/row-display/card-properties'
 import {
   getGroupByChoiceUpdate,
-  resolveWorkspaceGroupBy,
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_SORT_BY_CHOICES
 } from '../../../../src/shared/workspace-view/workspace-view-options'
@@ -50,8 +49,6 @@ export type MobileViewState = {
   groupBy: PersistedUIState['groupBy']
   /** Whether the desktop reports groupByHost; null until ui.get arrives or on a remembered older view. */
   groupByHostSupported?: boolean | null
-  /** The desktop's saved groupBy under Host, which Host records it was picked over. */
-  savedGroupBy?: PersistedUIState['groupBy']
   sortBy: PersistedUIState['sortBy']
   filters: FilterState
   collapsedGroups: readonly string[]
@@ -88,7 +85,7 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
 export type MobileViewPatch = Partial<
   Omit<
     MobileViewState,
-    'filters' | 'sharesOtherClientFilter' | 'newCardStyle' | 'groupByHostSupported' | 'savedGroupBy'
+    'filters' | 'sharesOtherClientFilter' | 'newCardStyle' | 'groupByHostSupported'
   >
 > & {
   filters?: Partial<FilterState>
@@ -119,7 +116,7 @@ export function buildWorkspaceViewSettingsUpdate(
 ): WorkspaceViewSettings {
   const update: WorkspaceViewSettings = {}
   if ('groupBy' in patch) {
-    Object.assign(update, getGroupByChoiceUpdate(next.groupBy, next.savedGroupBy))
+    Object.assign(update, getGroupByChoiceUpdate(next.groupBy))
     // An older desktop's strict ui.set refuses the flag, and it has nothing to clear.
     if (next.groupBy !== 'host' && next.groupByHostSupported !== true) {
       delete update.groupByHost
@@ -166,9 +163,6 @@ export function applyDesktopViewSettings(
   current: MobileViewState,
   settings: WorkspaceViewSettings
 ): MobileViewState {
-  const savedGroupBy = isGroupBy(settings.groupBy)
-    ? settings.groupBy
-    : (current.savedGroupBy ?? (current.groupBy === 'host' ? 'repo' : current.groupBy))
   // Keep renderable status groups while desktop settings hydrate with an empty catalog.
   const workspaceStatuses = settings.workspaceStatuses
     ? withDefaultWorkspaceStatuses(settings.workspaceStatuses)
@@ -190,14 +184,11 @@ export function applyDesktopViewSettings(
   return {
     // A downgraded desktop keeps the saved flag but groups by groupBy alone.
     groupBy:
-      settings.acceptsGroupByHost === false
-        ? savedGroupBy
-        : resolveWorkspaceGroupBy({
-            groupBy: savedGroupBy,
-            groupByHost: settings.groupByHost ?? current.groupBy === 'host',
-            groupByHostOver: settings.groupByHostOver
-          }),
-    savedGroupBy,
+      settings.groupByHost === true && settings.acceptsGroupByHost !== false
+        ? 'host'
+        : isGroupBy(settings.groupBy)
+          ? settings.groupBy
+          : current.groupBy,
     groupByHostSupported: settings.acceptsGroupByHost ?? current.groupByHostSupported,
     sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
     filters,

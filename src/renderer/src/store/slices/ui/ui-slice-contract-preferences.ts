@@ -38,7 +38,6 @@ export type UISlicePreferences = {
   /** The saved Group by choice; read the shown one with resolveWorkspaceGroupBy. */
   groupBy: PersistedUIState['groupBy']
   groupByHost: boolean
-  groupByHostOver: PersistedUIState['groupByHostOver']
   setGroupBy: (g: PersistedUIState['groupBy']) => void
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   setSortBy: (s: UISlicePreferences['sortBy']) => void

@@ -19,7 +19,6 @@ export type PersistedUIWriteBaseline = {
   combinedDiffFileTreeWidth: number
   groupBy: PersistedUIState['groupBy']
   groupByHost: boolean
-  groupByHostOver: PersistedUIState['groupByHostOver']
   sortBy: PersistedUIState['sortBy']
   projectOrderBy: PersistedUIState['projectOrderBy']
   showSleepingWorkspaces: boolean
@@ -57,7 +56,6 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   combinedDiffFileTreeWidth: true,
   groupBy: true,
   groupByHost: true,
-  groupByHostOver: true,
   sortBy: true,
   projectOrderBy: true,
   showSleepingWorkspaces: true,

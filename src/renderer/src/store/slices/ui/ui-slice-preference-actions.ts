@@ -54,10 +54,9 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
 
     groupBy: 'repo',
     groupByHost: false,
-    groupByHostOver: undefined,
     // Why: group keys are mode-specific, so clear them on mode switch; host:<id> keys hold in every mode.
     setGroupBy: (g) => {
-      const choice = getGroupByChoiceUpdate(g, get().groupBy)
+      const choice = getGroupByChoiceUpdate(g)
       const collapsedGroups = [...get().collapsedGroups].filter((key) => key.startsWith('host:'))
       window.api.ui.set({ ...choice, collapsedGroups }).catch(console.error)
       set({ ...choice, collapsedGroups: new Set(collapsedGroups) })

@@ -97,7 +97,6 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'combinedDiffFileTreeWidth',
   'groupBy',
   'groupByHost',
-  'groupByHostOver',
   'sortBy',
   'projectOrderBy',
   'showActiveOnly',

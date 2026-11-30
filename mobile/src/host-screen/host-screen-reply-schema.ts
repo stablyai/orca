@@ -124,7 +124,6 @@ export const hostViewSettingsSchema = z
     ui: z.looseObject({
       groupBy: salvagedOptional('groupBy', z.enum(WORKSPACE_GROUP_BY_ARMS)),
       groupByHost: salvagedOptional('groupByHost', z.boolean()),
-      groupByHostOver: salvagedOptional('groupByHostOver', z.enum(WORKSPACE_GROUP_BY_ARMS)),
       sortBy: salvagedOptional('sortBy', z.enum(WORKSPACE_SORT_BY_ARMS)),
       hideSleepingWorkspaces: salvagedOptional('hideSleepingWorkspaces', z.boolean()),
       hideDefaultBranchWorkspace: salvagedOptional('hideDefaultBranchWorkspace', z.boolean()),

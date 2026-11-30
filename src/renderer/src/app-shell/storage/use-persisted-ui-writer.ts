@@ -196,7 +196,6 @@ export function usePersistedUIWriter(): void {
       combinedDiffFileTreeWidth: s.combinedDiffFileTreeWidth,
       groupBy: s.groupBy,
       groupByHost: s.groupByHost,
-      groupByHostOver: s.groupByHostOver,
       sortBy: s.sortBy,
       projectOrderBy: s.projectOrderBy,
       showSleepingWorkspaces: s.showSleepingWorkspaces,

@@ -55,7 +55,7 @@ describe('Group by Host persistence', () => {
   it('stores Host as a flag beside the previous groupBy, which an older build still reads', async () => {
     writeDataFile(profileWithUI({ groupBy: 'pr-status' }))
     const store = createStore()
-    store.updateUI(getGroupByChoiceUpdate('host', store.getUI().groupBy))
+    store.updateUI(getGroupByChoiceUpdate('host'))
     await store.flushAsync()
 
     const reopened = await restart()
@@ -65,30 +65,17 @@ describe('Group by Host persistence', () => {
     expect(saved.groupByHost).toBe(true)
     expect(readGroupByAsOlderBuild(saved.groupBy)).toBe('pr-status')
 
-    reopened.updateUI(getGroupByChoiceUpdate('repo', reopened.getUI().groupBy))
+    reopened.updateUI(getGroupByChoiceUpdate('repo'))
     await reopened.flushAsync()
     const afterProject = await restart()
     expect(resolveWorkspaceGroupBy(afterProject.getUI())).toBe('repo')
     expect(readPersistedState().ui.groupBy).toBe('repo')
   })
 
-  it('shows a grouping an older build saved after Host was picked', async () => {
-    writeDataFile(profileWithUI({ groupBy: 'repo' }))
-    const store = createStore()
-    store.updateUI(getGroupByChoiceUpdate('host', store.getUI().groupBy))
-    await store.flushAsync()
-    await closeTestStores()
-
-    // An older build keeps the unknown flag and saves only its own pick in groupBy.
-    const saved = readPersistedState()
-    writeDataFile({ ...saved, ui: { ...saved.ui, groupBy: 'workspace-status' } })
-    expect(resolveWorkspaceGroupBy(createStore().getUI())).toBe('workspace-status')
-  })
-
   it('leaves Host when an older client picks a grouping with groupBy alone', async () => {
     writeDataFile(profileWithUI({ groupBy: 'repo' }))
     const store = createStore()
-    store.updateUI(getGroupByChoiceUpdate('host', store.getUI().groupBy))
+    store.updateUI(getGroupByChoiceUpdate('host'))
     store.updateUI({ groupBy: 'none' })
     expect(resolveWorkspaceGroupBy(store.getUI())).toBe('none')
   })
@@ -103,7 +90,7 @@ describe('Group by Host persistence', () => {
     expect(store.getUI().visibleWorkspaceHostIds).toEqual(['local', 'ssh:devbox'])
 
     // The user leaves Host; the filter still selects two hosts, and the conversion must not return.
-    store.updateUI(getGroupByChoiceUpdate('workspace-status', store.getUI().groupBy))
+    store.updateUI(getGroupByChoiceUpdate('workspace-status'))
     await store.flushAsync()
     const reopened = await restart()
     expect(resolveWorkspaceGroupBy(reopened.getUI())).toBe('workspace-status')
