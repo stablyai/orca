@@ -63,7 +63,28 @@ function projectItems(
     submissionBytesByItemId(content.submissions)
   )
   // Display metadata must not consume the envelope reserve or displace existing history.
-  return bytes <= budgetBytes ? items : content.items
+  if (bytes <= budgetBytes) {
+    return items
+  }
+  // Drop optional bot-item-note owner before ever suppressing existing question/approval receipt labels.
+  if (items.some((item) => item.body.kind === 'bot-item-note' && item.body.owner !== undefined)) {
+    const withoutNoteOwner = items.map((item) => {
+      if (item.body.kind !== 'bot-item-note' || item.body.owner === undefined) {
+        return item
+      }
+      const { owner: _owner, ...rest } = item.body
+      return { ...item, body: rest }
+    })
+    const strippedBytes = historyContentBytes(
+      withoutNoteOwner.map(measureHistoryItem),
+      content.removedItemIds,
+      submissionBytesByItemId(content.submissions)
+    )
+    if (strippedBytes <= budgetBytes) {
+      return withoutNoteOwner
+    }
+  }
+  return content.items
 }
 
 function projectPage(

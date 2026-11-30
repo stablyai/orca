@@ -19,7 +19,6 @@ import {
   projectBotItemOwnerQueuePublication,
   projectBotItemOwnerSubscribeEvent
 } from '../../../../../bots/bot-item-owner-projection'
-import { trimSubscribeEventOptionalItemOwnerForOutboundLimit } from '../../../../../native-chat/agent-session-wire/publication/subscribers/agent-session-bounded-queue'
 import { projectReceiptDeviceEvent } from './structured-agent-session-receipt-devices'
 import {
   liveTextViewerKey,
@@ -75,15 +74,13 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
         ),
       emit: (event) =>
         emit(
-          trimSubscribeEventOptionalItemOwnerForOutboundLimit(
-            projectReceiptDeviceEvent(
-              projectTurnItemEvent(
-                projectBackgroundTaskEvent(event, ctx),
-                ctx,
-                host.sessionAgent(params.sessionId)
-              ),
-              ctx
-            )
+          projectReceiptDeviceEvent(
+            projectTurnItemEvent(
+              projectBackgroundTaskEvent(event, ctx),
+              ctx,
+              host.sessionAgent(params.sessionId)
+            ),
+            ctx
           )
         ),
       end: (cause) => {

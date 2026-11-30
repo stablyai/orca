@@ -66,6 +66,51 @@ function payload(card: QueuedMessageRow): string {
   return JSON.stringify(rest)
 }
 
+const MAX_TRACKED_QUEUE_OWNER_SCOPES = 2_000
+const queueOwnerScopeStateByDb = new WeakMap<Database.Database, Map<string, boolean>>()
+
+function queueOwnerScopeKey(sessionId: string, epoch: string): string {
+  return `${sessionId}\0${epoch}`
+}
+
+function cardBodyHasItemOwner(card: QueuedMessageRow): boolean {
+  const from = card.body.from
+  return (
+    card.body.itemOwner !== undefined ||
+    (from?.orchestration?.message === 'mail-notice' && from.orchestration.itemOwner !== undefined)
+  )
+}
+
+export function journalQueueMayHaveOwnerCard(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string
+): boolean | undefined {
+  return queueOwnerScopeStateByDb.get(db)?.get(queueOwnerScopeKey(sessionId, epoch))
+}
+
+export function recordJournalQueueOwnerCardStatus(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string,
+  mayHaveOwner: boolean
+): void {
+  let map = queueOwnerScopeStateByDb.get(db)
+  if (!map) {
+    map = new Map()
+    queueOwnerScopeStateByDb.set(db, map)
+  }
+  const key = queueOwnerScopeKey(sessionId, epoch)
+  map.delete(key)
+  map.set(key, mayHaveOwner)
+  if (map.size > MAX_TRACKED_QUEUE_OWNER_SCOPES) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) {
+      map.delete(oldest)
+    }
+  }
+}
+
 export function insertJournalDomainQueueRow(
   db: Database.Database,
   target: Target,
@@ -81,6 +126,9 @@ export function insertJournalDomainQueueRow(
     commandTurnItemId(card),
     payload(card)
   )
+  if (cardBodyHasItemOwner(card)) {
+    recordJournalQueueOwnerCardStatus(db, target.sessionId, target.epoch, true)
+  }
 }
 
 /** Rewrites content or state in place; the next revision ends edit holds on the addressed one. */
@@ -107,6 +155,9 @@ export function replaceJournalDomainQueueRow(
     )
   if (replaced.changes !== 1) {
     throw new Error('journal queue card was already replaced')
+  }
+  if (cardBodyHasItemOwner(card)) {
+    recordJournalQueueOwnerCardStatus(db, target.sessionId, target.epoch, true)
   }
 }
 
