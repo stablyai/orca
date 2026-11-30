@@ -9,6 +9,7 @@ import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapsh
 
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
+const workerChangeUnsubscribeByRuntime = new WeakMap<object, () => void>()
 
 export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithPtyForegroundProcessReads {
   protected orchestrationDbPath(): string {
@@ -31,36 +32,51 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
   )
 
   readAgentOrchestrationSince(sinceRevision?: number): AgentActivityOrchestrationResult {
+    this._orchestrationDb?.flushChangeEvents()
     return this.agentOrchestrationSnapshot.since(sinceRevision)
   }
 
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
-    // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
-    db.workerStatusListener = (dispatchId, change) => {
-      this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
-      this.botDispatchChanged(dispatchId, change)
-      this.agentOrchestrationSnapshot.invalidate()
-      this.noteAgentOrchestrationChanged()
-    }
-    db.workerTerminalAutoReleaseListener = () => {
-      if (this._orchestrationDb === db) {
-        getWorkerTerminalAutoReleaseScheduler(this).rearm()
-      }
-    }
-    db.sessionWorkersListener = (sessionId) => {
-      this.notifier?.orchestrationSessionWorkersChanged?.(sessionId)
-      this.emitClientEvent({ type: 'orchestrationSessionWorkersChanged', sessionId })
-    }
-    // A paired server's changed verdict writes no row, so its readers are told here.
-    db.federatedWorkersListener = (dispatchIds) => {
-      this.botFederatedWorkersChanged(dispatchIds)
-      const sessions = new Set(
-        dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
-      )
-      for (const sessionId of sessions) {
-        db.sessionWorkersListener?.(sessionId)
-      }
-    }
+    workerChangeUnsubscribeByRuntime.get(this)?.()
+    workerChangeUnsubscribeByRuntime.set(
+      this,
+      db.onChangeEvents((events) => {
+        if (this._orchestrationDb !== db) {
+          return
+        }
+        let workerStatusChanged = false
+        let autoReleaseChanged = false
+        const changedSessions = new Set<string>()
+        for (const event of events) {
+          if (event.kind === 'workerStatus') {
+            workerStatusChanged = true
+            // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
+            this.workerTurnStopReportDeps.usageLimitStall?.retire(event.dispatchId)
+            this.botDispatchChanged(event.dispatchId, event.change)
+          } else if (event.kind === 'workerTerminalAutoRelease') {
+            autoReleaseChanged = true
+          } else if (event.kind === 'sessionWorkers') {
+            for (const sessionId of event.sessionIds) {
+              changedSessions.add(sessionId)
+            }
+          } else if (event.kind === 'federatedWorkers') {
+            // A paired server's changed verdict writes no row, so its readers are told here.
+            this.botFederatedWorkersChanged(event.dispatchIds)
+          }
+        }
+        if (workerStatusChanged) {
+          this.agentOrchestrationSnapshot.invalidate()
+          this.noteAgentOrchestrationChanged()
+        }
+        if (autoReleaseChanged) {
+          getWorkerTerminalAutoReleaseScheduler(this).rearm()
+        }
+        for (const sessionId of changedSessions) {
+          this.notifier?.orchestrationSessionWorkersChanged?.(sessionId)
+          this.emitClientEvent({ type: 'orchestrationSessionWorkersChanged', sessionId })
+        }
+      })
+    )
     db.workerAutoReleaseEnabled = () =>
       this.store?.getSettings?.()?.orchestrationWorkerAutoReleaseEnabled !== false
     if (this.store?.onSettingsChanged && !runtimesWatchingAutoReleaseSetting.has(this)) {

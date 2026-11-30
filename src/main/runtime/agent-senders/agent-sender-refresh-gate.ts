@@ -20,6 +20,13 @@ type ChatFastKey = {
   revision: number | null
 }
 
+export type PreparedGenerationRead = {
+  generation: AgentSenderGeneration | null
+  after: ReturnType<typeof readAgentSenderTriggerRevisions>
+  external: number
+  fromCache: boolean
+}
+
 /** Tracks trigger, external data_version, and identity revisions so unchanged refreshes skip pane walks and generation rebuilds. */
 export class AgentSenderRefreshGate {
   private lastGeneration: AgentSenderGeneration | null = null
@@ -136,6 +143,43 @@ export class AgentSenderRefreshGate {
     this.chatFastKey = revision !== undefined ? { listRecords, revision } : null
   }
 
+  prepareGeneration(
+    db: OrchestrationDb | null,
+    install: boolean,
+    dbTriggersUnchanged: boolean,
+    onSqlRead: () => void
+  ): PreparedGenerationRead {
+    if (!db) {
+      return { generation: null, after: null, external: -1, fromCache: true }
+    }
+    if (dbTriggersUnchanged && this.lastGeneration !== null) {
+      return {
+        generation: this.lastGeneration,
+        after: null,
+        external: this.lastExternalVersion,
+        fromCache: true
+      }
+    }
+    onSqlRead()
+    const snapshot = readAgentSenderGenerationSnapshot(db, install)
+    const after = readAgentSenderTriggerRevisions(db)
+    return {
+      generation: snapshot.generation,
+      after,
+      external: snapshot.external,
+      fromCache: false
+    }
+  }
+
+  commitGeneration(inTransaction: boolean, prepared: PreparedGenerationRead): void {
+    if (!prepared.fromCache && !inTransaction && prepared.generation !== null) {
+      this.lastGeneration = prepared.generation
+      this.lastHistoryTriggerBump = prepared.after?.history ?? -1
+      this.lastPrincipalsTriggerBump = prepared.after?.principals ?? -1
+      this.lastExternalVersion = prepared.external
+    }
+  }
+
   readGeneration(
     db: OrchestrationDb | null,
     install: boolean,
@@ -143,22 +187,9 @@ export class AgentSenderRefreshGate {
     inTransaction: boolean,
     onSqlRead: () => void
   ): AgentSenderGeneration | null {
-    if (!db) {
-      return null
-    }
-    if (dbTriggersUnchanged && this.lastGeneration !== null) {
-      return this.lastGeneration
-    }
-    onSqlRead()
-    const snapshot = readAgentSenderGenerationSnapshot(db, install)
-    if (!inTransaction) {
-      const after = readAgentSenderTriggerRevisions(db)
-      this.lastGeneration = snapshot.generation
-      this.lastHistoryTriggerBump = after?.history ?? -1
-      this.lastPrincipalsTriggerBump = after?.principals ?? -1
-      this.lastExternalVersion = snapshot.external
-    }
-    return snapshot.generation
+    const prepared = this.prepareGeneration(db, install, dbTriggersUnchanged, onSqlRead)
+    this.commitGeneration(inTransaction, prepared)
+    return prepared.generation
   }
 
   notePrincipalsCommitted(db: OrchestrationDb): void {

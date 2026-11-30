@@ -69,7 +69,7 @@ export function keepWorkerTerminalOpen(this: OrchestrationDb, paneKey: string): 
     }
     this.db.exec('COMMIT')
     if (changed > 0) {
-      this.workerTerminalAutoReleaseListener?.()
+      this.emitWorkerTerminalAutoReleaseChanged()
     }
     return changed
   } catch (error) {
@@ -105,7 +105,7 @@ export function allowWorkerTerminalAutoClose(
     }
     this.db.exec('COMMIT')
     if (changed > 0) {
-      this.workerTerminalAutoReleaseListener?.()
+      this.emitWorkerTerminalAutoReleaseChanged()
     }
     return changed
   } catch (error) {

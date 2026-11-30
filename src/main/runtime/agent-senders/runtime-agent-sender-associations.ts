@@ -15,7 +15,7 @@ import {
   type AgentSenderPrincipal
 } from './agent-sender-principals'
 import { readAgentSenderSessions } from './agent-sender-chat-sessions'
-import { AgentSenderRefreshGate } from './agent-sender-refresh-gate'
+import { AgentSenderRefreshGate, type PreparedGenerationRead } from './agent-sender-refresh-gate'
 import {
   buildChatSenderKey,
   buildTerminalSenderKey,
@@ -77,6 +77,37 @@ export class RuntimeAgentSenderAssociations {
 
   private publicationTail: Promise<void> = Promise.resolve()
   private preparedPrincipals: { values: AgentSenderPrincipal[] } | { error: unknown } | undefined
+  private preparedTerminalSnapshot:
+    | {
+        readonly db: OrchestrationDb | null
+        readonly checked: ReturnType<AgentSenderRefreshGate['check']>
+        readonly terminalFastHit: true
+      }
+    | {
+        readonly db: OrchestrationDb | null
+        readonly checked: ReturnType<AgentSenderRefreshGate['check']>
+        readonly terminalFastHit: false
+        readonly preparedGeneration: PreparedGenerationRead
+        readonly panes: Map<string, AgentSenderPane & { original: boolean }>
+        readonly terminalKey: unknown[]
+        readonly terminalChanged: boolean
+        readonly workers: AgentSenderWorkers
+        readonly workersError?: unknown
+      }
+    | undefined
+  private readyRefreshScheduled = false
+
+  /** Coalesces DB-ready refreshes into one prepared publication so `build()` never runs unprepared. */
+  scheduleDatabaseReadyRefresh(): Promise<void> {
+    if (this.readyRefreshScheduled) {
+      return this.publicationTail
+    }
+    this.readyRefreshScheduled = true
+    return this.withPreparedPublication(() => {
+      this.readyRefreshScheduled = false
+      this.build()
+    })
+  }
 
   /** Preparation may yield; the consumer owns a complete synchronous publication and delivery. */
   withPreparedPublication<T>(
@@ -95,6 +126,7 @@ export class RuntimeAgentSenderAssociations {
           )
         ) {
           this.preparedPrincipals = { values: db ? this.principals : [] }
+          this.preparedTerminalSnapshot = this.prepareTerminalSnapshot(db)
         } else {
           return this.prepareAndConsume(consume)
         }
@@ -103,6 +135,7 @@ export class RuntimeAgentSenderAssociations {
         return consume()
       } finally {
         this.preparedPrincipals = undefined
+        this.preparedTerminalSnapshot = undefined
       }
     })
     this.publicationTail = result.then(
@@ -123,12 +156,72 @@ export class RuntimeAgentSenderAssociations {
     }
     return withPreparedAgentSenderPrincipals(this.deps, cached, (prepared) => {
       this.preparedPrincipals = prepared
+      this.preparedTerminalSnapshot = this.prepareTerminalSnapshot(this.deps.getDb())
       try {
         return consume()
       } finally {
         this.preparedPrincipals = undefined
+        this.preparedTerminalSnapshot = undefined
       }
     })
+  }
+
+  private prepareTerminalSnapshot(db: OrchestrationDb | null) {
+    const install = db !== this.database
+    if (install) {
+      this.database = db
+      this.workerHistory = new AgentSenderWorkerHistory()
+      this.principalsRead = ''
+      this.principals = []
+      this.gate.resetForDatabaseChange()
+    }
+    const checked = this.gate.check(this.deps, db, install, this.failedKey.length > 0)
+    if (checked.terminalFastHit) {
+      return {
+        db,
+        checked,
+        terminalFastHit: true as const
+      }
+    }
+    const preparedGeneration = this.gate.prepareGeneration(
+      db,
+      install,
+      checked.dbTriggersUnchanged,
+      () => {
+        this.generationReads++
+      }
+    )
+    const panes = this.livePanes()
+    const terminalKey = buildTerminalSenderKey(
+      preparedGeneration.generation?.history,
+      preparedGeneration.generation?.principals,
+      checked.pairing,
+      checked.peerFingerprint,
+      panes
+    )
+    const terminalChanged =
+      !same(terminalKey, this.terminalKey) && !same(terminalKey, this.failedKey)
+    let workers: AgentSenderWorkers = { workers: [], remote: [] }
+    let workersError: unknown
+    if (terminalChanged && db) {
+      try {
+        this.historyReads++
+        workers = this.workerHistory.read(db, [...panes.values()], this.work)
+      } catch (error) {
+        workersError = error
+      }
+    }
+    return {
+      db,
+      checked,
+      terminalFastHit: false as const,
+      preparedGeneration,
+      panes,
+      terminalKey,
+      terminalChanged,
+      workers,
+      ...(workersError !== undefined ? { workersError } : {})
+    }
   }
 
   /** Display bookkeeping: a failure preserves ordinary rows but withdraws unproved workers. */
@@ -208,7 +301,15 @@ export class RuntimeAgentSenderAssociations {
    *  that kept the handle runs a fresh shell, so its old cards no longer name what runs there. */
   private refresh(): void {
     const db = this.deps.getDb()
-    const install = db !== this.database
+    const snapshot =
+      this.preparedTerminalSnapshot && this.preparedTerminalSnapshot.db === db
+        ? this.preparedTerminalSnapshot
+        : undefined
+    // Consume the prepared snapshot once so a second build() in the same turn sees settled gate state.
+    if (snapshot) {
+      this.preparedTerminalSnapshot = undefined
+    }
+    const install = !snapshot && db !== this.database
     if (install) {
       this.database = db
       this.workerHistory = new AgentSenderWorkerHistory()
@@ -216,7 +317,8 @@ export class RuntimeAgentSenderAssociations {
       this.principals = []
       this.gate.resetForDatabaseChange()
     }
-    const checked = this.gate.check(this.deps, db, install, this.failedKey.length > 0)
+    const checked =
+      snapshot?.checked ?? this.gate.check(this.deps, db, install, this.failedKey.length > 0)
     const { pairing, peerFingerprint, records } = checked
     if (checked.terminalFastHit && checked.chatFastHit) {
       return
@@ -242,28 +344,44 @@ export class RuntimeAgentSenderAssociations {
       }
       return
     }
-    const generation = this.gate.readGeneration(
-      db,
-      install,
-      checked.dbTriggersUnchanged,
-      checked.inTransaction,
-      () => {
-        this.generationReads++
+    let generation: PreparedGenerationRead['generation']
+    let panes: Map<string, AgentSenderPane & { original: boolean }>
+    let terminalKey: unknown[]
+    let terminalChanged: boolean
+    let preparedWorkers: { workers: AgentSenderWorkers; error?: unknown } | undefined
+    if (snapshot && !snapshot.terminalFastHit) {
+      this.gate.commitGeneration(checked.inTransaction, snapshot.preparedGeneration)
+      generation = snapshot.preparedGeneration.generation
+      panes = snapshot.panes
+      terminalKey = snapshot.terminalKey
+      terminalChanged = snapshot.terminalChanged
+      preparedWorkers = {
+        workers: snapshot.workers,
+        ...('workersError' in snapshot ? { error: snapshot.workersError } : {})
       }
-    )
-    const panes = this.livePanes()
-    const terminalKey = buildTerminalSenderKey(
-      generation?.history,
-      generation?.principals,
-      pairing,
-      peerFingerprint,
-      panes
-    )
-    const terminalChanged =
-      !same(terminalKey, this.terminalKey) && !same(terminalKey, this.failedKey)
+    } else {
+      generation = this.gate.readGeneration(
+        db,
+        install,
+        checked.dbTriggersUnchanged,
+        checked.inTransaction,
+        () => {
+          this.generationReads++
+        }
+      )
+      panes = this.livePanes()
+      terminalKey = buildTerminalSenderKey(
+        generation?.history,
+        generation?.principals,
+        pairing,
+        peerFingerprint,
+        panes
+      )
+      terminalChanged = !same(terminalKey, this.terminalKey) && !same(terminalKey, this.failedKey)
+    }
     try {
       if (terminalChanged) {
-        this.readTerminals(db, generation?.principals ?? '', panes, terminalKey)
+        this.readTerminals(db, generation?.principals ?? '', panes, terminalKey, preparedWorkers)
       } else if (
         db !== null &&
         generation?.principals === this.principalsRead &&
@@ -291,13 +409,21 @@ export class RuntimeAgentSenderAssociations {
     db: OrchestrationDb | null,
     principalsGeneration: string,
     panes: Map<string, AgentSenderPane & { original: boolean }>,
-    key: unknown[]
+    key: unknown[],
+    preparedWorkers?: { workers: AgentSenderWorkers; error?: unknown }
   ): void {
     let read: AgentSenderWorkers = { workers: [], remote: [] }
     try {
       if (db) {
-        this.historyReads++
-        read = this.workerHistory.read(db, [...panes.values()], this.work)
+        if (preparedWorkers) {
+          if ('error' in preparedWorkers && preparedWorkers.error !== undefined) {
+            throw preparedWorkers.error
+          }
+          read = preparedWorkers.workers
+        } else {
+          this.historyReads++
+          read = this.workerHistory.read(db, [...panes.values()], this.work)
+        }
         // Federated Dispatches and pairings name principals; worker writes never reread them.
         const pairing = this.deps.pairingGeneration()
         if (principalsGeneration !== this.principalsRead || pairing !== this.pairing) {

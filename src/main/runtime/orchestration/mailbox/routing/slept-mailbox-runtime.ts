@@ -55,6 +55,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
             if (!claimed) {
               return false
             }
+            this.syncSleepingMailWatches()
             claimedId = claimed.mailWake?.id
             const resumed =
               (await Promise.resolve(
@@ -109,6 +110,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   protected settleMailWakeAttempt(record: SleptMailRecord): void {
     if (this.mailWakeAttempts.settle(record)) {
       this.mailWakeInvocations.release(record.mailWake?.id)
+      this.syncSleepingMailWatches()
       this.publishSleepingMail({ panes: [record.paneKey] })
     }
   }
@@ -141,7 +143,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
       (host) => this.retrySleptMailboxWakes(undefined, host)
     )
     this.subscribeAgentStatusRowChanges((paneKey) => this.watchMailWakeInvocations(paneKey))
-    this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
+    this.syncSleepingMailWatches()
     this.store?.onWorkspaceSessionWritten?.((hostId) => {
       const live = () => this.store?.getWorkspaceSessionHostIds?.() ?? ['local']
       const index = this.sleepingRecordIndex
@@ -152,7 +154,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
           this.onSleepingRecordChanged(pane)
         }
         if (changed.size) {
-          this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
+          this.syncSleepingMailWatches()
           queueMicrotask(() => this.publishSleepingMail({ panes: changed }))
         }
       }
@@ -256,6 +258,12 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     )
   }
 
+  private syncSleepingMailWatches(): void {
+    const wanted = this.owesAnySleepingMail()
+    this.sleepingMailCrewWatch.sync(wanted)
+    this._orchestrationDb?.setMailReadWanted(wanted)
+  }
+
   /** Coalesces what changed into one pass: named mailboxes and panes, or every sleeping pane. */
   protected publishSleepingMail(
     scope?: { mailboxes?: Iterable<string>; panes?: Iterable<string> },
@@ -315,7 +323,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
         /* The runtime can close its database before a queued publication. */
       } finally {
         this.publishHeldWorktrees()
-        this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
+        this.syncSleepingMailWatches()
         this.sleepingMailPublicationQueued = false
         if (pending.full || pending.mailboxes.size || pending.panes.size) {
           this.publishSleepingMail({})

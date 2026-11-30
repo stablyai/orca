@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     }
     for (const leaf of this.leaves.values()) {
       this.adoptPreAllocatedHandle(leaf)
-      if (leaf.ptyId && this._orchestrationDb?.hasAnyDispatchContexts()) {
+      if (leaf.ptyId && this.orchestrationHotPath.hasAnyDispatchContexts()) {
         this.issueHandle(leaf)
       }
       const previousLeaf = previousLeaves.get(this.getLeafKey(leaf.tabId, leaf.leafId))

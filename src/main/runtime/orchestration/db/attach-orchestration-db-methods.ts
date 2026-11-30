@@ -1,5 +1,6 @@
 import { attachCrewMutationNotifications } from '../crew/crew-mutation-notifications'
 import { attachAttemptObservationStore } from './attempt-observation-store'
+import { attachBotGroupStoreDb } from './bot-groups/bot-group-store-db'
 import { attachBotRequestStore } from './bot-requests/bot-request-store'
 import { attachBotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
 import { attachBotRunResendStore } from './bot-requests/bot-run-resend-store'
@@ -12,6 +13,7 @@ import { attachDispatchProgress } from './dispatch-context/dispatch-progress'
 import { attachDispatchLinksById } from './dispatch-context/dispatch-links-by-id'
 import { attachSessionPartyRows } from './worker-terminal/session-party-rows'
 import { attachDispatchLookup } from './dispatch-context/dispatch-lookup'
+import { attachHotPathProjectionReads } from './dispatch-context/hot-path-projection-reads'
 import { attachDispatchDepth } from './dispatch-depth'
 import { attachWorkerReportSettlement } from './dispatch-context/worker-report-settlement'
 import { attachFederationRelayAck } from './federation/federation-relay-ack'
@@ -71,6 +73,7 @@ import { attachWorkerTerminalTransfer } from './worker-terminal/worker-terminal-
 
 export function attachOrchestrationDbMethods(ctor: { prototype: object }): void {
   attachAttemptObservationStore(ctor)
+  attachBotGroupStoreDb(ctor)
   attachBotRequestStore(ctor)
   attachBotConversationActsForStore(ctor)
   attachBotRunResendStore(ctor)
@@ -132,6 +135,7 @@ export function attachOrchestrationDbMethods(ctor: { prototype: object }): void 
   attachDispatchLinksById(ctor)
   attachSessionPartyRows(ctor)
   attachDispatchLookup(ctor)
+  attachHotPathProjectionReads(ctor)
   attachDispatchDepth(ctor)
   attachDispatchCompletion(ctor)
   attachDispatchProgress(ctor)

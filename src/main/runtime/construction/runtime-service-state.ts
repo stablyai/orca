@@ -8,7 +8,6 @@ import { localOrchestrationCliCommand } from '../orchestration/workers/launch/or
 import { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
-import { resolveStructuredWorkerAuthority } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { OrcaRuntimeWithAgentOrchestrationDependencies } from '../orchestration/crew/runtime-agent-orchestration-dependencies'
 import * as LazyTerminalIo from './lazy-runtime-terminal-io'
 import type { LegacyWorkerTerminalRecoveryPlan } from '../orchestration/terminal-authority/release/orchestration-legacy-worker-terminal-recovery'
@@ -45,7 +44,7 @@ import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-termi
 import type { RecentPtyOutputBuffer } from '../terminal/output/recent-pty-output-buffer'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
-import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
+import { RuntimeOrchestrationHotPathProjection } from '../orchestration/projection/runtime-orchestration-hot-path-projection'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
   protected abstract isSleptAgentLeaf(leaf: RuntimeLeafRecord): boolean
@@ -58,9 +57,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
 
   protected readonly ptyExitListenersByPtyId = new Map<string, Set<() => void>>()
 
+  protected readonly orchestrationHotPath = new RuntimeOrchestrationHotPathProjection()
+
   protected readonly terminalAgentPresence = new LazyTerminalIo.LazyRuntimeTerminalAgentPresence({
-    isLiveStructuredAgent: (handle) =>
-      Boolean(resolveStructuredWorkerAuthority(handle, this._orchestrationDb)),
+    isLiveStructuredAgent: (handle) => this.orchestrationHotPath.isLiveStructuredAgent(handle),
     getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty ?? null,
     getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf,
     getPrimaryLeaf: (ptyId) => this.getLeavesForPty(ptyId)[0] ?? null,
@@ -306,8 +306,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getDb: () => this._orchestrationDb,
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
     notify: (handle, messageType) => this.notifyMessageArrived(handle, messageType),
-    isChatMailbox: (mailbox) =>
-      typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
+    isChatMailbox: (mailbox) => this.orchestrationHotPath.isChatMailbox(mailbox),
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
     ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }

@@ -30,6 +30,11 @@ import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-cre
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-release'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+import {
+  OrchestrationDbChangeBus,
+  type DispatchWriteCollector,
+  type OrchestrationDbChangeListener
+} from './orchestration-db-change-events'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -42,28 +47,12 @@ class OrchestrationDbCore {
   // Cache Dispatch emptiness to skip per-terminal queries on 16ms graph ticks for users without orchestration.
   hasAnyDispatchContextsCache: boolean | undefined
   localMutationCallerFingerprint: string | undefined
-  // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
-  pendingMailHandBacks: MailHandBack[] = []
-  /** The runtime's wake for mail a settlement handed to a Run, called once the transaction ends. */
-  mailHandBackListener: ((handBack: MailHandBack) => void) | undefined
-  /** Told which mailboxes mail was read from, after the consuming write commits. */
-  mailReadListener: ((mailboxes: string[]) => void) | undefined
-  /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */
-  mailReadWanted: () => boolean = () => true
-  /** The runtime's auto-release timer, re-armed whenever a deadline moves. */
-  workerTerminalAutoReleaseListener: (() => void) | undefined
-  /** Told, with its id, of every change to what places or shows a Dispatch (see worker-status-notice),
-   *  by any writer; bots' chats trees and Activity re-read on it. */
+  /** Legacy test-only hook; production code subscribes via `onChangeEvents`. */
   workerStatusListener: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
-  /** Set by a crew-notified mutation while it runs, to learn which Dispatches it wrote. */
-  crewDispatchNotice: ((dispatchId: string | null, change: DispatchRowChange) => void) | undefined
-  /** Told of the creating chat session whenever one of its Dispatches or workers is written. */
-  sessionWorkersListener: ((sessionId: string) => void) | undefined
-  /** Told when a paired server's answer for these Dispatches' workers changed; no row was written. */
-  federatedWorkersListener: ((dispatchIds: readonly string[]) => void) | undefined
+  private readonly changeBus: OrchestrationDbChangeBus
+  private mailReadWantedFlag = true
   private closed = false
   private readonly closeListeners = new Set<() => void>()
-  private changedDispatchIds: Set<string> | null = null
   private workerStatusNoticeSuppressedDepth = 0
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
   workerAutoReleaseEnabled: (() => boolean) | undefined
@@ -190,6 +179,13 @@ class OrchestrationDbCore {
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
+    this.changeBus = new OrchestrationDbChangeBus({
+      isClosed: () => this.closed,
+      isInTransaction: () => this.db.isTransaction,
+      resolveCreatorSessionId: (dispatchId) =>
+        (this as unknown as OrchestrationDb).getDispatchContextById(dispatchId)
+          ?.creator_orca_session_id ?? null
+    })
     installWorkerStatusNotice(this.db, (dispatchId, change) => {
       this.idleShrink.schedule(this.getShrinkableDb)
       if (this.workerStatusNoticeSuppressedDepth > 0) {
@@ -199,13 +195,51 @@ class OrchestrationDbCore {
         revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
       }
       this.workerStatusListener?.(dispatchId, change)
-      this.crewDispatchNotice?.(dispatchId, change)
-      if (dispatchId) {
-        this.noteWorkerChanged(dispatchId)
-      }
+      this.changeBus.recordWorkerStatus(dispatchId, change)
     })
     hardenOrchestrationDatabaseFiles(dbPath)
     this.idleShrink.schedule(this.getShrinkableDb)
+  }
+
+  /** Subscribes to coalesced post-commit DB change batches. */
+  onChangeEvents(listener: OrchestrationDbChangeListener): () => void {
+    return this.changeBus.subscribe(listener)
+  }
+
+  /** Flushes queued change events synchronously when no transaction is open. */
+  flushChangeEvents(): void {
+    this.changeBus.flush()
+  }
+
+  /** Pushes whether consumers currently care about mailRead events. */
+  setMailReadWanted(wanted: boolean): void {
+    this.mailReadWantedFlag = wanted
+  }
+
+  /** Whether consuming reads should capture mailbox names for post-commit mailRead events. */
+  wantsMailReadEvents(): boolean {
+    return this.mailReadWantedFlag && this.changeBus.hasListeners()
+  }
+
+  /** Collects dispatch writes synchronously for a single DB mutation scope. */
+  withDispatchWriteCollector<T>(collector: DispatchWriteCollector, run: () => T): T {
+    return this.changeBus.withDispatchWriteCollector(collector, run)
+  }
+
+  emitMailHandBack(handBack: MailHandBack): void {
+    this.changeBus.recordMailHandBack(handBack)
+  }
+
+  emitMailRead(mailboxes: readonly string[]): void {
+    this.changeBus.recordMailRead(mailboxes)
+  }
+
+  emitWorkerTerminalAutoReleaseChanged(): void {
+    this.changeBus.recordWorkerTerminalAutoRelease()
+  }
+
+  emitFederatedWorkersChanged(dispatchIds: readonly string[]): void {
+    this.changeBus.recordFederatedWorkers(dispatchIds)
   }
 
   /** Runs a write without firing worker-status triggers (used for heartbeat-only timestamp updates). */
@@ -221,37 +255,6 @@ class OrchestrationDbCore {
     }
   }
 
-  /** After the writes that fired it, so the read sees committed rows and never runs inside a trigger;
-   *  one read per Dispatch per tick, one notice per session. */
-  private noteWorkerChanged(dispatchId: string): void {
-    if (!this.sessionWorkersListener) {
-      return
-    }
-    if (this.changedDispatchIds) {
-      this.changedDispatchIds.add(dispatchId)
-      return
-    }
-    const changed = new Set([dispatchId])
-    this.changedDispatchIds = changed
-    queueMicrotask(() => {
-      this.changedDispatchIds = null
-      if (this.closed) {
-        return
-      }
-      const db = this as unknown as OrchestrationDb
-      const sessions = new Set<string>()
-      for (const id of changed) {
-        const sessionId = db.getDispatchContextById(id)?.creator_orca_session_id
-        if (sessionId) {
-          sessions.add(sessionId)
-        }
-      }
-      for (const sessionId of sessions) {
-        this.sessionWorkersListener?.(sessionId)
-      }
-    })
-  }
-
   /** Runs once, just before the connection closes; returns its removal. */
   onClose(listener: () => void): () => void {
     this.closeListeners.add(listener)
@@ -261,6 +264,7 @@ class OrchestrationDbCore {
   close(): void {
     this.closed = true
     this.idleShrink.clear()
+    this.changeBus.clear()
     for (const listener of this.closeListeners) {
       listener()
     }

@@ -1,0 +1,261 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { OrchestrationDb } from './orchestration-db'
+import { BotGroupStore } from '../../../bots/bot-group-store'
+import { botGroupRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
+import { RuntimeOrchestrationHotPathProjection } from '../projection/runtime-orchestration-hot-path-projection'
+import { RuntimeAgentSenderAssociations } from '../../agent-senders/runtime-agent-sender-associations'
+import type { OrchestrationDbChangeEvent } from './orchestration-db-change-events'
+
+const openDbs: OrchestrationDb[] = []
+
+function openDb(): OrchestrationDb {
+  const db = new OrchestrationDb(':memory:')
+  openDbs.push(db)
+  return db
+}
+
+afterEach(() => {
+  while (openDbs.length > 0) {
+    openDbs.pop()?.close()
+  }
+})
+
+describe('OrchestrationDb PR 1 boundary seams', () => {
+  it('seals BotGroupStore SQL behind OrchestrationDb methods without exposing a raw db handle', () => {
+    const db = openDb()
+    const store = new BotGroupStore(db)
+    expect('db' in store).toBe(false)
+
+    store.put({
+      id: 'group-1',
+      name: 'Test Group',
+      folderWorkspaceId: 'folder-1',
+      members: [{ botId: 'bot-1', sessionId: 'sess-1' }],
+      createdAt: '2026-11-30T00:00:00.000Z'
+    })
+    expect(db.botGroupExists('group-1')).toBe(true)
+    expect(store.get('group-1').name).toBe('Test Group')
+
+    store.append({
+      id: 'mail:sess-1:msg-1',
+      groupId: 'group-1',
+      author: { kind: 'user' },
+      text: 'hello',
+      createdAt: '2026-11-30T00:00:00.000Z',
+      turns: [{ botId: 'bot-1', sessionId: 'sess-1', operationId: 'op-1' }]
+    })
+    expect(store.mailLine('sess-1', 'msg-1')?.id).toBe('mail:sess-1:msg-1')
+
+    const run = db.createRun({
+      objective: 'room mail',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: 'tab:coord'
+    })
+    db.insertMessage({
+      runId: run.id,
+      fromHandle: 'term_coord',
+      toHandle: botGroupRoomMailAddress('group-1'),
+      type: 'status',
+      body: 'answer',
+      threadId: 'req-1'
+    })
+    expect(db.listBotGroupIdsWithUnreadRoomMail()).toEqual(['group-1'])
+    expect(db.listUnreadBotGroupRoomMail(botGroupRoomMailAddress('group-1'))).toHaveLength(1)
+  })
+
+  it('splits auto-release claiming into list, runtime filter, and CAS commit', () => {
+    const db = openDb()
+    const run = db.createRun({
+      objective: 'auto-release split',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: 'tab:coord'
+    })
+    const makeDueWorker = (suffix: string) => {
+      const task = db.createTask({ runId: run.id, spec: `task ${suffix}` })
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: `worker-${suffix}`,
+        assigneePaneKey: `tab:leaf-${suffix}`,
+        creator: { kind: 'system' },
+        maxDepth: 2
+      })
+      const resource = db.createWorkerTerminalResourceStatement({
+        originDispatchId: dispatch.id,
+        ownerDispatchId: dispatch.id,
+        terminalHandle: `worker-${suffix}`,
+        paneKey: `tab:leaf-${suffix}`,
+        worktreeId: 'wt-1',
+        hostScope: 'local',
+        mintedByOrca: true
+      })
+      db.createStartingWorkerDispatch({
+        dispatchId: dispatch.id,
+        taskId: task.id,
+        runId: run.id,
+        agent: 'codex',
+        agentTerminalHandle: `worker-${suffix}`,
+        paneKey: `tab:leaf-${suffix}`,
+        worktreeId: 'wt-1'
+      })
+      db.completeDispatch(dispatch.id)
+      db.armWorkerTerminalAutoReleaseStatement(dispatch.id, 1_000)
+      return { dispatch, resource }
+    }
+
+    const first = makeDueWorker('1')
+    const second = makeDueWorker('2')
+    const third = makeDueWorker('3')
+    const dueNow = 10_000_000
+
+    const due = db.listDueWorkerTerminalAutoReleases(dueNow)
+    expect(due.map((row) => row.id).sort()).toEqual(
+      [first.resource.id, second.resource.id, third.resource.id].sort()
+    )
+
+    // Simulate runtime filtering: first is in-turn (suspended), second is concurrently kept/retained before commit.
+    db.suspendWorkerTerminalAutoRelease(first.resource.pane_key!)
+    db.db
+      .prepare("UPDATE worker_terminal_resources SET ownership_state = 'kept' WHERE id = ?")
+      .run(second.resource.id)
+
+    const claimed = db.commitWorkerTerminalAutoReleaseClaims(
+      [first.resource.id, second.resource.id, third.resource.id],
+      dueNow
+    )
+    expect(claimed).toBe(1)
+    expect(db.getWorkerTerminalResource(first.resource.id)?.release_state).toBe('not_requested')
+    expect(db.getWorkerTerminalResource(second.resource.id)?.release_state).toBe('not_requested')
+    expect(db.getWorkerTerminalResource(third.resource.id)?.release_state).toBe('requested')
+  })
+
+  it('batches post-commit change events and respects the mailReadWanted boolean flag', async () => {
+    const db = openDb()
+    const batches: (readonly OrchestrationDbChangeEvent[])[] = []
+    db.onChangeEvents((events) => {
+      batches.push(events)
+    })
+
+    const run = db.createRun({
+      objective: 'events',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: 'tab:coord'
+    })
+    const task = db.createTask({ runId: run.id, spec: 'worker' })
+
+    // Events inside an open transaction must not fire until after COMMIT.
+    db.db.exec('BEGIN IMMEDIATE')
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'worker-1',
+      creator: { kind: 'orca_session', sessionId: 'orca_session_id:sess-creator' },
+      maxDepth: 2
+    })
+    db.flushChangeEvents()
+    expect(batches).toEqual([])
+    db.db.exec('COMMIT')
+
+    await Promise.resolve()
+    expect(batches).toHaveLength(1)
+    expect(batches[0]?.some((e) => e.kind === 'workerStatus' && e.dispatchId === dispatch.id)).toBe(
+      true
+    )
+    expect(
+      batches[0]?.some(
+        (e) => e.kind === 'sessionWorkers' && e.sessionIds.includes('orca_session_id:sess-creator')
+      )
+    ).toBe(true)
+
+    // mailReadWanted=false suppresses mailRead events; true emits them post-commit.
+    const msg1 = db.insertMessage({
+      runId: run.id,
+      fromHandle: 'term_coord',
+      toHandle: 'worker-1',
+      type: 'status',
+      body: 'one'
+    })
+    const msg2 = db.insertMessage({
+      runId: run.id,
+      fromHandle: 'term_coord',
+      toHandle: 'worker-1',
+      type: 'status',
+      body: 'two'
+    })
+    batches.length = 0
+    db.setMailReadWanted(false)
+    db.markAsRead([msg1.id], { kind: 'orca' })
+    await Promise.resolve()
+    expect(batches.flat().some((e) => e.kind === 'mailRead')).toBe(false)
+
+    db.setMailReadWanted(true)
+    db.markAsRead([msg2.id], { kind: 'orca' })
+    await Promise.resolve()
+    expect(
+      batches.flat().some((e) => e.kind === 'mailRead' && e.mailboxes.includes('worker-1'))
+    ).toBe(true)
+  })
+
+  it('serves hot-path projection checks from memory with zero SQLite queries', async () => {
+    const db = openDb()
+    const projection = new RuntimeOrchestrationHotPathProjection()
+    projection.attach(db)
+    expect(projection.hasAnyDispatchContexts()).toBe(false)
+
+    const run = db.createRun({
+      objective: 'hot path',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: 'tab:coord'
+    })
+    const task = db.createTask({ runId: run.id, spec: 'worker' })
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'worker-1',
+      assigneePaneKey: 'tab:pane-1',
+      creator: { kind: 'system' },
+      maxDepth: 2
+    })
+    db.createWorkerTerminalResourceStatement({
+      originDispatchId: dispatch.id,
+      ownerDispatchId: dispatch.id,
+      terminalHandle: 'worker-1',
+      paneKey: 'tab:pane-1',
+      worktreeId: 'wt-1',
+      hostScope: 'local',
+      mintedByOrca: true
+    })
+    await Promise.resolve()
+
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    expect(projection.hasAnyDispatchContexts()).toBe(true)
+    expect(projection.getActiveDispatch(dispatch.id)?.assignee_handle).toBe('worker-1')
+    expect(projection.getPaneWorkerAuthority('tab:pane-1')?.dispatchId).toBe(dispatch.id)
+    expect(prepareSpy).not.toHaveBeenCalled()
+    prepareSpy.mockRestore()
+    projection.detach()
+  })
+
+  it('reads sender DB snapshot during withPreparedPublication async prep so build() executes zero SQLite queries', async () => {
+    const db = openDb()
+    const senders = new RuntimeAgentSenderAssociations({
+      getDb: () => db,
+      getLeaves: () => [],
+      getPtys: () => [],
+      getSessionRecords: () => null,
+      getTerminalPaneKey: () => null,
+      getTerminalProcessIncarnation: () => null,
+      getTerminalHandleForPaneKey: () => null,
+      getMainSurfaces: () => null,
+      peerFingerprint: () => undefined,
+      pairingGeneration: () => 0,
+      principal: () => undefined
+    })
+
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    await senders.withPreparedPublication(() => {
+      prepareSpy.mockClear()
+      const publication = senders.build()
+      expect(prepareSpy).not.toHaveBeenCalled()
+      return publication
+    })
+    prepareSpy.mockRestore()
+  })
+})

@@ -73,9 +73,7 @@ export function collectDispatchWrites<T>(
   createsNothing: boolean
 ): [T, DispatchWrites | null] {
   let writes: DispatchWrites | null = { dispatchIds: new Set(), created: new Set() }
-  const previous = db.crewDispatchNotice
-  db.crewDispatchNotice = (id, change) => {
-    previous?.(id, change)
+  const result = db.withDispatchWriteCollector((id, change) => {
     if (!writes) {
       return
     }
@@ -87,12 +85,8 @@ export function collectDispatchWrites<T>(
         writes.created.add(id)
       }
     }
-  }
-  try {
-    return [run(), writes]
-  } finally {
-    db.crewDispatchNotice = previous
-  }
+  }, run)
+  return [result, writes]
 }
 
 const party = lazyZodSchema(() => z.string().nullish())
