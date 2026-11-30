@@ -36,6 +36,12 @@ export type BotRosterEntry = {
   name: string
   agent: BotAgent
   paused: boolean
+  /** Absent on older hosts; null means the bot has no picture. */
+  avatar?: Bot['avatar']
+  avatarColor?: Bot['avatarColor']
+  avatarOutfit?: Bot['avatarOutfit']
+  avatarRevision?: Bot['avatarRevision']
+  avatarRevisionEpoch?: Bot['avatarRevisionEpoch']
   /** SOUL.md's first paragraph, cut to about 120 characters; null until the bot is set up. */
   specialty: string | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
@@ -134,13 +140,24 @@ export function botRosterFields(
     | 'telegramBots'
     | 'larkApps'
     | 'pluginAccounts'
-  >
+  > &
+    Partial<
+      Pick<
+        Bot,
+        'avatar' | 'avatarColor' | 'avatarOutfit' | 'avatarRevision' | 'avatarRevisionEpoch'
+      >
+    >
 ): Omit<BotRosterEntry, 'specialty'> {
   return {
     id: bot.id,
     name: bot.name,
     agent: bot.agent,
     paused: bot.paused,
+    avatar: bot.avatar,
+    avatarColor: bot.avatarColor,
+    avatarOutfit: bot.avatarOutfit,
+    avatarRevision: bot.avatarRevision,
+    avatarRevisionEpoch: bot.avatarRevisionEpoch,
     linked: botLinkedPlaces(bot)
   }
 }
