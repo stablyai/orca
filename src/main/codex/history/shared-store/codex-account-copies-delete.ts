@@ -44,14 +44,9 @@ export function putBack(
   }
 }
 
-// Copies found to differ, noted once per home when its batches are done, not once per batch.
-const keptThisRun = new Map<string, KeptCopies>()
-
-/** Adds the home's newly differing copies to its kept-copies record, in one write. */
-export function saveKeptCopies(accountHome: string): void {
-  const noted = keptThisRun.get(accountHome)
-  keptThisRun.delete(accountHome)
-  if (noted) {
+/** Adds newly differing copies to the home's kept-copies record, in one write per compare. */
+function noteDiffering(accountHome: string, noted: KeptCopies): void {
+  if (Object.keys(noted).length > 0) {
     const record = readKeptCopies(accountHome)
     writeKeptCopies(accountHome, { ...record, differs: { ...record.differs, ...noted } })
   }
@@ -146,14 +141,15 @@ export function compareTrashedCopies(
     }
   }
   putBack(accountHome, back, tally)
+  // Saved now, not at the home's end: a stopped run must not read these again next launch.
+  const noted: KeptCopies = {}
   for (const { copy, originalKey } of differs) {
     const there = lstatOrNull(join(accountHome, ...copy.from.split('/')))
     if (there) {
-      const noted = keptThisRun.get(accountHome) ?? {}
       noted[copy.from] = keptKey(fileKey(there), copy.original, originalKey)
-      keptThisRun.set(accountHome, noted)
     }
   }
+  noteDiffering(accountHome, noted)
   return { passed, tally, bytesRead: read.bytes }
 }
 

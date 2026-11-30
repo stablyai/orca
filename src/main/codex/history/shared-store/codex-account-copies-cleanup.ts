@@ -7,7 +7,11 @@ import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeou
 import { addTally, emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import type { CopyCandidate, TrashedCopy } from './codex-account-copy-checks'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
-import { killLockHelper, type CodexAccountCopiesWorker } from './codex-account-copies-worker'
+import {
+  killRecordedChildren,
+  volumeVerdict,
+  type CodexAccountCopiesWorker
+} from './codex-account-copies-worker'
 import type { CodexAccountCopiesResponse } from './codex-account-copies-worker-protocol'
 
 // One launch reads at most this much of the copies and their originals, whole files only; the
@@ -101,6 +105,9 @@ export async function cleanUpCodexAccountCopies(args: {
   const random = args.random ?? Math.random
   const start = Math.floor(random() * args.homes.length)
   const homes = [...args.homes.slice(start), ...args.homes.slice(0, start)]
+  // About one launch in four spends its budget on one pair larger than it, in the first home
+  // that remembers one.
+  let oversizedTurn = random() < OVERSIZED_TURN_ODDS
 
   /**
    * Checks one batch with no lock held, then has the worker hold the lock only for a cheap
@@ -127,12 +134,8 @@ export async function cleanUpCodexAccountCopies(args: {
     // Before the lock, so Codex never waits on it: the copy's key, rechecked under the lock,
     // shows nothing wrote to it since. A process that opened it meanwhile without writing is
     // found by the open check before the delete.
-    const probe = await settle(
-      findOpen(
-        unshared.map((copy) => copy.copy),
-        { shouldStop: args.shouldStop }
-      )
-    )
+    const paths = unshared.map((copy) => copy.copy)
+    const probe = await settle(findOpen(paths, { shouldStop: args.shouldStop }))
     if (!probe || args.shouldStop()) {
       return null
     }
@@ -168,7 +171,7 @@ export async function cleanUpCodexAccountCopies(args: {
         // A rename stuck on a hung disk: killing the helper lets go of the lock now, so Codex
         // never waits on it. A rename that still lands later loses nothing; the next launch puts
         // it back.
-        killLockHelper(helperPid)
+        killRecordedChildren(helperPid)
         void args.worker.stop()
         return null
       }
@@ -176,7 +179,7 @@ export async function cleanUpCodexAccountCopies(args: {
       if (!trashed.ok || trashed.op !== 'trash') {
         // Also a stop's answer, which can come while a rename is still blocked: the helper goes,
         // so the lock never outlives a worker that can't let go of it.
-        killLockHelper(helperPid)
+        killRecordedChildren(helperPid)
         warn(trashed, 'moved')
         return []
       }
@@ -274,15 +277,12 @@ export async function cleanUpCodexAccountCopies(args: {
     // Both the copies' and the originals' volumes: a remote writer is invisible to the open
     // checks, and coarse timestamps can hide a same-size rewrite from the keys.
     // On the worker: its probes (PowerShell on Windows) never start on main.
-    const checked = await settle(
-      args.worker.call({ op: 'volume', paths: [args.storeHome, accountHome] })
-    )
+    const checked = await volumeVerdict(args.worker, [args.storeHome, accountHome], settle)
     if (!checked || args.shouldStop()) {
       return null
     }
-    const verdict = checked.value.ok && checked.value.op === 'volume' ? checked.value.verdict : null
-    if (verdict !== 'ok') {
-      total[verdict === 'volume-type' ? 'stuckVolumeType' : 'stuckNetworkVolume'] += 1
+    if (checked.verdict !== 'ok') {
+      total[checked.verdict === 'volume-type' ? 'stuckVolumeType' : 'stuckNetworkVolume'] += 1
       continue
     }
     const listAnswer = await settle(
@@ -293,8 +293,7 @@ export async function cleanUpCodexAccountCopies(args: {
         managedAccountsRoot: args.managedAccountsRoot,
         maxBytes: bytesLeft,
         launchBytes: MAX_BYTES_PER_LAUNCH,
-        // About one launch in four, the first home spends it all on one pair larger than the budget.
-        oversizedTurn: accountHome === homes[0] && random() < OVERSIZED_TURN_ODDS,
+        oversizedTurn,
         deadline
       }),
       deadline
@@ -309,6 +308,7 @@ export async function cleanUpCodexAccountCopies(args: {
     }
     total.homes += 1
     addTally(total, listed.tally)
+    oversizedTurn &&= !listed.candidates.some((copy) => 2 * copy.size > MAX_BYTES_PER_LAUNCH)
     // The account's lock folder is linked to the store's once its history moved: one folder.
     const folders = await settle(
       distinctFolders([join(args.storeHome, WRITER_LOCKS), join(accountHome, WRITER_LOCKS)])

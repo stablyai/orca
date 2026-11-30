@@ -24,6 +24,7 @@ import { runCodexAccountCopiesRequest } from './codex-account-copies-requests'
 import { listCodexAccountCopies } from './codex-account-copies'
 import { compareTrashedCopies } from './codex-account-copies-delete'
 import { originalHoldsCopy } from './codex-account-copy-content'
+import { stopCopiesWorker } from './codex-account-copies-worker'
 import type { CodexAccountCopiesRequest } from './codex-account-copies-worker-protocol'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
@@ -81,6 +82,8 @@ function run(
     /** This worker step answers with a failure, as a stop's answer does. */
     fail?: CodexAccountCopiesRequest['op']
     events?: string[]
+    homes?: string[]
+    random?: () => number
   } = {}
 ) {
   let moved = false
@@ -99,7 +102,7 @@ function run(
     }
   }
   return cleanUpCodexAccountCopies({
-    homes: [home],
+    homes: options.homes ?? [home],
     storeHome: store,
     platform: 'darwin',
     managedAccountsRoot: join(root, 'codex-accounts'),
@@ -111,7 +114,7 @@ function run(
     },
     findAcl: async (paths) => (options.acl ? options.acl([...paths]) : new Set()),
     onHold: (holding) => options.events?.push(holding ? 'hold-on' : 'hold-off'),
-    random: () => 0.5,
+    random: options.random ?? (() => 0.5),
     lockHoldMs: 50,
     lockSlackMs: 20,
     pause: async () => {},
@@ -347,6 +350,87 @@ describe('cleanUpCodexAccountCopies', () => {
       }
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'kills the volume probes when the worker is stopped while they run',
+    async () => {
+      const probe = spawn('sleep', ['60'])
+      const exited = new Promise((resolve) => probe.once('exit', resolve))
+
+      await run({
+        before: {
+          volume: (request) => {
+            if (request.op === 'volume' && probe.pid) {
+              Atomics.store(request.probes, 1, probe.pid)
+            }
+          }
+        },
+        fail: 'volume'
+      })
+
+      await exited
+      expect(probe.signalCode).toBe('SIGTERM')
+    }
+  )
+
+  it('remembers a differing copy even when the run stops before its home is done', async () => {
+    put(storeFile(), LINE_1 + LINE_2)
+    put(conflictCopy(), LINE_1.replace('meta', 'mETA'))
+    await run({ fail: 'prune' })
+    const events: string[] = []
+
+    await run({ events })
+
+    expect(events).not.toContain('trash')
+  })
+
+  it('offers the oversized turn to the next home when the first remembers no such pair', async () => {
+    const second = join(root, 'codex-accounts', 'acct-2', 'home')
+    put(join(second, '.orca-managed-home'), 'acct-2\n')
+    const turns: boolean[] = []
+
+    await run({
+      homes: [home, second],
+      random: () => 0,
+      before: {
+        list: (request) => {
+          if (request.op === 'list') {
+            turns.push(request.oversizedTurn)
+          }
+        }
+      }
+    })
+
+    expect(turns).toEqual([true, true])
+  })
+
+  it('stops without waiting on a worker thread that never exits, unless a move holds the lock', async () => {
+    const worker = {
+      call: async () => ({ ok: true }) as never,
+      stop: () => new Promise<void>(() => {})
+    }
+    let stopped = false
+    void stopCopiesWorker(worker, null, 60_000).then(() => {
+      stopped = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(stopped).toBe(true)
+
+    let finishMove = (): void => {}
+    const move = new Promise<void>((resolve) => {
+      finishMove = resolve
+    })
+    stopped = false
+    void stopCopiesWorker(worker, move, 60_000).then(() => {
+      stopped = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(stopped).toBe(false)
+    finishMove()
+    await move
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(stopped).toBe(true)
+  })
 
   it('marks the lock held only around the move, never during the checks before it', async () => {
     put(storeFile(), LINE_1)

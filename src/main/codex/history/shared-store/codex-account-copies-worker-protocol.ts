@@ -8,7 +8,12 @@ import type { VolumeVerdict } from '../../../filesystem/local-volume-check'
  */
 export type CodexAccountCopiesRequest =
   /** The worst volume verdict of `paths` (each resolved), probed on the worker. */
-  | { op: 'volume'; paths: string[] }
+  | {
+      op: 'volume'
+      paths: string[]
+      /** Where the worker puts its running probes' PIDs, so a stopped run can kill them. */
+      probes: Int32Array
+    }
   | {
       op: 'list'
       accountHome: string

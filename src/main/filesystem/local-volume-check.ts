@@ -1,8 +1,10 @@
 import { realpath } from 'node:fs/promises'
-import { runProcess } from '@orca/process-host'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 
 const TIMEOUT_MS = 5_000
+const MAX_OUTPUT_CHARS = 1024 * 1024
 // `df -P` columns; the file system name and the mount point may hold spaces.
 const DF_LINE = /^(.*?)\s+\d+\s+\d+\s+\d+\s+\d+%\s+(.+)$/
 // File systems whose timestamps tell apart two writes in one second (FAT is 2 s, HFS+ 1 s).
@@ -14,16 +16,52 @@ const FINE_TIMESTAMPS = new Set(['apfs', 'ntfs', 'refs', 'ext4', 'btrfs', 'xfs']
  */
 export type VolumeVerdict = 'ok' | 'network' | 'volume-type'
 
-async function run(program: string, args: string[]): Promise<string | null> {
-  const result = await runProcess({
-    program,
-    args,
-    timeoutMs: TIMEOUT_MS,
-    maxOutputBytes: 1024 * 1024
-  }).catch(() => null)
-  return result && !result.timedOut && !result.outputTruncated && result.code === 0
-    ? result.stdout
-    : null
+// Where running probes' PIDs go, so whoever owns this thread can kill them if it ends first.
+let childSlots: Int32Array | null = null
+
+/** Probes record their PIDs here while they run (a slot per probe, 0 when free). */
+export function recordProbeChildren(slots: Int32Array | null): void {
+  childSlots = slots
+}
+
+function run(program: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    let child: ChildProcessWithoutNullStreams
+    try {
+      child = spawnProcess({ program, args, stdio: 'pipe' })
+    } catch {
+      resolve(null)
+      return
+    }
+    const slot = childSlots && child.pid ? childSlots.indexOf(0) : -1
+    if (childSlots && slot !== -1 && child.pid) {
+      Atomics.store(childSlots, slot, child.pid)
+    }
+    let out = ''
+    let tooLong = false
+    const timer = setTimeout(() => child.kill(), TIMEOUT_MS)
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString()
+      if (out.length > MAX_OUTPUT_CHARS) {
+        tooLong = true
+        child.kill()
+      }
+    })
+    child.stderr.resume()
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      stream.on('error', () => {})
+    }
+    const done = (code: number | null): void => {
+      clearTimeout(timer)
+      if (childSlots && slot !== -1) {
+        Atomics.store(childSlots, slot, 0)
+      }
+      resolve(code === 0 && !tooLong ? out : null)
+    }
+    child.once('error', () => done(null))
+    child.once('close', done)
+    child.stdin.end()
+  })
 }
 
 /** From `mount` output: the file system type and MNT_LOCAL (`local`) of `mountPoint`. */

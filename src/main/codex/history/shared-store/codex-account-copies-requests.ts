@@ -1,13 +1,13 @@
 import { listCodexAccountCopies } from './codex-account-copies'
-import {
-  compareTrashedCopies,
-  finishTrashedCopies,
-  saveKeptCopies
-} from './codex-account-copies-delete'
+import { compareTrashedCopies, finishTrashedCopies } from './codex-account-copies-delete'
 import { moveCopiesToTrash } from './codex-account-copies-trash'
 import { removeEmptiedCopyFolders } from './codex-account-copy-roots'
 import { holdThreadLockFolders } from './codex-thread-writer-locks'
-import { checkVolume, worstVolume } from '../../../filesystem/local-volume-check'
+import {
+  checkVolume,
+  recordProbeChildren,
+  worstVolume
+} from '../../../filesystem/local-volume-check'
 import type {
   CodexAccountCopiesRequest,
   CodexAccountCopiesResponse
@@ -19,12 +19,15 @@ export async function runCodexAccountCopiesRequest(
   volume: typeof checkVolume = checkVolume
 ): Promise<CodexAccountCopiesResponse> {
   switch (request.op) {
-    case 'volume':
-      return {
-        ok: true,
-        op: 'volume',
-        verdict: worstVolume(await Promise.all(request.paths.map((path) => volume(path))))
+    case 'volume': {
+      recordProbeChildren(request.probes)
+      try {
+        const verdicts = await Promise.all(request.paths.map((path) => volume(path)))
+        return { ok: true, op: 'volume', verdict: worstVolume(verdicts) }
+      } finally {
+        recordProbeChildren(null)
       }
+    }
     case 'list':
       return { ok: true, op: 'list', ...listCodexAccountCopies(request) }
     case 'trash':
@@ -63,7 +66,6 @@ export async function runCodexAccountCopiesRequest(
         )
       }
     case 'prune':
-      saveKeptCopies(request.accountHome)
       removeEmptiedCopyFolders(request.accountHome, request.folders)
       return { ok: true, op: 'prune' }
   }

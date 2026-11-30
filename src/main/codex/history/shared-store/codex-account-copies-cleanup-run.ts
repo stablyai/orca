@@ -6,11 +6,11 @@ import { isCodexAccountHistoryWorkStopping } from './codex-account-history-index
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
 import {
   startCodexAccountCopiesWorker,
+  stopCopiesWorker,
   type CodexAccountCopiesWorker
 } from './codex-account-copies-worker'
 import { reportCodexHistoryCopiesCleanup } from '../../../telemetry/codex-history-copies-telemetry'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
 // Once per run, a while after the launch's passes settle, and only while no pass runs.
@@ -60,12 +60,8 @@ export class CodexAccountCopiesCleanupRun {
   async stop(): Promise<void> {
     const worker = this.worker
     this.worker = null
-    await worker?.stop().catch(() => {})
-    // Only a move may hold Codex's lock (its helper is killed once the stop answers it); the
-    // checks before it hold nothing, so a pass never waits on them.
-    if (this.holding && this.running) {
-      await withTimeoutResult(this.running, STOP_WAIT_MS)
-    }
+    // Only a move holds Codex's lock; the checks before it hold nothing, so a pass never waits.
+    await stopCopiesWorker(worker, this.holding ? this.running : null, STOP_WAIT_MS)
   }
 
   private async run(): Promise<void> {
