@@ -200,11 +200,9 @@ export function enqueueDiffCommentPersist(
         requested,
         normalize: normalizeDiffComment
       })
+      const diffCommentsBase = base instanceof Promise ? await base : base
       writeAttempted = true
-      await writeDiffCommentsToHost(mutation.owner, {
-        diffComments: requested,
-        diffCommentsBase: base instanceof Promise ? await base : base
-      })
+      await writeDiffCommentsToHost(mutation.owner, { diffComments: requested, diffCommentsBase })
     } catch (err) {
       // Why: converge to what actually landed; rollback's identity guard no-ops when a later mutation owns the array.
       // Why: `has()`, not `get() ?? …` — an absent entry and a legitimately-`undefined` floor are different things.

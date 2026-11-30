@@ -8,8 +8,6 @@ import { readDiffCommentsFromHost } from './diff-comment-host-write'
 // Why: a failed write may still have landed, so until a write succeeds this copy can't name what the host holds.
 // The ids are every note this copy listed or tried to write since: only those are its to change on the host.
 const ownNoteIdsAfterFailure = new Map<string, { owner: DiffCommentOwner; ids: Set<string> }>()
-// Why a cap: an outage across many copies must not make each catalog change sweep them all; the oldest falls back to its floor.
-const MAX_FAILED_COPIES = 32
 // The fields that list copies; selection and settings changes never remove one.
 const COPY_CATALOG_INPUTS = [
   'worktreesByRepo',
@@ -61,22 +59,19 @@ export function recordDiffCommentFailureOwner(args: {
   const { state, floorKey, owner, writeAttempted, floor, sent } = args
   // Drop entries for copies that have left the store (e.g. host catalog sync without explicit remove).
   sweepDiffCommentFailureOwners(state)
-  if (!writeAttempted || !hasOwnedCopy(state, owner)) {
+  if (!hasOwnedCopy(state, owner)) {
     ownNoteIdsAfterFailure.delete(floorKey)
+    return
+  }
+  // Why: nothing left this copy (e.g. the recovery read failed), so the host can hold no new note of it; earlier debt stays.
+  if (!writeAttempted) {
     return
   }
   const own = ownNoteIdsAfterFailure.get(floorKey)?.ids ?? new Set<string>()
   for (const note of [...floor, ...sent]) {
     own.add(note.id)
   }
-  ownNoteIdsAfterFailure.delete(floorKey)
   ownNoteIdsAfterFailure.set(floorKey, { owner, ids: own })
-  for (const key of ownNoteIdsAfterFailure.keys()) {
-    if (ownNoteIdsAfterFailure.size <= MAX_FAILED_COPIES) {
-      break
-    }
-    ownNoteIdsAfterFailure.delete(key)
-  }
 }
 
 /** Retires tracking for exactly the copies no longer in the store; a same-id copy on another host keeps its own. */
