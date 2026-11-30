@@ -270,10 +270,10 @@ export function AgentCatalogRow({
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                disabled={!isSavedDefault && !(isDetected && isEnabled)}
-                onSelect={() => onSetDefault(isSavedDefault ? null : agentId)}
+                disabled={!isSavedDefault && !isBlankDefault && !(isDetected && isEnabled)}
+                onSelect={() => onSetDefault(isSavedDefault || isBlankDefault ? null : agentId)}
               >
-                {isSavedDefault
+                {isSavedDefault || isBlankDefault
                   ? t('settings.agents.clearDefault', 'Clear default agent')
                   : t('auto.components.settings.AgentsPane.5f986a9b92', 'Set as default')}
               </DropdownMenuItem>
