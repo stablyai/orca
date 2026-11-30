@@ -1,7 +1,11 @@
 // The desktop's Slack row face and error words (BotSlackCard, bot-slack-copy), for the phone.
 import type { Translate } from '../../i18n/mobile-i18n'
 import { HOST_OFFLINE } from './bot-slack-operations'
-import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
+import {
+  slackErrorParts,
+  slackTeamState,
+  type SlackErrorSource
+} from '../../../../src/shared/connector-bot-slack-contract'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
 export type SlackRowFace = {
@@ -16,11 +20,12 @@ export type SlackRowFace = {
 
 /** `detail`: Slack's own reason for a refusal. */
 export function slackErrorMessage(
-  code: string,
+  failure: SlackErrorSource,
   hostName: string,
   t: Translate,
   detail?: string
 ): string {
+  const { code, detail: reason } = slackErrorParts(failure, detail)
   switch (code) {
     case HOST_OFFLINE:
       return t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
@@ -52,9 +57,9 @@ export function slackErrorMessage(
     case 'slack_unavailable':
       return t('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
-      return detail
+      return reason
         ? t('bots.slack.errors.slackRefusedReason', 'Slack refused to set up the app: {{reason}}', {
-            reason: detail
+            reason
           })
         : t('bots.slack.errors.slackRefused', 'Slack refused to set up the app.')
     case 'unknown_bot':

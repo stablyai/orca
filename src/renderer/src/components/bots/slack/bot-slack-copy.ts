@@ -1,15 +1,20 @@
 import { translate } from '@/i18n/i18n'
 import type { Bot } from '../../../../../shared/bot-types'
+import {
+  slackErrorParts,
+  type SlackErrorSource
+} from '../../../../../shared/connector-bot-slack-contract'
 import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { hostSetupErrorMessage } from '../bot-host-copy'
 
-/** What to tell the owner for a Slack error code, the cloud's or the host's; `hostName` names a
+/** What to tell the owner for a Slack error code, failed result, or failed step; `hostName` names a
  *  server, `detail` is Slack's own reason for a refusal. */
 export function botSlackErrorMessage(
-  code: string,
+  failure: SlackErrorSource,
   hostName: string | null,
   detail?: string
 ): string {
+  const { code, detail: reason } = slackErrorParts(failure, detail)
   const onHost = hostSetupErrorMessage(code, 'Slack', hostName)
   if (onHost) {
     return onHost
@@ -33,11 +38,11 @@ export function botSlackErrorMessage(
     case 'slack_unavailable':
       return translate('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
-      return detail
+      return reason
         ? translate(
             'bots.slack.errors.slackRefusedReason',
             'Slack refused to set up the app: {{reason}}',
-            { reason: detail }
+            { reason }
           )
         : translate('bots.slack.errors.slackRefused', 'Slack refused to set up the app.')
     case 'unknown_bot':

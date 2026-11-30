@@ -28,6 +28,26 @@ describe('setting up an agent’s Slack app', () => {
     expect(result).toStrictEqual({ ok: false, error: 'slack_refused', detail: 'invalid_manifest' })
   })
 
+  it('keeps Slack’s reason on hand-off and post-as, and redacts any Slack token', async () => {
+    const reason =
+      'invalid_manifest: The display_name cannot be converted to a username: `slackbot`'
+    const handOff = await clientAnswering(502, {
+      error: 'slack_refused',
+      message: reason
+    }).redeemSlackHandOff('code-1')
+    expect(handOff).toStrictEqual({ ok: false, error: 'slack_refused', detail: reason })
+
+    const postAs = await clientAnswering(502, {
+      error: 'slack_refused',
+      message: 'bad token xoxe.xoxp-1-AbC123-def and xapp-1-A0-xyz'
+    }).setSlackPostAs('agent-1', { v: 1, teamId: 'T1', postAs: 'computer' })
+    expect(postAs).toStrictEqual({
+      ok: false,
+      error: 'slack_refused',
+      detail: 'bad token [token] and [token]'
+    })
+  })
+
   it('leaves a refusal without a reason, and every other error, as before', async () => {
     const cases: [number, unknown, string][] = [
       [502, { error: 'slack_refused' }, 'slack_refused'],

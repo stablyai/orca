@@ -5,19 +5,33 @@ import {
   ConnectorBotSlackAppResponse,
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
-  ConnectorSlackGrantResponse
+  ConnectorSlackGrantResponse,
+  sanitizeSlackRefusalDetail
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
-// `detail`: Slack's own reason for a refusal, from a host that sends it.
-const hostRefusal = z.looseObject({
-  ok: z.literal(false),
-  error: z.string(),
-  detail: z.string().optional().catch(undefined)
-})
+// `detail`: Slack's own reason for a refusal, from a host that sends it (capped and redacted).
+const hostRefusal = z
+  .looseObject({
+    ok: z.literal(false),
+    error: z.string(),
+    detail: z.string().optional().catch(undefined)
+  })
+  .transform((reply): { ok: false; error: string; detail?: string; [key: string]: unknown } => {
+    const detail =
+      reply.error === 'slack_refused' ? sanitizeSlackRefusalDetail(reply.detail) : undefined
+    if (detail !== undefined) {
+      return { ...reply, detail }
+    }
+    if (!('detail' in reply)) {
+      return reply
+    }
+    const { detail: _ignored, ...rest } = reply
+    return rest
+  })
 
 export const slackStateRead = bindDeferredRpcOperation(
   defineRpcOperation({
