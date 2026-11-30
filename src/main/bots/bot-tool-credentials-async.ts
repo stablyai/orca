@@ -2,7 +2,7 @@
 import { readFile, rm } from 'node:fs/promises'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { BotToolServer } from '../../shared/bot-tools'
-import { stageCredentialFile } from '../credentials/credential-file-io'
+import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
 import {
   type Entry,
@@ -15,6 +15,7 @@ import {
 } from './bot-tool-credential-envelope'
 import {
   botToolCredentialsPath,
+  botToolCredentialsTransaction,
   type BotToolCredential,
   type BotToolCredentialsReader,
   type BotToolOAuthEntry,
@@ -88,28 +89,26 @@ export async function readBotToolCredentialsReader(
   return readerFor(parseStoredFile(folder, text).stored)
 }
 
-async function publishAsync(
-  folder: string,
-  expected: string | null,
-  next: StoredFile
-): Promise<boolean> {
+function publishAsync(folder: string, expected: string | null, next: StoredFile): Promise<boolean> {
   const path = botToolCredentialsPath(folder)
-  const unchanged = async () => (await readFileTextAsync(path)) === expected
   const serialized = serializeStoredFile(next)
-  if (serialized === null) {
-    if (!(await unchanged())) {
-      return false
+  return inCredentialFileOrder(path, async () => {
+    const unchanged = async () => (await readFileTextAsync(path)) === expected
+    if (serialized === null) {
+      if (!(await unchanged())) {
+        return false
+      }
+      await rm(path, { force: true })
+      return true
     }
-    await rm(path, { force: true })
-    return true
-  }
-  let published = false
-  await stageCredentialFile(path, serialized, {
-    durable: true,
-    createDirectory: true,
-    shouldPublish: async () => (published = await unchanged())
+    let published = false
+    await stageCredentialFile(path, serialized, {
+      durable: true,
+      createDirectory: true,
+      shouldPublish: async () => (published = await unchanged())
+    })
+    return published
   })
-  return published
 }
 
 /** Async `commitBotToolOAuth`: reads and publishes off the event loop inside the folder's transaction. */
@@ -169,4 +168,28 @@ export async function commitBotToolOAuthAsync(
   }
   announceIfShownChanged(folder, current, next)
   return next === null ? null : { ...next, revision }
+}
+
+/** Async `forgetBotToolCredentials`, serialized in the folder's transaction and file order. */
+export function forgetBotToolCredentialsAsync(folder: string): Promise<BotToolOAuthEntry[]> {
+  return botToolCredentialsTransaction(folder, () => {
+    const path = botToolCredentialsPath(folder)
+    return inCredentialFileOrder(path, async () => {
+      let ids: string[] = []
+      let entries: BotToolOAuthEntry[] = []
+      try {
+        const stored = parseStoredFile(folder, await readFileTextAsync(path)).stored
+        ids = Object.keys(stored)
+        entries = Object.values(stored).flatMap((slot) => {
+          const read = oauthOf(slot.entry)
+          return read ? [read] : []
+        })
+      } catch {
+        // An unreadable file still goes; there's nothing in it to revoke.
+      }
+      await rm(path, { force: true })
+      announceBotToolCredentialsEnded(folder, ids)
+      return entries
+    })
+  })
 }

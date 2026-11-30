@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -8,10 +8,16 @@ import {
 } from '../../../shared/secure-storage/secret-store'
 import {
   botToolCredentialsPath,
+  botToolCredentialsTransaction,
   changeBotToolCredentials,
+  readBotToolCredential,
   readBotToolOAuth,
   useBotToolCredentialsRoot
 } from '../bot-tool-credentials'
+import {
+  commitBotToolOAuthAsync,
+  forgetBotToolCredentialsAsync
+} from '../bot-tool-credentials-async'
 import { readBotToolDetails } from '../bot-tool-details'
 import { botToolsPath } from '../bot-tools-path'
 import { botToolProblems, listBotTools, updateBotTool, type BotToolsHome } from '../bot-tools-host'
@@ -56,7 +62,7 @@ const home = (folder: string): BotToolsHome => ({
 const INITIALIZE = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
 
 /** A server that is its own authorization server, as Context7 is. */
-async function signInServer(): Promise<{ url: string; seen: Seen[] }> {
+async function signInServer(mcpStatus = 401): Promise<{ url: string; seen: Seen[] }> {
   let base = ''
   const server = await upstream((seen, res) => {
     const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => {
@@ -76,11 +82,13 @@ async function signInServer(): Promise<{ url: string; seen: Seen[] }> {
       })
     } else {
       answer(
-        401,
+        mcpStatus,
         { error: 'unauthorized' },
-        {
-          'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`
-        }
+        mcpStatus === 401
+          ? {
+              'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`
+            }
+          : {}
       )
     }
   })
@@ -327,4 +335,108 @@ it('caches failed discovery across back-to-back list and problems checks, recove
 
   // A malformed address that throws synchronously inside discovery resolves to null without leaking.
   await expect(lostBotToolLoginFix('not-a-valid-url')).resolves.toBeNull()
+})
+
+it('adopts a lost sign-in on 403 and 400 servers that publish OAuth metadata', async () => {
+  const forbidden = await signInServer(403)
+  const badRequest = await signInServer(400)
+  const folder = tempDir('lost-login-refused-oauth-')
+  writeToolsFile(folder, { 'cred-403-oauth': forbidden.url, 'cred-400-oauth': badRequest.url })
+
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: forbidden.url, remote: false, signIn: { state: 'lost' } },
+    { name: 'tool-1', detail: badRequest.url, remote: false, signIn: { state: 'lost' } }
+  ])
+  await expect(ownedSignInKey(folder, 'tool-0', {})).resolves.toEqual({
+    folder,
+    credentialId: 'cred-403-oauth'
+  })
+  await expect(ownedSignInKey(folder, 'tool-1', {})).resolves.toEqual({
+    folder,
+    credentialId: 'cred-400-oauth'
+  })
+  expect(readBotToolOAuth(folder, 'cred-403-oauth')).toMatchObject({ url: forbidden.url, grant: 0 })
+  expect(readBotToolOAuth(folder, 'cred-400-oauth')).toMatchObject({
+    url: badRequest.url,
+    grant: 0
+  })
+})
+
+it('serializes overlapping transaction-wrapped adoptions and preserves every entry on disk', async () => {
+  const app = await signInServer()
+  const folder = tempDir('lost-login-overlap-tx-')
+  writeToolsFile(folder, { 'cred-lost-a001': app.url, 'cred-lost-b002': app.url })
+
+  const [first, second] = await Promise.all([
+    ownedSignInKey(folder, 'tool-0', {}),
+    ownedSignInKey(folder, 'tool-1', {})
+  ])
+  expect(first).toEqual({ folder, credentialId: 'cred-lost-a001' })
+  expect(second).toEqual({ folder, credentialId: 'cred-lost-b002' })
+  expect(readBotToolOAuth(folder, 'cred-lost-a001')).toMatchObject({ url: app.url, grant: 0 })
+  expect(readBotToolOAuth(folder, 'cred-lost-b002')).toMatchObject({ url: app.url, grant: 0 })
+})
+
+it('never silently loses updates on overlapping direct async commits or external CAS races', async () => {
+  const urlA = 'https://mcp.alpha.example/mcp'
+  const urlB = 'https://mcp.beta.example/mcp'
+
+  // Direct overlapping commits share file order: at most one passes CAS, and every reported commit survives on disk.
+  for (let trial = 0; trial < 5; trial += 1) {
+    const folder = tempDir(`lost-login-cas-overlap-${trial}-`)
+    const [a, b] = await Promise.all([
+      commitBotToolOAuthAsync(folder, 'cred-a', () => ({
+        url: urlA,
+        grant: 0,
+        record: { resource: urlA }
+      })),
+      commitBotToolOAuthAsync(folder, 'cred-b', () => ({
+        url: urlB,
+        grant: 0,
+        record: { resource: urlB }
+      }))
+    ])
+    expect([Boolean(a), Boolean(b)].filter(Boolean)).toHaveLength(1)
+    if (a) {
+      expect(readBotToolOAuth(folder, 'cred-a')).toMatchObject({ url: urlA, grant: 0 })
+      expect(readBotToolOAuth(folder, 'cred-b')).toBeNull()
+    } else {
+      expect(readBotToolOAuth(folder, 'cred-b')).toMatchObject({ url: urlB, grant: 0 })
+      expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()
+    }
+  }
+
+  // An external write landing between read and publish causes CAS to refuse instead of clobbering it.
+  const folder = tempDir('lost-login-cas-external-')
+  const raced = await commitBotToolOAuthAsync(folder, 'cred-a', () => {
+    changeBotToolCredentials(
+      folder,
+      new Map([['cred-ext', { url: urlB, headers: { 'X-Api-Key': 'keep' } }]])
+    )
+    return { url: urlA, grant: 0, record: { resource: urlA } }
+  })
+  expect(raced).toBeUndefined()
+  expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()
+  expect(readBotToolCredential(folder, 'cred-ext')).toEqual({
+    url: urlB,
+    headers: { 'X-Api-Key': 'keep' }
+  })
+})
+
+it('orders forgetBotToolCredentialsAsync after an in-flight async commit so deleted credentials cannot resurrect', async () => {
+  const url = 'https://mcp.alpha.example/mcp'
+  const folder = tempDir('lost-login-forget-race-')
+  const adopting = botToolCredentialsTransaction(folder, () =>
+    commitBotToolOAuthAsync(folder, 'cred-a', () => ({
+      url,
+      grant: 0,
+      record: { resource: url }
+    }))
+  )
+  const dropped = await forgetBotToolCredentialsAsync(folder)
+  await adopting
+
+  expect(existsSync(botToolCredentialsPath(folder))).toBe(false)
+  expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()
+  expect(dropped).toEqual([expect.objectContaining({ url, grant: 0 })])
 })
