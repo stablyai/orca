@@ -58,7 +58,8 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
     return []
   }
   const basename = pathWin32.basename(args.shellPath).toLowerCase()
-  const chain = resolveWindowsPowerShellSpawnChain(basename, args.resolveOptions)
+  const requestedFamily = basename === 'pwsh.exe' ? 'pwsh.exe' : 'powershell.exe'
+  const chain = resolveWindowsPowerShellSpawnChain(requestedFamily, args.resolveOptions)
   let startupCommandStaging: WindowsPowerShellStartupCommandStaging | undefined
   try {
     const attempts: WindowsShellSpawnAttempt[] = []

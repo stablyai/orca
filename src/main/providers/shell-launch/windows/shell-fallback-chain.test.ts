@@ -10,6 +10,29 @@ vi.mock('./powershell-executable', () => ({ resolveWindowsPowerShellSpawnChain }
 import { buildWindowsPowerShellSpawnAttempts } from './shell-fallback-chain'
 
 describe('buildWindowsPowerShellSpawnAttempts', () => {
+  it('lowercases a mixed-case PowerShell path before resolving the chain', () => {
+    resolveWindowsPowerShellSpawnChain.mockClear()
+    buildWindowsPowerShellSpawnAttempts({
+      shellPath: 'C:\\Windows\\System32\\PwSh.Exe',
+      cwd: 'C:\\Users\\alice',
+      defaultCwd: 'C:\\Users\\alice'
+    })
+
+    expect(resolveWindowsPowerShellSpawnChain).toHaveBeenCalledWith('pwsh.exe', undefined)
+  })
+
+  it('returns no attempts for a non-PowerShell shell', () => {
+    resolveWindowsPowerShellSpawnChain.mockClear()
+    const attempts = buildWindowsPowerShellSpawnAttempts({
+      shellPath: 'C:\\Windows\\System32\\cmd.exe',
+      cwd: 'C:\\Users\\alice',
+      defaultCwd: 'C:\\Users\\alice'
+    })
+
+    expect(attempts).toEqual([])
+    expect(resolveWindowsPowerShellSpawnChain).not.toHaveBeenCalled()
+  })
+
   it('shares one staged startup file across PowerShell candidates', () => {
     const startupCommand = `orca ${'x'.repeat(22_000)}`
     const attempts = buildWindowsPowerShellSpawnAttempts({
