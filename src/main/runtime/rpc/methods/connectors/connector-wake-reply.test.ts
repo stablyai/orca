@@ -2,11 +2,21 @@
 // start names the place only when Orca proves the start came from it, in a chat of that place's own.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { origin, sessionAgent } = vi.hoisted(() => ({
+const { origin, answered, sessionAgent } = vi.hoisted(() => ({
   origin: vi.fn(),
+  answered: vi.fn(),
   sessionAgent: { current: 'claude' }
 }))
 vi.mock('../orchestration/messaging/bot-turn-origin', () => ({ readBotTurnOrigin: origin }))
+// The chat's running turn, and what its own record says it answered.
+vi.mock('../../../../bots/bot-chat-session', () => ({
+  requireStructuredHost: async () => ({
+    publishedWork: () => ({ activeTurn: { turnId: 't1', item: {} } }),
+    journalReads: async () => ({
+      turnAttribution: async () => ({ messages: await answered() })
+    })
+  })
+}))
 vi.mock('../../../../bots/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === CHAT
@@ -34,8 +44,6 @@ const DM_THREAD = 'T1:D0X:1712.000200:UBOT'
 const CHANNEL = 'T1:C1:C1:UBOT'
 
 let target: Record<string, unknown> | null = null
-// A connector message opened or joined the running turn, as the host's delivery mark records it.
-let delivered = true
 const runtime = {
   getOrchestrationDb: () => ({}),
   bots: {
@@ -43,8 +51,7 @@ const runtime = {
     list: () => [{ id: 'bot-a', folderWorkspaceId: 'w' }]
   },
   getExternalConversationSeam: () => ({
-    replyTarget: () => target,
-    deliveredTurn: () => delivered
+    replyTarget: () => target
   })
 }
 const context = (sessionId: string) => ({
@@ -58,17 +65,37 @@ const context = (sessionId: string) => ({
     workspaceId: 'w'
   }
 })
-const chatOn = (
-  externalId: string,
-  { answers = true, kind = 'bot' }: { answers?: boolean; kind?: string } = {}
-) => ({
+const chatOn = (externalId: string, { kind = 'bot' }: { kind?: string } = {}) => ({
   key: { source: 'slack', externalId },
   turnId: 9,
   worktreeId: 'folder:w',
   bot: { kind, botId: 'bot-a' },
-  place: `the thread ${externalId}`,
-  ...(answers ? { answerDeliveryId: 'd1' } : {})
+  place: `the thread ${externalId}`
 })
+/** The running turn answered a message stamped with `externalId`'s delivery (or, `claim`, a
+ *  continuation claiming its requests); null: one with no stamp, as a message typed in Orca. */
+const openedBy = (externalId: string | null, { claim = false }: { claim?: boolean } = {}) => {
+  const stamp = externalId && {
+    account: 'a',
+    conversation: { source: 'slack', externalId },
+    deliveryId: 'd1'
+  }
+  answered.mockResolvedValue([
+    {
+      itemId: 'orca:m1',
+      revision: 0,
+      sequence: 1,
+      observedAt: 1,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Go.' }],
+        ...(stamp && !claim ? { origin: 'connector', connectorDelivery: stamp } : {}),
+        ...(stamp && claim ? { connectorClaim: { cutKind: 'restart', origin: [stamp] } } : {})
+      }
+    }
+  ])
+}
 
 const handler = (name: string) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's handler, called with the params and context it reads.
@@ -82,22 +109,25 @@ const placeFor = (sessionId: string, caller = sessionId) =>
 describe('a turn that started on its own can tell the thread its work came from', () => {
   beforeEach(() => {
     sessionAgent.current = 'claude'
-    delivered = true
     origin.mockResolvedValue({ source: 'slack', placeId: 'C1' })
   })
 
-  it('names the thread only when Orca proves the start came from it', async () => {
+  it('names the thread only when its running turn was opened by that thread’s message', async () => {
     target = chatOn(THREAD)
+    openedBy(THREAD)
     expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}`, laterTurn: true })
-    // A turn that started on its own reads its opener as the last message's: no mark, no place.
-    delivered = false
+    // A restart's continuation of that thread's request.
+    openedBy(THREAD, { claim: true })
+    expect(await placeFor(CHAT)).toEqual({ place: `the thread ${THREAD}`, laterTurn: true })
+    // A turn that answered no message, one typed in Orca or another thread's: nothing.
+    answered.mockResolvedValue([])
     expect(await placeFor(CHAT)).toEqual({ place: null })
-    delivered = true
-    // A turn that answers no delivery of this thread, an origin elsewhere, another chat asking, or
-    // the bot's Chat (many conversations): nothing.
-    target = chatOn(THREAD, { answers: false })
+    openedBy(null)
     expect(await placeFor(CHAT)).toEqual({ place: null })
-    target = chatOn(THREAD)
+    openedBy('T1:C1:1712.000900:UBOT')
+    expect(await placeFor(CHAT)).toEqual({ place: null })
+    openedBy(THREAD)
+    // An origin elsewhere, another chat asking, or the bot's Chat (many conversations): nothing.
     origin.mockResolvedValue({ source: 'slack', placeId: 'C2' })
     expect(await placeFor(CHAT)).toEqual({ place: null })
     origin.mockResolvedValue({ source: 'slack', placeId: 'C1' })
@@ -106,6 +136,7 @@ describe('a turn that started on its own can tell the thread its work came from'
     expect(await placeFor(CHAT)).toEqual({ place: null })
     // A channel with no thread is no place a reply could answer.
     target = chatOn(CHANNEL)
+    openedBy(CHANNEL)
     expect(await placeFor(CHAT)).toEqual({ place: null })
   })
 
@@ -113,24 +144,24 @@ describe('a turn that started on its own can tell the thread its work came from'
     origin.mockResolvedValue({ source: 'slack', placeId: 'D0X' })
     for (const dm of [DM, DM_THREAD]) {
       target = chatOn(dm)
+      openedBy(dm)
       expect(await placeFor(CHAT)).toEqual({ place: `the thread ${dm}`, laterTurn: true })
       target = chatOn(dm, { kind: 'bot-chat' })
       expect(await placeFor(CHAT)).toEqual({ place: null })
-      target = chatOn(dm, { answers: false })
-      expect(await placeFor(CHAT)).toEqual({ place: null })
       target = chatOn(dm)
-      delivered = false
+      answered.mockResolvedValue([])
       expect(await placeFor(CHAT)).toEqual({ place: null })
-      delivered = true
     }
     // Its work started in another DM: nothing.
     origin.mockResolvedValue({ source: 'slack', placeId: 'D0Y' })
     target = chatOn(DM)
+    openedBy(DM)
     expect(await placeFor(CHAT)).toEqual({ place: null })
   })
 
   it('names no place for a chat whose agent is not known to start that later turn', async () => {
     target = chatOn(THREAD)
+    openedBy(THREAD)
     // The chat's own agent decides, not the bot's.
     for (const agent of ['codex', 'cursor']) {
       sessionAgent.current = agent
