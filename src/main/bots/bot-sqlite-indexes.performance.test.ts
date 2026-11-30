@@ -1,9 +1,9 @@
-// Guards partial covering indexes on bot-work.sqlite and bot-items.sqlite so BotWorkStore.liveRows
-// and cross-bot BotItemsStore reads never fall back to full-table scans over closed history.
+// #52423: partial indexes on bot-work.sqlite and bot-items.sqlite so BotWorkStore.liveRows and
+// cross-bot BotItemsStore reads never fall back to full-table scans over closed history.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import type { BotItemBotActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
@@ -31,6 +31,7 @@ describe('bot SQLite partial/covering index query plans', () => {
   }
 
   afterEach(() => {
+    vi.restoreAllMocks()
     for (const item of disposables.splice(0)) {
       item.dispose()
     }
@@ -42,6 +43,7 @@ describe('bot SQLite partial/covering index query plans', () => {
   it('uses partial live-rows index idx_bot_work_live_bot for BotWorkStore.liveRows queries', () => {
     const path = tempDbPath('bot-work.sqlite')
     const store = BotWorkStore.open(path)
+    disposables.push(store)
     store.bind({
       botId: 'bot-1',
       address: { source: 'slack', externalId: 'T1:C1:1.0' },
@@ -49,25 +51,24 @@ describe('bot SQLite partial/covering index query plans', () => {
       dispatchId: 'dispatch-1',
       host: 'local'
     })
-    store.dispose()
+    // Explain the SQL liveRows actually runs, so a change to its query is caught here.
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    expect(store.liveRows('bot-1')).toHaveLength(1)
+    const perBotSql = String(prepare.mock.calls.at(-1)?.[0])
+    expect(store.liveRows()).toHaveLength(1)
+    const allBotsSql = String(prepare.mock.calls.at(-1)?.[0])
+    prepare.mockRestore()
 
     const db = new SyncDatabase(path)
     disposables.push({ dispose: () => db.close() })
 
-    const perBotPlan = explainPlan(
-      db,
-      'SELECT * FROM bot_work WHERE bot_id = ? AND closed_at IS NULL ORDER BY created_at DESC, generation DESC',
-      'bot-1'
-    )
+    const perBotPlan = explainPlan(db, perBotSql, 'bot-1')
     expect(
       perBotPlan.some((line) => line.includes('SEARCH bot_work USING INDEX idx_bot_work_live_bot'))
     ).toBe(true)
     expect(perBotPlan.some((line) => /^SCAN bot_work$/.test(line))).toBe(false)
 
-    const allBotsPlan = explainPlan(
-      db,
-      'SELECT * FROM bot_work WHERE closed_at IS NULL ORDER BY created_at DESC, generation DESC'
-    )
+    const allBotsPlan = explainPlan(db, allBotsSql)
     expect(
       allBotsPlan.some((line) => line.includes('SCAN bot_work USING INDEX idx_bot_work_live_bot'))
     ).toBe(true)
@@ -77,6 +78,7 @@ describe('bot SQLite partial/covering index query plans', () => {
   it('uses covering partial status indexes on items for cross-bot queries', () => {
     const path = tempDbPath('bot-items.sqlite')
     const store = BotItemsStore.open(path)
+    disposables.push(store)
 
     const working = store.add(
       {
@@ -117,7 +119,6 @@ describe('bot SQLite partial/covering index query plans', () => {
     expect(store.needsYou()).toHaveLength(1)
     expect(store.workingDispatchItemUids()).toEqual([working.uid])
     expect(store.usageLimitWaitUids()).toEqual([waiting.uid])
-    store.dispose()
 
     const db = new SyncDatabase(path)
     disposables.push({ dispose: () => db.close() })
