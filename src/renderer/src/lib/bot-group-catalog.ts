@@ -14,7 +14,11 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { AppState } from '../store/types'
 import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
-import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  afterPendingEntityTabs,
+  afterPendingTab,
+  hasPendingEntityTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 
 /** The tab of one room in the group: the original room's, or a thread's. */
 function roomTab(state: AppState, group: Pick<BotGroup, 'folderWorkspaceId'>, roomId: string) {
@@ -63,11 +67,19 @@ export class BotGroupRoomUnavailableError extends Error {
 export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
-  label: string
-): Promise<string> {
+  label: string,
+  isCurrent?: () => boolean
+): Promise<string | null> {
   await useAppStore
     .getState()
     .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(group)) })
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  if (isCurrent && hasPendingEntityTab(workspace, roomId)) {
+    await new Promise<void>((resolve) => afterPendingEntityTabs(workspace, roomId, resolve))
+  }
+  if (isCurrent?.() === false) {
+    return null
+  }
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
     executionHostId: group.hostId,
@@ -86,7 +98,6 @@ export async function openBotGroupRoom(
       outcome.refused.failureNotified
     )
   }
-  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   const state = useAppStore.getState()
   const existing = roomTab(state, group, roomId)
   if (existing) {
@@ -110,11 +121,18 @@ export async function openBotGroupRoom(
       entityId: roomId,
       command: { type: 'openRoomTab', tabId, botGroupId: roomId, groupId },
       facts: { label },
-      shown: (shownId) => showRoomTab(workspace, shownId),
-      drawHere: () => drawHere(tabId)
+      shown: (shownId) => {
+        if (isCurrent?.() !== false) {
+          showRoomTab(workspace, shownId)
+        }
+      },
+      drawHere: () => (isCurrent?.() === false ? null : drawHere(tabId))
     })
     if (sent) {
       const shown = await new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
+      if (isCurrent?.() === false) {
+        return null
+      }
       if (!shown) {
         throw new BotGroupRoomUnavailableError(
           translate('bots.groups.openUnavailable', 'Could not open “{{name}}”.', {

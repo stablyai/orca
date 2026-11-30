@@ -67,6 +67,10 @@ export async function revealBotGroupReply(
   onOpen: () => void
 ): Promise<void> {
   const selected = ++press
+  if (pending.size > 0) {
+    pending.clear()
+    publish()
+  }
   try {
     const page = await callBotGroupRpc<BotGroupTranscript>(group, 'bots.groups.read', {
       groupId: group.id,
@@ -82,8 +86,13 @@ export async function revealBotGroupReply(
         : post?.turns.some(
             (turn) => turn.operationId === reply.operationId && turn.botId === reply.botId
           )
-    const tabId = await openBotGroupRoom(page.group, group.id, page.group.name)
-    if (selected === press) {
+    const tabId = await openBotGroupRoom(
+      page.group,
+      group.id,
+      page.group.name,
+      () => selected === press
+    )
+    if (tabId && selected === press) {
       pending.set(tabId, found ? { kind: 'reply', reply } : { kind: 'missing' })
       publish()
       onOpen()
@@ -118,6 +127,7 @@ export function useBotGroupReplyJump({
   visible: boolean
 }) {
   const [missingReply, setMissingReply] = useState(false)
+  const [stoppedPageReveal, setStoppedPageReveal] = useState<BotGroupReplyReveal | null>(null)
   const { data, readForReveal, earlierSequence, loadEarlierPage } = transcript
   const { contentRef, revealRow } = follow
   const selectedReply = replyReveal?.kind === 'reply' ? replyReveal.reply : null
@@ -144,12 +154,14 @@ export function useBotGroupReplyJump({
       (targetTurn.answer ? `${targetTurn.operationId}:answer` : undefined))
     : undefined
   useEffect(() => {
-    if (!replyReveal || !visible) {
+    if (!replyReveal || !visible || pending.get(tabId) !== replyReveal) {
       return
     }
     const finish = (missing: boolean): void => {
-      setMissingReply(missing)
-      finishBotGroupReplyReveal(tabId, replyReveal)
+      if (pending.get(tabId) === replyReveal) {
+        setMissingReply(missing)
+        finishBotGroupReplyReveal(tabId, replyReveal)
+      }
     }
     if (!selectedReply) {
       finish(true)
@@ -177,6 +189,9 @@ export function useBotGroupReplyJump({
     }
     if (targetMail) {
       const frame = requestAnimationFrame(() => {
+        if (pending.get(tabId) !== replyReveal) {
+          return
+        }
         const row = contentRef.current?.querySelector<HTMLElement>(
           `[data-group-post="${CSS.escape(selectedReply.messageId)}"] [data-group-remote-ask="${CSS.escape(targetMail.requestId)}"]`
         )
@@ -194,6 +209,9 @@ export function useBotGroupReplyJump({
     const operationId = targetTurn.operationId
     openNativeChatSubagent(`bot-group-turn:${operationId}`, null)
     const frame = requestAnimationFrame(() => {
+      if (pending.get(tabId) !== replyReveal) {
+        return
+      }
       const row = replyId
         ? contentRef.current?.querySelector<HTMLElement>(
             `[data-group-turn="${CSS.escape(operationId)}"] [data-native-chat-assistant-message-id="${CSS.escape(replyId)}"]`
@@ -204,12 +222,26 @@ export function useBotGroupReplyJump({
         flashRevealedRow(row)
         finish(false)
       } else if (
+        stoppedPageReveal === replyReveal ||
         targetTurn.revoked ||
         targetTurn.frozenItems ||
         targetSession?.status === 'error' ||
         (targetSession?.readCurrent && !targetSession.hasOlder)
       ) {
         finish(true)
+      } else if (
+        targetSession?.readCurrent &&
+        targetSession.hasOlder &&
+        !targetSession.loadingOlder
+      ) {
+        void targetSession.loadOlder().then((result) => {
+          if (
+            pending.get(tabId) === replyReveal &&
+            (result === 'failed' || result === 'unchanged' || result === 'exhausted')
+          ) {
+            setStoppedPageReveal(replyReveal)
+          }
+        })
       }
     })
     return () => cancelAnimationFrame(frame)
@@ -224,6 +256,7 @@ export function useBotGroupReplyJump({
     replyReveal,
     revealRow,
     selectedReply,
+    stoppedPageReveal,
     targetMail,
     tabId,
     targetSession,
