@@ -131,10 +131,15 @@ async function agyLatest(platform: string): Promise<string> {
   return agyManifestSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
 }
 
+let claudeReleaseRefresh: Promise<void> | null = null
+
 async function refreshClaudeLatest(): Promise<string | null> {
   // Leave a slow shared lookup running so the next check can use its cached answer.
+  claudeReleaseRefresh ??= Promise.resolve(CLAUDE_MANAGED_RUNTIME.refreshPin?.()).finally(() => {
+    claudeReleaseRefresh = null
+  })
   await waitForPromiseWithSignal(
-    Promise.resolve(CLAUDE_MANAGED_RUNTIME.refreshPin?.()),
+    claudeReleaseRefresh,
     AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
   ).catch((error: unknown) => {
     console.warn('[agent-cli-update] Claude release lookup failed:', error)
