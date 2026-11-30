@@ -2,6 +2,16 @@ import { toast } from 'sonner'
 
 type MutationResult = { ok: true } | { ok: false; error: string }
 
+const acceptedWriteListeners = new Set<() => void>()
+
+/** Hears every accepted Gitea write, so a list behind a detail sheet knows its rows went stale. */
+export function subscribeGiteaWrites(listener: () => void): () => void {
+  acceptedWriteListeners.add(listener)
+  return () => {
+    acceptedWriteListeners.delete(listener)
+  }
+}
+
 /** Runs a Gitea write and its follow-up reads; toasts any failure and never throws. */
 export async function runGiteaMutation(
   run: () => Promise<MutationResult>,
@@ -11,6 +21,8 @@ export async function runGiteaMutation(
     const result = await run()
     if (!result.ok) {
       toast.error(result.error)
+    } else {
+      acceptedWriteListeners.forEach((listener) => listener())
     }
     return result.ok
   } catch (error) {

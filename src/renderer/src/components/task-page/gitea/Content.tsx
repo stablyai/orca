@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { GiteaWorkItem } from '../../../../../shared/gitea/gitea-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -7,6 +7,7 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { GiteaIssueWorkspace } from '@/components/gitea-item-dialog/GiteaIssueWorkspace'
 import { GiteaPullRequestWorkspace } from '@/components/gitea-item-dialog/GiteaPullRequestWorkspace'
+import { subscribeGiteaWrites } from '@/components/gitea-item-dialog/gitea-mutation'
 import { getGiteaWorkItemWorkspaceSeed } from '../task-page-source-context'
 import { TaskPageJiraContent } from '../jira/Content'
 import { TaskPageGiteaItemList } from './ItemList'
@@ -22,8 +23,29 @@ export function TaskPageGiteaContent({
     selectedRepos,
     openModal,
     giteaSelection: selection,
-    setGiteaSelection: setSelection
+    setGiteaSelection,
+    setGiteaRefreshNonce
   } = model
+
+  // A write from the detail sheet (edit, close, merge) leaves list rows stale, so leaving reloads them.
+  const wroteInDetailRef = useRef(false)
+  useEffect(
+    () =>
+      subscribeGiteaWrites(() => {
+        wroteInDetailRef.current = true
+      }),
+    []
+  )
+  const setSelection = useCallback(
+    (next: Parameters<typeof setGiteaSelection>[0]) => {
+      setGiteaSelection(next)
+      if (next === null && wroteInDetailRef.current) {
+        wroteInDetailRef.current = false
+        setGiteaRefreshNonce((n) => n + 1)
+      }
+    },
+    [setGiteaSelection, setGiteaRefreshNonce]
+  )
 
   const repoForRow = useCallback(
     // Repo ids can repeat across hosts; the row is stamped with the host that answered.
