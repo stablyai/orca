@@ -66,11 +66,10 @@ export function markdownPreviewText(text: string, options?: MarkdownPreviewTextO
     options?.maxLength !== undefined
       ? options.maxLength * PREVIEW_SCAN_MULTIPLIER + PREVIEW_SCAN_OVERHEAD
       : DEFAULT_PREVIEW_SCAN_LIMIT
-  const bounded = slicePreservingSurrogates(text, scanLimit)
   if (options?.isToolOutput) {
-    return bounded.replace(/\s+/g, ' ').trim()
+    return slicePreservingSurrogates(text, scanLimit).replace(/\s+/g, ' ').trim()
   }
-  const visible = withoutNativeChatVisualDirectiveLines(bounded)
+  const visible = slicePreservingSurrogates(withoutNativeChatVisualDirectiveLines(text), scanLimit)
   if (!visible) {
     return ''
   }
