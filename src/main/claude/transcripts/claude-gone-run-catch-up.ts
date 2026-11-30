@@ -1,6 +1,7 @@
 // A Claude run that ended while Orca was closed may have finished its turn in its own transcript.
 // Read that file (no Claude process) before the death settlement, so a finished turn isn't cut.
 
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
@@ -24,6 +25,7 @@ import { restoreJournalSqlFailure } from '../../native-chat/agent-session-journa
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
+import { CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES } from './claude-transcript-tail'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import { isStructuredAgentSessionCommandTurnId } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 
@@ -70,6 +72,13 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
       return
     }
     const leafUuid = claudeProviderHandleLeafUuid(head) ?? ''
+    if (!leafUuid && !(await isWithinFullScanBudget(found.filePath))) {
+      input.logger.warn("a gone Claude run's transcript exceeds the full-scan read budget", {
+        scope: 'claude-gone-run',
+        sessionId: record.sessionId
+      })
+      return
+    }
     const origin = usableJournalHistoryOrigin(await journal.reads.historyOrigin())
     const runningItem = (await journal.reads.runningTurn())?.item
     const running = readAgentJournalTurn(runningItem?.body)
@@ -139,6 +148,16 @@ async function findTranscript(
     }
     return null
   })
+}
+
+async function isWithinFullScanBudget(filePath: string): Promise<boolean> {
+  const info = await withTimeoutSignal(FIND_MS, (signal) =>
+    waitForPromiseWithSignal(
+      stat(filePath).catch(() => null),
+      signal
+    ).catch(() => null)
+  )
+  return info !== null && info.size <= CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
 }
 
 async function withTimeoutSignal<T>(
