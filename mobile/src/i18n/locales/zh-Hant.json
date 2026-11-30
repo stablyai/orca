@@ -1350,7 +1350,6 @@
       "restartedNewSession": "{{agent}} 已在新的工作階段中重新啟動。先前的訊息不在其上下文中。",
       "runningAgain": "{{agent}} 已重新執行。",
       "resumeSession": "繼續工作階段",
-      "startNewSession": "開始新的工作階段",
       "resumePreviousSession": "繼續先前的工作階段",
       "resuming": "正在繼續 {{agent}}…",
       "starting": "正在啟動新的 {{agent}} 工作階段…",

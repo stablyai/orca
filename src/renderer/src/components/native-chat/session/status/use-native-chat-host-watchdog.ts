@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { paneAgentHostTerminal } from '@/lib/agent-session/resume/pane-agent-restart'
 import type { ChatAgentWatchdogState } from '../../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
@@ -40,10 +41,14 @@ export function useNativeChatHostWatchdog(paneKey: string): ChatAgentWatchdogSta
       }
     }
     void read()
-    const timer = setInterval(() => void read(), down ? READ_WHILE_DOWN_MS : READ_MS)
+    const stop = installWindowVisibilityInterval({
+      run: () => void read(),
+      intervalMs: down ? READ_WHILE_DOWN_MS : READ_MS,
+      slowWhileUnfocused: true
+    })
     return () => {
       disposed = true
-      clearInterval(timer)
+      stop()
     }
   }, [paneKey, down])
   return state

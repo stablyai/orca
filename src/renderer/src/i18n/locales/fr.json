@@ -23082,7 +23082,6 @@
         "restartedNewSession": "{{agent}} a redémarré dans une nouvelle session. Les messages précédents ne font pas partie de son contexte.",
         "runningAgain": "{{agent}} s’exécute de nouveau.",
         "resumeSession": "Reprendre la session",
-        "startNewSession": "Démarrer une nouvelle session",
         "resumePreviousSession": "Reprendre la session précédente",
         "resuming": "Reprise de {{agent}}…",
         "starting": "Démarrage d’une nouvelle session {{agent}}…",

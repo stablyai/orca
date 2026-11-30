@@ -41,7 +41,8 @@ function causeText(state: ChatAgentWatchdogState, agent: string, t: Translate): 
           agent
         }
       )
-    default:
+    case 'gone':
+    case undefined:
       return exit?.oom
         ? t(
             'components.native-chat.agentWatchdog.killedOom',

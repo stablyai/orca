@@ -578,7 +578,7 @@
       "waiting": "デスクトップに再接続すると送信されます",
       "behind": "待機中 — 前のメッセージに対応が必要です",
       "closed": "Orca が閉じる前に送信されませんでした",
-      "waitingForAgent": "エージェントが再び実行されると送信されます"
+      "waitingForAgent": "Agentが再び実行されると送信されます"
     },
     "receipt": {
       "cancelled": "キャンセル",
@@ -1350,7 +1350,6 @@
       "restartedNewSession": "{{agent}} が新しいセッションで再起動しました。以前のメッセージはそのコンテキストに含まれません。",
       "runningAgain": "{{agent}} が再び実行中です。",
       "resumeSession": "セッションを再開",
-      "startNewSession": "新しいセッションを開始",
       "resumePreviousSession": "以前のセッションを再開",
       "resuming": "{{agent}} を再開しています…",
       "starting": "新しい {{agent}} セッションを開始しています…",

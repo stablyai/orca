@@ -32,7 +32,8 @@ function causeText(state: MobileChatAgentWatchdog, agent: string, t: Translate):
       return t('chat.agentWatchdog.interrupted', '{{agent}} was stopped with Ctrl+C.', {
         agent
       })
-    default:
+    case 'gone':
+    case undefined:
       return exit?.oom
         ? t(
             'chat.agentWatchdog.killedOom',

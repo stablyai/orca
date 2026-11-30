@@ -4440,7 +4440,6 @@
       "restartedNewSession": "{{agent}} restarted in a new session. Earlier messages are not part of its context.",
       "runningAgain": "{{agent}} is running again.",
       "resumeSession": "Resume session",
-      "startNewSession": "Start new session",
       "resumePreviousSession": "Resume previous session",
       "resuming": "Resuming {{agent}}…",
       "starting": "Starting a new {{agent}} session…",

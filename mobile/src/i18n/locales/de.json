@@ -1354,7 +1354,6 @@
       "restartedNewSession": "{{agent}} wurde in einer neuen Sitzung neu gestartet. Frühere Nachrichten gehören nicht zu ihrem Kontext.",
       "runningAgain": "{{agent}} läuft wieder.",
       "resumeSession": "Sitzung fortsetzen",
-      "startNewSession": "Neue Sitzung starten",
       "resumePreviousSession": "Vorherige Sitzung fortsetzen",
       "resuming": "{{agent}} wird fortgesetzt…",
       "starting": "Neue {{agent}}-Sitzung wird gestartet…",

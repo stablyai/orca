@@ -24367,7 +24367,6 @@
         "restartedNewSession": "{{agent}} reiniciou em uma nova sessão. As mensagens anteriores não fazem parte do contexto dele.",
         "runningAgain": "{{agent}} está em execução novamente.",
         "resumeSession": "Retomar sessão",
-        "startNewSession": "Iniciar nova sessão",
         "resumePreviousSession": "Retomar sessão anterior",
         "resuming": "Retomando {{agent}}…",
         "starting": "Iniciando uma nova sessão do {{agent}}…",

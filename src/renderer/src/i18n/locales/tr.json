@@ -23236,7 +23236,6 @@
         "restartedNewSession": "{{agent}} yeni bir oturumda yeniden başladı. Önceki mesajlar bağlamının parçası değil.",
         "runningAgain": "{{agent}} yeniden çalışıyor.",
         "resumeSession": "Oturumu sürdür",
-        "startNewSession": "Yeni oturum başlat",
         "resumePreviousSession": "Önceki oturumu sürdür",
         "resuming": "{{agent}} sürdürülüyor…",
         "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",

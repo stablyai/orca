@@ -1398,7 +1398,6 @@
       "restartedNewSession": "{{agent}} se reinició en una sesión nueva. Los mensajes anteriores no forman parte de su contexto.",
       "runningAgain": "{{agent}} se está ejecutando de nuevo.",
       "resumeSession": "Reanudar sesión",
-      "startNewSession": "Iniciar sesión nueva",
       "resumePreviousSession": "Reanudar sesión anterior",
       "resuming": "Reanudando {{agent}}…",
       "starting": "Iniciando una sesión nueva de {{agent}}…",
