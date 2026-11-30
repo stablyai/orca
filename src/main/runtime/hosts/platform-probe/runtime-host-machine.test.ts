@@ -4,9 +4,7 @@ import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { parseWindowsComputerSystem } from './host-machine-probe-parsing'
 import { WINDOWS_COMPUTER_SYSTEM_COMMAND } from './runtime-host-machine'
 
-// A zh-CN OEM machine whose Model/Manufacturer/SystemFamily are Chinese. Windows PowerShell 5.1
-// writes redirected stdout in the OEM code page (936), which runProcess decodes as UTF-8; without
-// the UTF-8 preamble those fields come back as U+FFFD and the host-machine name is garbled.
+// PowerShell 5.1 writes the OEM code page, which runProcess decodes as UTF-8; the preamble keeps a CJK model name intact.
 const FIXED_CIM =
   "$c = [pscustomobject]@{ PCSystemType = 2; Model = '惠普暗影精灵'; Manufacturer = '惠普'; SystemFamily = '暗影精灵' }; " +
   '$o = [pscustomobject]@{ ProductType = 1 };'
