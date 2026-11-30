@@ -8720,7 +8720,6 @@
     "fromPlugins": "来自插件",
     "inYourAgents": "来自你的智能体",
     "needsSignIn": "需要登录",
-    "wontStart": "无法启动",
     "signIn": "登录",
     "projectsOnly": "仅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8770,8 +8769,7 @@
     "workspacesCount": "{{count}} 个工作区",
     "workspacesAllButCount": "除 {{count}} 个外的全部",
     "headerMissing": "填写 {{header}} 后才能添加此服务器",
-    "servers": "服务器",
-    "unreadable": "无法打开已保存的登录或密钥。请重新登录。"
+    "servers": "服务器"
   },
   "chats": {
     "delete": {
