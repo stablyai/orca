@@ -11,6 +11,7 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getWorkspaceCleanupHostIdentity } from '../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { WorkspaceCleanupPRBackfillRuntime } from './workspace-cleanup-pr-backfill'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { hasTargetedWorkspaceCleanupScan } from './workspace-cleanup-scan-targets'
 
@@ -25,7 +26,8 @@ function getBroadScanModeKey(senderId: number, args: WorkspaceCleanupScanArgs): 
 
 export function registerWorkspaceCleanupHandlers(
   store: Store,
-  getOrchestrationDb?: () => OrchestrationDb | null
+  getOrchestrationDb?: () => OrchestrationDb | null,
+  prBackfillRuntime?: WorkspaceCleanupPRBackfillRuntime
 ): void {
   const snapshotDirectory = store.getProfileStorageDirectory()
   ipcMain.removeHandler('workspaceCleanup:scan')
@@ -58,6 +60,18 @@ export function registerWorkspaceCleanupHandlers(
       const lifetime = abortWhenRendererGone(sender)
       lifetime.signal.addEventListener('abort', () => controller.abort(), { once: true })
       try {
+        if (prBackfillRuntime) {
+          // Hidden rows aren't polled by the sidebar; refresh stale linked PRs first, bounded.
+          const { backfillWorkspaceCleanupPRCache } =
+            await import('./workspace-cleanup-pr-backfill')
+          await backfillWorkspaceCleanupPRCache({
+            store,
+            runtime: prBackfillRuntime,
+            worktreeId: scanArgs.worktreeId,
+            worktreeIds: scanArgs.worktreeIds,
+            signal: controller.signal
+          })
+        }
         const { scanWorkspaceCleanup } = await import('./workspace-cleanup-scan')
         const result = await scanWorkspaceCleanup(store, scanArgs, {
           signal: controller.signal,
