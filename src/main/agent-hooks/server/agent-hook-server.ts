@@ -8,16 +8,14 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import { cliWriterTopology, type CliWriterObservation } from './cli-writer-observation'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
-import {
-  ClaudeSessionContinuationTracker,
-  resolvePaneClaudeContinuation
-} from '../../../shared/agent-hook-listener/claude-session-continuation'
+import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
 import {
   isSameAgentProcess,
   type AgentProcessVerdict
 } from '../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence-probe'
 import { readHostAgentProcess } from './windows-hook-agent-process'
+import { followPaneClaudeContinuation } from './server-claude-continuation'
 import { AgentHookServerLifecycle } from './server-lifecycle'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
@@ -28,6 +26,10 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       statusHookGeneration: number
       promise: Promise<AgentProcessVerdict | null>
     }
+  >()
+  private readonly continuationChecks = new WeakMap<
+    AgentHookEventPayload,
+    { token: string; generation: number; promise: Promise<AgentProcessVerdict | null> }
   >()
   private readonly claudeContinuations = new ClaudeSessionContinuationTracker()
 
@@ -179,7 +181,44 @@ export class AgentHookServer extends AgentHookServerLifecycle {
 
   checkAgentPresence(paneKey: string): Promise<AgentProcessVerdict | null> {
     const resolved = this.resolvePaneKeyAlias(paneKey)
-    this.followClaudeSessionContinuation(resolved)
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    if (!row) {
+      return Promise.resolve(null)
+    }
+    const token = this.token
+    const generation = this.statusHookGeneration
+    const pending = this.continuationChecks.get(row)
+    if (pending?.token === token && pending.generation === generation) {
+      return pending.promise
+    }
+    const promise = followPaneClaudeContinuation(
+      this.claudeContinuations,
+      this.state.lastStatusByPaneKey,
+      resolved,
+      () =>
+        this.statusHooksEnabled && this.token === token && this.statusHookGeneration === generation,
+      (event) => this.applyNormalizedStatus(event, undefined, 'process')
+    )
+      .then(() => {
+        if (
+          !this.statusHooksEnabled ||
+          this.token !== token ||
+          this.statusHookGeneration !== generation
+        ) {
+          return null
+        }
+        return this.probePaneAgentPresence(resolved)
+      })
+      .finally(() => {
+        if (this.continuationChecks.get(row)?.promise === promise) {
+          this.continuationChecks.delete(row)
+        }
+      })
+    this.continuationChecks.set(row, { token, generation, promise })
+    return promise
+  }
+
+  private probePaneAgentPresence(resolved: string): Promise<AgentProcessVerdict | null> {
     const row = this.state.lastStatusByPaneKey.get(resolved)
     if (!row?.agentPresence?.process || row.agentPresence.ended) {
       return Promise.resolve(null)
@@ -240,35 +279,6 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       })
     this.presenceChecks.set(row, { token, statusHookGeneration, promise: check })
     return check
-  }
-
-  /** A Claude session forked into a daemon job keeps running in this pane, but #15304 declines
-   *  the job's hooks; the pane's own transcript names the fork, so rebind the row to it. */
-  private followClaudeSessionContinuation(paneKey: string): void {
-    const row = this.state.lastStatusByPaneKey.get(paneKey)
-    if (!row || row.connectionId !== null) {
-      return
-    }
-    const next = resolvePaneClaudeContinuation(
-      this.claudeContinuations,
-      this.state.lastStatusByPaneKey,
-      paneKey
-    )
-    if (next) {
-      // The conversation moved, not its host: the row keeps its executionHost.
-      this.applyNormalizedStatus(
-        {
-          ...row,
-          providerSession: next,
-          // Why: only the identity moved; the state is unchanged, so keep its evidence clock.
-          isReplay: true,
-          hookEventName: undefined,
-          hasExplicitPrompt: undefined
-        },
-        undefined,
-        'process'
-      )
-    }
   }
 
   /** The last report of this pane's local agent, restored from disk or replayed from the offline

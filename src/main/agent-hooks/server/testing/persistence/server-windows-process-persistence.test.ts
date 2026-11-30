@@ -24,6 +24,7 @@ describe('a saved Windows agent process', () => {
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-windows-process-save-'))
     server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
+    server.setHookRootEvidenceReader(async () => ({ verdict: 'root', binding: 'test-pty' }))
   })
 
   afterEach(() => {
