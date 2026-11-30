@@ -75,6 +75,8 @@ export class MobileEndpointNudgeRouter {
       return
     }
     this.lastLocalNetwork = network
+    // A real move restarts Relay backoff; repeated callbacks for the same network don't.
+    this.args.controller.handleDemand(this.args.logical)
     if (network === null) {
       this.args.scheduleDirectProbe()
     } else {

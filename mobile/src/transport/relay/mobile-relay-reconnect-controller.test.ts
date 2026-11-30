@@ -3,6 +3,7 @@ import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import { RelayDirectorHttpError } from './mobile-relay-resume-director'
+import { MobileEndpointNudgeRouter } from '../connection/mobile-endpoint-nudge-router'
 
 const hostOffline = () => new RelayOuterError(4404)
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the controller reads only getState and getActivePath
@@ -12,14 +13,13 @@ const downLogical = {
 } as never as StableLogicalRpcClient
 
 type Reconnect = RelayReconnectController
-// Every reset trigger: a screen opening the host, pull-to-refresh / Reconnect (forceReconnect nudges a
-// Relay-recovering host as app-resume), the app returning to the foreground, and a network change.
+// Every synchronous reset trigger: a screen opening the host, pull-to-refresh / Reconnect (both nudge a
+// down host as app-resume), and the app returning to the foreground. A network move is tested below.
 const RESET_TRIGGERS: Record<string, (reconnect: Reconnect) => void> = {
   'screen opens the host': (reconnect) => reconnect.handleDemand(downLogical),
   'pull-to-refresh or Reconnect': (reconnect) =>
     reconnect.handleActiveNudge(downLogical, 'app-resume'),
-  'app resume': (reconnect) => reconnect.handleForeground(downLogical, false),
-  'network change': (reconnect) => reconnect.handleActiveNudge(downLogical, 'network-change')
+  'app resume': (reconnect) => reconnect.handleForeground(downLogical, false)
 }
 
 describe('RelayReconnectController offline backoff', () => {
@@ -54,24 +54,75 @@ describe('RelayReconnectController offline backoff', () => {
     return waited
   }
 
-  it('backs a passive held host off from 5 s to a 60 s cap', () => {
+  it('backs a passive held host off to a 60 s worst case', () => {
     const { reconnect, onRetry } = controller()
-    const waits = Array.from({ length: 8 }, () => waitBeforeRetry(reconnect, onRetry))
-    expect(waits).toEqual([5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000])
+    const waits = Array.from({ length: 7 }, () => waitBeforeRetry(reconnect, onRetry))
+    expect(waits).toEqual([10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000])
+  })
+
+  function backedOff() {
+    const made = controller()
+    for (let i = 0; i < 5; i++) {
+      waitBeforeRetry(made.reconnect, made.onRetry)
+    }
+    made.reconnect.registerFailure(hostOffline())
+    return made
+  }
+
+  it('a move onto a new network dials at once; repeated callbacks for the same one do not', async () => {
+    const { reconnect, onRetry } = backedOff()
+    let network = 'home-wifi'
+    const router = new MobileEndpointNudgeRouter({
+      logical: downLogical,
+      controller: reconnect,
+      isStopped: () => false,
+      isForeground: () => true,
+      setForeground: () => {},
+      scheduleDirectProbe: () => {},
+      readLocalNetwork: async () => network,
+      onLocalNetworkArrival: () => {}
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    const before = onRetry.mock.calls.length
+    for (let i = 0; i < 5; i++) {
+      router.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    expect(onRetry.mock.calls.length - before).toBe(5)
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    network = 'office-wifi'
+    router.nudge('network-change')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reconnect.deferral()).toBeNull()
+    expect(waitBeforeRetry(reconnect, onRetry)).toBe(10_000)
+  })
+
+  it('a holder returning inside the demand throttle still gets its retry', () => {
+    const { reconnect, onRetry } = controller()
+    reconnect.registerFailure(hostOffline())
+    reconnect.setHeld(false)
+    reconnect.setHeld(true)
+    vi.advanceTimersByTime(10_000)
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('a later failure without Retry-After keeps the earlier deadline', () => {
+    const { reconnect } = controller()
+    reconnect.registerFailure(new RelayDirectorHttpError(503, 120_000))
+    vi.advanceTimersByTime(10_000)
+    reconnect.registerFailure(hostOffline())
+    reconnect.handleDemand(downLogical)
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
   })
 
   for (const [name, trigger] of Object.entries(RESET_TRIGGERS)) {
     it(`${name} dials at once and restarts the backoff at 5 s`, () => {
-      const { reconnect, onRetry } = controller()
-      for (let i = 0; i < 6; i++) {
-        waitBeforeRetry(reconnect, onRetry)
-      }
-      reconnect.registerFailure(hostOffline())
+      const { reconnect, onRetry } = backedOff()
       const before = onRetry.mock.calls.length
       trigger(reconnect)
       expect(onRetry.mock.calls.length).toBe(before + 1)
       expect(reconnect.deferral()).toBeNull()
-      expect(waitBeforeRetry(reconnect, onRetry)).toBe(5_000)
+      expect(waitBeforeRetry(reconnect, onRetry)).toBe(10_000)
     })
 
     it(`${name} never dials ahead of a director Retry-After`, () => {

@@ -94,8 +94,8 @@ export class RelayReconnectController {
     if (this.recoveryGate === 'external-signal') {
       this.liftGate()
     }
-    // Resume and network change restart the backoff (never a fresh-credential gate or Retry-After).
-    if (reason !== 'focus' && this.needsRecovery(logical.getState())) {
+    // Resume restarts the backoff (never past a fresh-credential gate or Retry-After); a real network move does so via handleDemand.
+    if (reason === 'app-resume' && this.needsRecovery(logical.getState())) {
       this.resetUnlessCredentialGated()
     }
     if (
@@ -264,7 +264,7 @@ export class RelayReconnectController {
       return
     }
     const now = this.dependencies.now()
-    this.retryAfterUntil = now + relayDirectorRetryAfterMs(error)
+    this.retryAfterUntil = Math.max(this.retryAfterUntil, now + relayDirectorRetryAfterMs(error))
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     // Why: only a stable authenticated Relay resets the failure streak.
     this.activeRelayConnectedAt = null
@@ -307,12 +307,14 @@ export class RelayReconnectController {
   }
 
   // A user action that needs this host (a screen opening it) dials now with a fresh backoff.
-  handleDemand(logical: StableLogicalRpcClient): void {
-    if (this.needsRecovery(logical.getState())) {
-      this.retryTimer.forgetPause()
-      this.resetUnlessCredentialGated()
-      this.onRetry()
+  handleDemand(logical: StableLogicalRpcClient): boolean {
+    if (!this.needsRecovery(logical.getState())) {
+      return false
     }
+    this.retryTimer.forgetPause()
+    this.resetUnlessCredentialGated()
+    this.onRetry()
+    return true
   }
 
   reset(): void {

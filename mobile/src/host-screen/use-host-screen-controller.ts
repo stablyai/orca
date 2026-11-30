@@ -186,7 +186,7 @@ export function useHostScreenController({
     hostId && forceReconnectHost
       ? () => void forceReconnectHost(hostId)
       : client
-        ? () => client.notifyForeground('focus')
+        ? () => client.notifyForeground('app-resume')
         : null
 
   return {

@@ -219,8 +219,9 @@ export class MobileEndpointSupervisor {
     if (!this.isActive() || now - this.lastDemandAt < 5_000) {
       return
     }
-    this.lastDemandAt = now
-    this.relayReconnect.handleDemand(this.logical)
+    if (this.relayReconnect.handleDemand(this.logical)) {
+      this.lastDemandAt = now
+    }
   }
 
   stop(): void {

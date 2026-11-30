@@ -104,7 +104,7 @@ it('stops dialing an offline host when its last screen releases it and redials a
   await act(async () => {
     await vi.advanceTimersByTimeAsync(60_000)
   })
-  expect(dials).toBeGreaterThan(4)
+  expect(dials).toBeGreaterThanOrEqual(3)
 
   await mount(false)
   const released = dials
@@ -122,7 +122,7 @@ it('stops dialing an offline host when its last screen releases it and redials a
   await act(async () => {
     await vi.advanceTimersByTimeAsync(60_000)
   })
-  expect(dials).toBeGreaterThan(released + 5)
+  expect(dials).toBeGreaterThanOrEqual(released + 4)
 })
 
 it('redials at once when a screen opens a host Home keeps held in backoff', async () => {

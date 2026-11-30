@@ -22,7 +22,11 @@ export function createRelayDeferralLog(
     }
     const kind = reason === 'cooldown' ? 'cooldown' : `gate=${reason}`
     const repeats = suppressed > 0 ? ` suppressedSinceLastLine=${suppressed}` : ''
-    log(`recovery deferred by ${kind}`, `retryInMs=${remainingMs}${repeats}`)
+    if (reason === 'unheld') {
+      log('recovery paused: no screen holds this host', repeats.trim() || undefined)
+    } else {
+      log(`recovery deferred by ${kind}`, `retryInMs=${remainingMs}${repeats}`)
+    }
     last = { reason, at }
     suppressed = 0
   }

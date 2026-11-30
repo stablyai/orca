@@ -16,6 +16,8 @@ export class RelayRetryTimer {
   // A reprobe tick re-reads credentials slowly; only a cooldown retry pauses on release.
   private tickArmed = false
   private paused = false
+  // The cooldown retry, kept while paused so a returning holder re-arms it instead of stranding recovery.
+  private retry: { dueAt: number; fire: () => void } | null = null
 
   constructor(
     private readonly dependencies: RetryTimerDependencies,
@@ -31,10 +33,15 @@ export class RelayRetryTimer {
       return
     }
     this.held = held
+    const retry = this.retry
     if (held) {
       this.paused = false
+      if (retry && !this.timer) {
+        this.arm(Math.max(0, retry.dueAt - this.dependencies.now()), retry.fire)
+      }
     } else if (!gated && this.timer && !this.tickArmed) {
       this.clear()
+      this.retry = retry
       this.pause()
     }
   }
@@ -43,6 +50,7 @@ export class RelayRetryTimer {
     if (this.timer) {
       return
     }
+    this.retry = { dueAt: this.dependencies.now() + delay, fire }
     if (!this.held) {
       this.pause()
       return
@@ -60,6 +68,7 @@ export class RelayRetryTimer {
   }
 
   clear(): void {
+    this.retry = null
     this.tickDueAt = 0
     this.tickArmed = false
     if (this.timer) {
@@ -77,6 +86,7 @@ export class RelayRetryTimer {
     this.timer = this.dependencies.setTimer(() => {
       this.timer = null
       this.tickArmed = false
+      this.retry = null
       fire()
     }, delay)
   }
