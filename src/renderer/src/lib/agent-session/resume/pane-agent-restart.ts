@@ -46,7 +46,8 @@ const executors = new Map<string, PaneAgentRestartExecutor>()
 // Why: an exit can drop the pane's status row, which held the session and launch recipe.
 const lastRunningByPaneKey = new Map<string, PaneAgentRestartSource>()
 const REMEMBERED_PANES_MAX = 256
-const HOST_RESTART_TIMEOUT_MS = 20_000
+// Inside main's 15 s wait on this window, itself inside the phone's wait.
+const HOST_RESTART_TIMEOUT_MS = 12_000
 
 export function registerPaneAgentRestartExecutor(
   tabId: string,
