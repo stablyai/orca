@@ -33,6 +33,7 @@ import {
 } from '../surface/pty-recorded-surface-topology'
 import { agentLaunchTokenFor, withAgentLaunchToken } from '../../../agent-launch/agent-launch-token'
 import { seedPtyLaunchTitle } from './pty-launch-title'
+import { launchAbortSignal } from '../../../agent-launch/launch-abort-scope'
 import { migratedPaneRestoreHint } from '../recovery/migrated-pane-restore-cwd'
 import { paneSize, resolvePtyFirstSize } from '../../../ipc/pty/delivery/pty-first-size'
 import * as dependenciesOwner1 from '../../../../shared/workspace-layout/stable-pane-id'
@@ -42,10 +43,12 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
 
   async createTerminal(
     selector?: string,
-    opts: TerminalCreateOptions = {},
+    requested: TerminalCreateOptions = {},
     // Internal creation evidence; RPC and preload callers never supply it.
     ...evidence: TerminalWorkspaceCreationEvidence
   ): Promise<RuntimeTerminalCreate> {
+    const signal = launchAbortSignal(requested.signal)
+    const opts = signal ? { ...requested, signal } : requested
     if (opts.startupAgent && selector === undefined) {
       throw new Error(`startupAgent ${opts.startupAgent} requires a workspace selector.`)
     }

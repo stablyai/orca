@@ -24,6 +24,9 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
+import { deliverStartupFollowupPrompt } from '../runtime/workspaces/startup/runtime-worktree-startup-readiness'
+import { refusedOpeningMessage } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-opening-withdrawal'
+import { resolveWorktreeAddTimeoutMs } from '../git/worktrees/worktree-operation-options'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from '../runtime/terminal/launch/terminal-create-deduplication'
 
@@ -512,5 +515,90 @@ describe('a launch step that timed out is withdrawn', () => {
     await created
 
     expect(delivered).toBe(false)
+  })
+
+  it("never starts a new workspace's agent or sends its prompt once the workspace finishes late", async () => {
+    const { store, automation } = await storeWith({ workspaceMode: 'new_per_run' })
+    const created = hold(undefined)
+    const signals: (AbortSignal | undefined)[] = []
+    const readinessReads = vi.fn(() => 'pty-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new-workspace launch reads only createManagedWorktree here
+    const runtime = {
+      createManagedWorktree: async (args: { signal?: AbortSignal }) => {
+        signals.push(args.signal)
+        await created.held
+        // The workspace's startup hands its agent the prompt, as worktree creation does.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads the host's pty first; nothing else is reached
+        const host = { getPtyId: readinessReads } as unknown as Parameters<
+          typeof deliverStartupFollowupPrompt
+        >[1]
+        await deliverStartupFollowupPrompt(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above
+          {} as Parameters<typeof deliverStartupFollowupPrompt>[0],
+          host,
+          'terminal-1',
+          { agent: 'claude', prompt: 'Check' }
+        )
+        return new Promise(() => {})
+      }
+    } as unknown as OrcaRuntimeService
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: (request) => launchAutomationTerminalAgent(runtime, { ...request, runs: [] }),
+        available: () => true
+      }
+    })
+
+    const failed = await failThenWake(
+      service,
+      store,
+      automation.id,
+      resolveWorktreeAddTimeoutMs() + TERMINAL_AGENT_START_LIMIT_MS,
+      created.release
+    )
+
+    expect(failed).toMatchObject({
+      status: 'dispatch_failed',
+      errorCode: 'newWorkspaceDidNotStart'
+    })
+    expect(signals[0]?.aborted).toBe(true)
+    expect(readinessReads).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it("withdraws a chat's opening message on any launch path, even one that passes no check", async () => {
+    const { store, automation } = await storeWith({ launchSetupPatch: { surface: 'chat' } })
+    const opened = hold(undefined)
+    const withdrawn: (string | undefined)[] = []
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'unused' }),
+        available: () => true
+      },
+      // A launch path that forgot the gate: only the opening message's own check is left.
+      chatDispatcher: async () => {
+        await opened.held
+        withdrawn.push(
+          refusedOpeningMessage({
+            firstMessage: {
+              clientMessageId: 'opening-1',
+              body: { kind: 'message', role: 'user', blocks: [] }
+            }
+          })
+        )
+        return new Promise(() => {})
+      }
+    })
+
+    await failThenWake(
+      service,
+      store,
+      automation.id,
+      STRUCTURED_AGENT_SESSION_START_WAIT_MS,
+      opened.release
+    )
+
+    expect(withdrawn).toEqual(['opening-1'])
+    service.stop()
   })
 })

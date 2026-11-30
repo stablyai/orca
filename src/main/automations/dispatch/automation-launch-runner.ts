@@ -19,6 +19,7 @@ import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
+import { runInLaunchAbortScope } from '../../agent-launch/launch-abort-scope'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -104,7 +105,13 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   const dispatchedAt = Date.now()
   const handOff = dispatchStep(automation, 'bot' in target)
   try {
-    launch = await withinStep(ctx.dispatcher({ automation, run, target, gate }), handOff)
+    // Every spawn and prompt write the launch reaches reads the gate's signal, whatever its path.
+    launch = await withinStep(
+      runInLaunchAbortScope({ signal: gate.signal, stillWanted: gate.open }, () =>
+        ctx.dispatcher({ automation, run, target, gate })
+      ),
+      handOff
+    )
   } catch (error) {
     // Its own limit, or a wait inside it on one (the chat host install), ran out.
     const expired = error instanceof AwakeDeadlineError

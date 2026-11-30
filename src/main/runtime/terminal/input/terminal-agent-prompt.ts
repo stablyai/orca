@@ -1,3 +1,4 @@
+import { launchAbortSignal } from '../../../agent-launch/launch-abort-scope'
 import {
   agentPromptObservationSignal,
   assertAgentPromptRequestActive,
@@ -43,8 +44,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     ptyId: string,
     generation: number,
     pastePayload: string,
-    options: RuntimeAgentPromptWriteOptions
+    requested: RuntimeAgentPromptWriteOptions
   ): Promise<{ submits: number; prompt?: RuntimeTerminalPromptDelivery }> {
+    const launchSignal = launchAbortSignal(requested.signal)
+    const options = launchSignal ? { ...requested, signal: launchSignal } : requested
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
     this.assertAgentPromptGeneration(ptyId, generation)

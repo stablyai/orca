@@ -95,6 +95,7 @@ export async function launchAutomationTerminalAgent(
             startupTerminalCreation = terminal
           },
           ...create,
+          signal: gate.signal,
           startupAgent,
           ...(startupPrompt ? { startupPrompt } : {})
         })
@@ -129,7 +130,6 @@ export async function launchAutomationTerminalAgent(
         throw new Error(TERMINAL_ONLY_MESSAGE)
       },
       createTerminalAgent: async ({ worktreeId, startupPrompt }) => {
-        gate.check()
         const resolved = selectedWorkspace
         if (!resolved) {
           throw new Error('The target workspace is no longer available.')
