@@ -23,27 +23,14 @@ function projectUnifiedTabBucket(
 ): string {
   // Exclude main-derived terminal `label` so terminal title ticks do not republish the window graph.
   return JSON.stringify(
-    tabs.map((tab) => ({
-      id: tab.id,
-      entityId: tab.entityId,
-      groupId: tab.groupId,
-      worktreeId: tab.worktreeId,
-      executionHostId: tab.executionHostId,
-      contentType: tab.contentType,
-      ...(tab.contentType === 'terminal' ? {} : { label: tab.label }),
-      generatedLabel: tab.generatedLabel,
-      aiVaultTitle: tab.aiVaultTitle,
-      quickCommandLabel: tab.quickCommandLabel,
-      customLabel: tab.customLabel,
-      color: tab.color,
-      sortOrder: tab.sortOrder,
-      createdAt: tab.createdAt,
-      isPreview: tab.isPreview,
-      isPinned: tab.isPinned,
-      agentSessionAgent: tab.agentSessionAgent,
-      viewMode: tab.viewMode,
-      lastFocusedAt: tab.lastFocusedAt
-    }))
+    tabs.map((tab) => {
+      if (tab.contentType !== 'terminal') {
+        return tab
+      }
+      const { label: _label, ...rest } = tab
+      void _label
+      return rest
+    })
   )
 }
 
@@ -144,22 +131,4 @@ export function buildRuntimeMobileUnifiedTabsProjection(
     },
     projectUnifiedTabBucket
   )
-}
-
-/** Full uncached projection signature for test parity checks against the incremental caches. */
-export function computeFullRuntimeMobileTabsProjectionSignature(
-  tabsByWorktree: AppState['tabsByWorktree']
-): string {
-  return Object.entries(tabsByWorktree)
-    .map(([worktreeId, tabs]) => `${JSON.stringify(worktreeId)}:${projectTerminalTabBucket(tabs)}`)
-    .join(',')
-}
-
-/** Full uncached unified-tab projection signature for test parity checks against the incremental cache. */
-export function computeFullRuntimeMobileUnifiedTabsProjectionSignature(
-  unifiedTabsByWorktree: AppState['unifiedTabsByWorktree']
-): string {
-  return Object.entries(unifiedTabsByWorktree)
-    .map(([worktreeId, tabs]) => `${JSON.stringify(worktreeId)}:${projectUnifiedTabBucket(tabs)}`)
-    .join(',')
 }

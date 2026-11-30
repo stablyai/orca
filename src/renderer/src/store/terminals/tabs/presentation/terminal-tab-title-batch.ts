@@ -159,7 +159,6 @@ export function applyTerminalTabTitleUpdates(
       }
     }
 
-    let tabDecorativeMatch = false
     let tabChanged = false
     if (updateTabTitle) {
       const ownerWorktreeId = getOwnerWorktreeId(tabId)
@@ -176,7 +175,6 @@ export function applyTerminalTabTitleUpdates(
                 ? getNextGateKey()
                 : getDecorativeTitleGateKey(nextTitle, nextTitle))
           if (sameDecorativeKey) {
-            tabDecorativeMatch = true
             updateStageUnifiedLabel(stage, tabId, 'label', currentTab.title)
           } else {
             updateStageUnifiedLabel(stage, tabId, 'label', nextTitle)
@@ -197,7 +195,7 @@ export function applyTerminalTabTitleUpdates(
       }
     }
 
-    if (paneClassificationChanged && !tabDecorativeMatch) {
+    if (paneClassificationChanged) {
       const ownerWorktreeId = getOwnerWorktreeId(tabId)
       if (ownerWorktreeId && ownerWorktreeId !== state.activeWorktreeId) {
         sortEpochBumped = true

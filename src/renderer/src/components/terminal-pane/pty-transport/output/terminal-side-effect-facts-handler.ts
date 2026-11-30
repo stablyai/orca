@@ -7,6 +7,8 @@ import type {
   TerminalSideEffectBatch,
   TerminalSideEffectFact
 } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
+import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import {
   flushBatchedRuntimePaneTitleWrites,
   runWithBatchedRuntimePaneTitleWrites
@@ -157,6 +159,22 @@ function deliverPendingTitle(entry: ConsumerEntry, pending: PendingConsumerTitle
   )
 }
 
+function canCoalescePendingTitle(prev: PendingConsumerTitle, next: PendingConsumerTitle): boolean {
+  if (prev.replay !== next.replay) {
+    return false
+  }
+  if (Boolean(prev.fact.staleWorkingTitleClear) !== Boolean(next.fact.staleWorkingTitleClear)) {
+    return false
+  }
+  // Never collapse across an agent classification or explicit-agent transition; completion and startup trackers rely on each edge.
+  return (
+    detectAgentStatusFromTitle(prev.fact.rawTitle) ===
+      detectAgentStatusFromTitle(next.fact.rawTitle) &&
+    resolveExplicitTerminalTitleAgentType(prev.fact.rawTitle) ===
+      resolveExplicitTerminalTitleAgentType(next.fact.rawTitle)
+  )
+}
+
 function applyBatches(
   batches: readonly TerminalSideEffectBatch[],
   resolveConsumer: (batch: TerminalSideEffectBatch) => ConsumerEntry | null
@@ -173,6 +191,13 @@ function applyBatches(
       }
       pendingTitleByConsumer.delete(entry)
       deliverPendingTitle(entry, pending)
+    }
+    const queueConsumerTitle = (entry: ConsumerEntry, next: PendingConsumerTitle): void => {
+      const prev = pendingTitleByConsumer.get(entry)
+      if (prev && !canCoalescePendingTitle(prev, next)) {
+        flushConsumerTitle(entry)
+      }
+      pendingTitleByConsumer.set(entry, next)
     }
 
     for (const batch of batches) {
@@ -195,7 +220,7 @@ function applyBatches(
       for (const fact of batch.facts) {
         if (fact.kind === 'title') {
           entry.lastLiveTitleSeq = batch.seq
-          pendingTitleByConsumer.set(entry, { fact, replay: false })
+          queueConsumerTitle(entry, { fact, replay: false })
           continue
         }
         // Flush this pane's latest title and any queued store title writes before a non-title fact runs.

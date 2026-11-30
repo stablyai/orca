@@ -6,9 +6,7 @@ import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-trans
 import { graphState } from './graph-state'
 import {
   buildRuntimeMobileTabsProjection,
-  buildRuntimeMobileUnifiedTabsProjection,
-  computeFullRuntimeMobileTabsProjectionSignature,
-  computeFullRuntimeMobileUnifiedTabsProjectionSignature
+  buildRuntimeMobileUnifiedTabsProjection
 } from './mobile-tabs-projection'
 import {
   canSkipRuntimeMobileSessionSyncKeyBuild,
@@ -17,6 +15,42 @@ import {
 } from './sync-key'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+
+function fullTabsSignature(tabsByWorktree: Record<string, TerminalTab[]>): string {
+  return Object.entries(tabsByWorktree)
+    .map(
+      ([worktreeId, tabs]) =>
+        `${JSON.stringify(worktreeId)}:${JSON.stringify(
+          tabs.map((tab) => ({
+            id: tab.id,
+            quickCommandLabel: tab.quickCommandLabel,
+            aiVaultTitle: tab.aiVaultTitle,
+            generatedTitle: tab.generatedTitle,
+            customTitle: tab.customTitle,
+            launchAgent: tab.launchAgent
+          }))
+        )}`
+    )
+    .join(',')
+}
+
+function fullUnifiedTabsSignature(unifiedTabsByWorktree: Record<string, Tab[]>): string {
+  return Object.entries(unifiedTabsByWorktree)
+    .map(
+      ([worktreeId, tabs]) =>
+        `${JSON.stringify(worktreeId)}:${JSON.stringify(
+          tabs.map((tab) => {
+            if (tab.contentType !== 'terminal') {
+              return tab
+            }
+            const { label: _label, ...rest } = tab
+            void _label
+            return rest
+          })
+        )}`
+    )
+    .join(',')
+}
 
 afterEach(() => {
   graphState.cachedTabsProjection = null
@@ -122,22 +156,22 @@ describe('runtime mobile session sync key on main-derived terminal titles', () =
     }
 
     let lastTabsRev = buildRuntimeMobileTabsProjection(tabs)
-    let lastTabsFull = computeFullRuntimeMobileTabsProjectionSignature(tabs)
+    let lastTabsFull = fullTabsSignature(tabs)
     let lastUnifiedRev = buildRuntimeMobileUnifiedTabsProjection(unified)
-    let lastUnifiedFull = computeFullRuntimeMobileUnifiedTabsProjectionSignature(unified)
+    let lastUnifiedFull = fullUnifiedTabsSignature(unified)
 
     const assertParity = (
       nextTabs: Record<string, TerminalTab[]>,
       nextUnified: Record<string, Tab[]>
     ): void => {
       const nextTabsRev = buildRuntimeMobileTabsProjection(nextTabs)
-      const nextTabsFull = computeFullRuntimeMobileTabsProjectionSignature(nextTabs)
+      const nextTabsFull = fullTabsSignature(nextTabs)
       expect(nextTabsRev !== lastTabsRev).toBe(nextTabsFull !== lastTabsFull)
       lastTabsRev = nextTabsRev
       lastTabsFull = nextTabsFull
 
       const nextUnifiedRev = buildRuntimeMobileUnifiedTabsProjection(nextUnified)
-      const nextUnifiedFull = computeFullRuntimeMobileUnifiedTabsProjectionSignature(nextUnified)
+      const nextUnifiedFull = fullUnifiedTabsSignature(nextUnified)
       expect(nextUnifiedRev !== lastUnifiedRev).toBe(nextUnifiedFull !== lastUnifiedFull)
       lastUnifiedRev = nextUnifiedRev
       lastUnifiedFull = nextUnifiedFull
