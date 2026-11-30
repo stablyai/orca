@@ -110,7 +110,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
     onInitializationAction: initialization.initializationAction,
     webviewRef,
     retryGuestRecoveryRef: attach.retryGuestRecoveryRef,
-    onUpdatePageStateRef
+    onUpdatePageStateRef,
+    onGuestMissing: attach.retryUnavailableAttachment
   })
 
   useBrowserClientHostedPopupNotices(browserTab.id)

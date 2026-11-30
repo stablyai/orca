@@ -69,10 +69,16 @@ export function useClientHostedPageAttachment(
     },
     [browserPageId, wakeWhenShown]
   )
+  // Why: main re-parks a page whose reopen failed without telling us; attaching again wakes it.
+  const retryAttachment = useCallback((): void => {
+    setRemountRevision((revision) => revision + 1)
+  }, [])
   return {
     attachmentError,
     setAttachmentError: setPaneAttachmentError,
     remountRevision,
+    /** Reload's action while the pane shows no guest. */
+    retryUnavailableAttachment: attachmentError ? retryAttachment : undefined,
     retryGuestRecoveryRef,
     wakeWhenShown,
     recoverLostGuest
