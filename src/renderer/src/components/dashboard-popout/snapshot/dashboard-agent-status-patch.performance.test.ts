@@ -13,6 +13,7 @@ function countedSnapshot(size: number): {
 } {
   let reads = 0
   const cards = Array.from({ length: size }, (_, i): DashboardCard => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
     const card = {
       ptyId: null,
       agentType: 'claude',
@@ -41,6 +42,7 @@ function countedSnapshot(size: number): {
     return card
   })
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
     snapshot: { generatedAt: 2_000, cards } as unknown as DashboardSnapshot,
     paneKeyReads: () => reads
   }
@@ -51,6 +53,7 @@ function status(
   receivedAt: number,
   state: 'done' | 'working'
 ): AgentStatusIpcPayload {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
   return {
     paneKey,
     state,

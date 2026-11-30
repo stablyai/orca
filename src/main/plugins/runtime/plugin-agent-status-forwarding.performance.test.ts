@@ -9,6 +9,7 @@ function harness() {
   const emitEvent = vi.fn()
   let deliver: (enriched: EnrichedAgentHookEventPayload) => void = () => {}
   installPluginAgentStatusForwarding(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
     { listTerminals } as unknown as PluginRuntimeDelegate,
     { emitEvent, wantsEvent: () => true },
     {
@@ -28,6 +29,7 @@ function harness() {
 }
 
 function enriched(pane: number, turnCompletionOnly?: true): EnrichedAgentHookEventPayload {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
   return {
     paneKey: `tab-${pane}:leaf`,
     worktreeId: `wt-${pane}`,

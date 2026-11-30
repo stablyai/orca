@@ -30,6 +30,7 @@ function countedSnapshot(
   onTabRead: () => void
 ): RuntimeMobileSessionTabsSnapshot {
   const tabs = Array.from({ length: tabCount }, (_, i): RuntimeMobileSessionTerminalTab => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
     const tab = {
       id: `tab-${i}::leaf`,
       parentTabId: `tab-${i}`,
@@ -66,9 +67,10 @@ function harness(tabCount: number, watched: string) {
   )
   const frames = vi.fn()
   const chatFrames = vi.fn()
-  const listeners = (
-    runtime as unknown as { mobileSessionTabListeners: Set<MobileSessionTabSubscription> }
-  ).mobileSessionTabListeners
+  const listeners =
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
+    (runtime as unknown as { mobileSessionTabListeners: Set<MobileSessionTabSubscription> })
+      .mobileSessionTabListeners
   listeners.add({ listener: frames, acceptsWorktree: (worktree) => worktree === watched })
   // A chat-only inventory of every workspace shows no terminal rows.
   listeners.add({ listener: chatFrames, scope: 'agent-sessions' })

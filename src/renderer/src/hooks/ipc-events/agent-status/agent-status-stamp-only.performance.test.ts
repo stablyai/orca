@@ -21,6 +21,7 @@ function seedPanes(count: number): string[] {
     title: 'Terminal',
     worktreeId: WORKTREE
   }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
   useAppStore.setState({
     workspaceSessionReady: true,
     tabsByWorktree: { [WORKTREE]: tabs }
@@ -29,6 +30,7 @@ function seedPanes(count: number): string[] {
 }
 
 function status(paneKey: string, receivedAt: number, extra: Partial<AgentStatusIpcPayload> = {}) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
   return {
     paneKey,
     state: 'working',

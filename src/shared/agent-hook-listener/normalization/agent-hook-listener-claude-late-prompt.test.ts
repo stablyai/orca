@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { normalizeHookPayload } from './normalize-hook-payload'
-import { createHookListenerState, type HookListenerState } from '../listener-state'
+import {
+  admitLegacyAgentStatus,
+  createHookListenerState,
+  type HookListenerState
+} from '../listener-state'
 import type { AgentHookEventPayload } from '../listener-event'
 import { makePaneKey } from '../../workspace-layout/stable-pane-id'
-import { admitLegacyAgentStatus } from '../listener-state'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../agent-status/transport/agent-status-legacy-adapter'
 import { seedClaudeLeadTurnFromPersistedStatus } from '../providers/claude/lifecycle/claude-roster-state'
 import { ClaudeOwedNotificationExpiryTimers } from '../providers/claude/background-tasks/claude-owed-notification-expiry-timers'
@@ -329,6 +332,7 @@ describe('Claude prompt event arriving after its turn', () => {
   })
 
   it('never lends a restored finished wakeup its quiet to the next turn', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
     seedClaudeLeadTurnFromPersistedStatus(state, PANE_KEY, {
       claudeRunningNonAgentTask: false,
       payload: {
@@ -450,6 +454,7 @@ describe('Claude prompt event arriving after its turn', () => {
   ])('holds the first Stop seen after a restore %s', (_label, id) => {
     vi.useFakeTimers()
     try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test fixture holding only the fields this path reads
       seedClaudeLeadTurnFromPersistedStatus(state, PANE_KEY, {
         claudeRunningNonAgentTask: false,
         payload: {
