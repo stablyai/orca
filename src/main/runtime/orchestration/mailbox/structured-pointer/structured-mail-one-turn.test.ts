@@ -253,15 +253,21 @@ describe('structured mail: one turn per wake', () => {
 
   it('a report whose item read takes a moment still joins the FYI it follows', async () => {
     let report = ''
+    let answer: (item: null) => void = () => undefined
+    const item = new Promise<null>((resolve) => {
+      answer = resolve
+    })
     const delivery = lane(db, chat, (_db, message) =>
-      message.id === report
-        ? new Promise((resolve) => setTimeout(() => resolve(null), 50))
-        : Promise.resolve(null)
+      message.id === report ? item : Promise.resolve(null)
     )
     const fyi = send('fyi')
     report = send('done', 'escalation')
     delivery.deliverForHandle(MAILBOX)
-    await drain(100)
+    await drain()
+    // The FYI waits for the report's guidance, as the report's own card would.
+    expect(chat.handed()).toEqual([])
+    answer(null)
+    await drain()
     expect(chat.handed()).toEqual([[fyi, report]])
   })
 
