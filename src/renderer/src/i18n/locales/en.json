@@ -31512,7 +31512,8 @@
     "toastFailedCount_other": "{{count}} updates failed",
     "toastClose": "Close",
     "queued": "Queued",
-    "sectionHeading": "CLIs"
+    "sectionHeading": "CLIs",
+    "failedStatus": "Failed"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
-import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
 import { openAgentCliUpdateFailure } from '@/components/agent-cli-update/agent-cli-update-failure-modal'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import {
@@ -83,15 +82,25 @@ function AgentCliUpdateListRow({
             </>
           ) : run?.phase === 'failed' ? (
             <>
-              <AgentCliUpdateFailedChip
-                onOpen={() =>
+              {/* Plain status text like the popover's other rows; it still opens the error. */}
+              <button
+                type="button"
+                aria-label={t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
+                title={t(
+                  'agentCliUpdate.failedChipTooltip',
+                  'Update failed. Click to see details.'
+                )}
+                className="cursor-pointer rounded text-2xs text-destructive hover:underline focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() =>
                   openAgentCliUpdateFailure({
                     hostKey: row.hostKey,
                     agent: row.agent,
                     tryAgain: () => onUpdate(row)
                   })
                 }
-              />
+              >
+                {t('agentCliUpdate.failedStatus', 'Failed')}
+              </button>
               <Button type="button" variant="outline" size="xs" onClick={() => onUpdate(row)}>
                 {t('agentCliUpdate.tryAgain', 'Try again')}
               </Button>
