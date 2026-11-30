@@ -116,8 +116,15 @@ export function NativeChatQuestionAnswerField({
           disabled={dictation.dictationDisabled}
           isDictating={dictation.isDictating}
           isHoldMode={dictation.isDictationHoldMode}
-          onToggle={dictation.toggleDictation}
-          onHoldStart={dictation.startHoldDictation}
+          // Dictating is typing here: it cancels a pending auto-advance like a click in the field.
+          onToggle={() => {
+            onPointerChoose()
+            dictation.toggleDictation()
+          }}
+          onHoldStart={() => {
+            onPointerChoose()
+            dictation.startHoldDictation()
+          }}
           onHoldEnd={dictation.stopHoldDictation}
         />
       </span>
