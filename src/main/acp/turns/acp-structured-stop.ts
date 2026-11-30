@@ -33,9 +33,22 @@ export function interruptAcpTurn(
     return
   }
   session.prompts.withdrawAll()
-  void session.connection.cancel().catch(() => undefined)
+  const cancel = session.connection.cancel()
   if (!workerInterrupt) {
+    void cancel.catch(() => undefined)
     session.lane.agentTurn.end('cancelled')
+  } else if (!session.turns.running) {
+    // Agent-originated activity has no prompt response to settle it.
+    const turnId = session.lane.openTurnId
+    void cancel
+      .then(() => {
+        if (turnId !== null && session.lane.openTurnId === turnId) {
+          session.lane.agentTurn.end('cancelled')
+        }
+      })
+      .catch(() => undefined)
+  } else {
+    void cancel.catch(() => undefined)
   }
 }
 
