@@ -1,3 +1,4 @@
+import { runExclusiveProfileStoreOperation } from '../../startup/profile-startup/profile-store-exclusion'
 import { ipcMain, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
@@ -165,43 +166,47 @@ export function registerOrcaProfileActionHandlers(
       rawArgs: TransferOrcaProfileProjectArgs
     ): Promise<TransferOrcaProfileProjectResult> => {
       const args = transferProjectArgsFromUnknown(rawArgs)
-      const current = getOrcaProfileListState()
-      if (args.targetProfileId === current.activeProfileId) {
-        throw new Error('active_target_orca_profile_transfer_requires_relaunch')
-      }
-      if (args.mode === 'move' && args.sourceProfileId === current.activeProfileId) {
-        // Finish transfer before relaunch side effects so validation failure cannot strand the app quitting.
-        const result = await transferActiveProfileProject(
-          args,
-          getProfileUserDataPath(),
-          store,
-          async () => {
-            await runBeforeProfileRelaunch(options.onBeforeRelaunch)
-            scheduleProfileRelaunch('profile-transfer', event.sender)
-          }
-        )
-        if (result.status === 'transferred') {
-          await runBeforeProfileRelaunch(options.onBeforeRelaunch)
-          try {
-            setActiveOrcaProfile(args.targetProfileId)
-          } finally {
-            // The source has already changed and its writer cannot resume.
-            scheduleProfileRelaunch('profile-transfer', event.sender)
-          }
-          return { ...result, willRelaunch: true }
+      // Check the target against the active profile inside the lock: a switch
+      // committing between the check and the writes would split the transfer.
+      return runExclusiveProfileStoreOperation(async () => {
+        const current = getOrcaProfileListState()
+        if (args.targetProfileId === current.activeProfileId) {
+          throw new Error('active_target_orca_profile_transfer_requires_relaunch')
         }
-        return result
-      }
-      if (args.sourceProfileId !== current.activeProfileId) {
-        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-        return transferOrcaProfileProject(args, getProfileUserDataPath())
-      }
-      const maintenance = await flushActiveProfileBeforeFileMutation(store)
-      try {
-        return transferOrcaProfileProject(args, getProfileUserDataPath())
-      } finally {
-        await maintenance.resume()
-      }
+        if (args.mode === 'move' && args.sourceProfileId === current.activeProfileId) {
+          // Finish transfer before relaunch side effects so validation failure cannot strand the app quitting.
+          const result = await transferActiveProfileProject(
+            args,
+            getProfileUserDataPath(),
+            store,
+            async () => {
+              await runBeforeProfileRelaunch(options.onBeforeRelaunch)
+              scheduleProfileRelaunch('profile-transfer', event.sender)
+            }
+          )
+          if (result.status === 'transferred') {
+            await runBeforeProfileRelaunch(options.onBeforeRelaunch)
+            try {
+              setActiveOrcaProfile(args.targetProfileId)
+            } finally {
+              // The source has already changed and its writer cannot resume.
+              scheduleProfileRelaunch('profile-transfer', event.sender)
+            }
+            return { ...result, willRelaunch: true }
+          }
+          return result
+        }
+        if (args.sourceProfileId !== current.activeProfileId) {
+          await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+          return transferOrcaProfileProject(args, getProfileUserDataPath())
+        }
+        const maintenance = await flushActiveProfileBeforeFileMutation(store)
+        try {
+          return transferOrcaProfileProject(args, getProfileUserDataPath())
+        } finally {
+          await maintenance.resume()
+        }
+      })
     }
   )
 
