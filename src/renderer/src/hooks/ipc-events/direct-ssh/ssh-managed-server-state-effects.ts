@@ -128,7 +128,7 @@ async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): P
   })
   const store = useAppStore.getState()
   // Conversion must refresh the server catalog too because host badges read its names.
-  const environments = await window.api.runtimeEnvironments.list()
+  const environments = await store.listRuntimeEnvironments()
   if (!isCurrent()) {
     return
   }

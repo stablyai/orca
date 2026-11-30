@@ -289,7 +289,7 @@ export function AddRemoteHostDialog({
             )
             return
           }
-          const environments = await window.api.runtimeEnvironments.list()
+          const environments = await useAppStore.getState().listRuntimeEnvironments()
           setRuntimeEnvironments(environments)
           await readRuntimeHostStatusSnapshots()
           toast.success(

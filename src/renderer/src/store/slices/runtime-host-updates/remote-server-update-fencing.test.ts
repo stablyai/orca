@@ -642,6 +642,24 @@ describe('remote server update writes stay ordered', () => {
     expect(check?.checkedEnvironmentIds).toEqual([ID])
   })
 
+  it('owns a server re-paired while its list was in flight, even after a finished update', async () => {
+    const store = await refreshed(UPDATER_HOST)
+    listGate = gate()
+    const refresh = store.getState().refreshRemoteServerUpdates({ includePrerelease: true })
+    await flush()
+    await store.getState().startRemoteServerUpdates([ID])
+    store.getState().setRuntimeEnvironments([{ ...SERVER, pairingRevision: 2 }])
+    listGate.open()
+    await flush()
+    await releaseAll()
+    await refresh
+    expect(updaterCalls.at(-1)?.params).toEqual({
+      includePrerelease: true,
+      includePerfPrerelease: false
+    })
+    expect(store.getState().remoteServerUpdates.get(ID)?.error).toBe('Download failed')
+  })
+
   it('re-checks with the refresh options when the host changed runtime mid-check', async () => {
     const store = createTestStore()
     publishHost(store, 'runtime-old')

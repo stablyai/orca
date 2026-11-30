@@ -16,31 +16,36 @@ const SUPPORT: RemoteServerUpdateSupport = {
   reason: 'available'
 }
 
-function setup() {
+/** `realCatalog` keeps the store's own request-ordered catalog admission; otherwise every list is admitted as is. */
+function setup({ realCatalog = false }: { realCatalog?: boolean } = {}) {
   const store = createTestStore()
-  store.setState({ setRuntimeEnvironments: () => {} })
+  if (!realCatalog) {
+    store.setState({
+      setRuntimeEnvironments: (environments) => {
+        store.setState({ runtimeEnvironments: [...environments] })
+        return true
+      }
+    })
+  }
   const response = createCompatibleRuntimeStatusResponse()
   const call = vi.fn().mockRejectedValue(new Error('Fixture download unavailable'))
   const list = vi.fn().mockResolvedValue([publicRuntimeEnvironment({ id: HOST })])
+  const getStatus = vi.fn(async () => ({
+    ...response,
+    result: {
+      ...response.result,
+      appVersion: '1.4.270',
+      capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
+      remoteUpdateSupport: SUPPORT
+    }
+  }))
   vi.stubGlobal('window', {
     api: {
-      runtimeEnvironments: {
-        list,
-        getStatus: async () => ({
-          ...response,
-          result: {
-            ...response.result,
-            appVersion: '1.4.270',
-            capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
-            remoteUpdateSupport: SUPPORT
-          }
-        }),
-        call
-      },
+      runtimeEnvironments: { list, getStatus, call },
       updater: { getVersion: async () => '1.4.276' }
     }
   })
-  return { state: store.getState, call, list }
+  return { state: store.getState, call, list, getStatus }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -276,4 +281,29 @@ it('keeps a stable recovery target on its original track after both re-checks fa
       params: { includePrerelease: false, includePerfPrerelease: false }
     })
   )
+})
+
+// Removing the last server leaves an empty admitted catalog. A list requested before that removal
+// and answered after it is rejected, and the refresh must not fall back to it: no row comes back
+// and no server is probed, with or without a pairing.
+it('builds no update work from a list rejected after the last server was removed', async () => {
+  const { state, list, getStatus } = setup({ realCatalog: true })
+  await state().refreshRemoteServerUpdates()
+  expect(state().remoteServerUpdates.has(HOST)).toBe(true)
+
+  let answer!: (rows: ReturnType<typeof publicRuntimeEnvironment>[]) => void
+  list.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  const refresh = state().refreshRemoteServerUpdates()
+  // A later writer publishes the removal of the last server while that list is out.
+  expect(state().setRuntimeEnvironments([])).toBe(true)
+  expect(state().remoteServerUpdates.has(HOST)).toBe(false)
+  getStatus.mockClear()
+
+  answer([publicRuntimeEnvironment({ id: HOST })])
+  const check = await refresh
+
+  expect(state().runtimeEnvironments).toEqual([])
+  expect(state().remoteServerUpdates.has(HOST)).toBe(false)
+  expect(getStatus).not.toHaveBeenCalled()
+  expect(check).toMatchObject({ checkedEnvironmentIds: [] })
 })

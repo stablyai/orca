@@ -13,7 +13,8 @@ export function isRuntimeCatalogListingStale(): boolean {
 type RuntimeStatusHydrationDependencies = {
   listEnvironments: () => Promise<PublicKnownRuntimeEnvironment[]>
   getCurrentEnvironments: () => readonly PublicKnownRuntimeEnvironment[]
-  publishEnvironments: (environments: readonly PublicKnownRuntimeEnvironment[]) => void
+  /** False when the catalog rejected the list as older than one it already published. */
+  publishEnvironments: (environments: readonly PublicKnownRuntimeEnvironment[]) => boolean
   refreshEnvironmentStatus: (environmentId: string) => Promise<boolean>
   markCatalogSettled: () => void
 }
@@ -82,10 +83,13 @@ export function createRuntimeStatusHydration({
           rerunRequested = true
           continue
         }
-        expectedRevisions = environmentRevisions(environments)
-        publishEnvironments(environments)
+        // A rejected list is older than the published catalog and may hold rows it dropped (the
+        // catalog can empty, refill and empty again while this read is out, so equal revisions
+        // prove nothing). Refresh only rows the catalog admitted.
+        const selected = publishEnvironments(environments) ? environments : getCurrentEnvironments()
+        expectedRevisions = environmentRevisions(selected)
         await Promise.allSettled(
-          environments.map((environment) => refreshEnvironmentStatus(environment.id))
+          selected.map((environment) => refreshEnvironmentStatus(environment.id))
         )
       } while (
         rerunRequested ||
