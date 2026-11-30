@@ -14,7 +14,6 @@ import {
 } from '../../construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { noteAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
-import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -43,7 +42,7 @@ async function runtimeWithAgyTerminal(
 ) {
   const conversation = options.conversation === undefined ? 'conv' : options.conversation
   folder = mkdtempSync(join(tmpdir(), 'orca-agy-switch-'))
-  let session: WorkspaceSessionState = {
+  const session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
       [WORKSPACE]: [
@@ -89,9 +88,6 @@ async function runtimeWithAgyTerminal(
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
-      },
       ...(options.settings
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only its own setting.
           { getSettings: () => options.settings as GlobalSettings }
@@ -122,8 +118,7 @@ async function runtimeWithAgyTerminal(
   )
   const restarts = vi.spyOn(runtime, 'restartAgentPaneInPlace')
   await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
-  registerBoundPty(
-    runtime,
+  runtime.registerPty(
     AGY,
     WORKSPACE,
     options.connectionId ?? null,

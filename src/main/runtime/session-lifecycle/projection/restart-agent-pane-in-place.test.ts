@@ -13,8 +13,6 @@ import {
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
-import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -44,8 +42,9 @@ const providerSession: AgentProviderSessionMetadata = {
   transcriptPath: '/home/user/.claude/projects/ws/conversation.jsonl'
 }
 
-function savedLayout(savedPtyId: string, savedTabs: TerminalTab[]): WorkspaceSessionState {
-  return {
+function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
+  folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
+  const session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [WORKSPACE]: savedTabs },
     terminalLayoutsByTabId: {
@@ -70,12 +69,6 @@ function savedLayout(savedPtyId: string, savedTabs: TerminalTab[]): WorkspaceSes
       }
     }
   }
-}
-
-/** The agent's terminal starts bound to its pane, then the saved layout changes under it. */
-function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
-  folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
-  let session = savedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const workspace = storeFolderWorkspace({
     id: 'ws',
     projectGroupId: 'group',
@@ -85,10 +78,7 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
     partialRuntimeStore({
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
-      getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
-      }
+      getWorkspaceSession: () => session
     })
   )
   const runtime = new OrcaRuntimeService(store)
@@ -102,8 +92,7 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
     },
     getForegroundProcess: async () => 'claude'
   })
-  registerBoundPty(runtime, RUNNING, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
-  session = savedLayout(savedPtyId, savedTabs)
+  runtime.registerPty(RUNNING, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
   return { runtime, stopped }
 }
 
@@ -111,9 +100,6 @@ const savedLayoutsThatRefuse = [
   ['gives its pane to another terminal', BEFORE, [savedTab]],
   ['no longer has its tab', RUNNING, []]
 ] satisfies [string, string, TerminalTab[]][]
-
-// With main owning layout, the saved layout is main's: a terminal it gives no pane holds none.
-const refusal = ORCA_LAYOUT_OWNER_IS_MAIN ? 'not_local' : 'saved_layout_differs'
 
 it.each(savedLayoutsThatRefuse)(
   'keeps the agent terminal running when the saved layout %s',
@@ -126,14 +112,13 @@ it.each(savedLayoutsThatRefuse)(
     })
 
     expect({ result, stopped }).toEqual({
-      result: { ok: false, reason: refusal },
+      result: { ok: false, reason: 'saved_layout_differs' },
       stopped: []
     })
   }
 )
 
-// Main's layout gives the terminal no pane, so a switch has no Claude pane to count.
-it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN).each(savedLayoutsThatRefuse)(
+it.each(savedLayoutsThatRefuse)(
   'reports the Claude terminal as not moved by a switch when the saved layout %s',
   async (_case, savedPtyId, savedTabs) => {
     const { runtime } = runtimeWithSavedLayout(savedPtyId, savedTabs)
