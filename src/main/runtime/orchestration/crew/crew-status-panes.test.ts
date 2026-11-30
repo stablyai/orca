@@ -34,6 +34,7 @@ it('a rebuild from patched statuses does not postpone the minute full read', () 
       binding: { kind: 'unresolved' }
     }) as unknown as CrewReadDependencies['statuses'][number]
   let fullReads = 0
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these reads use only statuses and statusesOfPanes.
   const deps = {
     get statuses() {
       fullReads++
