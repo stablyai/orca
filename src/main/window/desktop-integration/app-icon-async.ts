@@ -1,4 +1,7 @@
-import { CUSTOM_APP_ICON_ID, normalizeAppIconId } from '../../../shared/settings/app-icons'
+import {
+  CUSTOM_APP_ICON_ID,
+  normalizeAppIconId
+} from '../../../shared/app-lifecycle/identity/app-icon'
 import { getCustomAppIconPath, hasCustomAppIconAsync } from './custom-app-icon'
 import {
   applyAppIconFromPath,
