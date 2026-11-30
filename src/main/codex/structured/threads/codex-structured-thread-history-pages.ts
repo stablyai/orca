@@ -139,11 +139,13 @@ export async function discoverCodexHistory(
   }
 }
 
-/** Same cursor semantics in both views; reject a provider that changed selection between reads. */
+/** Same cursor semantics in both views; reject a provider that changed selection between reads.
+ *  `selectedOnly`: of each page, only the turns discovery selected are restored. */
 export async function* loadCodexHistory(
   input: CodexHistoryRead,
   pages: readonly MissingPage[],
-  onReadTurn: (turn: Record<string, unknown>) => Promise<void>
+  onReadTurn: (turn: Record<string, unknown>) => Promise<void>,
+  selectedOnly = false
 ) {
   for (const descriptor of pages.toReversed()) {
     const page = await readPage(input, descriptor.cursor, 'full')
@@ -164,7 +166,9 @@ export async function* loadCodexHistory(
       await onReadTurn(turn)
     }
     for (const turn of page.turns.toReversed()) {
-      yield turn
+      if (!selectedOnly || descriptor.selected.has(turnId(turn))) {
+        yield turn
+      }
     }
   }
 }

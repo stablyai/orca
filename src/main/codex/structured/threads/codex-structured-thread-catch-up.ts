@@ -210,7 +210,9 @@ export async function catchUpCodexThread(input: {
           groupId = turn.id
           await staging.restore(turn)
         }
-        for await (const turn of loadCodexHistory(read, missing.pages, confirmReceipts)) {
+        // A helper's settled turns are left as saved: only those discovery picked are restored.
+        const pages = loadCodexHistory(read, missing.pages, confirmReceipts, !!input.helper)
+        for await (const turn of pages) {
           check()
           while (next < supplied.length && rank(supplied[next]!) <= rank(turn)) {
             await offer(supplied[next++]!)
