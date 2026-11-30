@@ -1,16 +1,13 @@
 import {
   registerReattachableProviderRelayAgent,
+  type ProviderRelayLaunch,
   type ProviderRelayWorkMarkers
 } from '../../provider-relay/app-provider-relays'
 import { createCodexRelayAckFloor } from './codex-relay-ack-floor'
 import { CODEX_RELAY_ITEM_CONTINUATION } from './codex-relay-item-continuation'
 import type { CodexAppServerConnection } from './codex-app-server-connection-types'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
-import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
 import { CODEX_COMMAND_APPROVAL_METHOD } from '../structured/prompts/codex-prompt-registry'
-
-const ENVELOPE_SCAN_CHARS = 4096
-const ENVELOPE_MAX_FIELDS = 32
 
 /** Recorded with each Codex relay; this build reattaches it. */
 export const CODEX_RELAY_AGENT = 'codex-app-server'
@@ -70,38 +67,6 @@ export const CODEX_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
   ]
 }
 
-/** True for an answer to a request this app sent (ids above the last app's), read from its envelope. */
-export function isCodexAnswerAbove(line: string, floor: number): boolean {
-  if (!line.includes('"id"') || (!line.includes('"result"') && !line.includes('"error"'))) {
-    return false
-  }
-  const { properties, complete } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
-    stopAtContainer: true,
-    maxFields: ENVELOPE_MAX_FIELDS
-  })
-  const keys = new Set(properties.map((property) => property.key))
-  if (complete && keys.size === properties.length) {
-    const id = properties.find((property) => property.key === 'id')?.value
-    return (
-      !keys.has('method') &&
-      (keys.has('result') || keys.has('error')) &&
-      typeof id === 'number' &&
-      id > floor
-    )
-  }
-  // Cut off or with a repeated key: only a full parse reads it as the connection will.
-  try {
-    const message: unknown = JSON.parse(line)
-    if (typeof message !== 'object' || message === null || 'method' in message) {
-      return false
-    }
-    const id = 'id' in message ? message.id : undefined
-    return typeof id === 'number' && id > floor
-  } catch {
-    return false
-  }
-}
-
 /** The kept agent's answer to the first app's `initialize`; null when no app ever initialized it
  *  (its spawn reply was lost), so this app initializes it as a new one. */
 export function keptInitializeResult(
@@ -122,19 +87,39 @@ export function keptInitializeResult(
   }
 }
 
+/** How an app-server rides the terminal daemon: a chat's own, or (with its own markers) a shared one. */
+export type CodexAppServerRelayAs = Omit<ProviderRelayLaunch, 'markers' | 'passWhileHeld'> & {
+  /** Set for a shared server; a chat's own uses Codex's. */
+  markers?: ProviderRelayLaunch['markers']
+}
+
+export function codexRelayLaunch(
+  relayAs: CodexAppServerRelayAs,
+  passWhileHeld: (line: string) => boolean
+): ProviderRelayLaunch {
+  return { ...relayAs, markers: relayAs.markers ?? CODEX_RELAY_WORK_MARKERS, passWhileHeld }
+}
+
 /** What a Codex connection exposes of its relayed app-server. */
 export function codexConnectionRelay(
-  child: Pick<RelayedProviderChild, 'releaseOutput' | 'attachResult'>,
-  reattached: boolean,
-  keep?: () => Promise<void>,
+  relayed: {
+    child: Pick<RelayedProviderChild, 'releaseOutput' | 'attachResult'> & {
+      stdout?: Partial<Pick<RelayedProviderChild['stdout'], 'relayRecords'>>
+    }
+    reattached: boolean
+    keep?: () => Promise<void>
+  },
   ownServer = true
 ): NonNullable<CodexAppServerConnection['relay']> {
+  const { child, reattached, keep } = relayed
   return {
     reattached,
     ownServer,
     ...(keep ? { keep } : {}),
     releaseOutput: () => child.releaseOutput(),
     endedWork: () => child.attachResult?.endedWork,
-    openWork: () => child.attachResult?.openWork
+    openWork: () => child.attachResult?.openWork,
+    recordSeq: () => child.stdout?.relayRecords?.seq?.() ?? null,
+    replayThrough: () => child.attachResult?.replayThroughSeq ?? 0
   }
 }

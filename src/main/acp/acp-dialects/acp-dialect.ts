@@ -1,3 +1,4 @@
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
@@ -222,6 +223,9 @@ export type AcpDialect = {
   /** The agent's own notification that a URL request it raised finished, carrying `elicitationId`. */
   elicitationComplete?(method: string): boolean
   settleRequest?(method: string, params: unknown): AcpRequestSettlement | undefined
+  /** Requests `settleRequest` always answers alike, by method: a kept agent's daemon answers these
+   *  while no app is attached, so its work never waits on one. */
+  detachedReplies?: Readonly<Record<string, unknown>>
   /** A retry of a failed model call this update announces; null when the agent says retrying is over. */
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
@@ -247,8 +251,12 @@ export type AcpDialect = {
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
   /** The agent's own command for /compact. */
   compactCommand?: string
+  /** The account's models from a session's listing, adding ones its CLI takes only at launch. */
+  catalogModels?(listed: readonly AgentSessionModelOption[]): AgentSessionModelOption[]
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */
   chatModelIds?: ReadonlyMap<string, string>
+  /** The CLI's `model#variant` is `model/variant` on the chat server's model option. */
+  chatModelSplitsVariant?: true
   /** Resolves a CLI model id the chat server does not list to a listed model plus its effort,
    *  thinking and Fast; null if none. */
   unlistedChatModel?(value: string, listed: readonly string[]): AcpListedChatModel | null

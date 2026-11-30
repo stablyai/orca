@@ -27,7 +27,7 @@ import {
   getCommitPressureToneClass,
   getResourceMemoryMetricCopy
 } from './popover/resource-memory-metric-copy'
-import { formatMemory } from './popover/resource-usage-metrics'
+import { formatMemoryCompact } from './popover/resource-usage-metrics'
 import {
   readAgentPaneKeys,
   sharedAgentProcessUsage,
@@ -226,7 +226,7 @@ export function useResourceUsageDerivedModel({
   // Missing commit support on Unix/older hosts means unknown, not zero committed bytes.
   const commitBadgeLabel =
     resourceSnapshot?.processCommitMetric && totalPrivateMemory !== undefined
-      ? formatMemory(totalPrivateMemory)
+      ? formatMemoryCompact(totalPrivateMemory)
       : null
 
   // Why: memorySnapshotError null means "succeeded" OR "never fetched"; a sessions failure before any snapshot still counts as daemon-unreachable.

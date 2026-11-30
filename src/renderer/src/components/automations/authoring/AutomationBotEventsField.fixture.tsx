@@ -119,3 +119,34 @@ export const fromMe = defineFixture({
     </div>
   )
 })
+
+// except=: a shared service account left out, alone and beside from=, and saved before names.
+const except: AutomationEventTrigger[] = [
+  {
+    id: 'except-1',
+    source: 'linear',
+    event: 'issue_moved',
+    in: ['ENG'],
+    exceptFrom: ['u-svc'],
+    names: { 'u-svc': 'Release Service' }
+  },
+  {
+    id: 'except-2',
+    source: 'linear',
+    event: 'issue_created',
+    in: ['ENG'],
+    from: ['u-nora', 'u-svc'],
+    exceptFrom: ['u-svc'],
+    names: { 'u-nora': 'Nora', 'u-svc': 'Release Service' }
+  },
+  { id: 'except-3', source: 'linear', event: 'assigned', exceptFrom: ['u-svc', 'u-ci'] }
+]
+
+export const exceptPeople = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="p-4">
+      <AutomationBotEventsField triggers={except} onEditInChat={() => {}} />
+    </div>
+  )
+})

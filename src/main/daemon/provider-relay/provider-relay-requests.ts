@@ -4,13 +4,22 @@ import { NOTIFY_PREFIX, type DaemonRequest } from '../protocol/daemon-rpc-contra
 import {
   PROVIDER_RELAY_REQUEST_TYPES,
   RELAY_ACKS_MAX,
+  RELAY_LIST_NAMED_MAX,
   type ProviderRelayRequest
 } from '../protocol/daemon-provider-relay-protocol'
 import { jsonObject } from '../../../shared/json-stream/json-value-property'
 import type { ProviderRelayHost } from './provider-relay-host'
+import { answerToolRelayFrontRequest } from '../tool-relay-front/daemon-tool-relay-front-requests'
 
 function isRelayRequest(request: DaemonRequest): request is ProviderRelayRequest {
   return PROVIDER_RELAY_REQUEST_TYPES.has(request.type)
+}
+
+/** A listing's named relays (an older app names none, and hears every relay). */
+function namedRelays(relayIds: unknown): string[] | undefined {
+  return Array.isArray(relayIds)
+    ? relayIds.filter((id): id is string => typeof id === 'string').slice(0, RELAY_LIST_NAMED_MAX)
+    : undefined
 }
 
 /** Undefined leaves every other request to the router. */
@@ -21,7 +30,7 @@ export function answerProviderRelayRequest(
   relays: ProviderRelayHost
 ): Promise<unknown> | undefined {
   if (!isRelayRequest(request)) {
-    return undefined
+    return answerToolRelayFrontRequest(request, client, socket, relays.toolRelayFront)
   }
   if (!client?.authenticatedPairEstablished || client.controlSocket !== socket) {
     return Promise.reject(new Error('Relay host unavailable'))
@@ -37,7 +46,14 @@ export function answerProviderRelayRequest(
   switch (request.type) {
     case 'relaySpawn':
       return relays
-        .spawn(request.payload?.spec, request.payload?.chatKey, payload.policy, payload.agent)
+        .spawn(
+          request.payload?.spec,
+          request.payload?.chatKey,
+          payload.policy,
+          payload.agent,
+          payload.keep,
+          payload.toolGrants
+        )
         .then((spawned) => ('relayId' in spawned ? { ...spawned, ...instance } : spawned))
     case 'relayAttach':
       if (!client.streamSocket) {
@@ -48,7 +64,8 @@ export function answerProviderRelayRequest(
         { socket: client.streamSocket, framing: client.streamFraming },
         relayId,
         payload.fromSeq,
-        payload.policy
+        payload.policy,
+        payload.kept
       )
     case 'relayWrite':
       // A notification can't hear a refusal, so a refused write would vanish; only requests may write.
@@ -64,7 +81,11 @@ export function answerProviderRelayRequest(
     case 'relayClose':
       return relays.close(relayId, payload.grace).then(() => ({}))
     case 'relayList':
-      return Promise.resolve({ ...relays.list(), ...instance })
+      return Promise.resolve({
+        ...relays.list(namedRelays(payload.relayIds)),
+        ...instance,
+        reportsOutputEnded: true
+      })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))
   }

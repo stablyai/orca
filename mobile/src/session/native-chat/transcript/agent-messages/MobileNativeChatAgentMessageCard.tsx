@@ -12,7 +12,6 @@ import {
   agentMessagePrimarySender,
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
-  agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
   type AgentMessageHeading
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
@@ -24,18 +23,18 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { colors, pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
   MobileAgentMessageOpenContext,
   useMobileAgentMessageName,
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
-import { MobileWaitingAgentMailActions } from './MobileWaitingAgentMailActions'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type Sender = AgentMessageSource['senders'][number]
 
@@ -131,6 +130,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
   onLongPress,
   status
 }: AgentMessageCardProps) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale)
   // A sender's status change redraws the row; the body's text and first line are read once per body.
@@ -158,7 +158,6 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
     several ||
     merged.length > 0 ||
     message.blocks.some((block) => block.type === 'image-ref')
-  const waitingId = agentMessageWaitingQueuedId(message)
   const openSender =
     sender && !several ? <OpenSender from={from} sender={sender} unnamed={unnamed} /> : null
   const row = (
@@ -176,16 +175,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
       }${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
-      action={
-        waitingId ? (
-          <View style={styles.waitingActions}>
-            {openSender}
-            <MobileWaitingAgentMailActions queuedMessageId={waitingId} />
-          </View>
-        ) : (
-          openSender
-        )
-      }
+      action={openSender}
       timestamp={waiting ? null : message.timestamp}
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
@@ -314,6 +304,8 @@ function OpenSender({
   /** The name stands alone for who received it; German says "an Eule". */
   recipient?: boolean
 }): React.JSX.Element | null {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const open = useContext(MobileAgentMessageOpenContext)
   const name = useMobileAgentMessageName(sender)
@@ -348,6 +340,7 @@ function SenderMark({
 }: {
   agentType: ReturnType<typeof useMobileAgentMessageView>['agentType']
 }) {
+  const colors = useMobileColors()
   return agentType ? (
     <MobileAgentIcon agentId={agentType} size={14} />
   ) : (
@@ -355,10 +348,9 @@ function SenderMark({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   copy: { alignSelf: 'flex-start' },
   waiting: { opacity: 0.7 },
-  waitingActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },

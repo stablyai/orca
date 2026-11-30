@@ -3,13 +3,16 @@ import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { deliverMuseBotInstructions } from './muse-bot-instructions'
+import { isMuseContributorModel, museCatalogModels } from './muse-contributor-models'
 
 export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'muse',
   command: 'muse',
-  args: () => ['acp'],
+  args: ({ model }) => ['acp', ...(model ? ['--model', model] : [])],
+  // The session's model option refuses contributor variants; a loaded session keeps its own.
+  launchesWithModel: isMuseContributorModel,
   env: {},
-  dialect: { clientCapabilities: { elicitation: { form: {} } } },
+  dialect: { clientCapabilities: { elicitation: { form: {} } }, catalogModels: museCatalogModels },
   loginCommand: agentSessionSetupFor('muse')?.loginCommand ?? [],
   // Pin the session store while keeping Muse's own credential and config discovery.
   account: directoryAccountBinding('XDG_DATA_HOME', (homePath) =>

@@ -4,6 +4,8 @@ import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
 import { AcpTimelineTranslator } from '../acp/timeline/acp-timeline-translator'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
+import { acpCatalogModels } from '../acp/options/acp-catalog-models'
+import { acpLaunchLineModel } from '../acp/launch/acp-launch-line-model'
 
 const sessionId = '01a20b05-73eb-7922-b54f-187e99bdaa84'
 const workspace = { cwd: '/workspace', mcpServers: [] }
@@ -36,6 +38,33 @@ function museSession() {
 }
 
 describe('Muse ACP session', () => {
+  it('lists the contributor model for a fresh launch without passing ordinary models on the command line', async () => {
+    const { agent, runtime, spec } = museSession()
+    agent.on('session/new', (frame) => agent.reply(frame, { sessionId, configOptions: [model] }))
+    try {
+      const session = await runtime.start(workspace)
+      const options = new AcpStructuredOptions(spec.dialect)
+      options.adoptSession(session.response, 'new')
+      const catalog = acpCatalogModels(spec.dialect, options)
+      expect(catalog.map((entry) => entry.id)).toEqual([
+        'muse-wonder-1.0',
+        'muse-wonder-1.0-contributor'
+      ])
+      expect(options.read().models.map((entry) => entry.id)).toEqual(['muse-wonder-1.0'])
+      expect(
+        spec.args({
+          fullAccess: false,
+          pluginDirs: [],
+          model: acpLaunchLineModel(spec, catalog[1]?.id)
+        })
+      ).toEqual(['acp', '--model', 'muse-wonder-1.0-contributor'])
+      expect(acpLaunchLineModel(spec, catalog[0]?.id)).toBeUndefined()
+    } finally {
+      runtime.close()
+      agent.close()
+    }
+  })
+
   it('maps the loaded model, streamed answer and tool output, and permits a prompt after cancellation', async () => {
     const { agent, runtime, spec } = museSession()
     const timeline = new AcpTimelineTranslator({ sessionId, dialect: spec.dialect })
