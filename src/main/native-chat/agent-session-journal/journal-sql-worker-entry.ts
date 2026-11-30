@@ -124,6 +124,10 @@ port.on('message', (request: JournalSqlRequest) => {
     }
     return
   }
+  if (request.command.type === 'stored-output-writes') {
+    setJournalStoredOutputWrites(request.command.enabled)
+    return
+  }
   if (closing || !db) {
     reply({
       type: 'failed',
@@ -173,7 +177,9 @@ async function drain(): Promise<void> {
   const urgent = pending.every((request) => request.urgent)
   const writes = pending.filter(
     (request): request is JournalSqlWriteRequest =>
-      request.command.type !== 'close' && request.command.type !== 'promote'
+      request.command.type !== 'close' &&
+      request.command.type !== 'promote' &&
+      request.command.type !== 'stored-output-writes'
   )
   const close = pending.find((request) => request.command.type === 'close')
   const database = db

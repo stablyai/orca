@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -13,9 +13,15 @@ import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { runJournalTransaction } from './database/journal-database'
 import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
+import { readJournalSqlDatabase } from './journal-sql-database-read'
+import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
+import { JournalSqlActivity } from './journal-sql-activity'
 import { setJournalStoredOutputWrites } from './journal-stored-output'
 import { readJournalStoredItem } from './journal-stored-output-rows'
-import { watchJournalStoredOutputRollout } from './journal-stored-output-rollout'
+import {
+  journalStoredOutputWritesForLaunch,
+  watchJournalStoredOutputRollout
+} from './journal-stored-output-rollout'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const OUTPUT = 'line of tool output\n'.repeat(2_000)
@@ -26,7 +32,29 @@ afterEach(() => {
   }
   setJournalStoredOutputWrites(true)
   resetRolloutConfigForTests()
+  vi.useRealTimers()
 })
+
+function chat(lastSequence: number) {
+  const db = new Database(':memory:')
+  cleanups.push(() => db.close())
+  migrateJournalDomainSchema(db)
+  db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',?,1)`).run(lastSequence)
+  return {
+    db,
+    write: (item: AgentJournalRenderItem) =>
+      runJournalTransaction(db, () =>
+        writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
+      ),
+    stored: (itemId: string) =>
+      db
+        .prepare(
+          'SELECT octet_length(output_blob) IS NOT NULL AS stored FROM journal_items WHERE item_id=?'
+        )
+        .get(itemId)!.stored
+  }
+}
 
 function tool(itemId: string, sequence: number): AgentJournalRenderItem {
   return {
@@ -57,27 +85,13 @@ it('stops compressed writes from the next row when an off block arrives mid-run'
     exit: () => {},
     getAppMetrics: () => []
   })
-  const db = new Database(':memory:')
-  cleanups.push(() => db.close())
-  migrateJournalDomainSchema(db)
-  db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-    VALUES('chat','workspace','epoch',20,1)`).run()
-  const write = (item: AgentJournalRenderItem) =>
-    runJournalTransaction(db, () =>
-      writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
-    )
-  const stored = (itemId: string) =>
-    db
-      .prepare(
-        'SELECT octet_length(output_blob) IS NOT NULL AS stored FROM journal_items WHERE item_id=?'
-      )
-      .get(itemId)!.stored
-  // The writer's side of the owner's watch: the maintenance op the owner posts.
+  const { db, write, stored } = chat(20)
+  // The writer's side of the owner's watch: the control message the worker applies on receipt.
   const applied: boolean[] = []
   cleanups.push(
     watchJournalStoredOutputRollout(true, (enabled) => {
       applied.push(enabled)
-      applyJournalSqlMaintenance(db, { kind: 'stored-output-writes', enabled })
+      setJournalStoredOutputWrites(enabled)
     })
   )
 
@@ -88,6 +102,8 @@ it('stops compressed writes from the next row when an off block arrives mid-run'
   write(tool('after', 11))
 
   expect(applied).toEqual([false])
+  // A writer opened after the block arrived starts from it, not from the launch's saved file.
+  expect(journalStoredOutputWritesForLaunch()).toBe(false)
   expect([stored('before'), stored('after')]).toEqual([1, 0])
   const row = db
     .prepare(`SELECT payload_json, output_blob FROM journal_items WHERE item_id='before'`)
@@ -99,4 +115,54 @@ it('stops compressed writes from the next row when an off block arrives mid-run'
     row.output_blob
   )
   expect(kept.body.kind === 'tool-call' && kept.body.output?.head).toBe(OUTPUT)
+})
+
+it('resumes compressing saved outputs when writes turn back on mid-run', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { db, write, stored } = chat(20)
+  setJournalStoredOutputWrites(false)
+  write(tool('saved', 10))
+  const inTransaction = <T>(run: () => T): T => {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = run()
+      db.exec('COMMIT')
+      return result
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  const maintenance = new JournalSqlBackgroundMaintenance(
+    {
+      maintain: async (operation) => inTransaction(() => applyJournalSqlMaintenance(db, operation))
+    },
+    { database: async (operation) => readJournalSqlDatabase(db, operation) },
+    {
+      ensure: async () => null,
+      compareLegacyChats: async () => {},
+      deferred: () => false,
+      resumed: () => false,
+      passCompleted: () => {},
+      deferPass: () => {}
+    },
+    new JournalSqlActivity(),
+    (error) => {
+      throw error
+    }
+  )
+  cleanups.push(() => maintenance.stop())
+  await maintenance.start()
+  const tick = async () => {
+    await vi.advanceTimersByTimeAsync(60_000)
+    await maintenance.settled()
+  }
+  // A tick with writes off ends the pass for the launch.
+  await tick()
+  expect(stored('saved')).toBe(0)
+
+  setJournalStoredOutputWrites(true)
+  maintenance.resumeStoredOutput()
+  await tick()
+  expect(stored('saved')).toBe(1)
 })

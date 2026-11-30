@@ -60,6 +60,11 @@ export class JournalSqlDatabase {
       () => assertJournalChatReadable(this.readOnly)
     )
     this.conversions = new JournalSqlConversions(writer, this.readers, this.activity.waitForIdle)
+    writer.onStoredOutputWrites = (enabled) => {
+      if (enabled) {
+        this.maintenance.resumeStoredOutput()
+      }
+    }
     this.maintenance = createJournalSqlMaintenance(
       writer,
       this.readers,

@@ -174,6 +174,13 @@ export function cachedRolloutConfig(): RolloutConfig | null {
   return cachedConfig
 }
 
+let receivedConfig: RolloutConfig | null = null
+
+/** The newest block this process holds, received or saved, for flags that apply mid-run. */
+export function latestRolloutConfig(): RolloutConfig | null {
+  return receivedConfig ?? cachedConfig
+}
+
 /** Saves each readable block; a failed fetch or unreadable block keeps the last one so a kill switch can't lift. */
 export function recordRolloutPayload(payload: unknown): Promise<void> {
   let patch: RolloutPatch | null
@@ -198,6 +205,8 @@ async function drainRolloutSaves(): Promise<void> {
       const patch = pending
       pending = null
       const config = applyRolloutPatch(patch, lastRecorded)
+      // Held before notifying and whatever the save does, so a writer opened later starts from it.
+      receivedConfig = config
       for (const listener of listeners) {
         listener(config)
       }
@@ -229,6 +238,7 @@ async function saveRolloutConfig(config: RolloutConfig): Promise<void> {
 
 export function resetRolloutConfigForTests(): void {
   cachedConfig = null
+  receivedConfig = null
   cachedText = null
   lastRecorded = null
   loading = null

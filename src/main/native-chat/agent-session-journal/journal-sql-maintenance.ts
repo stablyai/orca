@@ -32,7 +32,6 @@ import {
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
-import { setJournalStoredOutputWrites } from './journal-stored-output'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
@@ -83,7 +82,6 @@ export type JournalSqlMaintenance =
       destination?: LegacyDestinationIdentity
     }
   | { kind: 'records-install' }
-  | { kind: 'stored-output-writes'; enabled: boolean }
   | { kind: 'wsl-workspace-rekey'; worktreeIds: readonly (readonly [string, string])[] }
   | JournalForkStageOperation
   | { kind: 'outline-cache'; cache: JournalOutlineCache }
@@ -251,8 +249,5 @@ export function applyJournalSqlMaintenance(
       return null
     case 'stored-output-compaction':
       return compactJournalStoredOutputPage(db)
-    case 'stored-output-writes':
-      setJournalStoredOutputWrites(operation.enabled)
-      return null
   }
 }

@@ -49,6 +49,8 @@ export class JournalSqlOwner {
   private closed: Promise<void> | undefined
   private readonly stopRolloutWatch: () => void
   onFault: (error: Error) => void = () => {}
+  /** Each mid-run change of compressed tool-output writes, after the writer has it. */
+  onStoredOutputWrites: (enabled: boolean) => void = () => {}
   private readonly stalls = new JournalSqlWriterStallReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
@@ -73,7 +75,10 @@ export class JournalSqlOwner {
     })
     // A kill switch received mid-run stops compressed writes from the writer's next row.
     this.stopRolloutWatch = watchJournalStoredOutputRollout(storedOutputWrites, (enabled) => {
-      this.maintain({ kind: 'stored-output-writes', enabled }).catch(() => {})
+      if (!this.failure && !this.didExit && !this.closing) {
+        this.worker.postMessage({ id: 0, command: { type: 'stored-output-writes', enabled } })
+      }
+      this.onStoredOutputWrites(enabled)
     })
     this.worker.on('message', (response: JournalSqlResponse) => this.receive(response))
     this.worker.on('error', (error) => this.fail(error))

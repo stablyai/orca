@@ -21,6 +21,7 @@ export class JournalSqlBackgroundMaintenance {
   private reclaim = 0
   // New outputs are compressed as they are written, so one pass to the end serves the launch.
   private storedOutputDone = false
+  private storedOutputResumes = 0
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -55,6 +56,12 @@ export class JournalSqlBackgroundMaintenance {
     this.discover = true
     this.armPeriodic()
     return this.requestSweep()
+  }
+
+  /** Writes turned back on: the pass picks up from its saved cursor at the next tick. */
+  resumeStoredOutput(): void {
+    this.storedOutputDone = false
+    this.storedOutputResumes++
   }
 
   requestSweep(): Promise<void> {
@@ -165,10 +172,13 @@ export class JournalSqlBackgroundMaintenance {
         }
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
         if (!this.storedOutputDone) {
-          this.storedOutputDone = !(await this.pages(
+          const resumes = this.storedOutputResumes
+          const more = await this.pages(
             { kind: 'stored-output-compaction' },
             STORED_OUTPUT_PAGES_PER_TICK
-          ))
+          )
+          // A resume during this run means writes came back on after a page that saw them off.
+          this.storedOutputDone = !more && resumes === this.storedOutputResumes
         }
       } catch (error) {
         this.report(error)
