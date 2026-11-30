@@ -86,3 +86,20 @@ export function assertAcpStartingSession(
     )
   }
 }
+
+export function bindAcpChildReadingControl(
+  child: AcpStructuredChild,
+  lane: NonNullable<AcpStructuredChild['lane']>
+): void {
+  const { connection } = child
+  const unbind = child.events?.bindReadingControl?.({
+    pauseReading: () => connection.pauseReading(),
+    resumeReading: () => {
+      connection.resumeReading()
+      lane.retry()
+    }
+  })
+  if (unbind) {
+    child.unbindReadingControl = unbind
+  }
+}

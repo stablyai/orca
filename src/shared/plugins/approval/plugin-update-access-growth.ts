@@ -13,6 +13,7 @@ import {
   pluginExecutionProfile,
   type PluginExecutionProfile
 } from '../contributions/plugin-execution-profile'
+import { pluginStatusBarItemDisplayFields } from '../contributions/plugin-status-bar-item-contribution'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
 
 type GrowthSubject = Pick<PluginManifest, 'capabilities' | 'main' | 'contributes'> & {
@@ -33,11 +34,23 @@ const AUTHORITY_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
   (point) => PLUGIN_CONTRIBUTION_POINT_POLICY[point].execution !== 'data'
 )
 
+/** Fields that only change what a person reads. Why a list of these and not of reaching fields:
+ *  a field added later then counts until someone decides it reaches nothing. */
+const DISPLAY_ONLY_FIELDS: Partial<Record<PluginContributionPoint, readonly string[]>> = {
+  settings: ['title', 'description', 'enumLabels', 'placeholder'],
+  // Why these: a worker may change them at runtime with `statusBar.update`, without approval.
+  statusBarItems: Object.keys(pluginStatusBarItemDisplayFields)
+}
+
 /** What counts as the same entry. Why ids for panels: their code may change like any worker's;
  *  shortcuts, aliases and events count whole, since each part changes what they reach. */
 function entryIdentity(point: PluginContributionPoint, entry: unknown): string {
   if (!isPluginJsonObject(entry)) {
     return JSON.stringify(entry)
+  }
+  const displayOnly = DISPLAY_ONLY_FIELDS[point]
+  if (displayOnly) {
+    return JSON.stringify(Object.entries(entry).filter(([field]) => !displayOnly.includes(field)))
   }
   if (point === 'panels' && 'id' in entry) {
     return `id:${String(entry.id)}`

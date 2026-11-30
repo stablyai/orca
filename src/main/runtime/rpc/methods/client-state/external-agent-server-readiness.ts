@@ -4,7 +4,7 @@ import { openExternalCodexAppServerConnection } from '../../../../codex/app-serv
 import { initializeCodexAppServerConnection } from '../../../../codex/app-server/codex-app-server-handshake'
 import { openWindowsCodexSocket } from '../../../../codex/app-server/codex-app-server-windows-socket'
 import { resolveCodexExternalSocketPath } from '../../../../codex/app-server/codex-external-socket-path'
-import { resolveCodexCommandForSpawn } from '../../../../codex-cli/command'
+import { resolveWindowsCodexCommand } from '../../../../codex-cli/command'
 import { verifyOpenCodeExternalServer } from '../../../../opencode/external/opencode-server-http'
 import type { ExternalAgentServerSettings } from '../../../../../shared/agent-launch/choices/external-agent-server-settings'
 
@@ -12,7 +12,7 @@ async function verifyCodex(url: string): Promise<void> {
   const codexHome = process.env.CODEX_HOME || join(homedir(), '.codex')
   const socketPath = await resolveCodexExternalSocketPath(url, codexHome)
   const windowsCommand =
-    process.platform === 'win32' ? await resolveCodexCommandForSpawn() : undefined
+    process.platform === 'win32' ? await resolveWindowsCodexCommand() : undefined
   try {
     const connection = await openExternalCodexAppServerConnection(
       socketPath,

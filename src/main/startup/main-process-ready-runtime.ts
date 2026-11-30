@@ -1,6 +1,7 @@
 import { app, nativeTheme, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
-import { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
+import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
+import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../browser/sessions/profiles/browser-session-registry'
 import { configureBrowserClientPageAutomationRuntime } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
@@ -17,6 +18,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
+import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
@@ -54,6 +56,9 @@ function startProcessCrashObservers(): void {
       systemErrorCode: details.systemErrorCode,
       type: details.type
     })
+    if (details.type === 'GPU' && details.reason !== 'clean-exit') {
+      noteGpuProcessGone()
+    }
     if (
       isGpuFallbackCrashCandidate({
         platform: process.platform,
@@ -157,9 +162,13 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
       })
       browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
     },
-    createAgentBrowserBridge: (onTabsChanged) => {
-      state.agentBrowserBridge = new AgentBrowserBridge(browserManager, { onTabsChanged })
-      return state.agentBrowserBridge
+    createAgentBrowserBridge: async (onTabsChanged) => {
+      const { AgentBrowserBridge: Ctor } =
+        await import('../browser/agent-browser/agent-browser-bridge')
+      const bridge: AgentBrowserBridge = new Ctor(browserManager, { onTabsChanged })
+      state.agentBrowserBridge = bridge
+      setAgentBrowserBridgeRef(bridge)
+      return bridge
     },
     configureBrowserAutomation: (executeRpc) =>
       configureBrowserClientPageAutomationRuntime({

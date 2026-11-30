@@ -13,12 +13,14 @@ import {
 
 export function ArtifactDetailHeader({
   deleting,
+  deleteDisabled,
   item,
   title,
   onClose,
   onDelete
 }: {
   deleting: boolean
+  deleteDisabled: boolean
   item: ArtifactListItem
   title: ReactNode
   onClose: () => void
@@ -59,7 +61,12 @@ export function ArtifactDetailHeader({
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <ArtifactActions deleting={deleting} item={item} onDelete={onDelete} />
+        <ArtifactActions
+          deleting={deleting}
+          deleteDisabled={deleteDisabled}
+          item={item}
+          onDelete={onDelete}
+        />
         <Button
           type="button"
           variant="ghost"

@@ -57,8 +57,8 @@ export function ResourcePtyDetails({
     [t('resourceManager.pty.pid', 'PID'), row.session.rootProcessId?.toString() || unavailable]
   ]
   return (
-    <div className="px-2.5 py-2">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+    <div className="pt-1 pb-2">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-2xs">
         {fields.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>
@@ -66,7 +66,12 @@ export function ResourcePtyDetails({
           </div>
         ))}
       </dl>
-      <Button variant="ghost" size="xs" className="mt-2" onClick={() => void copySessionId()}>
+      <Button
+        variant="ghost"
+        size="xs"
+        className="-ml-1.5 mt-2"
+        onClick={() => void copySessionId()}
+      >
         <Copy className="size-3.5" />
         {t('resourceManager.pty.copyId', 'Copy Orca session ID')}
       </Button>

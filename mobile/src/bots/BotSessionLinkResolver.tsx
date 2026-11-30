@@ -21,7 +21,7 @@ import {
   botLinkOfflineLine,
   botLinkOpenFailureLine,
   botLinkUnreachableLine,
-  botLinkUpdateNeededLine
+  joinHostNames
 } from './bot-link-copy'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
@@ -58,6 +58,24 @@ export function BotSessionLinkResolver({
   )
   const unavailable = useEffectEvent((message: string) => {
     Alert.alert(t('bots.link.openFailed', 'Couldn’t open this link'), message)
+  })
+  // The shared update notice as this one dialog: one paired computer offers Update; a server or several are named.
+  const updateNeeded = useEffectEvent((names: readonly string[], pairedHostId?: string) => {
+    Alert.alert(
+      t('host.updateNotice.title', 'Update Orca on {{host}}', {
+        host: joinHostNames(t, names, getUiIntlLocale())
+      }),
+      t('bots.link.needsNewerOrca', 'Opening this link needs a newer version.'),
+      pairedHostId
+        ? [
+            { text: t('common.cancel', 'Cancel'), style: 'cancel' },
+            {
+              text: t('host.updateNotice.update', 'Update'),
+              onPress: () => router.push(`/h/${encodeURIComponent(pairedHostId)}/edit?update=orca`)
+            }
+          ]
+        : undefined
+    )
   })
   useEffect(() => {
     if (answers === null) {
@@ -155,17 +173,16 @@ export function BotSessionLinkResolver({
             })
           }
         } else if (found.kind === 'update-needed') {
-          unavailable(
-            botLinkUpdateNeededLine(
-              t,
-              [
-                found.servingHost
-                  ? (hosts.find((host) => host.id === found.home.computer.pairedHostId)?.name ??
-                    t('bots.link.computer', 'your computer'))
-                  : nameOf(found.home.computer)
-              ],
-              getUiIntlLocale()
-            )
+          const { computer } = found.home
+          // The serving computer, or the bot's own: a server is named and its computer updates it.
+          updateNeeded(
+            [
+              found.servingHost
+                ? (hosts.find((host) => host.id === computer.pairedHostId)?.name ??
+                  t('bots.link.computer', 'your computer'))
+                : nameOf(computer)
+            ],
+            found.servingHost || !computer.serverLabel ? computer.pairedHostId : undefined
           )
         } else if (found.kind === 'failed') {
           unavailable(botLinkOpenFailureLine(t, nameOf(found.home.computer)))
@@ -234,13 +251,18 @@ export function BotSessionLinkResolver({
               .map((id) => computers.get(id))
               .filter((computer) => computer !== undefined)
             const only = named.length === 1 ? named[0] : undefined
-            unavailable(
-              unresolved.kind === 'update-needed'
-                ? botLinkUpdateNeededLine(t, named.map(nameOf), getUiIntlLocale())
-                : only && readClients(only.pairedHostId)?.getState() !== 'connected'
+            if (unresolved.kind === 'update-needed') {
+              updateNeeded(
+                named.map(nameOf),
+                only && !only.serverLabel ? only.pairedHostId : undefined
+              )
+            } else {
+              unavailable(
+                only && readClients(only.pairedHostId)?.getState() !== 'connected'
                   ? botLinkOfflineLine(t, nameOf(only))
                   : botLinkUnreachableLine(t, named.map(nameOf), getUiIntlLocale())
-            )
+              )
+            }
           } else {
             const known =
               unresolved.kind === 'open' ? computers.get(unresolved.match.hostId) : undefined

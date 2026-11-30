@@ -1,5 +1,8 @@
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
-import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
+import {
+  restateKeptCodexBackgroundWork,
+  settleKeptCodexHelperTurns
+} from '../threads/codex-kept-turn-ordinals'
 import { openKeptCodexState, type KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -110,10 +113,7 @@ export async function openCodexStructuredSession(
         withCodexSkillRootsThreadConfig(
           connection,
           mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-          {
-            sessionId,
-            ...(deps.logger ? { logger: deps.logger } : {})
-          }
+          { sessionId, logger: deps.logger }
         ),
         openInput.signal
       )
@@ -141,6 +141,9 @@ export async function openCodexStructuredSession(
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   // A kept app-server's output since the last ack is replayed in order instead of history catch-up.
   const keptRunning = connection.relay?.reattached === true
+  // A kept run on a shared server replays nothing: it catches up from history, then reads its
+  // running state (numbering, commands, helpers) as a replayed one does.
+  const rebuilt = connection.relay?.rebuilt === true
   if (
     !keptRunning &&
     translator &&
@@ -157,6 +160,7 @@ export async function openCodexStructuredSession(
           sink,
           returnedTurns,
           paginate: opened.historyMode === 'paginated' || returnedTurns.length === 0,
+          liveTurns: rebuilt,
           subagentExecutions: start.subagentExecutions,
           onReceipt: (clientMessageId, providerIdentity) =>
             deps.onDispatchSettledLate?.({ sessionId, clientMessageId, providerIdentity }),
@@ -171,8 +175,8 @@ export async function openCodexStructuredSession(
     current()
   }
   // The agent's own state first; the replay released after it only fills in content.
-  const kept: KeptCodexSnapshot =
-    keptRunning && translator
+  const { turns: keptTurns, spawns: keptSpawns }: KeptCodexSnapshot =
+    (keptRunning || rebuilt) && translator
       ? await waitForPromiseWithSignal(
           openKeptCodexState({
             connection,
@@ -193,7 +197,6 @@ export async function openCodexStructuredSession(
         )
       : { turns: [], spawns: [] }
   current()
-  const keptTurns = kept.turns
   const configured =
     opened.serviceTier === undefined
       ? await waitForPromiseWithSignal(
@@ -271,9 +274,14 @@ export async function openCodexStructuredSession(
     session.backgroundTasks,
     keptTurns,
     connection.relay?.endedWork()?.command,
-    connection.relay?.openWork()?.command,
-    kept.spawns
+    connection.relay?.openWork()?.command ?? kept.open,
+    keptSpawns
   )
+  // Last: the tracker has seen each helper working (restate), so the end given here closes its
+  // card. Only a helper whose latest turn ended is settled, so no later turn of it is buffered.
+  if (rebuilt && translator) {
+    settleKeptCodexHelperTurns(translator, sessionId, opened.threadId, keptTurns)
+  }
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)

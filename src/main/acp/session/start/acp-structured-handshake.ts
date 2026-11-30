@@ -34,7 +34,11 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
-import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
+import {
+  assertAcpStartingSession,
+  bindAcpChildReadingControl,
+  type AcpStructuredChild
+} from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
@@ -248,14 +252,23 @@ export async function initializeAcpStructuredSession(
       throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
     }
     const configId = options.modeConfigId()
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+    const current = (configOptions: typeof options.configOptions) =>
+      configOptions.find((option) => option.id === configId)?.currentValue
+    // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
+    const enforced =
+      started.kind !== 'new' &&
+      mode.reopenReportsEnforcedMode === true &&
+      current(options.configOptions) === requested
+    if (!enforced) {
+      await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+        assertStarting()
+        if (current(configOptions) !== requested) {
+          throw new Error('Permission mode could not be confirmed')
+        }
+        options.adoptConfigOptions(configOptions)
+      })
       assertStarting()
-      if (configOptions.find((option) => option.id === configId)?.currentValue !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
-    assertStarting()
+    }
   }
   // A load restores the conversation's own model, so only a new session runs the launch choice.
   if (started.kind === 'new' && launch.launchModel) {
@@ -270,17 +283,7 @@ export async function initializeAcpStructuredSession(
     observedAt: now(),
     ...takeover
   }
-  const reading = liveLane
-  const unbind = acquire.events?.bindReadingControl?.({
-    pauseReading: () => connection.pauseReading(),
-    resumeReading: () => {
-      connection.resumeReading()
-      reading.retry()
-    }
-  })
-  if (unbind) {
-    child.unbindReadingControl = unbind
-  }
+  bindAcpChildReadingControl(child, liveLane)
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
