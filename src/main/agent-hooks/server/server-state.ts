@@ -239,7 +239,12 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     this.canonicalSubjectsByPane.clear()
   }
   protected server: ReturnType<typeof createServer> | null = null
+  protected ingestHostActive = false
+  protected ingestHostListening = false
   protected port = 0
+  protected isListenerActive = (): boolean => this.server !== null || this.ingestHostActive
+  protected isListenerListening = (): boolean =>
+    this.server?.listening === true || this.ingestHostListening
   protected token = ''
   // Detect cross-talk between dev and packaged hook endpoints.
   protected env = 'production'
