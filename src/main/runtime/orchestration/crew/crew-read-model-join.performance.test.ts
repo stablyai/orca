@@ -351,8 +351,12 @@ it('routes question closure by the dispatch even when another party owns the aff
     to: 'term_coord'
   })
   const coordinator = crew.model.read('term_coord')
-  expect(coordinator.sections.talkingWith[0]?.pendingQuestion?.preview).toBe('Use the current branch?')
-  expect(crew.model.read('term_peer').sections.managing[0]?.sendAddress).toBe(`dispatch:${dispatch.id}`)
+  expect(coordinator.sections.talkingWith[0]?.pendingQuestion?.preview).toBe(
+    'Use the current branch?'
+  )
+  expect(crew.model.read('term_peer').sections.managing[0]?.sendAddress).toBe(
+    `dispatch:${dispatch.id}`
+  )
   crew.wake.mockClear()
   peerWake.mockClear()
   expect(crew.db.closeQuestionsForDispatch(dispatch.id)).toEqual([question.message_id])
