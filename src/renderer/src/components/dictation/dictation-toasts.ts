@@ -68,7 +68,8 @@ export function showDictationDisabledToast(): void {
       'auto.components.dictation.DictationController.disabled',
       'Voice dictation is disabled. Enable it in Settings > Voice.'
     ),
-    { action: openVoiceSettingsAction(), timing: 'reads-as-error' }
+    // These stay until dismissed, so repeated presses replace the toast instead of stacking it.
+    { id: 'dictation-disabled', action: openVoiceSettingsAction(), timing: 'reads-as-error' }
   )
 }
 
@@ -127,6 +128,8 @@ export function showMicrophoneDisconnectedToast(): void {
   )
 }
 
+const DICTATION_START_ERROR_TOAST_ID = 'dictation-start-error'
+
 export function showDictationStartErrorToast(message: string): void {
   const { kind, detail } = classifyDictationStartError(message)
   const hostMessage = hostDictationErrorMessage(detail)
@@ -145,7 +148,11 @@ export function showDictationStartErrorToast(message: string): void {
         'auto.components.dictation.DictationController.modelNeedsUpdate',
         'Your speech model needs an update to keep working. Update it to the faster version in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction(), timing: 'reads-as-error' }
+      {
+        id: DICTATION_START_ERROR_TOAST_ID,
+        action: openVoiceSettingsAction(),
+        timing: 'reads-as-error'
+      }
     )
   } else if (kind === 'model-not-ready') {
     actionToast(
@@ -153,7 +160,11 @@ export function showDictationStartErrorToast(message: string): void {
         'auto.components.dictation.DictationController.notReady',
         'Speech model not ready. Download it in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction(), timing: 'reads-as-error' }
+      {
+        id: DICTATION_START_ERROR_TOAST_ID,
+        action: openVoiceSettingsAction(),
+        timing: 'reads-as-error'
+      }
     )
   } else if (kind === 'unknown-model') {
     actionToast(
@@ -161,7 +172,11 @@ export function showDictationStartErrorToast(message: string): void {
         'auto.components.dictation.DictationController.unknownModel',
         'Selected model is no longer available. Please choose another in Settings > Voice.'
       ),
-      { action: openVoiceSettingsAction(), timing: 'reads-as-error' }
+      {
+        id: DICTATION_START_ERROR_TOAST_ID,
+        action: openVoiceSettingsAction(),
+        timing: 'reads-as-error'
+      }
     )
   } else {
     toast.error(
