@@ -17,6 +17,8 @@ type Submission = {
   bytes: number
   accepted: boolean
   retries: number
+  /** A kept agent's: the prompt's text, which its echo must repeat to be this send's. */
+  text?: string
   /** Retain sign-in refusal until resubmission. */
   signInRefusal?: string
 }
@@ -86,6 +88,15 @@ function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome
   }
 }
 
+/** The text of a user message Pi echoed, as its prompt frame spelled it. */
+function echoText(content: string | readonly { type: string; text?: string }[] | undefined) {
+  return typeof content === 'string' || content === undefined
+    ? content
+    : content
+        .flatMap((block) => (block.type === 'text' && block.text ? [block.text] : []))
+        .join('\n')
+}
+
 export class PiRpcPromptDelivery {
   private readonly acknowledgements: Submission[] = []
   private readonly waiting: Submission[] = []
@@ -97,6 +108,10 @@ export class PiRpcPromptDelivery {
   private echoes = false
   private sent = 0
   constructor(private readonly deps: DeliveryDeps) {}
+  /** A kept agent's run takes its send from the echo of its prompt, not from its start. */
+  get takesFromEcho(): boolean {
+    return this.waiting[0]?.text !== undefined
+  }
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
   }
@@ -123,7 +138,11 @@ export class PiRpcPromptDelivery {
         })
       }
     }
-    const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0 }
+    const text =
+      this.deps.replyScope !== undefined && typeof frame.message === 'string'
+        ? { text: frame.message }
+        : {}
+    const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0, ...text }
     this.pending.add(submission)
     this.heldBytes += bytes
     try {
@@ -143,9 +162,12 @@ export class PiRpcPromptDelivery {
     }
   }
 
-  consumeNext(): boolean {
+  /** A kept agent may still hold an earlier app's prompts, so there a run or echo takes a send only
+   *  when Pi echoes its text (`echo`); a `/` command, which Pi expands, is taken in order. */
+  consumeNext(echo?: string | readonly { type: string; text?: string }[]): boolean {
     const submission = this.waiting[0]
-    if (!submission) {
+    const text = submission?.text
+    if (!submission || (text !== undefined && !text.startsWith('/') && echoText(echo) !== text)) {
       return false
     }
     this.accept(submission)

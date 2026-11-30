@@ -116,7 +116,8 @@ export class PiRpcTurns {
         this.open(at)
         // From idle, the send this run takes opened the turn; it joined none.
         this.opening = idle
-        this.awaitingRunTrigger = this.delivery.consumeNext() || idle
+        this.awaitingRunTrigger =
+          this.delivery.consumeNext() || (idle && !this.delivery.takesFromEcho)
         this.opening = false
         return
       }
@@ -130,7 +131,7 @@ export class PiRpcTurns {
           if (role !== 'system') {
             // A run's first message is the prompt that started it; later user echoes consume queued inputs.
             if (role === 'user' && !this.awaitingRunTrigger) {
-              this.delivery.consumeNext()
+              this.delivery.consumeNext(message.data.content)
             }
             this.awaitingRunTrigger = false
           }
