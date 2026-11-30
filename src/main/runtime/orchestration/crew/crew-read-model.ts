@@ -93,6 +93,7 @@ export class CrewReadModel {
   private identityMoved(): boolean {
     const moved = crewIdentityMoved(this.relevance, this.host?.deps, this.identity)
     this.identitySkipped ||= !moved
+    this.statusPanes.broaden(!moved)
     return moved
   }
 
@@ -297,7 +298,7 @@ export class CrewReadModel {
       const deps = this.readDependencies(this.identitySkipped ? undefined : previous.deps)
       this.identitySkipped = false
       if (dirty.has('status')) {
-        const { statuses, panes } = this.statusPanes.current(previous.deps.statuses, deps)
+        const { statuses, panes } = this.statusPanes.current(previous.deps, deps, this.relevance)
         previous.registry.refreshRecordNames(deps.records, renamed)
         this.host = sameShownBindings(previous.deps.statuses, statuses, this.relevance, panes)
           ? refreshCrewStatuses(previous, statuses)

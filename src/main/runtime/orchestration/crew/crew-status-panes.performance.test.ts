@@ -11,8 +11,8 @@ it.each([2_000, 20_000])(
         await crew.round(index)
       }
       expect(crew.projected.length).toBe(5 * crew.workers.length)
-      // The changed worker, plus the skipped pane noted before it.
-      expect(Math.max(...crew.projected)).toBeLessThanOrEqual(2)
+      // The crew's own panes and the skipped pane noted before them, whatever the host holds.
+      expect(Math.max(...crew.projected)).toBeLessThanOrEqual(crew.workers.length + 2)
     } finally {
       crew.stop()
     }

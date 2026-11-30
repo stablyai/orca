@@ -11,6 +11,9 @@ it('held statuses patched pane by pane equal a full projection, skipped panes in
     for (let index = 0; index < 5; index++) {
       await crew.round(index)
     }
+    // Worker 0 waits on and its row's clock moves with no notice; only worker 7 then changes.
+    crew.refreshSilently(0, 50_000)
+    await crew.observeWorker(7, 'done')
     expect(byPane(crew.held())).toEqual(byPane(crew.fullProjection()))
   } finally {
     crew.stop()

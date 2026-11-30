@@ -97,5 +97,17 @@ export function crewOnBusyHost(fleet: number) {
       await observe(key, worker, index % 2 ? 'working' : 'waiting')
     }
   }
-  return { projected, workers, round, held, fullProjection: () => inputs().statuses, stop }
+  /** A clock refresh with no row-change notice, as a repeated wait sends. */
+  const refreshSilently = (worker: number, receivedAt: number) =>
+    rows.set(workers[worker], { ...rows.get(workers[worker])!, receivedAt })
+  return {
+    projected,
+    workers,
+    round,
+    observeWorker: (worker: number, state: string) => observe(workers[worker], worker, state),
+    refreshSilently,
+    held,
+    fullProjection: () => inputs().statuses,
+    stop
+  }
 }

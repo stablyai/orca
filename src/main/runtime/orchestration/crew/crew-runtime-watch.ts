@@ -201,6 +201,7 @@ export function readCrewRuntimeInputs(
       return () => runtime.createTerminalIdentityReadContext(raw)
     })()
   let capturedMaxDepth: number | undefined
+  let statuses: CrewReadDependencies['statuses'] | undefined
   const name = runtime.orchestrationSenderNames.captureCrewInputs()
   const openIdentityRead = () => {
     const context = openContext()
@@ -243,8 +244,9 @@ export function readCrewRuntimeInputs(
     handleForPane: (pane) => runtime.getTerminalHandleForPaneKey(pane),
     paneForHandle: (handle) => runtime.getPaneKeyForTerminalHandle(handle),
     name,
+    // Once per read: a status read that turns into a rebuild must not project the host twice.
     get statuses() {
-      return runtime.getOrchestrationFleetAgentStatusSnapshot(openContext())
+      return (statuses ??= runtime.getOrchestrationFleetAgentStatusSnapshot(openContext()))
     },
     statusesOfPanes: (panes) =>
       runtime.getOrchestrationFleetAgentStatusSnapshot(
