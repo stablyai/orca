@@ -17,6 +17,8 @@ import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-p
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
   group?: BotGroupPeerScope
+  /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
+  item?: string
   fromBotId: string | null
   fromBotName: string | null
   /** Sent by an agent on a computer paired with this one, either side of the pairing ('' when
@@ -75,12 +77,15 @@ export function botRequestAnswerRef(record: BotRequestRecord): string | null {
     : null
 }
 
+// A source a paired newer Orca named reads as it sent it.
+const SOURCE_NAMES: Partial<Record<string, string>> = CONNECTOR_SOURCE_NAMES
+
 export function botRequestAskerLabel(asker: BotRequestAsker): string {
   if (asker.kind === 'owner') {
     return 'your owner'
   }
   return asker.kind === 'person'
-    ? `${asker.name ?? 'someone'} on ${CONNECTOR_SOURCE_NAMES[asker.source]}`
+    ? `${asker.name ?? 'someone'} on ${SOURCE_NAMES[asker.source] ?? asker.source}`
     : 'someone Orca cannot name'
 }
 

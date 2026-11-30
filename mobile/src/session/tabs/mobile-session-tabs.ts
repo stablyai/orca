@@ -58,6 +58,8 @@ export type MobileSessionTab =
           | 'launchDraftCreatedAt'
           | 'terminalTheme'
           | 'unread'
+          | 'unreadAt'
+          | 'isPinned'
         >
       > & {
         status?: RuntimeMobileSessionTerminalClientTab['status']
@@ -74,6 +76,8 @@ export type MobileSessionTab =
       | 'forked'
       | 'unread'
       | 'sideChat'
+      | 'unreadAt'
+      | 'isPinned'
     > & {
       chatStatus?: RuntimeMobileSessionAgentTabStatus & MirroredEvidenceReceipt
     })
