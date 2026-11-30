@@ -6,6 +6,30 @@ import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { readBotChats } from '../bots-chats'
+import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
+
+/** The conversation a wait made from `caller` with no --runs-in would answer in, as
+ *  targetInCallerChat decides it: from one of the bot's chats other than its Home Chat, whose
+ *  running turn is that conversation's. Null when it would answer in none. */
+export async function callerConversation(
+  runtime: OrcaRuntimeService,
+  caller: string | undefined,
+  botId: string
+): Promise<ExternalConversationLink | null> {
+  if (!caller || isBotGroupMemberSession(caller)) {
+    return null
+  }
+  const bot = botOfSession(runtime.bots, caller)
+  if (bot?.id !== botId) {
+    return null
+  }
+  const self = (await readBotChats(runtime, bot, caller)).find((chat) => chat.self)
+  const seam = runtime.getExternalConversationSeam()
+  if (!self || self.home || !seam?.conversationTurn(runtimeChatHost(runtime), self.id)) {
+    return null
+  }
+  return seam.linkedConversation(self.id)
+}
 
 /**
  * With no --runs-in, a wait or recurring automation made from one of its bot's chats other than its
