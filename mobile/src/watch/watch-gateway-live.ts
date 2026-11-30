@@ -74,7 +74,7 @@ export function startWatchGateway(options: {
     now,
     hosts: () => [...hosts.values()].map(({ client: _client, ...host }) => host),
     sources,
-    hostLoaded: (hostId) => rows.has(hostId),
+    hostLoaded: (hostId, kind) => (kind === 'item' ? activity.has(hostId) : rows.has(hostId)),
     schedule: (delayMs, run) => {
       const timer = setTimeout(run, delayMs)
       return () => clearTimeout(timer)
@@ -285,7 +285,6 @@ export function startWatchGateway(options: {
           prompts.delete(hostId)
           activity.delete(hostId)
           usage.delete(hostId)
-          watchGeneration.delete(hostId)
           feed = feed.filter((item) => item.hostId !== hostId)
         }
       }

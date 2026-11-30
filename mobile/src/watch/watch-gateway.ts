@@ -40,8 +40,8 @@ export type WatchGatewayHandlers = {
   now: () => number
   hosts: () => ReadonlyArray<WatchHost>
   sources: () => WatchGatewaySources
-  /** False while this host has not finished a session read. Omitted means the caller already settled. */
-  hostLoaded?: (hostId: string) => boolean
+  /** False while the read that lists this thread kind has not finished. Omitted means the caller already settled. */
+  hostLoaded?: (hostId: string, kind: 'chat' | 'term' | 'item') => boolean
   respond: (
     hostId: string,
     input: { promptId: string; optionId: string; clientOperationId: string }
@@ -238,7 +238,7 @@ export function createWatchGatewayController(handlers: WatchGatewayHandlers) {
       return blocked
     }
     if (!live) {
-      if (handlers.hostLoaded && !handlers.hostLoaded(parsed.hostId)) {
+      if (handlers.hostLoaded && !handlers.hostLoaded(parsed.hostId, parsed.kind)) {
         return failure(command.id, 'phone_unavailable')
       }
       return failure(
