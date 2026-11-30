@@ -58,11 +58,16 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       throw new Error('The orchestration database is closed for quit.')
     }
     if (!this._orchestrationDb) {
-      // Never beside the thread's migration: its write lock would fail this open after busy_timeout.
-      this.orchestrationDbStartupOpen?.waitSync()
-      this.orchestrationDbStartupOpen = null
+      const startupOpen = this.orchestrationDbStartupOpen
+      // Never beside the thread's migration: both would run the same schema steps.
+      startupOpen?.waitSync()
       const filename = this.orchestrationDbPath()
-      const db = new OrchestrationDb(filename)
+      let db: OrchestrationDb
+      try {
+        db = new OrchestrationDb(filename)
+      } finally {
+        void startupOpen?.release()
+      }
       this._orchestrationDb = db
       this.orchestrationDbMaintenance = new OrchestrationDbMaintenance(
         db,
@@ -109,8 +114,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
-    // A quit during the startup migration lets it commit rather than exit inside it (bounded by the caller).
-    await this.orchestrationDbStartupOpened()
+    // A quit during the startup migration lets it commit rather than exit inside it, and the thread's
+    // connection is gone before any file swap (bounded by the caller).
+    await this.orchestrationDbStartupOpen?.release()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }

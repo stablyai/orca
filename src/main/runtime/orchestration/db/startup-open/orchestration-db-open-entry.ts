@@ -1,5 +1,6 @@
 // One-shot thread: runs the whole database open (pragmas, schema, migrations, backfills) on its own
-// connection, so main's later open of the same file finds nothing left to do.
+// connection, so main's later open of the same file finds nothing left to do. The connection stays open
+// until main's is: closing the last one deletes the WAL files, and recreating them is the slow part of an open.
 import { existsSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
@@ -15,10 +16,11 @@ installWorkerSendLedger('orca-orchestration-db-open')
 const { path, done } = workerData as OrchestrationDbOpenData
 const startedAt = performance.now()
 let result: OrchestrationDbOpenResult
+let opened: OrchestrationDb | null = null
 try {
   // No file yet: a first launch creates it on first use, as before.
   if (existsSync(path)) {
-    new OrchestrationDb(path).close()
+    opened = new OrchestrationDb(path)
   }
   result = { ok: true, ms: Math.round(performance.now() - startedAt) }
 } catch (error) {
@@ -29,3 +31,11 @@ try {
   Atomics.notify(done, 0)
 }
 parentPort?.postMessage(result)
+const connection = opened
+if (connection) {
+  // Any message is the release.
+  parentPort?.once('message', () => {
+    connection.close()
+    parentPort?.close()
+  })
+}

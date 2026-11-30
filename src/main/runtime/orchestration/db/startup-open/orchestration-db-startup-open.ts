@@ -15,12 +15,16 @@ import type {
 const WORKER_ENTRY_FILENAME = 'orchestration-db-open-entry.js'
 // A synchronous first use waits as long as its own migration would have; past this main opens anyway.
 const SYNC_WAIT_CAP_MS = 60_000
+// A launch that never uses the database stops holding it open after this.
+const UNUSED_RELEASE_MS = 120_000
 
 export type OrchestrationDbStartupOpen = {
   /** Settles, never rejects, once the thread has finished, failed or exited. */
   readonly settled: Promise<void>
-  /** Blocks a synchronous first use that arrives before `settled` until the thread's connection closed. */
+  /** Blocks a synchronous first use that arrives before `settled` until the thread's open finished. */
   waitSync(): void
+  /** Once main's own connection is open, or at quit: the thread closes its connection and exits. */
+  release(): Promise<void>
 }
 
 /** Null when the thread cannot start; main then opens as before. */
@@ -56,8 +60,21 @@ export function startOrchestrationDbStartupOpen(path: string): OrchestrationDbSt
     })
     worker.once('exit', finish)
   })
+  const exited = new Promise<void>((resolve) => worker.once('exit', () => resolve()))
+  let released: Promise<void> | null = null
+  const release = (): Promise<void> => {
+    released ??= settled.then(() => {
+      clearTimeout(unusedRelease)
+      worker.postMessage('release')
+      return exited
+    })
+    return released
+  }
+  const unusedRelease = setTimeout(() => void release(), UNUSED_RELEASE_MS)
+  unusedRelease.unref()
   return {
     settled,
+    release,
     waitSync() {
       if (Atomics.load(done, 0) !== 0) {
         return
