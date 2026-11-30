@@ -8,6 +8,9 @@ export const DUO_CHAT_EXPANDED_KEY = 'orca:duoChatExpanded'
 let expanded = true
 let revision = 0
 let settledRevision = 0
+// The latest toggle, until the shell echoes that value. persistMirrored resolves after the local
+// write, so an older shell reply can still be in flight.
+let pendingEcho: boolean | null = null
 let writeChain: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
 
@@ -51,24 +54,15 @@ async function reload(): Promise<void> {
 export function toggleDuoChatExpanded(): void {
   revision += 1
   publish(!expanded)
+  pendingEcho = expanded
   const value = String(expanded)
   const written = revision
   writeChain = writeChain
     .then(() => persistMirrored(DUO_CHAT_EXPANDED_KEY, value))
-    .then(async () => {
-      if (revision !== written) {
-        return
-      }
-      const raw = await AsyncStorage.getItem(DUO_CHAT_EXPANDED_KEY)
-      if (revision !== written) {
-        return
-      }
-      settledRevision = written
-      publish(fromStored(raw))
-    })
     .catch((error: unknown) => {
       console.warn('Duo chat width could not be saved', error)
       if (revision === written) {
+        pendingEcho = null
         settledRevision = written
       }
     })
@@ -76,10 +70,18 @@ export function toggleDuoChatExpanded(): void {
 
 /** A value already stored for another open chat. A toggle that has not landed yet wins. */
 export function applyStoredDuoChatExpanded(raw: string | null): void {
+  const next = fromStored(raw)
+  if (pendingEcho !== null) {
+    if (next !== pendingEcho) {
+      return
+    }
+    pendingEcho = null
+    settledRevision = revision
+    return
+  }
   if (revision !== settledRevision) {
     return
   }
-  const next = fromStored(raw)
   if (next === expanded) {
     return
   }
