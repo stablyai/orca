@@ -1,4 +1,4 @@
-import { forkProcess } from '@orca/process-host'
+import { forkProcess } from '@orca/process-host/fork-process'
 import { resolve } from 'node:path'
 import {
   pickAllowedEnv,
