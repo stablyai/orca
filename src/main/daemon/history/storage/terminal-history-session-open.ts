@@ -78,6 +78,21 @@ export async function markTerminalHistoryWritersEndedAsync(
   }
 }
 
+export function requireActiveTerminalHistoryRecoveryFreeze(
+  sessionId: string,
+  recoveryFreeze: HistoryRecoveryFreeze,
+  activeFreeze: ActiveHistoryRecoveryFreeze | undefined
+): ActiveHistoryRecoveryFreeze {
+  if (
+    recoveryFreeze.sessionId !== sessionId ||
+    activeFreeze?.handle !== recoveryFreeze ||
+    activeFreeze.fingerprint === undefined
+  ) {
+    throw new Error('terminal_history_recovery_freeze_invalid')
+  }
+  return activeFreeze
+}
+
 export function evaluateTerminalHistoryWriterRegistration(args: {
   sessionId: string
   recoveryFreeze: HistoryRecoveryFreeze | undefined

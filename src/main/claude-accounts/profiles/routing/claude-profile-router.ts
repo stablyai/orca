@@ -335,25 +335,11 @@ export class ClaudeProfileRouter {
     return !selected || !systemDefault || !isSameClaudeLogin(selected, systemDefault)
   }
 
-  routesToAccount(): boolean {
-    return this.routedProfile() !== null
-  }
-
-  /** Read usage from the same login the account would launch with. */
-  accountUsagePreparation(accountId: string): ClaudeRuntimeAuthPreparation {
-    return claudeAccountUsagePreparation(this, accountId)
-  }
-
-  async accountSelectionHomes(launchEnv: NodeJS.ProcessEnv = process.env): Promise<string[]> {
-    return claudeProfileSelectionHomes(this, this.args.getSettings(), this.envReady, launchEnv)
-  }
-
-  /** Every account folder on this host, selected or not. */
-  accountHomes(): string[] {
-    return listClaudeProfileHomes(this.args.dataRoot)
-  }
-
-  accountHomesAsync(): Promise<string[]> {
-    return listClaudeProfileHomesAsync(this.args.dataRoot)
-  }
+  routesToAccount = (): boolean => this.routedProfile() !== null
+  accountUsagePreparation = (accountId: string): ClaudeRuntimeAuthPreparation =>
+    claudeAccountUsagePreparation(this, accountId)
+  accountSelectionHomes = (launchEnv: NodeJS.ProcessEnv = process.env): Promise<string[]> =>
+    claudeProfileSelectionHomes(this, this.args.getSettings(), this.envReady, launchEnv)
+  accountHomes = (): string[] => listClaudeProfileHomes(this.args.dataRoot)
+  accountHomesAsync = (): Promise<string[]> => listClaudeProfileHomesAsync(this.args.dataRoot)
 }

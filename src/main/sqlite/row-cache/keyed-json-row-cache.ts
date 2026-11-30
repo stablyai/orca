@@ -307,7 +307,8 @@ export class KeyedJsonRowCache {
         }
         return { kind: 'rows', receipt }
       } finally {
-        rollback(db)
+      if (db.isTransaction) {
+        db.exec('ROLLBACK')
       }
     } catch (error) {
       if (classifyRowCacheFailure(error) !== 'corrupt') {
@@ -342,10 +343,4 @@ function forEachStoredRow(
     }
   }
   return maxSeq
-}
-
-function rollback(db: SyncDatabase): void {
-  if (db.isTransaction) {
-    db.exec('ROLLBACK')
-  }
 }

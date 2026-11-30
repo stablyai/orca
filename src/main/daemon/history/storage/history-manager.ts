@@ -7,6 +7,7 @@ import {
   evaluateTerminalHistoryWriterRegistration,
   markTerminalHistoryWritersEndedAsync,
   prepareOpenedTerminalHistorySessionDir,
+  requireActiveTerminalHistoryRecoveryFreeze,
   runTerminalHistoryCheckpoint
 } from './terminal-history-session-open'
 import {
@@ -155,19 +156,20 @@ export class HistoryManager {
     isProtected: boolean,
     readFingerprint: () => string | null | undefined
   ): void {
-    const ok = evaluateTerminalHistoryWriterRegistration({
-      sessionId,
-      recoveryFreeze,
-      isProtected,
-      hasActiveFreeze: this.recoveryFreezes.has(sessionId),
-      requireFreeze: (id, freeze) => this.requireRecoveryFreeze(id, freeze),
-      readFingerprint,
-      releaseFreeze: () => this.recoveryFreezes.release(sessionId),
-      abandonFreeze: (freeze) => this.abandonRecoveryFreeze(freeze),
-      disableSession: () => this.disabledSessions.add(sessionId),
-      onWriteError: (err) => this.handleWriteError(sessionId, err)
-    })
-    if (ok) {
+    if (
+      evaluateTerminalHistoryWriterRegistration({
+        sessionId,
+        recoveryFreeze,
+        isProtected,
+        hasActiveFreeze: this.recoveryFreezes.has(sessionId),
+        requireFreeze: (id, freeze) => this.requireRecoveryFreeze(id, freeze),
+        readFingerprint,
+        releaseFreeze: () => this.recoveryFreezes.release(sessionId),
+        abandonFreeze: (freeze) => this.abandonRecoveryFreeze(freeze),
+        disableSession: () => this.disabledSessions.add(sessionId),
+        onWriteError: (err) => this.handleWriteError(sessionId, err)
+      })
+    ) {
       this.writers.set(
         sessionId,
         new TerminalHistorySessionWriter(this.sessionDir(sessionId), false, this.checkpointMaxBytes)
@@ -175,7 +177,6 @@ export class HistoryManager {
     }
   }
 
-  // Wake preserves the sleep checkpoint and clears the clean-end marker for future recovery.
   reopenSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
     this.disabledSessions.delete(sessionId)
     this.registerWriter(sessionId, recoveryFreeze)
@@ -191,7 +192,6 @@ export class HistoryManager {
   }
 
   suspendSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
-    // Stop checkpoints from overwriting the only valid recovered scrollback.
     this.writers.delete(sessionId)
     if (recoveryFreeze) {
       this.abandonRecoveryFreeze(recoveryFreeze)
@@ -284,25 +284,12 @@ export class HistoryManager {
     await removeTerminalHistorySessionTrees(this.basePath, sessionId)
   }
 
-  isSessionDisabled(sessionId: string): boolean {
-    return this.disabledSessions.has(sessionId)
-  }
-
-  disabledSessionCount(): number {
-    return this.disabledSessions.size
-  }
-
-  hasWriter(sessionId: string): boolean {
-    return this.writers.has(sessionId)
-  }
-
-  hasHistory(sessionId: string): boolean {
-    return existsSync(join(this.sessionDir(sessionId), 'meta.json'))
-  }
-
-  readMeta(sessionId: string): SessionMeta | null {
-    return readTerminalHistoryMetaFromDir(this.sessionDir(sessionId))
-  }
+  isSessionDisabled = (sessionId: string): boolean => this.disabledSessions.has(sessionId)
+  disabledSessionCount = (): number => this.disabledSessions.size
+  hasWriter = (sessionId: string): boolean => this.writers.has(sessionId)
+  hasHistory = (sessionId: string): boolean => existsSync(join(this.sessionDir(sessionId), 'meta.json'))
+  readMeta = (sessionId: string): SessionMeta | null =>
+    readTerminalHistoryMetaFromDir(this.sessionDir(sessionId))
 
   async dispose(): Promise<void> {
     const openWriters = [...this.writers.entries()]
@@ -328,14 +315,10 @@ export class HistoryManager {
     sessionId: string,
     recoveryFreeze: HistoryRecoveryFreeze
   ): ActiveHistoryRecoveryFreeze {
-    const activeFreeze = this.recoveryFreezes.get(sessionId)
-    if (
-      recoveryFreeze.sessionId !== sessionId ||
-      activeFreeze?.handle !== recoveryFreeze ||
-      activeFreeze.fingerprint === undefined
-    ) {
-      throw new Error('terminal_history_recovery_freeze_invalid')
-    }
-    return activeFreeze
+    return requireActiveTerminalHistoryRecoveryFreeze(
+      sessionId,
+      recoveryFreeze,
+      this.recoveryFreezes.get(sessionId)
+    )
   }
 }

@@ -305,7 +305,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     }
     this.clearExitedSessionState(sessionId, matchingExit.code, result.incarnationId)
     // Exit can beat control or recovery work; return its proof without republishing dead session state.
-    const exitedResult: PtySpawnResult = {
+    return {
       id: sessionId,
       exitedBeforeSpawnReply: true,
       ...(matchingExit.cause ? { exitCause: matchingExit.cause } : {}),
@@ -313,7 +313,6 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
       ...(!result.isNew ? { isReattach: true } : {})
     }
-    return exitedResult
   }
 
   didExitBeforeSpawnReply(result: PtySpawnResult): boolean {

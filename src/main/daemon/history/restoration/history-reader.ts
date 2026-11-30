@@ -35,11 +35,11 @@ import {
   type IncrementalLogRestore
 } from './terminal-history-cold-restore-info'
 import { readTerminalHistoryCheckpoint } from './terminal-history-checkpoint-reader'
-import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import { openDirectorySync, type DirectoryHandle } from '../../../../shared/open-directory'
 
 import {
   probeRestorableTerminalHistoryAsync,
+  replayIncrementalLogBatches,
   type RestorableHistoryProbe
 } from './terminal-history-probe'
 export type { RestorableHistoryProbe } from './terminal-history-probe'
@@ -286,21 +286,8 @@ export class HistoryReader {
             emulator.setLastTitle(checkpoint.lastTitle)
           }
         }
-        for (const batch of log.batches) {
-          for (const record of batch.records) {
-            if (record.kind === 'output') {
-              if (!(await replay.write(record.data))) {
-                return { restoreInfo: null, readFailed: true }
-              }
-            } else if (record.kind === 'resize') {
-              if (!isValidTerminalHistorySize(record.cols, record.rows)) {
-                return { restoreInfo: null, readFailed: true }
-              }
-              await replay.resize(record.cols, record.rows)
-            } else {
-              await replay.clearScrollback()
-            }
-          }
+        if (!(await replayIncrementalLogBatches(replay, log.batches))) {
+          return { restoreInfo: null, readFailed: true }
         }
         const snapshot = emulator.getSnapshot()
         const lastBatch = log.batches.at(-1)!
