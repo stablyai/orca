@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import {
+  keepExistingBrowserDefaults,
   mergeSettings,
   stripRetiredWebChatSettings,
   migrateStoredWebSettings,
@@ -50,10 +51,7 @@ export function getStoredSettings(): GlobalSettings {
   const hasStoredSettings = isStoredSettingsObject(rawStoredSettings)
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const migratedStored = migrateStoredWebSettings(stored)
-  if (hasStoredSettings && typeof migratedStored.experimentalAppRail !== 'boolean') {
-    // Existing browser profiles keep the app rail off unless they explicitly chose it.
-    migratedStored.experimentalAppRail = false
-  }
+  keepExistingBrowserDefaults(migratedStored, hasStoredSettings)
   delete migratedStored.nativeChatAutoContinueAfterUsageLimit
   if (
     hasStoredSettings &&
@@ -73,6 +71,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.pluginAppThemeLight !== migratedStored.pluginAppThemeLight ||
       stored.pluginAppThemeDark !== migratedStored.pluginAppThemeDark ||
       stored.experimentalAppRail !== migratedStored.experimentalAppRail ||
+      stored.showMobileButton !== migratedStored.showMobileButton ||
       needsChatUiChoiceCarry(stored) ||
       stored.uiLanguagePortugueseMigrationApplied !== true)
   ) {

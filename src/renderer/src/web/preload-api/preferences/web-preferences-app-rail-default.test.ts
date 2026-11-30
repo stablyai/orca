@@ -24,12 +24,29 @@ describe('web app rail default cohort', () => {
     window.localStorage.clear()
   })
 
-  it('defaults on for a new browser and preserves the default when other settings save', () => {
+  it('starts App rail and the sidebar Mobile item off for a new browser and keeps them off when other settings save', () => {
     const fresh = getStoredSettings()
-    expect(fresh.experimentalAppRail).toBe(true)
+    expect(fresh.experimentalAppRail).toBe(false)
+    expect(fresh.showMobileButton).toBe(false)
 
     writeStoredSettings({ ...fresh, theme: 'dark' })
-    expect(getStoredSettings().experimentalAppRail).toBe(true)
+    const reloaded = getStoredSettings()
+    expect(reloaded.experimentalAppRail).toBe(false)
+    expect(reloaded.showMobileButton).toBe(false)
+  })
+
+  it('keeps the sidebar Mobile item shown for an existing browser without a saved choice', () => {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ theme: 'dark' }))
+    expect(getStoredSettings().showMobileButton).toBe(true)
+    expect(JSON.parse(window.localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '{}')).toMatchObject({
+      showMobileButton: true
+    })
+
+    window.localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ theme: 'dark', showMobileButton: false })
+    )
+    expect(getStoredSettings().showMobileButton).toBe(false)
   })
 
   it('stays off for an existing browser without a saved choice and keeps explicit opt-in', () => {
