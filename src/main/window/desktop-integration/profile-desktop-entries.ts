@@ -1,23 +1,38 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 
-const DESKTOP_ENTRY_PREFIX = 'orca-profile-'
 const BASE_DESKTOP_ENTRY_FILE_NAME = 'orca-ide.desktop'
 
-function desktopEntryFileName(profileId: string): string {
-  return `${DESKTOP_ENTRY_PREFIX}${encodeURIComponent(profileId)}.desktop`
+/**
+ * Several data dirs can share one launcher directory (a work store and a personal store, a dev profile),
+ * and every store names its first profile `local-default`. Entries are therefore keyed by the data dir
+ * they belong to, so two stores neither overwrite each other's files nor prune them.
+ */
+function storeEntryPrefix(userDataPath: string): string {
+  return `orca-profile-${createHash('sha1').update(userDataPath).digest('hex').slice(0, 8)}-`
 }
 
-function desktopEntryContents(profile: OrcaProfileSummary, execPath: string): string {
-  const escapedExec = execPath.replace(/"/g, '\\"')
+/** Always double-quoted, as an Exec= argument must be when it can hold spaces; embedded quotes are escaped. */
+function quotedExecArg(value: string): string {
+  return `"${value.replace(/"/g, '\\"')}"`
+}
+
+function desktopEntryContents(
+  profile: OrcaProfileSummary,
+  launcher: string,
+  userDataPath: string
+): string {
   return [
     '[Desktop Entry]',
     'Type=Application',
     `Name=Orca — ${profile.name}`,
     'GenericName=IDE',
-    `Exec="${escapedExec}" --orca-profile=${profile.id}`,
+    // The data dir is spelled out so the launcher opens the store this profile lives in, not whichever
+    // one the bare command defaults to (a wrapper may have pointed this run elsewhere).
+    `Exec=${quotedExecArg(launcher)} ${quotedExecArg(`--user-data-dir=${userDataPath}`)} --orca-profile=${profile.id}`,
     // Matches electron-builder's Linux executableName so the installed icon resolves by name.
     'Icon=orca-ide',
     'Terminal=false',
@@ -29,14 +44,13 @@ function desktopEntryContents(profile: OrcaProfileSummary, execPath: string): st
   ].join('\n')
 }
 
-function baseDesktopEntryContents(execPath: string): string {
-  const escapedExec = execPath.replace(/"/g, '\\"')
+function baseDesktopEntryContents(launcher: string): string {
   return [
     '[Desktop Entry]',
     'Type=Application',
     'Name=Orca',
     'GenericName=IDE',
-    `Exec="${escapedExec}"`,
+    `Exec=${quotedExecArg(launcher)}`,
     'Icon=orca-ide',
     'Terminal=false',
     'StartupWMClass=orca',
@@ -48,10 +62,14 @@ function baseDesktopEntryContents(execPath: string): string {
 /**
  * Every launcher this run wants on disk, by file name.
  *
- * Exec= must name a path that still exists on the next boot. Inside a running AppImage
- * `process.execPath` is the ephemeral FUSE mount (e.g. `/tmp/.mount_orcaXXXXXX/orca-ide`), unique per
- * launch and gone once the process exits; the AppImage runtime sets $APPIMAGE to the stable file the
- * user actually launched, so prefer that.
+ * Exec= must name something that still starts Orca on the next boot, and `process.execPath` often does
+ * not:
+ * - Inside a running AppImage it is the ephemeral FUSE mount (`/tmp/.mount_orcaXXXXXX/orca-ide`), unique
+ *   per launch and gone once the process exits. The AppImage runtime sets $APPIMAGE to the stable file
+ *   the user actually launched, so prefer that.
+ * - Behind a wrapper (a Nix FHS environment, a Flatpak, a personal script that fixes the data dir) it is
+ *   the bare binary, which cannot start Orca without the wrapper. Such a package sets
+ *   $ORCA_DESKTOP_ENTRY_EXEC to the command that does, and that wins over everything else.
  *
  * A raw AppImage also has no installer step to drop a base `.desktop` file (deb/rpm get one from
  * after-install.sh) and depends on an external integrator (AppImageLauncher, Gear Lever, ...)
@@ -62,16 +80,23 @@ function baseDesktopEntryContents(execPath: string): string {
  *
  * Per-profile entries exist only with more than one profile (nothing to pick between otherwise).
  */
-function plannedDesktopEntries(profiles: readonly OrcaProfileSummary[]): Map<string, string> {
+function plannedDesktopEntries(
+  profiles: readonly OrcaProfileSummary[],
+  userDataPath: string,
+  entryPrefix: string
+): Map<string, string> {
   const appImagePath = process.env.APPIMAGE?.trim()
-  const execPath = appImagePath || process.execPath
+  const launcher = process.env.ORCA_DESKTOP_ENTRY_EXEC?.trim() || appImagePath || process.execPath
   const planned = new Map<string, string>()
   if (appImagePath) {
-    planned.set(BASE_DESKTOP_ENTRY_FILE_NAME, baseDesktopEntryContents(execPath))
+    planned.set(BASE_DESKTOP_ENTRY_FILE_NAME, baseDesktopEntryContents(appImagePath))
   }
   if (profiles.length > 1) {
     for (const profile of profiles) {
-      planned.set(desktopEntryFileName(profile.id), desktopEntryContents(profile, execPath))
+      planned.set(
+        `${entryPrefix}${encodeURIComponent(profile.id)}.desktop`,
+        desktopEntryContents(profile, launcher, userDataPath)
+      )
     }
   }
   return planned
@@ -81,10 +106,14 @@ function plannedDesktopEntries(profiles: readonly OrcaProfileSummary[]): Map<str
  * Keeps the .desktop launchers in sync under ~/.local/share/applications (or $XDG_DATA_HOME): one per
  * local Orca profile, so each gets its own dock/launcher icon that opens straight into it via
  * `--orca-profile=<id>` (see profile-launch-override.ts), plus a self-healing base entry for a raw
- * AppImage (see plannedDesktopEntries). Linux only. Desktop integration is best-effort: a failure
- * here must never block startup or profile creation.
+ * AppImage (see plannedDesktopEntries). Linux only, and only for a desktop run: a headless `serve` has no
+ * launcher to offer and its caller does not ask. Desktop integration is best-effort: a failure here
+ * must never block startup or profile creation.
  */
-export function syncProfileDesktopEntries(profiles: readonly OrcaProfileSummary[]): void {
+export function syncProfileDesktopEntries(
+  profiles: readonly OrcaProfileSummary[],
+  userDataPath: string
+): void {
   // `electron <app path>` launches (pnpm dev) run the bare electron binary, which cannot start Orca without
   // that app path, so an entry pointing at it would be broken and only litter a developer's real launcher.
   if (process.platform !== 'linux' || process.defaultApp) {
@@ -95,14 +124,15 @@ export function syncProfileDesktopEntries(profiles: readonly OrcaProfileSummary[
       process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
       'applications'
     )
-    const planned = plannedDesktopEntries(profiles)
+    const entryPrefix = storeEntryPrefix(userDataPath)
+    const planned = plannedDesktopEntries(profiles, userDataPath, entryPrefix)
     if (planned.size > 0) {
       mkdirSync(dir, { recursive: true })
       for (const [fileName, contents] of planned) {
         writeFileSync(join(dir, fileName), contents, { mode: 0o644 })
       }
     }
-    pruneStaleDesktopEntries(dir, new Set(planned.keys()))
+    pruneStaleDesktopEntries(dir, entryPrefix, new Set(planned.keys()))
   } catch (error) {
     console.warn(
       '[profile-desktop-entries] failed to sync desktop entries:',
@@ -111,8 +141,12 @@ export function syncProfileDesktopEntries(profiles: readonly OrcaProfileSummary[
   }
 }
 
-/** Drops entries this run no longer wants: a profile deleted, or the count dropped back to one. */
-function pruneStaleDesktopEntries(dir: string, keepFileNames: ReadonlySet<string>): void {
+/** Drops this store's entries that this run no longer wants: a profile deleted, or the count back at one. */
+function pruneStaleDesktopEntries(
+  dir: string,
+  entryPrefix: string,
+  keepFileNames: ReadonlySet<string>
+): void {
   let existing: string[]
   try {
     existing = readdirSync(dir)
@@ -121,7 +155,7 @@ function pruneStaleDesktopEntries(dir: string, keepFileNames: ReadonlySet<string
     return
   }
   for (const fileName of existing) {
-    if (fileName.startsWith(DESKTOP_ENTRY_PREFIX) && !keepFileNames.has(fileName)) {
+    if (fileName.startsWith(entryPrefix) && !keepFileNames.has(fileName)) {
       try {
         unlinkSync(join(dir, fileName))
       } catch (error) {

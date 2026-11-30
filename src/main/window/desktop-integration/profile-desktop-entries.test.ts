@@ -6,6 +6,11 @@ import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-prof
 import { syncProfileDesktopEntries } from './profile-desktop-entries'
 
 const APP_IMAGE_PATH = '/home/user/Downloads/orca-linux.AppImage'
+const USER_DATA = '/home/user/.config/orca-personal'
+const OTHER_USER_DATA = '/home/user/.config/orca'
+
+// Per-profile entries are keyed by data dir: orca-profile-<8 hex of the data dir>-<profile id>.desktop
+const PROFILE_ENTRY = /^orca-profile-[0-9a-f]{8}-(.+)\.desktop$/
 
 const roots: string[] = []
 function applicationsDir(): string {
@@ -27,6 +32,26 @@ function profile(id: string, name: string): OrcaProfileSummary {
   }
 }
 
+function sync(...profiles: OrcaProfileSummary[]): void {
+  syncProfileDesktopEntries(profiles, USER_DATA)
+}
+
+/** File names of the per-profile entries, not counting the AppImage base entry. */
+function profileEntryNames(dir: string): string[] {
+  return readdirSync(dir)
+    .filter((name) => PROFILE_ENTRY.test(name))
+    .sort()
+}
+
+/** The one entry written for a profile id (single-store tests only). */
+function readEntry(dir: string, profileId: string): string {
+  const name = readdirSync(dir).find((n) => PROFILE_ENTRY.exec(n)?.[1] === profileId)
+  if (name === undefined) {
+    throw new Error(`no entry for profile ${profileId} in ${readdirSync(dir).join(', ')}`)
+  }
+  return readFileSync(join(dir, name), 'utf8')
+}
+
 beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
 })
@@ -34,6 +59,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   delete process.env.APPIMAGE
+  delete process.env.ORCA_DESKTOP_ENTRY_EXEC
   delete process.env.XDG_DATA_HOME
   Reflect.deleteProperty(process, 'defaultApp')
   for (const dir of roots.splice(0)) {
@@ -46,29 +72,56 @@ describe('syncProfileDesktopEntries', () => {
     const dir = applicationsDir()
     process.env.APPIMAGE = APP_IMAGE_PATH
 
-    syncProfileDesktopEntries([profile('a', 'Work'), profile('b', 'Personal')])
+    sync(profile('a', 'Work'), profile('b', 'Personal'))
 
-    const written = readFileSync(join(dir, 'orca-profile-a.desktop'), 'utf8')
-    expect(written).toContain(`Exec="${APP_IMAGE_PATH}" --orca-profile=a`)
+    const written = readEntry(dir, 'a')
+    expect(written).toContain(
+      `Exec="${APP_IMAGE_PATH}" "--user-data-dir=${USER_DATA}" --orca-profile=a`
+    )
     expect(written).not.toContain(process.execPath)
   })
 
   it('falls back to process.execPath outside an AppImage, and adds no base entry (deb/rpm ship one)', () => {
     const dir = applicationsDir()
 
-    syncProfileDesktopEntries([profile('a', 'Work'), profile('b', 'Personal')])
+    sync(profile('a', 'Work'), profile('b', 'Personal'))
 
-    expect(readFileSync(join(dir, 'orca-profile-a.desktop'), 'utf8')).toContain(
-      `Exec="${process.execPath}" --orca-profile=a`
+    expect(readEntry(dir, 'a')).toContain(
+      `Exec="${process.execPath}" "--user-data-dir=${USER_DATA}" --orca-profile=a`
     )
     expect(existsSync(join(dir, 'orca-ide.desktop'))).toBe(false)
+  })
+
+  it('opens the profile in the data dir it lives in, not the default one', () => {
+    const dir = applicationsDir()
+
+    syncProfileDesktopEntries(
+      [profile('a', 'Work'), profile('b', 'Personal')],
+      '/data with space/orca'
+    )
+
+    expect(readEntry(dir, 'a')).toContain('"--user-data-dir=/data with space/orca"')
+  })
+
+  it('lets a wrapper name the command that really starts Orca, ahead of $APPIMAGE and execPath', () => {
+    const dir = applicationsDir()
+    process.env.APPIMAGE = APP_IMAGE_PATH
+    process.env.ORCA_DESKTOP_ENTRY_EXEC = 'orca-personal'
+
+    sync(profile('a', 'Work'), profile('b', 'Personal'))
+
+    const written = readEntry(dir, 'a')
+    expect(written).toContain(
+      `Exec="orca-personal" "--user-data-dir=${USER_DATA}" --orca-profile=a`
+    )
+    expect(written).not.toContain(APP_IMAGE_PATH)
   })
 
   it('writes nothing for an unpackaged dev launch, whose execPath is the bare electron binary', () => {
     const dir = applicationsDir()
     Object.defineProperty(process, 'defaultApp', { value: true, configurable: true })
 
-    syncProfileDesktopEntries([profile('a', 'Work'), profile('b', 'Personal')])
+    sync(profile('a', 'Work'), profile('b', 'Personal'))
 
     expect(existsSync(dir)).toBe(false)
   })
@@ -77,7 +130,7 @@ describe('syncProfileDesktopEntries', () => {
     const dir = applicationsDir()
     process.env.APPIMAGE = APP_IMAGE_PATH
 
-    syncProfileDesktopEntries([profile('a', 'Default')])
+    sync(profile('a', 'Default'))
 
     expect(readFileSync(join(dir, 'orca-ide.desktop'), 'utf8')).toContain(
       `Exec="${APP_IMAGE_PATH}"`
@@ -89,19 +142,16 @@ describe('syncProfileDesktopEntries', () => {
     const dir = applicationsDir()
     process.env.APPIMAGE = APP_IMAGE_PATH
 
-    syncProfileDesktopEntries([profile('a', 'Work'), profile('b', 'Personal')])
+    sync(profile('a', 'Work'), profile('b', 'Personal'))
 
-    expect(readdirSync(dir).sort()).toEqual([
-      'orca-ide.desktop',
-      'orca-profile-a.desktop',
-      'orca-profile-b.desktop'
-    ])
+    expect(existsSync(join(dir, 'orca-ide.desktop'))).toBe(true)
+    expect(profileEntryNames(dir)).toHaveLength(2)
   })
 
   it('writes nothing for a single profile outside an AppImage', () => {
     const dir = applicationsDir()
 
-    syncProfileDesktopEntries([profile('a', 'Default')])
+    sync(profile('a', 'Default'))
 
     expect(existsSync(dir)).toBe(false)
   })
@@ -109,10 +159,33 @@ describe('syncProfileDesktopEntries', () => {
   it('drops profile entries when the count falls back to one, but keeps the base entry', () => {
     const dir = applicationsDir()
     process.env.APPIMAGE = APP_IMAGE_PATH
-    syncProfileDesktopEntries([profile('a', 'Work'), profile('b', 'Personal')])
+    sync(profile('a', 'Work'), profile('b', 'Personal'))
 
-    syncProfileDesktopEntries([profile('a', 'Work')])
+    sync(profile('a', 'Work'))
 
     expect(readdirSync(dir)).toEqual(['orca-ide.desktop'])
+  })
+
+  it('keeps two data dirs apart: same profile ids, neither store overwrites or prunes the other', () => {
+    const dir = applicationsDir()
+    // Every store names its first profile `local-default`, so the ids collide across stores.
+    syncProfileDesktopEntries(
+      [profile('local-default', 'Work'), profile('x', 'New')],
+      OTHER_USER_DATA
+    )
+    syncProfileDesktopEntries(
+      [profile('local-default', 'Personal'), profile('y', 'ntmtst')],
+      USER_DATA
+    )
+    expect(profileEntryNames(dir)).toHaveLength(4)
+
+    // The personal store drops back to one profile: only its own entries go.
+    syncProfileDesktopEntries([profile('local-default', 'Personal')], USER_DATA)
+
+    const remaining = profileEntryNames(dir)
+    expect(remaining).toHaveLength(2)
+    for (const name of remaining) {
+      expect(readFileSync(join(dir, name), 'utf8')).toContain(`--user-data-dir=${OTHER_USER_DATA}`)
+    }
   })
 })

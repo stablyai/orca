@@ -38,14 +38,19 @@ export function applyProfileLaunchOverride(userDataPath: string): void {
 
 /**
  * One call for startup: applies a `--orca-profile` launch override if given,
- * resolves the (now possibly overridden) active profile, and keeps this
- * machine's per-profile desktop launchers in sync with the result. Kept as
- * one function so the startup file only needs a single call site.
+ * resolves the (now possibly overridden) active profile, and, for a desktop
+ * run, keeps this machine's per-profile desktop launchers in sync with the
+ * result. A headless `serve` has no launcher to offer, so its caller opts out.
+ * Kept as one function so the startup file only needs a single call site.
  */
-export function resolveActiveOrcaProfileForStartup(): ActiveOrcaProfileState {
+export function resolveActiveOrcaProfileForStartup(options: {
+  syncDesktopEntries: boolean
+}): ActiveOrcaProfileState {
   const userDataPath = getProfileUserDataPath()
   applyProfileLaunchOverride(userDataPath)
   const profile = ensureActiveOrcaProfile(userDataPath)
-  syncProfileDesktopEntries(profile.index.profiles)
+  if (options.syncDesktopEntries) {
+    syncProfileDesktopEntries(profile.index.profiles, userDataPath)
+  }
   return profile
 }

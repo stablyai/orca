@@ -139,7 +139,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     state.managedWslCliReconciliationReady = Promise.resolve()
     state.managedWslCliStartupBarrierReady = Promise.resolve()
   }
-  const profile = resolveActiveOrcaProfileForStartup()
+  const profile = resolveActiveOrcaProfileForStartup({ syncDesktopEntries: !state.isServeMode })
   state.activeOrcaProfile = profile
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
