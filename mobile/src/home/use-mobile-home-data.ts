@@ -238,9 +238,10 @@ export function useMobileHomeData() {
     [queryClient]
   )
   const refreshAgents = useCallback(async (): Promise<void> => {
-    // Pull-to-refresh is a user asking for these hosts: redial any that are down, restarting backoff.
+    // Pull-to-refresh redials hosts that are down (restarting backoff), never one mid-dial.
     for (const entry of allClientsRef.current) {
-      if (entry.client.getState() !== 'connected') {
+      const state = entry.client.getState()
+      if (state === 'disconnected' || state === 'reconnecting') {
         entry.client.notifyForeground('app-resume')
       }
     }

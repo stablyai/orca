@@ -255,6 +255,9 @@ export class RelayReconnectController {
     if (!this.activeSession) {
       this.evidence.record(dial.evidence ?? error)
     }
+    const now = this.dependencies.now()
+    // Booked before any gate return, so a later reset or demand never dials ahead of it.
+    this.retryAfterUntil = Math.max(this.retryAfterUntil, now + relayDirectorRetryAfterMs(error))
     const hostOffline = isRelayHostOffline(error)
     const credentialRejected = isExplicitCredentialRejection(error)
     // A 4404 means the cell accepted the credential, so it leaves the credential gate for the offline retry.
@@ -263,13 +266,10 @@ export class RelayReconnectController {
       (this.recoveryGate === 'external-signal' && !credentialRejected)
     ) {
       // A director Retry-After still floors the next gated reprobe; then keep slow reprobes running only while active.
-      const retryAfterMs = relayDirectorRetryAfterMs(error)
-      this.nextAttemptAt = Math.max(this.nextAttemptAt, this.dependencies.now() + retryAfterMs)
+      this.nextAttemptAt = Math.max(this.nextAttemptAt, this.retryAfterUntil)
       this.holdGate(scheduleRetry)
       return
     }
-    const now = this.dependencies.now()
-    this.retryAfterUntil = Math.max(this.retryAfterUntil, now + relayDirectorRetryAfterMs(error))
     const failureCount = this.failureCount.recordAfterConnection(this.activeRelayConnectedAt, now)
     // Why: only a stable authenticated Relay resets the failure streak.
     this.activeRelayConnectedAt = null
