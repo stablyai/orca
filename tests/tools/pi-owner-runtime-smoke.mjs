@@ -91,6 +91,7 @@ try {
         env: {
           ...process.env,
           ORCA_BACKGROUND_LAUNCH: '1',
+          KAIRO_AGENT_HOOK: '1',
           ORCA_PANE_KEY: 'owner-proof',
           ORCA_AGENT_HOOK_PORT: String(server.address().port),
           ORCA_AGENT_HOOK_TOKEN: 'isolated-proof-token',
