@@ -65,14 +65,14 @@ const BY_LIVE_WORKERS =
 const BY_FEDERATED_ROWS = /^SCAN fd\b/
 
 describe('listActiveFederatedDispatches read bound', () => {
-  it('answers a local-only profile from the rowid span alone, however many workers are live', () => {
+  it('answers a local-only profile without listing, however many workers are live', () => {
     const run = newRun()
     for (let i = 0; i < 40; i += 1) {
       startWorker(run, false)
     }
     const { ids, statements } = listed(run)
     expect(ids).toEqual([])
-    expect(statements).toHaveLength(1)
+    expect(statements.filter((sql) => sql.includes('SELECT fd.*'))).toEqual([])
   })
 
   it('drives a profile with long federated history and few live workers from the live workers', () => {
@@ -89,6 +89,22 @@ describe('listActiveFederatedDispatches read bound', () => {
   it('drives sparse federated history with many live local workers from the federated rows', () => {
     const run = newRun()
     db.failDispatch(startWorker(run, true), 'done', { workerProcessExited: true })
+    for (let i = 0; i < 40; i += 1) {
+      startWorker(run, false)
+    }
+    const { ids, drivenBy } = listed(run)
+    expect(ids).toEqual([])
+    expect(drivenBy).toMatch(BY_FEDERATED_ROWS)
+  })
+
+  it('counts the federated rows left after retention, not their rowid span', () => {
+    const run = newRun()
+    for (let i = 0; i < 200; i += 1) {
+      db.failDispatch(startWorker(run, true), 'done', { workerProcessExited: true })
+    }
+    db.db.exec(`DELETE FROM federated_dispatches
+      WHERE rowid NOT IN ((SELECT min(rowid) FROM federated_dispatches),
+                          (SELECT max(rowid) FROM federated_dispatches))`)
     for (let i = 0; i < 40; i += 1) {
       startWorker(run, false)
     }

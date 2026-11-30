@@ -36,27 +36,31 @@ export function listActiveFederatedDispatches(
   runId?: string
 ): FederatedDispatchRow[] {
   // Each waiting coordinator re-arms every 15 s on main, so read the smaller of the federated rows and the
-  // live workers: the rowid span bounds the former in two seeks, and the live count stops at that bound.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one scalar column per row.
-  const span = this.db
-    .prepare(
-      `SELECT (SELECT max(rowid) FROM federated_dispatches)
-            - (SELECT min(rowid) FROM federated_dispatches) + 1 AS n`
-    )
-    .get() as { n: number | null }
-  if (span.n == null) {
-    return []
-  }
+  // live workers. Both are counted up to a growing cap, so finding the smaller costs a few times its size.
   // The IN list must match the live workers' partial index text for either plan to use it.
   const liveStates = `wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')`
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one scalar column per row.
-  const live = this.db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM (SELECT 1 FROM worker_dispatches wd WHERE ${liveStates} LIMIT ?)`
-    )
-    .get(span.n) as { n: number }
+  const countFederated = this.db.prepare(
+    'SELECT COUNT(*) AS n FROM (SELECT 1 FROM federated_dispatches LIMIT ?)'
+  )
+  const countLive = this.db.prepare(
+    `SELECT COUNT(*) AS n FROM (SELECT 1 FROM worker_dispatches wd WHERE ${liveStates} LIMIT ?)`
+  )
+  let federated = 0
+  let live = 0
+  for (let cap = 64; ; cap *= 4) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) returns one integer column.
+    federated = (countFederated.get(cap) as { n: number }).n
+    if (federated === 0) {
+      return []
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COUNT(*) returns one integer column.
+    live = (countLive.get(cap) as { n: number }).n
+    if (federated < cap || live < cap) {
+      break
+    }
+  }
   const drive =
-    live.n < span.n
+    live < federated
       ? `worker_dispatches wd CROSS JOIN federated_dispatches fd ON fd.dispatch_id = wd.dispatch_id`
       : `federated_dispatches fd CROSS JOIN worker_dispatches wd ON wd.dispatch_id = fd.dispatch_id`
   const sql = `SELECT fd.* FROM ${drive}
