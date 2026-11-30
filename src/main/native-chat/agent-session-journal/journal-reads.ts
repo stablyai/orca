@@ -34,9 +34,9 @@ import type {
   JournalRestartProgress
 } from './journal-lifecycle-reads'
 
-/** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
+/** Which visible items a visit decodes in ordinal order, in bounded pages. */
 export type JournalItemFilter = {
-  kinds: readonly AgentJournalItemBody['kind'][]
+  kinds?: readonly AgentJournalItemBody['kind'][]
   /** Only rows still saved as running, found through the unsettled-row index. */
   running?: boolean
 }

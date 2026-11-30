@@ -30,7 +30,9 @@ import {
 
 // Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
 
-const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
+type SharedReaderKind = Exclude<ForeignSqliteReaderKind, 'codexRollout'>
+
+const READ_TIMEOUT_MS: Record<SharedReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
   openCodeBinderSessions: 60_000,
@@ -39,7 +41,7 @@ const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodeGoCredential: 10_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
-const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
+const DEFAULT_IDLE_TEARDOWN_MS: Record<SharedReaderKind, number> = {
   cursorProfile: 30_000,
   // Unchanged binder polls skip the worker via file stats, so 30s covers active bursts.
   openCodeBinderSessions: 30_000,
@@ -156,7 +158,7 @@ export class ForeignSqliteReaderClient {
     timeoutMs?: number
     idleTeardownMs?: Partial<Record<ForeignSqliteReaderKind, number>>
   }) {
-    const settings = (kind: ForeignSqliteReaderKind): LaneSettings => ({
+    const settings = (kind: SharedReaderKind): LaneSettings => ({
       workerFactory: options.workerFactory,
       log: options.log ?? ((message: string) => console.warn(message)),
       timeoutMs: options.timeoutMs ?? READ_TIMEOUT_MS[kind],

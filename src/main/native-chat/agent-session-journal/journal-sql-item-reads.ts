@@ -9,11 +9,8 @@ import {
   type JournalHistoryPrompt
 } from './journal-history-items'
 import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
-import { itemsByKindHeadersSql, readItemsByKindPage } from './journal-items-by-kind-page'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { readItemsByKindPage } from './journal-items-by-kind-page'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
@@ -24,7 +21,7 @@ import {
   journalThreadGoalSource,
   type JournalThreadGoalSource
 } from './projection/journal-thread-goal-source'
-import type { JournalMessageOptions, JournalNamedTurn } from './journal-reads'
+import type { JournalItemFilter, JournalMessageOptions, JournalNamedTurn } from './journal-reads'
 import {
   journalDomainContextHead,
   readJournalDomainContinuation,
@@ -42,13 +39,7 @@ import type {
 
 /** Item reads by type and position; each names the rows it decodes, as projection reads do. */
 export type JournalSqlItemRead =
-  | {
-      kind: 'items-by-kind'
-      kinds: readonly AgentJournalItemBody['kind'][]
-      running?: boolean
-      afterOrdinal: number
-      limit: number
-    }
+  | ({ kind: 'items-by-kind'; afterOrdinal: number; limit: number } & JournalItemFilter)
   | { kind: 'history-items'; itemIds: readonly string[]; options?: JournalHistoryReadOptions }
   | { kind: 'claude-history-prompts'; sessionId: string; uuids: readonly string[] }
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
@@ -179,19 +170,8 @@ export function readJournalDomainItems(
         }
       }
     }
-    case 'items-by-kind': {
-      const kinds = [...new Set(operation.kinds)]
-      const headers = kinds
-        .flatMap((kind) =>
-          db
-            .prepare(itemsByKindHeadersSql(operation.running === true))
-            .all(...prefix, kind, operation.afterOrdinal, operation.limit + 1)
-        )
-        .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-      const chosen = headers.slice(0, operation.limit)
-      const next = headers.length > operation.limit ? Number(chosen.at(-1)!.ordinal) : null
-      return { kind: 'items-by-kind', ...readItemsByKindPage(db, prefix, chosen, next) }
-    }
+    case 'items-by-kind':
+      return { kind: 'items-by-kind', ...readItemsByKindPage(db, prefix, operation) }
     case 'context-floor': {
       const row = db
         .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear

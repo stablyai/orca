@@ -1,7 +1,9 @@
 import type Database from '../../sqlite/sync-database'
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { applyJournalDomainContextCommand } from './journal-domain-context-command'
+import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { finishJournalSqlCommand } from './journal-sql-command-result'
 
 export function applyJournalSqlContextCommand(
@@ -16,10 +18,18 @@ export function applyJournalSqlContextCommand(
     >
   },
   savedAt: number
-) {
+): JournalWriterCommit {
   const { operation, target } = command
   if (operation.kind === 'epoch-replace' && !operation.providerHandle && !command.facts) {
     throw new Error('journal context replacement omitted its identity facts')
+  }
+  // Read under the same writer savepoint as the replacement so a same-fence append wins.
+  if (operation.kind === 'epoch-replace' && operation.expectedPhysicalCursor) {
+    const expected = operation.expectedPhysicalCursor
+    const cursor = journalDomainContextHead(db, target)
+    if (expected.epoch !== target.epoch || expected.sequence !== cursor.sequence) {
+      return { cursor, inputChanged: false, keys: [], inputKeys: [], items: [], effects: [] }
+    }
   }
   const result = applyJournalDomainContextCommand(
     db,

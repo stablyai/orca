@@ -207,7 +207,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       if (commit.forkInstalled) {
         this.epochReplacements.notify(Promise.resolve(commit))
       }
-      if (operation.kind === 'epoch-replace' || commit.forkInstalled) {
+      const epochReplaced = operation.kind === 'epoch-replace' && commit.inputChanged
+      if (epochReplaced || commit.forkInstalled) {
         // Public context identities need not equal the physical epoch a command targets.
         const epoch = await this.database.sessionEpoch(this.identity.sessionId)
         if (epoch === null) {
@@ -226,7 +227,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       }
       if (commit.publication?.editDeadline !== undefined) {
         this.queuedMessages.editLeases.adoptDeadline(commit.publication.editDeadline)
-      } else if (operation.kind === 'epoch-replace') {
+      } else if (epochReplaced) {
         this.queuedMessages.editLeases.adoptDeadline(null)
       }
       if (advanced || commit.inputChanged || commit.items.length > 0) {

@@ -1,3 +1,4 @@
+import type { JournalItemFilter } from './journal-reads'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -42,18 +43,20 @@ export function budgetItemsByKindPage(
   return { items, nextOrdinal }
 }
 
-/** One kind's item headers after an ordinal, in order; `running` keeps only rows still saved as
- *  running, walking the unsettled-row index rather than every row of the kind. */
-export function itemsByKindHeadersSql(running: boolean): string {
-  return running
-    ? `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_unsettled
-      WHERE session_id=? AND epoch=? AND hidden=0
-        AND (lifecycle_state IN ('running','pending') OR live_work=1)
-        AND lifecycle_state='running' AND kind=? AND ordinal>?
-      ORDER BY ordinal LIMIT ?`
-    : `SELECT item_id,ordinal FROM journal_items INDEXED BY journal_items_kind
-      WHERE session_id=? AND epoch=? AND hidden=0 AND kind=? AND ordinal>?
-      ORDER BY ordinal LIMIT ?`
+function itemHeadersSql(running: boolean, byKind: boolean): string {
+  const index = running
+    ? 'journal_items_unsettled'
+    : byKind
+      ? 'journal_items_kind'
+      : 'journal_items_ordinal'
+  const runningFilter = running
+    ? `AND (lifecycle_state IN ('running','pending') OR live_work=1)
+        AND lifecycle_state='running'`
+    : ''
+  return `SELECT item_id,ordinal FROM journal_items INDEXED BY ${index}
+    WHERE session_id=? AND epoch=? AND hidden=0 ${runningFilter}
+      ${byKind ? 'AND kind=?' : ''} AND ordinal>?
+    ORDER BY ordinal LIMIT ?`
 }
 
 /** Payload by primary key, so a page cut by the budget looks up no further rows. */
@@ -78,9 +81,21 @@ export function* itemsByKindPayloads(
 export function readItemsByKindPage(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
-  chosen: readonly SqliteRow[],
-  nextOrdinal: number | null
+  {
+    kinds,
+    running,
+    afterOrdinal,
+    limit
+  }: JournalItemFilter & { afterOrdinal: number; limit: number }
 ): { items: AgentJournalRenderItem[]; nextOrdinal: number | null } {
+  const readHeaders = db.prepare(itemHeadersSql(running === true, kinds !== undefined))
+  const headers = kinds
+    ? [...new Set(kinds)]
+        .flatMap((kind) => readHeaders.all(...prefix, kind, afterOrdinal, limit + 1))
+        .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
+    : readHeaders.all(...prefix, afterOrdinal, limit + 1)
+  const chosen = headers.slice(0, limit)
+  const nextOrdinal = headers.length > limit ? Number(chosen.at(-1)!.ordinal) : null
   const payload = db.prepare(ITEMS_BY_KIND_PAYLOAD_SQL)
   return budgetItemsByKindPage(
     itemsByKindPayloads(chosen, (itemId) => payload.get(...prefix, itemId)),

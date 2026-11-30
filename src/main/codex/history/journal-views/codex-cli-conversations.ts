@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
-import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
+import { admitCodexAdoptionPath, findCodexAdoptionRollout } from './codex-adoption-rollout'
 import {
   directoryTranscriptImport,
   resumeInvocationAfterMarker,
@@ -13,6 +13,7 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 
 const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
+  admitTranscriptPath: admitCodexAdoptionPath,
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
   accountHomeCandidates: ({ settings, selectedAccountHomePath }) => [
     selectedAccountHomePath,
@@ -22,7 +23,7 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     getSystemCodexHomePath()
   ],
   findTranscript: ({ providerSessionId, store, strictErrors }) =>
-    resolveSessionFilePath('codex', providerSessionId, { codexSessionsDirs: [store], strictErrors })
+    findCodexAdoptionRollout(store, providerSessionId, strictErrors)
 })
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {

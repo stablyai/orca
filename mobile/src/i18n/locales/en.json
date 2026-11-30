@@ -3226,6 +3226,7 @@
       "cancelNotSaved": "Couldn't cancel this question or approval.",
       "historyUnreadable": "Orca couldn't read this chat's saved history.",
       "historyUnusable": "Unable to load this chat.",
+      "historyCurrentUnconfirmed": "Orca couldn't confirm this chat's current saved history.",
       "historyUnavailable": "Orca couldn't open this chat's history right now.",
       "diskFull": "The disk on the computer running this chat is full.",
       "freeDiskSpace": "Free up space on that disk, then try again.",
