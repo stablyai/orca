@@ -58,7 +58,8 @@ function useRailFrames(
   chatVisible: boolean,
   keyboardInset: number,
   composerTop: number | null,
-  actions: JumpActions | null
+  actions: JumpActions | null,
+  hideFreeBand: boolean
 ): DuoRailJumpFrames | null {
   const expanded = useDuoChatExpanded()
   const { width, height } = useWindowDimensions()
@@ -85,7 +86,7 @@ function useRailFrames(
   const visibleJumpButtons = frames !== null && actions?.showJumpToTail ? 1 : 0
   // Without the status occlusions (a folded Duo that reports no fold division) the page draws no
   // rail Back or arrows, so it frees everything above the composer; the shell places the top itself.
-  const band =
+  const openBand =
     chatVisible && !expanded && !(keyboardInset > 0) && composerTop !== null
       ? strip !== null
         ? duoRailFreeBand({
@@ -101,6 +102,8 @@ function useRailFrames(
           ? { top: 0, bottom: composerTop - spacing.sm }
           : null
       : null
+  // Native rings paint above the webview, so an undocked sidebar cannot cover them.
+  const band = hideFreeBand ? null : openBand
   const [owner] = useState(() => Symbol('duo-rail-free-band'))
   useEffect(() => {
     publishDuoRailFreeBand(owner, band)
@@ -119,10 +122,12 @@ function useRailFrames(
 export function DuoRailJumpHost({
   chatVisible,
   keyboardInset,
+  hideFreeBand = false,
   children
 }: {
   chatVisible: boolean
   keyboardInset: number
+  hideFreeBand?: boolean
   children: ReactNode
 }) {
   const [composerTop, setComposerTop] = useState<number | null>(null)
@@ -135,7 +140,7 @@ export function DuoRailJumpHost({
       return prev !== null && Math.abs(prev - top) < 0.5 ? prev : top
     })
   }, [])
-  const frames = useRailFrames(chatVisible, keyboardInset, composerTop, actions)
+  const frames = useRailFrames(chatVisible, keyboardInset, composerTop, actions, hideFreeBand)
   const register = useCallback((next: JumpActions | null) => {
     setActions((prev) => (sameActions(prev, next) ? prev : next))
   }, [])
