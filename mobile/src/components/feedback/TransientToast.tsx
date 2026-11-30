@@ -69,7 +69,10 @@ export function TransientToast({
             onPress={action.onPress}
             hitSlop={12}
             accessibilityRole="button"
-            style={({ pressed }) => pressed && transientToastStyles.actionPressed}
+            style={({ pressed }) => [
+              transientToastStyles.actionPress,
+              pressed && transientToastStyles.actionPressed
+            ]}
           >
             <Text style={transientToastStyles.action}>{action.label}</Text>
           </Pressable>
@@ -101,7 +104,7 @@ function AnimatedToast({
             onPress={action.onPress}
             hitSlop={12}
             accessibilityRole="button"
-            style={({ pressed }) => pressed && styles.actionPressed}
+            style={({ pressed }) => [styles.actionPress, pressed && styles.actionPressed]}
           >
             <Text style={styles.action}>{action.label}</Text>
           </Pressable>
