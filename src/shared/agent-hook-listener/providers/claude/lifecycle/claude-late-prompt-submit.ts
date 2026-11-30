@@ -8,11 +8,7 @@ import { readString } from '../../../tool-input-preview'
 import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
 import { releaseClaudeUnclassifiedTurnEnd } from './claude-held-turn-end'
 import { claudePaneHasRunningChildWork } from './claude-pane-hold-evidence'
-import {
-  CLAUDE_LATE_PROMPT_SUBMIT_EVENT,
-  isCurrentClaudeTurn,
-  settleClaudeLabelBeforeTurn
-} from './claude-prompt-turn-order'
+import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT, isCurrentClaudeTurn } from './claude-prompt-turn-order'
 
 /** Settles the late prompt's task notification and, for the pane's current turn, its label, wakeup flag and held completion. */
 export function settleLateClaudePromptSubmit(
@@ -72,7 +68,6 @@ export function settleLateClaudePromptSubmit(
   } else {
     releaseClaudeUnclassifiedTurnEnd(state, paneKey, lead)
   }
-  settleClaudeLabelBeforeTurn(state, paneKey, fromTask)
   resolvePrompt(state, paneKey, promptText)
   return buildClaudeCachedLeadStatusPayload(
     state,

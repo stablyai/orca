@@ -42,8 +42,8 @@ export type ClaudePromptTurns = {
   live: boolean
   /** The newest turn's UserPromptSubmit arrived, so whether a person or a task wakeup started it is known. */
   promptArrived: boolean
-  /** The label a newest turn opened ahead of its prompt event cleared; a task wakeup's late prompt restores it. */
-  labelBeforeTurn?: string
+  /** The newest turn opened on a non-prompt event, so its label waits for its prompt event. */
+  openedWithoutPrompt?: true
 }
 
 export type ClaudeTurnOrder = {
@@ -95,6 +95,10 @@ function orderClaudeTurn(
     if (isReplay && known.live) {
       return isPrompt ? null : passThrough
     }
+    if (!isReplay) {
+      // Another session's turn never shows this one's prompt.
+      state.lastPromptByPaneKey.delete(paneKey)
+    }
     turns = {
       sessionId,
       retiredSessionIds: [
@@ -144,18 +148,17 @@ function orderClaudeTurn(
     // Its prompt event is an older turn's: settle it as late so it never shows the pane working.
     return { eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName, opensTurn: false }
   }
-  const previousPromptMissing = !turns.promptArrived
+  const previousPromptLost = turns.openedWithoutPrompt === true && !turns.promptArrived
   turns.turnIds = [...turns.turnIds, promptId].slice(-TURN_IDS_PER_SESSION)
   turns.promptArrived = isPrompt
   // Spool replay before live events restates recorded turns in order; the pane's first observed event (Orca started
   // mid-turn) cannot tell a new turn from a running one. Neither opens a turn.
   const opensTurn = known !== undefined && !isReplay
-  // Only this session's label, and a run of prompt-less openings keeps the one the first cleared.
-  turns.labelBeforeTurn =
-    opensTurn && !isPrompt && turns === known
-      ? (state.lastPromptByPaneKey.get(paneKey) ??
-        (previousPromptMissing ? turns.labelBeforeTurn : undefined))
-      : undefined
+  turns.openedWithoutPrompt = opensTurn && !isPrompt ? true : undefined
+  // The turn whose prompt never came may have been a person's, so the label before it no longer names this pane's work.
+  if (opensTurn && previousPromptLost) {
+    state.lastPromptByPaneKey.delete(paneKey)
+  }
   return { eventName, opensTurn, turnKey: promptId }
 }
 
@@ -224,18 +227,8 @@ export function isCurrentClaudeTurn(
   )
 }
 
-/** The current turn's prompt arrived: a task wakeup's names no person, so the pane keeps the label its opening cleared. */
-export function settleClaudeLabelBeforeTurn(
-  state: HookListenerState,
-  paneKey: string,
-  fromTask: boolean
-): void {
+/** The newest turn opened ahead of its prompt event, so whether a person's prompt labels it is still unknown. */
+export function isClaudeTurnLabelPending(state: HookListenerState, paneKey: string): boolean {
   const turns = state.claudePromptTurnsByPaneKey.get(paneKey)
-  const label = turns?.labelBeforeTurn
-  if (turns) {
-    turns.labelBeforeTurn = undefined
-  }
-  if (fromTask && label && !state.lastPromptByPaneKey.has(paneKey)) {
-    state.lastPromptByPaneKey.set(paneKey, label)
-  }
+  return turns?.openedWithoutPrompt === true && !turns.promptArrived
 }
