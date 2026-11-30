@@ -11,7 +11,10 @@ import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationTerminalAgentLaunch } from './automation-terminal-launch'
 
-export { runOwnHandle, type RunOwnHandleRuntime } from '../terminal-retention/runtime-run-terminal-retention'
+export {
+  runOwnHandle,
+  type RunOwnHandleRuntime
+} from '../terminal-retention/runtime-run-terminal-retention'
 import { runOwnHandle } from '../terminal-retention/runtime-run-terminal-retention'
 
 /**

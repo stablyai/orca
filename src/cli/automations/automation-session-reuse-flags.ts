@@ -61,6 +61,14 @@ export function automationSessionReuseFlags(
 }
 
 /** The choice only describes a run that reuses a session; on edit the saved reuse still counts. */
+export function automationCreateSessionReuseFlags(
+  flags: Map<string, string | boolean>
+): AutomationSessionReuseFlags {
+  const choice = automationSessionReuseFlags(flags)
+  assertOnNoReusableSessionReuse(choice)
+  return choice
+}
+
 export function assertOnNoReusableSessionReuse(
   choice: AutomationSessionReuseFlags,
   current?: Pick<Automation, 'reuseSession'>

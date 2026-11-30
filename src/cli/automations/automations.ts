@@ -25,6 +25,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
+import { resolveAutomationMutationState } from './automation-mutation-state'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
   automationRunsRpc,
@@ -47,6 +48,7 @@ import {
 } from './automation-handler-flags'
 import {
   assertOnNoReusableSessionReuse,
+  automationCreateSessionReuseFlags,
   automationSessionReuseFlags
 } from './automation-session-reuse-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
@@ -106,15 +108,6 @@ async function resolveDefaultTarget(
   }
 }
 
-// Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
-async function resolveAutomationMutationState(
-  client: Parameters<CommandHandler>[0]['client'],
-  id: string
-): Promise<AutomationShowPayload> {
-  const result = await client.call<AutomationShowPayload>('automation.show', { id })
-  return result.result
-}
-
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   'automations list': async ({ client, json }) => {
@@ -146,8 +139,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const workspaceMode =
       getWorkspaceModeFlag(flags) ?? (target.workspace ? 'existing' : 'new_per_run')
     assertAutomationSetupMode(setupDecision, workspaceMode, flags)
-    const sessionReuse = automationSessionReuseFlags(flags)
-    assertOnNoReusableSessionReuse(sessionReuse)
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
@@ -162,7 +153,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       workspace: target.workspace,
       workspaceMode,
       baseBranch: getBaseBranchFlag(flags) ?? undefined,
-      ...sessionReuse,
+      ...automationCreateSessionReuseFlags(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),

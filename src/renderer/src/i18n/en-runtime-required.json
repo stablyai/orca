@@ -30,8 +30,7 @@
       }
     }
   },
-  "agentCliUpdate": {
-  },
+  "agentCliUpdate": {},
   "agentLaunch": {
     "opencode": {
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
