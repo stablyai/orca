@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { resolveObjectURL } from 'node:buffer'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
@@ -134,6 +135,72 @@ function publishPairedChat(sessionId: string) {
 function holdTestImage() {
   return holdBrowserAttachmentFiles([new File(['image'], 'paste.png', { type: 'image/png' })])[0]
 }
+
+it('keeps a macOS picture preview and save on the same captured image after clipboard replacement', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mac')
+  const redPng =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWP4z8DwHwAFAAH/e+m+7wAAAABJRU5ErkJggg=='
+  const bluePng =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWNgYPj/HwADAgH/FAeIXAAAAABJRU5ErkJggg=='
+  const scope = 'agent-session:mac-picture-paste'
+  const composer = mountComposer(scope, { kind: 'local' })
+  const clipboardRead = Promise.withResolvers<void>()
+  const save = Promise.withResolvers<string>()
+  let clipboardPng = redPng
+  let savedPng: string | undefined
+  vi.stubGlobal('api', {
+    fs: { getPathForFile: () => '/tmp/screenshot.png' },
+    ui: {
+      readClipboardPasteContent: async () => {
+        await clipboardRead.promise
+        return { text: '', filePaths: [], hasImage: true }
+      },
+      readClipboardImageThumbnail: async () => ({
+        dataUrl: `data:image/png;base64,${clipboardPng}`
+      }),
+      saveClipboardImageAsTempFile: async (args?: { eventImageBytes?: Uint8Array }) => {
+        savedPng = args?.eventImageBytes
+          ? Buffer.from(args.eventImageBytes).toString('base64')
+          : clipboardPng
+        return save.promise
+      }
+    }
+  })
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(
+    new File([Buffer.from(redPng, 'base64')], 'screenshot.png', { type: 'image/png' })
+  )
+  await act(async () => {
+    composer.result.current.handlePaste(
+      new ClipboardEvent('paste', { clipboardData, cancelable: true })
+    )
+  })
+  const pendingId = composer.result.current.imageAttachments[0].id
+  clipboardPng = bluePng
+  await act(async () => clipboardRead.resolve())
+
+  expect(composer.result.current.imageAttachments).toHaveLength(1)
+  const preview = composer.result.current.imageAttachments[0]
+  expect(preview).toMatchObject({ id: pendingId, pending: true, path: '' })
+  const previewUrl = preview.previewUrl ?? ''
+  const previewBlob = resolveObjectURL(previewUrl)
+  const previewPng = previewBlob
+    ? Buffer.from(await previewBlob.arrayBuffer()).toString('base64')
+    : previewUrl.replace('data:image/png;base64,', '')
+  expect.soft(previewPng).toBe(redPng)
+  expect(savedPng).toBe(redPng)
+
+  await act(async () => save.resolve('/tmp/captured-red.png'))
+  expect(readNativeChatComposerDraft(scope).images).toEqual([
+    { id: pendingId, path: '/tmp/captured-red.png' }
+  ])
+  expect(composer.result.current.imageAttachments).toEqual([
+    { id: pendingId, path: '/tmp/captured-red.png', previewUrl }
+  ])
+  act(() => composer.result.current.removeImageAttachment(pendingId))
+  expect(readNativeChatComposerDraft(scope).images).toEqual([])
+  expect(resolveObjectURL(previewUrl)).toBeUndefined()
+})
 
 it('keeps the pasted image when the clipboard changes during the attachment handshake', async () => {
   const scope = 'agent-session:captured-paste'
