@@ -14,10 +14,12 @@ import { execFileCaptureToTermination } from './exec-file-capture-to-termination
 
 const workerMock: {
   readyNow: boolean
+  whenReady: (() => Promise<boolean>) | null
   host: WorkerThreadChildProcessHost | null
-  lastChild: { exitCode: number | null } | null
+  lastChild: { pid: number | undefined; exitCode: number | null } | null
 } = vi.hoisted(() => ({
   readyNow: false,
+  whenReady: null,
   host: null,
   lastChild: null
 }))
@@ -29,6 +31,8 @@ vi.mock(
     return {
       ...actual,
       spawnWorkerReadyNow: () => workerMock.readyNow,
+      whenSpawnWorkerReady: () =>
+        workerMock.whenReady ? workerMock.whenReady() : actual.whenSpawnWorkerReady(),
       spawnProcessOnWorkerThread: (
         spec: Parameters<typeof actual.spawnProcessOnWorkerThread>[0]
       ) => {
@@ -314,6 +318,7 @@ describe.skipIf(process.platform === 'win32')('launchProcessSpecOnWorkerThread',
 
   afterEach(() => {
     workerMock.readyNow = false
+    workerMock.whenReady = null
     workerMock.host = null
     workerMock.lastChild = null
     closeHost?.()
@@ -354,7 +359,7 @@ describe.skipIf(process.platform === 'win32')('launchProcessSpecOnWorkerThread',
     expect(workerTerminated).toHaveBeenCalledTimes(1)
   })
 
-  it('declines wait-for-posix-group and unfenced non-barrier specs with onChildTerminated', () => {
+  it('declines wait-for-posix-group and fenced specs with onChildTerminated', () => {
     workerMock.readyNow = true
     expect(
       launchProcessSpecOnWorkerThread(
@@ -372,9 +377,17 @@ describe.skipIf(process.platform === 'win32')('launchProcessSpecOnWorkerThread',
         false
       )
     ).toBeNull()
+    expect(
+      launchProcessSpecOnWorkerThread(
+        { program: process.execPath, terminationBarrier: true, onChildTerminated: () => {} },
+        undefined,
+        () => {},
+        false
+      )
+    ).toBeNull()
   })
 
-  it('terminates the POSIX group and reports onChildTerminated when the worker is lost', async () => {
+  it('terminates the spawned POSIX group and reports onChildTerminated when the worker is lost', async () => {
     const setup = createInProcessWorkerHost()
     closeHost = setup.close
     workerMock.host = setup.host
@@ -392,10 +405,94 @@ describe.skipIf(process.platform === 'win32')('launchProcessSpecOnWorkerThread',
       }
     )
 
-    await vi.waitFor(() => expect(workerMock.lastChild).not.toBeNull(), { timeout: 5_000 })
+    await vi.waitFor(() => expect(typeof workerMock.lastChild?.pid).toBe('number'), {
+      timeout: 5_000
+    })
+    const pid = workerMock.lastChild?.pid
+    if (typeof pid !== 'number') {
+      throw new Error('Expected spawned child pid')
+    }
+    expect(() => process.kill(pid, 0)).not.toThrow()
+
     setup.loseWorker()
 
     await expect(run).rejects.toMatchObject({ code: 'ERR_ORCA_WORKER_CHILD_ABANDONED' })
-    expect(onChildTerminated).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(onChildTerminated).toHaveBeenCalledTimes(1), { timeout: 5_000 })
+    await vi.waitFor(
+      () => {
+        expect(() => process.kill(-pid, 0)).toThrow()
+      },
+      { timeout: 5_000 }
+    )
+  })
+
+  it('bounds cold-worker readiness by abort signal and timeout without blocking surviving callers', async () => {
+    const setup = createInProcessWorkerHost()
+    closeHost = setup.close
+    workerMock.host = setup.host
+    expect(await setup.host.whenReady()).toBe(true)
+
+    let releaseReady!: (ready: boolean) => void
+    const readyPromise = new Promise<boolean>((resolve) => {
+      releaseReady = resolve
+    })
+    workerMock.readyNow = false
+    workerMock.whenReady = () => readyPromise
+
+    const abortedTerminated = vi.fn()
+    const abortController = new AbortController()
+    const abortedRun = execFileCaptureToTermination(
+      process.execPath,
+      ['-e', 'process.stdout.write("aborted")'],
+      {
+        spawnOnWorkerThread: true,
+        signal: abortController.signal,
+        onChildTerminated: abortedTerminated,
+        workerLossEndsLifetime: true,
+        timeout: 30_000
+      }
+    )
+
+    const timedOutTerminated = vi.fn()
+    const onDeadlineKill = vi.fn()
+    const timedOutRun = execFileCaptureToTermination(
+      process.execPath,
+      ['-e', 'process.stdout.write("timed-out")'],
+      {
+        spawnOnWorkerThread: true,
+        onChildTerminated: timedOutTerminated,
+        onDeadlineKill,
+        workerLossEndsLifetime: true,
+        timeout: 25
+      }
+    )
+
+    const survivorTerminated = vi.fn()
+    const survivorRun = execFileCaptureToTermination(
+      process.execPath,
+      ['-e', 'process.stdout.write("ok")'],
+      {
+        spawnOnWorkerThread: true,
+        onChildTerminated: survivorTerminated,
+        workerLossEndsLifetime: true,
+        timeout: 30_000
+      }
+    )
+
+    abortController.abort()
+    await expect(abortedRun).rejects.toMatchObject({ name: 'AbortError' })
+    expect(abortedTerminated).toHaveBeenCalledTimes(1)
+
+    await expect(timedOutRun).rejects.toMatchObject({ killed: true })
+    expect(timedOutTerminated).toHaveBeenCalledTimes(1)
+    expect(onDeadlineKill).toHaveBeenCalledTimes(1)
+    expect(workerMock.lastChild).toBeNull()
+
+    workerMock.readyNow = true
+    releaseReady(true)
+
+    await expect(survivorRun).resolves.toEqual({ stdout: 'ok', stderr: '' })
+    expect(survivorTerminated).toHaveBeenCalledTimes(1)
+    expect(workerMock.lastChild).not.toBeNull()
   })
 })

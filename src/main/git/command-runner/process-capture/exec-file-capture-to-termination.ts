@@ -14,6 +14,41 @@ import type { ExecFileCaptureOptions } from './exec-file-capture'
 
 const GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS = 2_147_000_000
 
+type ColdWorkerWaitOutcome = 'ready' | 'aborted' | 'timed-out'
+
+function waitForColdSpawnWorker(
+  signal: AbortSignal | undefined,
+  timeoutMs: number | undefined
+): Promise<ColdWorkerWaitOutcome> {
+  if (signal?.aborted) {
+    return Promise.resolve('aborted')
+  }
+  return new Promise<ColdWorkerWaitOutcome>((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (outcome: ColdWorkerWaitOutcome): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
+      signal?.removeEventListener('abort', onAbort)
+      resolve(outcome)
+    }
+    const onAbort = (): void => finish('aborted')
+    signal?.addEventListener('abort', onAbort, { once: true })
+    if (timeoutMs !== undefined && Number.isFinite(timeoutMs)) {
+      timer = setTimeout(() => finish('timed-out'), Math.max(0, timeoutMs))
+    }
+    void whenSpawnWorkerReady().then(
+      () => finish('ready'),
+      () => finish('ready')
+    )
+  })
+}
+
 export async function execFileCaptureToTermination(
   command: string,
   args: string[],
@@ -50,19 +85,48 @@ export async function execFileCaptureToTermination(
   const barrier = termination
     ? { ...termination, force: (child: ChildProcess) => (guestForce ??= termination.force(child)) }
     : (options.terminationBarrier ?? true)
+  const lifetimeEndsOnLoss = options.workerLossEndsLifetime === true || !options.onChildTerminated
+  let timeoutMs = options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS
   // Stay off main when a caller opts in and the POSIX worker is cold (startup or after idle teardown).
   if (
     process.platform !== 'win32' &&
     options.spawnOnWorkerThread === true &&
     !termination &&
     (barrier === false || barrier === true) &&
+    lifetimeEndsOnLoss &&
     !options.signal?.aborted &&
     !spawnWorkerReadyNow()
   ) {
-    await whenSpawnWorkerReady()
-    if (options.signal?.aborted || options.canStart?.() === false) {
+    const callerTimeoutMs =
+      options.timeout !== undefined && Number.isFinite(options.timeout) && options.timeout > 0
+        ? options.timeout
+        : undefined
+    const deadlineAt = callerTimeoutMs === undefined ? undefined : Date.now() + callerTimeoutMs
+    const waitOutcome = await waitForColdSpawnWorker(options.signal, callerTimeoutMs)
+    if (waitOutcome === 'aborted' || options.signal?.aborted || options.canStart?.() === false) {
       reportTerminated()
       throw createAbortError()
+    }
+    const remainingTimeoutMs = deadlineAt === undefined ? undefined : deadlineAt - Date.now()
+    if (
+      waitOutcome === 'timed-out' ||
+      (remainingTimeoutMs !== undefined && remainingTimeoutMs <= 0)
+    ) {
+      reportTerminated()
+      options.onDeadlineKill?.()
+      const emptyOutput = captureBytes ? Buffer.alloc(0) : ''
+      const error = options.createTimeoutError?.() ?? new Error(`${command} timed out.`)
+      throw Object.assign(error, {
+        code: null,
+        killed: true,
+        signal: null,
+        outputTruncated: false,
+        stdout: emptyOutput,
+        stderr: emptyOutput
+      })
+    }
+    if (remainingTimeoutMs !== undefined) {
+      timeoutMs = remainingTimeoutMs
     }
   }
   const pending = runProcess({
@@ -70,7 +134,7 @@ export async function execFileCaptureToTermination(
     args,
     cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
     env: options.env,
-    timeoutMs: options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
+    timeoutMs,
     maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
     captureStdoutAsBytes: captureBytes,
     captureStderrAsBytes: captureBytes,
@@ -85,7 +149,7 @@ export async function execFileCaptureToTermination(
               spec,
               options.onWorkerLost,
               reportTerminated,
-              options.workerLossEndsLifetime === true || !options.onChildTerminated
+              lifetimeEndsOnLoss
             )
         }),
     ...(options.stdin === undefined ? {} : { input: options.stdin })

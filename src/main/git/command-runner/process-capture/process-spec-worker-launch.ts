@@ -55,8 +55,8 @@ export function launchProcessSpecOnWorkerThread(
   if (!supportedBarrier || !spawnWorkerReadyNow()) {
     return null
   }
-  // Without an owned group, an abandoned POSIX child has no deferred exit proof for a mutation fence.
-  if (spec.terminationBarrier !== true && spec.onChildTerminated && !lifetimeEndsOnLoss) {
+  // Fenced callers require deferred exit proof on worker loss; keep them on main.
+  if (spec.onChildTerminated && !lifetimeEndsOnLoss) {
     return null
   }
   return launchProcessSpecOnWorker(
