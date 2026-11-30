@@ -76,14 +76,17 @@ export class SqlJournalQueuedMessages {
   mailOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
   readonly editLeases: SqlQueuedMessageEditLeases
   private revisionKey: string
+  private waitingCardCount: number | undefined
 
   constructor(
     private readonly port: JournalSqlQueuePort,
     private readonly reopenFloor: () => AgentJournalCursor | null,
     private readonly now: () => number,
-    revision: string
+    revision: string,
+    waitingCount?: number
   ) {
     this.revisionKey = revision
+    this.waitingCardCount = waitingCount
     this.editLeases = new SqlQueuedMessageEditLeases(port.edit, now)
   }
 
@@ -135,6 +138,35 @@ export class SqlJournalQueuedMessages {
   revision = (): string => this.revisionKey
   adoptRevision = (revision: string): void => {
     this.revisionKey = revision
+  }
+
+  waitingCount = (): number | undefined => this.waitingCardCount
+  adoptWaitingCount = (count: number): void => {
+    this.waitingCardCount = count
+  }
+  invalidateWaitingCount = (): void => {
+    this.waitingCardCount = undefined
+  }
+
+  adoptCommit(
+    commit: {
+      queueRevision?: string
+      queueWaitingCount?: number
+      publication?: { editDeadline?: number | null }
+    },
+    operationKind: string
+  ): void {
+    if (commit.queueRevision !== undefined) {
+      this.revisionKey = commit.queueRevision
+    }
+    if (commit.queueWaitingCount !== undefined) {
+      this.waitingCardCount = commit.queueWaitingCount
+    }
+    if (commit.publication?.editDeadline !== undefined) {
+      this.editLeases.adoptDeadline(commit.publication.editDeadline)
+    } else if (operationKind === 'epoch-replace') {
+      this.editLeases.adoptDeadline(null)
+    }
   }
 
   async clearedThrough(): Promise<number> {
