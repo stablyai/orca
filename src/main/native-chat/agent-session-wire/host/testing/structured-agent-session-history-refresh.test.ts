@@ -42,28 +42,30 @@ it('keeps a partially answered Codex turn running until a later refresh sees it 
       refreshCodexSessionHistory(input, {
         resolveWorkspacePath: async () => rig.root,
         resolveLaunchArgs: () => [],
-        resolveCommand: async () => {
+        resolveCommand: () => {
           throw new Error('a test probe must not launch Codex')
         }
       })
     const read = async () => (await readTestHostJournal(rig.host, SESSION)).items
     const lifecycle = async () =>
       (await read()).find(({ body }) => body.kind === 'turn' && body.turnId === 'turn-1')
+    const answers = async () =>
+      (await read()).flatMap(({ body }) =>
+        body.kind === 'message' && body.role === 'assistant'
+          ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          : []
+      )
     await refresh()
     const running = await lifecycle()
     expect(running?.body).toMatchObject({ state: 'running' })
+    expect(await answers()).toEqual(['synthetic answer 0', 'partial answer'])
     current = complete
     await refresh()
     expect(await lifecycle()).toMatchObject({
       itemId: running!.itemId,
       body: { state: 'completed', outcome: 'success' }
     })
-    const answers = (await read()).flatMap(({ body }) =>
-      body.kind === 'message' && body.role === 'assistant'
-        ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
-    expect(answers).toEqual(['synthetic answer 0', 'final answer'])
+    expect(await answers()).toEqual(['synthetic answer 0', 'final answer'])
     const { journal } = await rig.host.conversation(SESSION)
     const cursor = journal.physicalCursor()
     await refresh()
