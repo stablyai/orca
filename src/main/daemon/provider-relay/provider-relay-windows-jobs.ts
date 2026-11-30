@@ -29,14 +29,21 @@ type RelayView = {
 export class ProviderRelayWindowsJobs {
   private readonly held = new Map<string, HeldJob>()
   /** Asked again on each adopted agent's exit; each removes itself when it settles. */
-  private readonly exitWaiters = new Set<() => void>()
+  private readonly exitWaiters = new Set<(relayId: string) => void>()
   /** A job refused a root once; this daemon's jobs can't be trusted to hold the next one. */
   private jobsRefused = false
 
   constructor(
     private readonly platform: NodeJS.Platform,
-    private readonly relays: ReadonlyMap<string, RelayView>
+    private readonly relays: ReadonlyMap<string, RelayView>,
+    /** Told once this daemon stops relaying Windows launches, so nothing new is offered its front. */
+    private readonly onRefused: () => void = () => {}
   ) {}
+
+  private refuse(): void {
+    this.jobsRefused = true
+    this.onRefused()
+  }
 
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   get supported(): boolean {
@@ -65,11 +72,11 @@ export class ProviderRelayWindowsJobs {
     // One subscription per agent, however often a refused client asks again.
     void managed.exitPromise.then(() => {
       for (const waiter of this.exitWaiters) {
-        waiter()
+        waiter(relayId)
       }
     })
     if (job.unassigned) {
-      this.jobsRefused = true
+      this.refuse()
       log('relay-unowned', { relayId, pid: managed.child.pid })
       return
     }
@@ -131,7 +138,7 @@ export class ProviderRelayWindowsJobs {
         job.holds(pid) === false
     )
     if (outside.length > 0) {
-      this.jobsRefused = true
+      this.refuse()
       log('relay-tree-unowned', { relayId, pids: outside })
     }
   }
@@ -151,16 +158,17 @@ export class ProviderRelayWindowsJobs {
         void relay.close('brief').catch(() => {})
       }
     }
-    const allExited = (): boolean => ending.every(([, relay]) => !relay.live)
-    if (!allExited()) {
+    // Counted down per exit, so staggered exits cost one step each rather than a rescan.
+    const pending = new Set(ending.filter(([, relay]) => relay.live).map(([relayId]) => relayId))
+    if (pending.size > 0) {
       await new Promise<void>((resolve) => {
         const done = (): void => {
           clearTimeout(timer)
           this.exitWaiters.delete(check)
           resolve()
         }
-        const check = (): void => {
-          if (allExited()) {
+        const check = (relayId: string): void => {
+          if (pending.delete(relayId) && pending.size === 0) {
             done()
           }
         }
@@ -168,7 +176,7 @@ export class ProviderRelayWindowsJobs {
         this.exitWaiters.add(check)
       })
     }
-    return allExited()
+    return ending.every(([, relay]) => !relay.live)
   }
 
   /** A retired relay's agent may have left processes behind; its job ends them once the agent's

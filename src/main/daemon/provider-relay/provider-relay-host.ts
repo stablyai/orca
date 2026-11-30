@@ -63,7 +63,9 @@ export class ProviderRelayHost {
 
   constructor(private readonly options: RelayHostOptions) {
     this.platform = options.platform ?? process.platform
-    this.windowsJobs = new ProviderRelayWindowsJobs(this.platform, this.relays)
+    this.windowsJobs = new ProviderRelayWindowsJobs(this.platform, this.relays, () =>
+      this.toolRelayFront?.refuseNewAgents()
+    )
     this.supported = this.windowsJobs.supported
     this.toolRelayFront =
       this.supported && options.toolRelayFront && options.daemonInstance
