@@ -202,6 +202,13 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     }
     this.clearPrereleaseFallbackContext()
     this.clearPublishingWindowLastGoodCheck()
+    if (releaseTagsResult.state === 'no-newer' && releaseTagsResult.daemonProtocolHeldTag) {
+      // The stable fallback would pin the same older-protocol release.
+      console.info(
+        `[updater] release ${releaseTagsResult.daemonProtocolHeldTag} held: older daemon protocol than current=${currentVersion}`
+      )
+      return 'not-available'
+    }
     if (
       releaseTagsResult.state === 'unavailable' &&
       releaseTagsResult.unavailableReason === 'manifest' &&
@@ -233,8 +240,15 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       )
       return 'not-available'
     }
-    const stableTag = await fetchLatestStableReleaseTag()
+    const { tag: stableTag, daemonProtocolHeldTag } =
+      await fetchLatestStableReleaseTag(currentVersion)
     if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+      return 'not-available'
+    }
+    if (daemonProtocolHeldTag) {
+      console.info(
+        `[updater] stable fallback ${daemonProtocolHeldTag} held: older daemon protocol than current=${currentVersion}`
+      )
       return 'not-available'
     }
     if (stableTag && releaseDelay && !releaseDelay.isTagOldEnough(stableTag)) {

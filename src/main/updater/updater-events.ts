@@ -5,6 +5,11 @@ import {
   resetMacInstallState
 } from './mac-install/updater-mac-install'
 import { compareVersions } from './releases/updater-fallback'
+import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
+import {
+  daemonProtocolDowngradeError,
+  readManifestDaemonProtocolVersion
+} from '../../shared/updater/daemon-protocol-downgrade'
 import { fetchChangelog } from './releases/updater-changelog'
 import { getUnsupportedSystemUpdate } from './releases/updater-system-requirement'
 import type { UpdaterHandlerContext } from './updater-handler-context'
@@ -104,11 +109,27 @@ export function registerAutoUpdaterHandlers({
     const wasUserInitiated = missingManifestFallback?.userInitiated ?? getUserInitiatedCheck()
     setUserInitiatedCheck(false)
 
-    // Explicit local or pinned builds may downgrade; release checks remain newer-only.
+    // Local builds check live daemon protocols before their feed starts.
+    const daemonProtocolError = isLocalBuildCheck()
+      ? null
+      : daemonProtocolDowngradeError({
+          runningVersion: app.getVersion(),
+          runningProtocol: PROTOCOL_VERSION,
+          targetVersion: info.version,
+          targetProtocol: readManifestDaemonProtocolVersion(info)
+        })
+    if (daemonProtocolError && isPinnedBuildCheck()) {
+      clearAvailableUpdateContext()
+      sendErrorStatus(daemonProtocolError, true)
+      restoreReleaseUpdateSource()
+      return
+    }
+
+    // Explicit local or pinned builds may downgrade; release checks remain newer-only and never lower the daemon protocol.
     if (
       !isLocalBuildCheck() &&
       !isPinnedBuildCheck() &&
-      compareVersions(info.version, app.getVersion()) <= 0
+      (compareVersions(info.version, app.getVersion()) <= 0 || daemonProtocolError)
     ) {
       clearAvailableUpdateContext()
       if (missingManifestFallback || publishingWindowLastGoodCheck) {
