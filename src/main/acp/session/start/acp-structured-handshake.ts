@@ -98,6 +98,7 @@ export async function initializeAcpStructuredSession(
   })
   const setup = {
     authMethodId,
+    ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
     authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
     resumePreference: spec.resumePreference
   }
