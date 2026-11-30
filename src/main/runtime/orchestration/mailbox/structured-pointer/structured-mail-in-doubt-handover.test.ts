@@ -1,0 +1,659 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import {
+  orchestrationMailNotice,
+  readAgentMessageSource
+} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { MAX_PROMPT_BYTES } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type {
+  JournalMailAttempt,
+  JournalMailObservation
+} from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { handOverCoordinatorChatRuns } from '../../db/runs/run-coordinator-handover'
+import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
+import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
+import type {
+  StructuredMailboxPointerHost,
+  StructuredPointerSendOutcome
+} from './structured-mailbox-pointer-host-contract'
+
+const SESSION_A = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a01')
+const SESSION_B = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a02')
+const SESSION_C = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a03')
+
+type RecordedSend = {
+  sessionId: string
+  operationId: string
+  body: AgentJournalMessageItem
+  text: string
+  isWhole: boolean
+}
+
+type SendPlan = (input: {
+  sessionId: string
+  operationId: string
+  body: AgentJournalMessageItem
+  stillOwed: () => boolean
+}) => Promise<StructuredPointerSendOutcome> | StructuredPointerSendOutcome
+
+const tempDirs: string[] = []
+const openDbs: OrchestrationDb[] = []
+
+afterEach(() => {
+  while (openDbs.length > 0) {
+    openDbs.pop()!.close()
+  }
+  while (tempDirs.length > 0) {
+    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true })
+  }
+})
+
+function openDb(dbPath: string | ':memory:' = ':memory:'): OrchestrationDb {
+  const db = new OrchestrationDb(dbPath)
+  openDbs.push(db)
+  return db
+}
+
+function makeTempDbPath(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-sta15763-'))
+  tempDirs.push(dir)
+  return path.join(dir, 'orchestration.db')
+}
+
+function textOf(body: AgentJournalMessageItem): string {
+  const block = body.blocks[0]
+  return block?.type === 'text' ? block.text : ''
+}
+
+function isWholeBody(body: AgentJournalMessageItem): boolean {
+  const notice = orchestrationMailNotice(readAgentMessageSource(body.from))
+  return Boolean(notice?.messages.some((m) => m.content !== undefined))
+}
+
+function createHarness(
+  db: OrchestrationDb,
+  options?: {
+    unresolvedCustody?: (mailboxHandle: string) => 'elsewhere' | 'unverifiable'
+    resolveOverride?: (mailboxHandle: string) => { sessionId: string; dispatchId: null } | null
+  }
+) {
+  const sends: RecordedSend[] = []
+  const observations = new Map<string, JournalMailObservation>()
+  const watchers = new Map<string, Set<() => void>>()
+  let sendPlan: SendPlan = () => ({ kind: 'sent', state: 'unknown' })
+
+  const host: StructuredMailboxPointerHost = {
+    send: async (input) => {
+      const record: RecordedSend = {
+        sessionId: input.sessionId,
+        operationId: input.operationId,
+        body: input.body,
+        text: textOf(input.body),
+        isWhole: isWholeBody(input.body)
+      }
+      sends.push(record)
+      return await sendPlan(input)
+    },
+    observe: async (sessionId, operationId) => {
+      const obs = observations.get(`${sessionId}:${operationId}`)
+      return obs?.state ?? { kind: 'unknown' }
+    },
+    observeMail: async (attempt: JournalMailAttempt) => {
+      return (
+        observations.get(`${attempt.session_id}:${attempt.operation_id}`) ?? {
+          epoch: '',
+          state: { kind: 'unknown' },
+          body: null,
+          withdrawal: 'unknown'
+        }
+      )
+    },
+    wakeQueue: () => {},
+    withdraw: async (sessionId, operationId) => {
+      const obs = observations.get(`${sessionId}:${operationId}`)
+      return obs?.state ?? { kind: 'unknown' }
+    },
+    currentFence: () => 1,
+    watchJournal: (sessionId, onActivity) => {
+      let set = watchers.get(sessionId)
+      if (!set) {
+        set = new Set()
+        watchers.set(sessionId, set)
+      }
+      set.add(onActivity)
+      return () => {
+        set?.delete(onActivity)
+      }
+    }
+  }
+
+  let currentDb: OrchestrationDb = db
+  const delivery = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => currentDb,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: (mailboxHandle) => {
+      if (options?.resolveOverride) {
+        return options.resolveOverride(mailboxHandle)
+      }
+      if (!mailboxHandle.startsWith('run:')) {
+        return null
+      }
+      const run = currentDb.getRun(mailboxHandle.slice('run:'.length))
+      const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
+      return owner ? { sessionId: owner, dispatchId: null } : null
+    },
+    unresolvedCustody: options?.unresolvedCustody,
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'Worker', agent: null }),
+    host
+  })
+
+  const drain = async (mailboxHandle: string) => {
+    for (let i = 0; i < 10; i++) {
+      delivery.deliverForHandle(mailboxHandle)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      if (!delivery.handingOver(mailboxHandle)) {
+        break
+      }
+    }
+  }
+
+  const triggerJournal = async (sessionId: string, mailboxHandle: string) => {
+    for (const cb of [...(watchers.get(sessionId) ?? [])]) {
+      cb()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    if (delivery.handingOver(mailboxHandle)) {
+      await drain(mailboxHandle)
+    }
+  }
+
+  return {
+    sends,
+    observations,
+    delivery,
+    setDb: (next: OrchestrationDb) => {
+      currentDb = next
+    },
+    setSendPlan: (plan: SendPlan) => {
+      sendPlan = plan
+    },
+    setObservation: (
+      sessionId: string,
+      operationId: string,
+      observation: JournalMailObservation
+    ) => {
+      observations.set(`${sessionId}:${operationId}`, observation)
+    },
+    drain,
+    triggerJournal
+  }
+}
+
+function createRunAndMessage(
+  db: OrchestrationDb,
+  owner: string,
+  body = 'secret-whole-body-payload'
+) {
+  const run = db.createRun({
+    objective: 'STA-15763 work',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: owner
+  })
+  const mailbox = `run:${run.id}`
+  const message = db.insertMessage({
+    runId: run.id,
+    from: 'term_worker',
+    to: mailbox,
+    subject: 'Worker finished',
+    body
+  })
+  return { run, mailbox, message }
+}
+
+function readWholeOfferOpId(db: OrchestrationDb, messageId: string): string | null | undefined {
+  const columns = db.db
+    .prepare('PRAGMA table_info(messages)')
+    .all()
+    .map((row) => row.name)
+  if (!columns.includes('whole_offer_operation_id')) {
+    return undefined
+  }
+  const row = db.db
+    .prepare('SELECT whole_offer_operation_id FROM messages WHERE id = ?')
+    .get(messageId) as { whole_offer_operation_id: string | null } | undefined
+  return row?.whole_offer_operation_id ?? null
+}
+
+function expectPointerSend(send: RecordedSend, messageId: string, bodySnippet: string) {
+  expect(send.isWhole).toBe(false)
+  expect(send.text).toContain(messageId)
+  expect(send.text).toContain('orchestration check')
+  expect(send.text).not.toContain(bodySnippet)
+}
+
+describe('STA-15763: an in-doubt whole send is never injected whole again', () => {
+  it('move-first: A gets M whole (pending -> bindRun B -> settle unknown), B gets a pointer and check returns M', async () => {
+    const db = openDb()
+    const { run, mailbox, message } = createRunAndMessage(db, SESSION_A)
+    const h = createHarness(db)
+
+    // A gets M whole; outcome is pending so the send stays held until handover.
+    h.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
+    await h.drain(mailbox)
+    expect(h.sends).toHaveLength(1)
+    expect(h.sends[0]!.sessionId).toBe(SESSION_A)
+    expect(h.sends[0]!.isWhole).toBe(true)
+    const firstOpId = h.sends[0]!.operationId
+
+    // Move first via bindRun(B) while A's send is still in flight, then settle as unknown.
+    db.bindRun({
+      runId: run.id,
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: SESSION_B
+    })
+    h.setObservation(SESSION_A, firstOpId, {
+      epoch: '',
+      state: { kind: 'unknown' },
+      body: null,
+      withdrawal: 'unknown'
+    })
+    h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    h.delivery.withdrawStale([mailbox])
+    await h.drain(mailbox)
+
+    // B's turn starts from the pointer card via host.send, never whole again.
+    expect(h.sends).toHaveLength(2)
+    expect(h.sends[1]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+
+    // M stays unread and check as B returns M.
+    expect(db.getMessageById(message.id)!.read).toBe(0)
+    expect(db.getUnreadMessages(mailbox).map((m) => m.id)).toEqual([message.id])
+    expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
+  })
+
+  it('settle-first: A gets M whole (unknown), then handOverCoordinatorChatRuns(A->B), B gets a pointer and check returns M', async () => {
+    const db = openDb()
+    const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+    const h = createHarness(db)
+
+    h.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
+    await h.drain(mailbox)
+    expect(h.sends).toHaveLength(1)
+    expect(h.sends[0]!.sessionId).toBe(SESSION_A)
+    expect(h.sends[0]!.isWhole).toBe(true)
+    const firstOpId = h.sends[0]!.operationId
+
+    expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+    h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    await h.drain(mailbox)
+
+    expect(h.sends).toHaveLength(2)
+    expect(h.sends[1]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+    expect(db.getMessageById(message.id)!.read).toBe(0)
+    expect(db.getUnreadMessages(mailbox).map((m) => m.id)).toEqual([message.id])
+    expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
+  })
+
+  it('restart: reopening the same DB file between steps preserves the marker in both move-first and settle-first', async () => {
+    // Move-first across restart
+    const dbPath1 = makeTempDbPath()
+    const db1a = openDb(dbPath1)
+    const { run: run1, mailbox: mailbox1, message: msg1 } = createRunAndMessage(db1a, SESSION_A)
+    const h1a = createHarness(db1a)
+    h1a.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
+    await h1a.drain(mailbox1)
+    const op1 = h1a.sends[0]!.operationId
+    db1a.bindRun({
+      runId: run1.id,
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: SESSION_B
+    })
+    db1a.close()
+
+    const db1b = openDb(dbPath1)
+    const h1b = createHarness(db1b)
+    h1b.setObservation(SESSION_A, op1, {
+      epoch: '',
+      state: { kind: 'unknown' },
+      body: null,
+      withdrawal: 'unknown'
+    })
+    h1b.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    await h1b.drain(mailbox1)
+    expect(h1b.sends).toHaveLength(1)
+    expect(h1b.sends[0]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h1b.sends[0]!, msg1.id, 'secret-whole-body-payload')
+    expect(readWholeOfferOpId(db1b, msg1.id)).toBe(op1)
+
+    // Settle-first across restart
+    const dbPath2 = makeTempDbPath()
+    const db2a = openDb(dbPath2)
+    const { mailbox: mailbox2, message: msg2 } = createRunAndMessage(db2a, SESSION_A)
+    const h2a = createHarness(db2a)
+    h2a.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
+    await h2a.drain(mailbox2)
+    const op2 = h2a.sends[0]!.operationId
+    db2a.close()
+
+    const db2b = openDb(dbPath2)
+    expect(handOverCoordinatorChatRuns(db2b, SESSION_A, SESSION_B)).toBe(true)
+    const h2b = createHarness(db2b)
+    h2b.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    await h2b.drain(mailbox2)
+    expect(h2b.sends).toHaveLength(1)
+    expect(h2b.sends[0]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h2b.sends[0]!, msg2.id, 'secret-whole-body-payload')
+    expect(readWholeOfferOpId(db2b, msg2.id)).toBe(op2)
+  })
+
+  it.each(['refused', 'unattached', 'obsolete'] as const)(
+    'releasing a later pointer attempt (%s) never clears A’s in-doubt marker; next pass stays a pointer',
+    async (pointerOutcome) => {
+      const db = openDb()
+      const { run, mailbox, message } = createRunAndMessage(db, SESSION_A)
+      const h = createHarness(db)
+
+      h.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
+      await h.drain(mailbox)
+      const firstOpId = h.sends[0]!.operationId
+      expect(h.sends[0]!.isWhole).toBe(true)
+
+      expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+
+      let pointerFailedOnce = false
+      h.setSendPlan(({ stillOwed }) => {
+        if (!pointerFailedOnce) {
+          pointerFailedOnce = true
+          if (pointerOutcome === 'obsolete') {
+            db.bindRun({
+              runId: run.id,
+              coordinatorHandle: null,
+              coordinatorPaneKey: null,
+              coordinatorOrcaSessionId: SESSION_C
+            })
+            stillOwed()
+          }
+          return { kind: pointerOutcome }
+        }
+        return { kind: 'sent', state: 'accepted' }
+      })
+      await h.drain(mailbox)
+      if (pointerOutcome !== 'obsolete') {
+        await h.triggerJournal(SESSION_B, mailbox)
+      }
+      await h.drain(mailbox)
+
+      expect(h.sends.length).toBeGreaterThanOrEqual(3)
+      expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+      const finalSend = h.sends[h.sends.length - 1]!
+      expect(finalSend.sessionId).toBe(pointerOutcome === 'obsolete' ? SESSION_C : SESSION_B)
+      expectPointerSend(finalSend, message.id, 'secret-whole-body-payload')
+      expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
+      expect(db.getMessageById(message.id)!.read).toBe(0)
+      expect(db.getUnreadMessages(mailbox).map((m) => m.id)).toEqual([message.id])
+    }
+  )
+
+  it.each(['rejected-recovered', 'absent'] as const)(
+    'B’s pointer attempt settling %s resends via again as a pointer, never upgrading to whole',
+    async (settleMode) => {
+      const db = openDb()
+      const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+      const h = createHarness(db)
+
+      h.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
+      await h.drain(mailbox)
+      const firstOpId = h.sends[0]!.operationId
+
+      expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+      h.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
+      await h.drain(mailbox)
+      expect(h.sends).toHaveLength(2)
+      const bPointerOpId = h.sends[1]!.operationId
+      expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+
+      h.setObservation(SESSION_B, bPointerOpId, {
+        epoch: '',
+        state:
+          settleMode === 'rejected-recovered'
+            ? { kind: 'rejected', recovered: true, cancelled: false }
+            : { kind: 'absent' },
+        body: null,
+        withdrawal: 'unknown'
+      })
+      h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+      await h.triggerJournal(SESSION_B, mailbox)
+      await h.drain(mailbox)
+
+      expect(h.sends).toHaveLength(3)
+      expect(h.sends[2]!.sessionId).toBe(SESSION_B)
+      expectPointerSend(h.sends[2]!, message.id, 'secret-whole-body-payload')
+      expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
+      expect(db.getMessageById(message.id)!.read).toBe(0)
+    }
+  )
+
+  it('A’s own whole attempt rejected + recovered resends whole under a renewed id and moves the marker; refused clears the marker so B gets M whole', async () => {
+    const db = openDb()
+    const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+    const h = createHarness(db)
+
+    h.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
+    await h.drain(mailbox)
+    expect(h.sends).toHaveLength(1)
+    expect(h.sends[0]!.isWhole).toBe(true)
+    const firstOpId = h.sends[0]!.operationId
+    expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
+
+    // Rejected + recovered -> A resends whole under a renewed id, marker moves.
+    h.setObservation(SESSION_A, firstOpId, {
+      epoch: '',
+      state: { kind: 'rejected', recovered: true, cancelled: false },
+      body: null,
+      withdrawal: 'unknown'
+    })
+    h.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
+    await h.triggerJournal(SESSION_A, mailbox)
+    await h.drain(mailbox)
+    expect(h.sends).toHaveLength(2)
+    expect(h.sends[1]!.sessionId).toBe(SESSION_A)
+    expect(h.sends[1]!.isWhole).toBe(true)
+    const renewedOpId = h.sends[1]!.operationId
+    expect(renewedOpId).not.toBe(firstOpId)
+    expect(readWholeOfferOpId(db, message.id)).toBe(renewedOpId)
+
+    // Settling the renewed whole attempt as refused clears the marker; B gets M whole.
+    h.setObservation(SESSION_A, renewedOpId, {
+      epoch: '',
+      state: { kind: 'refused' },
+      body: null,
+      withdrawal: 'unknown'
+    })
+    expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+    h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    h.delivery.withdrawStale([mailbox])
+    await h.drain(mailbox)
+
+    expect(h.sends).toHaveLength(3)
+    expect(h.sends[2]!.sessionId).toBe(SESSION_B)
+    expect(h.sends[2]!.isWhole).toBe(true)
+    expect(readWholeOfferOpId(db, message.id)).toBe(h.sends[2]!.operationId)
+  })
+
+  it('upgrade backfill: an older-shaped DB with an in-flight structured_mail_sends row backfills the marker on open and gives B a pointer after unknown + handover', async () => {
+    const dbPath = makeTempDbPath()
+    const db1 = openDb(dbPath)
+    const { mailbox, message } = createRunAndMessage(db1, SESSION_A)
+    const inflightOpId = 'op-inflight-before-upgrade'
+    db1.reserveStructuredMailSend({
+      mailbox_handle: mailbox,
+      message_id: message.id,
+      session_id: SESSION_A,
+      operation_id: inflightOpId,
+      minted_at_ms: Date.now()
+    })
+    // Simulate an older DB that does not have whole_offer_operation_id yet.
+    const cols = db1.db
+      .prepare('PRAGMA table_info(messages)')
+      .all()
+      .map((row) => row.name)
+    if (cols.includes('whole_offer_operation_id')) {
+      db1.db.exec('ALTER TABLE messages DROP COLUMN whole_offer_operation_id')
+    }
+    db1.close()
+
+    const db2 = openDb(dbPath)
+    expect(readWholeOfferOpId(db2, message.id)).toBe(inflightOpId)
+
+    const h = createHarness(db2)
+    h.setObservation(SESSION_A, inflightOpId, {
+      epoch: '',
+      state: { kind: 'unknown' },
+      body: null,
+      withdrawal: 'unknown'
+    })
+    // Settle unknown under A, then hand over to B.
+    h.delivery.withdrawStale([mailbox])
+    await h.drain(mailbox)
+    expect(handOverCoordinatorChatRuns(db2, SESSION_A, SESSION_B)).toBe(true)
+    h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+    await h.drain(mailbox)
+
+    expect(h.sends).toHaveLength(1)
+    expect(h.sends[0]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h.sends[0]!, message.id, 'secret-whole-body-payload')
+    expect(readWholeOfferOpId(db2, message.id)).toBe(inflightOpId)
+  })
+
+  describe('controls', () => {
+    it('proven-whole accepted marks M read and sends nothing to B', async () => {
+      const db = openDb()
+      const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+      const h = createHarness(db)
+
+      h.setSendPlan(({ sessionId, operationId, body }) => {
+        h.setObservation(sessionId, operationId, {
+          epoch: '',
+          state: { kind: 'accepted' },
+          body,
+          withdrawal: 'unknown'
+        })
+        return { kind: 'sent', state: 'accepted' }
+      })
+      await h.drain(mailbox)
+      expect(db.getMessageById(message.id)!.read).toBe(1)
+
+      expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+      await h.drain(mailbox)
+      expect(h.sends).toHaveLength(1)
+    })
+
+    it.each(['refused', 'unattached'] as const)(
+      'whole send %s releases the marker so B gets M whole',
+      async (kind) => {
+        const db = openDb()
+        const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+        const h = createHarness(db)
+
+        h.setSendPlan(() => ({ kind }))
+        await h.drain(mailbox)
+        expect(h.sends).toHaveLength(1)
+        expect(h.sends[0]!.isWhole).toBe(true)
+
+        expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+        h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+        await h.drain(mailbox)
+        expect(h.sends).toHaveLength(2)
+        expect(h.sends[1]!.sessionId).toBe(SESSION_B)
+        expect(h.sends[1]!.isWhole).toBe(true)
+        expect(h.sends[1]!.text).toContain('secret-whole-body-payload')
+        expect(db.getMessageById(message.id)!.read).toBe(0)
+      }
+    )
+
+    it('person withdrawn while owed marks M read', async () => {
+      const db = openDb()
+      const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+      const h = createHarness(db)
+
+      h.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
+      await h.drain(mailbox)
+      const opId = h.sends[0]!.operationId
+
+      h.setObservation(SESSION_A, opId, {
+        epoch: '',
+        state: { kind: 'withdrawn' },
+        body: null,
+        withdrawal: 'person'
+      })
+      await h.triggerJournal(SESSION_A, mailbox)
+      expect(db.getMessageById(message.id)!.read).toBe(1)
+    })
+
+    it('unavailable custody holds M outstanding instead of retiring or releasing it', async () => {
+      const db = openDb()
+      const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+      let ownerAvailable = true
+      const h = createHarness(db, {
+        resolveOverride: () => (ownerAvailable ? { sessionId: SESSION_A, dispatchId: null } : null),
+        unresolvedCustody: () => 'unverifiable'
+      })
+
+      h.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
+      await h.drain(mailbox)
+      const opId = h.sends[0]!.operationId
+
+      ownerAvailable = false
+      h.setObservation(SESSION_A, opId, {
+        epoch: '',
+        state: { kind: 'unknown' },
+        body: null,
+        withdrawal: 'unknown'
+      })
+      h.delivery.withdrawStale([mailbox])
+      await h.drain(mailbox)
+
+      // Still held in structured_mail_sends and still unread.
+      expect(db.getStructuredMailSend(mailbox, message.id)?.operation_id).toBe(opId)
+      expect(db.getMessageById(message.id)!.read).toBe(0)
+    })
+
+    it('oversize message is sent as a pointer only and does not set the whole marker', async () => {
+      const db = openDb()
+      const hugeBody = 'z'.repeat(MAX_PROMPT_BYTES + 1024)
+      const { mailbox, message } = createRunAndMessage(db, SESSION_A, hugeBody)
+      const h = createHarness(db)
+
+      h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+      await h.drain(mailbox)
+      expect(h.sends).toHaveLength(1)
+      expectPointerSend(h.sends[0]!, message.id, 'zzzzzzzz')
+      expect(readWholeOfferOpId(db, message.id) ?? null).toBeNull()
+    })
+
+    it('a never-offered pointer stamp is repointed to B on handover', async () => {
+      const db = openDb()
+      const { mailbox, message } = createRunAndMessage(db, SESSION_A)
+      db.markAsDelivered([message.id], mailbox)
+      expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
+
+      const h = createHarness(db)
+      h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
+      await h.drain(mailbox)
+      expect(h.sends).toHaveLength(1)
+      expect(h.sends[0]!.sessionId).toBe(SESSION_B)
+      expect(h.sends[0]!.isWhole).toBe(true)
+    })
+  })
+})
