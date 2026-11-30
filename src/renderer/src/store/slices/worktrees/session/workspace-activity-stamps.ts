@@ -14,6 +14,14 @@ export function selectWorkspaceLastActivityAt(
 
 /** Rows with live stamps applied; only stamped rows reallocate, and an unstamped list keeps its identity. */
 export function withWorkspaceActivityStamps<T extends ActivityRow>(
+  rows: T[],
+  stamps: WorkspaceActivityStamps
+): T[]
+export function withWorkspaceActivityStamps<T extends ActivityRow>(
+  rows: readonly T[],
+  stamps: WorkspaceActivityStamps
+): readonly T[]
+export function withWorkspaceActivityStamps<T extends ActivityRow>(
   rows: readonly T[],
   stamps: WorkspaceActivityStamps
 ): readonly T[] {
