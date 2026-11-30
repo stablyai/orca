@@ -758,7 +758,8 @@
       "copyFailed": "복사 실패",
       "copyMessage": "메시지 복사",
       "selectText": "텍스트 선택",
-      "rewind": "여기로 되감기"
+      "rewind": "여기로 되감기",
+      "title": "메시지"
     },
     "nativeChatImageViewer": {
       "closeImage": "이미지 닫기",
@@ -1285,6 +1286,7 @@
       }
     },
     "messageTime": {
+      "today": "오늘 {{time}}",
       "yesterday": "어제 {{time}}"
     },
     "mcp": {

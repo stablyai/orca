@@ -226,10 +226,12 @@ export function MountedBottomDrawer({
   // Use full-screen native Modal (own/shared) to escape nested ScrollView clipping; progress drives animationType:none so exit finishes before unmount.
   const handle = (
     <GestureDetector gesture={handlePanGesture}>
+      {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
         style={styles.handleHitArea}
-        accessibilityRole="button"
-        accessibilityLabel={t('components.mountedBottomDrawer.dismissDrawer', 'Dismiss drawer')}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
       >
         <View style={styles.handle} />
       </Animated.View>

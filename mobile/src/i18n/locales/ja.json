@@ -432,7 +432,8 @@
       "copyFailed": "コピーに失敗しました",
       "copyMessage": "メッセージをコピーする",
       "selectText": "テキストを選択",
-      "rewind": "ここに巻き戻す"
+      "rewind": "ここに巻き戻す",
+      "title": "メッセージ"
     },
     "nativeChatImageViewer": {
       "closeImage": "画像を閉じる",
@@ -1278,6 +1279,7 @@
       }
     },
     "messageTime": {
+      "today": "今日 {{time}}",
       "yesterday": "昨日 {{time}}"
     },
     "pairedServerAsk": {

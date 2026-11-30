@@ -432,7 +432,8 @@
       "copyFailed": "复制失败",
       "copyMessage": "复制消息",
       "selectText": "选择文本",
-      "rewind": "回溯到此处"
+      "rewind": "回溯到此处",
+      "title": "消息"
     },
     "nativeChatImageViewer": {
       "closeImage": "关闭图片",
@@ -1335,6 +1336,7 @@
       }
     },
     "messageTime": {
+      "today": "今天 {{time}}",
       "yesterday": "昨天 {{time}}"
     },
     "pairedServerAsk": {

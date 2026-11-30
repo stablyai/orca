@@ -439,7 +439,8 @@
       "copyFailed": "No se pudo copiar",
       "copyMessage": "Copiar mensaje",
       "selectText": "Seleccionar texto",
-      "rewind": "Rebobinar hasta aquí"
+      "rewind": "Rebobinar hasta aquí",
+      "title": "Mensaje"
     },
     "nativeChatImageViewer": {
       "closeImage": "Cerrar imagen",
@@ -1239,6 +1240,7 @@
       }
     },
     "messageTime": {
+      "today": "Hoy {{time}}",
       "yesterday": "Ayer {{time}}"
     },
     "mcp": {

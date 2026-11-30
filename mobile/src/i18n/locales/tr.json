@@ -432,7 +432,8 @@
       "copyFailed": "Kopyalanamadı",
       "copyMessage": "Mesajı kopyala",
       "selectText": "Metni seç",
-      "rewind": "Buraya geri dön"
+      "rewind": "Buraya geri dön",
+      "title": "Mesaj"
     },
     "nativeChatImageViewer": {
       "closeImage": "Görseli kapat",
@@ -889,6 +890,7 @@
       "hint": "Seçili metni mesaja alıntı olarak ekler"
     },
     "messageTime": {
+      "today": "Bugün {{time}}",
       "yesterday": "Dün {{time}}"
     },
     "mcp": {
