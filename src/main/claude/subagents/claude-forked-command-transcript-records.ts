@@ -52,6 +52,8 @@ export function readClaudeForkedTranscriptRecord(
   const role = record?.type
   const message = claudeRecord(record?.message)
   const uuid = claudeText(record?.uuid)
+  const content: unknown[] | null =
+    message && Array.isArray(message.content) ? message.content : null
   if (
     !record ||
     !message ||
@@ -70,7 +72,7 @@ export function readClaudeForkedTranscriptRecord(
     record.error !== undefined ||
     record.apiError !== undefined ||
     message.model === '<synthetic>' ||
-    !Array.isArray(message.content)
+    !content
   ) {
     return null
   }
@@ -78,7 +80,7 @@ export function readClaudeForkedTranscriptRecord(
     sessionId: scope.sessionId,
     uuid,
     role,
-    content: typedBlocks(message.content as unknown[], type),
+    content: typedBlocks(content, type),
     messageId: claudeText(message.id),
     parentToolUseId: null
   })
@@ -92,7 +94,7 @@ export function readClaudeForkedTranscriptRecord(
     messageId: claudeText(message.id),
     stopReason: claudeText(message.stop_reason),
     calls: claudeToolUses(envelope('tool_use')),
-    text: typedBlocks(message.content, 'text').flatMap((part) => {
+    text: typedBlocks(content, 'text').flatMap((part) => {
       const text = claudeText(part.text)
       return text ? [text] : []
     })

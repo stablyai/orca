@@ -66,7 +66,12 @@ const say = (n: number, text: string, message = 'm-report') =>
   line({
     type: 'assistant',
     uuid: uuid(n),
-    message: { role: 'assistant', id: message, stop_reason: 'end_turn', content: [{ type: 'text', text }] }
+    message: {
+      role: 'assistant',
+      id: message,
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text }]
+    }
   })
 // Claude forwards the fork's own frames, named after the command, only once it has ended.
 const forwarded = (type: 'assistant' | 'user', n: number, content: unknown[]) => ({
@@ -109,7 +114,7 @@ function chat() {
     forkedCommands: { sink, route: () => route, writable: () => true }
   })
   const send = (message: Record<string, unknown>) =>
-    translator.handle({ type: 'message', sessionId: 'chat-1', observedAt: Date.now(), message })
+    translator.handle({ type: 'message', sessionId: 'chat-1', observedAt: 1_000, message })
   return { translator, send }
 }
 
@@ -129,6 +134,7 @@ const reportTexts = () =>
         ]
       : []
   )
+// ast-grep-ignore: test-no-real-time-wait -- proves nothing more lands; the follower reads real files on its own 250 ms rereads
 const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 describe('a forked command followed through its own transcript', () => {
@@ -137,7 +143,13 @@ describe('a forked command followed through its own transcript', () => {
     send(started)
     // A pause and resume keep it followed.
     for (const status of ['paused', 'running']) {
-      send({ type: 'system', subtype: 'task_updated', task_id: TASK, session_id: SESSION, patch: { status } })
+      send({
+        type: 'system',
+        subtype: 'task_updated',
+        task_id: TASK,
+        session_id: SESSION,
+        patch: { status }
+      })
     }
     appendFileSync(file, call(10, 't1') + result(11, 't1'))
     await vi.waitFor(() => expect(tool('t1')).toMatchObject({ state: 'completed' }))
@@ -168,12 +180,13 @@ describe('a forked command followed through its own transcript', () => {
       { agentId: TASK, blocks: [['## Report\n\n- one', 'subagent-result']] },
       { agentId: TASK, blocks: [['Final line.', 'subagent-result']] }
     ])
-    expect(tools().map((item) => [item.body.kind === 'tool-call' && item.body.callId, item.agentId]))
-      .toEqual([
-        ['t1', TASK],
-        ['t2', TASK],
-        ['t3', TASK]
-      ])
+    expect(
+      tools().map((item) => [item.body.kind === 'tool-call' && item.body.callId, item.agentId])
+    ).toEqual([
+      ['t1', TASK],
+      ['t2', TASK],
+      ['t3', TASK]
+    ])
     expect(tool('t3')).toMatchObject({ state: 'completed' })
     // Nothing the file wrote became the session's own row.
     expect(
@@ -245,7 +258,10 @@ describe('a forked command followed through its own transcript', () => {
     ]
     controls.forEach((control, index) => {
       const id = `c${index}${TASK.slice(2)}`
-      writeFileSync(file.replace(TASK, id), line({ ...JSON.parse(call(30 + index, `c${index}`)), agentId: id }))
+      writeFileSync(
+        file.replace(TASK, id),
+        line({ ...JSON.parse(call(30 + index, `c${index}`)), agentId: id })
+      )
       send({ ...started, ...control, uuid: uuid(960 + index), task_id: id })
     })
     await settle(600)
@@ -260,7 +276,11 @@ describe('a forked command followed through its own transcript', () => {
     appendFileSync(secondFile, line({ ...JSON.parse(call(20, 't2')), agentId: second }))
     await vi.waitFor(() => expect(tool('t1')).toBeDefined())
     await vi.waitFor(() => expect(tool('t2')).toBeDefined())
-    expect(tools().map((item) => item.agentId).sort()).toEqual([TASK, second])
+    expect(
+      tools()
+        .map((item) => item.agentId)
+        .sort()
+    ).toEqual([TASK, second])
   })
 
   it('drops a row observed in another journal epoch at the writer', () => {

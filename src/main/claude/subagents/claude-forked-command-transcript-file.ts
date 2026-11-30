@@ -182,7 +182,7 @@ export class ClaudeForkedTranscriptCursor {
         return null
       }
       const chunks: Buffer[] = []
-      for (let at = start - this.anchor.byteLength; at < end; ) {
+      for (let at = start - this.anchor.byteLength; at < end;) {
         const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, end - at))
         const { bytesRead } = await this.handle.read(chunk, 0, chunk.length, at)
         if (bytesRead === 0 || this.closed) {
@@ -212,9 +212,7 @@ export class ClaudeForkedTranscriptCursor {
       const grew = fresh.byteLength > 0
       return {
         lines,
-        more:
-          this.buffered.indexOf(0x0a) !== -1 ||
-          this.offset + this.buffered.byteLength < before.size,
+        more: this.buffered.includes(0x0a) || this.offset + this.buffered.byteLength < before.size,
         grew
       }
     } finally {

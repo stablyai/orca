@@ -110,7 +110,7 @@ export class ClaudeForkedCommandReports {
   /** A sent Stop ends every followed read, and one task's stop ends its own. */
   revoke(target?: ClaudeFollowedFork | string): void {
     if (target === undefined) {
-      for (const followed of [...this.followed.values()]) {
+      for (const followed of this.followed.values()) {
         this.revoke(followed)
       }
       return
