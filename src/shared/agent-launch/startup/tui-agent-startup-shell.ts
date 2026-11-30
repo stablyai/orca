@@ -3,6 +3,7 @@ import {
   type CommandTokenSpan
 } from '../../source-control/ai/generation/commit-message-prompt'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
 
 /** posix output must parse identically across Unix shells including fish; remote/WSL shell detection is not reliable enough to choose a separate dialect. */
 export type AgentStartupShell = 'posix' | 'powershell' | 'cmd'
@@ -181,7 +182,8 @@ export function quoteStartupArg(value: string, shell: AgentStartupShell): string
     return quotePowerShellLiteral(value)
   }
   if (shell === 'cmd') {
-    return `"${value.replace(/([\^&|<>()%!"])/g, '^$1')}"`
+    // Why: cmd keeps carets inside quotes, so caret-escaping there reached the agent as literal ^ characters.
+    return quoteWindowsCmdArgument(value)
   }
   return quotePortableUnixArg(value)
 }
