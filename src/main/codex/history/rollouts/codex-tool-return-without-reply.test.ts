@@ -39,6 +39,22 @@ it('finds the tool return a stuck stream left last, and nothing once the model w
       rollout(...STALLED, row('2026-11-28T12:57:00Z', 'event_msg', { type: 'task_complete' }))
     )
   ).toBe(null)
+  // A tail that starts after a call it can't see: that call may still be running.
+  expect(
+    codexToolReturnWithoutReply(
+      rollout('{"timestamp":"2026-11-28T12:56:2', output('2026-11-28T12:56:26.229Z', 'call_a'))
+    )
+  ).toBe(null)
+  // The whole file, from its first row, needs no reply item before the call.
+  expect(
+    codexToolReturnWithoutReply(
+      rollout(
+        row('2026-11-28T12:56:00Z', 'session_meta', { id: 'thread' }),
+        call('2026-11-28T12:56:22.525Z', 'call_a'),
+        output('2026-11-28T12:56:26.229Z', 'call_a')
+      )
+    )
+  ).toBe(Date.parse('2026-11-28T12:56:26.229Z'))
   // A row still being written proves nothing.
   expect(codexToolReturnWithoutReply(`${rollout(...STALLED)}{"timestamp":"2026`)).toBe(null)
 })

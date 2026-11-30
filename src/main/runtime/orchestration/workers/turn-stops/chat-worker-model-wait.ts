@@ -19,7 +19,8 @@ export type ChatModelWaitJournal = {
    *  (nothing seen before still holds); returns the unsubscribe. */
   observe: (sessionId: string, onItems: (itemIds: readonly string[] | null) => void) => () => void
   item: (sessionId: string, itemId: string) => Promise<AgentJournalRenderItem | null>
-  /** The newest root row, so a watch begun after it (an app restart) starts from its time. */
+  /** The newest root output row (no turn or status row), so a watch begun after it (an app
+   *  restart) starts from its time. */
   newest: (sessionId: string) => Promise<AgentJournalRenderItem | null>
 }
 
@@ -48,7 +49,7 @@ const hostJournal: ChatModelWaitJournal = {
   item: async (sessionId, itemId) =>
     (await getStructuredAgentSessionHost()?.approvalPrompt(sessionId, itemId)) ?? null,
   newest: async (sessionId) =>
-    (await getStructuredAgentSessionHost()?.reads.newestRootItem(sessionId)) ?? null
+    (await getStructuredAgentSessionHost()?.reads.newestRootOutput(sessionId)) ?? null
 }
 
 type Watch = {
@@ -162,6 +163,9 @@ export class ChatWorkerModelWait {
           watch.generation === generation
         ) {
           this.classify(sessionId, watch, item, Math.min(item.observedAt, watch.activityAt))
+          // The stopwatch runs from the tool's return, not from this watch's start.
+          watch.cancelTimer()
+          this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS - (this.now() - watch.activityAt))
         }
       })
       .catch((error: unknown) => {

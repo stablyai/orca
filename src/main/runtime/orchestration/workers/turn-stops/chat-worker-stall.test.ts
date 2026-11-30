@@ -39,11 +39,14 @@ function chatWorker() {
       return () => {}
     },
     item: async (_sessionId, itemId) => rows.get(itemId) ?? null,
+    // The host read skips turn and status rows.
     newest: async () =>
-      [...rows.values()].reduce<AgentJournalRenderItem | null>(
-        (newest, row) => (!newest || row.sequence > newest.sequence ? row : newest),
-        null
-      )
+      [...rows.values()]
+        .filter((row) => row.body.kind !== 'turn' && row.body.kind !== 'status')
+        .reduce<AgentJournalRenderItem | null>(
+          (newest, row) => (!newest || row.sequence > newest.sequence ? row : newest),
+          null
+        )
   }
   let sequence = 0
   const write = async (itemId: string, body: AgentJournalItemBody) => {
@@ -142,11 +145,12 @@ it('does not tell the same stall again after an app restart', async () => {
   const before = worker.watch()
   before.observe(SESSION, 'working')
   await worker.write('tool-1', toolCall('completed'))
+  await worker.write('turn-1', turnRow)
   await vi.advanceTimersByTimeAsync(12 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
   before.dispose()
 
-  // The restarted app's watch sees no new row: the journal still ends at the same tool call.
+  // The restarted app's watch sees no new output: the journal still ends at the same tool call.
   const after = worker.watch()
   after.observe(SESSION, 'working')
   await vi.advanceTimersByTimeAsync(30 * MINUTE)
@@ -156,6 +160,23 @@ it('does not tell the same stall again after an app restart', async () => {
   await worker.write('tool-2', toolCall('completed'))
   await vi.advanceTimersByTimeAsync(12 * MINUTE)
   expect(worker.mail()).toHaveLength(2)
+  after.dispose()
+  worker.db.close()
+})
+
+it('times a stall that spans a restart from its tool call, not from the restart', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(9 * MINUTE)
+  before.dispose()
+
+  const after = worker.watch()
+  after.observe(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(2 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
   after.dispose()
   worker.db.close()
 })

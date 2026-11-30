@@ -87,18 +87,28 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       (await journalOf(sessionId)).reads.namingPrompt(hostStartedAt),
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
-    /** The session agent's most recently written row, for a watch that starts after it was written. */
-    newestRootItem: async (sessionId: string) => {
+    /** The session agent's most recently written output row (no turn or status row), for a watch
+     *  that starts after it was written. */
+    newestRootOutput: async (sessionId: string) => {
       const frame = await readAgentSessionHistoryFrame(
         await journalOf(sessionId),
         { sessionId, direction: 'tail', limit: 8 },
         { scope: 'own-agent' }
       )
-      const items = frame.result.page.items
-      return items.reduce<(typeof items)[number] | null>(
-        (newest, item) => (!newest || item.sequence > newest.sequence ? item : newest),
-        null
+      const at = (item: (typeof items)[number]) => [item.sequence, item.sequenceIndex ?? 0]
+      const items = frame.result.page.items.filter(
+        (item) => item.body.kind !== 'turn' && item.body.kind !== 'status'
       )
+      return items.reduce<(typeof items)[number] | null>((newest, item) => {
+        if (!newest) {
+          return item
+        }
+        const [sequence, index] = at(item)
+        const [newestSequence, newestIndex] = at(newest)
+        return sequence > newestSequence || (sequence === newestSequence && index > newestIndex)
+          ? item
+          : newest
+      }, null)
     },
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),

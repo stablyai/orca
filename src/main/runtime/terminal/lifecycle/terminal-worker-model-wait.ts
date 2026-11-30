@@ -114,7 +114,7 @@ async function toolReturnWithoutRequest(
   wait: TerminalModelWait,
   screen: readonly string[]
 ): Promise<number | null> {
-  const known = wait.toolReturn()
+  const known = wait.agent === 'codex' ? undefined : wait.toolReturn()
   if (known !== undefined) {
     return known
   }
@@ -129,8 +129,8 @@ async function toolReturnWithoutRequest(
     stillWanted: wait.stillWaiting,
     ...(codex ? { parse: codexToolReturnWithoutReply } : {})
   })
-  // Codex sends nothing without a tool return, so a later look may still find one.
-  if (at !== null || !codex) {
+  // Codex is read on every look: a reply its hooks don't report may have come since.
+  if (!codex) {
     wait.setToolReturn(at)
   }
   return at

@@ -6,7 +6,8 @@ const CALLS = new Set(['function_call', 'custom_tool_call', 'local_shell_call'])
 // A new, finished or aborted turn: no tool return is pending a reply.
 const TURN_EVENTS = new Set(['task_started', 'task_complete', 'turn_aborted'])
 
-/** When the newest tool output was written, if every call before it returned and nothing followed. */
+/** When the newest tool output was written, if every call before it returned and nothing followed.
+ *  A tail that starts mid-file must show where the batch began: a call made before it may still run. */
 export function codexToolReturnWithoutReply(rollout: string): number | null {
   // A row still being appended may be the reply this would say never came.
   if (!rollout.endsWith('\n')) {
@@ -14,6 +15,8 @@ export function codexToolReturnWithoutReply(rollout: string): number | null {
   }
   const open = new Set<string>()
   let returnedAt: number | null = null
+  // The file's start, or a model item or turn edge, after which every open call is in view.
+  let anchored = false
   for (const [index, line] of rollout.split('\n').entries()) {
     if (line.trim() === '') {
       continue
@@ -26,6 +29,7 @@ export function codexToolReturnWithoutReply(rollout: string): number | null {
       }
       continue
     }
+    anchored ||= row.type === 'session_meta'
     const payload = isRecord(row.payload) ? row.payload : null
     const kind = payload?.type
     const callId = typeof payload?.call_id === 'string' ? payload.call_id : undefined
@@ -47,13 +51,18 @@ export function codexToolReturnWithoutReply(rollout: string): number | null {
     } else if (
       row.type === 'response_item' ||
       row.type === 'compacted' ||
-      (row.type === 'event_msg' && typeof kind === 'string' && TURN_EVENTS.has(kind))
+      isTurnEvent(row.type, kind)
     ) {
       returnedAt = null
       open.clear()
+      anchored = true
     }
   }
-  return open.size === 0 ? returnedAt : null
+  return anchored && open.size === 0 ? returnedAt : null
+}
+
+function isTurnEvent(type: unknown, kind: unknown): boolean {
+  return type === 'event_msg' && typeof kind === 'string' && TURN_EVENTS.has(kind)
 }
 
 function parseRow(line: string): Record<string, unknown> | null {
