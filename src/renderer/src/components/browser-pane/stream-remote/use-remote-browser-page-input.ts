@@ -25,8 +25,8 @@ import {
 } from './remote-browser-mouse-modifiers'
 import {
   activateRemoteBrowserTouchKeyboard,
-  createRemoteBrowserTouchTapTracker,
-  focusRemoteBrowserOnPointerDown
+  focusRemoteBrowserOnPointerDown,
+  useRemoteBrowserTouchTapTracker
 } from './remote-browser-touch-keyboard-activation'
 
 const MOUSE_RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true } as const
@@ -93,7 +93,7 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
   const menuPressRef = useRef<RemoteBrowserHostMenuPress | null>(null)
   // macOS Control+click is a right press, through to its release.
   const controlClickRef = useRef(false)
-  const [touchTapTracker] = useState(createRemoteBrowserTouchTapTracker)
+  const touchTapTracker = useRemoteBrowserTouchTapTracker(remoteViewportRef, imageRef)
   const getRemoteImagePoint = useCallback(
     (event: { clientX: number; clientY: number }): { x: number; y: number } | null => {
       const image = imageRef.current

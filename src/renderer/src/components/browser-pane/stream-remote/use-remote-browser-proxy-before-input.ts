@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   didKeyDownAlreadySendBeforeInputKey,
   getRemoteBrowserProxyBeforeInputKey,
@@ -28,7 +28,9 @@ export function useRemoteBrowserProxyBeforeInput({
   }) => boolean
 } {
   const onBeforeInputKeyRef = useRef(onBeforeInputKey)
-  onBeforeInputKeyRef.current = onBeforeInputKey
+  useLayoutEffect(() => {
+    onBeforeInputKeyRef.current = onBeforeInputKey
+  }, [onBeforeInputKey])
   const lastKeyDownSentRef = useRef<string | null>(null)
   const suppressedLineBreakInputRef = useRef(false)
   const attachedProxyRef = useRef<HTMLTextAreaElement | null>(null)

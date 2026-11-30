@@ -88,6 +88,32 @@ it('does not activate the touch keyboard after a drag, out-and-back drag, leave,
     tracker.onPointerUp({ pointerId: 3, pointerType: 'touch', clientX: 90, clientY: 50 })
   ).toBe(false)
 
+  // Overlapping primary pointers of different types (touch + pen) cancel tap activation.
+  tracker.onPointerDown(
+    { pointerId: 5, pointerType: 'touch', clientX: 60, clientY: 60, isPrimary: true },
+    'left'
+  )
+  tracker.onPointerDown(
+    { pointerId: 6, pointerType: 'pen', clientX: 80, clientY: 60, isPrimary: true },
+    'left'
+  )
+  expect(
+    tracker.onPointerUp({ pointerId: 5, pointerType: 'touch', clientX: 60, clientY: 60 })
+  ).toBe(false)
+  expect(tracker.onPointerUp({ pointerId: 6, pointerType: 'pen', clientX: 80, clientY: 60 })).toBe(
+    false
+  )
+
+  // Gutter contact cancels a pending frame tap.
+  tracker.onPointerDown(
+    { pointerId: 7, pointerType: 'touch', clientX: 30, clientY: 30, isPrimary: true },
+    'left'
+  )
+  tracker.cancelTap()
+  expect(
+    tracker.onPointerUp({ pointerId: 7, pointerType: 'touch', clientX: 30, clientY: 30 })
+  ).toBe(false)
+
   // Pointer leave (e.g. pointercancel) cancels pending tap.
   tracker.onPointerDown(
     { pointerId: 4, pointerType: 'touch', clientX: 20, clientY: 20, isPrimary: true },

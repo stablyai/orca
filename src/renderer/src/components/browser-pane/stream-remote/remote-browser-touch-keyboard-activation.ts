@@ -1,3 +1,5 @@
+import { useEffect, useState, type RefObject } from 'react'
+
 const TOUCH_TAP_SLOP_PX = 10
 const MAX_TRACKED_TOUCH_POINTERS = 16
 
@@ -32,13 +34,18 @@ export type RemoteBrowserTouchTapTracker = {
   /** Updates tap tracking for move/leave/cancel; returns true when the event is a cancel that should not forward hover. */
   handleMoveEvent: (event: TouchPointerEvent & { type: string }) => boolean
   onPointerUp: (event: TouchPointerEvent) => boolean
+  cancelTap: () => void
   reset: () => void
 }
 
 /** Tracks single-finger touch taps so drags, pans, and multi-touch do not pop up the soft keyboard. */
 export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTracker {
-  const activePointers = new Set<number>()
+  const activePointers = new Map<number, string>()
   let candidate: TouchTapCandidate | null = null
+
+  const cancelTap = (): void => {
+    candidate = null
+  }
 
   const reset = (): void => {
     activePointers.clear()
@@ -69,10 +76,17 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
       if (!isTouchLikePointerType(event.pointerType)) {
         return
       }
-      if (event.isPrimary === true || activePointers.size >= MAX_TRACKED_TOUCH_POINTERS) {
+      if (activePointers.size >= MAX_TRACKED_TOUCH_POINTERS) {
         activePointers.clear()
+      } else if (event.isPrimary === true) {
+        // isPrimary is scoped per pointerType, so only clear stale entries of the same type.
+        for (const [pointerId, pointerType] of activePointers) {
+          if (pointerType === event.pointerType) {
+            activePointers.delete(pointerId)
+          }
+        }
       }
-      activePointers.add(event.pointerId)
+      activePointers.set(event.pointerId, event.pointerType)
       candidate =
         activePointers.size === 1 && button === 'left'
           ? { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY }
@@ -102,6 +116,7 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
       }
       return isTap
     },
+    cancelTap,
     reset
   }
 }
@@ -142,4 +157,31 @@ export function activateRemoteBrowserTouchKeyboard(
     focusTarget.blur()
   }
   focusTarget.focus({ preventScroll: true })
+}
+
+/** Tracks frame touch taps and cancels a pending tap if another contact lands in the viewport gutter. */
+export function useRemoteBrowserTouchTapTracker(
+  remoteViewportRef: RefObject<HTMLDivElement | null>,
+  imageRef: RefObject<HTMLImageElement | null>
+): RemoteBrowserTouchTapTracker {
+  const [tracker] = useState(createRemoteBrowserTouchTapTracker)
+  useEffect(() => {
+    const viewport = remoteViewportRef.current
+    if (!viewport) {
+      return
+    }
+    const onViewportPointerDown = (event: PointerEvent): void => {
+      if (isTouchLikePointerType(event.pointerType) && event.target !== imageRef.current) {
+        tracker.cancelTap()
+      }
+    }
+    viewport.addEventListener('pointerdown', onViewportPointerDown, {
+      capture: true,
+      passive: true
+    })
+    return () => {
+      viewport.removeEventListener('pointerdown', onViewportPointerDown, { capture: true })
+    }
+  }, [imageRef, remoteViewportRef, tracker])
+  return tracker
 }
