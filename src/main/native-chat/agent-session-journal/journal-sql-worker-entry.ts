@@ -225,6 +225,10 @@ async function drain(): Promise<void> {
   for (const request of retried ? [] : pending) {
     clock.forget(request.id)
   }
+  if (parking && !queue.hasBulk) {
+    // A send that promoted every bulk write must not leave its old WAL wait rechecking.
+    parking.release(false)
+  }
   if (close) {
     try {
       if (!readOnly && db) {
