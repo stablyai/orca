@@ -109,10 +109,23 @@ export class JournalCheckpointOwner {
       if (!this.gated(urgent)) {
         return
       }
-      await new Promise<void>((resolve) => {
+      const released = await new Promise<boolean | undefined>((resolve) => {
         this.waiters.park(urgent, resolve)
         this.armRecheck()
       })
+      // A released wait admits nothing: the caller checks admission again before it writes.
+      if (released) {
+        return
+      }
+    }
+  }
+
+  /** Withdraws a class's parked admission once no queued work needs it, so its rechecks stop. */
+  release(urgent: boolean): void {
+    this.waiters.release(urgent)
+    if (this.waiters.size === 0) {
+      clearTimeout(this.recheck)
+      this.recheck = undefined
     }
   }
 

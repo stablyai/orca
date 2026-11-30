@@ -76,37 +76,37 @@ export function GitGraphOpenButton({
     }
   }, [support, recheck])
   const label = t('auto.components.right.sidebar.SourceControl.gitGraphButton', 'Graph')
-  const button = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      disabled={support !== true}
-      data-testid="source-control-git-graph-button"
-      onClick={(event) => {
-        if (onOpen) {
-          onOpen(toSourceControlRowOpenEvent(event))
-          return
-        }
-        void openGitGraph(worktreeId)
-      }}
-    >
-      <GitGraph className="size-3.5" />
-      {label}
-    </Button>
-  )
-  if (support !== false) {
-    return button
-  }
-  // Disabled buttons swallow pointer events, so the wrapper carries the explanation.
+  const disabled = support !== true
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex shrink-0" tabIndex={0}>
-          {button}
-        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="@max-[280px]/worktree-card:w-6 aria-disabled:cursor-default"
+          aria-disabled={disabled || undefined}
+          aria-label={label}
+          data-testid="source-control-git-graph-button"
+          onClick={(event) => {
+            if (disabled) {
+              event.preventDefault()
+              return
+            }
+            if (onOpen) {
+              onOpen(toSourceControlRowOpenEvent(event))
+              return
+            }
+            void openGitGraph(worktreeId)
+          }}
+        >
+          <GitGraph className="size-3.5" />
+          <span className="@max-[280px]/worktree-card:hidden">{label}</span>
+        </Button>
       </TooltipTrigger>
-      <TooltipContent>{gitGraphUpdateMessage(worktreeId, t)}</TooltipContent>
+      <TooltipContent>
+        {support === false ? gitGraphUpdateMessage(worktreeId, t) : label}
+      </TooltipContent>
     </Tooltip>
   )
 }

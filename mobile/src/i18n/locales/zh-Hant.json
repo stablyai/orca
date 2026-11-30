@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+      "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
     },
@@ -527,6 +529,8 @@
       "canContinue": "你可以在此對話中繼續。",
       "crash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
       "quit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
+      "reboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+      "rebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
       "remote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
       "unnamedServer": "遠端伺服器",
       "update": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。"
@@ -1612,6 +1616,11 @@
       "disableLineWrap": "停用自動換行",
       "codeLabel": "程式碼"
     },
+    "markdownCarousel": {
+      "label": "圖片輪播",
+      "previous": "上一張圖片",
+      "next": "下一張圖片"
+    },
     "markdownCallout": {
       "note": "備註",
       "tip": "提示",
@@ -1998,6 +2007,7 @@
       "hostOfflineDetail": "確認電腦已喚醒、Orca 正在執行，且你已登入",
       "labelWithHint": "{{label}} — {{hint}}",
       "pairingInvalid": "配對已失效，請重新與電腦配對",
+      "relayAccessRefreshDetail": "請在與 {{host}} 相同的網路上連線一次以更新 Relay 存取權。如果 Relay 仍然拒絕，請重新配對",
       "rePairDetail": "重新與電腦配對",
       "reconnecting": "正在重新連線…",
       "relayAccessRefused": "Relay 拒絕了對 {{host}} 的存取",
@@ -2592,7 +2602,8 @@
       "sshTerminal": "SSH 終端機",
       "chat": "聊天",
       "terminals_other": "{{count}} 個終端機",
-      "upToDate": "已是最新"
+      "upToDate": "已是最新",
+      "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",
@@ -3283,7 +3294,8 @@
     },
     "contentRow": {
       "dismissCreationWarning": "關閉工作區建立警告",
-      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。"
+      "setupNeedsNewerOrca": "已核准設定。在此執行它需要更新的版本。",
+      "dismissSetupUpdateNotice": "關閉更新提示"
     },
     "diffLineRow": {
       "addNoteLabel": "在第 {{line}} 行新增備註",
@@ -5465,6 +5477,7 @@
       "repositoryServer": "執行此儲存庫的伺服器"
     },
     "trackerAccount": {
+      "destinationChanged": "儲存此帳號的電腦已變更。請重新開啟設定以確認新目標。",
       "destinationUnconfirmed": "無法確認由哪台電腦儲存此帳號。請重新連線後再試一次。"
     }
   },
@@ -5522,7 +5535,7 @@
       "downloadingLatestApp": "正在下載最新版應用程式",
       "hostProfileUnreadable": "裝置無法讀取此主機的資料。請重試。",
       "isolationUnavailable": "此裝置的 WebView 版本過舊，無法安全開啟工作區。",
-      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 101 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
+      "isolationUnavailableAndroid": "Orca 需要 Android System WebView 或 Chrome 99 以上版本。請從 Play 商店更新，或在「開發人員選項」>「WebView 實作」中選擇較新的版本。",
       "webViewInUse": "此裝置使用的是 {{name}} {{version}}。",
       "openingWorkspace": "正在開啟工作區",
       "renderProcessGone": "工作區已停止回應。",
@@ -5542,7 +5555,6 @@
       "automaticName": "自動命名",
       "existing": "現有分支",
       "existingHint": "新提交會加入此分支。",
-      "hostUpdateRequired": "請更新工作區主機上的 Orca，才能重複使用分支或明確選擇建立獨立分支。",
       "newHint": "建立新的本機分支",
       "newName": "新分支名稱",
       "title": "此工作樹的分支"
@@ -6551,6 +6563,14 @@
         "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
         "made": "新增了這個項目",
         "linked": "連結了 {{links}}",
+        "openChat": "打開聊天",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "waitExpired": "等待 {{name}} 未喚醒即已過期",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止時間喚醒",
+        "waitWoke": "等待 {{name}} 已喚醒",
+        "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
+        "setWait": "設定了等待 {{name}}",
+        "onPr": "PR #{{number}}",
         "workerStarted": "工作者已開始：",
         "workerFailed": "工作者已停止：",
         "workerFinished": "工作者已完成：",
@@ -6595,7 +6615,7 @@
         "fileOutside": "{{path}} 不在這個機器人的資料夾內",
         "automation": "自動化",
         "automationOn": "會為此項目喚醒代理程式",
-        "automationEnded": "已結束"
+        "watchingPr": "正在關注 PR #{{number}}"
       },
       "open": {
         "failed": "無法開啟這個項目。",
@@ -7086,6 +7106,7 @@
       "signInMissing": "{{agent}} 未登入",
       "signInHeld": "由 {{agent}} 保管",
       "wontStart": "無法啟動",
+      "keyMissing": "找不到已儲存的金鑰",
       "unconfirmed": "未確認",
       "checkAgain": "再次檢查",
       "uses": "使用",
@@ -7253,6 +7274,7 @@
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "slackUnavailable": "Slack 未回應。請重試。",
         "slackRefused": "Slack 拒絕設定該應用程式。",
+        "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此機器人。請過一分鐘後重試。",
         "wrongWorkspace": "此機器人的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
         "notInstalled": "請先將此機器人新增到 Slack。",
@@ -8256,7 +8278,6 @@
     "fromPlugins": "來自外掛",
     "inYourAgents": "在你的代理程式中",
     "needsSignIn": "需要登入",
-    "wontStart": "無法啟動",
     "signIn": "登入",
     "projectsOnly": "僅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8306,8 +8327,7 @@
     "workspacesCount": "{{count}} 個工作區",
     "workspacesAllButCount": "全部（排除 {{count}} 個）",
     "headerMissing": "請填寫 {{header}} 才能新增此伺服器。",
-    "servers": "伺服器",
-    "unreadable": "無法開啟已儲存的登入或金鑰。請重新登入。"
+    "servers": "伺服器"
   },
   "hostFolders": {
     "chooseFolderTitle": "選擇資料夾",

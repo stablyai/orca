@@ -15,6 +15,7 @@ import {
   nativeChatTurnFoldRow
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatRowRendersContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
 import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
@@ -30,7 +31,10 @@ import {
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
 import { nativeChatTranscriptWorkRuns } from '../../tools/runs/native-chat-transcript-work-runs'
 import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
-import { markNativeChatActivityJoins } from './native-chat-activity-row-joins'
+import {
+  markNativeChatActivityJoins,
+  markNativeChatTurnContinuations
+} from './native-chat-activity-row-joins'
 import {
   nativeChatAgentRowHasImages,
   nativeChatAgentRowWords
@@ -146,7 +150,8 @@ export function buildNativeChatTranscript(
     lifecycleWorking,
     subagentHeads = NO_SUBAGENT_HEADS,
     liveReasoningId = null,
-    forkOffer
+    forkOffer,
+    usageLimitNoticeDraws
   } = input
   const settledTurnKeys = new Set(
     Object.entries(turnStatuses.completedByTurn)
@@ -239,6 +244,7 @@ export function buildNativeChatTranscript(
       (!folded &&
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
+        drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         message.id !== liveReasoningId)
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
@@ -321,22 +327,7 @@ export function buildNativeChatTranscript(
   if (latestResponse?.kind === 'message' && !undrawn.inLaterTurn(latestResponse)) {
     latestResponse.latestResponse = true
   }
-  for (let index = 0; index < drawn.length - 1; index += 1) {
-    const slot = drawn[index]!
-    const next = drawn[index + 1]!
-    if (
-      slot.kind === 'message' &&
-      next.kind === 'message' &&
-      slot.turnKey !== undefined &&
-      next.turnKey === slot.turnKey &&
-      // The agent's own next step, not a notice or task row that trails its answer.
-      (next.message.role === 'assistant' || next.message.role === 'reasoning') &&
-      next.drawsMessage &&
-      next.leaving !== 'row'
-    ) {
-      slot.continuesTurn = true
-    }
-  }
+  markNativeChatTurnContinuations(drawn)
   markNativeChatResponseActionsHang(drawn, typography)
   markNativeChatActivityJoins(drawn, typography)
   markNativeChatBarsOverCompaction(drawn, typography)

@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
 import { ALargeSmall, Columns2, SquareChevronRight } from 'lucide-react-native'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
@@ -23,6 +24,7 @@ type Props = {
 export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const hostUpdateLine = useHostUpdateToast().message
   const {
     isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
@@ -117,7 +119,8 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
         hostCapabilities: controller.hostCapabilities
       }),
       onDismiss: () => setShowHeaderMoreActions(false),
-      onContinue: (continuation) => void continueMobileTerminalInChat(controller, continuation),
+      onContinue: (continuation) =>
+        void continueMobileTerminalInChat(controller, continuation, hostUpdateLine),
       t
     }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
   ]
