@@ -1,7 +1,7 @@
 // 32 MiB: one checkpoint pass never copies more than this for bulk writes.
 export const JOURNAL_WAL_BACKPRESSURE_FRAMES = 8_192
-/** Send-critical writes pass WAL pressure up to this hard ceiling, so their WAL growth stays bounded. */
-export const JOURNAL_WAL_URGENT_FRAMES = 2 * JOURNAL_WAL_BACKPRESSURE_FRAMES
+/** Send-critical writes pass WAL pressure up to this hard ceiling (128 MiB, unchanged), so a send never waits on bulk pacing. */
+export const JOURNAL_WAL_URGENT_FRAMES = 32_768
 
 export type JournalWalState = {
   stopped: boolean
