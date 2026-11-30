@@ -28,6 +28,7 @@ describe('ACP private temp folders', () => {
     await mkdir(join(dataRoot, folder('kept-chat')), { recursive: true })
     // The kept agent's socket and files stay through the next run's sweep.
     await writeFile(join(dataRoot, folder('kept-chat'), 'agent.sock'), '')
+    await writeFile(join(dataRoot, folder('kept-chat'), '.orca-chat'), 'kept-chat')
     for (const name of [folder('deleted-chat'), 'run-AbCdEf', 'ab12cd34ef-0a0b0c']) {
       await mkdir(join(dataRoot, name))
     }
@@ -44,7 +45,10 @@ describe('ACP private temp folders', () => {
       const left = new Set([...(await readdir(dataRoot)), ...(await readdir(root))])
       expect([...left].sort()).toEqual([folder('kept-chat')])
     })
-    expect(await readdir(join(dataRoot, folder('kept-chat')))).toEqual(['agent.sock'])
+    expect((await readdir(join(dataRoot, folder('kept-chat')))).sort()).toEqual([
+      '.orca-chat',
+      'agent.sock'
+    ])
     // A fresh spawn of the chat starts in its emptied folder.
     await mkdir(temp.env.TMPDIR, { recursive: true })
     await writeFile(join(temp.env.TMPDIR, 'stale.sock'), '')

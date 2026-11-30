@@ -73,7 +73,7 @@ export function answerProviderRelayRequest(
     case 'relayClose':
       return relays.close(relayId, payload.grace).then(() => ({}))
     case 'relayList':
-      return Promise.resolve({ ...relays.list(), ...instance })
+      return Promise.resolve({ ...relays.list(payload.chatKeys), ...instance })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))
   }

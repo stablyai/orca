@@ -113,7 +113,10 @@ async function sweepRunFolders(root: string, logger?: StructuredAgentSessionLogg
   const gone = listed?.filter(
     (name) => !CHAT_FOLDER.test(name) && !madeThisRun.get(root)?.has(name)
   )
-  await Promise.allSettled((gone ?? []).map((name) => removeFolder(join(root, name), logger)))
+  // One at a time: a background cleanup never floods the disk.
+  for (const name of gone ?? []) {
+    await removeFolder(join(root, name), logger)
+  }
   return listed !== null
 }
 
@@ -125,13 +128,22 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
   if (!chats?.length) {
     return chats !== undefined
   }
-  const running = await providerRelayRunningChats()
+  // Each folder names its chat, so the daemons are asked about those chats alone. One with no
+  // name never got as far as its agent's spawn.
+  const owners = new Map<string, string | null>()
+  for (const name of chats.filter((each) => !liveLaunch(root, each))) {
+    owners.set(name, await readFile(join(root, name, OWNER_FILE), 'utf8').catch(() => null))
+  }
+  const named = [...new Set([...owners.values()].filter((owner) => owner !== null))]
+  const running = await providerRelayRunningChats(named)
   if (!running) {
     return false
   }
-  const kept = new Set([...running].map(chatFolderName))
+  const kept = new Set(
+    [...owners].flatMap(([name, owner]) => (owner && running.has(owner) ? [name] : []))
+  )
   // One removal at a time: a background sweep never floods the disk.
-  for (const name of chats) {
+  for (const name of owners.keys()) {
     if (kept.has(name) || liveLaunch(root, name)) {
       continue
     }

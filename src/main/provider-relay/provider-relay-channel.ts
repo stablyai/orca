@@ -181,8 +181,17 @@ export class ProviderRelayChannel {
     )
   }
 
-  list(timeoutMs = RELAY_REQUEST_TIMEOUT_MS): Promise<ProviderRelayListResult> {
-    return this.client.request('relayList', undefined, timeoutMs)
+  /** `filter.chatKeys` asks for those chats' relays alone; a daemon from before the filter lists
+   *  them all, so a caller still picks its chats out of the answer. */
+  list(
+    timeoutMs = RELAY_REQUEST_TIMEOUT_MS,
+    filter?: { chatKeys: readonly string[] }
+  ): Promise<ProviderRelayListResult> {
+    return this.client.request(
+      'relayList',
+      filter ? { chatKeys: filter.chatKeys } : undefined,
+      timeoutMs
+    )
   }
 
   private listen(): void {

@@ -1,3 +1,4 @@
+import { ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -43,6 +44,7 @@ type RelayHostOptions = {
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
+  private readonly byChat = new ProviderRelayChatIndex<ProviderRelay>()
   private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>((relay) => {
     if (!relay.live) {
       this.remove(relay)
@@ -164,7 +166,7 @@ export class ProviderRelayHost {
     this.toolRelayFront?.kept.keep(relayId, chatKey, toolGrants)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.configure(keep)
-    this.relays.set(relayId, relay)
+    this.relays.set(relayId, this.byChat.add(relay))
     await managed.child.ready?.catch(() => {})
     // Shutdown during the launch closes this agent; the caller must not be told it runs.
     if (this.disposed || !this.options.acceptsWork()) {
@@ -261,12 +263,12 @@ export class ProviderRelayHost {
     await this.requireRelay(relayId).detach(clientId, readProviderRelayDetachPolicy(policy))
   }
 
-  list(): ProviderRelayListResult {
-    const kept = this.toolRelayFront?.kept
+  /** `chatKeys`: only those chats' relays (an app from before the filter sends none). */
+  list(chatKeys?: unknown): ProviderRelayListResult {
     return {
-      relays: [...this.relays.values()].map((relay) =>
+      relays: (this.byChat.pick(chatKeys) ?? [...this.relays.values()]).map((relay) =>
         // Its tools answer only through this start's front, which an older app can't serve.
-        kept?.holds(relay.relayId)
+        this.toolRelayFront?.kept.holds(relay.relayId)
           ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
           : relay.info()
       )
@@ -320,6 +322,7 @@ export class ProviderRelayHost {
     this.toolRelayFront?.forgetKept(relay.relayId)
     if (this.registered(relay)) {
       this.relays.delete(relay.relayId)
+      this.byChat.remove(relay)
       void relay.dispose()
       this.options.onLiveCountChanged()
     }

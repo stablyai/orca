@@ -1,14 +1,16 @@
 // Guards PR #52840: the daemon inventories that kept agy chats ask for stay a fixed number per
 // period, however many chats, holds or launches there are.
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 
-const runningChats = vi.fn(async (): Promise<ReadonlySet<string> | null> => new Set())
+const runningChats = vi.fn(
+  async (_chatKeys: readonly string[]): Promise<ReadonlySet<string> | null> => new Set()
+)
 vi.mock('../provider-relay/provider-relay-running-chats', () => ({
-  providerRelayRunningChats: () => runningChats()
+  providerRelayRunningChats: (chatKeys: readonly string[]) => runningChats(chatKeys)
 }))
 
 const { AgyAccountSelection } = await import('./agy-account-selection')
@@ -55,6 +57,8 @@ describe('unproven agy exits', () => {
       }
       await vi.advanceTimersByTimeAsync(2 * MINUTE)
       expect(runningChats).toHaveBeenCalledTimes(1)
+      // The daemons are asked about the held chats alone, never every relay they run.
+      expect(runningChats.mock.calls[0][0]).toHaveLength(chats)
       await vi.advanceTimersByTimeAsync(2 * MINUTE)
       expect(runningChats).toHaveBeenCalledTimes(2)
       // Each chat's next agy ends its hold; the last one stops the rechecks.
@@ -77,9 +81,9 @@ describe('chat temp folder sweeps', () => {
       const data = await mkdtemp(join(tmpdir(), 'agy-sweep-'))
       const dataRoot = join(data, 'acp-temp', 'antigravity')
       // An earlier run's agent the daemons still list keeps a sweep from finishing.
-      await mkdir(join(dataRoot, nativeChatScratchFolderName('kept-chat').slice(0, 16)), {
-        recursive: true
-      })
+      const keptFolder = join(dataRoot, nativeChatScratchFolderName('kept-chat').slice(0, 16))
+      await mkdir(keptFolder, { recursive: true })
+      await writeFile(join(keptFolder, '.orca-chat'), 'kept-chat')
       runningChats.mockImplementation(async () => new Set(['kept-chat']))
       const launch = (sessionId: string) =>
         acpPrivateTempConnect(
@@ -90,6 +94,8 @@ describe('chat temp folder sweeps', () => {
       // Only the root holding chat folders asks; a short-path root of its own holds none.
       const first = await launch(`launch-${launches}-0`)
       await vi.waitFor(() => expect(runningChats).toHaveBeenCalledTimes(1))
+      // Asked about the one earlier chat, whatever else the daemons run.
+      expect(runningChats.mock.calls[0][0]).toEqual(['kept-chat'])
       for (let index = 1; index < launches; index++) {
         await launch(`launch-${launches}-${index}`)
       }

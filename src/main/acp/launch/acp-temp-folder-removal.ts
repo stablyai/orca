@@ -8,11 +8,12 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 async function makeWritable(path: string): Promise<void> {
   await chmod(path, 0o700)
   const entries = await readdir(path, { withFileTypes: true })
-  await Promise.all(
-    entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => makeWritable(join(path, entry.name)).catch(() => undefined))
-  )
+  // One directory at a time, so a deep tree never opens a promise per folder at once.
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      await makeWritable(join(path, entry.name)).catch(() => undefined)
+    }
+  }
 }
 
 const removeTree = (path: string) => rm(path, { recursive: true, force: true })

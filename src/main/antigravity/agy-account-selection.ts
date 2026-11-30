@@ -157,7 +157,7 @@ export class AgyAccountSelection {
       this.rechecking = true
       // Only holds from before the lists were asked for: a later one may be missing from them.
       const asked = [...this.unproven]
-      void providerRelayRunningChats()
+      void providerRelayRunningChats(asked.map(([chat]) => chat))
         .catch(() => null)
         .then((running) => {
           this.rechecking = false

@@ -1,0 +1,32 @@
+// The daemon's relays by chat, so a list asked for a few chats never walks every relay.
+
+/** At most this many chats per filtered list; an app asks for more in further lists. */
+export const MAX_LISTED_CHAT_KEYS = 1_024
+
+export class ProviderRelayChatIndex<Relay extends { readonly chatKey: string }> {
+  private readonly byChat = new Map<string, Set<Relay>>()
+
+  add(relay: Relay): Relay {
+    const relays = this.byChat.get(relay.chatKey) ?? new Set<Relay>()
+    relays.add(relay)
+    this.byChat.set(relay.chatKey, relays)
+    return relay
+  }
+
+  remove(relay: Relay): void {
+    const relays = this.byChat.get(relay.chatKey)
+    relays?.delete(relay)
+    if (relays?.size === 0) {
+      this.byChat.delete(relay.chatKey)
+    }
+  }
+
+  /** The relays of the named chats; null when the request names none it can read (list them all). */
+  pick(chatKeys: unknown): Relay[] | null {
+    if (!Array.isArray(chatKeys) || chatKeys.length > MAX_LISTED_CHAT_KEYS) {
+      return null
+    }
+    const keys = new Set(chatKeys.filter((key): key is string => typeof key === 'string'))
+    return [...keys].flatMap((key) => [...(this.byChat.get(key) ?? [])])
+  }
+}
