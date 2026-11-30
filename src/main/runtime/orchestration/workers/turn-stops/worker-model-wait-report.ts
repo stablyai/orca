@@ -26,7 +26,7 @@ export type WorkerModelWaitNotice = {
   afterTool?: boolean
   /** When that tool call returned, when known. */
   toolReturnedAt?: number
-  /** A chat's journal head at the notice: a watch begun over the same head after a restart is told. */
+  /** A chat's journal head at the notice: a watch begun over the same head after a restart is not told again. */
   journalHead?: string
 }
 

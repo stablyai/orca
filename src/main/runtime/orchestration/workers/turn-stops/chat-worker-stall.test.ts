@@ -43,7 +43,16 @@ function chatWorker() {
       return () => {}
     },
     item: async (_sessionId, itemId) => rows.get(itemId) ?? null,
-    head: async () => ({ epoch: 'epoch-1', sequence: head })
+    head: async () => {
+      const turn = rows.get('turn-1')
+      return {
+        cursor: { epoch: 'epoch-1', sequence: head },
+        latestTurn:
+          turn?.body.kind === 'turn'
+            ? { itemId: turn.itemId, observedAt: turn.observedAt, turn: turn.body }
+            : null
+      }
+    }
   }
   let sequence = 0
   const write = async (itemId: string, body: AgentJournalItemBody) => {
@@ -215,6 +224,28 @@ it('keys a stall on the same tool live and after a restart when a parallel call 
   after.observe(SESSION, 'working')
   await vi.advanceTimersByTimeAsync(30 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
+  after.dispose()
+  worker.db.close()
+})
+
+it('labels no stall after a restart while a parallel call begun before it may still run', async () => {
+  const worker = chatWorker()
+  openDispatch(worker.db, worker.run.id)
+  const before = worker.watch()
+  before.observe(SESSION, 'working')
+  await worker.write('turn-1', turnRow)
+  await worker.write('tool-a', toolCall('running'))
+  await worker.write('tool-b', toolCall('running'))
+  before.dispose()
+  await vi.advanceTimersByTimeAsync(MINUTE)
+
+  // After the restart B finishes while A runs on, unseen by the new watch.
+  const after = worker.watch()
+  after.observe(SESSION, 'working')
+  await worker.write('tool-b', toolCall('completed'))
+  await vi.advanceTimersByTimeAsync(12 * MINUTE)
+  const stalls = worker.mail().filter((m) => m.subject === 'Worker looks stuck after a tool call')
+  expect(stalls).toEqual([])
   after.dispose()
   worker.db.close()
 })

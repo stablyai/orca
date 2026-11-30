@@ -99,7 +99,18 @@ function stalledStretch(): TerminalModelWait {
     stillWaiting: () => true,
     toolSeenRunning: () => {},
     // No transcriptPath, so the transcript is never read: the generic wording, as before.
-    firstTranscriptLook: () => true
+    ...transcriptAnswer()
+  }
+}
+
+/** As the hook server keeps it: the stretch's one transcript read, for its later looks. */
+function transcriptAnswer(): Pick<TerminalModelWait, 'toolReturn' | 'setToolReturn'> {
+  let known: number | null | undefined
+  return {
+    toolReturn: () => known,
+    setToolReturn: (at) => {
+      known = at
+    }
   }
 }
 
@@ -275,7 +286,10 @@ it('tells a terminal Claude stall after a proven tool return once, and not again
     ]
     writeFileSync(transcriptPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
     const watcher = observer(db, FRAMES[2].screen)
-    await observeStalledStretch(watcher, { ...stalledStretch(), transcriptPath })
+    const stretch = { ...stalledStretch(), transcriptPath }
+    await observeStalledStretch(watcher, stretch)
+    // The next look ten minutes on is the same stall.
+    await observeStalledStretch(watcher, stretch)
     const [stall, ...rest] = db.getUnreadRunMailbox(runId, 100, ['escalation'])
     expect(rest).toEqual([])
     expect(stall.subject).toBe('Worker looks stuck after a tool call')

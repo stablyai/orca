@@ -19,8 +19,9 @@ export type TerminalModelWait = {
   toolSeenRunning: () => void
   /** The lead Claude's transcript, as its last hook named it. */
   transcriptPath?: string
-  /** True once per stretch: a repeat look's notice is already in mail, so it needs no read. */
-  firstTranscriptLook: () => boolean
+  /** The stretch's transcript answer, once read: a repeat look keys its notice the same way. */
+  toolReturn: () => number | null | undefined
+  setToolReturn: (at: number | null) => void
 }
 
 export const TERMINAL_MODEL_WAIT_MS = 10 * 60_000
@@ -32,8 +33,8 @@ type PaneModelWait = {
   /** The lead's Claude session: a nested `claude -p` in its Bash tool shares the pane key. */
   session?: string
   transcriptPath?: string
-  /** The stretch (its `since`) whose transcript was read. */
-  transcriptReadSince?: number
+  /** The transcript's answer for the stretch (its `since`) that read it. */
+  toolReturn?: { since: number; at: number | null }
 }
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
@@ -124,7 +125,10 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
         row.payload.state === 'working'
       ) {
         // A tool begun before the restart sent its PreToolUse to the old server: the screen decides.
-        this.startModelWait(paneKey, now).tools.add('')
+        const wait = this.startModelWait(paneKey, now)
+        wait.tools.add('')
+        // The stalled stream sends no hook to name it, and its transcript keys a told stall.
+        wait.transcriptPath = row.providerSession?.transcriptPath ?? wait.transcriptPath
       }
     }
   }
@@ -232,10 +236,9 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
             wait.since = Date.now()
           },
           ...(wait.transcriptPath ? { transcriptPath: wait.transcriptPath } : {}),
-          firstTranscriptLook: () => {
-            const first = wait.transcriptReadSince !== wait.since
-            wait.transcriptReadSince = wait.since
-            return first
+          toolReturn: () => (wait.toolReturn?.since === since ? wait.toolReturn.at : undefined),
+          setToolReturn: (at) => {
+            wait.toolReturn = { since, at }
           }
         }).catch(() => false)
       : false

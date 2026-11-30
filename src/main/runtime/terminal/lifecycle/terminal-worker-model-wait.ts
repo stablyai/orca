@@ -90,19 +90,25 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
   }
 }
 
-/** When the last tool returned, only if the transcript shows no request since, for the whole wait. */
+/** When the last tool returned, only if the transcript shows no request since: read once a stretch. */
 async function toolReturnWithoutRequest(
   wait: TerminalModelWait,
   screen: readonly string[]
 ): Promise<number | null> {
-  if (!wait.transcriptPath || claudeCompactingOnScreen(screen) || !wait.firstTranscriptLook()) {
+  const known = wait.toolReturn()
+  if (known !== undefined) {
+    return known
+  }
+  if (!wait.transcriptPath || claudeCompactingOnScreen(screen)) {
     return null
   }
-  return readClaudeToolReturnWithoutRequest({
+  const at = await readClaudeToolReturnWithoutRequest({
     transcriptPath: wait.transcriptPath,
     quietMs: WORKER_MODEL_WAIT_MS,
     stillWanted: wait.stillWaiting
   })
+  wait.setToolReturn(at)
+  return at
 }
 
 function grew(before: readonly string[], after: readonly string[]): boolean {
