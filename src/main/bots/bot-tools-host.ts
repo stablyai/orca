@@ -335,9 +335,8 @@ export async function updateBotTool(
       if (!previous) {
         throw new BotFailureError('toolGone')
       }
-      updated = resolveBotToolInput(input, withSavedBotToolHeaders(cli.folder, previous))
-      const replacement = updated
-      return servers.map((server) => (server.name === name ? replacement : server))
+      const replacement = resolveBotToolInput(input, withSavedBotToolHeaders(cli.folder, previous))
+      return servers.map((server) => (server.name === name ? (updated = replacement) : server))
     },
     version,
     { from: name, to: input.name }
