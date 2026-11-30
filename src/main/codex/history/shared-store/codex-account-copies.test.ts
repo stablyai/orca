@@ -24,7 +24,7 @@ import { runCodexAccountCopiesRequest } from './codex-account-copies-requests'
 import { listCodexAccountCopies } from './codex-account-copies'
 import { compareTrashedCopies } from './codex-account-copies-delete'
 import { originalHoldsCopy } from './codex-account-copy-content'
-import { stopCopiesWorker } from './codex-account-copies-worker'
+import { stopCopiesWorker, type CodexAccountCopiesWorker } from './codex-account-copies-worker'
 import {
   addKeptCopies,
   foldKeptCopies,
@@ -439,8 +439,8 @@ describe('cleanUpCodexAccountCopies', () => {
   })
 
   it('stops without waiting on a worker thread that never exits, unless a move holds the lock', async () => {
-    const worker = {
-      call: async () => ({ ok: true }) as never,
+    const worker: CodexAccountCopiesWorker = {
+      call: async () => ({ ok: false, message: 'not called' }),
       stop: () => new Promise<void>(() => {})
     }
     let stopped = false
