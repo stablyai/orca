@@ -128,7 +128,7 @@ const except: AutomationEventTrigger[] = [
     event: 'issue_moved',
     in: ['ENG'],
     exceptFrom: ['u-svc'],
-    names: { 'u-svc': 'Deploy Bot' }
+    names: { 'u-svc': 'Release Service' }
   },
   {
     id: 'except-2',
@@ -137,7 +137,7 @@ const except: AutomationEventTrigger[] = [
     in: ['ENG'],
     from: ['u-nora', 'u-svc'],
     exceptFrom: ['u-svc'],
-    names: { 'u-nora': 'Nora', 'u-svc': 'Deploy Bot' }
+    names: { 'u-nora': 'Nora', 'u-svc': 'Release Service' }
   },
   { id: 'except-3', source: 'linear', event: 'assigned', exceptFrom: ['u-svc', 'u-ci'] }
 ]

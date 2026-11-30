@@ -1,5 +1,5 @@
-// A rule's `from` and `exceptFrom` as each source's user ids. What a person or bot wrote (@name, a name, or an id) is
-// looked up among the people the bot's connector sees, through Orca Cloud.
+// A rule's `from` and `exceptFrom` as each source's user ids. What a person or bot wrote (@name, a
+// name, or an id) is looked up among the people the bot's connector sees, through Orca Cloud.
 import {
   isConnectorTrigger,
   rulePeople,

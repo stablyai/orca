@@ -117,9 +117,9 @@ describe('--on trigger specs', () => {
   it('takes except= people beside from=, round-trips, and keeps the id of a rule without it', () => {
     const plain = parseAutomationEventTrigger('linear.issue_moved in=ENG from=@sam')
     const narrowed = parseAutomationEventTrigger(
-      'linear.issue_moved in=ENG from=@sam except=@deploy-bot,@ci'
+      'linear.issue_moved in=ENG from=@sam except=@release-service,@ci'
     )
-    expect(narrowed).toMatchObject({ from: ['@sam'], exceptFrom: ['@ci', '@deploy-bot'] })
+    expect(narrowed).toMatchObject({ from: ['@sam'], exceptFrom: ['@ci', '@release-service'] })
     expect(narrowed.id).not.toBe(plain.id)
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(narrowed))).toEqual(narrowed)
     expect(plain.id).toBe(parseAutomationEventTrigger('linear.issue_moved in=ENG from=@sam').id)

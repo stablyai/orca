@@ -171,8 +171,8 @@ export type TriggerBot = Pick<BotAskers, 'ownerUserId'> & { botUserId: string }
 
 /**
  * The one matcher, used by the cloud and by the machine for events it reads itself. Who did it
- * matters only as the rule's `from` and `exceptFrom` say: the bot never starts itself, and each source checks that
- * the owner can see the place and skips other bots.
+ * matters only as the rule's `from` and `exceptFrom` say: the bot never starts itself, and each
+ * source checks that the owner can see the place and skips other bots.
  */
 const sameName = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
 
