@@ -123,7 +123,7 @@ export class BotWorkStore {
       .prepare(
         `SELECT work.* FROM bot_work AS work
          WHERE work.bot_id = ? AND work.closed_at IS NOT NULL AND work.forgotten = 0
-           AND work.close_reason IN ('stopped', 'start_failed', 'workspace_gone')
+           AND work.close_reason IN ('stopped', 'start_failed', 'workspace_gone', 'task_gone')
            AND NOT EXISTS (
              SELECT 1 FROM bot_work AS reset
              WHERE reset.bot_id = work.bot_id AND reset.source = work.source

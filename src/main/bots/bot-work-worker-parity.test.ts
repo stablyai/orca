@@ -133,6 +133,33 @@ describe('the work record through the bots DB worker', () => {
     expect(rows.filter((row) => row.current)).toHaveLength(1)
   })
 
+  it('keeps the recorded dispatch visible until forgotten when the worker is gone', async () => {
+    const work = workerBotWork(storePath())
+    opened.push(work)
+    const turn = { botId: 'bot-1', address: THREAD }
+    await work.store.makeCurrent({ ...turn, ...start('gone-dispatch') }, 1)
+    const record = new BotWorkRecord({
+      store: () => work.store,
+      workers: async (ids) => new Map(ids.map((id) => [id, null])),
+      workspaces: () => async () => null,
+      conversationTitle: () => null,
+      turnAddress: async () => turn
+    })
+
+    expect(await record.list('bot-1')).toEqual([])
+    expect(await record.list('bot-1', true)).toEqual([
+      expect.objectContaining({
+        dispatchId: 'gone-dispatch',
+        closedAt: expect.any(Number),
+        state: null,
+        pr: null
+      })
+    ])
+    record.handedOver('slack-chat', { origin: 'connector' })
+    expect(await record.forget('slack-chat')).toBe(true)
+    expect(await record.list('bot-1', true)).toEqual([])
+  })
+
   it('lists work as history once when it closes during the live listing', async () => {
     const work = workerBotWork(storePath())
     opened.push(work)

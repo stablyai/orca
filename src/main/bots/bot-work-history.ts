@@ -1,5 +1,7 @@
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import { ownPullRequest } from './bot-work-pr-match'
+import { WORKSPACE_READ_CONCURRENCY } from './bot-work-row-read'
 import { cleanBotWorkText } from './bot-work-turn-note'
 import type { BotWorkCheck, BotWorkRecordDeps } from './bot-work-types'
 
@@ -41,8 +43,7 @@ export async function readBotWorkHistory(
   }
   const workers = await deps.workers(rows.map((row) => row.dispatchId)).catch(() => null)
   const readWorkspace = deps.workspaces()
-  const items: BotWorkerSummary[] = []
-  for (const row of rows) {
+  return mapWithConcurrency(rows, WORKSPACE_READ_CONCURRENCY, async (row) => {
     const read = workers?.get(row.dispatchId)
     // Never attribute a later retry's state or PR to an older closed record.
     const worker = read?.dispatchId === row.dispatchId && read.host === row.host ? read : null
@@ -60,7 +61,6 @@ export async function readBotWorkHistory(
             ? 'failed'
             : null
     }
-    items.push(item)
-  }
-  return items
+    return item
+  })
 }
