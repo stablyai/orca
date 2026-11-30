@@ -31,6 +31,11 @@ export class PiRpcDialogCallbacks {
     this.subagents = new PiRpcSubagents(onChildWork)
   }
 
+  /** Subagents the roster still shows running. */
+  liveSubagents(): string[] {
+    return this.subagents.liveIds()
+  }
+
   /** The child exited: its dialogs and any probe awaiting an answer can never be answered. */
   close(): void {
     this.cancelAll()
@@ -56,6 +61,10 @@ export class PiRpcDialogCallbacks {
       return
     }
     const key = String(presentation.id)
+    // A kept agent's waiting dialog is sent again on reattach; the row already shows it.
+    if (this.pending.get(key)?.presentation.id === presentation.id) {
+      return
+    }
     const bytes = Buffer.byteLength(JSON.stringify(presentation.body))
     if (
       this.pending.has(key) ||

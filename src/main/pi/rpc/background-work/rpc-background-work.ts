@@ -17,6 +17,8 @@ export class PiRpcBackgroundWork {
   private probe: { nonce: string; settle: (answer: AgentSessionIdleConfirmation) => void } | null =
     null
   private outstanding: Promise<AgentSessionIdleConfirmation> | null = null
+  /** The bridge's latest answer; null before any probe. */
+  private lastAnswer: AgentSessionIdleConfirmation | null = null
 
   /** A null folder means Orca launched this child without the bridge: unprotected, as before. */
   constructor(private readonly directory: string | null) {}
@@ -46,6 +48,11 @@ export class PiRpcBackgroundWork {
     return true
   }
 
+  /** The last probe found work, or couldn't tell: a kept agent's daemon must not idle-stop it. */
+  get heldWork(): boolean {
+    return this.instance !== null && this.lastAnswer !== null && this.lastAnswer !== 'idle'
+  }
+
   /** Only a fresh answer from the current instance proves idleness; silence never does. */
   confirmIdle(): Promise<AgentSessionIdleConfirmation> {
     if (!this.directory) {
@@ -54,9 +61,11 @@ export class PiRpcBackgroundWork {
     if (!this.instance) {
       return Promise.resolve('unknown')
     }
-    this.outstanding ??= this.ask(this.directory, this.instance).finally(() => {
-      this.outstanding = null
-    })
+    this.outstanding ??= this.ask(this.directory, this.instance)
+      .then((answer) => (this.lastAnswer = answer))
+      .finally(() => {
+        this.outstanding = null
+      })
     return this.outstanding
   }
 

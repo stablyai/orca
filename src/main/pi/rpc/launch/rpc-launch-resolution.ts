@@ -58,6 +58,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   lineage?: readonly string[]
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
+  /** A token this app's tool relay issued for this run ends with it, so the agent does too. */
+  appBoundGrants?: true
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -214,7 +216,7 @@ export function piRpcLaunchPart(
       : undefined
     const tools = piToolLimit(basis.readOnly, launchVersion)
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
-    const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
+    const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd, relays: true })
     const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
     if (deps.managedExtensionsEnabled?.()) {
@@ -258,6 +260,7 @@ export function piRpcLaunchPart(
               }
             }
           : {}),
+        ...(botTools.appBound ? { appBoundGrants: true as const } : {}),
         ...(launchVersion.status === 'ready' &&
         hasReachedAppVersion(launchVersion.version, PI_SHRINKS_EVERY_IMAGE_VERSION)
           ? { shrinksImages: true as const }

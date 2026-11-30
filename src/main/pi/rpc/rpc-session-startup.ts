@@ -42,7 +42,9 @@ export class PiRpcSessionStartup {
 
   async run(
     launch: PiRpcResolvedLaunch,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** A kept agent: its output since the last ack replays, so history is never imported too. */
+    kept = false
   ): Promise<StructuredAgentSessionProviderOpenResult> {
     const answer = await this.wait(
       this.connection.request('get_state', {}, { timeoutMs: null }),
@@ -63,20 +65,23 @@ export class PiRpcSessionStartup {
     this.setState(state)
     // Replacement sessions cannot inherit the prior conversation's history claim.
     const continued = launch.sessionFile !== undefined || launch.forkFile !== undefined
-    const history = await this.wait(
-      catchUpPiSession({
-        connection: this.connection,
-        sessionId: this.input.identity.sessionId,
-        sessionFile: state.sessionFile,
-        lineage: new Set([...(launch.lineage ?? []), state.sessionFile]),
-        claim: continued ? decodePiHistoryClaim(launch.previous?.handle.resumeCursor) : null,
-        sink: this.input.events,
-        signal,
-        assertCurrent: () => this.assertLive(signal),
-        logger: this.deps.logger
-      }),
-      signal
-    )
+    const claim = continued ? decodePiHistoryClaim(launch.previous?.handle.resumeCursor) : null
+    const history = kept
+      ? { claim, current: false }
+      : await this.wait(
+          catchUpPiSession({
+            connection: this.connection,
+            sessionId: this.input.identity.sessionId,
+            sessionFile: state.sessionFile,
+            lineage: new Set([...(launch.lineage ?? []), state.sessionFile]),
+            claim,
+            sink: this.input.events,
+            signal,
+            assertCurrent: () => this.assertLive(signal),
+            logger: this.deps.logger
+          }),
+          signal
+        )
     this.assertLive(signal)
     if (history.current) {
       this.historyAnchor = { entry: history.claim?.entry ?? null }

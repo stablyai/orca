@@ -19,7 +19,8 @@ export type JsonlRpcRequestOptions = {
 }
 
 // Pi echoes opaque ids before the response payload; the category survives its waiter's timeout.
-const OVERSIZED_REPLY_HEAD = /^\{"id":"(orca-optional-([1-9]\d*))","type":"response"(?=[,}])/
+const OVERSIZED_REPLY_HEAD =
+  /^\{"id":"(orca-optional-(?:([0-9a-f]+)-)?([1-9]\d*))","type":"response"(?=[,}])/
 
 /**
  * Only an issued optional reply can be dropped alone. Complete-queue loss may also omit
@@ -27,13 +28,19 @@ const OVERSIZED_REPLY_HEAD = /^\{"id":"(orca-optional-([1-9]\d*))","type":"respo
  */
 function oversizedReplyRequest(
   rejected: Extract<NdjsonRejectedRecord, { kind: 'line-too-long' }>,
+  idScope: string,
   highestOptionalAssigned: number
-): string | null {
+): string | 'foreign' | null {
   const head = OVERSIZED_REPLY_HEAD.exec(rejected.prefix)
   if (!head || rejected.droppedCompleteRecords) {
     return null
   }
-  const number = Number(head[2])
+  // An earlier app's optional read (its scope, or none before scopes), answered after its agent was
+  // kept: no request of this peer's.
+  if (head[2] !== idScope) {
+    return 'foreign'
+  }
+  const number = Number(head[3])
   return Number.isSafeInteger(number) && number <= highestOptionalAssigned ? head[1] : null
 }
 
@@ -54,6 +61,8 @@ function oversizedEventType(
 }
 
 type JsonlRpcOversizedRecordTarget = {
+  /** This peer's id scope; an earlier app's oversized reply is no request of this one's. */
+  idScope: string
   highestOptionalAssigned: number
   maxLineBytes: number
   pendingCommand: (id: string) => string | undefined
@@ -67,7 +76,10 @@ export function settleOversizedJsonlRecord(
   rejected: Extract<NdjsonRejectedRecord, { kind: 'line-too-long' }>,
   target: JsonlRpcOversizedRecordTarget
 ): void {
-  const id = oversizedReplyRequest(rejected, target.highestOptionalAssigned)
+  const id = oversizedReplyRequest(rejected, target.idScope, target.highestOptionalAssigned)
+  if (id === 'foreign') {
+    return
+  }
   if (id) {
     const command = target.pendingCommand(id)
     if (command) {

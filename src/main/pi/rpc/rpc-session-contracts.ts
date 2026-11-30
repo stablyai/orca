@@ -45,5 +45,7 @@ export type PiRpcSessionDeps = PiHistoryCaptureDeps & {
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
+  /** The chat's running turn as the journal saved it, for a kept agent to carry on. */
+  keptWork?: (sessionId: string) => Promise<{ turnId: string | null }>
   logger: StructuredAgentSessionLogger
 }

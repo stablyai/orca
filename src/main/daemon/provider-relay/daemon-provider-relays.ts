@@ -22,7 +22,7 @@ type DaemonProviderRelayOptions = {
 /** `toolRelayFront` is the front itself, which the connections layer splices into. */
 type DaemonProviderRelayIdentity = Partial<
   Record<Exclude<ProviderRelayCapability, 'toolRelayFront'>, true>
-> & { toolRelayFront?: DaemonToolRelayFront }
+> & { toolRelayFront?: DaemonToolRelayFront; providerRelayDialogs?: true }
 
 /** The daemon's chat-agent host and the hello capability that tells an app it may use it. */
 export function createDaemonProviderRelays(options: DaemonProviderRelayOptions): {
@@ -45,6 +45,10 @@ export function createDaemonProviderRelays(options: DaemonProviderRelayOptions):
     if (capability !== 'toolRelayFront') {
       identity[capability] = true
     }
+  }
+  // A hello capability of this build, not of the protocol: keep specs with `dialogs` are honored.
+  if (identity.providerRelayKeep) {
+    identity.providerRelayDialogs = true
   }
   if (relays.toolRelayFront) {
     identity.toolRelayFront = relays.toolRelayFront

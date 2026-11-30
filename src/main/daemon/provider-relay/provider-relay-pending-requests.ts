@@ -170,6 +170,15 @@ export class ProviderRelayPendingRequests {
       return
     }
     const { method, type } = message
+    const dialogs = this.kept.dialogs
+    if (dialogs) {
+      // Only the named asks are held; the envelope's notices answer nothing.
+      const key = type === dialogs.request ? rpcId(message.id) : null
+      if (key && typeof method === 'string' && dialogs.methods.includes(method)) {
+        this.hold(key, record)
+      }
+      return
+    }
     if (method === RESOLVED_METHOD) {
       const key = isObject(message.params) ? rpcId(message.params.requestId) : null
       if (key) {
@@ -236,6 +245,10 @@ export class ProviderRelayPendingRequests {
       properties.find((property) => property.key === key)
     const method = field('method')?.value
     const type = field('type')?.value
+    const dialogs = this.kept.dialogs
+    if (dialogs) {
+      return type === dialogs.request
+    }
     if (typeof method === 'string') {
       return method === RESOLVED_METHOD || field('id') !== undefined
     }
@@ -250,6 +263,10 @@ export class ProviderRelayPendingRequests {
   }
 
   private mayClassifyBySubstring(line: string): boolean {
+    const dialogs = this.kept.dialogs
+    if (dialogs) {
+      return line.includes(JSON.stringify(dialogs.request)) || mayHideKey(line)
+    }
     const maybeRequest =
       line.includes('"method"') &&
       (line.includes('"id"') ||
@@ -335,6 +352,10 @@ export class ProviderRelayPendingRequests {
     const message = parseObject(line)
     if (!message) {
       return null
+    }
+    const dialogs = this.kept.dialogs
+    if (dialogs) {
+      return message.type === dialogs.answer ? rpcId(message.id) : null
     }
     if (typeof message.method === 'string') {
       if (typeof message.id === 'number' && Number.isSafeInteger(message.id)) {

@@ -212,7 +212,17 @@ export type ProviderRelayKeepSpec = {
   replies?: Record<string, unknown>
   /** The app's own note on this launch (opaque, short), handed back on each attach. */
   note?: string
+  /** Only sent to a daemon advertising `providerRelayDialogs`: the agent asks in this envelope
+   *  instead of JSON-RPC, so only these lines are held. */
+  dialogs?: ProviderRelayDialogSpec
 }
+
+/**
+ * Agent requests outside JSON-RPC (Pi's extension UI): a line whose top-level `type` is `request`
+ * and `method` one of `methods` is held under its `id` until a client line of type `answer` names
+ * that id. Other lines of that type (status and notices) answer nothing and are never held.
+ */
+export type ProviderRelayDialogSpec = { request: string; answer: string; methods: string[] }
 
 /** A kept line's seq and the name it was kept under (`a:<method>`, `q:<method>` or `l:<marker>`). */
 export type ProviderRelayKeptLine = { seq: number; name: string }

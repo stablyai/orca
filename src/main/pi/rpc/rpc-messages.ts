@@ -12,7 +12,11 @@ import {
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
-import { piRpcMessageEventSchema, piRpcToolEventSchema } from './rpc-protocol'
+import {
+  piRpcMessageEventSchema,
+  piRpcToolEventSchema,
+  type PiRpcMessageEvent
+} from './rpc-protocol'
 import type { PiRpcContextUsage } from './rpc-context-usage'
 
 const resultSchema = lazyZodSchema(() =>
@@ -82,10 +86,19 @@ const PI_TEXT_CHANNELS: Partial<Record<string, 'assistant' | 'reasoning'>> = {
   thinking_end: 'reasoning'
 }
 
-/** Pi does not name assistant messages; ordinals are local to this exact child. */
+type PiMessage = NonNullable<PiRpcMessageEvent['message']>
+
+/** A message's own creation time names it across apps; an ordinal names it only in one. */
+function piMessageName(message: PiMessage | undefined): string | undefined {
+  return typeof message?.timestamp === 'number' ? `t${message.timestamp}` : undefined
+}
+
+/** Pi does not name assistant messages; ordinals are local to this exact child, and a kept
+ *  agent's messages are named by when Pi created them, so a replay finds the same rows. */
 export class PiRpcMessages {
   private ordinal = 0
   private active?: number
+  private named?: string
   private readonly text = new Set<string>()
   /** Highest block index streamed in this message; Pi already closed those not still open. */
   private streamed = -1
@@ -95,11 +108,13 @@ export class PiRpcMessages {
 
   constructor(
     private readonly generation: string,
-    private readonly context: PiRpcContextUsage
+    private readonly context: PiRpcContextUsage,
+    private readonly replays = false
   ) {}
 
   reset(): void {
     this.active = undefined
+    this.named = undefined
     this.text.clear()
     this.streamed = -1
     this.tools.clear()
@@ -118,14 +133,20 @@ export class PiRpcMessages {
     }
     if (event.type === 'message_start') {
       this.active = ++this.ordinal
+      this.named = this.replays ? piMessageName(message) : undefined
       this.text.clear()
       this.streamed = -1
       return []
     }
     const events = this.context.live(event.usage ?? message?.usage, at)
-    this.active ??= ++this.ordinal
     const update = event.assistantMessageEvent
     const channel = update && PI_TEXT_CHANNELS[update.type]
+    if (this.active === undefined) {
+      this.active = ++this.ordinal
+      if (this.replays && this.resume(event, message, events)) {
+        return events
+      }
+    }
     if (event.type === 'message_update' && update && channel) {
       const index = update.contentIndex ?? 0
       const item = this.key(index, channel)
@@ -170,6 +191,7 @@ export class PiRpcMessages {
       this.text.clear()
       this.streamed = -1
       this.active = undefined
+      this.named = undefined
     }
     return events
   }
@@ -250,7 +272,43 @@ export class PiRpcMessages {
     return events
   }
 
+  /**
+   * A kept agent's replay that starts inside a message: what came before the replay is saved, so
+   * only the block streaming at that point is written again, whole, from the update's snapshot.
+   * True when the event is applied with it.
+   */
+  private resume(
+    event: PiRpcMessageEvent,
+    message: PiMessage | undefined,
+    events: ProviderTimelineEvent[]
+  ): boolean {
+    this.named = piMessageName(message)
+    const content = typeof message?.content === 'string' ? null : message?.content
+    if (event.type === 'message_end') {
+      // Pi ends every block before its message, so each block's end was saved already.
+      this.streamed = (content?.length ?? 0) - 1
+      return false
+    }
+    const update = event.assistantMessageEvent
+    const channel = update && PI_TEXT_CHANNELS[update.type]
+    if (!update || !channel) {
+      return false
+    }
+    const index = update.contentIndex ?? 0
+    this.streamed = index - 1
+    const block = content?.[index]
+    const text = channel === 'assistant' ? block?.text : block?.thinking
+    if (update.type.endsWith('_end') || !text) {
+      return false
+    }
+    const item = this.key(index, channel)
+    this.streamed = index
+    this.text.add(item)
+    events.push({ type: 'text.delta', item: { id: item }, channel, text })
+    return true
+  }
+
   private key(index: number, channel: string): string {
-    return `message:${this.generation}:${this.active}:${index}:${channel}`
+    return `message:${this.generation}:${this.named ?? this.active}:${index}:${channel}`
   }
 }

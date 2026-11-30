@@ -1,0 +1,72 @@
+import type {
+  ProviderRelayKeepSpec,
+  ProviderRelayWorkMarker
+} from '../../../daemon/protocol/daemon-provider-relay-protocol'
+import {
+  registerReattachableProviderRelayAgent,
+  type ProviderRelayWorkMarkers
+} from '../../../provider-relay/app-provider-relays'
+import { PiRelayAckFloor } from './pi-relay-ack-floor'
+
+/** Recorded with each Pi relay; this build reattaches it. */
+export const PI_RELAY_AGENT = 'pi-rpc'
+registerReattachableProviderRelayAgent(PI_RELAY_AGENT, { provider: 'pi' })
+
+const marker = (
+  group: string,
+  name: string,
+  effect: 'start' | 'end'
+): ProviderRelayWorkMarker => ({ group, name, effect, key: [] })
+
+/**
+ * What the open app's idle stop counts for Pi, as the daemon reads Pi's lines: a run from its
+ * start until it ends or settles, and a compaction. Dialogs count as the daemon's held requests.
+ */
+export const PI_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
+  agent: PI_RELAY_AGENT,
+  ackFloor: () => new PiRelayAckFloor(),
+  markers: [
+    marker('turn', 'agent_start', 'start'),
+    marker('turn', 'agent_end', 'end'),
+    marker('turn', 'agent_settled', 'end'),
+    ...['compaction', 'auto_compaction'].flatMap((name) => [
+      marker('compaction', `${name}_start`, 'start'),
+      marker('compaction', `${name}_end`, 'end')
+    ])
+  ]
+}
+
+/** Pi asks the person through its extension UI requests; only these wait for an answer. */
+const PI_DIALOG_METHODS = ['confirm', 'select', 'input', 'editor']
+
+/** Pi keeps its own session state, so a reattach reads it again (`get_state`) and keeps only the
+ *  dialogs it still waits on, and the launch's note. */
+export function piRelayKeep(note: string): ProviderRelayKeepSpec {
+  return {
+    answers: [],
+    lines: [],
+    outstanding: [],
+    dialogs: {
+      request: 'extension_ui_request',
+      answer: 'extension_ui_response',
+      methods: PI_DIALOG_METHODS
+    },
+    note
+  }
+}
+
+/** Opens a chat's agent holds at a quit's hand-off, keyed as the markers key them. */
+export function piRelayOpenWork(open: {
+  turn: boolean
+  compaction: boolean
+  subagents: readonly string[]
+  background: boolean
+}): Record<string, string[][]> {
+  return {
+    turn: open.turn ? [[]] : [],
+    compaction: open.compaction ? [[]] : [],
+    // No Pi line ends these, so a chat handed off with one is kept until the daemon's detached cap.
+    subagent: open.subagents.map((id) => [id]),
+    background: open.background ? [['bridge']] : []
+  }
+}

@@ -1,4 +1,5 @@
 import type {
+  ProviderRelayDialogSpec,
   ProviderRelayKeepSpec,
   ProviderRelayKeptLine,
   ProviderRelayOutstandingRequest,
@@ -58,6 +59,11 @@ export class ProviderRelayKeptState {
   configure(spec: unknown): void {
     this.spec = readProviderRelayKeepSpec(spec)
     this.markerPrefix = commonPrefix(this.spec?.lines ?? [])
+  }
+
+  /** The agent's own request envelope, when it isn't JSON-RPC. */
+  get dialogs(): ProviderRelayDialogSpec | null {
+    return this.spec?.dialogs ?? null
   }
 
   /** The quoted methods the spec answers itself; a held line naming none needs no parse. */

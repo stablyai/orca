@@ -32,6 +32,8 @@ import { resolveJsonlRpcPeerOptions, type JsonlRpcPeerOptions } from './peer-lim
 
 export type JsonlRpcAgentConnectionOptions = JsonlRpcPeerHandlers & {
   peer?: JsonlRpcPeerOptions
+  /** An agent already running elsewhere (under the terminal daemon), spoken to as if spawned here. */
+  process?: ManagedProviderProcess
   onExit?: (error: Error, context: { expected: boolean; exit: ProviderProcessExit }) => void
 }
 
@@ -58,11 +60,17 @@ export class JsonlRpcAgentConnection {
     private readonly options: JsonlRpcAgentConnectionOptions = {},
     spawnImpl: ProviderProcessSpawner = spawnProcess
   ) {
-    const peerOptions = resolveJsonlRpcPeerOptions(options.peer)
-    this.managed = spawnManagedProviderProcess(launch, {
-      spawnImpl,
-      site: 'jsonl-rpc-agent-teardown'
-    })
+    const idScope = options.peer?.idScope
+    const peerOptions = {
+      ...resolveJsonlRpcPeerOptions(options.peer),
+      ...(idScope ? { idScope } : {})
+    }
+    this.managed =
+      options.process ??
+      spawnManagedProviderProcess(launch, {
+        spawnImpl,
+        site: 'jsonl-rpc-agent-teardown'
+      })
     const managed = this.managed
     this.peer = new JsonlRpcPeer(
       managed.child.stdout,

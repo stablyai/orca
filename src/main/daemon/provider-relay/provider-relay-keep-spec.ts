@@ -1,14 +1,16 @@
-import type { ProviderRelayKeepSpec } from '../protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayDialogSpec,
+  ProviderRelayKeepSpec
+} from '../protocol/daemon-provider-relay-protocol'
 
 const MAX_KEEP_NAMES = 8
 const MAX_KEEP_NAME_CHARS = 128
 
+const keepName = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= MAX_KEEP_NAME_CHARS
+
 const keepNames = (value: unknown): value is string[] =>
-  Array.isArray(value) &&
-  value.length <= MAX_KEEP_NAMES &&
-  value.every(
-    (name) => typeof name === 'string' && name.length > 0 && name.length <= MAX_KEEP_NAME_CHARS
-  )
+  Array.isArray(value) && value.length <= MAX_KEEP_NAMES && value.every(keepName)
 
 const MAX_REPLY_CHARS = 4096
 /** A request that asks the person (a permission, an approval, a question, a plan to accept) is
@@ -29,6 +31,19 @@ function readReplies(value: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
+/** A malformed dialog envelope holds nothing: the agent's lines are relayed as any others. */
+function readDialogs(value: unknown): ProviderRelayDialogSpec | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const request = 'request' in value ? value.request : undefined
+  const answer = 'answer' in value ? value.answer : undefined
+  const methods = 'methods' in value ? value.methods : undefined
+  return keepName(request) && keepName(answer) && request !== answer && keepNames(methods)
+    ? { request, answer, methods }
+    : undefined
+}
+
 /** Untrusted wire input; a malformed spec keeps nothing rather than refusing the launch. */
 export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec | null {
   if (typeof value !== 'object' || value === null) {
@@ -39,6 +54,7 @@ export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec
   const outstanding = 'outstanding' in value ? value.outstanding : undefined
   const requests = 'requests' in value ? value.requests : []
   const replies = 'replies' in value ? readReplies(value.replies) : undefined
+  const dialogs = 'dialogs' in value ? readDialogs(value.dialogs) : undefined
   const note =
     'note' in value && typeof value.note === 'string' && value.note.length <= MAX_KEEP_NAME_CHARS
       ? value.note
@@ -47,13 +63,14 @@ export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec
     return null
   }
   const named = [answers, lines, outstanding, requests, Object.keys(replies ?? {})]
-  return named.some((names) => names.length > 0)
+  return dialogs || named.some((names) => names.length > 0)
     ? {
         answers,
         lines,
         outstanding,
         requests,
         ...(replies ? { replies } : {}),
+        ...(dialogs ? { dialogs } : {}),
         ...(note === undefined ? {} : { note })
       }
     : null

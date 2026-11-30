@@ -28,6 +28,8 @@ type DeliveryDeps = {
   failed: (error: Error) => void
   beforeWrite?: () => void
   refused?: () => void
+  /** A kept agent's: whether a reply's id is this app's; another app's replies may replay. */
+  ownsReply?: (id: unknown) => boolean
 }
 
 const MISSING_KEY_PREFIX = 'No API key found for '
@@ -90,6 +92,8 @@ export class PiRpcPromptDelivery {
   private readonly pending = new Set<Submission>()
   private heldBytes = 0
   private ended = false
+  /** Pi echoed one of this app's ids: an idless reply is then never one of ours. */
+  private echoes = false
   constructor(private readonly deps: DeliveryDeps) {}
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
@@ -146,7 +150,23 @@ export class PiRpcPromptDelivery {
     return true
   }
 
+  /** An earlier app's acknowledgement, replayed by the agent the daemon kept for this chat. */
+  private foreign(frame: JsonlRpcRecord): boolean {
+    const owns = this.deps.ownsReply
+    if (!owns) {
+      return false
+    }
+    if (frame.id !== undefined) {
+      this.echoes ||= owns(frame.id)
+      return !owns(frame.id)
+    }
+    return this.echoes || this.acknowledgements.length === 0
+  }
+
   reply(frame: JsonlRpcRecord): void {
+    if (this.foreign(frame)) {
+      return
+    }
     const reply = piRpcPromptReplySchema.parse(frame)
     const submission = this.acknowledgements.shift()
     if (!submission) {

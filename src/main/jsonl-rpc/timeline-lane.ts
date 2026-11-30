@@ -17,6 +17,8 @@ export type JsonlRpcTimelineLaneDeps = {
   sessionId: string
   agent: string
   generation: string
+  /** Request rows' scope instead, for an agent that outlives this acquisition (a kept agent). */
+  requestGeneration?: string
   namespace: string
   pauseReading: () => void
   resumeReading: () => void
@@ -177,7 +179,7 @@ export class JsonlRpcTimelineLane {
   isRequestRow(itemId: string, key: string): boolean {
     const row = parseAgentJournalItemKey(itemId)
     const expected = this.identity.request({
-      generation: this.deps.generation,
+      generation: this.deps.requestGeneration ?? this.deps.generation,
       key,
       incarnation: 1
     })

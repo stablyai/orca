@@ -8,6 +8,7 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { JsonlRpcRequestOptions } from '../../jsonl-rpc/peer-oversized-record'
 import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import { isJsonlRpcIdInScope, jsonlRpcSendId } from '../../jsonl-rpc/peer-request-ids'
 import { PiRpcCompaction } from './rpc-compaction'
 import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
@@ -19,6 +20,12 @@ import { type PiRpcState, piRpcMessageSchema, piRpcSkippedEvent } from './rpc-pr
 export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
   generation: string
+  /** Message rows' scope instead: the run that started a kept agent, so its replay rewrites them. */
+  messageScope?: string
+  /** The agent's output may replay from inside a message (a kept agent's reattach). */
+  replays?: boolean
+  /** This app's id scope for a kept agent, which may replay another app's acknowledgements. */
+  replyScope?: string
   send: (frame: JsonlRpcRecord) => Promise<void>
   request: (
     command: string,
@@ -54,7 +61,11 @@ export class PiRpcTurns {
   private opening = false
 
   constructor(private readonly deps: PiRpcTurnDeps) {
-    this.messages = new PiRpcMessages(deps.generation, this.context)
+    this.messages = new PiRpcMessages(
+      deps.messageScope ?? deps.generation,
+      this.context,
+      deps.replays === true
+    )
     this.idleCheck = new PiRpcIdleCheck({
       request: () => deps.request('get_state'),
       prepareObservation: deps.prepareStateObservation,
@@ -66,9 +77,16 @@ export class PiRpcTurns {
       },
       failed: deps.failed
     })
+    const scope = deps.replyScope
+    let sent = 0
     this.delivery = new PiRpcPromptDelivery({
       send: (frame) =>
-        deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
+        deps.send({
+          ...frame,
+          streamingBehavior: this.working ? 'steer' : 'followUp',
+          ...(scope === undefined ? {} : { id: jsonlRpcSendId(scope, ++sent) })
+        }),
+      ...(scope === undefined ? {} : { ownsReply: (id) => isJsonlRpcIdInScope(scope, id) }),
       settled: deps.settled,
       failed: deps.failed,
       accepted: (id, at) => {
@@ -237,6 +255,18 @@ export class PiRpcTurns {
     this.failure = undefined
     this.stopped = false
     this.revision++
+  }
+
+  /** A run an earlier app left open, kept running under the daemon: its replay carries it on. */
+  adopt(turn: string, at: number): void {
+    if (this.active || this.ended) {
+      return
+    }
+    this.active = turn
+    this.failure = undefined
+    this.stopped = false
+    this.revision++
+    this.deps.lane.apply([{ type: 'turn.open', turn, at }])
   }
 
   commandCompleted(): void {

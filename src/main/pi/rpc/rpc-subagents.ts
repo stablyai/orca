@@ -67,6 +67,10 @@ export class PiRpcSubagents {
   }
 
   /** The child exited: children it still listed can no longer report their ending. */
+  liveIds(): string[] {
+    return [...this.live]
+  }
+
   end(): void {
     if (this.live.size > 0) {
       this.live.clear()
