@@ -1,6 +1,6 @@
 // Guards PR #52840: a leftover chat folder's sweep asks each daemon about its own agent's relay, so
 // a daemon that ignores the chat filter still answers with one row, however many relays it runs.
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -53,9 +53,15 @@ afterEach(() => {
 })
 
 describe('chat temp folder sweeps', () => {
-  it.each([100, 1_000])(
-    'ask a daemon with %i relays about a leftover folder by its relay, one row per sweep',
-    async (relays) => {
+  it.each([
+    [100, 'kept-chat\nrelay-7', 4],
+    [1_000, 'kept-chat\nrelay-7', 4],
+    // An owner whose relay record was cut short: one full answer, then its relay alone.
+    [100, 'kept-chat', 100 + 3],
+    [1_000, 'kept-chat', 1_000 + 3]
+  ])(
+    'ask a daemon with %i relays about a leftover folder owned as %j by its relay after at most one full answer',
+    async (relays, owner, rows) => {
       vi.useFakeTimers({ toFake: ['Date'] })
       const daemon = relayIdDaemon(relays)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every DaemonClient member the lookup calls.
@@ -74,7 +80,7 @@ describe('chat temp folder sweeps', () => {
         nativeChatScratchFolderName('kept-chat').slice(0, 16)
       )
       await mkdir(kept, { recursive: true })
-      await writeFile(join(kept, '.orca-chat'), 'kept-chat\nrelay-7')
+      await writeFile(join(kept, '.orca-chat'), owner)
       const launch = (sessionId: string) =>
         acpPrivateTempConnect(
           { spec: { agent: 'antigravity' }, dataDirectory: data, connect: () => ({ onExit() {} }) },
@@ -89,8 +95,9 @@ describe('chat temp folder sweeps', () => {
         await launch(`launch-${relays}-${sweep}`)
         await vi.waitFor(() => expect(daemon.lists).toBe(sweep))
       }
-      expect(daemon.rows).toBe(4)
+      expect(daemon.rows).toBe(rows)
       await expect(stat(kept)).resolves.toBeDefined()
+      await expect(readFile(join(kept, '.orca-chat'), 'utf8')).resolves.toBe('kept-chat\nrelay-7')
       // Once its agent has exited, the next sweep removes the folder.
       daemon.all[7].exit = { code: 0, signal: null }
       vi.setSystemTime(Date.now() + 5 * MINUTE + 1)

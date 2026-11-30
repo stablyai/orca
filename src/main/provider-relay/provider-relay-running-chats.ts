@@ -69,22 +69,22 @@ async function listChatRelays(
 }
 
 /**
- * Which asked chats a terminal host runs an agent for now (the asked relay, when one is named), by
- * every daemon's own list, asked about those chats alone. Empty where nothing can be kept (Windows); null when a daemon didn't
- * answer or this app holds no daemon of its own (an earlier one it never reached may still run
- * agents).
+ * The relays a terminal host runs now for each asked chat (only the asked relay, when one is
+ * named), by every daemon's own list, asked about those chats alone. Empty where nothing can be
+ * kept (Windows); null when a daemon didn't answer or this app holds no daemon of its own (an
+ * earlier one it never reached may still run agents).
  */
-export async function providerRelayRunningChats(
+export async function providerRelayRunningRelays(
   asks: readonly RunningChatAsk[]
-): Promise<ReadonlySet<string> | null> {
+): Promise<ReadonlyMap<string, readonly string[]> | null> {
   const route = providerRelayRoute()
   if (!route) {
     // Why: `orca serve` installs no route but shares the desktop app's data, whose daemon may
     // still run kept agents; only Windows keeps none.
-    return process.platform === 'win32' ? new Set() : null
+    return process.platform === 'win32' ? new Map() : null
   }
   if (asks.length === 0) {
-    return new Set()
+    return new Map()
   }
   const [current, clients] = await Promise.all([
     route.current().catch(() => null),
@@ -94,15 +94,25 @@ export async function providerRelayRunningChats(
     return null
   }
   // One daemon at a time, so a round never has more than one list in flight.
-  const lists: ProviderRelayInfo[][] = []
+  const running = new Map<string, string[]>()
   for (const client of clients) {
     const listed = await listChatRelays(client, asks)
     if (!listed) {
       return null
     }
-    lists.push(listed)
+    for (const info of listed) {
+      if (info.exit === null) {
+        running.set(info.chatKey, [...(running.get(info.chatKey) ?? []), info.relayId])
+      }
+    }
   }
-  return new Set(
-    lists.flatMap((listed) => listed.flatMap((info) => (info.exit === null ? [info.chatKey] : [])))
-  )
+  return running
+}
+
+/** Which asked chats a terminal host runs an agent for now; see providerRelayRunningRelays. */
+export async function providerRelayRunningChats(
+  asks: readonly RunningChatAsk[]
+): Promise<ReadonlySet<string> | null> {
+  const running = await providerRelayRunningRelays(asks)
+  return running && new Set(running.keys())
 }

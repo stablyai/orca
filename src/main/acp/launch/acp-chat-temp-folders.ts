@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import {
-  providerRelayRunningChats,
+  providerRelayRunningRelays,
   type RunningChatAsk
 } from '../../provider-relay/provider-relay-running-chats'
 import { emptyOrSetAside, removeFolder } from './acp-temp-folder-removal'
@@ -94,11 +94,20 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
   if (asked.length === 0) {
     return waiting.size === 0
   }
-  const running = await providerRelayRunningChats(
+  const running = await providerRelayRunningRelays(
     asked.flatMap(([, owner]) => (owner === null ? [] : [owner]))
   )
   if (!running) {
     return false
+  }
+  // An owner that names no relay (its record was cut short) adopts the one relay its chat runs, so
+  // later sweeps ask about that relay alone, not every relay a daemon from before the filter runs.
+  for (const [name, owner] of asked) {
+    const relays = owner && !owner.relayId ? running.get(owner.chatKey) : undefined
+    if (owner && relays?.length === 1) {
+      waiting.set(name, { chatKey: owner.chatKey, relayId: relays[0] })
+      void recordChatFolderRelay(join(root, name), owner.chatKey, relays[0], true).catch(() => {})
+    }
   }
   // One removal at a time: a background sweep never floods the disk.
   for (const [name, owner] of asked) {
@@ -151,14 +160,16 @@ async function readOwner(path: string): Promise<RunningChatAsk | null> {
   return chatKey ? { chatKey, ...(relayId ? { relayId } : {}) } : null
 }
 
-/** The chat's agent runs as `relayId` under a terminal host. */
+/** The chat's agent runs as `relayId` under a terminal host. `adopt`: only onto an owner that names
+ *  no relay yet, so a launch's own record is never replaced by what a sweep learned. */
 export async function recordChatFolderRelay(
   path: string,
   sessionId: string,
-  relayId: string
+  relayId: string,
+  adopt = false
 ): Promise<void> {
   const owner = await readOwner(path)
-  if (owner?.chatKey === sessionId && owner.relayId !== relayId) {
+  if (owner?.chatKey === sessionId && owner.relayId !== relayId && !(adopt && owner.relayId)) {
     await writeOwner(path, `${sessionId}\n${relayId}`)
   }
 }
