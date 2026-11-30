@@ -30,6 +30,11 @@ import { hasPendingHookLaneCompletion } from '@/components/terminal-pane/agent-c
 import { hookLaneTitleTurnEndEvidence } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
 import { acquireHiddenRendererPtyDeliveryClaim } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import {
+  disposeParkedPtyWatcher,
+  registerParkedPtyWatcher,
+  releaseParkedPtyWatcher
+} from './parked-pty-watcher-registry'
 
 // Why: keep the live path's BEL-vs-completion race window so notification behavior is identical whether a tab is parked or mounted.
 const PARKED_NOTIFICATION_GRACE_MS = AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS
@@ -61,8 +66,6 @@ export type ParkedTerminalByteWatcherOptions = {
   restoreTitleOnRegister?: boolean
 }
 
-const parkedWatcherDisposersByPtyId = new Map<string, () => void>()
-
 export function startParkedTerminalByteWatcher(
   options: ParkedTerminalByteWatcherOptions
 ): () => void {
@@ -75,8 +78,7 @@ export function startParkedTerminalByteWatcher(
     resolveTerminalNotificationOwner(useAppStore.getState(), worktreeId, { paneKey, ptyId }) ??
     undefined
 
-  // Why: one watcher per PTY — a stale watcher from a previous park cycle would double-fire bell/completion for the same bytes.
-  parkedWatcherDisposersByPtyId.get(ptyId)?.()
+  disposeParkedPtyWatcher(ptyId)
 
   let disposed = false
   let pendingBellNotification = false
@@ -337,10 +339,13 @@ export function startParkedTerminalByteWatcher(
       wroteRuntimeTitleSlot = false
       useAppStore.getState().clearRuntimePaneTitle(tabId, paneId)
     }
-    if (parkedWatcherDisposersByPtyId.get(ptyId) === dispose) {
-      parkedWatcherDisposersByPtyId.delete(ptyId)
-    }
+    releaseParkedPtyWatcher(ptyId, dispose)
   }
-  parkedWatcherDisposersByPtyId.set(ptyId, dispose)
+  registerParkedPtyWatcher(ptyId, {
+    dispose,
+    worktreeId,
+    pending: () =>
+      bellNotificationTimer !== null || agentTaskCompleteTimer !== null || ownedIdleTimer !== null
+  })
   return dispose
 }

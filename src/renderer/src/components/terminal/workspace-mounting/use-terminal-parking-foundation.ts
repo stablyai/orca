@@ -13,6 +13,7 @@ import {
   takePendingBackgroundTerminalWorktreeMount
 } from './background-terminal-worktree-mount'
 import type { StartupTerminalTabHold } from './startup-terminal-tab-hold'
+import { HiddenWorkspaceMountEviction } from './hidden-workspace-mount-eviction'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
 import {
   combineTerminalWorktreeParkIds,
@@ -69,7 +70,7 @@ export function useTerminalParkingFoundation(controller: TerminalEditorCloseCont
   const activationDeferredMountTabIdsByWorktreeRef = useRef(new Map<string, ReadonlySet<string>>())
   const lastActivationWorktreeIdRef = useRef<string | null>(null)
   const prewarmLeasesRef = useRef(new Map<string, TerminalPrewarmStage>())
-  const shownWorktreeOrderRef = useRef<string[]>([])
+  const hiddenWorkspaceMountEvictionRef = useRef(new HiddenWorkspaceMountEviction())
   const startupTerminalTabHoldRef = useRef<StartupTerminalTabHold | null>(null)
   // Cold activation runs during render; return its count into a ref instead of triggering a render-phase state update.
   const activationDeferralPlanRevisionRef = useRef(0)
@@ -164,7 +165,7 @@ export function useTerminalParkingFoundation(controller: TerminalEditorCloseCont
     activationDeferredMountTabIdsByWorktreeRef,
     lastActivationWorktreeIdRef,
     prewarmLeasesRef,
-    shownWorktreeOrderRef,
+    hiddenWorkspaceMountEvictionRef,
     startupTerminalTabHoldRef,
     activationDeferralPlanRevisionRef
   }
