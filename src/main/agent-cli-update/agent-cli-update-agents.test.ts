@@ -3,10 +3,14 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import {
+  agentCliUpdateDefinition,
+  agentCliUpdaterLimits,
+  planForNpmPackageInstall
+} from './agent-cli-update-agents'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
-const SELF_UPDATE = { runnable: true, args: ['update'] }
+const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
 const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
 const platform = process.platform
@@ -247,6 +251,34 @@ describe('cursor and grok unified CLI release sources', () => {
     expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
     expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
     expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})
+
+describe('npm package install update plan', () => {
+  const directory = '/usr/lib/node_modules/@openai/codex'
+  const install = { packageName: '@openai/codex', directory, writable: false }
+  const message = `Orca can't update @openai/codex: it's installed in ${directory}, which this account can't write to. Update it with the tool that installed it.`
+
+  it('replaces a doomed self-update or npm manual command with the explanation', () => {
+    for (const plan of [
+      { runnable: true, args: ['update'] },
+      { runnable: false, command: 'npm install -g @openai/codex@latest' }
+    ] as const) {
+      expect(planForNpmPackageInstall(plan, install)).toEqual({
+        runnable: false,
+        command: '',
+        message
+      })
+    }
+  })
+
+  it('leaves writable, unknown, and other manual installs on their existing plans', () => {
+    expect(planForNpmPackageInstall(SELF_UPDATE, undefined)).toBe(SELF_UPDATE)
+    expect(planForNpmPackageInstall(SELF_UPDATE, { ...install, writable: true })).toBe(SELF_UPDATE)
+    const brew = { runnable: false as const, command: 'brew upgrade --cask codex' }
+    expect(planForNpmPackageInstall(brew, install)).toBe(brew)
+    const page = { runnable: false as const, command: 'https://chatgpt.com/codex' }
+    expect(planForNpmPackageInstall(page, install)).toBe(page)
   })
 })
 

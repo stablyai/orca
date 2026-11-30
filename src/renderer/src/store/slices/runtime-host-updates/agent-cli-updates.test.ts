@@ -175,6 +175,30 @@ describe('checkAgentCliUpdatesOnOpen', () => {
     })
   })
 
+  it('replaces a manual update when only its explanation changes', async () => {
+    const manual: AgentCliUpdate = {
+      ...stale,
+      command: '',
+      runnable: false,
+      message: 'installed in /old, which this account cannot write to'
+    }
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [manual] })
+    const store = createTestStore()
+    await store.getState().checkAgentCliUpdates(LOCAL)
+    expect(store.getState().agentCliUpdates.get('')?.updates[0]?.message).toBe(
+      'installed in /old, which this account cannot write to'
+    )
+
+    callRuntimeRpc.mockResolvedValueOnce({
+      updates: [{ ...manual, message: 'installed in /new, which this account cannot write to' }]
+    })
+    vi.setSystemTime(Date.now() + 11_000)
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL)
+    expect(store.getState().agentCliUpdates.get('')?.updates[0]?.message).toBe(
+      'installed in /new, which this account cannot write to'
+    )
+  })
+
   it('lets a full check inside the open interval answer a scoped picker check', async () => {
     let answer = (): void => {}
     callRuntimeRpc.mockImplementationOnce(

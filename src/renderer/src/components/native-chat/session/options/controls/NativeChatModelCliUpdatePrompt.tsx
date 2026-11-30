@@ -152,6 +152,9 @@ export function NativeChatModelCliUpdatePrompt(props: {
       className={isSwitcher ? 'pt-1 pb-2' : 'px-1 pt-1 pb-2'}
       data-cli-update-prompt={cliUpdate.agent}
     >
+      {manual && 'message' in manual ? (
+        <p className="px-2 text-xs text-muted-foreground">{manual.message}</p>
+      ) : null}
       <div
         className={`flex min-h-7 items-center justify-between gap-2 py-0.5 ${isSwitcher ? 'px-2.5' : 'px-2'}`}
       >

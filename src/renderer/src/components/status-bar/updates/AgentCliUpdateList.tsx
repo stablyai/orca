@@ -104,7 +104,7 @@ function AgentCliUpdateListRow({
   const compactVersion = update ? `→ ${update.latestVersion}` : null
 
   const onCopy = () => {
-    if (!manual || 'url' in manual) {
+    if (!manual || !('command' in manual)) {
       return
     }
     void copyAgentCliUpdateCommand(manual.command, t, { announce: false }).then((ok) => {
@@ -188,7 +188,9 @@ function AgentCliUpdateListRow({
                   {compactVersion}
                 </span>
               ) : null}
-              {manual ? (
+              {manual && 'message' in manual ? (
+                <span className="text-xs text-muted-foreground">{manual.message}</span>
+              ) : manual ? (
                 <>
                   {'url' in manual ? (
                     <Button
@@ -257,7 +259,7 @@ function AgentCliUpdateListRow({
             {run.output.trim() || t('agentCliUpdate.updateFailedFallback', 'Update failed.')}
           </pre>
         </div>
-      ) : expanded && manual && !run ? (
+      ) : expanded && manual && !('message' in manual) && !run ? (
         <div id={drawerId} className="ps-8 pe-2 pb-2">
           <div className="mb-1 text-[10.5px] text-muted-foreground">
             {'url' in manual

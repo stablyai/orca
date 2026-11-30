@@ -15,7 +15,7 @@ import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-upda
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
   | { runnable: true; args: readonly string[] }
-  | { runnable: false; command: string }
+  | { runnable: false; command: string; message?: string }
 
 type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
@@ -280,6 +280,23 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
     }
+  }
+}
+
+export function planForNpmPackageInstall(
+  plan: AgentCliUpdatePlan,
+  install: { packageName: string; directory: string; writable: boolean } | undefined
+): AgentCliUpdatePlan {
+  if (!install || install.writable) {
+    return plan
+  }
+  if (!plan.runnable && plan.command !== `npm install -g ${install.packageName}@latest`) {
+    return plan
+  }
+  return {
+    runnable: false,
+    command: '',
+    message: `Orca can't update ${install.packageName}: it's installed in ${install.directory}, which this account can't write to. Update it with the tool that installed it.`
   }
 }
 

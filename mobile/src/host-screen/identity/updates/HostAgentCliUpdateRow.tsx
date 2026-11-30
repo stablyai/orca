@@ -84,6 +84,9 @@ export function HostAgentCliUpdateRow(props: {
     return null
   }
   const manual = agentCliManualUpdate(update)
+  if (manual && 'message' in manual) {
+    return <ListRow title={product} leading={leading} subtitle={manual.message} subtitleLines={6} />
+  }
   if (manual && 'url' in manual) {
     const page = `${t('host.updates.updateInstructions', 'Update instructions:')} ${manual.url}`
     return (
