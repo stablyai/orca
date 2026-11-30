@@ -88,7 +88,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     approvalPrompt: async (sessionId: string, itemId: string) =>
       (await journalOf(sessionId)).reads.item(itemId),
     /** The session agent's most recently written output row (no turn or status row), for a watch
-     *  that starts after it was written. */
+     *  that starts after it was written; null while a root tool runs or a prompt waits. */
     newestRootOutput: async (sessionId: string) => {
       const frame = await readAgentSessionHistoryFrame(
         await journalOf(sessionId),
@@ -99,6 +99,15 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const items = frame.result.page.items.filter(
         (item) => item.body.kind !== 'turn' && item.body.kind !== 'status'
       )
+      const open = items.some(({ body }) =>
+        body.kind === 'tool-call'
+          ? body.state === 'running'
+          : (body.kind === 'approval' || body.kind === 'question') &&
+            body.resolution.state === 'pending'
+      )
+      if (open) {
+        return null
+      }
       return items.reduce<(typeof items)[number] | null>((newest, item) => {
         if (!newest) {
           return item
