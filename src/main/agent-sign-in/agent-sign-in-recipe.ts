@@ -153,11 +153,17 @@ async function accountHomePath(
   input: AgentSignInRecipeInput,
   agent: string
 ): Promise<string> {
-  const home = await waitForPromiseWithSignal(
-    input.resolveAccountHome(agent),
-    input.operation.signal
-  )
-  return requireLegacyAgentSessionAccountHome(home).path
+  return requireLegacyAgentSessionAccountHome(await trackedAccountHome(input, agent)).path
+}
+
+/** The account read, charged to the preparation until it settles even if the click gives up. */
+function trackedAccountHome(
+  input: AgentSignInRecipeInput,
+  agent: string
+): Promise<AgentSessionAccountHome> {
+  const read = input.resolveAccountHome(agent)
+  input.operation.track(read.then(() => undefined, () => undefined))
+  return waitForPromiseWithSignal(read, input.operation.signal)
 }
 
 /** The account the login signs in, applied last: explicit managed pins that profile, explicit
@@ -222,10 +228,7 @@ async function applyAccount(
   if (agent === 'antigravity') {
     return { env, envToDelete: [], identity: 'antigravity-system' }
   }
-  const home = await waitForPromiseWithSignal(
-    input.resolveAccountHome(agent),
-    input.operation.signal
-  )
+  const home = await trackedAccountHome(input, agent)
   const pinned = spec.account.environment(home, env)
   const envToDelete = spec.scrubEnvironment?.(pinned, process.env) ?? []
   return {
