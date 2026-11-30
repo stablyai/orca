@@ -62,6 +62,7 @@ export type ListedHostBots = {
   accessRequests?: readonly ConnectorAccessRequest[]
   /** Each bot's own side chats, by bot id, for its row's line; absent from an older host. */
   ownChats?: Readonly<Record<string, readonly BotRowLineChat[]>>
+  lastChatActivityAt?: Readonly<Record<string, number>>
   /** Absent when the host takes a new bot from this phone. */
   createRefusal?: NewBotRefusal
   /** The host makes bots from template packages (`bots.templates.v2`). */

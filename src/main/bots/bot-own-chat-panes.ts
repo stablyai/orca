@@ -9,17 +9,21 @@ import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-sessio
 import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
-/** Bot id to its open side chats, Home and threads left out (the line names those its own way). */
-export async function readBotOwnChatPanes(
+/** Open side chat labels and the last chat activity regardless of which rows are folded. */
+export async function readBotChatSidebarFacts(
   host: BotChatTreeHost,
   botIds?: readonly string[]
-): Promise<Record<string, BotRowLineChat[]>> {
+): Promise<{
+  chats: Record<string, BotRowLineChat[]>
+  lastChatActivityAt: Record<string, number>
+}> {
+  const chats: Record<string, BotRowLineChat[]> = {}
+  const lastChatActivityAt: Record<string, number> = {}
   const store = await host.sessionRecords()
   if (!store) {
-    return {}
+    return { chats, lastChatActivityAt }
   }
   const db = host.db()
-  const byBot: Record<string, BotRowLineChat[]> = {}
   const named = botIds ? new Set(botIds) : null
   for (const bot of host.bots()) {
     if (named && !named.has(bot.id)) {
@@ -35,12 +39,17 @@ export async function readBotOwnChatPanes(
           store.listRecords()
         )
     const threads = new Set(inputs.links.map((link) => build.rootOf(link.sessionId)))
+    let latest = 0
     const sides = [...build.chats.values()].flatMap((chat) => {
+      if (!chat.empty) {
+        latest = Math.max(latest, chat.lastActiveAt)
+      }
       const record = store.getRecord(build.sessionOfChat.get(chat.chatId) ?? chat.chatId)
       return chat.origin === 'side' && !chat.closed && !threads.has(chat.chatId) && record
         ? [{ chat, record }]
         : []
     })
+    lastChatActivityAt[bot.id] = latest
     if (sides.length === 0) {
       continue
     }
@@ -63,10 +72,10 @@ export async function readBotOwnChatPanes(
     const tabTitles = new Map(
       tabs.flatMap((tab) => (tab.title ? [[build.rootOf(tab.sessionId), tab.title] as const] : []))
     )
-    byBot[bot.id] = own.map((chat) => ({
+    chats[bot.id] = own.map((chat) => ({
       paneKey: chat.paneKey,
       title: tabTitles.get(chat.chatId) || chat.title
     }))
   }
-  return byBot
+  return { chats, lastChatActivityAt }
 }

@@ -6,6 +6,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
 import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import type { WorkspaceSortBy } from '../../../src/shared/workspace-view/workspace-view-options'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
   botFoldLiveStatus,
@@ -42,8 +43,10 @@ import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
+import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 export type HostBotSectionInputs = {
+  sortBy?: WorkspaceSortBy
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
   rows: readonly Worktree[]
   listings: readonly HostBotListing[]
@@ -135,10 +138,11 @@ export function drawHostBotEntries(
   hostRows: readonly Worktree[],
   inputs: HostBotSectionInputs,
   lineageOf: ReturnType<typeof lazyHostBotLineage>,
-  hosts: BotHostNames
+  hosts: BotHostNames,
+  now: number
 ): { drawn: DrawnBotEntry[]; listed: Set<string>; total: number; shownTotal: number } {
   const shown = inputs.drawRow
-  const { hostId } = listing
+  const { hostId, offline } = listing
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const identity = (row: Worktree) => composeWorktreeHostIdentity(hostOf(row), row.worktreeId)
   const folderHomes = hostRows.flatMap((row) => {
@@ -161,7 +165,6 @@ export function drawHostBotEntries(
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
-  const offline = listing.offline
   // A server bot says where it runs; a down one says the host's word in place of its own.
   const host =
     hostId === LOCAL_EXECUTION_HOST_ID
@@ -311,6 +314,8 @@ export function drawHostBotEntries(
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }
+    const latestChat = listing.lastChatActivityAt?.[bot.id] ?? 0
+    const asking = mobileBotRowNeedsYou(botFacts.line, home.row.agents ?? [], now) > 0
     drawn.push({
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
@@ -331,8 +336,9 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
-        needsYou: preview.attention === true,
-        activityAt: activityAt([home.row, ...workers])
+        needsYou: !offline && (preview.attention || asking),
+        working: !offline && status === 'working',
+        activityAt: Math.max(latestChat, activityAt([home.row, ...workers]))
       }
     })
   }

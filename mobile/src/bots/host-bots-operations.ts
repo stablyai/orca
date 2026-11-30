@@ -197,7 +197,10 @@ export const botOwnChatsRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
       'bot-own-chats',
-      z.looseObject({ chats: z.record(z.string(), salvagingArray(botOwnChatSchema)) })
+      z.looseObject({
+        chats: z.record(z.string(), salvagingArray(botOwnChatSchema)),
+        lastChatActivityAt: salvagingRecord(z.number()).optional().catch(undefined)
+      })
     )
   })
 )
