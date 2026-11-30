@@ -85,7 +85,9 @@ export async function rebuildKeptCodexHelpers(input: {
   /** Filed under the chat's agent only for want of a better parent (the snapshot's fallback). */
   const weak = new Set<string>()
   const add = (child: string, parent: string, spawn?: KeptCodexSpawn) => {
-    if (child === primary || refused.has(child)) {
+    // Past the cap a helper can't be rebuilt, so nothing of it is kept either.
+    const full = !tree.has(child) && tree.size >= MAX_SNAPSHOT_THREADS
+    if (child === primary || refused.has(child) || full) {
       return
     }
     if (spawn && !spawns.has(child)) {
@@ -131,10 +133,15 @@ export async function rebuildKeptCodexHelpers(input: {
       return
     }
     const inherited = turnIdsOf.get(parentOf.get(threadId) ?? primary)
+    // Without its parent's turns, copied context would import as its own: the snapshot settles it.
+    if (!inherited) {
+      unrebuilt.add(threadId)
+      return
+    }
     const helper: CodexHistoryHelper = {
       turnScope: rootTurnScope(threadId),
       linkage: (turnId) => helperLinkage(threadId, turnId),
-      ...(inherited ? { inherited } : {})
+      inherited
     }
     const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set(ids))
     const caughtUp = await input
