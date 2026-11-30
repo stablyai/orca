@@ -112,4 +112,16 @@ describe('a pane whose Windows shell refused the agent command', () => {
       interrupted: false
     })
   })
+
+  it('still completes when a profile cmdlet found no process named like the agent', () => {
+    const notFound =
+      '    + CategoryInfo          : ObjectNotFound: (claude:String) [Get-Process], ProcessCommandException'
+    expect(
+      judgeStatusFreePane([
+        notFound,
+        '    + FullyQualifiedErrorId : NoProcessFoundForGivenName,Microsoft.PowerShell.Commands.GetProcessCommand',
+        'PS C:\\work>'
+      ])
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
 })

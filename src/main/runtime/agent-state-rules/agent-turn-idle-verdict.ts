@@ -20,7 +20,8 @@ const MISSING_COMMAND_PATTERNS = [
 // row sits above the tail window, so match the start of its CategoryInfo row, which a narrow pane does not wrap away.
 const NAMED_MISSING_COMMAND_PATTERNS = [
   /'([^']+)' is not recognized as a name of a cmdlet/i,
-  /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\)/,
+  // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
+  /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
   /^'([^']+)' 不是[内內]部或外部命令/
 ]
 
